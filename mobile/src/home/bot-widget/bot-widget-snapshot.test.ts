@@ -24,6 +24,7 @@ type RowFacts = {
   name?: string
   dot?: 'working' | 'permission' | 'active' | null
   needsYou?: number
+  itemsNeedingYou?: number
   activityAt?: number
   offline?: true
 }
@@ -60,7 +61,8 @@ function row(id: string, facts: RowFacts = {}): HomeBotRow {
     preview: 'SECRET chat text for ann@example.com',
     age: null,
     unread: false,
-    needsYou: facts.needsYou ?? 0,
+    itemsNeedingYou: facts.itemsNeedingYou,
+    needsYou: facts.needsYou ?? facts.itemsNeedingYou ?? 0,
     activityAt: facts.activityAt ?? 0,
     ...(facts.offline ? { offline: true } : {})
   }
@@ -163,6 +165,23 @@ describe('bot widget snapshot', () => {
     ).toEqual([['a', 'working', true, NOON]])
   })
 
+  it('uses bot-list attention while the agent read is pending', () => {
+    const before = build(source([row('a')], { mac: { mode: 'live' } }))
+    const later = NOON + MINUTE
+    const next = source(
+      [
+        row('a', { itemsNeedingYou: 1 }),
+        row('b', { itemsNeedingYou: 1 }),
+        row('c', { needsYou: 1 })
+      ],
+      { mac: { mode: 'live', readAt: later, agents: false } }
+    )
+    expect(states(build(next, before))).toEqual([
+      ['a', 'needsYou', false, later],
+      ['b', 'needsYou', false, later]
+    ])
+  })
+
   it('dates a state by the older of its bot list and agent reads', () => {
     const later = NOON + 20 * MINUTE
     const asks = [row('a', { needsYou: 1 })]
@@ -204,8 +223,7 @@ describe('bot widget snapshot', () => {
     const key = 'mac\nruntime:server'
     const relayed = (dot: 'working' | 'active', needsYou = 0) =>
       ({
-        ...row('a', { dot, needsYou }),
-        itemsNeedingYou: needsYou,
+        ...row('a', { dot, itemsNeedingYou: needsYou }),
         computerKey: key,
         executionHost: 'runtime:server'
       }) as const
@@ -265,11 +283,10 @@ describe('bot widget snapshot', () => {
         )
       }
     })
-    const direct = onInstall(
-      source([row('a', { name: 'Builder' }), row('b')], { mac: { mode: 'live' } }),
-      'mac\nlocal'
-    )
-    const before = build(direct)
+    const direct = source([row('a', { name: 'Builder' }), row('b')], { mac: { mode: 'live' } })
+    const stored = build(direct)
+    const before = build(onInstall(direct, 'mac\nlocal'), stored)
+    expect(botWidgetSnapshotChanged(stored, before)).toBe(true)
     const relay = 'pc\nserver'
     const viaRelay = {
       ...row('a', { name: 'Builder', host: 'pc' }),

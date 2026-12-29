@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
-import type { HomeBots } from '../bots/home-bot-rows'
+import type { HomeBotRow, HomeBots } from '../bots/home-bot-rows'
 
 const botWidgetStateSchema = z.enum(['needsYou', 'working', 'idle', 'unknown'])
 export type BotWidgetState = z.infer<typeof botWidgetStateSchema>
@@ -42,7 +42,20 @@ export type BotWidgetSource = {
 }
 
 /** When a computer last confirmed its bots' states, or null while an answer they need is missing. */
-function provenAt(info: HostWorktreeInfo | undefined, listReadAt: number): number | null {
+function provenAt(
+  row: Extract<HomeBotRow, { kind: 'bot' }>,
+  info: HostWorktreeInfo | undefined,
+  listReadAt: number | undefined
+): number | null {
+  if (listReadAt === undefined) {
+    return null
+  }
+  if ((row.itemsNeedingYou ?? 0) > 0) {
+    return listReadAt
+  }
+  if (row.dot === null || agentsUnread(info, row.executionHost)) {
+    return null
+  }
   // Without its agents a live bot reads as idle, so an unread or failed agent list proves nothing.
   // The older of the two: a relayed server's list, or one whose re-read failed, can lag its agents.
   return info?.agents && info.countsProvenAt !== undefined && !info.catalogUnavailable
@@ -117,15 +130,7 @@ export function buildBotWidgetSnapshot(
     )
     same.forEach((bot) => continued.add(bot))
     const last = same.find((bot) => bot.key === row.key) ?? same[0]
-    const readAt = live.get(row.computerKey)
-    const info = worktreeInfo[row.pairedHostId]
-    // The bot list alone can prove Needs you; Working and Idle need the agents.
-    const seenAt =
-      readAt === undefined ||
-      row.dot === null ||
-      (row.needsYou === 0 && agentsUnread(info, row.executionHost))
-        ? null
-        : provenAt(info, readAt)
+    const seenAt = provenAt(row, worktreeInfo[row.pairedHostId], live.get(row.computerKey))
     if (seenAt === null && !last && !row.offline) {
       continue
     }
@@ -190,6 +195,7 @@ export function botWidgetSnapshotChanged(
       const last = previous.bots[at]
       return (
         last.key !== bot.key ||
+        last.installationId !== bot.installationId ||
         last.pairedHostId !== bot.pairedHostId ||
         last.name !== bot.name ||
         last.state !== bot.state ||
