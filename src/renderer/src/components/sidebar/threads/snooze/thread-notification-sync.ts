@@ -60,12 +60,14 @@ function snoozeRevision(record: SavedThread): number | undefined {
   return record.snoozeChangedAt ?? record.snoozedUntil
 }
 
-/** Call before saving a wake: another computer may snooze the thread while it saves. */
-export function noteWakeChosen(record: SavedThread, directHosts?: DirectHosts): void {
+/** Call before saving a wake: another computer may snooze the thread while it saves. Undo it if the save fails. */
+export function noteWakeChosen(record: SavedThread, directHosts?: DirectHosts): () => void {
+  const key = phonePaneKey(record, directHosts)
   const revision = snoozeRevision(record)
   if (revision !== undefined) {
-    chosenWakes.set(phonePaneKey(record, directHosts), { revision, at: Date.now() })
+    chosenWakes.set(key, { revision, at: Date.now() })
   }
+  return () => chosenWakes.delete(key)
 }
 
 export function syncPhoneSnooze(
