@@ -8,6 +8,7 @@ const hooks = vi.hoisted(
     beforeWorker?: (kind: string) => Promise<unknown> | undefined
     afterWorker?: (kind: string) => void
     afterSkillsListed?: () => Promise<unknown>
+    removalWaits?: () => void
   } => ({})
 )
 vi.mock(
@@ -21,6 +22,18 @@ vi.mock(
       return response
     }
     return { ...actual, handleCodexProjectTrustRequest: handle }
+  }
+)
+vi.mock(
+  import('../../../codex/trust/project-trust/codex-project-trust-worker-client'),
+  async (importOriginal) => {
+    const actual = await importOriginal()
+    const endCodexHomeWrites: typeof actual.endCodexHomeWrites = (home) => {
+      const ended = actual.endCodexHomeWrites(home)
+      hooks.removalWaits?.()
+      return ended
+    }
+    return { ...actual, endCodexHomeWrites }
   }
 )
 vi.mock(import('node:fs/promises'), async (importOriginal) => {
@@ -49,6 +62,7 @@ afterEach(() => {
   delete hooks.beforeWorker
   delete hooks.afterWorker
   delete hooks.afterSkillsListed
+  delete hooks.removalWaits
 })
 // Imported late: the fixture resets modules, and the removal must share the launch's worker queue.
 async function removeHome(home: string, id: string): Promise<void> {
@@ -74,8 +88,9 @@ async function removeDuring(
     }
     hooks.beforeWorker = undefined
     running.resolve()
-    return Promise.race([mayFinish.promise, new Promise((resolve) => setTimeout(resolve, 1_000))])
+    return mayFinish.promise
   }
+  hooks.removalWaits = mayFinish.resolve
   hooks.afterWorker = (current) => current === kind && finished.resolve()
   if (kind === 'mirrorResources') {
     hooks.afterSkillsListed = () => {
