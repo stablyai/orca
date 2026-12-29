@@ -6,7 +6,7 @@ import { reopenedBaseBranch } from './reopened-base-branch'
 
 /** Opening data that brings the form back as it is now. */
 export function composerSnapshot(
-  modalData: ComposerModalData,
+  { restoreBrowserFocus: _focus, ...modalData }: ComposerModalData,
   cardProps: ComposerCardProps,
   parentBranchPrefill: ParentBranchPrefill | undefined,
   agent: Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
