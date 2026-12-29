@@ -49,24 +49,23 @@ export async function resolveBotShareInvite(
   if (next === shares) {
     return true
   }
-  // They had it through the team: nothing that lets them in outlasts that share. Ended before the write,
-  // so a crash between them leaves no more than they had.
-  const throughTeam = shares.some(
-    (share) =>
-      share.kind === 'account' &&
-      share.accountId === delivery.accountId &&
-      isTeamShareId(share.shareId)
-  )
-  if (throughTeam) {
-    await endDevices(bot.id, delivery.accountId)
-  }
   let resolved = false
+  let endsTeamShare = false
   // Applied again to the list as saved, so a removal that landed meanwhile wins.
   await bots.update(bot.id, (saved) => {
     const latest = withBotShareResolved(saved.shares ?? [], delivery)
     resolved = latest !== null
+    endsTeamShare =
+      latest !== null &&
+      (saved.shares ?? []).some(
+        ({ shareId }) => isTeamShareId(shareId) && !latest.some((kept) => kept.shareId === shareId)
+      )
     return latest && latest !== saved.shares ? { shares: [...latest] } : {}
   })
+  // Their devices are the ended share's and sign in no more: this closes what is still open.
+  if (endsTeamShare && !(await endDevices(bot.id, delivery.accountId).catch(() => false))) {
+    console.warn('[bots] a teammate’s devices are not all disconnected yet', { botId: bot.id })
+  }
   return resolved
 }
 
@@ -80,6 +79,7 @@ export type BotShareOfferMint = (input: {
   botId: string
   accountId: string
   devicePublicKey: string
+  acceptedShareId: string
   /** From a phone's own sign-in: its pass, which must be for this account and key. */
   signedInPhone?: { phonePass: string | undefined; phoneKey: string }
 }) => Promise<BotTeamShareOffer>
@@ -180,6 +180,7 @@ export async function acceptBotShare(
     botId: delivery.botId,
     accountId: share.accountId,
     devicePublicKey: delivery.devicePublicKey,
+    acceptedShareId: share.shareId,
     ...(delivery.phone
       ? { signedInPhone: { phonePass: delivery.phonePass, phoneKey: delivery.sealKey } }
       : {})

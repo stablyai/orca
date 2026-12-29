@@ -18,12 +18,10 @@ export async function endBotShare(
     ?.shares?.find((share) => share.shareId === shareId)
   // By hand until now: the team offers them the bot afresh, whatever they answered before.
   if (ending?.kind === 'account' && !isTeamShareId(shareId) && shareRoles.teamOf(botId)) {
-    await shareRoles
-      .saveTeams(() => {
-        const team = withNewOffer(shareRoles.teamOf(botId), ending.accountId)
-        return new Map(team ? [[botId, team]] : [])
-      })
-      .catch((error: unknown) => console.warn('[bots] no new offer for a removed person', error))
+    await shareRoles.saveTeams(() => {
+      const team = withNewOffer(shareRoles.teamOf(botId), ending.accountId)
+      return new Map(team ? [[botId, team]] : [])
+    })
   }
   const bot = await removeBotShare(
     {

@@ -56,7 +56,8 @@ export async function memberInTurn(
   botId: string
 ): Promise<{ accountId: string } | null> {
   const { shareRoles } = runtime.parts.bots.records
-  const read = shareRoles.teamOf(botId) && (await readBotWriteTurn(runtime, sessionId, undefined))
+  const mayHaveTeam = !shareRoles.readable() || shareRoles.teamOf(botId)
+  const read = mayHaveTeam && (await readBotWriteTurn(runtime, sessionId, undefined))
   const [accountId, ...others] = read ? membersAmong(runtime, botId, read.turn).members : []
   if (others.length > 0) {
     throw new InvalidArgumentError(SEVERAL_MEMBERS)

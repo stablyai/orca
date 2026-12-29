@@ -248,6 +248,7 @@ it('saves the phone in a form older builds refuse, and a computer as before', as
   // As an extra field they would sign the phone in with a computer's rights.
   expect(saved[0]).toMatchObject({ deviceId: phone.deviceId, scope: 'signed-in-phone' })
   expect(Object.keys(saved[1]).toSorted()).toEqual([
+    'acceptedShareId',
     'accountId',
     'botId',
     'deviceId',
