@@ -241,10 +241,12 @@ export const BOT_SLACK_METHODS = [
       const cloud = context.runtime.parts.bots.getConnectorCloud()
       const link = `${botId} ${teamId}`
       const code = Symbol(link)
-      newestHandOff.set(link, code)
       const handOff = () =>
         withHostCloudClient(context, (client) => client.handOffSlackApp(botId, teamId))
       const answer = await (cloud ? cloud.withConnection(handOff) : handOff())
+      if (answer.ok) {
+        newestHandOff.set(link, code)
+      }
       // The cloud takes only the newest code, so one more, given to nobody, ends this one.
       endSignInWithAccess(context, () => (newestHandOff.get(link) === code ? handOff() : undefined))
       return answer
