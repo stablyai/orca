@@ -1,4 +1,7 @@
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import {
   buildVibeHistoryCopyCommand,
   canPrepareVibeHistoryCopy
@@ -25,7 +28,6 @@ import {
   buildAiVaultRemoteResumeStartup,
   resolveAiVaultResumeHostShell
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-host-startup'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type AiVaultResumeWorktreeArgs = {
   state: AiVaultResumePlatformState
