@@ -29,6 +29,7 @@ export type Host = {
   pendingAcks: number[]
   ackImmediate?: ReturnType<typeof setImmediate>
   retired: boolean
+  initFailed?: boolean
   /** Its loss is counted once, by whichever of port close or process exit main hears first. */
   lossCounted: boolean
   /** The owner's context, taken at the first port close, before any worker fails. */

@@ -25,12 +25,27 @@ const electronMock = await vi.hoisted(async () => {
     }
   }
   class FakeUtilityChild extends EventEmitter {
-    readers: FakePort[] = []
+    readers = new Map<number, FakePort>()
+    budget = new UtilityWorkerRelayBudget(
+      (id, bytes, seq) => {
+        const json = Buffer.from(bytes).toString()
+        this.readers.get(id)!.postMessage({ type: 'json-message', json, more: false, seq })
+      },
+      () => {
+        throw new Error('unexpected relay expiry')
+      }
+    )
     killed = false
     stderr = new EventEmitter()
     postMessage(message: UtilityWorkerHostRequest, ports: FakePort[]): void {
       if (message.type === 'spawn') {
-        this.readers.push(ports[0]!)
+        this.readers.set(message.id, ports[0]!)
+      } else if (message.type === 'budget') {
+        this.budget.setLimit(message.bytes)
+      } else if ('seqs' in message) {
+        this.budget.ackBatch(message.seqs)
+      } else {
+        this.budget.ack(message.seq)
       }
     }
     kill(): boolean {
@@ -190,41 +205,122 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
   })
 })
 
-it('opens the next journal read in a fresh host while an older reader finishes', async () => {
+const initFailure = {
+  type: 'error',
+  error: { name: 'Error', code: 'ERR_WORKER_INIT_FAILED', message: 'EINVAL' }
+}
+
+async function readerHost() {
   const { UtilityWorkerHost } = await import('./utility-worker-host')
-  const { JournalSqlReaderPool } =
-    await import('../native-chat/agent-session-journal/journal-sql-reader-pool')
-  const { setJournalSqlReaderSpawner } =
-    await import('../native-chat/agent-session-journal/sql-reader/journal-sql-reader-spawn')
   const host = new UtilityWorkerHost(
     'Orca chat reader',
     () => 'host.js',
     () => {
       throw new Error('unexpected in-process fallback')
-    }
+    },
+    undefined,
+    undefined,
+    1024
   )
-  const spawn = () => host.spawn({ filename: 'reader.js', name: 'orca-journal-sql-reader' })
-  setJournalSqlReaderSpawner(spawn)
-  const pool = new JournalSqlReaderPool('a.db', 'a.db', 'reader.js')
+  return () => host.spawn({ filename: 'reader.js', name: 'orca-journal-sql-reader' })
+}
+
+it('keeps active readers on one reply budget after a sibling fails to start', async () => {
+  const spawn = await readerHost()
+  const a = spawn()
+  const original = electronMock.children[0]!
+  original.emit('message', { type: 'ready' })
+  const releases: (() => void)[] = []
+  const receive = (message: string, release: () => void) => {
+    if (message === 'ready') {
+      release()
+    } else {
+      releases.push(release)
+    }
+  }
+  a.on('message', receive)
+  const reply = Buffer.from(JSON.stringify('x'.repeat(776)))
+  original.budget.offer(1, Buffer.from('"ready"'))
+  original.budget.offer(1, reply)
+  const b = spawn()
+  b.once('error', (error) => expect(error).toMatchObject({ code: 'ERR_WORKER_INIT_FAILED' }))
+  original.readers.get(2)!.postMessage(initFailure)
+  const c = spawn()
+  c.on('message', receive)
+  electronMock.children[1]?.emit('message', { type: 'ready' })
+  const current = electronMock.children.at(-1)!
+  current.budget.offer(3, Buffer.from('"ready"'))
+  current.budget.offer(3, reply)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(a.unreleasedBytes! + c.unreleasedBytes!).toBe(778)
+  releases[0]!()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(c.unreleasedBytes).toBe(778)
+  releases[1]!()
+  original.readers.get(1)!.postMessage({ type: 'exit', code: 0 })
+  current.readers.get(3)!.postMessage({ type: 'exit', code: 0 })
+  expect(original.killed).toBe(true)
+})
+
+it('replaces a host with a terminating reader and drains it even if exit never arrives', async () => {
+  const spawn = await readerHost()
   vi.useFakeTimers()
   try {
     const sibling = spawn()
     const original = electronMock.children[0]!
     original.emit('message', { type: 'ready' })
-    const active = original.readers[0]!
-    active.postMessage({ type: 'loaded' })
-    const first = pool.importState('a')
-    original.readers[1]!.postMessage({
-      type: 'error',
-      error: { name: 'Error', code: 'ERR_WORKER_INIT_FAILED', message: 'EINVAL' }
+    const failed = spawn()
+    failed.once('error', (error) => expect(error).toMatchObject({ code: 'ERR_WORKER_INIT_FAILED' }))
+    original.readers.get(2)!.postMessage(initFailure)
+    const stopped = sibling.terminate()
+    const next = spawn()
+    const fresh = electronMock.children[1]!
+    fresh.emit('message', { type: 'ready' })
+    const received = Promise.withResolvers<string>()
+    next.on('message', (message, release) => {
+      release()
+      received.resolve(message)
     })
-    await expect(first).rejects.toMatchObject({ code: 'ERR_WORKER_INIT_FAILED' })
+    fresh.budget.offer(3, Buffer.from('"ready"'))
+    await expect(received.promise).resolves.toBe('ready')
+    expect(original.killed).toBe(false)
+    await vi.runAllTimersAsync()
+    expect(original.killed).toBe(true)
+    await expect(stopped).resolves.toBe(1)
+    expect(fresh.killed).toBe(false)
+    const done = next.terminate()
+    fresh.readers.get(3)!.postMessage({ type: 'exit', code: 0 })
+    await expect(done).resolves.toBe(0)
+    await vi.runAllTimersAsync()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('opens the next journal read after two failed starts without siblings', async () => {
+  const spawn = await readerHost()
+  const { JournalSqlReaderPool } =
+    await import('../native-chat/agent-session-journal/journal-sql-reader-pool')
+  const { setJournalSqlReaderSpawner } =
+    await import('../native-chat/agent-session-journal/sql-reader/journal-sql-reader-spawn')
+  setJournalSqlReaderSpawner(spawn)
+  const pool = new JournalSqlReaderPool('a.db', 'a.db', 'reader.js')
+  vi.useFakeTimers()
+  try {
+    for (const index of [0, 1]) {
+      const first = pool.importState('a')
+      const original = electronMock.children[index]!
+      original.emit('message', { type: 'ready' })
+      original.readers.get(index + 1)!.postMessage(initFailure)
+      await expect(first).rejects.toMatchObject({ code: 'ERR_WORKER_INIT_FAILED' })
+      expect(original.killed).toBe(true)
+    }
 
     // Only a fresh process can start another thread.
     const retry = pool.importState('b').catch((error: unknown) => error)
-    const fresh = electronMock.children[1]
+    const fresh = electronMock.children[2]
     fresh?.emit('message', { type: 'ready' })
-    const reader = fresh?.readers[0]
+    const reader = fresh?.readers.get(3)
     reader?.on(
       'message',
       ({ data }: { data: { type: 'terminate' } | { type: 'post'; message: { id: number } } }) => {
@@ -246,10 +342,6 @@ it('opens the next journal read in a fresh host while an older reader finishes',
     reader?.postMessage({ type: 'json-message', more: false, json: '{"type":"ready"}' })
     await vi.advanceTimersByTimeAsync(10000)
     expect(await retry).toEqual({ state: 'ready', epoch: 'b' })
-    expect(original.killed).toBe(false)
-    active.postMessage({ type: 'exit', code: 0 })
-    await expect(sibling.terminate()).resolves.toBe(0)
-    expect(original.killed).toBe(true)
     await pool.close()
     await vi.runAllTimersAsync()
     expect(fresh?.killed).toBe(true)

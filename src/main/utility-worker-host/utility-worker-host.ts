@@ -151,8 +151,20 @@ export class UtilityWorkerHost {
   }
 
   private liveHost(): Host {
-    if (this.host && !this.host.retired) {
-      return this.host
+    const current = this.host
+    if (current && !current.retired) {
+      // Active siblings must share one reply budget until they all request termination.
+      if (
+        !current.initFailed ||
+        [...current.workers.values()].some((worker) => !worker.terminating)
+      ) {
+        return current
+      }
+      this.host = undefined
+      const error = new Error(`${this.serviceName} replaced after worker initialization failed`)
+      for (const worker of current.workers.values()) {
+        worker.failAfterDrain(error, 1)
+      }
     }
     const child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath())
     const host: Host = {
@@ -225,9 +237,8 @@ export class UtilityWorkerHost {
   ): void {
     host.workers.delete(worker.id)
     if (error?.code && RESOURCE_START_FAILURES.has(error.code)) {
-      // Stop sending new threads to a host that failed to initialize one. Let siblings drain.
-      if (error.code === 'ERR_WORKER_INIT_FAILED' && this.host === host) {
-        this.host = undefined
+      if (error.code === 'ERR_WORKER_INIT_FAILED') {
+        host.initFailed = true
       }
       this.workerOutOfMemory(host, worker, error.code)
       worker.fail(error, 1)
@@ -276,7 +287,7 @@ export class UtilityWorkerHost {
   }
 
   private scheduleIdleExit(host: Host): void {
-    if (host !== this.host && !host.retired && !host.lossCounted && host.workers.size === 0) {
+    if (host.initFailed && !host.retired && !host.lossCounted && host.workers.size === 0) {
       this.retireAndStop(host)
       return
     }
