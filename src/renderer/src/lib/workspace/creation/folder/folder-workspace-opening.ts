@@ -50,7 +50,9 @@ export function openCreatedFolderWorkspace({
   if (chatPlan) {
     const started = beginStructuredAgentSessionProvisionalLaunch({
       plan: chatPlan,
-      focusIntent: captureNativeChatComposerFocusIntent(),
+      // An intent opens the chat before the host answers; a declined draft must still reach the terminal.
+      focusIntent:
+        chatPlan.promptDelivery === 'draft' ? undefined : captureNativeChatComposerFocusIntent(),
       hooks: {},
       declinedTerminal: { agentArgs: launch.agentArgs },
       target: { worktreeId: folderWorkspaceKey(workspace.id) },
