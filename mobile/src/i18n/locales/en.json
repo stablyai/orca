@@ -6122,7 +6122,8 @@
       "chooseSetupScript": "Choose whether to run the setup script.",
       "projectUnavailableOnHost": "This item's project isn't available on this host.",
       "searchFailed": "Search failed",
-      "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating."
+      "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating.",
+      "jiraLinkFailed": "Couldn't load this Jira link. Clear the field and paste it again."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configured"
@@ -6235,7 +6236,9 @@
       "create": "Create",
       "fileInRow": "File in",
       "connectLinear": "Connect Linear",
-      "source": "Create in"
+      "source": "Create in",
+      "linearTeamsFailed": "Couldn't load Linear teams.",
+      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer."
     },
     "filterPickers": {
       "switchWorkspaceFailed": "Failed to switch workspace",
