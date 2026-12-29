@@ -86,14 +86,10 @@ function AgentCapabilitiesSetupForRuntime(
     }),
     [browserUseBlocked, computerUseBlocked, requestedSetup]
   )
-  // Null once this guide closes or moves to another host, so a Replace still planning can't ask.
-  // Why a layout effect: the install hook's own mounted check can clear just after the close commits.
-  const latestFeatureSetupRef = useRef<OnboardingFeatureSetupSelection | null>(null)
+  // Lets a Replace still planning notice that these choices changed.
+  const latestFeatureSetupRef = useRef(featureSetup)
   useLayoutEffect(() => {
     latestFeatureSetupRef.current = featureSetup
-    return () => {
-      latestFeatureSetupRef.current = null
-    }
   }, [featureSetup])
   const [setupBusyLabel, setSetupBusyLabel] = useState<string | null>(null)
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction

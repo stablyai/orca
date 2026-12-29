@@ -8,7 +8,7 @@ import {
   bundledSkillSetupChanges,
   type BundledSkillSetupChanges
 } from '@/lib/skills/presentation/bundled-skill-setup-copy'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
@@ -36,7 +36,6 @@ import {
   type BundledSkillUnsupportedReason
 } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import { notifyInstalledAgentSkillsChanged } from '../discovery/installed-agent-skill-discovery'
-import { useMountedRef } from '../../useMountedRef'
 import {
   skillBackupHost,
   type SkillBackupHost
@@ -105,7 +104,14 @@ export function useBundledSkillInstall(options: {
   const attempt = targetKey ? attempts.get(targetKey) : undefined
   const current = attempt?.registration === registration ? attempt : undefined
   const runningRef = useRef(new Map<string, InstallAttempt>())
-  const mountedRef = useMountedRef()
+  const mountedRef = useRef(true)
+  // Why a layout effect: a plan can answer after a row closes but before passive cleanup runs.
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const confirm = useConfirmationDialog()
 
   const install = useCallback(
@@ -243,7 +249,7 @@ export function useBundledSkillInstall(options: {
       }
       return next
     },
-    [attempt, confirm, mountedRef, onFinished, registration, setAttempts, target, targetKey]
+    [attempt, confirm, onFinished, registration, setAttempts, target, targetKey]
   )
 
   const lastRequest = current?.request
