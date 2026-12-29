@@ -11,7 +11,7 @@ import {
   confirmsListedEffortAtSend,
   usesModelSpecificAcpEfforts
 } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { acceptedModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import {
   describeEffortRange,
   effortIsInRange,
@@ -303,7 +303,7 @@ async function offeredEfforts(
   }
   const row = await savedModelRow(runtime, agent, model)
   if (row && row.effortsKnown !== false) {
-    const choices = surface === 'structured' ? structuredModelEfforts(row) : row.efforts
+    const choices = surface === 'structured' ? acceptedModelEfforts(row) : row.efforts
     const levels = choices.map(({ value }) => value)
     return {
       // The saved listing can change after the one that admitted this start (Antigravity only).
