@@ -143,7 +143,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['ref', 'old', 'new'],
     notes: [
       AS_OWNER,
-      'Each old text must be in the doc exactly once (or pass --all); otherwise nothing changes and Orca says which one. Copy old text from `orca docs read`, one paragraph at a time.',
+      'Each old text must be in the doc exactly once (or pass --all). Otherwise nothing changes and Orca says which one. Copy one paragraph at a time from the document body in `orca docs read`. Link targets are for reference only.',
       'Many fixes go in one call that applies all or none: --pairs-file with a JSON list [{"old":"teh","new":"the"}, …].',
       'To proofread, use --suggest: each fix becomes a suggestion the owner accepts or rejects in Docs.'
     ],
@@ -161,7 +161,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['ref'],
     notes: [
       AS_OWNER,
-      '--on anchors the comment to that text, which must be in the doc exactly once.'
+      '--on anchors the comment to text that occurs exactly once. Copy the quote from the document body in `orca docs read`. Link targets are for reference only.'
     ],
     examples: ['orca docs comment 1AbC…xyz --on "by Friday" --body "Is this still the date?"']
   },

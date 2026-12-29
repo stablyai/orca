@@ -8,7 +8,18 @@ export const ParagraphElementSchema = lazyZodSchema(() => {
   }
   return z.object({
     startIndex: z.number().optional(),
-    textRun: z.object({ content: z.string().optional(), ...suggestions }).optional(),
+    textRun: z
+      .object({
+        content: z.string().optional(),
+        textStyle: z
+          .object({
+            link: z.object({ url: z.string().optional() }).optional()
+          })
+          .optional()
+          .catch(undefined),
+        ...suggestions
+      })
+      .optional(),
     footnoteReference: z
       .object({
         footnoteId: z.string().optional(),
@@ -44,6 +55,26 @@ export type ParagraphElement = z.infer<typeof ParagraphElementSchema>
 
 function labeledValue(label: string | undefined, value: string): string {
   return label && label !== value ? `${label} (${value})` : value
+}
+
+// A label may span text runs. Keep its destination out of the text copied for edits.
+export function collectParagraphLinks(parts: ParagraphElement[], links: Set<string>): void {
+  let label = ''
+  for (const [index, part] of parts.entries()) {
+    const url = part.textRun?.textStyle?.link?.url
+    if (!url) {
+      continue
+    }
+    label += part.textRun?.content ?? ''
+    if (parts[index + 1]?.textRun?.textStyle?.link?.url === url) {
+      continue
+    }
+    const text = label.trim()
+    if (text && text !== url && `mailto:${text}` !== url) {
+      links.add(labeledValue(text, url))
+    }
+    label = ''
+  }
 }
 
 function elementText(part: ParagraphElement): string {
