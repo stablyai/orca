@@ -64,11 +64,11 @@ export function UsageDailyTokenChart<T extends { day: string }>({
         <h4 className="text-sm font-semibold text-foreground">{title}</h4>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
-      <div className="overflow-x-auto">
-        <div className="grid h-56 min-w-xl grid-cols-10 items-end gap-3">
+      <div className="scrollbar-sleek overflow-x-auto">
+        <div className="flex h-56 items-end gap-3">
           {shownDays.map((entry) => (
-            <div key={entry.day} className="flex h-full min-w-0 flex-col justify-end gap-2">
-              <span className="text-center text-[11px] text-muted-foreground">
+            <div key={entry.day} className="flex h-full min-w-12 flex-1 flex-col justify-end gap-2">
+              <span className="text-center text-2xs text-muted-foreground">
                 {formatTokens(getDayTotal(entry), intlLocale)}
               </span>
               <div className="flex min-h-0 flex-1 items-end justify-center">
@@ -105,7 +105,7 @@ export function UsageDailyTokenChart<T extends { day: string }>({
                   </div>
                 </div>
               </div>
-              <span className="text-center text-[11px] text-muted-foreground">
+              <span className="text-center text-2xs text-muted-foreground">
                 {entry.day.slice(5)}
               </span>
             </div>

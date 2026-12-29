@@ -25,9 +25,11 @@ import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installa
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
 import {
+  codexAccountOfLaunchHome,
   codexHomePathsEqual,
   getCompatibleSelectedCodexHomePath,
   resolveCodexHomeAfterManagedAuthReadiness,
+  selectedCodexAccountId,
   shouldSkipCodexHomeEnvForWindowsShell,
   shouldStripInheritedOrcaCodexHome
 } from '../../../pty/host-env/codex-home'
@@ -100,6 +102,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
+  const selectedBefore = selectedCodexAccountId(deps.getSettings?.(), target)
   let selectedCodexHomePath = !args.preAdopted
     ? getCompatibleSelectedCodexHomePath(
         target,
@@ -132,6 +135,18 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
+  const codexResumeHomeSelected = Boolean(
+    codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
+  )
+  const codexLaunchAccount = args.preAdopted
+    ? null
+    : codexAccountOfLaunchHome({
+        launchCodexHomePath: selectedCodexHomePath,
+        pinnedByResume: codexResumeHomeSelected,
+        selectedBefore,
+        target,
+        settings: deps.getSettings?.()
+      })
   const validateCodexResumeDispatch = skipResumePrep
     ? undefined
     : bindCodexResumeDispatchValidator(codexResumeHome, selectedCodexHomePath)
@@ -156,9 +171,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     baseEnv,
     env: baseEnv,
     selectedCodexHomePath,
-    codexResumeHomeSelected: Boolean(
-      codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
-    ),
+    codexLaunchAccount,
+    codexResumeHomeSelected,
     skipCodexHomeEnv,
     stripInheritedOrcaCodexHome:
       args.isDaemonHostSpawn &&

@@ -2,6 +2,7 @@ import type { AgentProviderSessionMetadata } from '../../../../shared/agent-sess
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
+import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -36,6 +37,8 @@ export type PtySpawnHostEnv = {
   baseEnv: Record<string, string> | undefined
   env: Record<string, string> | undefined
   selectedCodexHomePath: string | null
+  /** Owner of the selected home, decided with it so a switch during the start cannot rename it. */
+  codexLaunchAccount: CodexPaneAccountRecord | null
   codexResumeHomeSelected: boolean
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean

@@ -1354,12 +1354,13 @@ export class CompositionHelper {
       ? this._cellColor(cell.getBgColorMode(), cell.getBgColor(), brighten) ?? color.opaque(colors.background)
       : this._cellColor(cell.getFgColorMode(), cell.getFgColor(), brighten);
     const background = this._cellBackground(cell);
-    if (background && !treatGlyphAsBackgroundColor(cell.getCode())) {
-      // The grid's minimum contrast, which it halves for dim cells.
-      const ratio = this._optionsService.rawOptions.minimumContrastRatio / (cell.isDim() ? 2 : 1);
-      fg = color.ensureContrastRatio(background, fg ?? colors.foreground, ratio) ?? fg;
-    }
-    if (cell.isDim()) {
+    const contrastColor = background && !treatGlyphAsBackgroundColor(cell.getCode())
+      ? color.ensureContrastRatio(background, fg ?? colors.foreground, this._optionsService.rawOptions.minimumContrastRatio, !!cell.isDim())
+      : undefined;
+    if (contrastColor) {
+      // Like the grid, a contrast-adjusted dim color is drawn without the dim opacity.
+      fg = contrastColor;
+    } else if (cell.isDim()) {
       fg = color.multiplyOpacity(fg ?? colors.foreground, 0.5);
     }
     if (cell.isInvisible()) {
