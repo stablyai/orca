@@ -1,45 +1,24 @@
 import { useLayoutEffect, useState } from 'react'
-import { getRepoSshConnectionId } from '../../../../../src/shared/execution-host/execution-host'
-import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
-import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability'
-import { useHostDescriptor } from '../../../host-descriptors/host-descriptor-store'
-import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
 import { useTakenWorkspaceNames } from '../runtime/use-taken-workspace-names'
 import { BottomDrawerModalHost } from '../../../components/bottom-drawer/bottom-drawer-modal-host'
-import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
+import type { NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
-import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
 import { useNewWorkspaceCreateSubmit } from '../runtime/use-new-workspace-create-submit'
-import { useNewWorkspaceExecutionTarget } from '../runtime/use-new-workspace-execution-target'
-import { useNewWorkspaceRepositories } from '../runtime/use-new-workspace-repositories'
-import { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace-runtime-context'
-import { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
 import {
   isAddProjectView,
   useNewWorktreeDrawerNavigation
 } from './use-new-worktree-drawer-navigation'
-import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
 import { useGroupWorkspaceCreate } from './use-new-workspace-group-target'
-import { resolveFormHost } from './new-workspace-form-host'
-import {
-  useModalLifecycle,
-  useNewWorkspaceAvailability,
-  useNewWorkspaceComposerState
-} from './use-new-workspace-modal-state'
-import { LauncherBox, LauncherMenus, useLauncherMenu } from '../../launcher/LauncherBox'
+import { useModalLifecycle, useNewWorkspaceAvailability } from './use-new-workspace-modal-state'
+import { LauncherBox, LauncherMenus } from '../../launcher/LauncherBox'
 import { launcherBoxState } from '../../launcher/launcher-box-state'
-import { LauncherDictationScope, useLauncherDictation } from '../../launcher/launcher-dictation'
+import { LauncherDictationScope } from '../../launcher/launcher-dictation'
 import { closeLauncherTop, launcherNavigation } from '../../launcher/launcher-navigation'
 import { LauncherSheets } from '../../launcher/LauncherSheets'
-import { useLauncherRows } from '../../launcher/use-launcher-place'
-import { useLauncher } from '../../launcher/use-launcher'
-import { useClientState } from '../../../query/host-mutation'
-import { useLauncherDraft } from '../../launcher/use-launcher-draft'
-import { readAgentChoice } from '../../launcher/launcher-last-choice'
+import { useLauncherRepositories, useLauncherTarget } from './use-launcher-target'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
   // A reconnect swaps clients. Keep the form on the same host until the modal closes.
@@ -57,174 +36,46 @@ function folderCreateTarget(launch: NonNullable<NewWorktreeModalProps['folderLau
   }
 }
 
-function useLauncherRepositories(props: NewWorktreeModalProps) {
-  const { hostId, visible, client: desktopClient, serverClients, folderLaunch } = props
-  const draft = useLauncherDraft(
-    hostId,
-    visible,
-    folderLaunch
-      ? JSON.stringify([
-          folderLaunch.executionHostId,
-          folderLaunch.parentWorkspace,
-          folderLaunch.repoId
-        ])
-      : ''
-  )
-  const [preferLast, setPreferLast] = useState(false)
-  const startsThreads = !folderLaunch && props.onThreadStarted !== undefined
-  const desktopDefaultHost = useDesktopDefaultWorktreeHost(hostId)
-  const repoCatalog = useNewWorkspaceRepositories({
-    client: desktopClient,
-    serverClients,
-    hostId,
-    visible,
-    preferLast: startsThreads && preferLast && draft.knownEmpty,
-    defaultWorktreeHostId: desktopDefaultHost.defaultWorktreeHostId,
-    initialRepo: folderLaunch && {
-      id: folderLaunch.repoId,
-      executionHostId: folderLaunch.executionHostId
-    }
-  })
-  return { draft, startsThreads, desktopDefaultHost, repoCatalog, setPreferLast }
-}
-
-function useFormExecution(
-  { hostId, visible }: NewWorktreeModalProps,
-  formHost: ReturnType<typeof resolveFormHost>,
-  repoCatalog: ReturnType<typeof useNewWorkspaceRepositories>,
-  isGroup: boolean
-) {
-  const { client, repoServer } = formHost
-  const { selectedRepo } = repoCatalog
-  const repoRuntime = useNewWorktreeRuntimeCapabilities(client, visible)
-  // The desktop's own run target is named for the desktop, whichever host the picked repo is on.
-  const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
-  const hostPlatform = repoServer ? desktopPlatform : repoRuntime.hostPlatform
-  const selectedRepoConnectionId =
-    isGroup || !selectedRepo ? null : getRepoSshConnectionId(selectedRepo)
-  const executionTarget = useNewWorkspaceExecutionTarget({
-    ...formHost,
-    hostId,
-    connectionId: selectedRepoConnectionId,
-    repoId: isGroup ? undefined : selectedRepo?.id,
-    ready: isGroup || repoCatalog.selectionSettled,
-    visible
-  })
-  const setupScript = useNewWorkspaceSetupScript({
-    client,
-    selectedRepo: isGroup ? null : selectedRepo
-  })
-  return { repoRuntime, hostPlatform, selectedRepoConnectionId, executionTarget, setupScript }
-}
-
 function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const t = useMobileTranslation()
   const {
     visible,
     client: desktopClient,
-    serverClients,
     hostId,
     hostLabelById,
-    existingWorktrees,
     openExternalUrl,
     folderLaunch
   } = props
   const { cancel, onClose, onCreated, onStarted } = useModalLifecycle(props)
-  const { draft, startsThreads, desktopDefaultHost, repoCatalog, setPreferLast } =
-    useLauncherRepositories(props)
+  const repositories = useLauncherRepositories(props)
+  const { draft, desktopDefaultHost, repoCatalog } = repositories
   const { note, setNote, prompt, setPrompt, settleDraft } = draft
   const { repos, selectedRepo, lockAutoSelection, lockWith } = repoCatalog
   const navigation = useNewWorktreeDrawerNavigation(visible)
-  // A folder's form adds to that folder's repos only, so it offers no new project.
-  const addProject = useNewWorkspaceAddProject({
-    visible: visible && !folderLaunch,
-    client: desktopClient,
-    hostId,
-    hostCapabilities: folderLaunch ? undefined : props.hostCapabilities,
-    serverClients,
-    hostLabelById,
-    // An added project is picked as a picker pick is, dropping a source from another repo.
-    admitRepo: (repo, executionHost) =>
-      selectRepo(repoCatalog.admitRepo(repo, executionHost), true),
-    relist: repoCatalog.relist,
-    repos: repoCatalog.allRepos,
-    drawerView: navigation.formContentView,
-    transitionDrawer: navigation.transitionDrawer
-  })
-  const { groupPick } = addProject
-  // A picked group's workspace opens its folder on the group's computer: a name, no source, no repo setup.
-  const group = groupPick.selected
-  const formHost = resolveFormHost({ group, selectedRepo, serverClients, desktopClient })
-  const { repoServer, client } = formHost
-  const [error, setError] = useState('')
-  const desktopState = useClientState(desktopClient)
-  const projectState = useClientState(client)
-  const dictation = useLauncherDictation({
-    awayDraft: draft.task,
-    connState: desktopState,
-    client: desktopClient,
-    hostId,
-    setPrompt,
-    lockAutoSelection,
-    setError
-  })
-  const { menu, setMenu, menuAnchors, typing } = useLauncherMenu()
-  const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer, setPreferLast)
-  desktopDefaultHost.observeDesktopRuntime(!repoServer, runtime)
-  const { repoRuntime, hostPlatform, selectedRepoConnectionId, executionTarget, setupScript } =
-    useFormExecution(props, formHost, repoCatalog, groupPick.pickedName !== null)
-  const catalog = useLauncherRows({
-    enabled: startsThreads && !group && groupPick.pickedName == null,
-    desktopClient,
-    hostId,
-    hostCapabilities: props.hostCapabilities,
-    repoServer,
-    desktopRows: existingWorktrees,
-    repo: selectedRepo
-  })
-  const { composer, hasManualSource, selectedRepoIsGit } = useNewWorkspaceComposerState({
-    client,
-    visible,
-    selectedRepo,
-    existingWorktrees: catalog.rows,
-    group,
-    folderLaunch,
-    lockAutoSelection,
-    onError: setError
-  })
-  const agentSelection = useNewWorkspaceAgentSelection({
-    visible,
-    runtimeSettings: runtime.runtimeSettings,
-    detection: executionTarget.agentDetection,
-    lastAgentId:
-      draft.status === 'loaded' ? (readAgentChoice(draft.agentChoice)?.agent ?? null) : undefined
-  })
-  const launcher = useLauncher({
-    ...formHost,
-    hostId,
-    desktopClient,
-    catalog,
-    serverClients,
-    hostLabelById,
-    desktopCapabilities: props.hostCapabilities,
-    projectCapabilities: repoRuntime.hostCapabilities,
-    settingsPending: runtime.settingsPending,
-    savedModelLists: repoRuntime.savedModelLists,
-    agentSelection,
-    startsThreads,
-    lockAutoSelection,
-    lastVisit: dictation.busy ? null : repoCatalog.lastVisit,
-    desktopRows: existingWorktrees,
-    repo: selectedRepo,
-    hasSource: hasManualSource,
-    open: menu ?? navigation.drawerView,
-    hostSettings: runtime.runtimeSettings,
-    draft,
-    hasUploadTarget: groupPick.pickedName !== null ? !!group : !!selectedRepo,
-    connectionId: selectedRepoConnectionId,
+  const {
+    addProject,
+    formHost,
+    error,
     setError,
-    onStarted
-  })
+    desktopState,
+    projectState,
+    dictation,
+    menus,
+    runtime,
+    execution,
+    catalog,
+    composer,
+    selectedRepoIsGit,
+    agentSelection,
+    launcher,
+    selectRepo
+  } = useLauncherTarget(props, repositories, navigation, onStarted)
+  const { groupPick } = addProject
+  const group = groupPick.selected
+  const { repoServer, client } = formHost
+  const { menu, setMenu, menuAnchors, typing } = menus
+  const { repoRuntime, hostPlatform, selectedRepoConnectionId, executionTarget, setupScript } =
+    execution
   const { models, placement, bots, threadStart, agentBack, attachments } = launcher
   const hasOtherTarget =
     groupPick.options.length > 0 || groupPick.pickedName !== null || bots.pickedKey !== null
@@ -321,20 +172,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   })
 
   const views = launcherNavigation({ navigation, placement, composer, setError })
-
-  function selectRepo(repo: MobileWorkspaceRepo, clearRepoScopedSource: boolean): void {
-    groupPick.clear()
-    bots.pick(null)
-    const repoChanged = !selectedRepo || !isSameMobileWorkspaceRepo(repo, selectedRepo)
-    repoCatalog.setSelectedRepo(repo)
-    if (
-      clearRepoScopedSource &&
-      repoChanged &&
-      !shouldPreserveWorkspaceSourceOnRepoChange(composer.linkedWorkItem)
-    ) {
-      composer.handleClearSmartNameSelection()
-    }
-  }
 
   const [submittingDraft, setSubmittingDraft] = useState(false)
   const { box, submit, startsNew, agentNotice, shownError } = launcherBoxState({

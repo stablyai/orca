@@ -62,6 +62,30 @@ type Props = {
 
 const NO_JIRA_SITES: readonly JiraSite[] = []
 
+function useSourceSearchFocus(visible: boolean) {
+  const inputRef = useRef<TextInputInstance>(null)
+  // Focus after opening interactions settle; native autoFocus alone may show no keyboard.
+  useEffect(() => {
+    if (!visible) {
+      return
+    }
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const task = runAfterInteractions(() => {
+      timeout = setTimeout(() => {
+        inputRef.current?.focus()
+      }, SOURCE_INPUT_FOCUS_DELAY_MS)
+    })
+    return () => {
+      task.cancel()
+      if (timeout) {
+        clearTimeout(timeout)
+      }
+    }
+  }, [visible])
+
+  return inputRef
+}
+
 export function SmartWorkspaceSourceDrawer({
   visible,
   client,
@@ -85,7 +109,7 @@ export function SmartWorkspaceSourceDrawer({
   const [mrStateFilter, setMrStateFilter] = useState<MrStateFilter>('opened')
   // Its own text: a search is not a workspace name until it is chosen as one.
   const [query, setQuery] = useState('')
-  const inputRef = useRef<TextInputInstance>(null)
+  const inputRef = useSourceSearchFocus(visible)
   // Reseed only on open so a recreated availability object cannot reset the picked mode.
   const [wasVisible, setWasVisible] = useState(visible)
   if (wasVisible !== visible) {
@@ -95,25 +119,6 @@ export function SmartWorkspaceSourceDrawer({
       setMode(resolveDefaultSmartMode(availability))
     }
   }
-
-  // Focus after opening interactions settle; native autoFocus alone may show no keyboard.
-  useEffect(() => {
-    if (!visible) {
-      return
-    }
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    const task = runAfterInteractions(() => {
-      timeout = setTimeout(() => {
-        inputRef.current?.focus()
-      }, SOURCE_INPUT_FOCUS_DELAY_MS)
-    })
-    return () => {
-      task.cancel()
-      if (timeout) {
-        clearTimeout(timeout)
-      }
-    }
-  }, [visible])
 
   const effectiveMode =
     page?.mode ?? (availableModes.includes(mode) ? mode : (availableModes[0] ?? 'text'))

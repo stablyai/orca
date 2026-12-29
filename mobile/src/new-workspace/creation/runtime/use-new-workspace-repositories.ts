@@ -67,6 +67,24 @@ function resolvePreferredNewWorkspaceRepo(
   )
 }
 
+function useRepoSelectionLock() {
+  const [selectionLocked, setSelectionLocked] = useState(false)
+  const selectionLockRef = useRef<'user' | 'fallback' | null>(null)
+  const lockAutoSelection = useCallback(() => {
+    selectionLockRef.current = 'user'
+    setSelectionLocked(true)
+  }, [])
+  const lockWith = useCallback(
+    <Args extends unknown[]>(fn: (...args: Args) => void) =>
+      (...args: Args) => {
+        lockAutoSelection()
+        fn(...args)
+      },
+    [lockAutoSelection]
+  )
+  return { selectionLocked, selectionLockRef, lockAutoSelection, lockWith }
+}
+
 // List desktop repos immediately; add each reachable server’s repos as it responds.
 export function useNewWorkspaceRepositories(args: {
   client: RpcClient | null
@@ -121,20 +139,7 @@ export function useNewWorkspaceRepositories(args: {
   // Outlives `admitted`: a project the host already had hidden stays pickable once its row lists.
   const [admittedRepo, setAdmittedRepo] = useState<MobileWorkspaceRepo | null>(null)
   const [pickedRepo, setPickedRepo] = useState<MobileWorkspaceRepo | null>(null)
-  const [selectionLocked, setSelectionLocked] = useState(false)
-  const selectionLockRef = useRef<'user' | 'fallback' | null>(null)
-  const lockAutoSelection = useCallback(() => {
-    selectionLockRef.current = 'user'
-    setSelectionLocked(true)
-  }, [])
-  const lockWith = useCallback(
-    <Args extends unknown[]>(fn: (...args: Args) => void) =>
-      (...args: Args) => {
-        lockAutoSelection()
-        fn(...args)
-      },
-    [lockAutoSelection]
-  )
+  const { selectionLocked, selectionLockRef, lockAutoSelection, lockWith } = useRepoSelectionLock()
   const setSelectedRepo = useCallback(
     (repo: MobileWorkspaceRepo | null) => {
       if (repo != null) {
