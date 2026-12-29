@@ -3143,6 +3143,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Les indicateurs et pulsations continuent de bouger sans réveiller toute la fenêtre à chaque image. Cela consomme moins de CPU et de batterie pendant que les agents travaillent. Redémarrez pour appliquer.",
+        "killSwitched": "Mises en pause par Orca pour tous les utilisateurs en raison d’un problème connu.",
+        "paused": "Mises en pause pour cette version après des plantages graphiques. Désactivez-les puis réactivez-les pour réessayer.",
+        "active": "Actives dans cette session.",
+        "restartBanner": "Redémarrez Orca pour appliquer la modification.",
+        "restartNow": "Redémarrer maintenant",
+        "title": "Animations natives",
+        "description": "Consomme moins de CPU et de batterie pour les indicateurs et autres animations de chargement.",
+        "kw": {
+          "spinner": "indicateur",
+          "animation": "animation",
+          "battery": "batterie",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Barre latérale unifiée",
         "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
@@ -19207,9 +19223,6 @@
             "33dca8bbbe": "Une brève visite d'Orca, workflow par workflow.",
             "3567e147c8": "Découvrez Orca"
           },
-          "FeatureWallPreview": {
-            "a666384798": "Aussi dans ce workflow"
-          },
           "FeatureWallRail": {
             "69ea857689": "Terminé",
             "7593d15f94": "Workflows"
@@ -24300,7 +24313,7 @@
         "restoreFilesDescription": "Annule les modifications de fichiers effectuées par l’agent et manuellement depuis ce tour.",
         "checkingSnapshot": "Vérification de l’instantané des fichiers…",
         "folderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Rien n’a été modifié. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
-        "folderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris. Rien n’a été modifié.",
+        "folderChanged": "Orca ne peut pas confirmer que ce chemin pointe toujours vers le dossier dans lequel l’instantané a été pris. Rien n’a été modifié.",
         "checkpointUnavailable": "L’instantané des fichiers de ce message n’est plus disponible. Rien n’a été modifié.",
         "workspaceBusy": "Un autre chat est actif dans cet espace de travail. Arrêtez-le d’abord pour restaurer les fichiers, ou conservez les modifications de fichiers.",
         "gitIndexLocked": "Git est occupé dans cet espace de travail (.git/index.lock est verrouillé). Attendez la fin de l’autre opération Git et réessayez.",
@@ -24310,7 +24323,7 @@
         "unavailableCaptureFailed": "L’instantané des fichiers de ce message n’a pas pu être enregistré.",
         "unavailableNoCheckpoint": "Aucun instantané de fichiers n’a été enregistré pour ce message.",
         "unavailableFolderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
-        "unavailableFolderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris.",
+        "unavailableFolderChanged": "Orca ne peut pas confirmer que ce chemin pointe toujours vers le dossier dans lequel l’instantané a été pris.",
         "unavailableExpired": "L’instantané des fichiers de ce message n’est plus disponible.",
         "filesRestoreFailedAfterRewind": "Le chat a été ramené en arrière, mais les fichiers de l’espace de travail n’ont pas pu être restaurés. Les modifications sur le disque ont été conservées.",
         "filesKeptAfterRewind": "Certains fichiers ont été conservés, car Orca n’a pas pu déterminer s’ils existaient avant ce message.",
@@ -30555,6 +30568,11 @@
       "title": "Redémarrer Orca en mode graphique sécurisé ?",
       "message": "Le processus graphique d'Orca a planté à plusieurs reprises.",
       "detail": "Le mode graphique sécurisé désactive l'accélération matérielle et WebGL pour cette version d'Orca. Les terminaux et le contenu 3D peuvent s'afficher plus lentement. « Continuer l'exécution » ne modifie pas les réglages graphiques."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Redémarrer",
+      "title": "Redémarrer Orca sans les animations natives ?",
+      "detail": "Les animations natives sont expérimentales et peuvent être la cause du problème. Elles restent désactivées au prochain démarrage jusqu’à ce qu’Orca soit mis à jour ou que vous les réactiviez dans les Paramètres."
     }
   },
   "profileState": {
@@ -31953,44 +31971,6 @@
       "ship": {
         "name": "Livrer avec l’IA",
         "description": "Laissez l’IA préparer vos brouillons de commits et de PR."
-      }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Orchestration d’espaces de travail en parallèle"
-      },
-      "tile02": {
-        "title": "Terminal de niveau Ghostty"
-      },
-      "tile03": {
-        "title": "GitHub et Linear, en natif"
-      },
-      "tile04": {
-        "title": "Agents CLI pris en charge"
-      },
-      "tile05": {
-        "title": "Navigateur intégré + Mode conception"
-      },
-      "tile06": {
-        "title": "Espaces de travail distants"
-      },
-      "tile07": {
-        "title": "Éditeur Monaco, glisser vers l’agent"
-      },
-      "tile08": {
-        "title": "Revue dans le code, retour à l’agent"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Pensé pour le clavier"
-      },
-      "tile11": {
-        "title": "Suivi de l’utilisation et des limites de débit"
-      },
-      "tile12": {
-        "title": "PDF, images, CSV, Markdown"
       }
     }
   },
@@ -35646,6 +35626,9 @@
       "orca": {
         "only": "Connecter uniquement {{name}}",
         "already": "{{workspace}} a déjà Orca dans Slack. Cliquez sur Autoriser dans Slack pour ajouter {{name}}.",
+        "first": "Approuvez Orca dans Slack pour ajouter {{name}}. Vous ne le faites qu’une seule fois.",
+        "unopened": "Approuvez Orca dans Slack pour ajouter {{name}}.",
+        "declined": "Orca n’a pas été approuvé dans Slack.",
         "waitingDetail": "Terminez dans Slack. Si un administrateur doit approuver Orca, revenez ici une fois que c’est fait.",
         "continue": "Continuer dans Slack",
         "adding": "Ajout de {{name}} à Slack…",
@@ -36320,14 +36303,10 @@
       }
     },
     "workIntro": {
-      "title": "Les agents workers et le suivi des tâches sont désormais facultatifs",
-      "body": "Vos bots peuvent aussi faire le travail eux-mêmes et ne garder les tâches et les questions que dans le chat.",
-      "openSettings": "Ouvrir les paramètres",
-      "keep": "Conserver tel quel",
-      "exampleRequest": "Corriger le bug de connexion",
-      "exampleTask": "Trouver et corriger la cause",
-      "exampleWorker": "Correction de la connexion",
-      "exampleQuestion": "Supprimer Node 18 ?"
+      "eyebrow": "Nouveau dans Bots",
+      "title": "Les agents workers des bots sont désormais facultatifs",
+      "body": "Vos bots peuvent s’occuper eux-mêmes du code. Le suivi des tâches est aussi facultatif.",
+      "openSettings": "Ouvrir les paramètres"
     },
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
