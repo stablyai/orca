@@ -20,16 +20,11 @@ import {
   type VerifiedForegroundProcessProof
 } from './verified-foreground-process-proof'
 
-export { buildWslForegroundProcessScript } from './wsl-foreground-agent-processes'
 export {
   parseWslForegroundProcessRows,
   selectWslForegroundAgentCandidate
 } from './wsl-foreground-agent-processes'
 export { buildWslForegroundVerificationScript } from './wsl-foreground-agent-verification-script'
-export type {
-  WslForegroundAgentCandidate,
-  WslForegroundProcessRow
-} from './wsl-foreground-agent-processes'
 
 const FOREGROUND_TABLE_TIMEOUT_MS = 5_000
 const FOREGROUND_VERIFY_TIMEOUT_MS = 8_000
