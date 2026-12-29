@@ -1,1 +1,1 @@
-[{"name": "ns-same", "sha": "35137d41f94094de5d8ff17b12cb05564d029b16", "plain": true}]
+[{"name": "off50", "sha": "cf176856b8ea17f70c968ca1411f8d75cec6612e", "tree": "f2fb8ca9b6b724457e2387c80dd88ea08059916f", "serverOnly": true, "rounds": ["o50-secondwindow"]}]
