@@ -267,7 +267,7 @@ declare module 'orca/chat' {
   // with the new id, or as the answer to a call in that chat; as often as the app says it. Of these
   // calls Orca repeats only `send`, to the new id: the messages of before are not there. Threads keep
   // their ids; if one is not there any more, answer `gone`. Orca takes only a group that it had a
-  // message from, and only a new id that it never saw.
+  // message from, and only a new id that it never saw, at most 20 times for one group.
   // Orca does nothing yet when the bot joins or leaves.
 
   export interface Chat {

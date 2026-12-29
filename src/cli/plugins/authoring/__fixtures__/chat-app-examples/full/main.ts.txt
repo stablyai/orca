@@ -18,7 +18,8 @@ function toMessage(app: App, m: Message): Incoming {
     sentAt: m.time,
     text: m.text.replaceAll(app.botTag, '').trim(),   // the library writes others as @Name
     addressed: forMe ? 'me' : m.mentions.length > 0 ? 'others' : 'nobody',
-    replyTo: m.quoted && { id: m.quoted.id, ...words(m.quoted) },
+    // the id only if the quote is from this chat
+    replyTo: m.quoted && { id: m.quoted.room.id === m.room.id ? m.quoted.id : undefined, ...words(m.quoted) },
     forwarded: m.forwarded?.map(words) ?? [],
     files: m.files,
     link: m.link,
