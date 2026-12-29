@@ -196,7 +196,6 @@ function AutomationRow({
   }
   const open = (): void =>
     openBotAutomation(bot.hostId, automation.id, card.failed ? (row.latestRunId ?? null) : null)
-  const canChange = botMemberReason(bot) === null
   const toggle = pauseResume(t, enabled, setEnabled, saving || pending)
   const deleteItem: BotRowMenuItem | null = deletion
     ? {
@@ -235,35 +234,33 @@ function AutomationRow({
               ...(card.mark?.kind === 'ran' ? [{ text: ranText(card.mark.at, now) }] : [])
             ]
       }}
-      onOpen={canChange ? open : undefined}
-      contextMenu={canChange && deleteItem ? [deleteItem] : undefined}
+      onOpen={open}
+      contextMenu={deleteItem ? [deleteItem] : undefined}
       actions={
-        canChange ? (
-          <>
-            <PauseResumeButton item={toggle} />
-            <BotRowMoreMenu
-              groups={[
-                [
-                  {
-                    icon: <CirclePlay />,
-                    label: t('bots.automations.runNow', 'Run now'),
-                    onSelect: runNow,
-                    disabled: starting || pending
-                  },
-                  toggle
-                ],
-                [
-                  {
-                    icon: <ArrowUpRight />,
-                    label: t('bots.automations.openOnPage', 'Open on Automations page'),
-                    onSelect: () => openBotAutomation(bot.hostId, automation.id, null)
-                  }
-                ],
-                deleteItem ? [deleteItem] : []
-              ]}
-            />
-          </>
-        ) : undefined
+        <>
+          <PauseResumeButton item={toggle} />
+          <BotRowMoreMenu
+            groups={[
+              [
+                {
+                  icon: <CirclePlay />,
+                  label: t('bots.automations.runNow', 'Run now'),
+                  onSelect: runNow,
+                  disabled: starting || pending
+                },
+                toggle
+              ],
+              [
+                {
+                  icon: <ArrowUpRight />,
+                  label: t('bots.automations.openOnPage', 'Open on Automations page'),
+                  onSelect: () => openBotAutomation(bot.hostId, automation.id, null)
+                }
+              ],
+              deleteItem ? [deleteItem] : []
+            ]}
+          />
+        </>
       }
     />
   )
@@ -306,20 +303,18 @@ function WaitRow({
       }
       actionsShown={cancelling}
       actions={
-        botMemberReason(bot) ? undefined : (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="h-6"
-            disabled={cancelling}
-            onClick={cancel}
-            aria-label={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
-              name: automation.name
-            })}
-          >
-            {t('bots.waits.cancel', 'Cancel')}
-          </Button>
-        )
+        <Button
+          variant="ghost"
+          size="xs"
+          className="h-6"
+          disabled={cancelling}
+          onClick={cancel}
+          aria-label={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
+            name: automation.name
+          })}
+        >
+          {t('bots.waits.cancel', 'Cancel')}
+        </Button>
       }
     />
   )
