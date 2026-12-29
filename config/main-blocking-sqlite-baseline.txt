@@ -161,7 +161,7 @@
 34 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
 2 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
 6 src/main/runtime/orchestration/db/orchestration-state-probe.ts
-8 src/main/runtime/orchestration/db/owner-messages/owner-message-store.ts # blocks main: one indexed read or write of open rows per agent command or owner clear, and one read of all open rows (capped at 1 MiB) per Activity read
+8 src/main/runtime/orchestration/db/owner-messages/owner-message-store.ts # blocks main: one indexed read or write of open rows per agent command or owner clear, and one read of open rows (capped at 1 MiB) per Activity read
 4 src/main/runtime/orchestration/db/peer-runs/peer-run-queue-sql.ts
 20 src/main/runtime/orchestration/db/peer-runs/peer-run-store.ts
 6 src/main/runtime/orchestration/db/peer-runs/peer-worker-report-queries.ts
