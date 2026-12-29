@@ -27,7 +27,7 @@ export function NativeChatDictationButton({
   const t = useTranslate()
   const label = isDictating
     ? t('components.native-chat.composer.stopDictation', 'Stop dictation')
-    : t('components.native-chat.composer.startDictation', 'Start dictation')
+    : t('components.native-chat.composer.startDictation', 'Start voice input')
   const shortcut = useOptionalShortcutLabel('voice.dictation')
   const holds = isHoldMode && !disabled
   return (

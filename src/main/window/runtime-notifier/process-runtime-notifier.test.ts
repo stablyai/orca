@@ -6,6 +6,7 @@ import {
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
 import {
   appWindowByKey,
@@ -72,14 +73,13 @@ it("sends a move's sleep notices to the owner and to a window with only a pulled
       }
     ])
   )
-  const setNotifier = vi.fn<OrcaRuntimeService['setNotifier']>()
+  const setNotifier = vi.fn<RuntimeWindowPart['setNotifier']>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this notice reads only these runtime members.
   const runtime = {
-    windowOwnership,
-    setNotifier,
-    onClientEvent: () => () => {},
     parts: {
-      catalog: { resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf('local', key) }
+      events: { clientEvents: { on: () => () => {} } },
+      catalog: { resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf('local', key) },
+      window: { windowOwnership, setNotifier }
     }
   } as unknown as OrcaRuntimeService
   const sentTo: (string | undefined)[] = []
@@ -148,13 +148,14 @@ it('still answers a reveal in a live window after another window closes with a r
       ? { windowKey: 'win-closing', window: closingWin.window }
       : { windowKey: 'main', window: liveWin.window }
   )
-  const setNotifier = vi.fn<OrcaRuntimeService['setNotifier']>()
+  const setNotifier = vi.fn<RuntimeWindowPart['setNotifier']>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: revealTerminalSession only reads graph.listPtyIdsForWorktree and windowIdReportingWorkspace.
   const runtime = {
-    setNotifier,
-    onClientEvent: () => () => {},
-    parts: { graph: { listPtyIdsForWorktree: () => [] } },
-    windowIdReportingWorkspace: () => null
+    parts: {
+      events: { clientEvents: { on: () => () => {} } },
+      graph: { listPtyIdsForWorktree: () => [] },
+      window: { setNotifier, windowIdReportingWorkspace: () => null }
+    }
   } as unknown as OrcaRuntimeService
   ensureProcessRuntimeNotifier(runtime, {
     replySource,

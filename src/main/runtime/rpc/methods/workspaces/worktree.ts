@@ -45,16 +45,17 @@ import { WORKTREE_ACTIVATE_METHOD } from './worktree-activate-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 function removalSelector(
   worktree: string | { selector: string; runtimeId: string },
-  runtime: { getRuntimeId(): string },
+  host: { getRuntimeId(): string },
   branchName?: string
 ): string {
   if (typeof worktree === 'string') {
     return worktree
   }
-  if (worktree.runtimeId !== runtime.getRuntimeId()) {
+  if (worktree.runtimeId !== host.getRuntimeId()) {
     throw new Error(
       branchName
         ? notPendingMessage(branchName)
@@ -96,7 +97,7 @@ export const WORKTREE_METHODS = [
     name: 'worktree.lineageList',
     ...notShared('workspace'),
     // The Bots section lists the workspaces a bot's workers made from its home.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_params, { runtime }) => ({
       lineage: await runtime.parts.projects.listWorktreeLineage(),
@@ -104,7 +105,7 @@ export const WORKTREE_METHODS = [
       // Older desktops ignore it, so these children stay standalone there.
       crossStoreLineage: runtime.parts.catalog.listCrossStoreLineage(),
       // Paired clients name this store by it when linking a child on another machine.
-      installationId: await runtime.readStoreInstallationId()
+      installationId: await runtime.parts.host.readStoreInstallationId()
     })
   }),
   defineMethod({
@@ -115,7 +116,10 @@ export const WORKTREE_METHODS = [
     handler: async (params, { runtime }) =>
       await runtime.parts.projects.resolveCallerParentForAnotherStore(
         params,
-        await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
+        await readCallerStoreInstallationId(
+          runtime.parts.host.getRuntimeId(),
+          getCanonicalUserDataPath()
+        )
       )
   }),
   WORKTREE_SHOW_METHOD,
@@ -240,8 +244,13 @@ export const WORKTREE_METHODS = [
     params: WorktreeRemoveRequest,
     handler: async ({ worktree, supportsManualBranchRetry: manualRetry, ...request }, context) => {
       const { runtime } = context
-      const selector = removalSelector(worktree, runtime)
-      const params = { ...request, worktree: selector }
+      const selector = removalSelector(worktree, runtime.parts.host)
+      const params = {
+        ...request,
+        worktree: selector,
+        keepCompanionChanges:
+          request.force && (context.clientKind === 'mobile' || request.keepCompanionChanges)
+      }
       assertCanAnswerCallerFirst(params)
       if (runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)) {
         return runtime.parts.workspaces.removeRecipeWorkspace(params)
@@ -301,7 +310,7 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeForceDeleteBranch,
     handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
-      const selector = removalSelector(worktree, runtime, branchName)
+      const selector = removalSelector(worktree, runtime.parts.host, branchName)
       const owner = resolvePairedCallerHostId(
         () => runtime.parts.catalog.listRepos(),
         selector,

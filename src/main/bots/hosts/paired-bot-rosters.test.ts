@@ -5,7 +5,7 @@ import { readPairedBotRosters, type PairedBotServers } from './paired-bot-roster
 
 describe('readPairedBotRosters', () => {
   it('filters invalid ids/oversized names, cleans display fields, and falls back on unsafe server names', async () => {
-    const runtime: PairedBotServers = {
+    const orchestration: PairedBotServers = {
       listOrchestrationWorkerServers: async () => [{ environmentId: 'env-1', name: 'Neil’s Mac' }],
       callOrchestrationWorkerServer: async () => ({
         bots: [
@@ -37,7 +37,7 @@ describe('readPairedBotRosters', () => {
       })
     }
 
-    const rosters = await readPairedBotRosters(runtime)
+    const rosters = await readPairedBotRosters(orchestration)
     expect(rosters).toHaveLength(1)
     const roster = rosters[0]!
     expect('bots' in roster).toBe(true)

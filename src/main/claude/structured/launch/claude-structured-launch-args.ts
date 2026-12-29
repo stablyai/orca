@@ -1,5 +1,5 @@
 import { StructuredAgentArgumentsError } from '../../../native-chat/agent-launch/structured-agent-arguments-error'
-import { expandHomeArgs } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { expandLeadingHome } from '#shared/shell/command-resolution/node-cli-command-resolution'
 
 /** Flags supplied by the SDK or owned by Orca's structured transport. */
 const OWNED_FLAGS = new Set([
@@ -35,6 +35,14 @@ const OWNED_FLAGS = new Set([
   'append-system-prompt-file'
 ])
 
+const SCALAR_PATH_FLAGS = new Set([
+  'append-subagent-system-prompt-file',
+  'debug-file',
+  'mcp-config',
+  'plugin-dir',
+  'settings'
+])
+
 const SHORT_FLAGS: Record<string, string> = {
   '-m': 'model',
   '-d': 'debug',
@@ -53,11 +61,12 @@ export function claudeStructuredLaunchArgs(
   extraArgs: Record<string, string | null>
   additionalDirectories: string[]
 } {
-  const launchArgs = expandHomeArgs(args, homePath)
+  const expandPath = (value: string) =>
+    value.startsWith('~/') ? expandLeadingHome(value, process.platform, homePath) : value
   const extraArgs: Record<string, string | null> = {}
   const additionalDirectories: string[] = []
-  for (let index = 0; index < launchArgs.length; index++) {
-    const arg = launchArgs[index]!
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!
     if (arg === '--') {
       break
     }
@@ -69,9 +78,9 @@ export function claudeStructuredLaunchArgs(
       continue
     }
 
-    const values = expandHomeArgs(separator === -1 ? [] : [arg.slice(separator + 1)], homePath)
-    while (launchArgs[index + 1] !== undefined && !launchArgs[index + 1]!.startsWith('-')) {
-      values.push(launchArgs[++index]!)
+    const values = separator === -1 ? [] : [arg.slice(separator + 1)]
+    while (args[index + 1] !== undefined && !args[index + 1]!.startsWith('-')) {
+      values.push(args[++index]!)
     }
     if (OWNED_FLAGS.has(flag)) {
       continue
@@ -80,13 +89,16 @@ export function claudeStructuredLaunchArgs(
       if (values.length === 0 || values.some((value) => !value)) {
         throw new StructuredAgentArgumentsError('Claude', '--add-dir', 'missingValue')
       }
-      additionalDirectories.push(...values)
+      for (const directory of values) {
+        additionalDirectories.push(expandPath(directory))
+      }
       continue
     }
     if (Object.hasOwn(extraArgs, flag) || values.length > 1) {
       throw new StructuredAgentArgumentsError('Claude', `--${flag}`, 'multipleValues')
     }
-    extraArgs[flag] = values[0] ?? null
+    const value = values[0] ?? null
+    extraArgs[flag] = value && SCALAR_PATH_FLAGS.has(flag) ? expandPath(value) : value
   }
   return { extraArgs, additionalDirectories }
 }

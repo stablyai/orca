@@ -4,8 +4,21 @@
 }
 
 [data-start-page-chips] fieldset :is(label, label + button),
-[data-start-page-chips] fieldset .h-5:has(> label) {
+[data-start-page-chips] fieldset .h-5:has(> label),
+[data-start-page-chips] fieldset > :not(.grid) {
   display: none;
+}
+
+/* The dialog's vertical field spacing must not shift chips off-center if siblings are hidden or collapsed. */
+[data-start-page-chips] fieldset > .grid > div,
+[data-start-page-chips] fieldset [data-contextual-tour-target='workspace-creation-project'] {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+[data-start-page-chips] fieldset :is(.space-y-1, .space-y-2) > * {
+  margin-block: 0;
 }
 
 [data-start-page-chips]
@@ -21,6 +34,8 @@
   padding-inline: calc(0.375rem - 1px);
   background-color: transparent;
   color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
   transition: none;
 }
 
@@ -77,18 +92,13 @@
 [data-start-page-chips]
   :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input)
   > .relative
-  > * {
+  > :not(.sr-only) {
   grid-area: 1 / 1;
   position: static;
   max-width: 14rem;
   font-size: 0.75rem;
+  line-height: 1rem;
   field-sizing: content;
-}
-
-/* As a block its inline button hangs on a text baseline, 1px under the other chips. */
-[data-start-page-chips] > div:has(> .space-y-2),
-[data-start-page-chips] .space-y-2:has(> button[role='combobox']) {
-  display: flex;
 }
 
 [data-start-page-chips]

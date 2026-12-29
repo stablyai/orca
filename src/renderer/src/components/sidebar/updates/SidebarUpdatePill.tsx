@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CircleAlert, CircleCheck, Clock3, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { appUpdateNotice } from '@/components/status-bar/attention/attention-update-notices'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,17 +30,21 @@ export function SidebarUpdatePill() {
       : false
   })
   const [open, setOpen] = useState(false)
+  // The pill mounts with an update already waiting; opening a frame later lets it grow in.
+  const [entered, setEntered] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setEntered(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
 
   const v = model.deriveSidebarUpdatePillView(
     { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle, updateSettingsRun },
     { t, localCliBusy }
   )
-  // Latch the last visible view so the collapse animation keeps its pill while gliding closed.
-  const [lastView, setLastView] = useState(v)
-  if (v && v !== lastView) {
-    setLastView(v)
+  // The pill outlives its update, so an open popover must not return with the next one.
+  if (!v && open) {
+    setOpen(false)
   }
-  const displayView = v ?? lastView
 
   const openCard = () => {
     setOpen(false)
@@ -96,122 +100,115 @@ export function SidebarUpdatePill() {
     }
   }
 
-  const notice = displayView ? appUpdateNotice(updateStatus, t) : null
+  const notice = v ? appUpdateNotice(updateStatus, t) : null
   const [Icon, ic] =
-    displayView?.phase === 'updating'
+    v?.phase === 'updating'
       ? [Loader2, 'animate-spin text-muted-foreground motion-reduce:animate-none']
-      : displayView?.phase === 'failed'
+      : v?.phase === 'failed'
         ? [CircleAlert, '']
-        : displayView?.appKind === 'ready' || displayView?.appKind === 'ready-man'
+        : v?.appKind === 'ready' || v?.appKind === 'ready-man'
           ? [CircleCheck, 'text-status-success']
-          : displayView?.appKind === 'wait'
+          : v?.appKind === 'wait'
             ? [Clock3, 'text-status-warning-text']
             : [Download, 'text-muted-foreground']
   const tone =
-    displayView?.phase === 'failed'
+    v?.phase === 'failed'
       ? 'bg-destructive/12 text-destructive hover:bg-destructive/18'
       : 'bg-worktree-sidebar-accent/70 text-worktree-sidebar-foreground hover:bg-worktree-sidebar-accent'
   const appMeta =
-    displayView?.appVer && !['dl', 'prep', 'fail'].includes(displayView.appKind)
-      ? `v${displayView.appVer}`
-      : notice?.status
+    v?.appVer && !['dl', 'prep', 'fail'].includes(v.appKind) ? `v${v.appVer}` : notice?.status
   const appBtn =
-    displayView?.appKind === 'avail'
+    v?.appKind === 'avail'
       ? t('agentCliUpdate.update', 'Update')
-      : displayView?.appKind === 'ready'
+      : v?.appKind === 'ready'
         ? t('sidebarPill.restart', 'Restart')
         : t('sidebarPill.details', 'Details')
 
   return (
-    <Collapse open={Boolean(v)} className="shrink-0">
-      {displayView ? (
-        <div>
-          {v ? (
+    // The popover stays outside the exit content, so it closes at once when the pill goes.
+    <Popover open={open} onOpenChange={setOpen}>
+      <CollapsePresence value={entered ? v : null} className="shrink-0">
+        {(shown) => (
+          <>
             <span role="status" className="sr-only">
-              {v.phase === 'offer'
+              {shown.phase === 'offer'
                 ? ''
-                : v.phase === 'updating'
+                : shown.phase === 'updating'
                   ? t('agentCliUpdate.updating', 'Updating…')
-                  : v.label}
+                  : shown.label}
             </span>
-          ) : null}
-          <Popover open={Boolean(v) && open} onOpenChange={setOpen}>
-            <div
-              data-sidebar-update-pill=""
-              data-phase={displayView.phase}
-              className={cn(PILL, tone)}
-            >
+            <div data-sidebar-update-pill="" data-phase={shown.phase} className={cn(PILL, tone)}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  title={displayView.title}
-                  aria-label={displayView.title ?? displayView.label}
+                  title={shown.title}
+                  aria-label={shown.title ?? shown.label}
                   className={TRIG}
                 >
                   <Icon className={cn('size-3.5 shrink-0', ic)} />
-                  <span className="truncate font-medium">{displayView.label}</span>
+                  <span className="truncate font-medium">{shown.label}</span>
                 </button>
               </PopoverTrigger>
-              {displayView.action && (
+              {shown.action && (
                 <Button
                   type="button"
                   size="xs"
-                  variant={displayView.phase === 'failed' ? 'destructive-chip' : 'outline'}
-                  disabled={displayView.action.disabled}
+                  variant={shown.phase === 'failed' ? 'destructive-chip' : 'outline'}
+                  disabled={shown.action.disabled}
                   onClick={onPrimary}
                 >
-                  {displayView.action.label}
+                  {shown.action.label}
                 </Button>
               )}
             </div>
-            <PopoverContent
-              tone="panel"
-              side="top"
-              align="start"
-              sideOffset={6}
-              wheelScroll
-              aria-label={t('statusBar.attention.updates', 'Updates')}
-              className="flex w-80 max-w-[calc(100vw-1rem)] flex-col"
+          </>
+        )}
+      </CollapsePresence>
+      {v ? (
+        <PopoverContent
+          tone="panel"
+          side="top"
+          align="start"
+          sideOffset={6}
+          wheelScroll
+          aria-label={t('statusBar.attention.updates', 'Updates')}
+          className="flex w-80 max-w-[calc(100vw-1rem)] flex-col"
+        >
+          <div className="flex h-9 items-center gap-2 p-1 ps-3 pe-2">
+            {notice?.icon ?? <Download className="size-3.5 shrink-0 text-muted-foreground" />}
+            <button
+              type="button"
+              onClick={openCard}
+              className="truncate text-[13px] hover:underline"
             >
-              <div className="flex h-9 items-center gap-2 p-1 ps-3 pe-2">
-                {notice?.icon ?? <Download className="size-3.5 shrink-0 text-muted-foreground" />}
-                <button
-                  type="button"
-                  onClick={openCard}
-                  className="truncate text-[13px] hover:underline"
-                >
-                  {t('statusBar.attention.orca', 'Orca')}
-                </button>
-                <span className="ms-auto flex shrink-0 items-center gap-1.5">
-                  <span dir="ltr" className="text-2xs text-muted-foreground tabular-nums">
-                    {appMeta}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    disabled={displayView.appKind === 'ready' && displayView.localCliBusy}
-                    onClick={() =>
-                      displayView.appKind === 'avail' || displayView.appKind === 'ready'
-                        ? runApp()
-                        : openCard()
-                    }
-                  >
-                    {appBtn}
-                  </Button>
-                </span>
-              </div>
-              {displayView.canDismiss && (
-                <div className="flex shrink-0 items-center justify-end bg-muted/30 px-2 py-1.5">
-                  <Button type="button" variant="ghost-muted" size="xs" onClick={onDismiss}>
-                    {t('updates.installOnQuit.later', 'Later')}
-                  </Button>
-                </div>
-              )}
-            </PopoverContent>
-          </Popover>
-        </div>
+              {t('statusBar.attention.orca', 'Orca')}
+            </button>
+            <span className="ms-auto flex shrink-0 items-center gap-1.5">
+              <span dir="ltr" className="text-2xs text-muted-foreground tabular-nums">
+                {appMeta}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={v.appKind === 'ready' && v.localCliBusy}
+                onClick={() =>
+                  v.appKind === 'avail' || v.appKind === 'ready' ? runApp() : openCard()
+                }
+              >
+                {appBtn}
+              </Button>
+            </span>
+          </div>
+          {v.canDismiss && (
+            <div className="flex shrink-0 items-center justify-end bg-muted/30 px-2 py-1.5">
+              <Button type="button" variant="ghost-muted" size="xs" onClick={onDismiss}>
+                {t('updates.installOnQuit.later', 'Later')}
+              </Button>
+            </div>
+          )}
+        </PopoverContent>
       ) : null}
-    </Collapse>
+    </Popover>
   )
 }
