@@ -18,6 +18,7 @@ import {
   resolveComposerSelectionBase,
   composerCreateRepoId
 } from '../source-workspace-create'
+import type { WorkspaceSend } from '../../sent/sent-workspaces'
 import { keepUnsentPrompt } from '../unsent-prompt'
 import { createdSetupReviewPrompt } from '../created-worktree-setup-review'
 import { saveStartupPolicy } from './setup-agent-startup-policy-save'
@@ -77,6 +78,24 @@ function chosenSetupDecision(
   return args.runSetup ? 'run' : 'skip'
 }
 
+/** Tells the card, and returns what it warns of. */
+async function finishSent(
+  sent: WorkspaceSend,
+  created: { worktreeId: string; name: string; warning?: string },
+  setupChanged: boolean,
+  promptKept: boolean
+): Promise<string> {
+  const said = [created.warning, setupChanged && createCopy.setupChangedMessage()]
+    .filter(Boolean)
+    .join(' ')
+  const { worktreeId, name } = created
+  await sent.finish({
+    created: { worktreeId, name, warning: said || undefined },
+    restore: promptKept ? 'prompt' : undefined
+  })
+  return said
+}
+
 export function useNewWorkspaceCreateSubmit(args: {
   repoChoices?: RepoChoices
   client: RpcClient | null
@@ -113,6 +132,8 @@ export function useNewWorkspaceCreateSubmit(args: {
   setError: Dispatch<SetStateAction<string>>
   onCreated: NewWorktreeModalProps['onCreated']
   onClose: () => void
+  /** Closes the form while the create runs on, holding its text until the create answers. */
+  send?: (withPrompt: boolean, project: string) => WorkspaceSend
   /** Opened from a folder: creates on that folder's host, attached to it, owned by the folder screen. */
   folderLaunch?: NewWorktreeFolderSubmit & {
     executionHostId: ExecutionHostId
@@ -157,13 +178,19 @@ export function useNewWorkspaceCreateSubmit(args: {
     const presenting = (): boolean => folder?.presenting() ?? true
     let outcome: Parameters<NewWorktreeFolderSubmission['settle']>[0] = 'cancelled'
     let createRequested = false
-    const showCreateError = (uncertain: boolean, message: string): void => {
+    let sent: WorkspaceSend | undefined
+    const showCreateError = async (uncertain: boolean, message: string): Promise<void> => {
       outcome = uncertain ? 'uncertain' : 'failed'
       // Uncertain is not a failure to retry: creating again could make a second one.
+      const said = uncertain ? createCopy.uncertainCreateMessage(folder !== undefined) : message
+      if (sent) {
+        await sent.finish({ failed: said, uncertain })
+        return
+      }
       if (!uncertain && presenting()) {
         triggerError()
       }
-      args.setError(uncertain ? createCopy.uncertainCreateMessage(folder !== undefined) : message)
+      args.setError(said)
     }
     try {
       if (admission === null) {
@@ -271,6 +298,7 @@ export function useNewWorkspaceCreateSubmit(args: {
         parent: folder?.parent
       }
       createRequested = true
+      sent = args.send?.(!!prompt, setupRepo.displayName)
       const result = selection
         ? await createWorkspaceFromComposerSource({
             ...common,
@@ -295,19 +323,27 @@ export function useNewWorkspaceCreateSubmit(args: {
           })
       if ('error' in result) {
         // Refused on a resend after a lost reply: the first send may have created it.
-        showCreateError(result.replayed === true || result.outcomeUnknown === true, result.error)
+        await showCreateError(
+          result.replayed === true || result.outcomeUnknown === true,
+          result.error
+        )
         return
       }
       outcome = 'created'
-      if (presenting()) {
+      if (presenting() && (!sent || folder)) {
         triggerSuccess()
       }
       const { setupTrustMismatch: mismatch, promptNotSent, promptUnconfirmed, ...made } = result
       const kept = promptNotSent
         ? await keepUnsentPrompt(args.hostId, made, prompt && promptNotSent)
         : { started: made, handedOver: !promptUnconfirmed }
-      const draftWarning = await args.settleDraft(kept.handedOver && !!prompt, true)
       const created = kept.started
+      if (sent) {
+        const said = await finishSent(sent, created, !!mismatch, !!prompt && !kept.handedOver)
+        args.onCreated(created.worktreeId, created.name, createdWorkspaceWarning(said))
+        return
+      }
+      const draftWarning = await args.settleDraft(kept.handedOver && !!prompt, true)
       if (draftWarning) {
         created.warning = [created.warning, draftWarning].filter(Boolean).join(' ')
       }
@@ -328,7 +364,7 @@ export function useNewWorkspaceCreateSubmit(args: {
       args.onCreated(created.worktreeId, created.name, createdWorkspaceWarning(created.warning))
     } catch (error) {
       // A lost create reply may still have created it; an earlier read's can't have.
-      showCreateError(
+      await showCreateError(
         createRequested && isRpcDeliveryUnknown(error),
         createCopy.createWorkspaceErrorMessage(error)
       )

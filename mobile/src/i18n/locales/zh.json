@@ -2992,7 +2992,6 @@
       "inFiles": "在文件中",
       "loadFailed": "无法加载文件",
       "title": "文件",
-      "truncatedList": "{{worktreeLabel}} - 仅显示前 5000 项",
       "newEntry": "新建",
       "add": "添加"
     },
@@ -3676,6 +3675,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "已就绪",
+      "unconfirmed": "无法确认工作区是否已创建"
+    },
     "loadingDrawer": {
       "downloadProgress": "正在下载… {{progress}}",
       "downloading": "正在下载",
@@ -3684,6 +3687,7 @@
     "createdSetupReview": {
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "changedAfterClose": "设置脚本未运行：此工作区的 orca.yaml 与你批准的版本不同",
       "runFailed": "无法启动设置脚本"
     },
     "groupProjects_one": "分组 · {{count}} 个项目",
@@ -3701,9 +3705,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
-    },
-    "hostPicker": {
-      "startOn": "启动位置"
     },
     "launcher": {
       "draftLoadFailed": "无法加载草稿",
@@ -3733,6 +3734,8 @@
       "gitlab": "GitLab 议题和 MR",
       "branches": "分支",
       "attachmentHostChanged": "这些文件在另一台电脑上。请切回原来的电脑，或移除附件后重新添加。",
+      "filesStayed": "文件仍在 {{name}} 上。",
+      "machine": "电脑：{{name}}",
       "agent": "智能体和模型：{{name}}",
       "setupAsk": "运行设置脚本？",
       "setupRun": "运行",
@@ -3751,7 +3754,12 @@
       "threadNeedsNewerOrca": "在现有工作区中启动智能体需要更新的版本。",
       "botGone": "该 bot 已不可用。请选择由谁来完成。",
       "mayHaveOpened": "它可能已经打开。重试前请先检查该工作区。",
-      "start": "开始"
+      "start": "开始",
+      "noProject": "没有项目",
+      "noProjectNeedsNewerOrca": "不选项目直接开始需要更新的版本。",
+      "noProjectNeedsUpdate": "请更新 Orca",
+      "startWithoutProject": "不选项目直接开始",
+      "updateForNoProject": "请更新那台电脑上的 Orca，才能不选项目直接开始。"
     }
   },
   "notifications": {
@@ -4315,7 +4323,7 @@
     },
     "failure": {
       "accountSwitchInProgress": "正在此主机上更改 {{agent}} 的设置。请在完成后重试",
-      "agentCommandNotRunnable": "{{agent}} 在设置 → 智能体中的命令必须是 Orca 能找到的程序路径或名称，且不能包含参数或变量。请修改或重置",
+      "agentCommandNotRunnable": "设置 → 智能体中{{agent}}的“命令”必须以 Orca 能找到的程序开头。不支持变量、管道或其他 shell 语法；请在“环境”设置中配置变量。请修改或重置命令",
       "agentCommandFailed": "设置 → 智能体中{{agent}}的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
       "antigravityAccountTypeUnsupported": "Antigravity 不支持所选的账户类型。请更新 Antigravity，或在设置中更改账户类型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要一个 Google Cloud 项目。请运行 `gcloud config set project <id>`，或在设置中输入项目。",
@@ -10097,6 +10105,10 @@
       },
       "telegram": {
         "message": "收到 Telegram 消息时"
+      },
+      "teams": {
+        "mentioned": "在 Microsoft Teams 中被提及时",
+        "message": "收到 Microsoft Teams 消息时"
       }
     },
     "chatStartFailed": "无法开始聊天",
@@ -10238,6 +10250,13 @@
         "groupsHeading": "{{service}} 群组",
         "peopleIn": "{{org}} 中的用户",
         "noMatchWithGroups": "没有与“{{query}}”匹配的群组或人员"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}} 的团队",
+        "notYet": "请先完成设置，再选择谁可以在 Teams 中向 {{name}} 提问。",
+        "noMatchDetail": "只能添加与你和 {{name}} 同在一个团队的人。其他人会收到一条私密消息，提示他们来找你。"
       }
     }
   },

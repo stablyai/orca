@@ -15,6 +15,7 @@ import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { GitCommitOutcome } from '../../../../../shared/host-copy/host-copy'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { translate } from '@/i18n/i18n'
+import { callRememberedRuntimeWrite } from '../../rpc/calls/remembered-runtime-write'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -260,7 +261,7 @@ export async function commitRuntimeGit(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc(
+  return callRememberedRuntimeWrite(
     target,
     'git.commit',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), message },

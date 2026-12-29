@@ -292,7 +292,8 @@ export function normalizeHookPayload(
         ? hasExplicitAmpPrompt(eventName, extractedPrompt.text, hookPayloadRecord)
           ? true
           : undefined
-        : hasExplicitUserPrompt(
+        : !dispatched.answeredQuestion &&
+          hasExplicitUserPrompt(
             source,
             dispatched.eventName,
             extractedPrompt,

@@ -9,6 +9,7 @@ import {
   WSL_MOVE_REFUSAL_VALUES
 } from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
+  WslMoveBlocker,
   WslMoveRefusal,
   WslMoveRefusedProject,
   WslMoveRefusalCode,
@@ -19,6 +20,10 @@ import type { WslMoveCutoverPhase, WslMoveInitiator } from '#shared/wsl-move/wsl
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
 import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
+import {
+  wslMovePathConflictsWith,
+  wslMoveUnverifiableReasons
+} from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 
 type Props = EventProps<'wsl_move'>
@@ -113,6 +118,13 @@ export function wslMoveLargestPartProps(
     : {}
 }
 
+/** Which saved state an `export_incomplete` move could not take; nothing for any other refusal. */
+export function wslMoveExportReasonProps(refusal: WslMoveRefusal): Pick<Props, 'export_reason'> {
+  return refusal.code === 'wsl_move_export_incomplete'
+    ? { export_reason: refusal.exportReason ?? 'other' }
+    : {}
+}
+
 /** Why Orca could not prepare a move, from the refusal's code; `none` when it carries none. */
 export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reason'] {
   return refusal.errorCode ? wslMoveResetReason(refusal.errorCode, refusal.errorCode) : 'none'
@@ -125,6 +137,20 @@ export function wslMoveLeftOutReasonProps(
   const codes = new Set(refused?.map(({ reason }) => reason.replaceAll('-', '_')))
   const reasons = WSL_MOVE_LEFT_OUT_REASON_VALUES.filter((value) => codes.has(value))
   return reasons.length > 0 ? { left_out_reasons: reasons } : {}
+}
+
+export function wslMoveUnverifiableReasonProps(
+  blockers: readonly WslMoveBlocker[] | undefined
+): Pick<Props, 'unverifiable_reasons'> {
+  const reasons = wslMoveUnverifiableReasons(blockers)
+  return reasons.length > 0 ? { unverifiable_reasons: reasons } : {}
+}
+
+export function wslMovePathConflictProps(
+  refused: readonly WslMoveRefusedProject[] | undefined
+): Pick<Props, 'path_conflict_with'> {
+  const owners = wslMovePathConflictsWith(refused)
+  return owners.length > 0 ? { path_conflict_with: owners } : {}
 }
 
 export function wslMoveOutcomeProps(
@@ -142,6 +168,7 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(result.phase),
         reset_reason: 'none',
+        ...wslMovePathConflictProps(result.refused),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
@@ -157,6 +184,9 @@ export function wslMoveOutcomeProps(
         ...wslMovePauseReasonProps(result),
         ...wslMoveHostFailureProps(result),
         ...wslMoveLargestPartProps(result),
+        ...wslMoveExportReasonProps(result),
+        ...wslMoveUnverifiableReasonProps(result.blockers),
+        ...wslMovePathConflictProps(result.refused),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
@@ -167,7 +197,12 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(observed.phase),
         reset_reason: wslMoveResetReason(result.detail, result.errorCode),
-        ...(result.outcome === 'waiting-for-host' ? wslMoveLeftOutReasonProps(result.refused) : {}),
+        ...(result.outcome === 'waiting-for-host'
+          ? {
+              ...wslMovePathConflictProps(result.refused),
+              ...wslMoveLeftOutReasonProps(result.refused)
+            }
+          : {}),
         ...base
       }
   }

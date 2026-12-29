@@ -4,6 +4,7 @@ import {
   ownerWindowKeyOfWorkspace
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import type { AppState } from '@/store/types'
 import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
 
@@ -15,6 +16,8 @@ type Origin = {
   workspaceKey: string | null
   hostId: AppState['activeWorkspaceExecutionHostId']
   view: AppState['activeView']
+  /** Shown over the workspace, which opening one puts away. */
+  startPageId?: number
 }
 
 let held: { workspaceKey: string; timer: ReturnType<typeof setTimeout> } | null = null
@@ -44,17 +47,28 @@ function goBack({ origin, workspaceKey }: { origin: Origin; workspaceKey: string
   if (origin.view !== 'terminal') {
     useAppStore.getState().setActiveView(origin.view)
   }
+  const { startPages, showStartPage } = useAppStore.getState()
+  if (origin.startPageId && startPages.some(({ id }) => id === origin.startPageId)) {
+    showStartPage(origin.startPageId)
+  }
 }
 
 function openHeld(workspace: WindowWorkspaceRef, onOpen?: () => void): void {
   const state = useAppStore.getState()
   const { activeWorktreeId: active, activeWorkspaceExecutionHostId: hostId, activeView } = state
   const stillOpened = opened?.workspaceKey === active ? opened : null
-  const origin = stillOpened?.origin ?? { workspaceKey: active, hostId, view: activeView }
+  const origin = stillOpened?.origin ?? {
+    workspaceKey: active,
+    hostId,
+    view: activeView,
+    startPageId: selectStartPageShown(state) ? shownStartPage(state.startPages)?.id : undefined
+  }
   onOpen?.()
   if (showWorkspace(workspace.workspaceKey, workspace.hostId)) {
     opened =
-      workspace.workspaceKey === origin.workspaceKey && origin.view === 'terminal'
+      workspace.workspaceKey === origin.workspaceKey &&
+      origin.view === 'terminal' &&
+      !origin.startPageId
         ? null
         : { origin, workspaceKey: workspace.workspaceKey }
   }
@@ -66,11 +80,13 @@ export function opensHere({ workspaceKey, hostId }: WindowWorkspaceRef): boolean
 }
 
 export function isWorkspaceShown({ workspaceKey, hostId }: WindowWorkspaceRef): boolean {
-  const { activeWorktreeId, activeWorkspaceExecutionHostId, activeView } = useAppStore.getState()
+  const state = useAppStore.getState()
+  const { activeWorktreeId, activeWorkspaceExecutionHostId, activeView } = state
   return (
     activeWorktreeId === workspaceKey &&
     (activeWorkspaceExecutionHostId ?? hostId) === hostId &&
-    activeView === 'terminal'
+    activeView === 'terminal' &&
+    !selectStartPageShown(state)
   )
 }
 
@@ -99,7 +115,12 @@ export function holdOverWorkspace(workspace: WindowWorkspaceRef | null, onOpen?:
 }
 
 export function isHeldWorkspaceOpen(): boolean {
-  return opened !== null && useAppStore.getState().activeWorktreeId === opened.workspaceKey
+  return (
+    opened !== null &&
+    // Opened from under the start page, the workspace dragged from is still its own place.
+    opened.workspaceKey !== opened.origin.workspaceKey &&
+    useAppStore.getState().activeWorktreeId === opened.workspaceKey
+  )
 }
 
 /** The tab landed, so the workspace stays open; call the result if it did not land after all. */
