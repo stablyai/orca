@@ -9,7 +9,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import type { AgentSessionHistoryResult } from '../../../../src/shared/agent-session/agent-session-wire'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
 import { sendMobileStructuredAgentSessionMessage } from '../../session/native-chat/agent-session/mobile-structured-agent-session-send'
@@ -286,11 +285,11 @@ async function sendFirstMessage(
 ): Promise<string | null> {
   let problem = agentPromptNotSentMessage()
   try {
-    const history = await callAgentSession<AgentSessionHistoryResult>(
-      client,
-      'agentSession.history',
-      { sessionId, direction: 'tail', limit: 1 }
-    )
+    const history = await callAgentSession(client, 'agentSession.history', {
+      sessionId,
+      direction: 'tail',
+      limit: 1
+    })
     const fence = history.page.fence ?? (history.ok ? undefined : history.fence)
     if (typeof fence !== 'number') {
       return problem

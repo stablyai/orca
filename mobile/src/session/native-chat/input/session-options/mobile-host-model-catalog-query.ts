@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { ExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
 import { useQueryClient } from '@tanstack/react-query'
 import {
