@@ -18,6 +18,7 @@ type BrowserDataImportCategoryListProps = {
   idPrefix: string
   hasSource: boolean
   supportsChromium: boolean
+  available: BrowserDataImportSelection
   cookiesOnlyRemote: boolean
   cookiesHostLabel: string | null
   importing: boolean
@@ -33,6 +34,7 @@ export function BrowserDataImportCategoryList({
   idPrefix,
   hasSource,
   supportsChromium,
+  available,
   cookiesOnlyRemote,
   cookiesHostLabel,
   importing,
@@ -58,7 +60,7 @@ export function BrowserDataImportCategoryList({
         const blockedByBrowser = Boolean(
           !blockedByRemote && hasSource && chromiumOnly && !supportsChromium
         )
-        const disabled = importing || !hasSource || blockedByRemote || blockedByBrowser
+        const disabled = importing || !hasSource || !available[category]
         const checked = effectiveSelection[category]
         const switchId = `${idPrefix}-${category}`
         const isRunningRow = importing && activeCategories[category]
