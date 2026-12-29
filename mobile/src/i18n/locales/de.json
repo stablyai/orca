@@ -3774,7 +3774,8 @@
       "chooseSetupScript": "Wähle aus, ob das Einrichtungsskript ausgeführt werden soll.",
       "projectUnavailableOnHost": "Das Projekt dieses Eintrags ist auf diesem Host nicht verfügbar.",
       "searchFailed": "Suche fehlgeschlagen",
-      "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus."
+      "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus.",
+      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
@@ -6513,7 +6514,9 @@
       "create": "Erstellen",
       "fileInRow": "Ablegen in",
       "connectLinear": "Linear verbinden",
-      "source": "Erstellen in"
+      "source": "Erstellen in",
+      "linearTeamsEmpty": "Keine Linear-Teams gefunden. Prüfe die Linear-Verbindung auf deinem Computer.",
+      "linearTeamsFailed": "Linear-Teams konnten nicht geladen werden."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Leeres Terminal"
@@ -6627,7 +6630,8 @@
       "loadLinearContextFailed": "Linear-Kontext konnte nicht geladen werden",
       "loadMoreGitHubTasksFailed": "Weitere GitHub-Aufgaben konnten nicht geladen werden",
       "loadTasksFailed": "Aufgaben konnten nicht geladen werden",
-      "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden"
+      "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden",
+      "selectLinearTeam": "Wähle zuerst ein Linear-Team aus."
     },
     "projectBoard": {
       "addProjectFailed": "Projekt konnte nicht hinzugefügt werden.",
@@ -6979,7 +6983,6 @@
       "actionFailed": "Diese Aktion konnte auf dem Host nicht abgeschlossen werden. Aktualisiere und versuche es erneut.",
       "dispatched": "Übermittelt",
       "skippedPrecheck": "Übersprungen · Vorprüfung",
-      "skippedMissedSchedule": "Übersprungen · Termin verpasst",
       "skippedHostUnavailable": "Übersprungen · Host nicht verfügbar",
       "skippedSignInNeeded": "Übersprungen · Anmeldung erforderlich",
       "unknownResult": "Unbekanntes Ergebnis",
@@ -7040,7 +7043,8 @@
       "noMatchingRuns": "Keine passenden Ausführungen",
       "needsNewerOrca": "Erforderlich, um hier Automatisierungen auszuführen",
       "agentVerificationNeedsNewerOrca": "Das Prüfen der Agenten dieses Projekts erfordert eine neuere Version.",
-      "once": "Einmalig"
+      "once": "Einmalig",
+      "automationGone": "Diese Automatisierung existiert nicht mehr"
     },
     "orphanIssues": {
       "hostReselection": "Bearbeite diese Automatisierung und wähle ihren Host erneut aus, bevor du sie ausführst.",
@@ -7092,6 +7096,7 @@
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diese Ausführung übersprungen.",
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
+      "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
@@ -7144,6 +7149,7 @@
       "resultsToLinear": "Ein Linear-Issue",
       "resultsToNone": "Nirgendwohin",
       "channelPlaceholder": "#kanal oder ein Slack-Link",
+      "anyChannelPlaceholder": "Name eines Kanals oder einer Gruppe",
       "channelLabel": "Kanal",
       "linearIssuePlaceholder": "Issue-Schlüssel (z. B. ENG-123) oder ein Linear-Link",
       "linearIssueLabel": "Linear-Issue",
@@ -8810,7 +8816,8 @@
       "hostOffline": "Der Computer von {{bot}} ist offline",
       "errors": {
         "notFound": "Dieser Webhook wurde gelöscht.",
-        "unavailable": "Webhooks sind gerade nicht verfügbar."
+        "unavailable": "Webhooks sind gerade nicht verfügbar.",
+        "goneOrNotShared": "Dieser Webhook wurde gelöscht oder ist nicht für dich freigegeben."
       },
       "calls": {
         "run": "Ausführung #{{number}}",
@@ -9938,7 +9945,8 @@
     },
     "settingsView": {
       "sharing": "Teilen",
-      "sharingOn": "Ein"
+      "sharingOn": "Ein",
+      "effort": "Denkaufwand"
     },
     "memory": {
       "source": "Aus {{source}}",

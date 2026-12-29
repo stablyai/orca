@@ -6879,7 +6879,8 @@
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",
       "loadMoreGitHubTasksFailed": "Не удалось загрузить больше задач GitHub",
       "loadTasksFailed": "Не удалось загрузить задачи",
-      "updateIssueSourceFailed": "Не удалось обновить источник задач"
+      "updateIssueSourceFailed": "Не удалось обновить источник задач",
+      "selectLinearTeam": "Сначала выберите команду Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Не удалось добавить проект.",
@@ -7241,7 +7242,6 @@
       "actionFailed": "Не удалось выполнить действие на хосте. Обновите и повторите попытку.",
       "dispatched": "Отправлен",
       "skippedPrecheck": "Пропущен · предварительная проверка",
-      "skippedMissedSchedule": "Пропущен · время упущено",
       "skippedHostUnavailable": "Пропущен · хост недоступен",
       "skippedSignInNeeded": "Пропущен · требуется вход",
       "unknownResult": "Неизвестный результат",
@@ -7359,6 +7359,7 @@
       "botFolderMissing": "Папка бота больше недоступна.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустила этот запуск.",
       "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
+      "mailSenderNotConfirmed": "Новое письмо подошло под это правило, но Orca не смогла подтвердить отправителя по проверкам Gmail, поэтому письмо пропущено.",
       "sessionBusy": "Сеанс занят",
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
       "newWorkspaceDidNotStart": "Новое рабочее пространство и его агент не запустились за {{seconds}} с.",
@@ -7417,6 +7418,7 @@
       "resultsToLinear": "В задачу Linear",
       "resultsToNone": "Никуда",
       "channelPlaceholder": "#канал или ссылка Slack",
+      "anyChannelPlaceholder": "Название канала или группы",
       "channelLabel": "Канал",
       "linearIssuePlaceholder": "Ключ задачи (например, ENG-123) или ссылка Linear",
       "channelMissing": "Введите канал для отправки результатов.",
@@ -10129,7 +10131,8 @@
     },
     "settingsView": {
       "sharing": "Общий доступ",
-      "sharingOn": "Включено"
+      "sharingOn": "Включено",
+      "effort": "Усилие"
     },
     "memory": {
       "cancel": "Отмена",

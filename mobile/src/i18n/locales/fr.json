@@ -3455,7 +3455,10 @@
       "pinsNotSaved": "Impossible d’enregistrer les éléments épinglés",
       "unpinnedOne": "{{name}} désépinglé",
       "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie.",
-      "allBots": "Tous les bots"
+      "allBots": "Tous les bots",
+      "searchNeedsYou": "Rechercher dans « Nécessitent votre attention »",
+      "viewAll": "Tout voir",
+      "viewAllNeedsYou": "Tout voir dans {{title}}, {{asks}}, {{bots}}"
     },
     "computers": {
       "pairComputer": "Appairer un ordinateur"
@@ -3860,7 +3863,8 @@
       "chooseSetupScript": "Choisissez si le script de configuration doit être exécuté.",
       "projectUnavailableOnHost": "Le projet de cet élément n'est pas disponible sur cet hôte.",
       "searchFailed": "Échec de la recherche",
-      "selectedAgentDisabled": "L'agent sélectionné est désactivé. Choisissez un agent activé avant la création."
+      "selectedAgentDisabled": "L'agent sélectionné est désactivé. Choisissez un agent activé avant la création.",
+      "jiraLinkFailed": "Impossible de charger ce lien Jira. Effacez le contenu du champ et collez de nouveau le lien."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hôtes configurés"
@@ -6669,7 +6673,9 @@
       "create": "Créer",
       "fileInRow": "Classer dans",
       "connectLinear": "Connecter Linear",
-      "source": "Créer dans"
+      "source": "Créer dans",
+      "linearTeamsEmpty": "Aucune équipe Linear trouvée. Vérifiez la connexion à Linear sur votre ordinateur.",
+      "linearTeamsFailed": "Impossible de charger les équipes Linear."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal vierge"
@@ -6784,7 +6790,8 @@
       "loadLinearContextFailed": "Échec du chargement du contexte Linear",
       "loadMoreGitHubTasksFailed": "Échec du chargement de plus de tâches GitHub",
       "loadTasksFailed": "Échec du chargement des tâches",
-      "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues"
+      "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues",
+      "selectLinearTeam": "Sélectionnez d’abord une équipe Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Échec de l'ajout du projet.",
@@ -7141,7 +7148,6 @@
       "actionFailed": "Impossible de terminer cette action sur l’hôte. Actualisez et réessayez.",
       "dispatched": "Transmise",
       "skippedPrecheck": "Ignorée · vérification préalable",
-      "skippedMissedSchedule": "Ignorée · horaire manqué",
       "skippedHostUnavailable": "Ignorée · hôte indisponible",
       "skippedSignInNeeded": "Ignorée · connexion requise",
       "unknownResult": "Résultat inconnu",
@@ -7204,7 +7210,8 @@
       "noMatchingRuns": "Aucune exécution correspondante",
       "needsNewerOrca": "Nécessaire pour exécuter des automatisations ici",
       "agentVerificationNeedsNewerOrca": "La vérification des agents de ce projet nécessite une version plus récente.",
-      "once": "Une fois"
+      "once": "Une fois",
+      "automationGone": "Cette automatisation n’existe plus"
     },
     "orphanIssues": {
       "hostReselection": "Modifiez cette automatisation et sélectionnez à nouveau son hôte avant de l’exécuter.",
@@ -7256,6 +7263,7 @@
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
       "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
+      "mailSenderNotConfirmed": "Un nouvel e-mail correspondait à cette règle, mais Orca n'a pas pu confirmer son expéditeur à partir des vérifications de Gmail, il a donc été ignoré.",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
@@ -7308,6 +7316,7 @@
       "resultsToLinear": "Une issue Linear",
       "resultsToNone": "Nulle part",
       "channelPlaceholder": "#canal ou un lien Slack",
+      "anyChannelPlaceholder": "Nom d’un canal ou d’un groupe",
       "channelLabel": "Canal",
       "linearIssuePlaceholder": "Clé d’issue (p. ex. ENG-123) ou un lien Linear",
       "linearIssueLabel": "Issue Linear",
@@ -9002,7 +9011,8 @@
       "hostOffline": "L’ordinateur de {{bot}} est hors ligne",
       "errors": {
         "notFound": "Ce webhook a été supprimé.",
-        "unavailable": "Les webhooks ne sont pas disponibles pour le moment."
+        "unavailable": "Les webhooks ne sont pas disponibles pour le moment.",
+        "goneOrNotShared": "Ce webhook a été supprimé ou n’est pas partagé avec vous."
       },
       "calls": {
         "run": "exécution n° {{number}}",
@@ -10137,7 +10147,8 @@
     },
     "settingsView": {
       "sharing": "Partage",
-      "sharingOn": "Activé"
+      "sharingOn": "Activé",
+      "effort": "Effort"
     },
     "memory": {
       "source": "Depuis {{source}}",

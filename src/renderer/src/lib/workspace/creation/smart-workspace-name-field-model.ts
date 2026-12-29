@@ -27,7 +27,10 @@ export type SmartWorkspaceNameFieldProps = {
   value: string
   onValueChange: (value: string) => void
   pendingEmojiShortcodes: PendingWorkspaceEmojiShortcodes
-  onGitHubItemSelect: (item: GitHubWorkItem) => void
+  onGitHubItemSelect: (
+    item: GitHubWorkItem,
+    switchedTarget?: { repo: RepoOption; sourceContext: TaskSourceContext | null }
+  ) => void
   /** Optional; when omitted, GitLab paste-URL detection is silently skipped. */
   onGitLabItemSelect?: (item: GitLabWorkItem) => void
   onBranchSelect: (refName: string, localBranchName: string) => void
