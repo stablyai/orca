@@ -81,6 +81,9 @@ it.each([
     at: [2, 1, 1, 19],
     result: 'add(\n  first,\n  second,\n)Xend'
   },
+  { typed: "s='hi'", formatted: 's = "hi";', at: [1, 7, 1, 7], result: 's = "hi"X;\nend' },
+  { typed: "s='hi'", formatted: 's = "hi";', at: [1, 3, 1, 7], result: 's = X;\nend' },
+  { typed: "s='hi'", formatted: 's = "hi";', at: [1, 7, 1, 3], result: 's = X;\nend' },
   { typed: ' foo', formatted: '    foo', at: [1, 2, 1, 2], result: '    Xfoo\nend' },
   { typed: 'x = 1', formatted: 'x = 2\ny = 5', at: [1, 1, 1, 6], result: 'X\ny = 5\nend' },
   { typed: 'x = 1', formatted: 'x = 2\ny = 5', at: [1, 1, 2, 1], result: 'Xy = 5\nend' },

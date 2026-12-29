@@ -2,7 +2,7 @@ import { diffArrays } from 'diff'
 import type { editor, Selection } from 'monaco-editor'
 import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
 import { adoptDiskLineEnding } from './disk-line-ending'
-import { viewStateAfterLineEdits, type LinesHunk } from './view-state-after-line-edits'
+import { viewStateFollower, type LinesHunk } from './view-state-after-line-edits'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import {
   adoptFileByteOrderMark,
@@ -294,8 +294,7 @@ function replaceModelContent(
   const edits = hunks.flatMap((hunk) => hunkEdits(oldLines, eol, hunk))
   applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
   if (viewState) {
-    const follow = (state: editor.ICodeEditorViewState): editor.ICodeEditorViewState =>
-      viewStateAfterLineEdits(state, oldLines, hunks)
+    const follow = viewStateFollower(oldLines, hunks)
     editorInstance.restoreViewState(follow(viewState))
     updateEditorViewStatesOfModel(model.uri.toString(), follow)
   }
