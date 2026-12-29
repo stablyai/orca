@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -311,8 +312,10 @@ describe.skipIf(process.platform === 'win32')('settings.json in a dotfiles repo'
 
   beforeEach(() => {
     mkdirSync(dotfiles())
-    writeFileSync(join(dotfiles(), 'orca.json'), '{"terminal.fontSize": 18}', { mode: 0o640 })
-    symlinkSync(join(dotfiles(), 'orca.json'), path)
+    const target = join(dotfiles(), 'orca.json')
+    writeFileSync(target, '{"terminal.fontSize": 18}')
+    chmodSync(target, 0o640)
+    symlinkSync(target, path)
   })
 
   it('writes through the link and keeps it and the file mode', async () => {

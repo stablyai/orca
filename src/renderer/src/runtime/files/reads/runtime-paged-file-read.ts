@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { BINARY_PROBE_BYTES } from '../../../../../shared/file-preview/binary-buffer'
 import {
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
@@ -50,6 +51,11 @@ export type PagedRemoteFileRead =
   // An older host without files.stat/files.readChunk: the caller keeps its one-reply error.
   | { kind: 'unsupported' }
   | { kind: 'too_large'; size: number }
+
+/** Worded as the editor's load errors localize it. */
+export function remoteFileTooLargeError(size: number): Error {
+  return new Error(`Remote file is too large to open in the editor (${size} bytes)`)
+}
 
 /** Captures the pairing once, before the first call, so a re-pair cannot switch hosts mid-read. */
 export function pinRemoteFileAddress(address: RuntimeRemoteFileAddress): RuntimeRemoteFileAddress {
@@ -233,7 +239,7 @@ export async function readRemoteFilePreview(
   const remote = pinRemoteFileAddress(address)
   try {
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
-    return await callRuntimeRpc<RuntimeFilePreviewResult>(remote.target, method, params, {
+    return await callRuntimeRpc<RpcResultByMethod[typeof method]>(remote.target, method, params, {
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     })

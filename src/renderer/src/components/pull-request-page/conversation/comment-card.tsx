@@ -11,11 +11,11 @@ import {
   PR_COMMENT_RESOLVED_AUTHOR_CLASS,
   PR_COMMENT_RESOLVED_CONTAINER_CLASS
 } from '@/lib/source-control/review/comments/pr-comment-resolution-classes'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { CommentCodeContext } from '@/components/github/CommentCodeContext'
 import { CommentReactions } from '@/components/github/CommentReactions'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
@@ -61,7 +61,6 @@ export function ConversationCommentCard({
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   return (
     <div
       className={cn(
@@ -86,7 +85,7 @@ export function ConversationCommentCard({
           {comment.author}
         </span>
         <span className="shrink-0 text-[12px] text-muted-foreground">
-          · {formatRelativeTime(comment.createdAt, intlLocale)}
+          · <RelativeTimeLabel at={comment.createdAt} />
         </span>
         {comment.path && (
           <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground/70">
