@@ -194,7 +194,9 @@ describe('flags on bot text', () => {
       `Cache at redis://:${pass}@redis.example.com:6379`,
       `Configure \`https://user:${pass}@api.example.com/mcp\` before sharing.`,
       `{"url":"https://user:${pass}@api.example.com/mcp"}`,
-      `See [MCP](https://user:${pass}@api.example.com/mcp).`
+      `See [MCP](https://user:${pass}@api.example.com/mcp).`,
+      `From https://user:$TOKEN@example.com to https://user:${pass}@example.com`,
+      `Default https://user:\${TOKEN:-${pass}}@example.com`
     ]) {
       expect(kindsOn(line), line).toEqual([['secret', 2]])
     }
@@ -202,6 +204,16 @@ describe('flags on bot text', () => {
       'Clone ssh://git@github.com/org/repo.git',
       'Use https://alice@example.com/mcp',
       'Placeholder https://user:@example.com/mcp',
+      'Clone https://$USER:$TOKEN@example.com/repo.git',
+      `Clone https://\${USER}:\${TOKEN}@example.com/repo.git`,
+      `Clone https://x-access-token:\${{secrets.TOKEN}}@example.com/repo.git`,
+      'Clone https://%USER%:%TOKEN%@example.com/repo.git',
+      'Use https://{user}:{pass}@example.com/mcp',
+      'Use https://user:***@example.com/mcp',
+      'Clone https://x-access-token:[REDACTED]@example.com/repo.git',
+      'Clone https://x-access-token:YOUR_TOKEN@example.com/repo.git',
+      'Connect to postgres://user:password@localhost:5432/app',
+      `Uses docker://alpine:3.18@sha256:${'0'.repeat(64)}`,
       'Contact mailto:alice@example.com',
       'Repo git@github.com:org/repo.git',
       'Profile https://example.com/users/alice:bob@example.com',
