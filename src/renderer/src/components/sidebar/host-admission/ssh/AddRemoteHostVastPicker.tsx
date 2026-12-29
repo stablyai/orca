@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { VAST_SSH_USERNAME } from '../../../../../../shared/vast/vast-instance-types'
+import { VAST_SSH_USERNAME } from '#shared/vast/vast-instance-types'
 import {
   vastInstanceName,
   type VastPickerRow,
@@ -44,6 +44,12 @@ export function AddRemoteHostVastPicker({
             'auto.components.sidebar.AddRemoteHostDialog.vastNoSecureStorage',
             'This computer has no secure storage for the key, so Orca did not save it.'
           )
+
+  // A refused key is still on disk, so it must stay forgettable without pasting another first.
+  const hasSavedKey =
+    state.view === 'instances' ||
+    state.view === 'failed' ||
+    (state.view === 'key' && state.error === 'key-rejected' && !state.saving)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -187,9 +193,9 @@ export function AddRemoteHostVastPicker({
           {state.truncated
             ? t(
                 'auto.components.sidebar.AddRemoteHostDialog.vastTruncated',
-                'Showing the first {{value0}} instances.',
+                'Showing the first {{count}} instances.',
                 {
-                  value0: state.rows.length
+                  count: state.rows.length
                 }
               )
             : t(
@@ -202,14 +208,14 @@ export function AddRemoteHostVastPicker({
       <div className="mt-auto flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           {state.view === 'instances' || state.view === 'failed' ? (
-            <>
-              <Button type="button" variant="secondary" onClick={onRefresh}>
-                {t('auto.components.sidebar.AddRemoteHostDialog.vastRefresh', 'Refresh')}
-              </Button>
-              <Button type="button" variant="ghost" onClick={onForgetKey}>
-                {t('auto.components.sidebar.AddRemoteHostDialog.vastForgetKey', 'Forget key')}
-              </Button>
-            </>
+            <Button type="button" variant="secondary" onClick={onRefresh}>
+              {t('auto.components.sidebar.AddRemoteHostDialog.vastRefresh', 'Refresh')}
+            </Button>
+          ) : null}
+          {hasSavedKey ? (
+            <Button type="button" variant="ghost" onClick={onForgetKey}>
+              {t('auto.components.sidebar.AddRemoteHostDialog.vastForgetKey', 'Forget key')}
+            </Button>
           ) : null}
         </div>
         <Button type="button" variant="outline" onClick={onBack} className="w-full sm:w-auto">
@@ -235,8 +241,8 @@ function VastInstanceRow({
         : row.gpuName
       : null,
     row.dollarsPerHour !== null
-      ? t('auto.components.sidebar.AddRemoteHostDialog.vastHourlyPrice', '${{value0}}/hr', {
-          value0: row.dollarsPerHour.toFixed(3)
+      ? t('auto.components.sidebar.AddRemoteHostDialog.vastHourlyPrice', '${{price}}/hr', {
+          price: row.dollarsPerHour.toFixed(3)
         })
       : null
   ].filter((part): part is string => part !== null)
@@ -267,15 +273,14 @@ function VastInstanceRow({
           </div>
         ) : null}
       </div>
-      {row.alreadyInOrca ? (
-        <Badge variant="success" className="mt-0.5 shrink-0">
-          {t('auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerInOrca', 'In Orca')}
-        </Badge>
-      ) : row.ssh === null && row.status ? (
-        <Badge variant="compactMuted" className="mt-0.5 shrink-0">
-          {row.status}
-        </Badge>
-      ) : null}
+      <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+        {row.status ? <Badge variant="compactMuted">{row.status}</Badge> : null}
+        {row.alreadyInOrca ? (
+          <Badge variant="success">
+            {t('auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerInOrca', 'In Orca')}
+          </Badge>
+        ) : null}
+      </div>
     </button>
   )
 }

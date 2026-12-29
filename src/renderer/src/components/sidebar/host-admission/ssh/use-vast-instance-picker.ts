@@ -3,8 +3,8 @@ import {
   VAST_SSH_USERNAME,
   type VastInstanceListFailure,
   type VastInstanceSummary
-} from '../../../../../../shared/vast/vast-instance-types'
-import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/vast/vast-instance-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 
 export type VastPickerRow = VastInstanceSummary & { alreadyInOrca: boolean }

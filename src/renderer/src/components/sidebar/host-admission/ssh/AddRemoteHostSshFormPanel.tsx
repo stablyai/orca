@@ -83,8 +83,8 @@ export function AddRemoteHostSshFormPanel({
         <p role="status" className="wrap-anywhere text-xs text-muted-foreground">
           {t(
             'auto.components.sidebar.AddRemoteHostDialog.vastFilled',
-            'Filled from Vast.ai instance {{value0}}. Its address can change when it restarts.',
-            { value0: vastFilledName }
+            'Filled from Vast.ai instance {{instance}}. Its address can change when it restarts.',
+            { instance: vastFilledName }
           )}
         </p>
       ) : null}

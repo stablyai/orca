@@ -10370,7 +10370,7 @@
           "sshImportSynced_other": "Added {{count}} hosts to Orca.",
           "sshConfigPickerInvalidResponse": "Invalid SSH config host response",
           "sshImportSynced": "Added {{value0}} host{{value1}} to Orca.",
-          "vastFilled": "Filled from Vast.ai instance {{value0}}. Its address can change when it restarts.",
+          "vastFilled": "Filled from Vast.ai instance {{instance}}. Its address can change when it restarts.",
           "fillFromVast": "Fill from Vast.ai…",
           "vastKeyRejected": "Vast.ai refused this key. Check that it is current and allowed to read instances.",
           "vastNoSecureStorage": "This computer has no secure storage for the key, so Orca did not save it.",
@@ -10388,11 +10388,11 @@
           "vastEmpty": "No instances on this Vast.ai account",
           "vastEmptyHint": "Rent one on Vast.ai, then refresh this list.",
           "vastInstancesLabel": "Vast.ai instances",
-          "vastTruncated": "Showing the first {{value0}} instances.",
+          "vastTruncated": "Showing the first {{count}} instances.",
           "vastSshKeyNote": "The instance must already accept your SSH key. Its address can change when it restarts.",
           "vastRefresh": "Refresh",
           "vastForgetKey": "Forget key",
-          "vastHourlyPrice": "${{value0}}/hr",
+          "vastHourlyPrice": "${{price}}/hr",
           "vastNoSshAddress": "No SSH address until it is running"
         },
         "ForgetSshWorkspaceDialog": {
