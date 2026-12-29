@@ -59,6 +59,40 @@ type CommentEntry = Pick<
   'event' | 'replyTo' | 'answers' | 'byOrder' | 'ended' | 'beside'
 > & { waiting?: boolean }
 
+function FoldedAnswer({
+  bot,
+  item,
+  entry,
+  words,
+  viewerAccountId
+}: {
+  bot: Bot
+  item: BotItem
+  entry: CommentEntry
+  words: string | null | undefined
+  viewerAccountId?: string | null
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const reply = entry.answers?.[0]
+  if (reply?.actor.kind !== 'owner' || !words) {
+    return null
+  }
+  const preview = botRowMessagePreview(sliceAtCodeUnitLimit(words, 240))
+  if (!preview) {
+    return null
+  }
+  return (
+    <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+      <CornerDownRight aria-hidden className="size-3 shrink-0" />
+      <span className="max-w-1/3 shrink-0 truncate font-medium text-foreground">
+        {botItemActorName(reply, item, t, bot, viewerAccountId)}
+      </span>
+      <span aria-hidden>·</span>
+      <span className="truncate">{preview}</span>
+    </span>
+  )
+}
+
 export function BotItemCommentCard({
   bot,
   item,
@@ -152,11 +186,6 @@ export function BotItemCommentCard({
   )
   const showSender = showsBotItemSenderHeader(event.actor)
   const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
-  const reply = folded && total === 1 ? entry.answers?.[0] : null
-  const preview =
-    reply?.actor.kind === 'owner' && lineWords[0]
-      ? botRowMessagePreview(sliceAtCodeUnitLimit(lineWords[0], 240))
-      : ''
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
@@ -233,16 +262,13 @@ export function BotItemCommentCard({
                   {botItemQuestionLine(shape.decisions[0]!.question)}
                 </span>
               </span>
-              {reply && preview && (
-                <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                  <CornerDownRight aria-hidden className="size-3 shrink-0" />
-                  <span className="max-w-1/3 shrink-0 truncate font-medium text-foreground">
-                    {botItemActorName(reply, item, t, bot, viewerAccountId)}
-                  </span>
-                  <span aria-hidden>·</span>
-                  <span className="truncate">{preview}</span>
-                </span>
-              )}
+              <FoldedAnswer
+                bot={bot}
+                item={item}
+                entry={entry}
+                words={lineWords[0]}
+                viewerAccountId={viewerAccountId}
+              />
             </span>
           ) : (
             <span className="min-w-0 truncate">
