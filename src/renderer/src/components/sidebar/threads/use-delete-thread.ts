@@ -6,6 +6,7 @@ import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane
 import { shownThreadTitle } from './unified/thread-list-title'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import type { SavedThread, SidebarThread, useThreadHistory } from './thread-history'
+import { launchPaneKey } from './thread-record'
 
 type History = ReturnType<typeof useThreadHistory>
 
@@ -137,7 +138,9 @@ async function confirmAndDeleteThread(
           const currentRow = resolveStop()
           if (currentRow) {
             const transient =
-              currentRow.pane === `launch-${thread.tab.id}` && currentRow.completionAt === undefined
+              currentRow.tabOnly &&
+              currentRow.pane === launchPaneKey(thread.tab.id) &&
+              currentRow.completionAt === undefined
             await history.replace(
               currentRow,
               transient ? null : { ...currentRow, pendingClose: undefined }

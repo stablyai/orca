@@ -5,7 +5,9 @@ import { forgetAnsweredRequests } from './snooze/thread-snooze'
 import { shallow } from '@/store/shallow'
 import { sameThreadTurn } from './thread-provider'
 import {
+  keepsSavedTitle,
   mergeThread,
+  openedRow,
   otherRouteKey,
   tabRecord,
   launchForPane,
@@ -69,12 +71,12 @@ function mergeOpenThread(
   settled = false
 ) {
   const record = mergeThread(
-    row,
+    openedRow(thread, row, old, provisional),
     old,
     provisional,
     at,
     !!thread.tab.customTitle,
-    thread.standInTitle,
+    keepsSavedTitle(thread),
     settled
   )
   return record.snoozedUntil === undefined ? record : forgetAnsweredRequests(record, thread)

@@ -1,5 +1,5 @@
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
-import type { SidebarThread } from './thread-record'
+import { launchPaneKey, type SidebarThread } from './thread-record'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -135,6 +135,16 @@ export function sidebarThreads(
       ? entry
       : undefined
   }
+  // An agent that opened its session but has no turn yet; its report clears the tab's launch agent.
+  function idleAgent(paneKey: string, workspace: string) {
+    const entry = storeData.agentStatusByPaneKey.get(paneKey)
+    return entry?.state === 'done' &&
+      entry.sessionBoundary &&
+      !entry.orchestration &&
+      (!entry.worktreeId || entry.worktreeId === workspace)
+      ? entry.agentType
+      : undefined
+  }
   const orchestration = storeData.runtimeAgentOrchestrationByPaneKey
   const workerTabs = new Set(
     Object.keys(orchestration).map((key) => parseAgentStatusPaneIdentity(key)?.tabId)
@@ -163,6 +173,7 @@ export function sidebarThreads(
       }
     }
     for (const tab of tabs) {
+      let agent: AgentPaneThread['agentType'] | undefined = tab.launchAgent
       for (const paneKey of storeData.agentStatusByPaneKey.keysForTab(tab.id)) {
         if (keys.has(paneKey) || chatPaneKeySessionId(paneKey)) {
           continue
@@ -177,12 +188,14 @@ export function sidebarThreads(
             hosts.get(tab.id),
             entry
           )
+        } else {
+          agent ??= idleAgent(paneKey, worktreeId)
         }
       }
-      if (!tab.launchAgent || represented.has(tab.id) || workerTabs.has(tab.id)) {
+      if (!agent || represented.has(tab.id) || workerTabs.has(tab.id)) {
         continue
       }
-      add(tab, `launch-${tab.id}`, tab.launchAgent, hosts.get(tab.id))
+      add(tab, launchPaneKey(tab.id), agent, hosts.get(tab.id))
     }
   }
   // Filter after merging so a hidden agent cannot reappear as its tab's startup row.

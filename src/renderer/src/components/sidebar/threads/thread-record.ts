@@ -140,12 +140,18 @@ function threadActivity(thread: SidebarThread, entry?: AgentStatusEntry) {
   }
 }
 
+export const launchPaneKey = (tabId: string) => `launch-${tabId}`
+
+/** A launched tab whose agent has not reported a turn. */
+export const isLaunchRow = ({ tabPaneKey, paneKey, tab }: SidebarThread) =>
+  (tabPaneKey ?? paneKey) === launchPaneKey(tab.id)
+
 export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
   const { agentType: agent, worktree, tab } = thread
   const pane = thread.tabPaneKey ?? thread.paneKey
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
-  const tabOnly = thread.plainTerminal || pane === `launch-${tab.id}` || undefined
+  const tabOnly = thread.plainTerminal || isLaunchRow(thread) || undefined
   if (!chat && !entry && !tabOnly) {
     return null
   }
@@ -180,6 +186,36 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     at: thread.latestTimestamp || tab.createdAt
   }
 }
+
+/** A launched tab's row once it stands for the session it resumes. */
+export function resumedRow(row: SavedThread, paneKey: string, session: string): SavedThread {
+  const resumed = {
+    ...row,
+    provider: session,
+    pane: paneKey,
+    tabOnly: undefined,
+    boundPane: undefined
+  }
+  return { ...resumed, key: settledThreadKey(resumed) }
+}
+
+/** Opening a thread is not activity: until its agent does something it keeps its saved time. */
+export function openedRow(
+  { paneEntry, latestEvent, currentAgentEntry }: SidebarThread,
+  row: SavedThread,
+  old: SavedThread | undefined,
+  prior: SavedThread | undefined
+): SavedThread {
+  const savedAt = Math.max(old?.at ?? 0, prior?.at ?? 0)
+  const active =
+    latestEvent ||
+    currentAgentEntry ||
+    (paneEntry && !(paneEntry.sessionBoundary && paneEntry.hasEarlierTurns))
+  return active || !savedAt ? row : { ...row, at: savedAt }
+}
+
+export const keepsSavedTitle = (thread: SidebarThread) =>
+  thread.standInTitle || (isLaunchRow(thread) && !thread.tab.customTitle)
 
 export function tabRecord(row: SavedThread, saved: SavedThread | undefined): SavedThread | null {
   // Leave an unbound stop in history. Its retry must use the saved handle, never a sibling's pane.
@@ -262,7 +298,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000
 function deadline(row: SavedThread, protectedFromCompletion: boolean | undefined) {
   return row.done || row.archived || protectedFromCompletion || row.at <= 0
     ? Infinity
-    : Math.max(row.at, row.reopenedAt ?? 0, row.snoozedUntil ?? 0) + WEEK
+    : Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0, row.snoozedUntil ?? 0) + WEEK
 }
 
 export function completionDeadline(row: SavedThread) {
