@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { AppMenuSelectionAction } from '../../../../../shared/ui-chrome/app-menu-selection-action'
 import { beginWebClipboardWrite, noteClipboardWrite } from '@/lib/clipboard/clipboard-copy-order'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
@@ -28,8 +27,6 @@ import { copyClipboardTextViaExecCommand } from './web-clipboard-copy-fallback'
 import { callRuntimeEnvelope, callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 
 export const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
-
-export const CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
 
 export const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 
@@ -127,11 +124,16 @@ export async function writeWebClipboardText(text: string): Promise<void> {
 
 // Matches the desktop's secret clear (clipboard-secret-clear.ts).
 const SECRET_CLIPBOARD_CLEAR_MS = 60_000
+let secretClipboardClearTimer: ReturnType<typeof setTimeout> | undefined
+let secretClipboardGeneration = 0
 
 /** A secret copy: cleared after a minute only if the browser still lets this page read it, so never promised. */
 export async function writeWebSecretClipboardText(text: string): Promise<{ clearsLater: false }> {
   await writeWebClipboardText(text)
-  setTimeout(() => {
+  clearTimeout(secretClipboardClearTimer)
+  const generation = ++secretClipboardGeneration
+  secretClipboardClearTimer = setTimeout(() => {
+    secretClipboardClearTimer = undefined
     const clipboard = navigator.clipboard
     // Some contexts can write but not read; then nothing can be compared, so nothing is cleared.
     if (typeof clipboard?.readText !== 'function' || typeof clipboard.writeText !== 'function') {
@@ -139,7 +141,11 @@ export async function writeWebSecretClipboardText(text: string): Promise<{ clear
     }
     Promise.resolve()
       .then(() => clipboard.readText())
-      .then((current) => (current === text ? clipboard.writeText('') : undefined))
+      .then((current) =>
+        current === text && generation === secretClipboardGeneration
+          ? clipboard.writeText('')
+          : undefined
+      )
       .catch(() => {})
   }, SECRET_CLIPBOARD_CLEAR_MS)
   return { clearsLater: false }
@@ -185,16 +191,6 @@ export async function saveClipboardImageAsTempFileInRuntime(
     CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
   )
   if (!startResponse.ok) {
-    if (
-      isMethodMissing(startResponse.error, HOSTS_BEFORE.v1_4_36) &&
-      contentBase64.length <= CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
-    ) {
-      return callRuntimeResult(
-        'clipboard.saveImageAsTempFile',
-        { contentBase64, connectionId },
-        CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
-      )
-    }
     throw new Error(startResponse.error.message)
   }
 

@@ -1,6 +1,7 @@
 // What `bots.list` says of this host's connector: the cloud's features the bot UI offers, and its status.
 import type { ConnectorCloudStatus } from '../../shared/bots/connectors/connector-cloud-status'
 import type { ConnectorCloudFeature } from '../../shared/connectors/connector-cloud-contract'
+import { listsTeams } from '#shared/connector-cloud-features'
 import type { ConnectorCloud } from './connector-cloud'
 
 export type ConnectorBotListFacts = {
@@ -8,6 +9,7 @@ export type ConnectorBotListFacts = {
   githubEvents2: boolean
   githubWorkflows: boolean
   githubCiFinished: boolean
+  teams?: boolean
   connectorStatus: ConnectorCloudStatus
   connectorMessage?: string
   connectorNeedsSignIn?: true
@@ -30,6 +32,9 @@ export function connectorBotListFacts(
     // Whether it sends github.ci_finished, so trigger-options and watch-pr use it only where it does.
     githubCiFinished:
       features?.has('triggers.ci_finished' satisfies ConnectorCloudFeature) === true,
+    // Whether the account has Microsoft Teams, so a phone offers no people where it doesn't. Left out until
+    // the cloud answered: not known is not off.
+    ...(features ? { teams: listsTeams(features) } : {}),
     connectorStatus,
     ...((connectorStatus === 'refused' || connectorStatus === 'needs-sign-in') && refusal
       ? { connectorMessage: refusal }

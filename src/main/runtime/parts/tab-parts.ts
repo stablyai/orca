@@ -149,7 +149,8 @@ export function createTabParts(
     launches: later.launches,
     mobileTerminals: later.mobileTerminals,
     commands: later.commands,
-    recovery: later.recovery
+    recovery: later.recovery,
+    layout: later.layout
   })
   const tabClose = new SessionTabClosingPart({
     mainSurfaces,

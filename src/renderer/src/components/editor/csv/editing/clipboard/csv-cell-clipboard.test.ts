@@ -30,6 +30,29 @@ it('preserves cells omitted from a short pasted row but clears an explicit empty
   )
 })
 
+it.each([
+  [
+    '"Desk lamp\t10\nCable\t20',
+    [
+      ['"Desk lamp', '10'],
+      ['Cable', '20']
+    ]
+  ],
+  [
+    '"A" grade\t10\n"two\nlines"\t"B""C"',
+    [
+      ['"A" grade', '10'],
+      ['two\nlines', 'B"C']
+    ]
+  ]
+])('keeps literal quotes and cell boundaries when pasting %j', (text, expected) => {
+  const doc = parseCsvTextDocument('Label,Qty\nA,4\nB,6', ',')
+  const selection = { anchor: { row: 1, column: 0 }, focus: { row: 2, column: 1 } }
+  const edits = pasteCsvSelection(text, selection, doc.rows, 2, null)
+  const saved = mutateCsvTextDocument(doc, { kind: 'cells', edits })
+  expect(parseCsvTextDocument(saved, ',').rows.slice(1)).toEqual(expected)
+})
+
 it('pastes a CSV row that exceeds the record limit only as clipboard TSV', () => {
   // Each tab forces TSV quoting, so the copy is 4 bytes longer than the CSV record.
   const value = `\t${'x'.repeat(CSV_RECORD_BYTES / 2 - 2)}`
@@ -45,5 +68,6 @@ it('pastes a CSV row that exceeds the record limit only as clipboard TSV', () =>
       edits: pasteCsvSelection(text, { anchor, focus: anchor }, destination.rows, 2, null)
     })
   expect(paste(copied)).toBe(source.source)
-  expect(() => paste(`${copied}xx`)).toThrow('CSV record is too large')
+  // Grow the last field inside its closing quote so the row still has exactly two cells.
+  expect(() => paste(`${copied.slice(0, -1)}xx"`)).toThrow('CSV record is too large')
 })

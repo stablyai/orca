@@ -1,3 +1,7 @@
+import type {
+  BrowserHistoryEdit,
+  RemovedBrowserHistory
+} from '#shared/workspace-session/browser-history-edit'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
 
@@ -109,11 +113,6 @@ export type RemoteBrowserPageHandle = {
   restoredClientHosted?: true
   /** This desktop itself asked the server to place the page here. Set locally, kept across republishes, never read from a snapshot. */
   placedHere?: true
-}
-
-export type RemovedBrowserHistory = {
-  browserUrlHistory: BrowserHistoryEntry[]
-  workspaceDocHistory: WorkspaceDocHistoryEntry[]
 }
 
 export type BrowserCookieImportExecutionResult = BrowserCookieImportResult & {
@@ -329,7 +328,9 @@ export type BrowserSlice = {
     browserProfile?: string,
     pageRoute?: BrowserPageCookieImportRoute | null,
     /** Registrable domains (e.g. "github.com") to import; omitted imports every site. */
-    sites?: readonly string[]
+    sites?: readonly string[],
+    /** The computer the browser was listed on; a Settings import refuses the other one. */
+    sourceMachine?: 'client' | 'remote'
   ) => Promise<BrowserCookieImportExecutionResult>
   /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
   clearBrowserProfileCookies: (target: {
@@ -349,10 +350,12 @@ export type BrowserSlice = {
   ) => void
   /** Merges bulk imported history rows by normalized URL, keeping the newest visit and highest count. */
   mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => number
-  /** Returns the removed entry so an Undo can put it back with its visit count. */
-  removeBrowserHistoryEntry: (normalizedUrl: string) => BrowserHistoryEntry | null
+  /** Returns what it removed so an Undo can put it back with its visit count. */
+  removeBrowserHistoryEntry: (normalizedUrl: string) => RemovedBrowserHistory
   /** Puts removed or cleared entries back, except ones a revisit has already re-created. */
-  restoreBrowserHistory: (removed: RemovedBrowserHistory) => void
+  restoreBrowserHistory: (removed: RemovedBrowserHistory, options?: { share?: boolean }) => void
+  /** Follows a removal or an Undo made in another window. */
+  applyBrowserHistoryEdit: (edit: BrowserHistoryEdit) => void
   workspaceDocHistory: WorkspaceDocHistoryEntry[]
   removeWorkspaceDocHistoryEntry: (docLocation: BrowserPageDocLocation) => void
   /** A visit bumps recency and count; a title-only refresh (bump: false) renames the row. */

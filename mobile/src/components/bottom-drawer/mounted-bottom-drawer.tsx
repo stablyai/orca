@@ -5,7 +5,6 @@ import {
   useWindowDimensions,
   ScrollView,
   Keyboard,
-  Modal,
   Platform,
   type ScrollViewInstance
 } from 'react-native'
@@ -15,6 +14,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { resolveBottomDrawerFillHeight } from './bottom-drawer-fill-height'
 import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset'
+import { bottomDrawerKeyboardFollow } from './bottom-drawer-keyboard-follow'
 import { AutoHeight } from '../motion/AutoHeight'
 import {
   bottomDrawerOffset,
@@ -22,12 +22,14 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
+import { useSheetContentPullDown } from './sheet-content-pull-down'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { RouteModal } from '../../navigation/route-modal'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   currentSoftKeyboardHeight,
@@ -38,7 +40,9 @@ import {
   hideDrawer,
   showDrawer,
   useBottomDrawerDrag,
-  useDrawerDismissal
+  useDrawerDismissal,
+  useDrawerPosition,
+  type DrawerPosition
 } from './use-bottom-drawer-drag'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -67,6 +71,8 @@ export type MountedBottomDrawerProps = {
   dimsBackground?: boolean
   /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
+  /** Shared by drawers that take each other's place, so the next one carries on from where the last was. */
+  position?: DrawerPosition
 }
 
 export function MountedBottomDrawer({
@@ -83,12 +89,13 @@ export function MountedBottomDrawer({
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
-  footer
+  footer,
+  position
 }: MountedBottomDrawerProps) {
   const styles = useThemedStyles(bottomDrawerStylesSheet)
   const t = useMobileTranslation()
-  const progress = useSharedValue(0)
-  const fade = useSharedValue(0)
+  const own = useDrawerPosition()
+  const { progress, fade } = position ?? own
   const reducedMotion = useReduceMotion()
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const keyboardOffset = useSharedValue(0)
@@ -158,7 +165,13 @@ export function MountedBottomDrawer({
       return
     }
 
-    function applyKeyboardHeight(keyboardHeight: number, duration = 0): void {
+    function follow(inset: number, duration: number | null): void {
+      const timing = duration === null ? null : bottomDrawerKeyboardFollow(duration)
+      keyboardOffset.value = timing === null ? inset : withTiming(inset, timing)
+    }
+
+    // Null duration: a seed for a keyboard already up, which lands at once.
+    function applyKeyboardHeight(keyboardHeight: number, duration: number | null): void {
       const inset = resolveBottomDrawerKeyboardInset({
         keyboardHeight,
         bottomInset: insets.bottom,
@@ -166,28 +179,22 @@ export function MountedBottomDrawer({
         platform: hostOs()
       })
       setKeyboardInset(inset)
-      if (duration > 0) {
-        keyboardOffset.value = withTiming(inset, { duration })
-      } else {
-        keyboardOffset.value = inset
-      }
+      follow(inset, duration)
     }
 
     // Seed fill sheets (autoFocus may precede listeners) and page sheets (focus moving under an open IME sends no event); native content sheets own a Modal window, where stale metrics would stick.
     if (fillAvailable || Platform.OS === 'web') {
       const existing = currentSoftKeyboardHeight()
       if (existing > 0) {
-        applyKeyboardHeight(existing)
+        applyKeyboardHeight(existing, null)
       }
     }
 
     const unsubscribe = subscribeSoftKeyboard(
-      (height, duration) => {
-        applyKeyboardHeight(height, duration || 250)
-      },
+      (height, duration) => applyKeyboardHeight(height, duration),
       (duration) => {
         setKeyboardInset(0)
-        keyboardOffset.value = withTiming(0, { duration: duration || 250 })
+        follow(0, duration)
       }
     )
 
@@ -231,6 +238,11 @@ export function MountedBottomDrawer({
       // A gesture in progress must not cancel the committed hide and strand its Modal.
       dismissible: visible && dismissible
     }
+  )
+
+  useSheetContentPullDown(
+    scrollRef,
+    contentScrollable && dragContentToDismiss && interactive && dismissible
   )
 
   const drawerStyle = useAnimatedStyle(() => {
@@ -396,8 +408,14 @@ export function MountedBottomDrawer({
   }
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
+    <RouteModal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={dismiss}
+    >
       {overlay}
-    </Modal>
+    </RouteModal>
   )
 }
