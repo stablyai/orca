@@ -32,7 +32,8 @@ export function SidebarWorktreeStatus({ worktree }: { worktree: Worktree }) {
         <span
           role="img"
           aria-label={label}
-          className="inline-flex size-5 shrink-0 items-center justify-center"
+          tabIndex={0}
+          className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <meta.icon className={cn('size-3.5', meta.tone)} />
         </span>

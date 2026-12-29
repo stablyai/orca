@@ -1,6 +1,6 @@
 import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import React from 'react'
-import { SidebarWorktreeStatus } from '../../workspace-status/presentation/SidebarWorktreeStatus'
+import { SidebarWorktreeStatus } from '@/components/sidebar/workspace-status/presentation/SidebarWorktreeStatus'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import { TabFace } from '../../threads/unified/TabFace'
