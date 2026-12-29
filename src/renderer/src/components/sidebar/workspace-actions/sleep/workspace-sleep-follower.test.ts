@@ -109,3 +109,20 @@ it('revives in a tab window only the terminals a failed sleep did stop', async (
   expect(generations).toEqual([1, 0])
   expect(hasWorktreeSleepIntent(WT)).toBe(false)
 })
+
+it("keeps the open workspace selected when a finished worker's release puts it to sleep", async () => {
+  useAppStore.setState({ activeWorktreeId: WT })
+
+  followWorkspaceSleep({ worktreeId: WT, phase: 'started', keepShown: true })
+  expect(useAppStore.getState().activeWorktreeId).toBe(WT)
+  await followWorkspaceSleep({
+    worktreeId: WT,
+    phase: 'ended',
+    slept: true,
+    stoppedPtyIds: [],
+    records: []
+  })
+
+  expect(useAppStore.getState().activeWorktreeId).toBe(WT)
+  expect(hasWorktreeSleepIntent(WT)).toBe(false)
+})

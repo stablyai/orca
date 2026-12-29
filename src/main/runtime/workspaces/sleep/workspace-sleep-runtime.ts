@@ -295,7 +295,10 @@ export class WorkspaceSleepCoordinator {
     const { stops, resume } = this.parts
     const platform = runtime.parts.workspaces.workspaceSleepPlatform
     return {
-      notify: (notice) => runtime.parts.workspaces.notifyWorkspaceSleep(notice),
+      notify: (notice) =>
+        runtime.parts.workspaces.notifyWorkspaceSleep(
+          workerRelease && notice.phase === 'started' ? { ...notice, keepShown: true } : notice
+        ),
       sleepOwnTerminals: (id) =>
         stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, savedIfUnlisted }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),

@@ -53,7 +53,13 @@ export type WorkspaceSleepOutcome = {
 
 /** Window notifications for main-owned sleep, regardless of requester. */
 export type WorkspaceSleepNotice =
-  | { worktreeId: string; phase: 'started'; projectMovePauseId?: string }
+  | {
+      worktreeId: string
+      phase: 'started'
+      projectMovePauseId?: string
+      /** A worker's release, not the user's Sleep: a window showing the workspace keeps showing it. */
+      keepShown?: true
+    }
   | {
       worktreeId: string
       phase: 'ended'

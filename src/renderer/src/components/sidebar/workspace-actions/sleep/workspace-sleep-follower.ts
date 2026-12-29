@@ -34,6 +34,7 @@ type FollowedSleep = {
   selectionBeforeSleep: WorkspaceSelection | null
   /** By tab, the panes this sleep put to sleep in a tab window, which keeps showing them. */
   paneKeysInView: Map<string, string[]>
+  staysShown: boolean
 }
 
 const followed = new Map<string, FollowedSleep>()
@@ -100,19 +101,20 @@ export function followWorkspaceSleep(
   options: { keepBrowserTabs?: boolean; reportTeardownFailure?: boolean } = {}
 ): Promise<void> | void {
   const { worktreeId } = notice
-  // A tab window cannot leave its workspace: its panes sleep in view until the user resumes one.
-  const staysShown = isTabWindow()
   if (notice.phase === 'failed') {
     toastWorkspaceSleepOutcome(notice.outcome)
     return
   }
   if (notice.phase === 'started') {
+    const state = useAppStore.getState()
+    const isActive = state.activeWorktreeId === worktreeId
+    // A tab window cannot leave its workspace: its panes sleep in view until the user resumes one.
+    const staysShown = isTabWindow() || (notice.keepShown === true && isActive)
     noteWorkspaceSleepStarted(worktreeId, notice.projectMovePauseId !== undefined)
     const previous = followed.get(worktreeId)
     previous?.stopWatchingReopen()
     previous?.settle({ failed: true, stoppedPtyIds: [] })
-    const state = useAppStore.getState()
-    const wasActive = !staysShown && state.activeWorktreeId === worktreeId
+    const wasActive = !staysShown && isActive
     const selectionBeforeSleep = wasActive ? captureWorkspaceSelection(state) : null
     // Why first: clearing the active workspace unmounts its panes, whose exits must not stamp activity.
     markWorktreeSleepIntent(worktreeId)
@@ -149,11 +151,13 @@ export function followWorkspaceSleep(
       teardown,
       selectionBeforeSleep,
       paneKeysInView,
+      staysShown,
       stopWatchingReopen: staysShown ? () => {} : watchReopenDuringSleep(worktreeId)
     })
     return
   }
   const entry = followed.get(worktreeId)
+  const staysShown = entry?.staysShown ?? isTabWindow()
   followed.delete(worktreeId)
   entry?.stopWatchingReopen()
   entry?.settle(
