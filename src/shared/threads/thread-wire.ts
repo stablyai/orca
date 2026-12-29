@@ -13,6 +13,7 @@ export type ClosedThread = {
   providerSessionId?: string
   title: string
   at: number
+  pullRequest?: { number: number; state: string }
   doneAt?: number
 }
 

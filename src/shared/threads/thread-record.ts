@@ -60,12 +60,12 @@ export function choiceHolds(
   return !!choice && !(turn !== undefined && turn > (choice.turn || choice.at))
 }
 
-/** A session is reported late and a tab can move, but a pane is never reused for another thread. */
+/** A session is reported late, and a tab can move. */
 function sameThread(record: ThreadIdentity, thread: ThreadIdentity): boolean {
   return (
     record.pane === thread.pane &&
     record.agent === thread.agent &&
-    (!record.provider || !thread.provider || record.provider === thread.provider)
+    (!record.provider || record.provider === thread.provider)
   )
 }
 

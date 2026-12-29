@@ -101,8 +101,8 @@ function sessionEventDeps(
     onStructuredSessionStatusForMail: (summary) => structuredSessionMail.onStatus(summary),
     onSessionTabsChanged: () => events.worktreeRowsChanges?.changed(),
     onStructuredSessionTabHidden: (sessionId) => {
-      threads().chatTabHidden(sessionId)
       structuredSessionMail.onTabHidden(sessionId)
+      threads().chatTabHidden(sessionId)
     },
     structuredChatMessageOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
     redriveRestoredStructuredMail: () => mail.redriveRestoredStructuredMail(),

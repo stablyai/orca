@@ -18,7 +18,6 @@ import type { ThreadsListResult } from '#shared/threads/thread-wire'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { isStructuredWorkerChat } from '../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import { contentSnapshotId } from '../rpc/workspace-client-views/content-snapshot-id'
 import { isOwnerFiled } from '../terminal/records/pty-audience'
 import {
@@ -31,6 +30,9 @@ import { ThreadRecordStore } from './thread-record-store'
 import type { Threads, ThreadsDeps } from './threads-contract'
 
 const MAX_TITLE_CHARS = 200
+
+/** At least as loose as any host compares paths; the summary lookup decides. */
+const loosePath = (workspace: string): string => workspace.replaceAll('\\', '/').toLowerCase()
 
 type NamedRow = Pick<
   AgentStatusIpcPayload,
@@ -97,6 +99,7 @@ export class ThreadsPart implements Threads {
     if (!records.some(({ closed }) => closed)) {
       return { revision: 'none', ...(revision === 'none' ? { unchanged: true } : { threads: [] }) }
     }
+    const named = new Set(records.map(({ workspace }) => loosePath(workspace)))
     const { worktrees, platformByRepoId } = catalog.visibleResolvedWorktreeSnapshot(
       await catalog.listResolvedWorktreeSnapshot(),
       true,
@@ -106,7 +109,10 @@ export class ThreadsPart implements Threads {
       await import('../workspaces/process-listing/runtime-worktree-ps-summaries')
     const summaries = buildRuntimeWorktreePsSummaries({
       store: host.store,
-      resolvedWorktrees: worktrees.filter((worktree) => !worktree.orchestrationProvenance),
+      // Only the workspaces these threads name: a phone asks often, and most hosts have hundreds.
+      resolvedWorktrees: worktrees.filter(
+        (worktree) => !worktree.orchestrationProvenance && named.has(loosePath(worktree.id))
+      ),
       platformByRepoId
     })
     const summaryOf = createRuntimeWorktreePsSummaryLookup(summaries, () =>
@@ -159,12 +165,7 @@ export class ThreadsPart implements Threads {
         chat: sessionId,
         pane: chatPaneKey(sessionId)
       }
-      if (
-        !thread ||
-        !chat.lastTurn ||
-        open.has(threadKey(thread)) ||
-        isStructuredWorkerChat(this.deps.orchestration.openedDb, chat)
-      ) {
+      if (!thread || !chat.lastTurn || open.has(threadKey(thread)) || this.isWorker(thread.pane)) {
         return []
       }
       const { at, prompt } = chat.lastTurn
@@ -184,14 +185,20 @@ export class ThreadsPart implements Threads {
     return (
       !!identity &&
       !identity.ended &&
-      identity.status.providerSession?.id === provider &&
+      // A Claude that moved to the background goes on as another session, which the pane only shows.
+      (identity.status.providerSession?.id === provider || identity.executionHost === 'shared') &&
       records.hasLiveTerminalForPaneKey(pane)
     )
   }
 
+  /** As worktree.ps nests its rows. */
+  private isWorker(paneKey: string): boolean {
+    return this.deps.bots.agentOrchestrationByPaneKey()?.[paneKey] !== undefined
+  }
+
   private captureChat(sessionId: string, row: LastRow): void {
     const chat = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
-    if (chat && !isStructuredWorkerChat(this.deps.orchestration.openedDb, chat)) {
+    if (chat && !this.isWorker(row.paneKey)) {
       this.noteSeen(row)
       this.capture(row)
     }
