@@ -62,6 +62,11 @@ import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatA
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../shared/agent-session/journal/codex-browser-completion'
 
+const FOREIGN_ORG_THINKING_TITLE = "Claude can't use thinking from another organization"
+// Only this exact address links; every other string in the note stays plain text.
+const FOREIGN_ORG_THINKING_DOCS =
+  /(?<!\S)https:\/\/platform\.claude\.com\/docs\/en\/build-with-claude\/preserved-thinking(?=[.,;:)]*(?:\s|$))/g
+
 const BOT_CONTEXT_WORDS: Record<BotContextChange, () => string> = {
   soul: () => translate('components.native-chat.botContext.soul', BOT_CONTEXT_NOTE_COPY.soul),
   memory: () => translate('components.native-chat.botContext.memory', BOT_CONTEXT_NOTE_COPY.memory)
@@ -85,6 +90,46 @@ function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
       className="text-sm text-chat-foreground"
       linkifyFilePaths
     />
+  )
+}
+
+function foreignOrgThinkingRow(
+  text: string,
+  timestamp: number | null,
+  messageId?: string
+): React.JSX.Element {
+  const detail: React.ReactNode[] = []
+  let end = FOREIGN_ORG_THINKING_TITLE.length + 1
+  for (const match of text.matchAll(FOREIGN_ORG_THINKING_DOCS)) {
+    const url = match[0]
+    detail.push(
+      text.slice(end, match.index),
+      <a
+        key={match.index}
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline underline-offset-2"
+      >
+        {url}
+      </a>
+    )
+    end = match.index + url.length
+  }
+  detail.push(text.slice(end))
+  return (
+    <NativeChatEventRow
+      icon={<AlertTriangle aria-hidden className="size-3.5 text-chat-warning" />}
+      label={FOREIGN_ORG_THINKING_TITLE}
+      timestamp={timestamp}
+      disclosureKey={messageId ? `foreign-org-thinking:${messageId}` : undefined}
+      clampDetails={false}
+      chevronInline
+      chevronAtRest
+      details={<p className="whitespace-pre-wrap">{detail}</p>}
+    >
+      <span className="text-chat-warning">{FOREIGN_ORG_THINKING_TITLE}</span>
+    </NativeChatEventRow>
   )
 }
 
@@ -291,6 +336,13 @@ export function NativeChatNoticeRow({
         {payload?.head}
       </Details.NativeChatDetailsDisclosure>
     )
+  }
+  if (
+    look.kind === 'line' &&
+    look.tone === 'warning' &&
+    block.text.startsWith(`${FOREIGN_ORG_THINKING_TITLE}\n`)
+  ) {
+    return foreignOrgThinkingRow(block.text, timestamp, messageId)
   }
   // Name Orca and its host as the stop cause; without host context, preserve the original words.
   const { orcaStop } = block
