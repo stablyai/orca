@@ -169,7 +169,7 @@ export function formatPluginShot(shot: PluginShotSaved, requestedTheme?: string)
       action.ok ? `  act ${index + 1}: ok` : `  act ${index + 1} failed: ${action.error}`
     ),
     ...(shot.restored === false
-      ? ['  note: the panel reloaded during --act, so its acted state was not put back.']
+      ? ['  note: the live panel state was not restored after --act.']
       : []),
     ...shot.errors.map((error) => `  error: ${error}`)
   ].join('\n')

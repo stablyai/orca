@@ -29,6 +29,7 @@ import {
   withPaintingWhileHidden
 } from './plugin-view-capture'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
+import { runPluginHtmlShotActs } from './plugin-html-shot-acts'
 import { pluginShotActRefusal, pluginShotThemeDecision } from './plugin-shot-policy'
 import { shootPluginReplay } from './plugin-view-replay-shot'
 import type { PluginShotAct } from '../../../shared/plugins/view/plugin-shot-acts'
@@ -161,7 +162,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
     shot: async ({ pluginKey, panelId, colorScheme: requested, width, ifShown, acts }) => {
       const panel = await resolvePluginViewPanel(deps.source, pluginKey, panelId)
       const contents = requireContents()
-      const actRefusal = acts ? pluginShotActRefusal(panel.ui, deps.windowShown()) : null
+      const actRefusal = acts ? pluginShotActRefusal(panel.ui, deps.windowShown(), acts) : null
       if (actRefusal) {
         throw new PluginCliError('invalid_argument', actRefusal.message, {
           reason: actRefusal.reason,
@@ -187,7 +188,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
                   ...(width === undefined ? {} : { width }),
                   ...(colorScheme === undefined ? {} : { colorScheme }),
                   ...(ifShown ? { ifShown: true } : {}),
-                  ...(acts ? { acts } : {}),
+                  ...(acts && panel.ui === 'components' ? { acts } : {}),
                   captureId,
                   timeoutMs: RENDER_TIMEOUT_MS
                 }
@@ -210,11 +211,24 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
             if (!drawn) {
               throw new Error('Orca did not report where the panel is drawn.')
             }
-            const guest =
+            const guests =
               drawn.ui === 'html'
-                ? deps.guestsOf(pluginKey).find((each) => each.getURL() === drawn.guestUrl)
-                : undefined
+                ? deps
+                    .guestsOf(pluginKey)
+                    .filter((each) => !each.isDestroyed() && each.getURL() === drawn.guestUrl)
+                : []
+            const guest = guests[0]
             await settlePluginFrameGuest(guest)
+            // A capture can tolerate a missing guest. Never press in a guessed or stale one.
+            const actions =
+              acts && panel.ui === 'html'
+                ? await runPluginHtmlShotActs(
+                    drawn.settled && drawn.guestRect && guests.length === 1 ? guest : undefined,
+                    drawn.guestUrl,
+                    acts,
+                    () => deps.windowShown()
+                  )
+                : drawn.actions
             const image = await capturePluginPanelPng(
               contents,
               drawn.rect,
@@ -247,11 +261,8 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
                     PluginShotResult,
                     'pendingRequests'
                   >)),
-              ...(drawn.actions
-                ? ({ actions: drawn.actions } satisfies AddedReplyField<
-                    PluginShotResult,
-                    'actions'
-                  >)
+              ...(actions
+                ? ({ actions } satisfies AddedReplyField<PluginShotResult, 'actions'>)
                 : {})
             }
           } finally {

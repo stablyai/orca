@@ -568,9 +568,14 @@ the panel's atoms back, persisted ones included, so later shots and you see the 
 (`restored: true`; false when it reloaded during the acts). What handlers did outside the panel
 is not rolled back: a press whose handler sends `plugin.request('counter.add')` leaves the
 worker's storage changed. It acts only on that
-plugin's panel and only while Orca's window is hidden or minimized, so it never clicks under you;
-html panels refuse it. An act is not a person's press: a Link's href stays unopened and calls
+plugin's panel and only while Orca's window is hidden or minimized, so it never clicks under you. An act is not a person's press: a Link's href stays unopened and calls
 that need a gesture (`shell.openExternal`, `files.saveAs`) are refused.
+
+On HTML panels, use `--act '[{"press":{"role":"tab","text":"Details"}}]'` with Orca
+hidden or minimized. Only `press` is supported. Match one visible, enabled button or tab by
+exact `text`, `role`, `label` (aria-label), `testId` (data-testid) or `type` (tag name).
+Orca waits two paint frames after each press. The live HTML state stays changed
+(`restored: false`), so choose actions that are safe to repeat.
 
 `orca plugin shot <dir> --scenario <name>` shoots the panel in one scenario of its
 `<entry>.check.ts` (see check fixtures) instead of the live panel. The CLI renders that scenario
