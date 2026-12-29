@@ -23,7 +23,6 @@ const SHARED_UNUSED_FEATURES = [
   'shadow-realm',
   'module-graph',
   'fs-router',
-  'terminal',
   'cron',
   'secrets',
   'markdown',
@@ -33,15 +32,11 @@ const SHARED_UNUSED_FEATURES = [
   'jsonc',
   'jsonl',
   'xml',
-  'glob',
-  'semver',
   'diff',
   'color',
   'csrf',
-  'url-pattern',
   'open-in-editor',
   'dialogs',
-  'reload',
   'macros',
   'bun-info',
   'password'
@@ -55,44 +50,30 @@ export function bunAotTrim(platform, remove) {
   return platform === 'darwin' ? true : { remove }
 }
 
-/** Verified-unused features for standalone `orca` CLI (no eval/plugins/FFI/inspector/WASM/HTTP2). */
+/** Features the standalone `orca` CLI never uses and Bun cannot drop by itself. */
 export const BUN_AOT_CLI_TRIM_REMOVE = [
   ...SHARED_UNUSED_FEATURES,
   'interpreter',
   'ffi',
   'webassembly',
-  'http2',
-  'udp',
-  'node-vm',
   'inspector',
-  'profiler',
   'plugin'
 ]
 
-/** Verified-unused features for `orca-daemon-runtime` (local socket terminal daemon only; no HTTP/TLS/SQLite/Intl/eval). */
+/**
+ * Features `orca-daemon-runtime` never uses and Bun cannot drop by itself.
+ * Leave `intl` out: Bun drops it while unused, and a listed one ends the daemon (exit 70) on first use.
+ */
 export function bunAotDaemonTrimRemove(platform) {
   return [
     ...SHARED_UNUSED_FEATURES,
     'interpreter',
-    'sqlite',
     'webassembly',
-    'fetch',
-    'serve',
-    'http2',
-    'bundled-root-certs',
-    'websocket',
-    'udp',
-    'node-vm',
     'web-crypto',
     'brotli',
-    'intl',
-    'intl-segmenter',
     'temporal',
     'inspector',
-    'profiler',
     'plugin',
-    'execve',
-    'process-report',
     ...(platform === 'linux' ? [] : ['ffi'])
   ]
 }

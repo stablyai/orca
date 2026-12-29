@@ -39,9 +39,9 @@ type ProviderOwnershipRecord = {
   pgid: number
 }
 
-// Same as zod's uuid(): RFC 9562 versions and variant, or the nil and max UUIDs.
+// Same as zod's uuid(): RFC 9562 versions and variant in either case, or the nil and lower-case max UUIDs.
 const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|0{8}-(?:0{4}-){3}0{12}|f{8}-(?:f{4}-){3}f{12})$/i
+  /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|0{8}-(?:0{4}-){3}0{12}|f{8}-(?:f{4}-){3}f{12})$/
 
 // zod counts code points, not UTF-16 units.
 function fitsCodePoints(value: string, maximum: number): boolean {
