@@ -79,8 +79,14 @@ type DesktopWindowSettings = {
   linuxTilingWindowMode?: boolean
 }
 
+type SetupTabAutoCloseSettings = {
+  /** Opt-in: a Setup tab that finishes with exit 0 closes itself unless the user typed in it or it is pinned or alone. */
+  autoCloseSetupTerminalOnSuccess?: boolean
+}
+
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
+  SetupTabAutoCloseSettings &
   PairingInterfaceSettings &
   DefaultWorktreeHostSettings &
   UncHostGlobalSettings &

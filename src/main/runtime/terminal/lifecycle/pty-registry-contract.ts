@@ -8,6 +8,7 @@ import type { RuntimeWindow } from '../../window-ownership/runtime-window-contra
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
+import type { WorkspaceCreations } from '../../workspaces/creation/workspace-creations-contract'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
 import type { MobileTerminals } from '../launch/mobile-terminals-contract'
 import type { TerminalLaunches } from '../launch/terminal-launches-contract'
@@ -94,5 +95,6 @@ export type PtyRegistryDeps = {
   mobileTerminals: MobileTerminals
   recovery: WorkerRecovery
   sidebar: SidebarInputs
+  workspaceCreation: WorkspaceCreations
   pruning: PtyPruning
 }

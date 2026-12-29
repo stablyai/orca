@@ -15,6 +15,7 @@ import {
   provisionWorktreeTerminals,
   type WorktreeTerminalProvisioningHost
 } from '../startup/runtime-worktree-terminal-provisioning'
+import { RuntimeSetupTabAutoClose } from '../startup/setup-tab-auto-close-runtime'
 import { GroupFolderCreation } from './group-folder-creation'
 import { ManagedWorktreeCreation } from './managed-worktree-creation'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
@@ -32,6 +33,8 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
 
   private readonly createdWorktreeTerminals = new CreatedWorktreeTerminals({
     getPtyController: () => this.deps.ptyHost.ptyController,
+    isSetupTabAutoCloseEnabled: () => this.isSetupTabAutoCloseEnabled(),
+    expectSetupTabAutoClose: (worktreeId, token) => this.expectSetupTabAutoClose(worktreeId, token),
     getNotifier: () => this.deps.window.notifier,
     getGraphStatus: () => this.deps.window.graphStatus,
     hasAuthoritativeWindow: () => this.deps.window.hasAuthoritativeWindow(),
@@ -56,8 +59,10 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
   )
 
   private readonly worktreeCreation: ManagedWorktreeCreation
+  private readonly setupTabAutoClose: RuntimeSetupTabAutoClose
 
   constructor(private readonly deps: WorkspaceCreationsDeps) {
+    this.setupTabAutoClose = new RuntimeSetupTabAutoClose(deps)
     this.worktreeCreation = new ManagedWorktreeCreation(
       {
         requireStore: () => deps.host.requireStore(),
@@ -127,6 +132,34 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
     return this.deps.workers.setupTerminals.waitForCompletion(handle, signal)
   }
 
+  armSetupTabAutoClose(
+    ptyId: string,
+    completionToken: string,
+    options?: { handle?: string }
+  ): void {
+    this.setupTabAutoClose.arm(ptyId, completionToken, options)
+  }
+
+  expectSetupTabAutoClose(worktreeId: string, completionToken: string): void {
+    this.setupTabAutoClose.expect(worktreeId, completionToken)
+  }
+
+  isSetupTabAutoCloseEnabled(): boolean {
+    return this.setupTabAutoClose.isEnabled()
+  }
+
+  adoptRegisteredPtyForSetupAutoClose(ptyId: string, worktreeId: string): void {
+    this.setupTabAutoClose.adoptRegisteredPty(ptyId, worktreeId)
+  }
+
+  noteSpawnCommittedForSetupAutoClose(ptyId: string): void {
+    this.setupTabAutoClose.noteSpawnCommitted(ptyId)
+  }
+
+  forgetSetupAutoCloseOnPtyExit(ptyId: string, exitIncarnationId?: string): void {
+    this.setupTabAutoClose.forgetOnPtyExit(ptyId, exitIncarnationId)
+  }
+
   /** Tells ownership about a new worktree before the Git scan finds it, so its terminals open in its project's window. */
   async noteWorkspaceCreated(worktree: Worktree): Promise<void> {
     const { windowOwnership } = this.deps.window
@@ -168,7 +201,9 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
         workspaces.provisionedTabs.applyDefaults(worktreeId, tabs),
       expectAgentTab: (worktreeId) => launches.expectAgentTab(worktreeId),
       getPtyId: (handle) => records.getTerminalPtyIdForHandle(handle) ?? undefined,
-      recordSetupCompletionToken: (ptyId, token) => workers.expectSetupCompletion(ptyId, token)
+      recordSetupCompletionToken: (ptyId, token) => workers.expectSetupCompletion(ptyId, token),
+      isSetupAutoCloseEnabled: () => this.isSetupTabAutoCloseEnabled(),
+      armSetupAutoClose: (ptyId, token, options) => this.armSetupTabAutoClose(ptyId, token, options)
     }
   }
 }

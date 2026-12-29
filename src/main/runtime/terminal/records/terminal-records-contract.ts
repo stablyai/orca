@@ -15,6 +15,7 @@ import type { SleptLeafHandles } from '../../session-graph/slept-leaf-handles'
 import type { StructuredChatHost } from '../../session-tabs/chat/structured-chat-host-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
+import type { WorkspaceCreations } from '../../workspaces/creation/workspace-creations-contract'
 import type { TerminalSurfaceIdentity } from '../../workspaces/persisted-surfaces/terminal-surface-identity'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
 import type { ProviderTerminalHandles } from '../identity/provider-terminal-handles'
@@ -215,5 +216,6 @@ export type TerminalRecordsDeps = {
   chatHost: Late<StructuredChatHost, 'ensureStructuredAgentSessionHost'>
   resume: Late<AgentResume, 'sleepingMailRecord' | 'sleptAgents'>
   workers: Late<AgentWorkers, 'onPtyStopSettled'>
+  workspaceCreation: Late<WorkspaceCreations, 'noteSpawnCommittedForSetupAutoClose'>
   registry: Late<PtyRegistry, 'ensurePtyRecord' | 'onPtyConnectedLive'>
 }

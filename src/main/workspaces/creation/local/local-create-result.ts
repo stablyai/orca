@@ -1,6 +1,7 @@
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { attachExpectedSetupAutoCloseToken } from '../../../runtime/workspaces/startup/setup-launch-sequencing'
 import type { LocalWorktreeCheckout } from '../worktree-create-checkout'
 import type { MaterializedTaskFolder } from '../worktree-create-task-folder'
 import type { LocalCreateBase } from './local-create-base'
@@ -9,7 +10,7 @@ import type { PreparedLocalSetup } from './local-create-setup'
 import { appendWorktreeCreateWarning, type StagedStartupResult } from './local-create-terminals'
 
 export function buildLocalCreateResult(
-  { args, timing }: LocalWorktreeCreate,
+  { args, runtime, timing }: LocalWorktreeCreate,
   created: {
     worktree: Worktree
     lineage: Pick<CreateWorktreeResult, 'lineage' | 'crossStoreLineage'> & {
@@ -51,11 +52,15 @@ export function buildLocalCreateResult(
     ...(args.automationProvenance
       ? {}
       : {
-          ...(stagedStartup.activationSetup
-            ? { setup: stagedStartup.activationSetup }
-            : setup && !stagedStartup.didSpawnSetup
-              ? { setup }
-              : {}),
+          ...(stagedStartup.activationSetup || (setup && !stagedStartup.didSpawnSetup)
+            ? {
+                setup: attachExpectedSetupAutoCloseToken(
+                  runtime.parts.workspaceCreation,
+                  created.worktree.id,
+                  stagedStartup.activationSetup ?? setup
+                )
+              }
+            : {}),
           ...(defaultTabs ? { defaultTabs } : {})
         }),
     ...(addResult.localBaseRefRefresh

@@ -45,6 +45,7 @@ export class SavedTerminalClose {
         store.getWorkspaceSession(hostId)
     }
     let closedPtyIds: string[] = []
+    let ran = false
     let refusal: Error | undefined
     try {
       refusal = await store.runDurableMutation(
@@ -71,6 +72,7 @@ export class SavedTerminalClose {
           setSession: (session, hostId) =>
             store.parts.sessionSnapshots.setWorkspaceSession(session, hostId),
           onClosed: (ptyIds) => {
+            ran = true
             closedPtyIds = ptyIds
             guard?.onClosed?.()
           }
@@ -78,6 +80,10 @@ export class SavedTerminalClose {
       )
     } catch (error) {
       console.error('[runtime] failed to persist terminal close:', error)
+      // Nobody asked for this close, and its guards never ran: keep the tab.
+      if (options.autoCloseSetup && !ran) {
+        throw new Error('setup_tab_kept')
+      }
     }
     if (refusal) {
       throw refusal

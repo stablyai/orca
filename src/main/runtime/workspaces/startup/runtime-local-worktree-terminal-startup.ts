@@ -20,10 +20,15 @@ import type {
   WorktreeStartupDraftPaste,
   WorktreeStartupFollowup
 } from './runtime-worktree-agent-startup'
+import { expectAutoCloseSetup, withAutoCloseToken } from './setup-launch-sequencing'
 import type { WorktreeTerminalProvisioningArgs } from './runtime-worktree-terminal-provisioning'
 
 export type RuntimeLocalWorktreeTerminalPorts = {
   canSpawn: boolean
+  /** The host closes a finished Setup tab, so Setup prints its completion line. */
+  autoCloses?: () => boolean
+  /** Registers a token the window will start a Setup with, so main can find and close its tab. */
+  expectSetupAutoClose?: (worktreeId: string, token: string) => void
   provisionInBackground?: () => boolean
   createTerminal: (
     selector: string,
@@ -90,9 +95,11 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   let startupTerminalPtyId: string | null = null
   let sequencedStartup = startup
   let wrappedSetup: WorktreeTerminalProvisioningArgs['wrappedSetup']
+  setup = withAutoCloseToken(setup, ports)
   if (startup && setup?.waitForAgentStartup === true) {
     const platform = setupPlatform(setup, process.platform === 'win32' ? 'windows' : 'posix')
-    const completionToken = request.observeSetupCompletion ? randomUUID() : undefined
+    const completionToken =
+      setup.setupCompletionToken ?? (request.observeSetupCompletion ? randomUUID() : undefined)
     const sequenced = createSequencedSetupAgentCommands({
       runnerScriptPath: setup.runnerScriptPath,
       startupCommand: startup.command,
@@ -227,6 +234,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
           ...(didSpawnStartup && wrappedSetup ? { command: wrappedSetup.command } : {})
         }
       : undefined
+  expectAutoCloseSetup(ports, worktree.id, returnedSetup)
   return {
     ...(warning ? { warning } : {}),
     ...(returnedSetup ? { returnedSetup } : {}),

@@ -9,6 +9,7 @@ import { appendRetiredTerminalSurfaceProofs } from '#shared/workspace-layout/ter
 import type { WindowTarget } from '../../window-ownership/window-target'
 import { retireMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { MobileSessionTabCloseOptions } from './mobile-session-tab-close-outcome'
 import { liveTerminalsOfTab } from './closed-tab-terminal'
 import type { SavedTerminalClose } from './saved-terminal-close'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
@@ -20,6 +21,7 @@ export type HeadlessTabCloseOptions = {
   authorizedPty?: RuntimePtyWorktreeRecord
   force?: boolean
   reason?: RuntimeSessionTabCloseReason
+  autoCloseSetup?: MobileSessionTabCloseOptions['autoCloseSetup']
 }
 
 /** Closes a terminal tab no window holds: unsaves it, stops its terminals and unlists its rows. */
@@ -52,7 +54,18 @@ export class HeadlessTabClose {
       {
         allowMissing: options.allowMissingPersistedTab,
         force: options.force,
-        reason: options.reason
+        reason: options.reason,
+        ...(options.autoCloseSetup
+          ? {
+              autoCloseSetup: {
+                ...options.autoCloseSetup,
+                hasOtherNonTerminalSurface: () =>
+                  (tabs.mobileSessionTabsByWorktree.get(worktreeId)?.tabs ?? []).some(
+                    (row) => row.type !== 'terminal' && row.id !== parentTabId
+                  )
+              }
+            }
+          : {})
       }
     )
     if (!acknowledged().matches) {

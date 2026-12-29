@@ -1,6 +1,8 @@
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { createSetupCompletionScanner } from '../../orchestration/workers/launch/setup-completion-signal'
 
+const MAX_AUTO_CLOSED_SETUPS = 100
+
 export type SetupTerminalCompletionHost = {
   getPtyIdForHandle(handle: string): string | null
   /** The token each setup command prints when it ends; a completed wait consumes it. */
@@ -17,7 +19,21 @@ export type SetupTerminalCompletionHost = {
 
 /** Whether the setup command Orca typed into a terminal is still running, and when it ends. */
 export class SetupTerminalCompletion {
+  /** Setup terminals that finished with exit 0, kept so a waiter arriving after the tab closed still gets the result. */
+  private readonly succeededSetupHandles = new Set<string>()
+
   constructor(private readonly host: SetupTerminalCompletionHost) {}
+
+  rememberSucceeded(handle: string): void {
+    this.succeededSetupHandles.delete(handle)
+    this.succeededSetupHandles.add(handle)
+    for (const oldest of this.succeededSetupHandles) {
+      if (this.succeededSetupHandles.size <= MAX_AUTO_CLOSED_SETUPS) {
+        break
+      }
+      this.succeededSetupHandles.delete(oldest)
+    }
+  }
 
   /** Whether the setup Orca typed into this terminal is still running: its completion token is known
    *  (none after a restart) and has not printed. Read-only, so a later completion wait still sees it. */
@@ -38,6 +54,9 @@ export class SetupTerminalCompletion {
     handle: string,
     signal?: AbortSignal
   ): Promise<{ exitCode: number | null }> {
+    if (this.succeededSetupHandles.has(handle)) {
+      return { exitCode: 0 }
+    }
     // Why: once the window adopts the setup pane, the handle names its leaf, not a pty: record.
     const ptyId = this.host.getPtyIdForHandle(handle)
     if (!ptyId) {

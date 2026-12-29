@@ -5,8 +5,9 @@ export class PtyExitsPart implements PtyExits {
 
   /** Not async: the later steps run in the same tick, before the returned promise settles. */
   onPtyExit(...exit: Parameters<PtyExits['onPtyExit']>): ReturnType<PtyExits['onPtyExit']> {
-    const { records, hostMoves, sidebar, ending } = this.deps
-    const [ptyId] = exit
+    const { records, hostMoves, sidebar, workspaceCreation, ending } = this.deps
+    const [ptyId, , exitIncarnationId] = exit
+    workspaceCreation.forgetSetupAutoCloseOnPtyExit(ptyId, exitIncarnationId)
     const activity = sidebar.sidebarFacts?.workspaceActivity
     // Read first: the exit may prune the PTY's record.
     const shownIn = activity?.workspacesOfPty(ptyId)

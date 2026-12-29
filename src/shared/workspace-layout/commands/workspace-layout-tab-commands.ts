@@ -36,6 +36,7 @@ import {
 import { admitsInitialSurface } from './workspace-layout-initial-surface'
 import { adoptedLeaf, appliedHeldAdoption } from './workspace-layout-terminal-adoption'
 import { closeTabRefusal, removeTabFromWorkspace, withWorkspace } from './workspace-layout-removal'
+import { setupTabMayAutoClose } from './workspace-layout-setup-auto-close'
 
 type RefusedClose = NonNullable<LayoutCommandResult['refused']>[number]
 
@@ -146,6 +147,10 @@ export function closeTabs(
     const refusal = closeTabRefusal(workspace, tab, command)
     if (refusal) {
       refused.push({ tabId, code: refusal })
+      continue
+    }
+    if (command.autoCloseSetup && !setupTabMayAutoClose(workspace, tab)) {
+      refused.push({ tabId, code: 'setup_tab_kept' })
       continue
     }
     stopPtyIds.push(...boundPtyIds(workspace, tab))

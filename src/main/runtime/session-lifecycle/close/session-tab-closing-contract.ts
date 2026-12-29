@@ -1,4 +1,5 @@
 import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalSurfaceCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { RuntimeBrowser } from '../../browser/runtime-browser-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
@@ -8,7 +9,9 @@ import type { ChatTabs } from '../../session-tabs/chat/chat-tabs-contract'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { SessionTabEdits } from '../../session-tabs/session-tab-edits-contract'
 import type { ExplicitTabClose } from '../../session-tabs/terminal-retirement/explicit-tab-close'
+import type { ExplicitClosePtyStops } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
 import type { TerminalSurfaceRetirements } from '../../session-tabs/terminal-retirement/terminal-surface-retirements'
+import type { PaneCloseResolution } from '../../terminal/surface/terminal-surface-close'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
@@ -22,8 +25,13 @@ import type { SavedSessions } from '../../workspaces/session-hosts/saved-session
 export type SessionTabClosing = {
   readonly terminalSurfaceRetirements: TerminalSurfaceRetirements
   readonly explicitTabClose: ExplicitTabClose
+  readonly explicitCloseStops: ExplicitClosePtyStops
 
   closeTerminal(handle: string): Promise<RuntimeTerminalClose>
+  resolveTerminalCloseTarget(
+    worktreeId: string,
+    target: TerminalSurfaceCloseTarget
+  ): PaneCloseResolution | 'tab'
 }
 
 export type SessionTabClosingDeps = {

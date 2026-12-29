@@ -9,6 +9,7 @@ import {
   type MobileSessionTabCloseOptions,
   type MobileSessionTabCloseOutcome
 } from './mobile-session-tab-close-outcome'
+import { assertSetupTabMayClose } from './mobile-session-setup-close-guard'
 import type { SavedTerminalClose } from './saved-terminal-close'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
 import {
@@ -84,6 +85,7 @@ export class ListedTabClose {
     const { snapshot, tab } = ask
     const closesTab = this.closesWholeTab(ask)
     const closedIds = closesTab ? idsOfTerminalTab(snapshot, tab.parentTabId) : [tab.id]
+    assertSetupTabMayClose(options, snapshot.tabs, tab.parentTabId)
     const echoRefusal = isUserClose(options.reason) ? null : refusals.refuseEcho(ask, closesTab)
     if (echoRefusal) {
       return echoRefusal
@@ -187,6 +189,7 @@ export class ListedTabClose {
         allowMissingPersistedTab: Boolean(authorized),
         force,
         reason,
+        ...(options.autoCloseSetup ? { autoCloseSetup: options.autoCloseSetup } : {}),
         killPtys: localPtyTeardownOwnedExternally !== true && isUserClose(reason),
         ...authorizedPtyOf(authorized)
       }

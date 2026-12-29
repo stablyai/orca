@@ -6,6 +6,7 @@ import { buildSetupRunnerCommand } from '../../../../shared/agent-launch/startup
 import type { DefaultTerminalTab } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
+import type { SetupAutoCloseHooks } from './setup-tab-auto-close'
 
 type TerminalResult = { handle: string }
 type TerminalSurfacing = Pick<
@@ -25,7 +26,7 @@ export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
   keepPaneOnStartFailure?: true
 }
 
-export type WorktreeTerminalProvisioningHost = {
+export type WorktreeTerminalProvisioningHost = SetupAutoCloseHooks & {
   canSpawn: () => boolean
   createTerminal: (
     selector: string,
@@ -241,11 +242,11 @@ export async function provisionWorktreeTerminals(
     }
     if (args.setup) {
       // A wrapped setup prints the token its wrapper was built with.
-      const completionToken = !args.observeSetupCompletion
-        ? null
-        : args.wrappedSetup
-          ? (args.wrappedSetup.completionToken ?? null)
-          : randomUUID()
+      const waitsForSetup = args.observeSetupCompletion === true
+      const autoCloses = host.isSetupAutoCloseEnabled?.() === true
+      const completionToken = args.wrappedSetup
+        ? (args.wrappedSetup.completionToken ?? null)
+        : (args.setup.setupCompletionToken ?? (waitsForSetup || autoCloses ? randomUUID() : null))
       const observed =
         completionToken && !args.wrappedSetup
           ? buildObservedSetupCommand(
@@ -285,7 +286,12 @@ export async function provisionWorktreeTerminals(
       setupSpawned = true
       const ptyId = host.getPtyId(setupTerminal.handle)
       if (completionToken && ptyId) {
-        host.recordSetupCompletionToken(ptyId, completionToken)
+        if (waitsForSetup) {
+          host.recordSetupCompletionToken(ptyId, completionToken)
+        }
+        if (autoCloses) {
+          host.armSetupAutoClose?.(ptyId, completionToken, { handle: setupTerminal.handle })
+        }
       }
     }
   } catch (error) {

@@ -18,6 +18,8 @@ import { wslUserAct } from './workspace-create-activation'
 
 export type CreatedWorktreeTerminalsHost = {
   getPtyController(): RuntimePtyController | null
+  isSetupTabAutoCloseEnabled?(): boolean
+  expectSetupTabAutoClose?(worktreeId: string, token: string): void
   getNotifier(): RuntimeNotifier | null
   getGraphStatus(): RuntimeGraphStatus
   hasAuthoritativeWindow(): boolean
@@ -67,6 +69,9 @@ export class CreatedWorktreeTerminals {
     }
     return {
       canSpawn: Boolean(this.host.getPtyController()?.spawn),
+      autoCloses: () => this.host.isSetupTabAutoCloseEnabled?.() === true,
+      expectSetupAutoClose: (worktreeId, token) =>
+        this.host.expectSetupTabAutoClose?.(worktreeId, token),
       provisionInBackground: () => this.provisionsInBackground(args.navigation),
       createTerminal: (selector, options) =>
         worktree

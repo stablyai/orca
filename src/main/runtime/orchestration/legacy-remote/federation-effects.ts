@@ -57,7 +57,8 @@ export function appendFederationSetupEffect(
     hookFound: boolean
     startupPolicy: string
     state: string
-  }
+  },
+  setupHandle?: string
 ): void {
   const setupTerminal = effects.find(
     (effect) => effect.kind === 'terminal' && effect.role === 'setup'
@@ -66,7 +67,7 @@ export function appendFederationSetupEffect(
     kind: 'setup',
     action: setup.requested,
     ...setup,
-    terminalId: setupTerminal?.id
+    terminalId: setupTerminal?.id ?? setupHandle
   })
 }
 

@@ -18,7 +18,10 @@ export async function requestTerminalTabCloseFromRenderer(
   mainWindow: RendererRelayWindow,
   tabId: string,
   replySource: RendererReplySource,
-  options: { localPtyTeardownOwnedExternally?: boolean; force?: boolean } = {}
+  options: Pick<
+    TerminalTabCloseRequest,
+    'localPtyTeardownOwnedExternally' | 'force' | 'autoCloseSetup'
+  > = {}
 ): Promise<void> {
   if (mainWindow.isDestroyed()) {
     throw new Error('renderer_unavailable')

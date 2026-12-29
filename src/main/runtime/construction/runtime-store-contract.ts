@@ -155,6 +155,7 @@ export type RuntimeStore = {
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
     workspaceDir: string
     nestWorkspaces: boolean
+    autoCloseSetupTerminalOnSuccess?: GlobalSettings['autoCloseSetupTerminalOnSuccess']
     workspaceDirHistory?: GlobalSettings['workspaceDirHistory']
     // Read by worktree placement: decides whether this project's worktrees
     // mirror into a WSL distro instead of the Windows drive.

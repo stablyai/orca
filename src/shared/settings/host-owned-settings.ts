@@ -155,6 +155,7 @@ const HOST_OWNED_SETTINGS = {
   branchPrefixCustom: hostSetting(() => z.string(), ''),
   workspaceDir: hostSetting(() => z.string(), ''),
   nestWorkspaces: hostSwitch(true),
+  autoCloseSetupTerminalOnSuccess: hostSwitch(false),
   refreshLocalBaseRefOnWorktreeCreate: hostSwitch(false),
   localBaseRefSuggestionDismissed: hostSwitch(false),
   codexShareHistoryAcrossAccounts: hostSwitch(true),

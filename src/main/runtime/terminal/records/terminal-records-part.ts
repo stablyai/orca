@@ -342,6 +342,7 @@ export class TerminalRecordsPart implements Records {
   noteTerminalSpawnCommit(commit: TerminalSpawnCommit, expectedSourceBinding?: unknown): void {
     this.terminalRunFacts.recordSpawnCommit(commit, expectedSourceBinding)
     this.intentionalPtyStops.noteSpawnCommit(commit.id)
+    this.deps.workspaceCreation().noteSpawnCommittedForSetupAutoClose(commit.id)
   }
 
   /** Main saw this process start, so no later reattach of it this run hides a command start. */
