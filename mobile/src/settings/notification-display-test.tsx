@@ -26,8 +26,13 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
   const hosts = useShownRead(loadHostCatalog, { onFailed })
   const hostIds = useMemo(() => hosts?.map((host) => host.id) ?? [], [hosts])
   const clients = useAllHostClients(hostIds)
+  const status = sending
+    ? t('settings.notificationDisplayTest.sending', 'Sending…')
+    : hosts === null && message === null
+      ? t('common.loading', 'Loading…')
+      : undefined
   const run = async () => {
-    if (pending.current !== null) {
+    if (hosts === null || pending.current !== null) {
       return
     }
     const controller = new AbortController()
@@ -76,13 +81,11 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
       <ListRow
         key="send"
         title={t('settings.notificationDisplayTest.sendButton', 'Send test notification')}
-        value={sending ? t('settings.notificationDisplayTest.sending', 'Sending…') : undefined}
+        value={status}
         accessibilityLabel={
-          sending
-            ? t('settings.notificationDisplayTest.sending', 'Sending…')
-            : t('settings.notificationDisplayTest.sendButton', 'Send test notification')
+          status ?? t('settings.notificationDisplayTest.sendButton', 'Send test notification')
         }
-        disabled={sending}
+        disabled={sending || hosts === null}
         onPress={() => void run()}
       />
       {outdatedHostIds.map((hostId) => (
