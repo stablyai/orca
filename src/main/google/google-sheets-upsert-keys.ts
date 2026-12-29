@@ -18,8 +18,8 @@ function changesAsNumber(text: string): boolean {
 }
 
 /**
- * Sheets would store `007` as 7, `1.10` as 1.1, `1e-7` without lowercase `e`, or keep a leading `'`
- * in a Plain text column, so the next upsert would not find the row.
+ * Sheets would store `007` as 7 and `1.10` as 1.1, or could keep the `'` of `'007` in a Plain text
+ * column, so the next upsert would not find the row.
  */
 export function newKeyNeedsText(cell: unknown): boolean {
   if (typeof cell === 'string' && cell.startsWith("'")) {
