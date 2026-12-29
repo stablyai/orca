@@ -26,6 +26,7 @@ import sentryLogo from '@/assets/connector-brands/sentry.svg'
 import slackLogo from '@/assets/connector-brands/slack.svg'
 import stripeLogo from '@/assets/connector-brands/stripe.svg'
 import supabaseLogo from '@/assets/connector-brands/supabase.svg'
+import teamsLogo from '@/assets/connector-brands/teams.svg'
 import telegramLogo from '@/assets/connector-brands/telegram.svg'
 import todoistLogo from '@/assets/connector-brands/todoist.svg'
 import vercelLogo from '@/assets/connector-brands/vercel.svg'
@@ -57,7 +58,7 @@ type BotAppBrand = {
 /** By connector id or BOT_MCP_APPS id; a new MCP app adds its logo here, and its tile to LOGO_TILES.brand. */
 const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   slack: { logo: slackLogo, Icon: SlackIcon },
-  teams: { Icon: TeamsIcon },
+  teams: { logo: teamsLogo, Icon: TeamsIcon },
   discord: { Icon: DiscordIcon },
   telegram: { logo: telegramLogo, Icon: TelegramIcon },
   imessage: { logo: imessageLogo, Icon: IMessageIcon },

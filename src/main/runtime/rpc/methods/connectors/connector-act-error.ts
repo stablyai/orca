@@ -23,10 +23,16 @@ export class ConnectorActError extends Error {
 
 /** A local connector's chat takes `bot reply --text` only; null for any other chat. */
 export function localConnectorTextOnly(
-  runtime: { getExternalConversationSeam(): Pick<ExternalConversationSeam, 'replyTarget'> | null },
+  runtime: {
+    parts: {
+      bots: {
+        getExternalConversationSeam(): Pick<ExternalConversationSeam, 'replyTarget'> | null
+      }
+    }
+  },
   paneKey: string
 ): ConnectorActError | null {
-  const key = runtime.getExternalConversationSeam()?.replyTarget(paneKey)?.key
+  const key = runtime.parts.bots.getExternalConversationSeam()?.replyTarget(paneKey)?.key
   return key && localReplyAccount(key) ? localTextOnlyRefusal(key.source) : null
 }
 

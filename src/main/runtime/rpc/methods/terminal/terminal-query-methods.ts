@@ -46,7 +46,8 @@ export const TERMINAL_QUERY_METHODS = [
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
         includeVisualLayouts: params.includeVisualLayouts,
         // A teammate lists their own terminals in their agent's Home, the host's everywhere else.
-        takes: (filedIn) => callerTakesTabList(runtime.bots.list(), filedIn, callerScope),
+        takes: (filedIn) =>
+          callerTakesTabList(runtime.parts.bots.records.list(), filedIn, callerScope),
         alternateScreenGridPreviews: includePreview
       })
       if (includePreview && !params.includeAttention) {
@@ -109,7 +110,11 @@ export const TERMINAL_QUERY_METHODS = [
       { runtime, callerScope }
     ): Promise<{ orcaSessionId: OrcaSessionAddress | null }> => {
       // The caller's own list in the workspace: a teammate's sleeping pane is saved in theirs.
-      const { list } = resolveTabListTarget(runtime.bots.list(), params.worktreeId, callerScope)
+      const { list } = resolveTabListTarget(
+        runtime.parts.bots.records.list(),
+        params.worktreeId,
+        callerScope
+      )
       // Re-read on each look: the pane may wake or sleep while the worker answers.
       const id = await agentHookServer.resolvePaneAgentId(
         params.paneKey,

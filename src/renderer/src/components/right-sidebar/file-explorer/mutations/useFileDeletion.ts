@@ -10,8 +10,7 @@ import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
   getFileExplorerDeletionEditors,
-  settleDeletionEditors,
-  type FileExplorerDeletionEditor
+  settleDeletionEditors
 } from './file-explorer-deletion-editors'
 import {
   confirmRemoteDelete,
@@ -50,7 +49,6 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
-  openFiles?: FileExplorerDeletionEditor[]
   closeFile: (fileId: string) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
@@ -62,7 +60,6 @@ type RunDeleteOptions = {
   /** Undo need not wait for the refresh after the last delete. */
   onRecorded?: () => void
   skipConfirmation?: boolean
-  editors: FileExplorerDeletionEditor[]
 }
 
 type UseFileDeletionResult = {
@@ -73,7 +70,6 @@ type UseFileDeletionResult = {
 
 export function useFileDeletion({
   activeWorktreeId,
-  openFiles,
   closeFile,
   refreshDir,
   setSelectedPaths,
@@ -110,9 +106,9 @@ export function useFileDeletion({
             }
 
             const operationRoute = operationGuard.assertCurrent()
+            // Each target can gain unsaved edits while confirmation or earlier deletes wait.
             const filesToClose = getFileExplorerDeletionEditors(
               useAppStore.getState(),
-              options.editors,
               node.path,
               operationRoute
             )
@@ -180,10 +176,8 @@ export function useFileDeletion({
                   await refreshDir(parentDir)
                 },
                 redo: async () => {
-                  const storeAtRedo = useAppStore.getState()
                   const editors = getFileExplorerDeletionEditors(
-                    storeAtRedo,
-                    storeAtRedo.openFiles,
+                    useAppStore.getState(),
                     node.path,
                     operationGuard.assertCurrent()
                   )
@@ -234,10 +228,9 @@ export function useFileDeletion({
   const requestDelete = useCallback(
     (node: TreeNode) => {
       const started = startFileExplorerOp()
-      const editors = openFiles ?? useAppStore.getState().openFiles
       awaitUndoAfterFileOperation()
       setSelectedPaths(new Set([node.path]))
-      void runDelete(node, { started, onRecorded: started.end, editors })
+      void runDelete(node, { started, onRecorded: started.end })
         .then((deleted) => {
           if (deleted) {
             setSelectedPaths(new Set())
@@ -245,7 +238,7 @@ export function useFileDeletion({
         })
         .finally(started.end)
     },
-    [openFiles, runDelete, setSelectedPaths]
+    [runDelete, setSelectedPaths]
   )
 
   const requestDeleteAll = useCallback(
@@ -257,7 +250,6 @@ export function useFileDeletion({
         requestDelete(nodes[0])
         return
       }
-      const editors = openFiles ?? useAppStore.getState().openFiles
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
@@ -305,7 +297,6 @@ export function useFileDeletion({
             runDelete(node, {
               started,
               onRecorded: node === roots.at(-1) ? started.end : undefined,
-              editors,
               skipConfirmation: true
             })
         })
@@ -324,7 +315,7 @@ export function useFileDeletion({
         )
       })().finally(started.end)
     },
-    [confirm, isWindows, openFiles, runDelete, requestDelete, setSelectedPaths]
+    [confirm, isWindows, runDelete, requestDelete, setSelectedPaths]
   )
 
   return useMemo(
