@@ -210,3 +210,16 @@ export function materializedBrowserLinkOutcome(
   }
   return { status: 'failed' }
 }
+
+export function canOpenWorkspaceBrowserLink(request: OpenWorkspaceBrowserTabRequest): boolean {
+  if (request.linkContext?.isCurrentRequest?.() === false) {
+    request.onLinkOutcome?.({ status: 'superseded' })
+    return false
+  }
+  // Link routing can reuse or reveal a tab before a new layout can be acknowledged.
+  if (request.linkContext && request.waitForLayout) {
+    request.onLinkOutcome?.({ status: 'refused' })
+    return false
+  }
+  return true
+}

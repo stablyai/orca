@@ -149,6 +149,19 @@ export function isEntityOpenPending(worktreeId: string, entityId: string): boole
   return false
 }
 
+/**
+ * A freshly created entity has a proposed id before main accepts the open. A synchronous
+ * local draw has nothing pending. An unrelated close must not turn an open into a refusal.
+ */
+export function waitForEntityOpen(worktreeId: string, entityId: string): Promise<boolean> {
+  const opens = [...(byEntity.get(entityId)?.get(worktreeId) ?? [])].filter(
+    (id) => pending.get(id)?.ask.kind === 'open'
+  )
+  return new Promise((resolve) => {
+    afterPendingTabs(opens, (outcomes) => resolve(!outcomes.includes(null)))
+  })
+}
+
 /** Whether every tab still pending for this entity is an open whose drawn tab a frame now removes:
  *  main replaced it before answering, so no pending ask still needs the entity's record. */
 export function pendingOpensAllRemoved(
