@@ -3484,7 +3484,10 @@
       "pinPlace": "Закреплено, {{position}} из {{count}}",
       "pinnedOne": "Закреплено: {{name}}",
       "pinsNotSaved": "Не удалось сохранить закрепление",
-      "unpinnedOne": "Закрепление снято: {{name}}"
+      "unpinnedOne": "Закрепление снято: {{name}}",
+      "viewAll": "Показать все",
+      "viewAllNeedsYou": "Показать все: {{title}}, {{asks}}, {{bots}}",
+      "searchNeedsYou": "Поиск в «Ждёт вас»"
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"
