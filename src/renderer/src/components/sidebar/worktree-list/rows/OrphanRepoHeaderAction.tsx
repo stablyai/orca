@@ -84,7 +84,7 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
                 data-repo-header-action=""
                 data-orphan-repo-header-action=""
                 aria-label={t(
-                  'sidebar.orphanProject.actionsFor',
+                  'sidebar.unified.orphanProject.actionsFor',
                   'Project actions for {{value0}}',
                   { value0: label }
                 )}
@@ -97,7 +97,7 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
             </DropdownMenuTrigger>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>
-            {t('sidebar.orphanProject.actions', 'Project actions')}
+            {t('sidebar.unified.orphanProject.actions', 'Project actions')}
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent
@@ -119,7 +119,7 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
             }}
           >
             <Trash2 className="size-3.5" />
-            {t('sidebar.orphanProject.remove', 'Remove orphaned project…')}
+            {t('sidebar.unified.orphanProject.remove', 'Remove orphaned project…')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -137,13 +137,13 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
         >
           <DialogHeader>
             <DialogTitle>
-              {t('sidebar.orphanProject.removeTitle', 'Remove orphaned project {{name}}?', {
+              {t('sidebar.unified.orphanProject.removeTitle', 'Remove orphaned project {{name}}?', {
                 name: label
               })}
             </DialogTitle>
             <DialogDescription>
               {t(
-                'sidebar.orphanProject.removeDescription',
+                'sidebar.unified.orphanProject.removeDescription',
                 "This removes Orca's records for its workspaces. Files on disk are NOT deleted."
               )}
             </DialogDescription>
@@ -159,8 +159,8 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
               disabled={busy}
             >
               {busy
-                ? t('sidebar.orphanProject.removing', 'Removing…')
-                : t('sidebar.orphanProject.removeConfirm', 'Remove orphaned project')}
+                ? t('sidebar.unified.orphanProject.removing', 'Removing…')
+                : t('sidebar.unified.orphanProject.removeConfirm', 'Remove orphaned project')}
             </Button>
           </DialogFooter>
         </DialogContent>
