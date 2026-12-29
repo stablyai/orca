@@ -1,11 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { sep } from 'node:path'
+import { isAbsolute, relative, sep } from 'node:path'
 
 function git(args, input) {
-  const result = spawnSync('git', args, {
+  const result = spawnSync('git', ['--no-lazy-fetch', ...args], {
     input,
     windowsHide: true,
-    encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024
   })
   if (result.error) {
@@ -14,16 +13,23 @@ function git(args, input) {
     }
     throw result.error
   }
-  if (result.status === 1 && args[0] === 'grep' && !result.stderr) {
+  const stderr = result.stderr.toString()
+  if (result.status === 1 && args[0] === 'grep' && !stderr) {
     return ''
   }
-  if (result.status !== 0 || /^(?:error|fatal):/m.test(result.stderr)) {
-    throw new Error(result.stderr || 'Git did not finish the release search.')
+  if (result.status !== 0 || /^(?:error|fatal):/m.test(stderr)) {
+    throw new Error(stderr || 'Git did not finish the release search.')
   }
-  return result.stdout
+  // Lossy decoding could turn a bad byte into a match for the replacement character.
+  return new TextDecoder('utf-8', { fatal: true }).decode(result.stdout)
 }
 
 function findReleaseText(series, path, terms) {
+  const scope = relative(process.cwd(), path).replaceAll(sep, '/')
+  if (isAbsolute(path) || scope === '..' || scope.startsWith('../') || isAbsolute(scope)) {
+    throw new Error('Expected a path relative to the repository root.')
+  }
+  const pathspec = scope ? [`:(top,literal)${scope}`] : []
   const tags = git(['for-each-ref', '--format=%(refname:strip=2)', `refs/tags/${series}.*`])
     .trim()
     .split('\n')
@@ -39,7 +45,6 @@ function findReleaseText(series, path, terms) {
     console.error('There are gaps in the local tag numbers. An earlier match may be missing.')
   }
 
-  const pathspec = `:(top,literal)${path.replaceAll(sep, '/')}`
   const pending = new Set(terms)
   const matches = new Map()
   // Bound the output of each grep and retire terms that matched an earlier release.
@@ -49,7 +54,7 @@ function findReleaseText(series, path, terms) {
     const output = git(
       [
         'grep',
-        '-nFzHI',
+        '-nFzHa',
         '--no-color',
         '--no-column',
         '--no-heading',
@@ -58,7 +63,7 @@ function findReleaseText(series, path, terms) {
         '-',
         ...refs,
         '--',
-        pathspec
+        ...pathspec
       ],
       [...pending].join('\n')
     )
