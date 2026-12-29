@@ -19,6 +19,8 @@ import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-
 import { useReachableServerClients } from '../worktree/execution-hosts/use-reachable-server-clients'
 import { useHostPickerSearch } from '../host-catalog/selection/use-connected-host-picker'
 import { useAutomationServer } from './use-automation-server'
+import { hostStackRouteHref } from '../navigation/host-stack-navigation'
+import { automationsPageRoute } from './use-open-mobile-automations'
 import { AutomationManager } from './AutomationManager'
 import { leaveThrough, type AutomationLeaveGuard } from './AutomationEditorNavigation'
 import { automationStylesSheet } from './automation-styles'
@@ -31,12 +33,17 @@ export function MobileAutomationsScreen() {
     hostId?: string | string[]
     new?: string | string[]
     automation?: string | string[]
+    run?: string | string[]
+    runs?: string | string[]
     server?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   // Spent once the user picks another host, so switching back doesn't reopen the editor.
   const [creating, setCreating] = useState(firstParam(params.new) === '1')
   const [opening, setOpening] = useState(firstParam(params.automation) || undefined)
+  const runs = firstParam(params.runs) === '1'
+  // Opened on a target, as Home's rows, Runs and + do: Back returns where it came from.
+  const [rooted] = useState(creating || runs || opening !== undefined)
   const { client } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
   const { servers, serverClients } = useReachableServerClients(client, hostCapabilities)
@@ -106,7 +113,27 @@ export function MobileAutomationsScreen() {
           client={selectedClient}
           startInEditor={creating}
           startOnAutomation={opening}
+          startOnRun={(opening && firstParam(params.run)) || undefined}
           leaveGuard={leaveGuard}
+          startOnRuns={runs}
+          rooted={
+            rooted && hostId
+              ? {
+                  leave: () => router.back(),
+                  // Pushed, not navigated: navigating to this same screen would only update its params.
+                  openRuns: (automation) =>
+                    router.push(
+                      hostStackRouteHref(
+                        automationsPageRoute(hostId, {
+                          runs: true,
+                          automation,
+                          ...(authority === 'paired' ? {} : { server: authority })
+                        })
+                      )
+                    )
+                }
+              : undefined
+          }
           executionHost={
             authority === 'paired' ? undefined : (normalizeExecutionHostId(authority) ?? undefined)
           }

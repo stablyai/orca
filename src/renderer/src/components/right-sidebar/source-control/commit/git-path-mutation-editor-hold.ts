@@ -8,13 +8,18 @@ import {
   requestEditorFileSave,
   requestEditorSaveQuiesce
 } from '@/lib/editor/autosave/editor-autosave'
+import { shownCombinedDiffSaves } from '@/components/editor/combined-diff/review-controls/shown-combined-diff-saves'
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import { useAppStore } from '@/store'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getConnectionExecutionHostId,
+  toSshExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
+import { saveEditorsInOtherWindows } from './save-editors-in-other-windows'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type GitPathMutationEditorScope = {
@@ -23,14 +28,67 @@ export type GitPathMutationEditorScope = {
   repoTarget: RuntimeClientTarget | null
 }
 
+/** Names the host too: another window may resolve the same workspace to its copy on another host. */
+export type StageEditorScope = Omit<GitPathMutationEditorScope, 'repoTarget'> & {
+  runtimeEnvironmentId: string | null
+  hostId: string | null
+  gitHostId: string
+}
+
 /**
  * Stage what the user sees: an unsaved edit must reach disk before git add reads it.
  * `all` is a stage Git scopes itself; files its capped listing hides are staged as they are on disk.
+ * `includeStaged` also saves files whose only change is in the index, unless the listing is capped:
+ * there, files that a saved `.gitignore` exposes would be staged unseen.
  */
 export async function saveEditorsBeforeStage(
-  { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
-  stagedPaths: readonly string[] | 'all'
+  scope: GitPathMutationEditorScope & { connectionId: string | undefined },
+  stagedPaths: readonly string[] | 'all',
+  { includeStaged = false } = {}
 ): Promise<void> {
+  const state = useAppStore.getState()
+  const entries = state.gitStatusByWorktree[scope.worktreeId] ?? []
+  const savesStaged = includeStaged && !state.gitStatusHugeByWorktree[scope.worktreeId]
+  const absentPaths = getWorkingTreeAbsentPaths(entries)
+  const staged = stagedPaths === 'all' ? null : new Set(stagedPaths)
+  const savedPaths = entries
+    .filter(
+      (entry) =>
+        isStageableStatusEntry(entry) ||
+        (savesStaged && entry.area === 'staged' && entry.status !== 'deleted')
+    )
+    .map((entry) => entry.path)
+    .filter((path) => !absentPaths.has(path) && (staged === null || staged.has(path)))
+  if (savedPaths.length === 0) {
+    return
+  }
+  const { worktreeId, worktreePath, repoTarget } = scope
+  const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
+  // From Git's own connection: a workspace id that two hosts share resolves to no host.
+  const gitHostId = getConnectionExecutionHostId(scope.connectionId)
+  const hostId =
+    resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state).hostId ?? gitHostId
+  const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId, gitHostId }
+  await saveOwnEditors(stageScope, savedPaths)
+  await saveEditorsInOtherWindows(stageScope, savedPaths)
+}
+
+/** Saves this window's unsaved edits of these files, in tabs and in combined diffs. */
+export async function saveOwnEditors(
+  { worktreeId, worktreePath, runtimeEnvironmentId, hostId, gitHostId }: StageEditorScope,
+  savedPaths: readonly string[]
+): Promise<void> {
+  for (const [saveSections, diff] of shownCombinedDiffSaves) {
+    const owner = resolveEditorModelOwner(diff, useAppStore.getState())
+    if (
+      diff.worktreeId === worktreeId &&
+      owner.environmentId === runtimeEnvironmentId &&
+      (runtimeEnvironmentId !== null || owner.hostId === gitHostId)
+    ) {
+      await saveSections(new Set(savedPaths))
+    }
+  }
+  // Read after the saves above: a tab can turn dirty while they run.
   const state = useAppStore.getState()
   // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
   const dirtyFiles = state.openFiles.filter(
@@ -43,16 +101,6 @@ export async function saveEditorsBeforeStage(
   if (dirtyFiles.length === 0) {
     return
   }
-  const entries = state.gitStatusByWorktree[worktreeId] ?? []
-  const absentPaths = getWorkingTreeAbsentPaths(entries)
-  const staged = stagedPaths === 'all' ? null : new Set(stagedPaths)
-  const savedPaths = entries
-    .filter(isStageableStatusEntry)
-    .map((entry) => entry.path)
-    .filter((path) => !absentPaths.has(path) && (staged === null || staged.has(path)))
-
-  const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
-  const hostId = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state).hostId
   const isOnAnotherHost = (file: OpenFile): boolean => {
     const fileHostId = file.externalSshTargetId
       ? toSshExecutionHostId(file.externalSshTargetId)

@@ -54,7 +54,11 @@ import { sendToMainWindow } from '../../window/app-window-routing'
 import { holdForTerminalStarts } from './wsl-move-terminal-starts-hold'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { readWslMoveDispatchRows } from './wsl-move-dispatch-rows'
-import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
+import {
+  listWslMoveLiveSessions,
+  proveWslMoveExitedInApp,
+  wslMoveTerminalName
+} from './wsl-move-exit-proof-wiring'
 import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
@@ -124,7 +128,7 @@ export function registerWslMoveWiring(
   setWslMoveReloadLanding(() => {
     leaveSettingsForWslMoveReload(store)
     // Else a second window reopens on ids that are gone from here, and so empty.
-    runtime.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
+    runtime.parts.window.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
   })
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveStayingHandOver(store, runtime)
@@ -159,6 +163,7 @@ export function createWslMoveDriverDeps(
   ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
+    liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope, use),
     paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)
@@ -190,7 +195,8 @@ export function createWslMoveDriverDeps(
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
-    dispatches: () => readWslMoveDispatchRows(runtime.getExistingOrchestrationDb())
+    dispatches: () =>
+      readWslMoveDispatchRows(runtime.parts.orchestration.getExistingOrchestrationDb())
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>

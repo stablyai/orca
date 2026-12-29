@@ -1,21 +1,12 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FlatList, StyleSheet, Text, View } from 'react-native'
-import { Plus } from 'lucide-react-native'
 
 import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { BOTTOM_DRAWER_HIDE_DURATION_MS } from '../bottom-drawer/bottom-drawer-constants'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup, ListRow } from '../list/ListGroup'
+import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../list/ListGroup'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 
@@ -33,18 +24,12 @@ type PickerListSearch<T> = {
 type Props<T extends PickerListItem> = {
   visible: boolean
   title: string
-  subtitle?: string
-  trailing?: ComponentProps<typeof SheetHeader>['trailing']
   items: T[]
   selectedId: string
-  /** Overrides id equality, e.g. for rows whose id adds a host to the project id. */
-  isSelected?: (item: T) => boolean
   onSelect: (item: T) => void
   onClose: () => void
   renderIcon?: (item: T) => ReactNode
   search?: PickerListSearch<T>
-  /** One accent row in its own group under the list, such as "Add project…"; it stays in view however long the list. */
-  action?: { label: string; onPress: () => void }
   /** Richer content under a row's label, such as an account's usage. */
   renderDetail?: (item: T) => ReactNode
   /** A muted line under the list that says what a pick changes. */
@@ -56,23 +41,18 @@ type Props<T extends PickerListItem> = {
 export function PickerListDrawer<T extends PickerListItem>({
   visible,
   title,
-  subtitle,
-  trailing,
   items,
   selectedId,
-  isSelected,
   onSelect,
   onClose,
   renderIcon,
   search,
-  action,
   renderDetail,
   footnote,
   accessibilityLabelFor
 }: Props<T>) {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
-  const colors = useMobileColors()
   const [closing, setClosing] = useState(false)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [query, setQuery] = useState('')
@@ -116,17 +96,6 @@ export function PickerListDrawer<T extends PickerListItem>({
     [onClose, onSelect]
   )
 
-  const closeThenAct = useCallback((act: () => void) => {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current)
-    }
-    setClosing(true)
-    closeTimerRef.current = setTimeout(() => {
-      closeTimerRef.current = null
-      act()
-    }, BOTTOM_DRAWER_HIDE_DURATION_MS)
-  }, [])
-
   return (
     <BottomDrawer
       visible={drawerVisible}
@@ -135,7 +104,7 @@ export function PickerListDrawer<T extends PickerListItem>({
       contentScrollable={false}
     >
       <View style={styles.header}>
-        <SheetHeader title={title} subtitle={subtitle} trailing={trailing} />
+        <SheetHeader title={title} />
       </View>
       {searchable ? (
         <MobileSearchField
@@ -166,22 +135,11 @@ export function PickerListDrawer<T extends PickerListItem>({
             detail={renderDetail?.(item)}
             accessibilityLabel={accessibilityLabelFor?.(item)}
             leading={renderIcon ? (renderIcon(item) ?? null) : undefined}
-            selected={isSelected ? isSelected(item) : item.id === selectedId}
+            selected={item.id === selectedId}
             onPress={() => closeThenSelect(item)}
           />
         )}
       />
-      {action ? (
-        <ListGroup style={styles.action} separatorInset={LIST_LEADING_INSET}>
-          <ListRow
-            key="action"
-            title={action.label}
-            accent
-            leading={<Plus size={18} color={colors.accentBlue} strokeWidth={2.2} />}
-            onPress={() => closeThenAct(action.onPress)}
-          />
-        </ListGroup>
-      ) : null}
       {footnote ? <Text style={styles.footnote}>{footnote}</Text> : null}
     </BottomDrawer>
   )
@@ -210,9 +168,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   search: {
     marginBottom: spacing.sm
-  },
-  action: {
-    marginTop: spacing.md
   },
   footnote: {
     ...type.footnote,

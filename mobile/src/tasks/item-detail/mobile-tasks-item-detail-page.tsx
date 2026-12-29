@@ -39,7 +39,9 @@ import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/Li
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { formatUpdatedAt, taskStatusLabel } from './mobile-tasks-item-mapping'
+import { taskStatusLabel } from './mobile-tasks-item-mapping'
+import { taskItemIdentity } from './github-task-identity'
+import { useTaskAge } from './use-task-age'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
@@ -112,7 +114,7 @@ export function MobileTasksItemDetailPage({
   const main = (
     <View style={styles.fill}>
       <DetailNavBar model={model} item={item} copyKey={copyKey} onBack={onBack} />
-      <PageError model={model} />
+      <PageError model={model} item={item} />
       <ScrollView
         ref={scroll}
         style={[styles.fill, keyboard > 0 && { marginBottom: keyboard }]}
@@ -159,7 +161,7 @@ export function MobileTasksItemDetailPage({
           }
           subtitle={navTitle(item)}
         />
-        <PageError model={model} />
+        <PageError model={model} item={item} />
         <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
           {pager.page === 'checks' ? (
             <ChecksList model={model} />
@@ -253,14 +255,19 @@ function DetailNavBar({
 }
 
 // The list's banner is under this page; what this page's actions report shows here.
-function PageError({ model }: { model: ConnectionPresentationModel }) {
+function PageError(props: { model: ConnectionPresentationModel; item: ActionableTaskItem }) {
+  const { model, item } = props
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  return isTasksGitHubUpdateRefusal(model.error) ? (
-    <TasksGitHubUpdateNotice message={model.error} model={model} />
-  ) : model.error ? (
+  const error =
+    model.errorItemKey && model.errorItemKey !== taskItemIdentity(item)
+      ? model.streamNotice
+      : model.error
+  return isTasksGitHubUpdateRefusal(error) ? (
+    <TasksGitHubUpdateNotice message={error} model={model} />
+  ) : error ? (
     <View style={legacyStyles.errorBanner}>
-      <Text style={legacyStyles.errorText}>{describeLoadError(model.error, t).message}</Text>
+      <Text style={legacyStyles.errorText}>{describeLoadError(error, t).message}</Text>
     </View>
   ) : null
 }
@@ -271,7 +278,7 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
   const t = useMobileTranslation()
   const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
-  const updated = formatUpdatedAt(item.updatedAt, t)
+  const updated = useTaskAge(item.updatedAt)
   return (
     <View style={styles.heading}>
       <Text style={styles.title} accessibilityRole="header">
@@ -412,7 +419,7 @@ function SubIssueList({
           title={child.title}
           navigates
           disabled={model.mutatingStatus}
-          onPress={() => void model.openLinearSubIssue(child, item.key, item.source.workspaceId)}
+          onPress={() => void model.openLinearSubIssue(child, item)}
         />
       ))}
     </ListGroup>

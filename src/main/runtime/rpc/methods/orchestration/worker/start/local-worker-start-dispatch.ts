@@ -23,6 +23,7 @@ export function createLocalWorkerStartDispatch(
     orchestrationMutation,
     helperCreator,
     itemWaitEvent,
+    handoffMessageId,
     followUp,
     chatLineage
   }: Parameters<typeof startLocalWorker>[0],
@@ -103,7 +104,7 @@ export function createLocalWorkerStartDispatch(
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
-    maxDepth: runtime.getNestedWorkerMaxDepth(),
+    maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,
     taskSpec: params.spec,
@@ -118,12 +119,13 @@ export function createLocalWorkerStartDispatch(
     taskCreatedByTerminalHandle: coordinator?.terminalHandle ?? undefined,
     taskCreatedByPaneKey: coordinator?.paneKey ?? undefined,
     taskCreatedByProcessIncarnation: coordinator?.terminalHandle
-      ? (runtime.getTerminalProcessIncarnation(coordinator.terminalHandle) ?? undefined)
+      ? (runtime.parts.records.getTerminalProcessIncarnation(coordinator.terminalHandle) ??
+        undefined)
       : undefined,
     taskCreatedByRunGeneration: run.consumer_generation,
     retryOf: params.retryOf,
     startOptions,
-    runtimeEpoch: runtime.getRuntimeId(),
+    runtimeEpoch: runtime.parts.host.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     followUpOf: followUp?.of,
     retainedChat: retained
@@ -139,6 +141,7 @@ export function createLocalWorkerStartDispatch(
     acceptedBy: followUp?.acceptedBy,
     takesMailOf: followUp?.takesMailOf,
     answersDispatch: followUp?.answersDispatch,
+    handoffMessageId,
     ...(params.origin ? { originRef: params.origin } : {}),
     ...(params.forQuestion
       ? { forMessageId: params.forQuestion, questionInferred: params.questionInferred }
