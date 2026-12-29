@@ -17,14 +17,11 @@ export const LINUX_X64_SHIMS = {
 
 const dirs = []
 const servers = []
+const which = (tool) => spawnSync('which', [tool], { encoding: 'utf8' }).stdout.trim()
 
 export async function cleanupFixtures() {
-  for (const server of servers.splice(0)) {
-    await new Promise((done) => server.close(done))
-  }
-  for (const dir of dirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  await Promise.all(servers.splice(0).map((s) => new Promise((done) => s.close(done))))
+  dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
 }
 
 export function makeSandbox(prefix = 'orca-server-installer-') {
@@ -56,8 +53,7 @@ export function buildFixtureTarball(
   const archivePath = join(sandbox, `${version}-${archiveName}`)
   execFileSync('tar', ['-czf', archivePath, '-C', stage, topDir])
   const bytes = readFileSync(archivePath)
-  const sha256 = createHash('sha256').update(bytes).digest('hex')
-  return { archiveName, bytes, sha256 }
+  return { archiveName, bytes, sha256: createHash('sha256').update(bytes).digest('hex') }
 }
 
 export async function startFixtureServer({
@@ -73,58 +69,38 @@ export async function startFixtureServer({
     const url = req.url ?? '/'
     requests.push(`${req.method} ${url}`)
     if (url === `${prefix}/latest`) {
-      res.writeHead(302, { Location: `${prefix}/tag/${latestTag}` })
-      res.end()
-      return
+      return res.writeHead(302, { Location: `${prefix}/tag/${latestTag}` }).end()
     }
     if (url === `${prefix}/tag/${latestTag}`) {
-      res.writeHead(200)
-      res.end()
-      return
+      return res.writeHead(200).end()
     }
-    if (url.startsWith(`${prefix}/download/`)) {
-      const rest = url.slice(`${prefix}/download/`.length)
-      const match = /^([^/]+)\/([^/]+)$/.exec(rest)
-      if (match) {
-        const [, tag, file] = match
-        const rel = releases[tag]
-        if (!rel) {
-          res.writeHead(404)
-          res.end('not found')
-          return
+    const dlPrefix = `${prefix}/download/`
+    const match = url.startsWith(dlPrefix) && /^([^/]+)\/([^/]+)$/.exec(url.slice(dlPrefix.length))
+    const rel = match && releases[match[1]]
+    if (rel) {
+      if (match[2] === 'orca-server-sha256sums.txt') {
+        const body =
+          checksumOverride ??
+          Object.values(rel)
+            .map((e) => `${e.sha256}  ${e.archiveName}\n`)
+            .join('')
+        return res.writeHead(200, { 'Content-Type': 'text/plain' }).end(body)
+      }
+      const artifact = Object.values(rel).find((e) => e.archiveName === match[2])
+      if (artifact) {
+        const send = () =>
+          res.writeHead(200, { 'Content-Type': 'application/gzip' }).end(artifact.bytes)
+        if (archiveBarrierCount <= 1) {
+          return send()
         }
-        if (file === 'orca-server-sha256sums.txt') {
-          const body =
-            checksumOverride ??
-            Object.values(rel)
-              .map((entry) => `${entry.sha256}  ${entry.archiveName}\n`)
-              .join('')
-          res.writeHead(200, { 'Content-Type': 'text/plain' })
-          res.end(body)
-          return
+        pendingArchives.push(send)
+        if (pendingArchives.length >= archiveBarrierCount) {
+          pendingArchives.splice(0).forEach((flush) => flush())
         }
-        const artifact = Object.values(rel).find((entry) => entry.archiveName === file)
-        if (artifact) {
-          const sendArtifact = () => {
-            res.writeHead(200, { 'Content-Type': 'application/gzip' })
-            res.end(artifact.bytes)
-          }
-          if (archiveBarrierCount > 1) {
-            pendingArchives.push(sendArtifact)
-            if (pendingArchives.length >= archiveBarrierCount) {
-              for (const send of pendingArchives.splice(0)) {
-                send()
-              }
-            }
-          } else {
-            sendArtifact()
-          }
-          return
-        }
+        return
       }
     }
-    res.writeHead(404)
-    res.end('not found')
+    res.writeHead(404).end('not found')
   })
   servers.push(server)
   await new Promise((done) => server.listen(0, '127.0.0.1', done))
@@ -135,11 +111,7 @@ export async function startX64FixtureServer(sandbox, versions, opts = {}) {
   const releases = Object.fromEntries(
     versions.map((ver) => [`v${ver}`, { x64: buildFixtureTarball(sandbox, ver, 'x64') }])
   )
-  return startFixtureServer({
-    latestTag: `v${versions.at(-1)}`,
-    releases,
-    ...opts
-  })
+  return startFixtureServer({ latestTag: `v${versions.at(-1)}`, releases, ...opts })
 }
 
 export function writeShim(dir, name, body) {
@@ -153,12 +125,8 @@ export function spawnSh(sandbox, baseUrl, args = [], opts = {}) {
   const home = join(sandbox, 'home')
   const xdgData = join(sandbox, 'xdg-data')
   const shimDir = join(sandbox, 'shims')
-  mkdirSync(home, { recursive: true })
-  mkdirSync(xdgData, { recursive: true })
-  mkdirSync(shimDir, { recursive: true })
-  for (const [name, body] of Object.entries(shims)) {
-    writeShim(shimDir, name, body)
-  }
+  ;[home, xdgData, shimDir].forEach((d) => mkdirSync(d, { recursive: true }))
+  Object.entries(shims).forEach(([name, body]) => writeShim(shimDir, name, body))
   const child = spawn('/bin/sh', [SCRIPT, ...args], {
     cwd,
     detached,
@@ -171,18 +139,26 @@ export function spawnSh(sandbox, baseUrl, args = [], opts = {}) {
     },
     stdio: ['ignore', 'pipe', 'pipe']
   })
-  return { child, home, xdgData }
+  return {
+    child,
+    home,
+    xdgData,
+    root: join(xdgData, 'orca-server'),
+    wrapper: join(home, '.local', 'bin', 'orca-ide')
+  }
 }
 
 export function runSh(sandbox, baseUrl, args = [], opts = {}) {
   return new Promise((resolveRun, rejectRun) => {
-    const { child, home, xdgData } = spawnSh(sandbox, baseUrl, args, opts)
+    const { child, home, xdgData, root, wrapper } = spawnSh(sandbox, baseUrl, args, opts)
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (c) => (stdout += c.toString('utf8')))
     child.stderr.on('data', (c) => (stderr += c.toString('utf8')))
     child.on('error', rejectRun)
-    child.on('close', (status) => resolveRun({ status, stdout, stderr, home, xdgData }))
+    child.on('close', (status) =>
+      resolveRun({ status, stdout, stderr, home, xdgData, root, wrapper })
+    )
   })
 }
 
@@ -190,34 +166,28 @@ export function makeNoCurlBin(sandbox) {
   const dir = join(sandbox, 'bin')
   mkdirSync(dir, { recursive: true })
   const tools =
-    'tar gzip sha256sum mktemp chmod mv rm ln mkdir sed grep tr cut head tail wc cat readlink'.split(
-      ' '
-    )
-  for (const tool of tools) {
-    const real = spawnSync('which', [tool], { encoding: 'utf8' }).stdout.trim()
+    'tar gzip sha256sum mktemp chmod mv rm ln mkdir sed grep tr cut head tail wc cat readlink'
+  for (const tool of tools.split(' ')) {
+    const real = which(tool)
     if (real) {
       writeShim(dir, tool, `exec '${real}' "$@"`)
     }
   }
-  for (const [name, body] of Object.entries(LINUX_X64_SHIMS)) {
-    writeShim(dir, name, body)
-  }
+  Object.entries(LINUX_X64_SHIMS).forEach(([name, body]) => writeShim(dir, name, body))
   return dir
 }
 
 export function makeLnCollisionShims(preLnBody) {
-  const realLn = spawnSync('which', ['ln'], { encoding: 'utf8' }).stdout.trim()
   return {
     ...LINUX_X64_SHIMS,
-    ln: `if [ "$#" -eq 2 ] && [ "\${2##*/}" = "orca-ide" ]; then\n  (${preLnBody})\nelif [ "$#" -eq 3 ] && [ "$1" = "-T" ] && [ "\${3##*/}" = "orca-ide" ]; then\n  (shift; ${preLnBody})\nfi\nexec '${realLn}' "$@"`
+    ln: `if [ "$#" -eq 2 ] && [ "\${2##*/}" = "orca-ide" ]; then\n  (${preLnBody})\nelif [ "$#" -eq 3 ] && [ "$1" = "-T" ] && [ "\${3##*/}" = "orca-ide" ]; then\n  (shift; ${preLnBody})\nfi\nexec '${which('ln')}' "$@"`
   }
 }
 
 export function makeMvCollisionShims(preMvBody) {
-  const realMv = spawnSync('which', ['mv'], { encoding: 'utf8' }).stdout.trim()
   return {
     ...LINUX_X64_SHIMS,
-    mv: `case "$#" in\n  3) if [ "\${3##*/}" = "orca-ide" ]; then (shift; ${preMvBody}); fi ;;\n  4) if [ "\${4##*/}" = "orca-ide" ]; then (shift 2; ${preMvBody}); fi ;;\nesac\nexec '${realMv}' "$@"`
+    mv: `case "$#" in\n  3) if [ "\${3##*/}" = "orca-ide" ]; then (shift; ${preMvBody}); fi ;;\n  4) if [ "\${4##*/}" = "orca-ide" ]; then (shift 2; ${preMvBody}); fi ;;\nesac\nexec '${which('mv')}' "$@"`
   }
 }
 
