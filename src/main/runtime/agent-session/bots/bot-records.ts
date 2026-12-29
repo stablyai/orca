@@ -41,6 +41,7 @@ export function createBotRecords(
     leaveBotGroups: parts.leaveGroups,
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
+    shareRolesFile: () => join(getProfileUserDataPath(), 'bot-share-roles.json'),
     filesystem: localBotHomeFilesystem,
     accountUserId: () => {
       const profileId = parts.servedProfileId()

@@ -56,6 +56,7 @@ export async function rollbackBackupEntries(
 ): Promise<{ failed: number; errors: unknown[] }> {
   const errors: unknown[] = []
   const linksToMake: DistroLinkAt[] = []
+  const foldersOfLinks = new Set<string>()
   try {
     const targets = await removeRestoredDistroLinks(entries, backupDir, assertFolderHolds).catch(
       (error: unknown) => {
@@ -65,8 +66,8 @@ export async function rollbackBackupEntries(
     )
     for (const entry of entries.toReversed()) {
       await assertFolderHolds?.()
-      await rollbackEntry(entry, targets.get(entry.hostPath), linksToMake).catch((error: unknown) =>
-        errors.push(error)
+      await rollbackEntry(entry, targets.get(entry.hostPath), linksToMake, foldersOfLinks).catch(
+        (error: unknown) => errors.push(error)
       )
     }
     if (linksToMake.length > 0) {
@@ -122,8 +123,24 @@ async function removeRestoredDistroLinks(
 async function rollbackEntry(
   entry: BackupEntry,
   distroTarget: string | undefined,
-  linksToMake: DistroLinkAt[]
+  linksToMake: DistroLinkAt[],
+  /** Folders checked for an earlier link: over the share, the checks below take most of the time. */
+  foldersOfLinks: Set<string>
 ): Promise<void> {
+  const link =
+    entry.kind === 'symlink' && entry.target !== null && entry.modified !== undefined
+      ? { hostPath: entry.hostPath, link: { target: entry.target, modified: entry.modified } }
+      : null
+  const folder = path.dirname(entry.hostPath)
+  // The distro checks the folder and the path again before it makes the link.
+  if (
+    link &&
+    foldersOfLinks.has(folder) &&
+    (await pathStatFingerprint(entry.hostPath)) === 'absent'
+  ) {
+    linksToMake.push(link)
+    return
+  }
   const verdict = await canSafelyOverwriteForRollback(entry, distroTarget)
   if (verdict === 'already-original') {
     return
@@ -139,7 +156,7 @@ async function rollbackEntry(
     await rm(entry.hostPath, { recursive: true, force: true })
     return
   }
-  await mkdir(path.dirname(entry.hostPath), { recursive: true })
+  await mkdir(folder, { recursive: true })
   await assertParentContainedInRoot(entry.hostBaseDir, entry.hostPath)
   const linkedParent = entry.kind === 'moved' ? entry.linkedParent : null
   if (verdict === 'missing' && (await linkedParentIdentity(entry)) !== linkedParent) {
@@ -151,11 +168,9 @@ async function rollbackEntry(
   }
   if (entry.kind === 'moved') {
     await rename(entry.backupPath, entry.hostPath)
-  } else if (entry.kind === 'symlink' && entry.modified !== undefined) {
-    linksToMake.push({
-      hostPath: entry.hostPath,
-      link: { target: entry.target!, modified: entry.modified }
-    })
+  } else if (link) {
+    linksToMake.push(link)
+    foldersOfLinks.add(folder)
   } else if (entry.kind === 'symlink') {
     await symlink(entry.target!, entry.hostPath)
   } else {
