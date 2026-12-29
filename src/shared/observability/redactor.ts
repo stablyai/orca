@@ -37,6 +37,7 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
   { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
   { tag: 'gitlab-token', replace: replaceGitLabTokens },
+  { tag: 'google-api-key', re: /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/g },
   {
     tag: 'aws-access-key-id',
     re: /AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9])ASIA[0-9A-Z]{16}(?![A-Za-z0-9])/g

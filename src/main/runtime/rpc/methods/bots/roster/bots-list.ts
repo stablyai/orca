@@ -61,7 +61,7 @@ export const BOT_LIST_METHOD = defineMethod({
       workIntro: await decideBotWorkIntro(runtime, listing.bots),
       ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
-      ...(runtime.getConnectorCloud()?.botListFacts() ?? {
+      ...(runtime.parts.bots.getConnectorCloud()?.botListFacts() ?? {
         threadReplies: false,
         githubEvents2: false,
         githubWorkflows: false,
