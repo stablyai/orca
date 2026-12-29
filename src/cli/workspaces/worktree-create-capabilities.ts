@@ -1,3 +1,9 @@
+import {
+  AGENT_LAUNCH_AUTO_NAME_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_RUNTIME_CAPABILITY
+} from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 
@@ -39,6 +45,54 @@ export function memberResolutionError(
     `${cause} The earlier create may have succeeded. Check worktree ps on the original host and keep --retry-request ${requestId} on every retry.`,
     { requestSent: false, requestId, worktreeCreateOutcome: 'unknown' }
   )
+}
+
+export function assertAutoNameSupported(
+  capabilities: readonly string[] | null,
+  operationId?: string
+): void {
+  if (
+    capabilities?.includes(AGENT_LAUNCH_AUTO_NAME_RUNTIME_CAPABILITY) &&
+    capabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY) &&
+    capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY) &&
+    capabilities.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY)
+  ) {
+    return
+  }
+  const refusal = { requestSent: false, requires: AGENT_LAUNCH_AUTO_NAME_RUNTIME_CAPABILITY }
+  if (operationId) {
+    throw new RuntimeClientError(
+      'agent_session_operation_unknown',
+      'This host cannot replay a launch with --auto-name. Check the original execution host and keep the same --retry-launch ID.',
+      { ...refusal, operationId, launchOutcome: 'unknown' }
+    )
+  }
+  throw new RuntimeClientError(
+    'incompatible_runtime',
+    'Update Orca on the execution host before using --auto-name.',
+    { ...refusal, effectsApplied: false }
+  )
+}
+
+export function agentCreateCallOptions(
+  create: Record<string, unknown>,
+  params: unknown,
+  operationId?: string
+): RuntimeCallOptions | undefined {
+  if (create.autoName !== true) {
+    return withMemberSelectionCheck(create, params)
+  }
+  // A replacement host could silently drop autoName on dispatch.
+  return withMemberSelectionCheck(create, params, {
+    requestSelection: {
+      separateSocketRefusal:
+        'This connection cannot confirm --auto-name support on the execution host.',
+      paramsForStatus(raw) {
+        assertAutoNameSupported(readStatusCapabilities(raw), operationId)
+        return params
+      }
+    }
+  })
 }
 
 export function assertMemberSelectionSupported(

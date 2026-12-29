@@ -1,3 +1,4 @@
+import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { decideAgentLaunchIntentMode } from '../../../../agent-launch/agent-launch-intent-mode'
 /** Resolve selectors and validate terminal reuse without creating a surface. */
 
@@ -28,6 +29,23 @@ async function agentLaunchTarget(
   params: AgentLaunchParams,
   catalog: Pick<WorkspaceLookupsPart, 'showTerminalWorkspaceLaunchScope'>
 ): Promise<AgentLaunchTarget> {
+  if (params.target.kind === 'create-worktree' && params.target.create.autoName) {
+    const { create } = params.target
+    if (params.prompt?.delivery !== 'submit' || !params.prompt.text.trim()) {
+      throw new OrchestrationError('invalid_argument', 'autoName requires a submitted prompt.')
+    }
+    if (
+      create.name ||
+      create.displayName ||
+      create.displayNameKind ||
+      create.nameWasGenerated !== undefined ||
+      create.branchNameOverride ||
+      create.branchIntent ||
+      create.pushTarget
+    ) {
+      throw new OrchestrationError('invalid_argument', 'autoName requires a new, unnamed branch.')
+    }
+  }
   if (params.target.kind !== 'existing') {
     return { kind: params.target.kind, create: { ...params.target.create } }
   }

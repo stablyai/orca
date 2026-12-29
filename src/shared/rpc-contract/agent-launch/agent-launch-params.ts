@@ -50,7 +50,7 @@ export const AgentLaunch = lazyZodSchema(() =>
       z.object({
         kind: z.literal('create-worktree'),
         /** Preserve the worktree.create payload while stripping its migrated agent fields. */
-        create: WorktreeCreate
+        create: WorktreeCreate.safeExtend({ autoName: z.literal(true).optional() })
       }),
       z.object({
         kind: z.literal('create-folder-workspace'),

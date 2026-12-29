@@ -7,7 +7,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
   summary: 'Create a new Orca-managed worktree',
   rootHelp: { section: 'Worktrees' },
   usage:
-    'orca worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>] [--member <id-or-name>...]|--project-host-setup <id> [--member <id-or-name>...]] [--agent <id>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector> [--parent-environment <environment>]] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--retry-request <id>] [--json]',
+    'orca worktree create (--name <name>|--auto-name) [--repo <selector>|--project <id-or-name> [--host <host>] [--member <id-or-name>...]|--project-host-setup <id> [--member <id-or-name>...]] [--agent <id>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector> [--parent-environment <environment>]] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--retry-request <id>] [--json]',
   allowedFlags: [
     ...GLOBAL_FLAGS,
     'repo',
@@ -16,6 +16,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'project-host-setup',
     'member',
     'name',
+    'auto-name',
     'agent',
     'prompt',
     'model',
@@ -40,7 +41,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'run-hooks',
     'activate'
   ],
-  booleanFlags: ['no-parent'],
+  booleanFlags: ['auto-name', 'no-parent'],
   notes: [
     'Repeat --reference to attach full issue or review URLs, or Jira issue keys, before setup or agent startup. Use --reference-site to choose the Jira site for keys. Other providers require full URLs. Cannot combine with legacy link flags.',
     'This creates a new checkout. For a fresh agent in an existing worktree, use `orca agent launch` instead.',
@@ -54,6 +55,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     "--parent-worktree is looked up in the new worktree's environment. For a parent in another environment, add --parent-environment with local or a saved environment id or name, such as a row's address.environment from `orca worktree ps --json`. No other environment is searched.",
     'A parent may belong to another project, but a worktree parent and its child in the same environment must be on the same execution host.',
     'Use --no-parent when the new worktree should be independent of the current context.',
+    'Use --auto-name with --agent and a nonblank --prompt for a new Git worktree. Orca picks a temporary name and can rename the branch and workspace on first work if auto-rename is enabled. Omit --name and --branch.',
     'Pass --branch to name the Git branch without the configured prefix (a taken name gets a numeric suffix); --base-branch selects the starting ref instead.',
     '--no-parent only affects Orca lineage; omit --base-branch to use the repo default base, or pass the default base ref explicitly for independent top-level work.',
     'By default this creates the worktree and its first terminal without switching the active Orca view.',
@@ -67,6 +69,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'Use --pr for GitHub pull requests; --gitlab-issue and --gitlab-mr write separate GitLab links. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.'
   ],
   examples: [
+    'orca worktree create --auto-name --agent codex --prompt "Investigate the flaky login test" --json',
     'orca worktree create --name agent-task --agent codex --prompt "hi" --json',
     'orca worktree create --name design --no-parent --agent codex --model gpt-6-astra --effort high --prompt "Write the design doc" --json',
     'orca worktree create --repo id:<repoId> --name related-task --json',
