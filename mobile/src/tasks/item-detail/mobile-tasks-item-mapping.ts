@@ -136,7 +136,7 @@ export function gitHubTaskSubtitle(item: GitHubWorkItem): string {
 }
 
 export function createGitHubTask(
-  repo: RepoSummary,
+  repo: Pick<RepoSummary, 'id' | 'displayName'>,
   item: Omit<GitHubWorkItem, 'repoId' | 'repoName'>
 ) {
   const source: GitHubWorkItem = { ...item, repoId: repo.id, repoName: repo.displayName }
@@ -167,7 +167,7 @@ function gitLabStatusLabel(item: GitLabWorkItem, t: Translate = translate): stri
 }
 
 export function createGitLabTask(
-  repo: RepoSummary,
+  repo: Pick<RepoSummary, 'id' | 'displayName'>,
   item: Omit<GitLabWorkItem, 'repoId' | 'repoName'>
 ) {
   const source: GitLabWorkItem = { ...item, repoId: repo.id, repoName: repo.displayName }
@@ -291,7 +291,7 @@ export function createJiraTask(issue: JiraIssue): Extract<TaskItem, { provider: 
   }
 }
 
-export function createLinearTask(issue: LinearIssue): TaskItem {
+export function createLinearTask(issue: LinearIssue): Extract<TaskItem, { provider: 'linear' }> {
   return {
     key: `linear:${issue.workspaceId ?? 'workspace'}:${issue.id}`,
     provider: 'linear',
