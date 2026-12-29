@@ -21,7 +21,6 @@ import { SimpleMoreRow } from './SimpleSectionHeading'
 import {
   inactiveFoldCutoff,
   inactiveFoldThresholds,
-  latestDescendantActivityAt,
   splitInactiveWorkspaces
 } from './simple-workspace-fold'
 
@@ -34,9 +33,7 @@ export function useInactiveFolds(
   enabled: boolean,
   /** A row the fold must leave shown, e.g. a collapsed parent whose child needs you. */
   held?: (item: WorkspaceListItem) => boolean,
-  reduced = false,
-  /** Newest activity among the children a collapsed parent hides. */
-  hiddenActivityAt?: (item: WorkspaceListItem) => number | null
+  reduced = false
 ) {
   const t = useMobileTranslation()
   const active = useAgentSpinnerActive()
@@ -89,12 +86,7 @@ export function useInactiveFolds(
       return { folded: [...sections], counts, shownCounts }
     }
     const folded = sections.map((section) => {
-      const { shown, folded: hidden } = splitInactiveWorkspaces(
-        section.data,
-        cutoff,
-        held,
-        hiddenActivityAt
-      )
+      const { shown, folded: hidden } = splitInactiveWorkspaces(section.data, cutoff, held)
       if (hidden.length === 0) {
         return section
       }
@@ -109,7 +101,7 @@ export function useInactiveFolds(
       return { ...section, data: [...shown, ...older] }
     })
     return { folded, counts, shownCounts }
-  }, [enabled, sections, cutoff, unfolded, held, hiddenActivityAt, closingKey])
+  }, [enabled, sections, cutoff, unfolded, held, closingKey])
   const renderFooter = useCallback(
     (section: Section) => {
       const count = counts.get(section.key)
@@ -139,17 +131,13 @@ export function useInactiveFolds(
   )
 }
 
-/** What a collapsed parent's children line and the inactive fold need to know about its children.
+/** Children that need the user, keyed by `keyOf(parent)`: what a collapsed children line calls out.
  *  Parents resolve as the list nests them, folder workspaces included. */
-export function useLineageChildFacts(
+export function useChildrenNeedingYou(
   rows: readonly Worktree[],
   keyOf: (row: Worktree) => string,
   scopeOf?: (row: Worktree) => MobileLineageScope | undefined
-): {
-  /** Children that need the user, keyed by `keyOf(parent)`. */
-  childrenNeedingYou: ReadonlyMap<string, number>
-  hiddenActivityAt: (item: WorkspaceListItem) => number | null
-} {
+): ReadonlyMap<string, number> {
   return useMemo(() => {
     const childrenByParent = getMobileWorkspaceLineageChildren(
       rows,
@@ -158,25 +146,16 @@ export function useLineageChildFacts(
       undefined,
       scopeOf
     )
-    const childrenByKey = new Map<string, readonly Worktree[]>()
-    const childrenNeedingYou = new Map<string, number>()
+    const counts = new Map<string, number>()
     for (const row of rows) {
-      const children = childrenByParent.get(getWorktreeRowIdentity(row))
-      if (!children) {
-        continue
-      }
-      const key = keyOf(row)
-      childrenByKey.set(key, children)
-      const needing = children.filter(
+      const needing = (childrenByParent.get(getWorktreeRowIdentity(row)) ?? []).filter(
         (child) => hasWorktreeAgentState(child) && getWorktreeDotStatus(child) === 'permission'
       ).length
       if (needing > 0) {
-        childrenNeedingYou.set(key, needing)
+        counts.set(keyOf(row), needing)
       }
     }
-    const hiddenActivityAt = ({ row }: WorkspaceListItem): number | null =>
-      latestDescendantActivityAt(keyOf(row), childrenByKey, keyOf)
-    return { childrenNeedingYou, hiddenActivityAt }
+    return counts
   }, [rows, keyOf, scopeOf])
 }
 
