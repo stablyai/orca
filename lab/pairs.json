@@ -1,5 +1,5 @@
 {
- "name": "trial6-forced",
+ "name": "forced",
  "forced": true,
  "modes": [
   "node-ab",
@@ -7,10 +7,13 @@
   "bun-daemon-ab"
  ],
  "parts": [
-  1
+  1,
+  2,
+  3,
+  4
  ],
- "atOnce": 3,
- "floods": 9,
+ "atOnce": 12,
+ "floods": 45,
  "appRun": 52423472756,
  "serverRun": 52423472751,
  "arms": {
@@ -29,10 +32,6 @@
   "oldserver": {
    "app": "main",
    "server": "324"
-  },
-  "oldmain": {
-   "app": "324",
-   "server": "mainslow"
   }
  },
  "orders": [
@@ -40,8 +39,25 @@
    "main",
    "fix",
    "oldapp",
+   "oldserver"
+  ],
+  [
    "oldserver",
-   "oldmain"
+   "oldapp",
+   "fix",
+   "main"
+  ],
+  [
+   "fix",
+   "main",
+   "oldserver",
+   "oldapp"
+  ],
+  [
+   "oldapp",
+   "oldserver",
+   "main",
+   "fix"
   ]
  ]
 }

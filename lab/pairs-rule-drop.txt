@@ -85,3 +85,13 @@ picture already shows; output dropped while a recovery picture was on its way. L
 Part 1 gets more jobs for the old app, because everybody with an older app and an updated server is in that group: beside the 12 jobs with four pairs, 12 jobs with
 main, oldapp and oldmain (v1.4.324's app with main's server). Limit 2 for oldapp is judged over all 24 jobs, for fix over its 12. oldmain is only shown: if oldapp misses
 limit 2, it tells whether the server or the old app is the reason. A miss stays a miss.
+
+BEFORE THE COUNTED RUNS, after the sixth trial (52426469778; its numbers are not used). Setups and self-tests passed in all 15 sessions. With the fix all 396 queries reached the app once; main lost 12 of
+198 before the app. On main 19 blocks went across 54 pictures; four floods had a crossing drawn, and three of them showed a repeat. Two corrections of the recorder:
+1. Every flood prints the same numbers, so an old crossing was recognised again in a later flood (on the old server only). A crossing now expires.
+2. v1.4.324's app draws output that it had held since before a newer picture on top of that picture. This shows as a repeat, and as a jump after it, though the server sent all of it once and in
+   order. The app of main skips such output. These joints get their own line, "the app drew held output over a newer picture", and are not repeats or missing lines of the build under test.
+   It applies in every arm, only when the app really drew such output. The limits on what the server sends stay absolute: 0 blocks across a picture, 0 gaps.
+Limit 1 (100%), limit 2 (5 points) and all others are unchanged.
+Counted: part 1 is run "forced" (12 jobs, four pairs, 45 floods) and run "forcedold" (12 jobs: main, oldapp, oldmain). Part 2 is run "drop" (24 jobs, in two halves), after a short trial of its two
+pairs. Each is judged once, when all its jobs have ended.

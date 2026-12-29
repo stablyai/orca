@@ -367,11 +367,12 @@ const METER = `function () {
     return { ...r, top }
   }
   // Positions of all that reaches the pane, in the order it gets it. Output held back during a repaint comes a second time from finish().
-  const w = (m.at = { blocks: 0, pictures: 0, across: 0, shown: 0, gaps: 0, near: 0, nearRepeats: 0, nearMissing: 0, nearEvicted: 0, evictions: 0, statusEvicted: 0, attributesEvicted: 0, status: 0, attributes: 0, statusOut: 0, attributesOut: 0, statusCovered: 0, attributesCovered: 0, statusGiven: 0, attributesGiven: 0, statusMade: 0, attributesMade: 0, acrossDrawn: 0, acrossCovered: 0, acrossEvicted: 0, log: [] })
+  const w = (m.at = { blocks: 0, pictures: 0, across: 0, shown: 0, gaps: 0, near: 0, nearRepeats: 0, nearMissing: 0, nearEvicted: 0, evictions: 0, statusEvicted: 0, attributesEvicted: 0, status: 0, attributes: 0, statusOut: 0, attributesOut: 0, statusCovered: 0, attributesCovered: 0, statusGiven: 0, attributesGiven: 0, statusMade: 0, attributesMade: 0, nearBehind: 0, acrossDrawn: 0, acrossCovered: 0, acrossEvicted: 0, log: [] })
   // Right after a picture the first new output is given to the terminal in two parts, and between them its rows are read:
   // in a flood they are gone from the history a moment later.
   // evicted: the app itself threw away output that it held over its limit of 512 KB, so numbers are missing there whatever the server sent.
-  let after = 0, evicted = false, fresh = false
+  // behind: the app drew output that it had held since before a newer picture, which shows it already. The server sent it once and in order.
+  let after = 0, evicted = false, behind = false, fresh = false
   const joint = () => {
     const b = t.buffer.active, end = b.baseY + b.cursorY, rows = []
     for (let i = Math.max(0, end - 260); i < end; i++) rows.push(b.getLine(i).translateToString(true))
@@ -380,7 +381,7 @@ const METER = `function () {
     const n = (i) => (/^\\d+$/.test(rows[i] ?? '') ? +rows[i] : null)
     for (let i = 1; i < rows.length; i++) {
       if (n(i - 1) === null || n(i) === null || n(i) === n(i - 1) + 1) continue
-      const k = evicted ? 'nearEvicted' : (n(i + 1) ?? n(i) + 1) <= n(i - 1) + 1 ? 'nearRepeats' : 'nearMissing'
+      const k = evicted ? 'nearEvicted' : behind ? 'nearBehind' : (n(i + 1) ?? n(i) + 1) <= n(i - 1) + 1 ? 'nearRepeats' : 'nearMissing'
       w[k]++; note(k, rows.slice(Math.max(0, i - 2), i + 3))
       return
     }
@@ -399,7 +400,7 @@ const METER = `function () {
       w.statusGiven += a; w.attributesGiven += b
       if (a + b) note('query given to the terminal', a, b)
     }
-    if (typeof d === 'string') for (const c of waiting) if (d.includes(c.mark)) { w.acrossDrawn++; note('acrossDrawn', c.seq); waiting.splice(waiting.indexOf(c), 1); break }
+    if (typeof d === 'string') for (const c of waiting) if (at - c.seq < 3e6 && d.includes(c.mark)) { w.acrossDrawn++; note('acrossDrawn', c.seq); waiting.splice(waiting.indexOf(c), 1); break }
     if (!after || typeof d !== 'string' || !/\\d\\r?\\n\\d/.test(d)) return write.apply(this, arguments)
     after--
     write.call(this, d.slice(0, 1200), joint)
@@ -418,7 +419,7 @@ const METER = `function () {
     if (/\\x1b\\[(5n|c)/.test(joined)) note('query arrived' + (to && ', then ' + to), joined.split('\\x1b[5n').length - 1, joined.split('\\x1b[c').length - 1)
     if (!to) tail = d.match(/\\x1b(\\[5?)?$/)?.[0] ?? ''
   }
-  let at = null, again = false
+  let at = null, pic = -1, again = false
   const note = (...a) => { w.log.push([Math.round(performance.now()), ...a]); if (w.log.length > 3000) w.log.splice(0, 1000) }
   const over = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
   const hold = s.reattachDeferral, finish = hold.finish
@@ -426,7 +427,7 @@ const METER = `function () {
   const waiting = []
   hold.finish = function (...a) {
     const was = again; again = true; drawn = new Set()
-    if (held.length) { after = 3; fresh = false }
+    if (held.length) { after = 3; fresh = false; behind = false }
     try { return finish.apply(this, a) } finally {
       again = was
       if (!hold.active) {
@@ -440,14 +441,14 @@ const METER = `function () {
       }
     }
   }
-  over(s, 'replayDataCallback', (d, x) => { w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); tail = null; fresh = true; if (typeof x?.snapshotSeq === 'number') at = x.snapshotSeq })
+  over(s, 'replayDataCallback', (d, x) => { w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); tail = null; fresh = true; if (typeof x?.snapshotSeq === 'number') at = pic = x.snapshotSeq })
   // The server goes on after a picture that the app asked for; the app can draw it later than the next output comes.
   over(s, 'applyMainBufferSnapshot', (x) => {
     note('asked picture', x?.seq ?? null); if (!(x?.seq > asked)) return
     asked = x.seq; const was = open.length; open = open.filter((from) => from > asked); w.gaps -= was - open.length
   })
   over(s, 'dataCallback', (d, x) => {
-    if (again) { drawn?.add(x?.seq); for (const c of crossed) if (c.seq === x?.seq && x.coveredThroughSeq >= c.at) c.covered = true; note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered', false); return }
+    if (again) { drawn?.add(x?.seq); if (x?.seq <= pic && !(x.coveredThroughSeq >= x.seq) && held.some((b) => b[1] === x.seq && b[3] < w.pictures)) behind = true; for (const c of crossed) if (c.seq === x?.seq && x.coveredThroughSeq >= c.at) c.covered = true; note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered', false); return }
     asks(d, '', typeof x?.seq === 'number' && x.seq - (x.rawLength ?? d.length) === at)
     w.blocks++
     if (typeof x?.seq !== 'number') { note('no position', d.length, d.slice(0, 20)); return }
@@ -456,8 +457,8 @@ const METER = `function () {
     if (kind) w[kind]++
     if (kind === 'gaps') open.push(from)
     if (kind === 'across') { const c = { seq: x.seq, at, mark: d.slice(Math.max(0, at - from - 40), at - from + 40) }; waiting.push(c); if (waiting.length > 8) waiting.shift(); if (hold.active) crossed.push(c) }
-    if (hold.active) held.push([from, x.seq, d])
-    else if (fresh) { fresh = false; evicted = false; after = 3 }
+    if (hold.active) held.push([from, x.seq, d, w.pictures])
+    else if (fresh) { fresh = false; evicted = false; behind = false; after = 3 }
     note(kind || 'output', from, x.seq)
     if (kind !== 'shown') at = x.seq
   })

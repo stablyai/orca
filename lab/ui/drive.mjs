@@ -1225,7 +1225,7 @@ if (MODE.endsWith('-ab')) {
       const wrong = await look(id)
       const r = await p().evaluate((id) => __meter.lines(id), id)
       n.lines.push([r.rows, r.repeats, r.missing, r.changed, r.top])
-      n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps', 'blocks', 'near', 'nearRepeats', 'nearMissing', 'nearEvicted', 'evictions', 'acrossDrawn', 'acrossCovered', 'acrossEvicted'].map((k) => __meter.at[k] - a[k]), at0))
+      n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps', 'blocks', 'near', 'nearRepeats', 'nearMissing', 'nearEvicted', 'evictions', 'acrossDrawn', 'acrossCovered', 'acrossEvicted', 'nearBehind'].map((k) => __meter.at[k] - a[k]), at0))
       must(n.pos.at(-1)[4] > 0, 'positions are not recorded')
       if (ask) {
         n.asked.push(hx('h1', `cat /tmp/${id}.ask`, { ok: false }))

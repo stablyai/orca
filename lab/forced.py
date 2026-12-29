@@ -30,7 +30,7 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
                     t[arm, k] += v > 0
                     t[arm, mode, k] += v > 0
                 t[arm, 'of these at the end'] += sum(q[1:4]) > 0
-                for k, v in zip(('pictures', 'across', 'shown', 'gaps', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away', 'crossings drawn', 'crossings already in a newer picture', 'crossings that the app threw away'), w):
+                for k, v in zip(('pictures', 'across', 'shown', 'gaps', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away', 'crossings drawn', 'crossings already in a newer picture', 'crossings that the app threw away', 'joints where the app drew held output over a newer picture'), w):
                     t[arm, k] += v
                 if len(w) > 10 and w[10]: t[arm, 'floods with a crossing drawn'] += 1; t[arm, '  and a repeat read there'] += w[6] > 0
                 t[arm, mode, 'pictures'] += w[0]
