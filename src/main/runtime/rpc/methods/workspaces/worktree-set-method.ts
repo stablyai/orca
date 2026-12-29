@@ -27,7 +27,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
       callerScope?.kind !== 'bot-share' &&
       params.botOwner?.how === 'handed-over' &&
       params.botOwner.installationId !==
-        (await runtime.readStoreInstallationId().catch(() => undefined))
+        (await runtime.parts.host.readStoreInstallationId().catch(() => undefined))
         ? params.botOwner
         : undefined
     const readStatuses = (): unknown => runtime.parts.commands.getUIState().workspaceStatuses

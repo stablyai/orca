@@ -1,9 +1,9 @@
 import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
-import type { PairedUiSnapshot } from '#shared/remote-runtime/pairing/pairing-local-ui-fields'
+import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import { cloneDefaultWorkspaceStatuses } from '#shared/workspace/status/workspace-statuses'
 import { readJson, writeJson } from '../web-storage'
 
-type Revision = PairedUiSnapshot['workspaceStatusesRevision']
+type Revision = HostUiReply['workspaceStatusesRevision']
 
 type Snapshot = {
   statuses?: WorkspaceStatusDefinition[]

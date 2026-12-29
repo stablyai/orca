@@ -62,7 +62,7 @@ function useOutcome(
       return
     }
     let live = true
-    void callBotRpc<BotRequestCardReading>({ hostId }, 'bots.request.outcome', {
+    void callBotRpc({ hostId }, 'bots.request.outcome', {
       messageId
     })
       .then((result) => {

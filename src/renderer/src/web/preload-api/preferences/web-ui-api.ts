@@ -1,3 +1,4 @@
+import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import { webClipboardWriteRevision } from '@/lib/clipboard/clipboard-copy-order'
 import { createWebWorkspaceStatusCache } from './web-workspace-status-cache'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
@@ -17,7 +18,6 @@ import {
 import { normalizeFeatureInteractions } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
-import type { PairedUiSnapshot } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import {
   clipboardHasImage,
   performWebSelectionAction,
@@ -74,8 +74,7 @@ function createWebUiPersistence(): Pick<
   const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
     sendNewHostUiKeysApart(hostUpdates, (updates) =>
       statusBarCompat.send(hostKey, updates, {
-        sendRpc: (payload) =>
-          callRuntimeResult<Partial<PairedUiSnapshot>>('ui.set', payload, 15_000),
+        sendRpc: (payload) => callRuntimeResult('ui.set', payload, 15_000),
         isStillActive: () => activeHostKey() === hostKey
       })
     )
@@ -95,7 +94,7 @@ function createWebUiPersistence(): Pick<
   const readHostWorkspaceStatuses = async () => {
     const host = activeHostKey()
     const save = catalog.begin()
-    const snapshot = await callRuntimeResult<PairedUiSnapshot>('ui.get', undefined, 15_000)
+    const snapshot = await callRuntimeResult('ui.get', undefined, 15_000)
     const statuses = snapshot.ui.workspaceStatuses
     if (!statuses?.length || host !== activeHostKey()) {
       throw new Error('Workspace statuses unavailable for this host')
@@ -126,7 +125,7 @@ function createWebUiPersistence(): Pick<
     zoomLevel = next.uiZoomLevel
   }
   const persistHostState = async (
-    snapshot: PairedUiSnapshot,
+    snapshot: HostUiReply,
     save: ReturnType<typeof catalog.begin>,
     hostKey: string | undefined
   ) => {
@@ -166,7 +165,7 @@ function createWebUiPersistence(): Pick<
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const hostKey = activeHostKey()
         const save = catalog.begin()
-        const result = await callRuntimeResult<PairedUiSnapshot>('ui.get', undefined, 15_000)
+        const result = await callRuntimeResult('ui.get', undefined, 15_000)
         if (hostKey !== activeHostKey()) {
           return readLocal()
         }
@@ -248,11 +247,7 @@ function createWebUiPersistence(): Pick<
       try {
         const hostKey = activeHostKey()
         const save = catalog.begin()
-        const result = await callRuntimeResult<PairedUiSnapshot>(
-          'ui.recordFeatureInteraction',
-          id,
-          15_000
-        )
+        const result = await callRuntimeResult('ui.recordFeatureInteraction', id, 15_000)
         if (hostKey !== activeHostKey()) {
           return readLocal()
         }

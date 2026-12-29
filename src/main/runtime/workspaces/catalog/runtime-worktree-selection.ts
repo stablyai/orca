@@ -42,6 +42,8 @@ export type RemoveManagedWorktreeOptions = {
   runHooks?: boolean
   /** Waives proof that every PTY stopped (#11960). Set by explicit Force Delete only. */
   allowUnverifiedPtyStop?: boolean
+  /** Set for a phone: it always forces, but never lists a multi-repo workspace's other changes. */
+  keepCompanionChanges?: boolean
   /** Waives a FAILED archive hook (#19334). Never implied by `force`, never by `runHooks`. */
   allowFailedArchiveHook?: boolean
   hostId?: string
@@ -83,6 +85,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'runHooks'
     | 'allowUnverifiedPtyStop'
     | 'allowFailedArchiveHook'
+    | 'keepCompanionChanges'
     | 'deleteBranch'
     | 'archive'
     | 'requireMissingCheckout'
@@ -102,6 +105,8 @@ export function getRuntimeWorktreeRemovalOptionsKey(
       : options.deleteBranch
         ? 'delete-branch'
         : 'keep-branch'
+  // A forced delete must not inherit a phone's refusal over another repository's changes.
+  const companionKey = options.keepCompanionChanges ? ':keep-companion-changes' : ''
   const missingKey = options.requireMissingCheckout ? ':require-missing' : ''
   const mergedKey = options.verifiedMergedBranch
     ? `:merged=${options.verifiedMergedBranch.branchName}@${options.verifiedMergedBranch.headOid}`
@@ -110,7 +115,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const vetoKey = options.beforePtyStop ? ':idle-veto' : ''
   // A removal that answers its caller early must not share a reply that never does, nor the reverse.
   const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}${callerKey}`
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${companionKey}${mergedKey}${vetoKey}${callerKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

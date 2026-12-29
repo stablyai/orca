@@ -26,10 +26,12 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
   let approved = true
 
   const runtime = {
-    getRuntimeId: () => 'fixture-runtime',
-    requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) }),
     bots: { list: () => [] },
     parts: {
+      host: {
+        getRuntimeId: () => 'fixture-runtime',
+        requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) })
+      },
       chatHost: { getStructuredAgentSessionCreateSupport: async () => ({ supported: true }) },
       catalog: {
         showTerminalWorkspaceLaunchScope: async () => {

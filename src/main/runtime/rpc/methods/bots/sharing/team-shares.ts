@@ -124,7 +124,7 @@ export const BOT_TEAM_SHARES_METHODS = [
       const bot = await removeBotShare(
         {
           update: (id, edit) => context.runtime.bots.update(id, edit),
-          devices: context.runtime.botShareDevices,
+          devices: context.runtime.parts.host.botShareDevices,
           automations: {
             list: () => context.runtime.listAutomationsForScope().automations,
             pause: async (ids) => {
