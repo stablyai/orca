@@ -247,13 +247,13 @@ export function useBundledSkillInstall(options: {
   )
 
   const lastRequest = current?.request
-  const retry = useCallback(() => {
+  const retry = (): void => {
     if (lastRequest?.names) {
       void install(lastRequest.names, lastRequest.force)
       return
     }
     setAttempts((all) => new Map([...all].filter(([key]) => key !== targetKey)))
-  }, [install, lastRequest, targetKey])
+  }
 
   return {
     state: current?.state ?? IDLE,
