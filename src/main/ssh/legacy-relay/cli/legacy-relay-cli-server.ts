@@ -263,7 +263,7 @@ async function serveCli(
     : []
   const { command, flags } = parseLegacyRelayCliArgs(argv)
   // Handle help before execution so valid commands cannot apply effects with --help.
-  if (flags.has('help') || argv.includes('-h')) {
+  if (flags.has('help')) {
     return { stdout: `${LEGACY_RELAY_CLI_HELP}\n`, stderr: '', exitCode: 0 }
   }
   if (!COMMANDS.has(command)) {

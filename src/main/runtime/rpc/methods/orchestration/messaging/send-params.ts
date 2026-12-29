@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { botHandoffLaunchRouteError } from '#shared/orchestration/bot-handoff-launch-options'
 import {
   OptionalString,
   OptionalPlainString,
@@ -22,6 +23,15 @@ const SEND_MESSAGE_TYPE_ERROR = [
   'To answer a worker question, use the same Orca CLI executable with orchestration reply --id <msg_id> --body <text>.'
 ].join(' ')
 
+const launchChoice = (flag: string, max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1, `Missing --${flag}`)
+    .max(max)
+    .regex(/^[^\p{Cc}]+$/u, `Invalid --${flag}`)
+    .optional()
+
 export const SendParams = lazyZodSchema(() =>
   z
     .object({
@@ -44,13 +54,15 @@ export const SendParams = lazyZodSchema(() =>
       /** With `to: bot:<name>`, the one of that bot's chats the mail lands in instead of its Home Chat;
        *  `new` starts a new chat for it. */
       chat: OptionalString,
+      model: launchChoice('model', 256),
+      effort: launchChoice('effort', 64),
       /** With `to: bot:<name>`, an item number: the mail lands in the chat that owns it. With
        *  `to: dispatch:<id>` of a finished worker, its follow-up is for that item, as `worker-start --item`. */
-      item: OptionalString,
+      item: z.unknown().optional(),
       /** With `item`: files on this computer, sent with the mail into the item's chat. */
       files: z.array(z.string().min(1).max(4096)).max(30).optional(),
       // A paired server: this Orca carries the mail there and the replies back (`send --on`).
-      on: OptionalString,
+      on: z.unknown().optional(),
       // A paired computer's agent: it pulls the mail while connected and decides there (`send --on-client`).
       // Supplied but empty is refused, never read as a local send.
       onClient: z.string().trim().min(1, 'Missing --on-client computer').optional(),
@@ -65,6 +77,14 @@ export const SendParams = lazyZodSchema(() =>
       devMode: OptionalBoolean
     })
     .superRefine((params, ctx) => {
+      const launchError = botHandoffLaunchRouteError(params)
+      if (launchError) {
+        ctx.addIssue({
+          code: 'custom',
+          message: launchError,
+          path: [params.model === undefined ? 'effort' : 'model']
+        })
+      }
       if (isDispatchMutationMessageType(params.type) && params.to && isGroupAddress(params.to)) {
         // Lifecycle authority targets one coordinator; fanout would leak signals to unrelated terminals.
         ctx.addIssue({
@@ -73,8 +93,10 @@ export const SendParams = lazyZodSchema(() =>
           path: ['to']
         })
       }
+      const on = OptionalString.parse(params.on)
+      const item = OptionalString.parse(params.item)
       if (params.interrupt) {
-        const message = sendInterruptArgumentError(params)
+        const message = sendInterruptArgumentError({ ...params, on })
         if (message) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['interrupt'] })
         }
@@ -86,7 +108,7 @@ export const SendParams = lazyZodSchema(() =>
             message: `--for cannot be used with --type ${params.type}.`,
             path: ['forQuestion']
           })
-        } else if (params.on !== undefined || params.onClient !== undefined) {
+        } else if (on !== undefined || params.onClient !== undefined) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             message:
@@ -106,9 +128,9 @@ export const SendParams = lazyZodSchema(() =>
           ? '--delivery immediate cannot be combined with --interrupt.'
           : isDispatchMutationMessageType(params.type)
             ? `--delivery immediate cannot be used with --type ${params.type}.`
-            : params.on !== undefined || params.onClient !== undefined
+            : on !== undefined || params.onClient !== undefined
               ? '--delivery immediate targets a local worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.'
-              : params.item !== undefined
+              : item !== undefined
                 ? '--delivery immediate cannot be combined with --item.'
                 : !params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length
                   ? '--delivery immediate requires --to dispatch:<id>.'
@@ -127,9 +149,15 @@ export const SendParams = lazyZodSchema(() =>
       }
     })
     // Both names of a background-task wake are stored as Orca's one sender.
-    .transform((params): typeof params => ({
-      ...params,
-      ...(params.from === undefined ? {} : { from: storedSenderName(params.from) }),
-      ...(params.body === '' ? { body: undefined } : {})
-    }))
+    .transform(({ item, on, ...params }) => {
+      const itemNumber = OptionalString.parse(item)
+      const server = OptionalString.parse(on)
+      return {
+        ...params,
+        ...(itemNumber === undefined ? {} : { item: itemNumber }),
+        ...(server === undefined ? {} : { on: server }),
+        ...(params.from === undefined ? {} : { from: storedSenderName(params.from) }),
+        ...(params.body === '' ? { body: undefined } : {})
+      }
+    })
 )

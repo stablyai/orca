@@ -8,6 +8,51 @@ import { runtimeChatHost } from '../../../../../external-conversations/external-
 import type { ActingSender } from './bot-recipient'
 import type { SendBotRequestArgs } from './bot-request-send-args'
 import { selfNamedSenderName } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
+import type { Bot } from '#shared/bot-types'
+import type { BotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
+import type { GroupPeerScope } from '../../../../../bots/groups/bot-group-peer-requests'
+import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
+
+export function recordForBotRequest(
+  args: SendBotRequestArgs,
+  target: Pick<Bot, 'id' | 'name'>,
+  purpose: BotRequestPurpose,
+  depth: number,
+  groupScope: GroupPeerScope | null,
+  asked: Pick<BotRequestRecord, 'askedInConversation'>,
+  itemUid: string | undefined
+): BotRequestRecord {
+  const { db, acting } = args
+  return {
+    ...(groupScope
+      ? {
+          group: {
+            id: groupScope.group.id,
+            rootRequestId: groupScope.rootRequestId,
+            rootSequence: groupScope.rootSequence,
+            sourceSessionId: groupScope.source.sessionId,
+            targetSessionId: groupScope.target.sessionId
+          }
+        }
+      : {}),
+    ...(itemUid ? { item: itemUid } : {}),
+    ...botRequestSender(acting, args),
+    ...(acting.worker ? { fromWorker: true } : {}),
+    toBotId: target.id,
+    toBotName: target.name,
+    purpose,
+    depth,
+    askers: requestAskersOf(acting.turn),
+    askedBy: acting.turn.askedBy,
+    request: groupScope?.originalHumanInstruction ?? acting.turn.request,
+    conversation: acting.conversation,
+    ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
+    ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),
+    ...(acting.turn.originPlace ? { originPlace: acting.turn.originPlace } : {}),
+    ...asked,
+    ...answersRequest(db, acting)
+  }
+}
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {

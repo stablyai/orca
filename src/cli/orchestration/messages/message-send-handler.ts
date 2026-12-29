@@ -1,17 +1,18 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
-import { printResult } from '../../output/command-result-output'
-import { printOrchestrationResult } from '../agent-view'
-import { withReceiptNext } from '../receipt-next-text'
-import { formatWorkerStart } from '../workers/worker-output'
-import { WORKER_FOLLOW_UP_VIEW } from '../workers/worker-start-agent-view'
-import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
+import { printSendReceipt } from './message-send-receipt'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
+import {
+  BOT_HANDOFF_LAUNCH_RELAY_REFUSAL,
+  botHandoffLaunchRouteError
+} from '#shared/orchestration/bot-handoff-launch-options'
+import { ORCHESTRATION_BOT_HANDOFF_LAUNCH_OPTIONS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -20,8 +21,7 @@ import {
   INTERRUPT_UNAVAILABLE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
   sendInterruptArgumentError,
-  WORKER_DONE_BLANK_BODY_ERROR,
-  type SendInterruptStatus
+  WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
 import { getOptionalStructuredMessagePayload } from './message-payload'
@@ -34,24 +34,12 @@ import {
 } from '../identity/terminal-identity'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
-import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type {
-  OrchestrationSendResult,
-  OrchestrationUnsentResult
-} from '#shared/orchestration/mailbox/orchestration-send-result'
-import {
-  buildSendCallOptions,
-  formatSendAgentReceipt,
-  resolveSendDeliveryOptions
-} from './send-interrupt-options'
+import type { OrchestrationUnsentResult } from '#shared/orchestration/mailbox/orchestration-send-result'
+import { buildSendCallOptions, resolveSendDeliveryOptions } from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
-const DUPLICATE_WITHOUT_MESSAGE_TEXT =
-  'An identical request was already made, so nothing new was sent. Orca has no message to show for it and cannot confirm the bot received it.'
-// Older hosts say this even when no message was stored.
-const UNCONFIRMED_RECEIPT_NEXT = /already has this request, so no second message was sent\.$/
 
 function getLifecycleGroupRecipientError(type: 'worker_done' | 'heartbeat'): string {
   return `${type} messages belong to one exact Dispatch and cannot target a group address.`
@@ -75,6 +63,24 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const threadId = getPresentStringFlag(flags, 'thread-id')
     const on = getPresentStringFlag(flags, 'on')
     const onClient = getPresentStringFlag(flags, 'on-client')
+    const model = getPresentNonBlankStringFlag(flags, 'model')
+    const effort = getPresentNonBlankStringFlag(flags, 'effort')
+    const routeError = botHandoffLaunchRouteError({
+      to: toFlag,
+      type,
+      chat,
+      item,
+      on,
+      onClient,
+      model,
+      effort
+    })
+    if (routeError) {
+      throw new RuntimeClientError('invalid_argument', routeError)
+    }
+    if (model !== undefined && client.isRemote) {
+      throw new RuntimeClientError('capability_unsupported', BOT_HANDOFF_LAUNCH_RELAY_REFUSAL)
+    }
     const files = attachedFiles(flags, cwd)
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     // Older runtimes read '' as no body and complete the Task without its report.
@@ -133,6 +139,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       to,
       chat,
       item,
+      ...(model === undefined ? {} : { model, effort }),
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...files,
       run,
@@ -175,7 +182,19 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       flags,
       'orchestration.send',
       sendParams,
-      sendOptions,
+      model === undefined
+        ? sendOptions
+        : {
+            ...sendOptions,
+            requestSelection: {
+              paramsForStatus: (status) => {
+                requireHandoffLaunchCapability(status)
+                return sendOptions?.requestSelection
+                  ? sendOptions.requestSelection.paramsForStatus(status)
+                  : sendParams
+              }
+            }
+          },
       // Workers report once before ending their turn; retry outages and timeouts so worker_done is not lost.
       // The 120 s budget bounds retry starts: a backoff must fit inside it, and a retry starts only if
       // it is still open after the backoff. Each attempt can then wait out the send's own inactivity
@@ -191,150 +210,24 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
       throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)
     }
-    if (!flags.has('full')) {
-      if ('delivery' in result.result) {
-        const followUp = withResolvedNextCommands(result.result)
-        printOrchestrationResult({ ...result, result: followUp }, json, {
-          ...WORKER_FOLLOW_UP_VIEW,
-          fields: (value) => ({
-            ...WORKER_FOLLOW_UP_VIEW.fields(value),
-            interrupt: value.interrupt
-          }),
-          text: formatSendAgentReceipt
-        })
-      } else {
-        printOrchestrationResult({ ...result, result: result.result }, json, {
-          fields: sendFields,
-          text: (fields) =>
-            fields.duplicate
-              ? `${DUPLICATE_WITHOUT_MESSAGE_TEXT}\n${formatSendAgentReceipt({ ...fields, next: confirmedNext(fields.next) })}`
-              : formatSendAgentReceipt(fields)
-        })
-      }
-      return
-    }
-    if ('delivery' in result.result && result.result.state !== 'ready') {
-      process.exitCode = 1
-    }
-    const rendered =
-      'delivery' in result.result
-        ? { ...result, result: withResolvedNextCommands(result.result) }
-        : result
-    printResult(rendered, json, (value) => {
-      const warnings = 'warnings' in value ? (value.warnings ?? []) : []
-      const unlinked = formatUnlinkedQuestion(value)
-      const withWarnings = (line: string, receipt: { next?: string } = value): string =>
-        withReceiptNext(
-          [
-            line,
-            ...(unlinked ? [`Question not linked: ${unlinked}`] : []),
-            ...warnings.map((warning) => `Warning: ${warning.message}`),
-            ...(value.interrupt
-              ? [`interrupt: ${escapeTerminalControlCharacters(value.interrupt, true)}`]
-              : [])
-          ].join('\n'),
-          receipt
-        )
-      if ('message' in value) {
-        const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
-        const autoRelease =
-          lifecycle && 'autoReleaseAt' in lifecycle && lifecycle.autoReleaseAt
-            ? ` (terminal auto-release at ${lifecycle.autoReleaseAt})`
-            : ''
-        return withWarnings(`Sent ${value.message.id}${autoRelease}`)
-      }
-      if ('delivery' in value) {
-        return withWarnings(
-          `Follow-up of ${value.followUpOf} (${value.delivery})\n${formatWorkerStart(
-            // The mode line describes a new launch; only a fresh start is one.
-            value.delivery === 'started_fresh' ? value : { ...value, mode: undefined }
-          )}`
-        )
-      }
-      if ('recorded' in value) {
-        return withWarnings(
-          'item' in value.recorded
-            ? `Status recorded on item ${value.recorded.item} of ${value.recorded.bot}`
-            : `Progress note recorded on task ${value.recorded.taskId} (${value.recorded.dispatchId})`
-        )
-      }
-      if ('relay' in value) {
-        const target =
-          value.relay.destination === 'worker'
-            ? `worker Dispatch ${value.relay.dispatchId}`
-            : `Run home (Dispatch ${value.relay.dispatchId})`
-        return withWarnings(`Queued ${value.relay.messageId} for ${target}`)
-      }
-      if (!('messages' in value)) {
-        return withWarnings(DUPLICATE_WITHOUT_MESSAGE_TEXT, { next: confirmedNext(value.next) })
-      }
-      return withWarnings(
-        `Sent ${value.messages.length} message${value.messages.length === 1 ? '' : 's'} to ${value.recipients} recipient${value.recipients === 1 ? '' : 's'}`
-      )
-    })
+    printSendReceipt(result, json, flags.has('full'))
   }
 }
 
-type SendFields = {
-  messageId?: string
-  duplicate?: true
-  recordedOnItem?: number
-  recordedOnTask?: string
-  messageIds?: string[]
-  recipients?: number
-  dispatchId?: string
-  queuedFor?: 'run_home' | 'worker'
-  lifecycle?: string
-  autoReleaseAt?: string
-  questionNotLinked?: string
-  warnings?: string[]
-  interrupt?: SendInterruptStatus
-  next?: string
-}
-
-function confirmedNext(next: string | undefined): string | undefined {
-  return next && !UNCONFIRMED_RECEIPT_NEXT.test(next) ? next : undefined
-}
-
-function formatUnlinkedQuestion(value: OrchestrationSendResult): string | undefined {
-  const fq = 'forQuestion' in value ? value.forQuestion : undefined
-  return fq && !fq.linked ? `${fq.question}: ${fq.why ?? 'not linked'}` : undefined
-}
-
-// The message row echoes what the caller just sent; only its id is new.
-function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }>): SendFields {
-  const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
-  const common = {
-    lifecycle: lifecycle?.action,
-    autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
-    questionNotLinked: formatUnlinkedQuestion(value),
-    warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,
-    interrupt: value.interrupt,
-    next: value.next
-  }
-  if ('message' in value) {
-    return { messageId: value.message.id, ...common }
-  }
-  if ('recorded' in value) {
-    return 'item' in value.recorded
-      ? { recordedOnItem: value.recorded.item, ...common }
-      : { recordedOnTask: value.recorded.taskId, dispatchId: value.recorded.dispatchId, ...common }
-  }
-  if ('relay' in value) {
-    return {
-      messageId: value.relay.messageId,
-      dispatchId: value.relay.dispatchId,
-      queuedFor: value.relay.destination ?? 'run_home',
-      ...common
-    }
-  }
-  if (!('messages' in value)) {
-    return { duplicate: true, ...common }
-  }
-  return {
-    messageIds: value.messages.map((message) => message.id),
-    recipients: value.recipients,
-    ...common
+// Check on the same connection that will carry the mutation.
+function requireHandoffLaunchCapability(status: unknown): void {
+  if (
+    typeof status !== 'object' ||
+    status === null ||
+    !('capabilities' in status) ||
+    !Array.isArray(status.capabilities) ||
+    !status.capabilities.includes(ORCHESTRATION_BOT_HANDOFF_LAUNCH_OPTIONS_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca runtime does not support bot handoff launch options. Update or restart Orca and try again. Nothing was sent.',
+      { requestSent: false, effectsApplied: false }
+    )
   }
 }
 

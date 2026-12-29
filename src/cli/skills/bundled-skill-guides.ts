@@ -1687,6 +1687,8 @@ const ORCA_CLI_TAKEOVER_REFERENCE_MARKDOWN = [
   "  If more than one chat could match, ask your owner which one, naming them.",
   "- **Separate job in a new chat**: add `--chat new` to a handoff or question to another bot or yourself (`--to bot:<your name>`): it starts a new chat titled from `--subject`. Without `--chat`, sending to yourself lands in your Home Chat (the chat you send from is refused; from a group room, sending to yourself is refused, so do the work in the room).",
   "",
+  "- **Choose the new handoff chat’s model**: on this Orca, add `--model <id> [--effort <level>]` to `--to bot:<name> --type handoff --chat new`. Choose a model the receiving bot’s agent offers in its workspace. The selection applies to this chat.",
+  "",
   "## Proposing a new bot, Look around, fresh Home Chat & forgetting work",
   "",
   "- **Propose a new bot**: when your owner asks for a new bot, or work fits no bot `ORCA bot list` shows, run `ORCA bot create --offer --name '<name>' --purpose '<one sentence>' [--template <id>] [--worktree id:<id>]` (repeat `--worktree` for each workspace it is for). Orca shows a card and creates nothing until they press **Create bot**.",
