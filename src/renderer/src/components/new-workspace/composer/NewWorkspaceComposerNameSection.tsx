@@ -1,5 +1,6 @@
 import React, { useId } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import SmartWorkspaceNameField from '@/components/new-workspace/SmartWorkspaceNameField'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -178,12 +179,14 @@ export function NewWorkspaceComposerNameSection({
       />
       {bare ? null : (
         <>
-          {forkPushWarning ? (
-            <p className="flex items-start gap-1.5 text-[11px] text-status-warning">
-              <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-              <span>{forkPushWarning}</span>
-            </p>
-          ) : null}
+          <Collapse open={Boolean(forkPushWarning)} className="-mt-1 flow-root">
+            {forkPushWarning ? (
+              <p className="flex items-start gap-1.5 pt-1 text-[11px] text-status-warning">
+                <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                <span>{forkPushWarning}</span>
+              </p>
+            ) : null}
+          </Collapse>
           <div
             className={cn(
               'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',

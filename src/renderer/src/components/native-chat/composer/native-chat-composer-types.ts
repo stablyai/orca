@@ -1,3 +1,4 @@
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatAfterStopSend } from './submit/native-chat-composer-target'
 import type { NativeChatOptimisticSendOutcome } from '../session/terminal/delivery/native-chat-optimistic-send-outcome'
@@ -63,6 +64,8 @@ export type NativeChatLaunchToolbar = {
   /** The text and caret after each edit or move. */
   onCaret?: (text: string, caret: number) => void
   agent: React.ReactNode
+  /** Set by the agent picker, which holds the effort here. */
+  stepEffortRef?: React.RefObject<StepEffort | null>
   primary: React.ReactNode
   onEscape: () => void
 }

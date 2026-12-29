@@ -192,7 +192,7 @@ describe('teammate access from the share list', () => {
     ).not.toContain('carol@example.com')
 
     const actor = ownerActor(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.bots only.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.parts.bots.records only.
       {
         runtime: {
           parts: { bots: { records: { assertEnabled: () => {}, list: () => [shared] } } }
@@ -209,12 +209,17 @@ describe('teammate access from the share list', () => {
     process.env.ORCA_TEST_TEAM_SHARING = '1'
     try {
       const server = new OrcaRuntimeRpcServer({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.bots.list().
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.parts.bots.records.list().
         runtime: {
-          configureNotificationDismissalStore: () => {},
-          onBotsWritten: () => () => {},
           parts: {
-            bots: { records: { list: () => [shared] } },
+            bots: {
+              onBotsWritten: () => () => {},
+              records: {
+                list: () => [shared],
+                shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }
+              }
+            },
+            events: { mobileNotifications: { configureDismissalStore: () => {} } },
             host: { setHasPairedRemoteClients: () => {} },
             browser: { republishClientHostedBrowserRows: () => {} },
             sidebar: {},
@@ -236,7 +241,8 @@ describe('teammate access from the share list', () => {
           parts: {
             host: {
               pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
-            }
+            },
+            bots: {}
           }
         }
       })
