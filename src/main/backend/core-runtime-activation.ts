@@ -224,6 +224,7 @@ export async function activateBackendRuntime(
     pairedEnvironments: pairedEnvironments.runtimeOptions,
     desktopHost: host.desktopTerminal,
     skillTransactionRecovery: host.startSkillTransactionRecovery?.(),
+    // No onPtyStopped: every terminal here reports its exit, which already clears its state.
     ptyHost: {
       canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
       areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
