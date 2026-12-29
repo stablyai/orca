@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -651,6 +651,34 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await readFile(path.join(nested, 'app.txt'), 'utf8')).toBe('feature-edit\n')
     expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('feature-draft\n')
   })
+
+  // Linux volumes tell the two names apart, so only macOS and Windows can lose the files.
+  it.skipIf(process.platform === 'linux')(
+    'keeps the files of a folder the agent renamed only in letter case',
+    async () => {
+      isolateProcessGitConfig()
+      const repo = await createTempRepo()
+      await mkdir(path.join(repo, 'état'))
+      await writeFile(path.join(repo, 'état', 'plan.md'), 'committed\n', 'utf8')
+      await git(repo, ['add', '.'])
+      await git(repo, ['commit', '-m', 'init'])
+      await writeFile(path.join(repo, 'état', 'draft.md'), 'uncommitted\n', 'utf8')
+
+      const ref = 'refs/orca/checkpoints/s1/case-rename'
+      await captureGitCheckpoint({ cwd: repo }, ref)
+      await rename(path.join(repo, 'état'), path.join(repo, 'État'))
+      await writeFile(path.join(repo, 'État', 'draft.md'), 'edited by the agent\n', 'utf8')
+      await writeFile(path.join(repo, 'État', 'new.md'), 'made by the agent\n', 'utf8')
+
+      const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'case-rename')
+      // The app always passes a capture time; at 0 every file is newer than the checkpoint.
+      expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup, capturedAtMs: 0 })).toBe(true)
+      await backup.cleanup()
+
+      expect((await readdir(path.join(repo, 'état'))).sort()).toEqual(['draft.md', 'plan.md'])
+      expect(await readFile(path.join(repo, 'état', 'draft.md'), 'utf8')).toBe('uncommitted\n')
+    }
+  )
 
   it("keeps the untracked cache in a dirty submodule's index", async () => {
     isolateProcessGitConfig()

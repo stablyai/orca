@@ -7,6 +7,7 @@ import {
 } from './git-checkpoint-env'
 import { runWithTempApprovedDirBackup } from './git-checkpoint-approved-dir-backup'
 import { createOlderFilesFinder, type FindOlderFiles } from './git-checkpoint-clean-older-files'
+import { findRespelledCheckpointFiles } from './git-checkpoint-clean-respelled-files'
 import { disableLfsFilterConfigArgs } from './git-checkpoint-lfs-filters'
 import { resolveRestoreCandidatesWithFallbackLfs } from './git-checkpoint-restore-candidates'
 import {
@@ -111,6 +112,9 @@ async function restoreGitCheckpointWithContext(
       const kept = await find(files)
       if (options.capturedAtMs === null && kept.size > 0) {
         options.onKeptFilesOfUnknownAge?.()
+      }
+      for (const file of await findRespelledCheckpointFiles(ctx, cwdPrefix, files)) {
+        kept.add(file)
       }
       return kept
     }
