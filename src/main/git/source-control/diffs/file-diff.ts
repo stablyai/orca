@@ -363,6 +363,18 @@ async function loadDiff(
         }
       }
     } else {
+      const readRenameSource = (
+        lookup: typeof readUnstagedRenameSource,
+        target: string,
+        base?: 'HEAD'
+      ): Promise<string | undefined> =>
+        lookup(worktreePath, target, options, offlineGitEnv(), base).catch((error: unknown) => {
+          options.signal?.throwIfAborted()
+          if (isUnfetchedBlobError(error)) {
+            return undefined
+          }
+          throw new UnreadableGitBlobError(target, compareAgainstHead ? 'HEAD' : 'index')
+        })
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
       const readHeadSide = async (): Promise<GitBlobReadResult> => {
         const blob = await readHeadBlob(filePath)
@@ -382,47 +394,23 @@ async function loadDiff(
         }
         // Neither rename settings nor the source path's attributes are in the destination stamp.
         checkedRenames = true
-        const renameEnv = offlineGitEnv()
-        const onRenameError = (error: unknown): undefined => {
-          options.signal?.throwIfAborted()
-          if (isUnfetchedBlobError(error)) {
-            return undefined
-          }
-          throw new UnreadableGitBlobError(target, 'HEAD')
-        }
-        // `git add -N` renames are unstaged, so --cached rename detection misses them.
         const source =
-          (await readStagedRenameSource(worktreePath, target, options, renameEnv).catch(
-            onRenameError
-          )) ??
-          (await readUnstagedRenameSource(worktreePath, target, options, renameEnv).catch(
-            onRenameError
-          ))
+          (await readRenameSource(readStagedRenameSource, target)) ??
+          (await readRenameSource(readUnstagedRenameSource, target, 'HEAD'))
         if (!source) {
           return head
         }
         const original = blobConversion(worktreePath, source, options, 'checkout')
         return readGitSide(worktreePath, 'HEAD', source, options, original, false)
       }
-      // An intent-to-add entry at the destination holds the 0-byte blob; `git diff` compares the index source.
+      // `git add -N` leaves an empty index entry at a rename's destination.
       const readIndexSide = async (): Promise<GitBlobReadResult> => {
         const index = await readIndexBlob(filePath)
-        if (index.content !== '' || index.failed || !index.exists) {
+        if (index.content !== '' || index.isBinary || index.failed || !index.exists) {
           return index
         }
         checkedRenames = true
-        const source = await readUnstagedRenameSource(
-          worktreePath,
-          filePath,
-          options,
-          offlineGitEnv()
-        ).catch((error: unknown) => {
-          options.signal?.throwIfAborted()
-          if (isUnfetchedBlobError(error)) {
-            return undefined
-          }
-          throw new UnreadableGitBlobError(filePath, 'HEAD')
-        })
+        const source = await readRenameSource(readUnstagedRenameSource, filePath)
         return source ? readIndexBlob(source) : index
       }
       blobs = await Promise.all([

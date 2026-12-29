@@ -5,6 +5,7 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
+import { listIntentToAddPaths } from '../mutations/intent-to-add-discard'
 
 export async function readStagedRenameSource(
   worktreePath: string,
@@ -12,16 +13,21 @@ export async function readStagedRenameSource(
   options: GitRuntimeOptions,
   env?: NodeJS.ProcessEnv
 ): Promise<string | undefined> {
-  return readRenameSource(worktreePath, filePath, options, env, true)
+  return readRenameSource(worktreePath, filePath, options, env, ['--cached'])
 }
 
+/** Compares the worktree with the index, or with `base`. Only an intent-to-add path can be a new name here. */
 export async function readUnstagedRenameSource(
   worktreePath: string,
   filePath: string,
   options: GitRuntimeOptions,
-  env?: NodeJS.ProcessEnv
+  env?: NodeJS.ProcessEnv,
+  base?: 'HEAD'
 ): Promise<string | undefined> {
-  return readRenameSource(worktreePath, filePath, options, env, false)
+  if ((await listIntentToAddPaths(worktreePath, [filePath], options)).size === 0) {
+    return undefined
+  }
+  return readRenameSource(worktreePath, filePath, options, env, base ? [base] : [])
 }
 
 // A pathspec for the destination alone would hide the deletion Git needs to recognize a rename.
@@ -30,19 +36,20 @@ async function readRenameSource(
   filePath: string,
   options: GitRuntimeOptions,
   env: NodeJS.ProcessEnv | undefined,
-  staged: boolean
+  comparison: readonly string[]
 ): Promise<string | undefined> {
   const renames = await gitExecFileAsync(
     [
       'diff',
-      ...(staged ? ['--cached'] : []),
       '--relative',
       '--name-status',
       '-z',
       '--diff-filter=R',
       '--no-color',
       '--no-ext-diff',
-      '--no-textconv'
+      '--no-textconv',
+      ...comparison,
+      '--'
     ],
     { ...gitReadOptionsForWorktree(worktreePath, options), env }
   )
