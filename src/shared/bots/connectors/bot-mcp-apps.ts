@@ -197,6 +197,14 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     category: 'coding'
   },
   {
+    id: 'capgo',
+    name: 'Capgo',
+    line: 'Ship live updates and request native builds for Capacitor apps',
+    url: 'https://api.capgo.app/mcp',
+    signIn: 'browser',
+    category: 'coding'
+  },
+  {
     id: 'gitlab',
     name: 'GitLab',
     line: 'Read and update issues and merge requests',
