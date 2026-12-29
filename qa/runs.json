@@ -1,1 +1,1 @@
-[{"name":"off50","sha":"cf176856b8ea17f70c968ca1411f8d75cec6612e","tree":"f2fb8ca9b6b724457e2387c80dd88ea08059916f","serverOnly":true,"rounds":["o50-secondwindow","o50-owngone"]},{"name":"hist-ways","sha":"d01fc67b6634c81653131bc35cb42a974303bca8","plain":true}]
+[{"name":"cli-root","sha":"6299e60836729ead1ad44c4e9a5027812e1c1b60","plain":true},{"name":"main-cli-root","sha":"9c0f90f12247570563c25089999d927777d69a99","plain":true},{"name":"ns-marks","sha":"267befd25ee830fa371010b61f7f0df2bf907a95","plain":true}]
