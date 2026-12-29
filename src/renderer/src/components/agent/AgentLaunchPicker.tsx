@@ -32,10 +32,15 @@ import {
   usePickedAgentModel
 } from './agent-launch-setup-state'
 import { useAgentLaunchPickerInventory } from './use-agent-launch-picker-inventory'
+import { closedAgentPickerReads } from './use-closed-agent-picker-inventory'
 import {
   readAgentLaunchPickerPlacement,
   type AgentLaunchPickerPlacement
 } from './agent-launch-picker-placement'
+import {
+  useAgentLaunchPickerEffortStep,
+  type AgentLaunchPickerEffortStep
+} from './use-agent-launch-picker-effort-step'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
@@ -65,6 +70,9 @@ export const AgentLaunchPicker = memo(
     triggerLabel,
     triggerDetail,
     triggerIcon,
+    effort,
+    chatModel,
+    stepEffortRef,
     defaultModelLabel,
     inline,
     draftScope,
@@ -156,7 +164,8 @@ export const AgentLaunchPicker = memo(
       /** The user chose the draft's permission, even one it already showed. */
       permissionPicked?: boolean
     ) => void
-  } & Pick<ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'>) {
+  } & AgentLaunchPickerEffortStep &
+    Pick<ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'>) {
     const t = useTranslate()
     const isSwitcher = variant === 'switcher'
     const usesModelPicker = modelPicker ?? (inline === 'chip' && isSwitcher)
@@ -206,9 +215,9 @@ export const AgentLaunchPicker = memo(
       worktreeId,
       model,
       (open || Boolean(LaunchDefaultsFields)) && !setupDisabled && !suppliedEntries,
-      selected ?? agent ?? undefined,
+      (open ? selected : undefined) ?? agent ?? undefined,
       seedSource,
-      usesModelPicker
+      closedAgentPickerReads(usesModelPicker, !setupDisabled && triggerLabel === undefined, value)
     )
     const entries = suppliedEntries ?? observedEntries
     const ownsCatalog = suppliedEntries !== undefined
@@ -238,22 +247,30 @@ export const AgentLaunchPicker = memo(
         onCatalogOpen?.(catalogAgent)
       }
     }, [catalogAgent, onCatalogOpen])
-    const pick = useCallback<typeof onPick>(
-      (picked, next, from, surface, permissionPicked) => {
-        if (next && from) {
-          rememberPickedAgentModel(from, next)
-        }
-        onPick(picked, next, from, surface, permissionPicked)
-      },
-      [onPick]
-    )
-    const listsOnlyWhileOpen = !LaunchDefaultsFields && !suppliedEntries
+    const chosen = !LaunchDefaultsFields && !suppliedEntries && (usesModelPicker ? 'options' : true)
     const entry = entries.find((entry) => entry.agent === agent)
     const draft = entry
       ? ((value?.agent === entry.agent ? value : undefined) ??
         draftForEntry?.(entry) ??
         agentPickerDraft(entry))
       : undefined
+    const recordPick = useAgentLaunchPickerEffortStep(
+      { effort, stepEffortRef },
+      entry,
+      draft,
+      open || disabled || setupDisabled,
+      onPick
+    )
+    const pick = useCallback<typeof onPick>(
+      (picked, next, from, surface, permissionPicked) => {
+        if (next && from) {
+          rememberPickedAgentModel(from, next)
+          recordPick(from)
+        }
+        onPick(picked, next, from, surface, permissionPicked)
+      },
+      [onPick, recordPick]
+    )
     // Why keyed on the draft's content and UI language: forms re-derive an equal draft on every
     // render, the summary rebuilds the agent's model catalog, and its labels are translated.
     const summaryKey =
@@ -294,13 +311,13 @@ export const AgentLaunchPicker = memo(
         entry,
         state,
         defaultModelLabel,
-        listsOnlyWhileOpen,
+        chosen,
         inline === 'chip' ? sayStartPageSessionOption : undefined
       )
       const speed = fast || inline === 'chip' ? speedLabel : undefined
       const options = [level, speed].filter((part): part is string => Boolean(part))
       return { model, options, parts: model ? [model, ...options] : options }
-    }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen, inline])
+    }, [entry, summaryKey, pickedModel, defaultModelLabel, chosen, inline])
     const surface =
       entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
         ? cli
@@ -338,7 +355,7 @@ export const AgentLaunchPicker = memo(
     const triggerName =
       shownLabel === selectLabel
         ? selectLabel
-        : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${inTerminal}` : ''}`
+        : `${selectLabel}, ${[shownLabel, shownDetail].filter(Boolean).join(' ')}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${inTerminal}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
     // Why: with no entries the setup dropdown has nothing to search and renders blank.
@@ -379,6 +396,7 @@ export const AgentLaunchPicker = memo(
             }
             label={shownLabel}
             detail={shownDetail}
+            effortOf={{ agent, model: chatModel, effort }}
             muted={Boolean(triggerIcon)}
             surface={surfaceAside}
             terminalBadge={Boolean(terminalPill)}

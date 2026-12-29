@@ -18,6 +18,10 @@ import {
 } from '../../plugins/runtime/plugin-runtime-binding'
 import { setPluginHostRendererRequest } from '../../plugins/view/plugin-host-renderer-actions'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
+import { createDesktopPluginPairedRuntimeHosts } from '../../plugins/runtime/plugin-paired-runtime-desktop-hosts'
+import { createDesktopPluginWslHosts } from '../../plugins/runtime/plugin-desktop-wsl-hosts'
+import { setPluginPairedRuntimeHosts } from '../../plugins/workers/host-api/plugin-paired-runtime-hosts'
+import { setPluginWslHosts } from '../../plugins/workers/host-api/plugin-wsl-hosts'
 import { mainWindow } from '../../window/app-window-registry'
 import { mainProcessState as state } from '../main-process-state'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
@@ -29,8 +33,6 @@ import {
   setPluginViewForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
-import { createDesktopPluginPairedRuntimeHosts } from '../../plugins/runtime/plugin-paired-runtime-desktop-hosts'
-import { setPluginPairedRuntimeHosts } from '../../plugins/workers/host-api/plugin-paired-runtime-hosts'
 
 export function registerPluginImageProtocol(
   core: DesktopCore,
@@ -99,11 +101,13 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     setPluginHostRendererRequest(null)
     setPluginViewForRpc(null)
     setPluginPairedRuntimeHosts(null)
+    setPluginWslHosts(null)
   })
   bindPluginDesktopViews(state.isServeMode, pluginService, mainWindow, runtime)
   setPluginPairedRuntimeHosts(
     state.isServeMode ? null : createDesktopPluginPairedRuntimeHosts(app.getPath('userData'))
   )
+  setPluginWslHosts(state.isServeMode ? null : createDesktopPluginWslHosts(app.getPath('userData')))
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   registerRollback(

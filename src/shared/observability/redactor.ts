@@ -15,15 +15,20 @@ const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
 // Classic 20+-char GitLab PATs (including trailing -/_) and GitLab 17.5+ routable PATs (.01.<crc>).
 const GITLAB_PAT_RE =
   /(?<![A-Za-z0-9])glpat-([A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?)/g
+// xAI (Grok) API keys (`xai-` followed by 40+ alphanumeric chars).
+const XAI_API_KEY_RE = /(?<![A-Za-z0-9_-])xai-([A-Za-z0-9]{40,})(?![A-Za-z0-9_-])/g
 
-// Require mixed case or letters with digits so worded/repeated placeholders (glpat-xxxx..., glpat-your-token-...) stay readable.
-function replaceGitLabTokens(input: string, marker: string): string {
-  return input.replace(GITLAB_PAT_RE, (match, body: string) => {
-    const hasLower = /[a-z]/.test(body)
-    const hasUpper = /[A-Z]/.test(body)
-    const hasDigit = /\d/.test(body)
-    return (hasLower && hasUpper) || (hasDigit && (hasLower || hasUpper)) ? marker : match
-  })
+// Require mixed case or letters with digits so worded/repeated placeholders stay readable.
+function hasMixedTokenChars(body: string): boolean {
+  const hasLower = /[a-z]/.test(body)
+  const hasUpper = /[A-Z]/.test(body)
+  const hasDigit = /\d/.test(body)
+  return (hasLower && hasUpper) || (hasDigit && (hasLower || hasUpper))
+}
+
+function replaceMixedToken(pattern: RegExp): (input: string, marker: string) => string {
+  return (input, marker) =>
+    input.replace(pattern, (match, body: string) => (hasMixedTokenChars(body) ? marker : match))
 }
 
 type ProviderPattern =
@@ -34,9 +39,11 @@ type ProviderPattern =
 const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
+  { tag: 'xai-api-key', replace: replaceMixedToken(XAI_API_KEY_RE) },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
   { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
-  { tag: 'gitlab-token', replace: replaceGitLabTokens },
+  { tag: 'gitlab-token', replace: replaceMixedToken(GITLAB_PAT_RE) },
+  { tag: 'google-api-key', re: /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/g },
   {
     tag: 'aws-access-key-id',
     re: /AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9])ASIA[0-9A-Z]{16}(?![A-Za-z0-9])/g
