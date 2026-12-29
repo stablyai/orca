@@ -10,6 +10,7 @@ import { journalDomainItemPlacement } from './journal-domain-item-placement'
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isRecord } from '#shared/validation/record'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { writeJournalDomainItemNames } from './journal-domain-item-names'
@@ -42,34 +43,123 @@ import {
   readJournalStoredItem
 } from './journal-stored-output-rows'
 
-/** Reads the session record's proven launch account when pinning a newly created root turn. */
-export function readRootTurnLaunchAccountJson(
+const MAX_AGY_CURSOR_LENGTH = 4096
+const MAX_LAUNCH_MODEL_LENGTH = 256
+
+/** Pure parser for the Antigravity ACP cursor's `model` field (keeps the SQL journal worker dependency-free). */
+function readAntigravityCursorModel(cursor: string): string | undefined {
+  if (!cursor || cursor.length > MAX_AGY_CURSOR_LENGTH) {
+    return undefined
+  }
+  try {
+    const parsed: unknown = JSON.parse(cursor)
+    if (
+      !isRecord(parsed) ||
+      parsed.v !== 1 ||
+      (parsed.auth !== 'agy-login' &&
+        parsed.auth !== 'gemini-api-key' &&
+        parsed.auth !== 'agent-platform')
+    ) {
+      return undefined
+    }
+    const model = typeof parsed.model === 'string' ? parsed.model.trim() : ''
+    return model.length > 0 && model.length <= MAX_LAUNCH_MODEL_LENGTH ? model : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Reads the session record's proven launch account and concrete model when pinning a newly created root turn. */
+function readRootTurnLaunchFacts(
   db: Database.Database,
   sessionId: string,
   item: AgentJournalRenderItem,
   turnFence: number,
   recovered?: true
-): string | undefined {
+): { launchAccountJson?: string; launchModel?: string } {
   if (recovered || !isRootAgentJournalItem(item) || readAgentJournalTurn(item.body) === null) {
-    return undefined
+    return {}
   }
   const row = db
     .prepare(
-      `SELECT json_extract(record_json, '$.launchedAccount') AS launched
+      `SELECT
+         json_extract(record_json, '$.launchedAccount') AS launched,
+         json_extract(record_json, '$.lease.runtimeFence') AS runtime_fence,
+         json_extract(record_json, '$.provider') AS provider,
+         json_extract(record_json, '$.options.model') AS option_model,
+         json_extract(record_json, '$.providerHandleChain[#-1].handle.agent') AS handle_agent,
+         json_extract(record_json, '$.providerHandleChain[#-1].handle.transport') AS handle_transport,
+         json_extract(record_json, '$.providerHandleChain[#-1].handle.resumeCursor') AS resume_cursor
        FROM agent_session_records WHERE session_id=? AND json_valid(record_json)`
     )
     .get(sessionId)
-  if (typeof row?.launched !== 'string') {
-    return undefined
+  if (!row) {
+    return {}
   }
-  try {
-    const parsed: unknown = JSON.parse(row.launched)
-    return isAgentSessionLaunchedAccount(parsed) && parsed.fence === turnFence
-      ? row.launched
+  let launchAccountJson: string | undefined
+  if (typeof row.launched === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(row.launched)
+      if (isAgentSessionLaunchedAccount(parsed) && parsed.fence === turnFence) {
+        launchAccountJson = row.launched
+      }
+    } catch {
+      // Ignore malformed persisted launch accounts.
+    }
+  }
+  let launchModel: string | undefined
+  if (launchAccountJson !== undefined || Number(row.runtime_fence) === turnFence) {
+    const optionModel =
+      typeof row.option_model === 'string' && row.option_model.trim()
+        ? row.option_model.trim()
+        : undefined
+    if (row.provider === 'antigravity') {
+      const cursorModel =
+        row.handle_agent === 'antigravity' &&
+        row.handle_transport === 'acp' &&
+        typeof row.resume_cursor === 'string'
+          ? readAntigravityCursorModel(row.resume_cursor)
+          : undefined
+      launchModel = cursorModel ?? optionModel
+    } else {
+      launchModel = optionModel
+    }
+  }
+  return {
+    ...(launchAccountJson !== undefined ? { launchAccountJson } : {}),
+    ...(launchModel !== undefined ? { launchModel } : {})
+  }
+}
+
+/** Computes immutable root-turn launch columns once on first insert so later revisions cannot overwrite them. */
+function rootTurnLaunchColumns(
+  db: Database.Database,
+  sessionId: string,
+  item: AgentJournalRenderItem,
+  input: Pick<
+    JournalDomainCurrentItemWrite,
+    'previous' | 'launchAccountJson' | 'launchModel' | 'executionOwner' | 'ownerFence' | 'recovered'
+  >
+): readonly (readonly [string, string])[] {
+  if (input.previous) {
+    return []
+  }
+  const facts =
+    input.launchAccountJson === undefined || input.launchModel === undefined
+      ? readRootTurnLaunchFacts(
+          db,
+          sessionId,
+          item,
+          input.executionOwner ?? input.ownerFence,
+          input.recovered
+        )
       : undefined
-  } catch {
-    return undefined
-  }
+  const launchAccountJson = input.launchAccountJson ?? facts?.launchAccountJson
+  const launchModel = input.launchModel ?? facts?.launchModel
+  return [
+    ...(launchAccountJson != null ? ([['launch_account_json', launchAccountJson]] as const) : []),
+    ...(launchModel != null ? ([['launch_model', launchModel]] as const) : [])
+  ]
 }
 
 export type JournalDomainCurrentItemWrite = {
@@ -82,6 +172,8 @@ export type JournalDomainCurrentItemWrite = {
   recovered?: true
   /** Immutable host-only launch account reference pinned once on root turn creation. */
   launchAccountJson?: string | null
+  /** Immutable concrete model pinned once on root turn creation. */
+  launchModel?: string | null
   writtenSequence?: number
   stopSettle?: JournalStopSettleFact
   inputObservation?: JournalDomainInputItemObservation
@@ -178,16 +270,7 @@ export function writeJournalDomainCurrentItem(
   )
   const { metadata } = columns
   const row = journalStoredItemRow(db, prefix, extractedItem.item, payload, columns.values)
-  const launchAccountJson = input.previous
-    ? undefined
-    : (input.launchAccountJson ??
-      readRootTurnLaunchAccountJson(
-        db,
-        target.sessionId,
-        next,
-        input.executionOwner ?? input.ownerFence,
-        input.recovered
-      ))
+  const launchColumns = rootTurnLaunchColumns(db, target.sessionId, next, input)
   writeJournalDomainItemRow(db, prefix, next.itemId, [
     ['ordinal', ordinal],
     ['revision', next.revision],
@@ -195,8 +278,8 @@ export function writeJournalDomainCurrentItem(
     ['sequence_index', next.sequenceIndex ?? 0],
     ['owner_fence', input.ownerFence],
     ['execution_owner', input.executionOwner ?? null],
-    // Pin launch_account_json only on first insert so later revisions and fence updates cannot overwrite it.
-    ...(launchAccountJson != null ? ([['launch_account_json', launchAccountJson]] as const) : []),
+    // Pin launch_account_json and launch_model only on first insert so later revisions cannot overwrite them.
+    ...launchColumns,
     ['payload_json', row.payload],
     ['hidden', Number(input.hidden)],
     ['original_stop_note_json', stopNote.originalStopNoteJson],

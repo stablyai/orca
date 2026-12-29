@@ -259,16 +259,20 @@ describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
 )
 
 describe('RateLimitService Antigravity usageReading', () => {
-  it('exposes host Antigravity usageReading, readingSource, and requestUsageReading while isolating WSL targets', async () => {
+  it('exposes in-memory host Antigravity usageReading and readingSource while isolating WSL and disabled usage display', async () => {
     const active = makeAccount('active')
     const bob = makeAccount('bob')
     const harness = createHarness([active, bob], active.credentials)
+    let displayEnabled = true
+    harness.rateLimits.setProviderUsagePolicyResolver((provider) =>
+      provider === 'antigravity' ? (displayEnabled ? 'enabled' : 'disabled') : 'enabled'
+    )
     vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => antigravityOk(15))
 
     expect(harness.rateLimits.usageReading('antigravity')).toBeNull()
     expect(harness.rateLimits.usageReadingAccount('antigravity')).toBeNull()
 
-    await harness.rateLimits.refreshAntigravity({ allowDisabled: true })
+    await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
     const reading = harness.rateLimits.usageReading('antigravity')
     const source1 = harness.rateLimits.usageReadingAccount('antigravity')
     expect(reading?.status).toBe('ok')
@@ -277,81 +281,39 @@ describe('RateLimitService Antigravity usageReading', () => {
     // Same account stays referentially identical across reads.
     expect(harness.rateLimits.usageReadingAccount('antigravity')).toBe(source1)
 
-    // Throttled when a fresh reading was just recorded.
-    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
-      false
-    )
+    // Turning off Antigravity usage display hides the reading even though a suspended snapshot exists.
+    displayEnabled = false
+    harness.rateLimits.reconcileProviderUsage()
+    expect(harness.rateLimits.usageReading('antigravity')).toBeNull()
+    expect(harness.rateLimits.usageReadingAccount('antigravity')).toBeNull()
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
 
-    // Switching target to WSL hides host reading & blocks host requestUsageReading.
+    // Re-enabling usage display restores the reading from memory without extra recovery fetches.
+    displayEnabled = true
+    harness.rateLimits.reconcileProviderUsage()
+    expect(harness.rateLimits.usageReading('antigravity')?.status).toBe('ok')
+    expect(harness.rateLimits.usageReadingAccount('antigravity')).not.toBeNull()
+
+    // Switching target to WSL hides host reading.
     harness.rateLimits.setAntigravityFetchTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
     expect(harness.rateLimits.usageReading('antigravity')).toBeNull()
     expect(harness.rateLimits.usageReadingAccount('antigravity')).toBeNull()
-    expect(harness.rateLimits.requestUsageReading('antigravity')).toBe(false)
 
-    // Switching back to host and reading triggers a new source identity.
+    // Switching back to host and refreshing produces a new source identity.
     harness.rateLimits.setAntigravityFetchTarget({ runtime: 'host', wslDistro: null })
-    vi.advanceTimersByTime(60_001)
-    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
-      true
-    )
-    await vi.waitFor(() =>
-      expect(harness.rateLimits.usageReadingAccount('antigravity')).not.toBeNull()
-    )
+    await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
     const source2 = harness.rateLimits.usageReadingAccount('antigravity')
+    expect(source2).not.toBeNull()
     expect(source2).not.toBe(source1)
   })
 
-  it('preserves the notWithinMs throttle on a cold host when the first Antigravity reading returns unavailable', async () => {
-    const harness = createHarness([], null)
-    vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => ({
-      provider: 'antigravity',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: 'Antigravity quota unavailable',
-      status: 'unavailable',
-      usageMetadata: { source: 'cli', attemptedSources: ['cli'], authProvenance: 'host' }
-    }))
-
-    expect(harness.rateLimits.usageReading('antigravity')).toBeNull()
-    expect(harness.rateLimits.usageReadingAccount('antigravity')).toBeNull()
-
-    // Cold bootstrap probe starts and settles with status 'unavailable'.
-    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
-      true
-    )
-    await vi.waitFor(() =>
-      expect(harness.rateLimits.usageReading('antigravity')?.status).toBe('unavailable')
-    )
-    expect(harness.rateLimits.usageReadingAccount('antigravity')).not.toBeNull()
-    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
-
-    // A second request within 60s must stay throttled instead of treating the materialized source as a new account.
-    vi.advanceTimersByTime(5_000)
-    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
-      false
-    )
-    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
-
-    // Once the throttle window expires, another probe is allowed.
-    vi.advanceTimersByTime(55_001)
-    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
-      true
-    )
-    await vi.waitFor(() => expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2))
-  })
-
-  it('invalidates cached ownerless Antigravity readings and resets throttle when direct login changes', async () => {
+  it('invalidates cached ownerless Antigravity readings when direct login changes', async () => {
     try {
       const harness = createHarness([], null)
       vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => antigravityOk(80))
 
-      expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
-        true
-      )
-      await vi.waitFor(() =>
-        expect(harness.rateLimits.usageReading('antigravity')?.status).toBe('ok')
-      )
+      await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+      expect(harness.rateLimits.usageReading('antigravity')?.status).toBe('ok')
       expect(harness.rateLimits.usageReading('antigravity')?.usageMetadata?.authProvenance).toBe(
         'host:direct-rev:0'
       )
@@ -362,15 +324,11 @@ describe('RateLimitService Antigravity usageReading', () => {
       expect(harness.rateLimits.usageReading('antigravity')).toBeNull()
       expect(harness.rateLimits.usageReadingAccount('antigravity')).toBeNull()
 
-      // B is not throttled by A's recent probe and gets a fresh reading stamped with the new revision.
+      // A subsequent normal refresh stamps the new direct-login revision and becomes readable again.
       vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => antigravityOk(10))
-      expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
-        true
-      )
-      await vi.waitFor(() =>
-        expect(harness.rateLimits.usageReading('antigravity')?.usageMetadata?.authProvenance).toBe(
-          'host:direct-rev:1'
-        )
+      await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+      expect(harness.rateLimits.usageReading('antigravity')?.usageMetadata?.authProvenance).toBe(
+        'host:direct-rev:1'
       )
       expect(harness.rateLimits.usageReading('antigravity')?.weekly?.usedPercent).toBe(10)
     } finally {

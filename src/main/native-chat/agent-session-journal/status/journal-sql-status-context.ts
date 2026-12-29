@@ -45,6 +45,7 @@ export class JournalSqlStatusContext {
         hidden: boolean
         fence: number
         launchAccount?: AgentSessionLaunchedAccount
+        launchModel?: string
       }
     | undefined
   >()
@@ -97,7 +98,7 @@ export class JournalSqlStatusContext {
     if (!this.items.has(id)) {
       const row = this.scope.db
         .prepare(`SELECT payload_json,wire_version,wire_json,
-        hidden,COALESCE(execution_owner,owner_fence) AS fence,launch_account_json
+        hidden,COALESCE(execution_owner,owner_fence) AS fence,launch_account_json,launch_model
         FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)
         .get(...this.scope.prefix, id)
       if (row) {
@@ -281,6 +282,8 @@ export class JournalSqlStatusContext {
   itemFence = (id: string) => this.current(id)?.fence
 
   itemLaunchAccount = (id: string) => this.current(id)?.launchAccount
+
+  itemLaunchModel = (id: string) => this.current(id)?.launchModel
 
   runningTurn = () => {
     const item = this.select({ kind: 'boundary', raw: true })[Symbol.iterator]().next().value?.item

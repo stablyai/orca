@@ -13,9 +13,15 @@ import type {
 } from './structured-agent-session-usage-limit-account-types'
 
 type QRec = { provider: string; options?: { model?: string } } | null | undefined
-export const recordQuotaDemand = (r: QRec, group?: string) => {
-  const [p, model] = [r?.provider, r?.options?.model]
-  return p === 'claude' || p === 'codex' || p === 'antigravity'
+export const recordQuotaDemand = (r: QRec, group?: string, turnModel?: string) => {
+  const p = r?.provider
+  if (p === 'antigravity') {
+    // Strictly derive Antigravity demand from the stopped turn's saved concrete model;
+    // never read the chat's current model, which may have changed after the turn stopped.
+    return demandEval.deriveAccountQuotaDemand({ provider: p, model: turnModel })
+  }
+  const model = turnModel ?? r?.options?.model
+  return p === 'claude' || p === 'codex'
     ? demandEval.deriveAccountQuotaDemand({ provider: p, model, group: group || undefined })
     : undefined
 }
@@ -292,7 +298,7 @@ export function accountHoldVerdict({
     resetsAt,
     unknownReset: hold.unknownReset === true,
     awaitingReading:
-      (account ? !fresh(resetsAt) : scope?.bootstrap !== undefined) &&
+      (account ? Boolean(account.refresh) && !fresh(resetsAt) : scope?.bootstrap !== undefined) &&
       now >= waitFrom &&
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
@@ -320,7 +326,7 @@ export function accountHoldReadiness({
 }) {
   if (hold.awaitingRoom || hold.unknownReset) {
     if (hold.unknownReset) {
-      scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
+      scope?.account?.refresh?.(UNKNOWN_RESET_ASK_MS)
     }
     return 'reading_unknown_reset'
   }

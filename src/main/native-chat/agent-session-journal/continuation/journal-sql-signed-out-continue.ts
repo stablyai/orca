@@ -146,10 +146,12 @@ function resolveSwitchedContinueRoot(
     return null
   }
   const fence = state.itemFence(ptr.turnItemId)
+  const launchModel = state.itemLaunchModel(ptr.turnItemId)
   const base = {
     ...(head.cause === 'model-unavailable' && {
       launchAccount: state.itemLaunchAccount(ptr.turnItemId)
     }),
+    ...(launchModel ? { launchModel } : {}),
     turnItemId: ptr.turnItemId,
     ...(fence !== undefined && { fence }),
     turnEndedAt: rootItem.recoveredAt ?? rootTurn.completedAt,
@@ -218,11 +220,13 @@ export function readJournalSqlSignedOutContinue(
       return null
     }
     const fence = state.itemFence(boundary.item.itemId)
+    const launchModel = state.itemLaunchModel(boundary.item.itemId)
     return {
       turnItemId: boundary.item.itemId,
       chain: 0,
       switchOnly: true,
       ...(fence === undefined ? {} : { fence }),
+      ...(launchModel ? { launchModel } : {}),
       turnEndedAt: boundary.item.recoveredAt ?? boundary.lifecycle.completedAt
     }
   }
@@ -263,10 +267,12 @@ export function readJournalSqlSignedOutContinue(
         return null
       }
       const fence = state.itemFence(prev.item.itemId)
+      const launchModel = state.itemLaunchModel(prev.item.itemId)
       return {
         turnItemId: prev.item.itemId,
         chain: readUsageLimitChain(state, prev.item.itemId, prev.position)!.chain,
         ...(fence === undefined ? {} : { fence }),
+        ...(launchModel ? { launchModel } : {}),
         resetsAt: limit.resetsAt,
         turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,
         signedOut: { at: head.at, ...(head.fence !== undefined ? { fence: head.fence } : {}) }

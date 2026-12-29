@@ -145,6 +145,7 @@ function usageLimitCutForTurn(
   }
   const fence = state.itemFence(latest.item.itemId)
   const launchAccount = state.itemLaunchAccount(latest.item.itemId)
+  const launchModel = state.itemLaunchModel(latest.item.itemId)
   return {
     bounded: false,
     cut: {
@@ -152,6 +153,7 @@ function usageLimitCutForTurn(
       ...chainResult,
       ...(fence === undefined ? {} : { fence }),
       ...(launchAccount ? { launchAccount } : {}),
+      ...(launchModel ? { launchModel } : {}),
       ...limit,
       turnEndedAt: latest.lifecycle.completedAt ?? latest.item.recoveredAt
     }

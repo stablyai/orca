@@ -172,10 +172,7 @@ it('recovers an Antigravity hold early only when the demand pool window recovers
         }
       },
       hold: { cut: 'turn' },
-      demand: recordQuotaDemand({
-        provider: 'antigravity',
-        ...(model ? { options: { model } } : {})
-      }),
+      demand: recordQuotaDemand({ provider: 'antigravity' }, undefined, model),
       now,
       roomAt: () => undefined
     })
@@ -383,11 +380,12 @@ it('wires host Antigravity usage readings into usageLimitAccountSources with acc
 
   expect(await sources.accountUsage('antigravity', nonHostHome)).toBeUndefined()
 
-  // Matching saved account exposes the live reading and refreshes via RateLimitService.
+  // Matching saved account exposes the live memory-only reading without refresh or bootstrap.
   const matched = await sources.accountUsage('antigravity', hostHome)
   expect(matched?.account?.read()).toBe(limits)
-  expect(matched?.account?.refresh(60_000)).toBe(true)
-  expect(requested).toEqual(['antigravity'])
+  expect(matched?.account?.refresh).toBeUndefined()
+  expect(matched?.bootstrap).toBeUndefined()
+  expect(requested).toEqual([])
 
   // Changing readingSource invalidates both the witness and prior read() closure.
   const w1 = sources.accountWitness('antigravity')
@@ -407,6 +405,7 @@ it('wires host Antigravity usage readings into usageLimitAccountSources with acc
   limits = { ...limits, usageMetadata: { authProvenance: 'host:direct-rev:0' } }
   const directBefore = await sources.accountUsage('antigravity', hostHome)
   expect(directBefore?.account?.read()).toBe(limits)
+  expect(directBefore?.account?.refresh).toBeUndefined()
 
   // External direct-login change invalidates A's cached ownerless reading for both existing and
   // newly constructed closures until a reading fetched under the new revision arrives.
@@ -432,11 +431,12 @@ it('wires host Antigravity usage readings into usageLimitAccountSources with acc
     resetAgyDirectLoginRevisionForTesting()
   }
 
-  // Missing readingSource falls back to bootstrap.
+  // Missing readingSource exposes neither account nor bootstrap (memory-only, no extra reads).
   readingSource = null
-  const boot = await sources.accountUsage('antigravity', hostHome)
-  expect(boot?.account).toBeUndefined()
-  expect(boot?.bootstrap?.()).toBe(true)
+  const missing = await sources.accountUsage('antigravity', hostHome)
+  expect(missing?.account).toBeUndefined()
+  expect(missing?.bootstrap).toBeUndefined()
+  expect(requested).toEqual([])
 
   // API key / non-Google chat auth is marked non-subscription.
   settings = { antigravityChatAuth: { method: 'gemini-api-key' } }

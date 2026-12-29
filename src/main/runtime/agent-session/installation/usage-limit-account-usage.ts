@@ -30,13 +30,14 @@ import type { AccountSwitchSettings } from '../../../providers/accounts/automati
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import { agyUsageLimitAccounts } from '../../../antigravity/accounts/agy-usage-limit-accounts'
+import {
+  agyUsageLimitAccounts,
+  antigravityBillingAccountId
+} from '../../../antigravity/accounts/agy-usage-limit-accounts'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { isAntigravityHostAccountHome } from '../../../antigravity/acp/antigravity-host-acp'
 import { savedChatAuthOverridesAgyHost } from '../../../antigravity/chat/antigravity-chat-route'
 import {
-  agyDirectLoginBootId,
-  agyDirectLoginRevision,
   matchesCurrentAgyDirectLoginRevision,
   parseAgyDirectLoginRevisionFromProvenance
 } from '../../../antigravity/login/agy-direct-login-revision'
@@ -164,19 +165,18 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         }
         const scope = JSON.stringify([home, 'subscription'])
         const selected = antigravitySelection()
-        if (selected === null) {
+        const selectedBillingId = antigravityBillingAccountId(
+          settings.antigravityChatAuth,
+          selected,
+          true
+        )
+        if (selected === null || !selectedBillingId) {
           return { scope }
         }
+        // Memory-only: never trigger bootstrap or refresh reads for Antigravity limit recovery.
         const reading = service.usageReadingAccount('antigravity')
         if (!reading) {
-          return {
-            scope,
-            bootstrap: (notWithinMs) =>
-              service.requestUsageReading(
-                'antigravity',
-                notWithinMs === undefined ? {} : { notWithinMs }
-              )
-          }
+          return { scope }
         }
         const matchesSelected = (limits: ProviderRateLimits | null | undefined): boolean => {
           const accountId = limits?.usageMetadata?.account?.id ?? null
@@ -196,26 +196,18 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         if (!matchesSelected(service.usageReading('antigravity'))) {
           return { scope }
         }
-        const key =
-          selected !== ''
-            ? JSON.stringify([home, selected])
-            : JSON.stringify([home, 'direct', agyDirectLoginBootId(), agyDirectLoginRevision()])
         return {
           scope,
           account: {
-            key,
+            key: JSON.stringify([home, selectedBillingId]),
+            accountId: selectedBillingId,
             read: () => {
               if (service.usageReadingAccount('antigravity') !== reading) {
                 return null
               }
               const current = service.usageReading('antigravity')
               return matchesSelected(current) ? current : null
-            },
-            refresh: (notWithinMs) =>
-              service.requestUsageReading(
-                'antigravity',
-                notWithinMs === undefined ? {} : { notWithinMs }
-              )
+            }
           }
         }
       }

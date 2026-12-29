@@ -20,7 +20,10 @@ import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
 import * as perm from '../options/acp-deferred-permission-mode'
-import { trackAcpBackgroundWrite } from '../options/acp-resume-cursor-sync'
+import {
+  drainAcpResumeCursorWrite,
+  trackAcpBackgroundWrite
+} from '../options/acp-resume-cursor-sync'
 import {
   acpControlsSettled,
   adoptSentAcpMode,
@@ -161,6 +164,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         await acpControlsSettled(session, signal)
         // A mode picked before this send (or deferred mid-turn) must reach the agent before the prompt does.
         await perm.flushDeferredAcpPermissionMode(session, this.writeBound(session, signal))
+      }
+      if (session.resumeCursorWrite) {
+        // Ensure a mid-session model change reaches the persisted cursor before the new turn pins launch_model.
+        await drainAcpResumeCursorWrite(session)
       }
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()

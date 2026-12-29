@@ -70,6 +70,8 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */
   launchAccount?: AgentSessionLaunchedAccount
+  /** Immutable concrete model pinned to this root turn at first execution. */
+  launchModel?: string
   /** True when the root turn failed with Antigravity prediction permission denial (no real quota limit). */
   switchOnly?: true
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */

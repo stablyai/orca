@@ -19,9 +19,11 @@ export type UsageLimitAccountSwitching = {
 
 export type UsageLimitAccountUsage = {
   key: string
+  /** Billing/account identifier that this reading belongs to when one home holds several accounts. */
+  accountId?: string
   redeemedAt?: number
   read: () => ProviderRateLimits | null
-  refresh: (notWithinMs?: number) => boolean
+  refresh?: (notWithinMs?: number) => boolean
 }
 
 export type UsageLimitAccountScope = {

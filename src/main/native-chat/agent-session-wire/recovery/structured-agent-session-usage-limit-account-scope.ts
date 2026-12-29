@@ -7,13 +7,15 @@ import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-se
 type UsageLimitAccountUsage = {
   /** Attributed home and account identity; state kept for another account never applies. */
   key: string
+  /** Billing/account identifier that this reading belongs to when one home holds several accounts. */
+  accountId?: string
   redeemedAt?: number
   /** The reading now, or null once it no longer describes this account. */
   read: () => ProviderRateLimits | null
   /** A non-forced fetch that keeps the poller's Retry-After and failure backoff; with
    *  `notWithinMs`, at most one per account that often, however many chats ask. False when the
-   *  service started none. */
-  refresh: (notWithinMs?: number) => boolean
+   *  service started none. Absent for memory-only readers. */
+  refresh?: (notWithinMs?: number) => boolean
 }
 
 /** Where a launch would bill: a hold never outlives the scope it was taken in. */

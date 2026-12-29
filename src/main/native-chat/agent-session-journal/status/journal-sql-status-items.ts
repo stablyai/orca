@@ -305,11 +305,16 @@ export function sqlJournalStatusItem(
     stopStates && journalDomainDisplayTurnState(item, stopStates)
   )
   const launchAccount = parseAgentSessionLaunchedAccountJson(row.launch_account_json)
+  const launchModel =
+    typeof row.launch_model === 'string' && row.launch_model.trim()
+      ? row.launch_model.trim()
+      : undefined
   return {
     item,
     displayed,
     hidden: Boolean(row.hidden),
     fence: Number(row.fence),
-    ...(launchAccount ? { launchAccount } : {})
+    ...(launchAccount ? { launchAccount } : {}),
+    ...(launchModel ? { launchModel } : {})
   }
 }

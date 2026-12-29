@@ -1,3 +1,4 @@
+import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   isSignedOutReSignInMove,
@@ -60,6 +61,39 @@ type AttributionHost = Pick<
   'launchAccountHome' | 'usageLimitAutoContinue'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
+/** Antigravity saved accounts share one home, so the selected reading only applies when its
+ *  billing account strictly matches the account this hold runs under. */
+function strictAntigravityScope(
+  scope: UsageLimitAccountScope | undefined,
+  provider: string,
+  targetAccountId: string | undefined,
+  selected: string | undefined
+): UsageLimitAccountScope | undefined {
+  if (provider !== 'antigravity' || !scope?.account) {
+    return scope
+  }
+  const matchesAccount =
+    targetAccountId !== undefined &&
+    !isUnnamedAgyLogin('antigravity', targetAccountId) &&
+    selected !== undefined &&
+    targetAccountId === selected &&
+    (scope.account.accountId === undefined || scope.account.accountId === targetAccountId)
+  return matchesAccount
+    ? scope
+    : {
+        scope: scope.scope,
+        ...(scope.nonSubscription ? { nonSubscription: true } : {})
+      }
+}
+
+function usageLimitHitGroup(
+  provider: string | undefined,
+  launchModel: string | undefined,
+  fallbackGroup: string
+): string {
+  return provider === 'antigravity' && launchModel ? agyQuotaGroup(launchModel) : fallbackGroup
+}
+
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
@@ -118,11 +152,12 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const group = this.savedAccounts.groupFor(id, record)
+    const hitGroup = usageLimitHitGroup(record?.provider, limited.launchModel, group)
     const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
     const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
     if (record && quota && attributable && !isUnnamedAgyLogin(record.provider, hitAccountId)) {
       const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
-      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
+      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, hitGroup, now)
     }
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
@@ -166,7 +201,12 @@ export class UsageLimitAccountHolds {
           const key = JSON.stringify([binding.witness, record.provider, path])
           const reading = this.readings.get(key) ?? auto.accountUsage(record.provider, home)
           this.readings.set(key, reading)
-          scope = await reading
+          scope = strictAntigravityScope(
+            await reading,
+            record.provider,
+            movedTo ? selected : hitAccountId,
+            selected
+          )
         }
       }
     } catch {
@@ -177,7 +217,7 @@ export class UsageLimitAccountHolds {
     }
     this.scopes.set(id, scope)
     this.bindings.set(id, binding)
-    const demand = record ? recordQuotaDemand(record, group) : undefined
+    const demand = record ? recordQuotaDemand(record, group, limited.launchModel) : undefined
     if (record) {
       this.providers.set(id, record.provider)
     }
