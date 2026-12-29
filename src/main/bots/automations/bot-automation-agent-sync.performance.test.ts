@@ -163,7 +163,7 @@ describe('bot automation agent sync', () => {
       [...following, explicitSetup, otherBotAuto, projectAuto]
     )
 
-    await harness.runtime.bots.update(scout.id, { agent: 'codex' })
+    await harness.runtime.parts.bots.records.update(scout.id, { agent: 'codex' })
     await harness.firstPublish
     await Promise.resolve()
 
@@ -204,7 +204,7 @@ describe('bot automation agent sync', () => {
 
     const harness = createRuntimeHarness([scout], [following, explicitSetup])
 
-    const results = await harness.runtime.updateAutomations([
+    const results = await harness.runtime.parts.commands.automations.updateMany([
       { id: 'missing-auto', updates: { agentId: 'codex' } },
       { id: 'explicit-refused', updates: { agentId: 'codex' } },
       { id: 'follow-ok', updates: { agentId: 'codex' } }

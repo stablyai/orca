@@ -48,17 +48,19 @@ function room() {
     rmSync(directory, { recursive: true, force: true })
   })
   const runtime = {
-    bots: {
-      assertEnabled: () => {},
-      enabled: () => true,
-      list: () => [
-        { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },
-        { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude' },
-        { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude' }
-      ]
-    },
-    notifyBotGroupsChanged: () => {},
     parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: {
+          assertEnabled: () => {},
+          enabled: () => true,
+          list: () => [
+            { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },
+            { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude' },
+            { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude' }
+          ]
+        }
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDbForReceipts: () => db

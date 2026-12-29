@@ -4,10 +4,7 @@ import {
   agentSessionThreadGoalReport
 } from '../../../../../../src/shared/agent-session/thread-goals/agent-session-thread-goal-report'
 import { getNativeChatAgentProfile } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
-import type {
-  AgentSessionThreadGoalChange,
-  AgentSessionThreadGoalResult
-} from '../../../../../../src/shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import type { AgentSessionThreadGoalChange } from '../../../../../../src/shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import { agentSessionWriteNoticeParts } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
 import {
   agentSessionThreadGoalFailureOutcome,
@@ -117,11 +114,9 @@ export function useMobileStructuredThreadGoal<TCommands extends object>(
         if (command !== null) {
           return (await sendRef.current(command)) !== 'rejected' ? 'accepted' : 'refused'
         }
-        const result = await mutate<AgentSessionThreadGoalResult>(
-          'agentSession.threadGoal',
-          'agentSession.threadGoal',
-          { change: next }
-        )
+        const result = await mutate('agentSession.threadGoal', 'agentSession.threadGoal', {
+          change: next
+        })
         if (result.status === 'unknown') {
           // As on desktop, an objective it may not hold stays in the composer; the strip shows what landed.
           onSendError(

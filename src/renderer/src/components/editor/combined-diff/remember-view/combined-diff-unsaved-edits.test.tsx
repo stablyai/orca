@@ -219,6 +219,42 @@ it('keeps a stale old side marked, without reloading again, when typing resumes 
   })
 })
 
+// Data loss: more typing on top of the older text could then overwrite the saved one.
+it('keeps text that was saved while an older read of the file was still running', async () => {
+  const { result } = await openReview()
+  let settle!: () => void
+  const gitDiff = vi
+    .fn(async () => ({ ...savedDiff, modifiedContent: 'typed, saved\n' }))
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = () => resolve({ ...savedDiff, modifiedContent: 'older\n' })
+        })
+    )
+  vi.stubGlobal('api', { git: { diff: gitDiff } })
+  act(() => result.current.requestSectionReload(0))
+  await waitFor(() => expect(gitDiff).toHaveBeenCalledTimes(1))
+  typeInEditedSection(result)
+  act(() =>
+    result.current.setSections((sections) =>
+      sections.map((section) =>
+        section.path === edited.path && section.diffResult?.kind === 'text'
+          ? {
+              ...section,
+              modifiedContent: 'typed, saved\n',
+              diffResult: { ...section.diffResult, modifiedContent: 'typed, saved\n' },
+              dirty: false
+            }
+          : section
+      )
+    )
+  )
+  await act(async () => settle())
+
+  expect(result.current.sections[0]).toMatchObject({ modifiedContent: 'typed, saved\n' })
+  await waitFor(() => expect(gitDiff).toHaveBeenCalledTimes(2))
+})
+
 it('does not reload a file whose save conflict is still open', async () => {
   const { result } = await openReview()
   act(() =>

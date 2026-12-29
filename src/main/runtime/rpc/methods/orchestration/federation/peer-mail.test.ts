@@ -198,7 +198,7 @@ describe('agent mail between paired Orca servers', () => {
       { held, opener: sending?.opener, others: sending ? [sender.record] : [] }
     )
     if (sending) {
-      vi.spyOn(a.runtime.bots, 'list').mockReturnValue([sender.bot])
+      vi.spyOn(a.runtime.parts.bots.records, 'list').mockReturnValue([sender.bot])
       vi.spyOn(a.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
         undefined
       )

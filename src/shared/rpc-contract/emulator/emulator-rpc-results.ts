@@ -20,7 +20,7 @@ export type EmulatorRpcResults = {
   'emulator.availability': EmulatorAvailability | Omit<EmulatorAvailability, 'android'>
   'emulator.closeTab': { closedTabs: string[] }
   'emulator.keyboard': { hardwareKeyboard: boolean | null }
-  /** Hosts before v1.4.254 pass on serve-sim's own list. */
+  /** Hosts before v1.4.247 pass on serve-sim's own list. */
   'emulator.list': { sessions: EmulatorActiveSession[] } | { running: boolean }
   'emulator.listDevices': EmulatorDevice[]
   'emulator.listTabs': { tabs: EmulatorTabRow[] }
