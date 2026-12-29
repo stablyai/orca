@@ -21,14 +21,6 @@ const turn = (turnId: string, userItemId: string, at: number) => ({
 })
 
 describe('where memories came from', () => {
-  it('discards a turn receipt when compaction follows its memory commit', async () => {
-    const { conversation, saved, write } = bot('', undefined, { compactAfterCommit: true })
-    const chat = conversation('chat')
-    write('- new fact')
-    await chat.ended(said('remember'), edits('- new fact'))
-    expect(saved).toEqual([])
-  })
-
   it('a Slack fact stays tagged when an owner turn in the same window prints the file', async () => {
     const { conversation, read, write } = bot('')
     write('- Y\n')
@@ -269,6 +261,14 @@ describe('where memories came from', () => {
     expect(saved).toEqual([])
     await chat.ended(said('thanks'), turn('c2', 'chat-2', 20))
     expect(saved).toEqual([['chat', 'epoch:4']])
+  })
+
+  it('discards a turn receipt when compaction follows its memory commit', async () => {
+    const { conversation, saved, write } = bot('', undefined, { compactAfterCommit: true })
+    const chat = conversation('chat')
+    write('- new fact')
+    await chat.ended(said('remember'), edits('- new fact'))
+    expect(saved).toEqual([])
   })
 
   it('names a chat that ended earlier when its own turn end could not mark its facts', async () => {
