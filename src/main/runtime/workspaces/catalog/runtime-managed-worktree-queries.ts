@@ -1,3 +1,4 @@
+import { composeWorktreeId } from '#shared/worktree/id'
 import { readRuntimeListingMetadata, readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
 import type { RuntimeManagedWorktreeQueryDependencies } from './runtime-managed-worktree-query-dependencies'
 import { resolveWorktreeHostRouting } from './worktree-launch-host-repo'
@@ -190,7 +191,7 @@ export class RuntimeManagedWorktreeQueries {
     const listed = readRuntimeListingMetadata(store, repo, scan)
     const repoOwnerCount = listed.repoOwnerCount
     const detected = scan.worktrees.map((gitWorktree) => {
-      const id = `${repo.id}::${gitWorktree.path}`
+      const id = composeWorktreeId(repo.id, gitWorktree.path)
       const meta = readWorktreeMetaForHost(store, id, expectedHostId) ?? listed.ownedMeta(id)
       const worktree = {
         ...mergeWorktree(repo.id, gitWorktree, meta, repo.displayName),

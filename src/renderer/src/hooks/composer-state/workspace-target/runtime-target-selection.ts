@@ -1,10 +1,8 @@
 import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-host-visibility'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  useComposerProjectHostSetupOptions,
-  useNewWorkspaceCreateTargetOptions
-} from './use-composer-project-options'
+import { useComposerProjectHostSetupOptions } from './use-composer-project-options'
 import { useMemo } from 'react'
+import { currentTarget, openedTarget, useRestoredTarget } from './use-is-restored-target'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
 import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -39,6 +37,7 @@ export function useComposerRuntimeTargetSelection(
     hostOptions,
     initialEphemeralVmRecipeId,
     projectGroups,
+    projectPicker,
     projectHostSetups,
     projects,
     repos,
@@ -48,6 +47,7 @@ export function useComposerRuntimeTargetSelection(
   } = groups.composerTargetStore
   const {
     pendingInitialWorkspaceTarget,
+    skipDefaultRepo,
     requestedRepoId,
     selectedProjectGroup,
     selectedProjectHostSetupOverrideId,
@@ -110,7 +110,7 @@ export function useComposerRuntimeTargetSelection(
   const selectedWorkspaceTarget = useMemo(
     () =>
       resolveWorkspaceCreationTarget({
-        eligibleRepos,
+        eligibleRepos: skipDefaultRepo ? [] : eligibleRepos,
         projects,
         projectHostSetups,
         draftRepoId: requestedRepoId,
@@ -131,6 +131,7 @@ export function useComposerRuntimeTargetSelection(
       defaultWorktreeHostId,
       eligibleRepos,
       pendingInitialWorkspaceTarget,
+      skipDefaultRepo,
       projectHostSetups,
       projects,
       requestedRepoId,
@@ -140,10 +141,11 @@ export function useComposerRuntimeTargetSelection(
     ]
   )
 
-  const resolvedRepoId =
-    !isProjectGroupTarget &&
-    pendingInitialWorkspaceTarget &&
-    selectedWorkspaceTarget.status === 'ready'
+  const resolvedRepoId = skipDefaultRepo
+    ? ''
+    : !isProjectGroupTarget &&
+        pendingInitialWorkspaceTarget &&
+        selectedWorkspaceTarget.status === 'ready'
       ? selectedWorkspaceTarget.target.repoId
       : requestedRepoId
 
@@ -153,6 +155,12 @@ export function useComposerRuntimeTargetSelection(
         selectedWorkspaceTarget.target.repoId === resolvedRepoId
       ? selectedWorkspaceTarget.target.repo
       : undefined
+
+  const { isRestoredTarget, isRestoredStartPoint, moveStartPoint } = useRestoredTarget(
+    openedTarget(groups),
+    currentTarget(selectedProjectGroup, resolvedRepoId, selectedRepo, selectedWorkspaceTarget),
+    groups.composerTargetStore.initialChoices === undefined
+  )
 
   const selectedRepoIsGit = selectedRepo ? isGitRepoKind(selectedRepo) : false
 
@@ -218,15 +226,10 @@ export function useComposerRuntimeTargetSelection(
     settings
   })
 
-  const projectOptions = useNewWorkspaceCreateTargetOptions({
-    projects,
-    projectHostSetups,
-    eligibleRepos,
-    projectGroups,
-    hosts: hostOptions,
-    selectedRepoId: selectedRepo?.id,
-    settings
-  })
+  const projectOptions = useMemo(
+    () => projectPicker.forSelection(selectedRepo?.id),
+    [projectPicker, selectedRepo?.id]
+  )
 
   // Why: probes and attachment uploads inspect the selected repo, even though creation defaults still follow host scope.
   const selectedRepoRuntimeEnvironmentId = settings
@@ -265,7 +268,10 @@ export function useComposerRuntimeTargetSelection(
     repoExecutionHostId: selectedRepo ? getRepoExecutionHostId(selectedRepo) : null,
     projectGroupTarget: isProjectGroupTarget,
     initialRecipeId: initialEphemeralVmRecipeId,
-    restoresInitialRecipeOnce: groups.composerTargetStore.keepsSetupChoice
+    isRestoredTarget,
+    restoresInitialRecipeOnce:
+      groups.composerTargetStore.keepsSetupChoice ||
+      groups.composerTargetStore.initialChoices !== undefined
   })
 
   // Why the shared gate: a paired server's own SSH target is read from that server (#25887).
@@ -291,6 +297,11 @@ export function useComposerRuntimeTargetSelection(
 
   return {
     isProjectGroupTarget,
+    /** A repo is picked, but its project or host is missing right now. */
+    isTargetMissing: !isProjectGroupTarget && resolvedRepoId !== '' && !selectedRepo,
+    isRestoredTarget,
+    isRestoredStartPoint,
+    moveStartPoint,
     folderSourceRepos,
     folderTargetRuntimeEnvironmentId,
     folderTargetConnectionId,
