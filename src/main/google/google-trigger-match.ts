@@ -14,7 +14,8 @@ import {
 } from '#shared/google/google-bot-accounts'
 import type { UpcomingEvent } from './google-calendar-changes'
 import type { GoogleDefaultAccount } from './google-credential-store'
-import { senderAddress, type NewMail } from './google-gmail-changes'
+import type { NewMail } from './google-gmail-changes'
+import { senderAddress } from './google-gmail-sender-check'
 
 type GmailRule = Extract<AutomationGoogleTrigger, { source: 'gmail' }>
 export type CalendarRule = Extract<AutomationGoogleTrigger, { source: 'calendar' }>

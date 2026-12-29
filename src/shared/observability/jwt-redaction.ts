@@ -43,7 +43,7 @@ export function findJwtSpans(input: string): { start: number; end: number }[] {
   return spans
 }
 
-export function replaceJwts(input: string, marker: string): string {
+export function replaceJwts(input: string, marker: (jwt: string) => string): string {
   const spans = findJwtSpans(input)
   if (spans.length === 0) {
     return input
@@ -51,7 +51,7 @@ export function replaceJwts(input: string, marker: string): string {
   const parts: string[] = []
   let copiedThrough = 0
   for (const { start, end } of spans) {
-    parts.push(input.slice(copiedThrough, start), marker)
+    parts.push(input.slice(copiedThrough, start), marker(input.slice(start, end)))
     copiedThrough = end
   }
   parts.push(input.slice(copiedThrough))

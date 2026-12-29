@@ -37,7 +37,6 @@ export type SharedRuntimeConstructionOptions = {
   agentHookServer: AgentHookServer
   /** Callers that buffer hook status before construction pass the same instance here. */
   observedPaneIdentities?: AgentStatusObservedPaneIdentities
-  attestAgentHookCompatibilityAuthority?: boolean
   legacyStructuredSessionTabIds?: readonly string[]
   servedOrcaProfileId?: string
   skillTransactionRecovery?: Promise<unknown>
@@ -91,12 +90,6 @@ export function buildSharedRuntimeConstructionDeps(options: SharedRuntimeConstru
     getDesktopWindowStatus: desktopHost?.getDesktopWindowStatus ?? (() => 'blocked'),
     ...(options.servedOrcaProfileId !== undefined
       ? { servedOrcaProfileId: options.servedOrcaProfileId }
-      : {}),
-    ...(options.attestAgentHookCompatibilityAuthority
-      ? {
-          attestAgentHookCompatibilityAuthority: (candidate) =>
-            agentHookServer.attestCompatibilityAuthority(candidate)
-        }
       : {}),
     ...(ptyHost?.canRecoverPersistentLocalPtys
       ? { canRecoverPersistentLocalPtys: ptyHost.canRecoverPersistentLocalPtys }

@@ -135,7 +135,7 @@ export class ExplicitTabClose {
     const ptyIdsToKill = this.host.getPtyIdsOfTab(leaf.worktreeId, leaf.tabId)
     const owed = new Map([...this.stops.captureOwed([...ptyIdsToKill, ptyId]), ...earlierOwed])
     try {
-      // Resolves without a window tab close when the notifier cannot close tabs.
+      // Resolves without a window tab close when no window is there.
       await this.closeWindowTab(leaf.tabId, leaf.worktreeId)
     } catch (error) {
       if (!(error instanceof Error) || error.message !== 'tab_not_found') {
@@ -145,9 +145,6 @@ export class ExplicitTabClose {
       return this.stopMissing(handle, leaf.worktreeId, leaf.tabId, pty, owed, false)
     }
     const stop = await this.stops.stop([...owed.keys()], ptyId, owed)
-    if (!this.host.getNotifier()?.closeTerminalTab) {
-      this.host.getNotifier()?.closeTerminal(leaf.tabId, leaf.worktreeId)
-    }
     return this.stops.describe(handle, leaf.tabId, ptyId, stop)
   }
 
@@ -191,7 +188,7 @@ export class ExplicitTabClose {
   /** The window closes its tab of an explicitly closed terminal whose processes main stops itself. */
   closeWindowTab(tabId: string, worktreeId: string): Promise<void> {
     return (
-      this.host.getNotifier()?.closeTerminalTab?.(tabId, worktreeId, {
+      this.host.getNotifier()?.closeTerminalTab(tabId, worktreeId, {
         localPtyTeardownOwnedExternally: true
       }) ?? Promise.resolve()
     )
