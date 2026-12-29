@@ -85,9 +85,8 @@ const DELETE_BATCH = 500
 function deletionFilter(which: OwnerMessageArchiveDeletion): [string, (string | number | null)[]] {
   if ('messages' in which) {
     return [
-      `EXISTS (SELECT 1 FROM json_each(?) AS picked
-         WHERE json_extract(picked.value, '$.id') = owner_messages.id
-           AND json_extract(picked.value, '$.closedAt') = owner_messages.closed_at)`,
+      `(id, closed_at) IN (SELECT json_extract(value, '$.id'), json_extract(value, '$.closedAt')
+         FROM json_each(?))`,
       [JSON.stringify(which.messages)]
     ]
   }
@@ -303,9 +302,8 @@ export class OwnerMessageStore extends OrchestrationStore {
           `UPDATE owner_messages
            SET state = CASE kind WHEN 'note' THEN 'read' ELSE 'removed' END,
                closed_at = ?, closed_by = 'owner', updated_at = ?
-           WHERE closed_at IS NULL AND EXISTS (SELECT 1 FROM json_each(?) AS picked
-             WHERE json_extract(picked.value, '$.id') = owner_messages.id
-               AND json_extract(picked.value, '$.revision') = owner_messages.revision)`
+           WHERE closed_at IS NULL AND (id, revision) IN (
+             SELECT json_extract(value, '$.id'), json_extract(value, '$.revision') FROM json_each(?))`
         )
         .run(now, now, JSON.stringify(messages)).changes
     )

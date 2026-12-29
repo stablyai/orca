@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import { QUESTION_MAIL_SENDER } from '#shared/owner-messages/owner-message'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { potentiallyLiveRemoteAttachmentSql } from '../federation/remote-attachment-liveness'
 import { readRemovedWorkWatermark } from '../reset/removed-orchestration-work-read'
@@ -83,11 +84,11 @@ export const RETIRED_RUN_SHELL_SQL = `
   AND NOT EXISTS (
     SELECT 1 FROM decision_gates g WHERE g.run_id = r.id
       AND (g.status = 'pending' OR ${recent('g.created_at')} OR ${recent('g.resolved_at')}))
-  -- An owner's answer waits for its asker, wherever its mail was moved; reading or taking it back ends that.
-  -- CROSS JOIN walks the few unread answers first, never the Run's messages.
   AND NOT EXISTS (
-    SELECT 1 FROM owner_messages q CROSS JOIN messages m ON m.id = q.answer_mail_id
-    WHERE q.answer_mail_id IS NOT NULL AND q.answer_read_at IS NULL AND m.run_id = r.id)`
+    SELECT 1 FROM messages m
+    WHERE m.run_id = r.id AND m.from_handle = '${QUESTION_MAIL_SENDER}'
+      AND EXISTS (SELECT 1 FROM owner_messages q
+        WHERE q.answer_mail_id = m.id AND q.answer_read_at IS NULL))`
 
 // Bound coordinators and unread mail are checked by the caller, which knows who is still live.
 export const RETIRED_RUN_SQL = `

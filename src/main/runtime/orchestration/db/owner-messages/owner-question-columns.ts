@@ -24,8 +24,16 @@ CREATE INDEX IF NOT EXISTS idx_owner_messages_asker_incarnation ON owner_message
   WHERE asker_incarnation IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_owner_messages_answer_mail ON owner_messages(answer_mail_id)
   WHERE answer_mail_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_owner_messages_unread_answer_mail ON owner_messages(answer_mail_id)
+  WHERE answer_mail_id IS NOT NULL AND answer_read_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_owner_messages_session ON owner_messages(orca_session_id)
+  WHERE orca_session_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_messages_unread_question_answers ON messages(to_handle)
   WHERE read = 0 AND from_handle = '${QUESTION_MAIL_SENDER}';
+CREATE INDEX IF NOT EXISTS idx_messages_question_answer_run ON messages(run_id)
+  WHERE from_handle = '${QUESTION_MAIL_SENDER}';
+CREATE INDEX IF NOT EXISTS idx_messages_question_answer_to ON messages(to_handle)
+  WHERE from_handle = '${QUESTION_MAIL_SENDER}';
 `
 
 export function ensureOwnerQuestionColumns(db: Database.Database): void {
