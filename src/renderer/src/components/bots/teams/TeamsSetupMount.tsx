@@ -9,6 +9,9 @@ import { teamsSetup } from './teams-setup-request'
 const BotTeamsSetupDialog = lazyWithRetry(() =>
   import('./BotTeamsSetupDialog').then((module) => ({ default: module.BotTeamsSetupDialog }))
 )
+const TeamsLeftoverDialog = lazyWithRetry(() =>
+  import('./TeamsLeftoverDialog').then((module) => ({ default: module.TeamsLeftoverDialog }))
+)
 
 export function TeamsSetupMount(): React.JSX.Element | null {
   const t = useTranslate()
@@ -28,12 +31,21 @@ export function TeamsSetupMount(): React.JSX.Element | null {
         />
       }
     >
-      <BotTeamsSetupDialog
-        key={request.key}
-        bot={listed ?? request.bot}
-        companyId={request.companyId}
-        onClose={close}
-      />
+      {request.left ? (
+        <TeamsLeftoverDialog
+          key={request.key}
+          bot={request.bot}
+          {...request.left}
+          onClose={close}
+        />
+      ) : (
+        <BotTeamsSetupDialog
+          key={request.key}
+          bot={listed ?? request.bot}
+          companyId={request.companyId}
+          onClose={close}
+        />
+      )}
     </Suspense>
   )
 }

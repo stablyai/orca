@@ -143,8 +143,8 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
     setStructuredAgentSessionHost(host as never)
 
     const rawRuntime = {
-      bots: { list: () => [BOT] },
       parts: {
+        bots: { records: { list: () => [BOT] } },
         host: {
           openAgentSessionRecordStore: async () => ({
             getOperationRow: () => undefined,

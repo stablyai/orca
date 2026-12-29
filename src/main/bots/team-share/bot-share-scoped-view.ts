@@ -101,12 +101,13 @@ export function botShareScopedView(
     return null
   }
   const { runtime } = context
-  const sharedBot = (): Bot | undefined => runtime.bots.list().find((bot) => bot.id === scope.botId)
+  const sharedBot = (): Bot | undefined =>
+    runtime.parts.bots.records.list().find((bot) => bot.id === scope.botId)
   return {
     'bots.list': (bots) => botShareListedBots(bots, scope, hostOwnerName()),
     // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.
     'bots.roster': () =>
-      botShareListedBots(runtime.bots.list(), scope).map((bot) => ({
+      botShareListedBots(runtime.parts.bots.records.list(), scope).map((bot) => ({
         ...botRosterFields(bot),
         specialty: null
       })),
@@ -128,7 +129,7 @@ export function botShareScopedView(
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId),
-    'google.status': sharedGoogleStatus(runtime.bots.list(), scope.botId),
+    'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
     'bots.teams.state': botShareTeamsState,
@@ -180,5 +181,7 @@ export function changedBotAnswer(
   bot: Bot
 ): { bot: Bot } {
   const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot
-  return { bot: { ...shown, workChoiceDefaults: context.runtime.bots.workChoices(null) } }
+  return {
+    bot: { ...shown, workChoiceDefaults: context.runtime.parts.bots.records.workChoices(null) }
+  }
 }
