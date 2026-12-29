@@ -1,5 +1,9 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type {
+  DispatchContextRow,
+  MessageRow
+} from '../../../../orchestration/db/orchestration-records'
+import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { runBoundToCoordinator } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
@@ -93,15 +97,31 @@ function isTaskMailToWorker(
   ) {
     return true
   }
+  // A follow-up gives a worker a new Dispatch, so match parent and helper by assignee, not by id.
+  const parent = creatorDispatch(db, worker)
+  if (parent && isDispatchAssignee(parent, from, mail.sender_pane_key)) {
+    return true
+  }
   // Mail addressed to a Dispatch records no sender Dispatch, so find it by the sender's terminal.
   const sender = db.dispatchLookup.getLatestDispatchForTerminal(
     from,
     mail.sender_pane_key ?? undefined
   )
+  const senderParent = sender && creatorDispatch(db, sender)
   return (
-    !!sender &&
-    (sender.creator_dispatch_id === worker.id || worker.creator_dispatch_id === sender.id)
+    !!senderParent &&
+    worker.assignee_handle !== null &&
+    isDispatchAssignee(senderParent, worker.assignee_handle, worker.assignee_pane_key)
   )
+}
+
+function creatorDispatch(
+  db: OrchestrationDb,
+  dispatch: Pick<DispatchContextRow, 'creator_dispatch_id'>
+): DispatchContextRow | undefined {
+  return dispatch.creator_dispatch_id
+    ? db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
+    : undefined
 }
 
 /** Whether `mailbox` is this worker's Run, or a Run its parent worker leads. */
@@ -119,9 +139,7 @@ function isWorkersCoordinatorMailbox(
     return true
   }
   const run = db.runs.getRun(runId)
-  const parent = worker.creator_dispatch_id
-    ? db.dispatches.getDispatchContextById(worker.creator_dispatch_id)
-    : undefined
+  const parent = creatorDispatch(db, worker)
   return (
     !!run &&
     !!parent &&
