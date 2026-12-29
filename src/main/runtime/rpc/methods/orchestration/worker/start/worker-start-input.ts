@@ -51,4 +51,6 @@ export type LocalWorkerStartRequest = {
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp
   itemWaitEvent?: number
+  /** The handoff mail this worker is started for (`handoffOfWorkerStart`). */
+  handoffMessageId?: string
 }

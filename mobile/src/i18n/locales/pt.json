@@ -1283,9 +1283,9 @@
       "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
       "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco.",
       "folderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Nada foi alterado. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
-      "folderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito. Nada foi alterado.",
+      "folderChanged": "O Orca não consegue confirmar se este caminho ainda leva à pasta onde o snapshot foi feito. Nada foi alterado.",
       "unavailableFolderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
-      "unavailableFolderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito.",
+      "unavailableFolderChanged": "O Orca não consegue confirmar se este caminho ainda leva à pasta onde o snapshot foi feito.",
       "filesKeptAfterRewind": "Alguns arquivos foram mantidos porque o Orca não conseguiu determinar se eles já existiam antes desta mensagem.",
       "filesPartlyRestored": "O chat foi revertido, mas os arquivos em {{folder}} podem ter sido restaurados apenas parcialmente. Um backup dos seus arquivos anteriores foi mantido em {{backupDir}}."
     },

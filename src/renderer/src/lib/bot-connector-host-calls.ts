@@ -23,6 +23,7 @@ import type {
   ConnectorTripStart,
   ConnectorTripWait
 } from '#shared/connectors/connector-connect-result'
+import { BOT_TEAMS_STATES } from '#shared/connector-bot-teams-contract'
 import { isMicrosoftPageUrl } from '#shared/connectors/microsoft-page-url'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
@@ -238,9 +239,12 @@ export function botTeamsCalls(hostId: ExecutionHostId) {
         ? {
             ok: true,
             value: {
-              companies: state.value.companies.map(({ actionUrl, ...company }) =>
-                actionUrl && isMicrosoftPageUrl(actionUrl) ? { ...company, actionUrl } : company
-              )
+              companies: state.value.companies.map(({ actionUrl, ...company }) => ({
+                ...company,
+                // A newer server's own state reads as one nobody here can check.
+                state: BOT_TEAMS_STATES.includes(company.state) ? company.state : 'unknown',
+                ...(actionUrl && isMicrosoftPageUrl(actionUrl) ? { actionUrl } : {})
+              }))
             }
           }
         : state
@@ -258,10 +262,22 @@ export function botTeamsCalls(hostId: ExecutionHostId) {
         ? { ok: true, value: adminUrl && isMicrosoftPageUrl(adminUrl) ? { adminUrl } : undefined }
         : removed
     },
+    /** Whether Teams shows the bot's name of today; it asks Microsoft every time. */
+    name: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.name', args),
     /** The app for the company's Teams admin to upload, made anew on each ask. */
     file: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.file', args)
   }
 }
+
+/** "It's me": starts the sign-in of whom `pressed` was made for, at this computer's own account. */
+export const teamsLinkMeStart =
+  (hostId: ExecutionHostId, pressed: string): ConnectorTripCalls['start'] =>
+  async () => {
+    const started = await call(hostId, 'bots.teams.linkMe', { pressed })
+    return !started.ok || isMicrosoftPageUrl(started.value.authorizeUrl)
+      ? started
+      : { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed }
+  }
 
 /** A Teams trip starts with its bot, in place of `connectorTripCalls().start`. */
 export function teamsSetupStart(

@@ -179,7 +179,7 @@ export function validateAutomationDraft(
 function editableFields(draft: AutomationDraft): Omit<UpdateFields, 'runsOn'> {
   return {
     name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
+    prompt: draft.prompt,
     // A saved agent this build doesn't know is never written back.
     ...(isTuiAgent(draft.agentId) ? { agentId: draft.agentId } : {}),
     rrule: draft.rrule,
@@ -277,7 +277,7 @@ export function automationCreateParams(
     ...automationCreateLaunchFields(draft.surface, editableFields(draft)),
     baseBranch: draft.baseBranch || undefined,
     name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
+    prompt: draft.prompt,
     agentId: draft.agentId,
     creationKey,
     ...target,
