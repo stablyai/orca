@@ -3452,7 +3452,10 @@
       "pinsNotSaved": "Não foi possível salvar os itens fixados",
       "unpinnedOne": "Item desafixado: {{name}}",
       "cantReachMany": "Não foi possível acessar {{count}} computadores. Os bots deles aparecem quando eles voltarem.",
-      "allBots": "Todos os bots"
+      "allBots": "Todos os bots",
+      "searchNeedsYou": "Buscar em “Precisam de você”",
+      "viewAll": "Ver tudo",
+      "viewAllNeedsYou": "Ver tudo em {{title}}, {{asks}}, {{bots}}"
     },
     "sections": {
       "tasks": "Tarefas"
@@ -3860,7 +3863,8 @@
       "chooseSetupScript": "Escolha se deseja executar o script de configuração.",
       "projectUnavailableOnHost": "O projeto deste item não está disponível neste host.",
       "searchFailed": "Falha na busca",
-      "selectedAgentDisabled": "O agente selecionado está desativado. Escolha um agente ativado antes de criar."
+      "selectedAgentDisabled": "O agente selecionado está desativado. Escolha um agente ativado antes de criar.",
+      "jiraLinkFailed": "Não foi possível carregar este link do Jira. Limpe o campo e cole o link novamente."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configurados"
@@ -6667,7 +6671,9 @@
       "create": "Criar",
       "fileInRow": "Registrar em",
       "connectLinear": "Conectar Linear",
-      "source": "Criar em"
+      "source": "Criar em",
+      "linearTeamsEmpty": "Nenhuma equipe do Linear encontrada. Verifique a conexão com o Linear no computador.",
+      "linearTeamsFailed": "Não foi possível carregar as equipes do Linear."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal em Branco"
@@ -6889,7 +6895,8 @@
       "loadLinearContextFailed": "Falha ao carregar contexto do Linear",
       "loadMoreGitHubTasksFailed": "Falha ao carregar mais tarefas do GitHub",
       "loadTasksFailed": "Falha ao carregar tarefas",
-      "updateIssueSourceFailed": "Falha ao atualizar origem das issues"
+      "updateIssueSourceFailed": "Falha ao atualizar origem das issues",
+      "selectLinearTeam": "Primeiro, selecione uma equipe do Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Falha ao adicionar projeto.",
@@ -7317,7 +7324,8 @@
       "needsNewerOrca": "Necessário para executar automações aqui",
       "chooseHost": "Automações em {{host}}, escolha outro host",
       "agentVerificationNeedsNewerOrca": "Verificar os agentes deste projeto requer uma versão mais recente.",
-      "once": "Uma vez"
+      "once": "Uma vez",
+      "automationGone": "Esta automação não existe mais"
     },
     "orphanIssues": {
       "hostReselection": "Edite esta automação e selecione novamente seu host antes de executá-la.",
@@ -9117,7 +9125,8 @@
       "hostOffline": "O computador de {{bot}} está offline",
       "errors": {
         "notFound": "Este webhook foi excluído.",
-        "unavailable": "Os webhooks não estão disponíveis no momento."
+        "unavailable": "Os webhooks não estão disponíveis no momento.",
+        "goneOrNotShared": "Este webhook foi excluído ou não está compartilhado com você."
       },
       "calls": {
         "run": "execução nº {{number}}",
@@ -10252,7 +10261,8 @@
     },
     "settingsView": {
       "sharing": "Compartilhamento",
-      "sharingOn": "Ativado"
+      "sharingOn": "Ativado",
+      "effort": "Esforço"
     },
     "memory": {
       "source": "De {{source}}",
