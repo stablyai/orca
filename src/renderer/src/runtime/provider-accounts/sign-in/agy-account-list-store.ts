@@ -309,5 +309,5 @@ export function useAgyAccountList(
     usageMenu ? reduced.refresh : undefined
   )
   const ids = resolveAccountIds(state, fallback)
-  return { ...snapshot, state, ...ids, shown, refresh, apply, captureSequence }
+  return { ...snapshot, state, ...ids, shown, refresh, apply, getSnapshot, captureSequence }
 }
