@@ -50,7 +50,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     if (!showCreateTask) {
       openingRef.current = true
       provisionalTeamIdRef.current = createTeamId
-    } else if (linearTeams[0]) {
+    } else if (createSource === 'linear' && linearTeams[0]) {
       const leftover = openingRef.current && !linearTeams.some((team) => team.id === createTeamId)
       openingRef.current = false
       if (!createTeamId || leftover) {
@@ -58,7 +58,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
         setCreateTeamId(linearTeams[0].id)
       }
     }
-  }, [createTeamId, linearTeams, setCreateTeamId, showCreateTask])
+  }, [createSource, createTeamId, linearTeams, setCreateTeamId, showCreateTask])
 
   // Under "All" the host answers for its active workspace.
   const createWorkspaceIdRef = useRef<string | null>(null)
