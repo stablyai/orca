@@ -123,12 +123,13 @@ export function isMissingUpdateManifestFailure(message: string): boolean {
 
 export function isMissingReleaseArtifactFailure(message: string, sourceError?: unknown): boolean {
   if (sourceError && typeof sourceError === 'object') {
-    const candidate = sourceError as { statusCode?: unknown; code?: unknown }
+    const statusCode = 'statusCode' in sourceError ? sourceError.statusCode : undefined
+    const code = 'code' in sourceError ? sourceError.code : undefined
     if (
-      candidate.statusCode === 404 ||
-      candidate.code === 'HTTP_ERROR_404' ||
-      candidate.code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' ||
-      candidate.code === 'ERR_UPDATER_ASSET_NOT_FOUND'
+      statusCode === 404 ||
+      code === 'HTTP_ERROR_404' ||
+      code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' ||
+      code === 'ERR_UPDATER_ASSET_NOT_FOUND'
     ) {
       return true
     }

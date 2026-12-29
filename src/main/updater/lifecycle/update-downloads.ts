@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
 import { errorMessage } from '../../../shared/errors/error-message'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { UpdateCheckSchedule } from '../checks/update-check-schedule'
@@ -14,8 +14,8 @@ import type { RequiredTeamRestart } from '../install/required-team-restart'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
-import { isMissingReleaseArtifactFailure } from '../releases/updater-fallback'
 import type { UpdateFeed } from '../releases/update-feed'
+import { isPerfPrereleaseTag } from '../releases/updater-prerelease-feed'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { AvailableUpdate } from './available-update'
 import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
@@ -41,7 +41,7 @@ export class UpdateDownloads {
       handoff: Pick<InstallHandoff, 'isAdmitted' | 'isRequested'>
       preparation: Pick<InstallPreparation, 'deferUnsupervisedServe'>
       installs: Pick<InstallRequests, 'request'>
-      recheck: () => void
+      recheck: (options?: UpdateCheckOptions) => void
     }
   ) {}
 
@@ -191,10 +191,12 @@ export class UpdateDownloads {
     if (preparation.deferUnsupervisedServe('download', version)) {
       return
     }
-    // Missing release artifacts mean the pinned tag may be abandoned; re-check so retry finds a newer release.
+    // The offered release may have been withdrawn; check again instead of asking for it once more.
     if (status.current.state === 'error' && feed.isRoutine && available.needsRecheckOnRetry) {
       available.clear()
-      this.updater.recheck()
+      this.updater.recheck(
+        isPerfPrereleaseTag(version) ? { includePerfPrerelease: true } : undefined
+      )
       return
     }
     macStaging.finish()
@@ -224,9 +226,6 @@ export class UpdateDownloads {
         if (localBuildDownload) {
           status.sendLocalBuildError(message)
         } else {
-          if (feed.isRoutine && isMissingReleaseArtifactFailure(message, err)) {
-            available.markMissingArtifact()
-          }
           status.sendError(message, undefined, err)
           if (teamRules.requires(version)) {
             schedule.scheduleIn(AUTO_UPDATE_RETRY_INTERVAL_MS)

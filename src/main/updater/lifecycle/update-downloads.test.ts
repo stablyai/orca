@@ -1,18 +1,19 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { app, autoUpdater, powerMonitor } from 'electron'
+import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
 import { UpdaterSetup } from './updater-setup'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
 
 const feedState = {
-  tags: ['v1.4.325']
+  tags: ['v1.4.325'],
+  perfTags: ['']
 }
 
 const feedUrls: string[] = []
 const downloadUrls: string[] = []
 let currentFeedUrl = ''
 let nextDownloadFailure: Error | null = null
-let emitErrorBeforeReject = false
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -34,8 +35,13 @@ vi.mock('../mac-install/macos-shipit-scheduling', () => ({
 }))
 vi.mock('./electron-updater-proxy-session')
 vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => jsUpdater }))
-vi.mock('../releases/updater-prerelease-feed', () => ({
-  fetchNewerReleaseTagsWithReadiness: async () => ({ state: 'ready', tags: feedState.tags })
+vi.mock('../releases/updater-prerelease-feed', async (importOriginal) => ({
+  ...(await importOriginal<typeof PrereleaseFeed>()),
+  fetchNewerReleaseTagsWithReadiness: async (
+    _version: string,
+    _max: number,
+    options: { releaseFilter?: 'perf' }
+  ) => ({ state: 'ready', tags: options.releaseFilter ? feedState.perfTags : feedState.tags })
 }))
 vi.mock('../releases/updater-changelog', () => ({ fetchChangelog: async () => null }))
 
@@ -55,9 +61,7 @@ const jsUpdater = Object.assign(new EventEmitter(), {
     if (nextDownloadFailure) {
       const error = nextDownloadFailure
       nextDownloadFailure = null
-      if (emitErrorBeforeReject) {
-        jsUpdater.emit('error', error)
-      }
+      jsUpdater.emit('error', error)
       throw error
     }
     return []
@@ -68,12 +72,18 @@ const jsUpdater = Object.assign(new EventEmitter(), {
 const originalPlatform = process.platform
 let updater: UpdaterSetup
 
-function makeHttp404Error(message: string): Error {
-  return Object.assign(new Error(message), {
-    name: 'HttpError',
-    statusCode: 404,
-    code: 'HTTP_ERROR_404'
-  })
+const releaseUrl = (version: string): string =>
+  `https://github.com/stablyai/orca/releases/download/v${version}`
+
+// electron-updater's own text for a missing file; it carries no error code.
+const missingFile = (version: string): string =>
+  `Cannot download "${releaseUrl(version)}/Orca-arm64-mac.zip", status 404: `
+
+async function failDownload(message: string): Promise<void> {
+  nextDownloadFailure = new Error(message)
+  updater.downloadUpdate()
+  await flushAsync()
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', failurePhase: 'download' })
 }
 
 async function flushAsync(): Promise<void> {
@@ -90,7 +100,6 @@ beforeEach(async () => {
   downloadUrls.length = 0
   currentFeedUrl = ''
   nextDownloadFailure = null
-  emitErrorBeforeReject = false
 
   updater = new UpdaterSetup()
   updater.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
@@ -110,67 +119,52 @@ afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform })
 })
 
-it('re-checks the release feed on retry after a 404 download rejection so a newer release is offered', async () => {
-  nextDownloadFailure = makeHttp404Error('404 Not Found\nHeaders: {}')
-  updater.downloadUpdate()
-  await flushAsync()
-  expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', failurePhase: 'download' })
-  expect(downloadUrls).toEqual(['https://github.com/stablyai/orca/releases/download/v1.4.325'])
+it('re-checks the release feed on retry after a 404 so a newer release is offered', async () => {
+  await failDownload(missingFile('1.4.325'))
 
   feedState.tags = ['v1.4.326']
   updater.downloadUpdate()
   await flushAsync()
 
-  expect(downloadUrls).toEqual(['https://github.com/stablyai/orca/releases/download/v1.4.325'])
-  expect(feedUrls.at(-1)).toBe('https://github.com/stablyai/orca/releases/download/v1.4.326')
+  expect(downloadUrls).toEqual([releaseUrl('1.4.325')])
+  expect(feedUrls.at(-1)).toBe(releaseUrl('1.4.326'))
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.326' })
 })
 
-it('re-checks the release feed on retry when an HTTP/2 404 error event precedes rejection', async () => {
-  emitErrorBeforeReject = true
-  nextDownloadFailure = makeHttp404Error('404 \nHeaders: {}')
+it('stays on the perf channel when a perf offer is missing', async () => {
+  feedState.perfTags = ['v1.4.327-rc.1.perf']
+  updater.checkForUpdatesFromMenu({ includePrerelease: true, includePerfPrerelease: true })
+  await flushAsync()
+  await failDownload(missingFile('1.4.327-rc.1.perf'))
+
+  feedState.perfTags = ['v1.4.327-rc.2.perf']
   updater.downloadUpdate()
   await flushAsync()
-  expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', failurePhase: 'download' })
 
-  feedState.tags = ['v1.4.326']
-  updater.downloadUpdate()
-  await flushAsync()
-
-  expect(downloadUrls).toEqual(['https://github.com/stablyai/orca/releases/download/v1.4.325'])
-  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.326' })
+  expect(updater.getUpdateStatus()).toMatchObject({
+    state: 'available',
+    version: '1.4.327-rc.2.perf'
+  })
 })
 
-it('re-checks the release feed on retry after ERR_UPDATER_CHANNEL_FILE_NOT_FOUND', async () => {
-  emitErrorBeforeReject = true
-  nextDownloadFailure = Object.assign(
-    new Error('Cannot find latest-mac.yml in the latest release artifacts'),
-    { code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' }
-  )
-  updater.downloadUpdate()
+it('does not swap a missing pinned build for the default release', async () => {
+  updater.checkForUpdatesFromMenu({ channel: 'stable', targetTag: 'v1.4.400' })
   await flushAsync()
-  expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', failurePhase: 'download' })
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.400' })
+  await failDownload(missingFile('1.4.400'))
 
-  feedState.tags = ['v1.4.326']
   updater.downloadUpdate()
   await flushAsync()
 
-  expect(downloadUrls).toEqual(['https://github.com/stablyai/orca/releases/download/v1.4.325'])
-  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.326' })
+  expect(downloadUrls).toEqual([releaseUrl('1.4.400'), releaseUrl('1.4.400')])
 })
 
-it('keeps retrying the pinned download directly after a transient network error', async () => {
-  nextDownloadFailure = new Error('net::ERR_CONNECTION_RESET')
-  updater.downloadUpdate()
-  await flushAsync()
-  expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', failurePhase: 'download' })
+it('keeps retrying the offered download directly after a network error', async () => {
+  await failDownload('net::ERR_CONNECTION_RESET')
 
   updater.downloadUpdate()
   await flushAsync()
 
-  expect(downloadUrls).toEqual([
-    'https://github.com/stablyai/orca/releases/download/v1.4.325',
-    'https://github.com/stablyai/orca/releases/download/v1.4.325'
-  ])
+  expect(downloadUrls).toEqual([releaseUrl('1.4.325'), releaseUrl('1.4.325')])
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.4.325' })
 })

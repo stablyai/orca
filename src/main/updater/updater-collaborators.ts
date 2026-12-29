@@ -148,7 +148,7 @@ export function createUpdaterCollaborators() {
     handoff,
     preparation,
     installs,
-    recheck: () => checks.checkFromMenu()
+    recheck: (options) => checks.checkFromMenu(options)
   })
 
   return {
