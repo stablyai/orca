@@ -4,8 +4,9 @@ const MENTION_START = new RegExp(String.raw`(^|[^\p{L}\p{N}_.@]|${CJK})@`, 'gu')
 const WEB_SEPARATOR = new RegExp(String.raw`(?:${CJK}|[?&+,])`, 'u')
 // A link from its first path, query or fragment mark on; a plain `owner=@Alice` has none.
 const LINK_TAIL = /[/?#&]\S*/gu
-// Up to CJK punctuation, which ends an address that runs into prose.
-const WEB_ADDRESS = /https?:\/\/[^\s\u3000-\u303F\uFF00-\uFF0F\uFF1A-\uFF20]*/giu
+// Stop at CJK punctuation and link closers, keeping paired parentheses inside a URL.
+const WEB_ADDRESS =
+  /https?:\/\/(?:[^\s<>()\u3000-\u303F\uFF00-\uFF0F\uFF1A-\uFF20]|\([^\s<>()]*\))*/giu
 
 /** Whether an index is inside a match of `pattern`. Asked in rising order, so a long unbroken line
  *  stays linear. */

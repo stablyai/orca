@@ -31,6 +31,8 @@ it.each([
   [String.raw`He said "C:\dir\" @Alice please "now"`, true],
   ['https://x.org/?reviewers=@Bob,@everyone', false],
   ['https://x.org/?q=+@everyone then @Alice', true],
+  ['[docs](https://x.org),@Alice review', true],
+  ['<https://x.org>,@Alice review', true],
   ['www.example.org?to=@everyone', false],
   ['example.org#@everyone', false],
   ['[profile](https://example.org/@Alice) and @Alice', true],

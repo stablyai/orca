@@ -162,6 +162,17 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
   return codeEnd
 }
 
+function isInlineMarker(token: string, punctuation: string, streaming: boolean): boolean {
+  // A CJK explanation can follow NO_REPLY without a space.
+  if (
+    /[\u3002\uFF01\uFF1F]/u.test(punctuation) &&
+    /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u.test(token)
+  ) {
+    return false
+  }
+  return streaming ? isGrowingMarker(token) : isQuietBotResult(token)
+}
+
 function withoutTrailingMarker(message: string, streaming: boolean): string {
   const limit = message.trimEnd().length
   let end = limit
@@ -195,7 +206,7 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
       message,
       marker: BOT_QUIET_MARKER,
       streamingLine,
-      matchesMarker,
+      matchesMarker: (token, punctuation) => isInlineMarker(token, punctuation, streamingLine),
       isCodeLine: () => lastCodeEnd(message, start, start + line.length) === start + line.length
     })
     if (cut === -1 && !skippedMarker) {
@@ -219,7 +230,7 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
         const token = tail.slice(punctuation.length).trimStart()
         const growing = streamLastLine && markerEnd >= limit
         if (
-          (growing ? isGrowingMarker : isQuietBotResult)(token) &&
+          isInlineMarker(token, punctuation, growing) &&
           isBalancedInlineMarker(token, BOT_QUIET_MARKER, growing)
         ) {
           return message.slice(0, close + punctuation.length)
