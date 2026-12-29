@@ -10,6 +10,7 @@ import {
 } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
 import type { JiraIssue, JiraSite, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
 import { fanOutSmartSearch, type SmartFanOutResult } from './smart-source-fan-out'
 import { lookupJiraIssueByUrl } from '../../tasks/providers/jira/jira-mobile-url-lookup'
 import type { MrStateFilter } from './mobile-composer-source-types'
@@ -182,7 +183,7 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
         githubUrlIntent: !paste.github && intent?.kind === 'github-link' ? intent.link : null,
         gitlabAvailable,
         gitlabItems: paste.gitlab ? [paste.gitlab] : fan.gitlabItems,
-        gitlabUrlIntent: !paste.gitlab && intent?.kind === 'gitlab-link' ? intent.link : null,
+        gitlabUrlIntent: paste.gitlab ? null : parseGitLabIssueOrMRLink(query),
         jiraIntent: isBlockingJiraUrlIntent(mode, query),
         jiraIssue: paste.jira,
         jiraIssues: fan.jiraIssues,
