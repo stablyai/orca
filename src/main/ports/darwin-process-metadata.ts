@@ -75,12 +75,13 @@ export async function loadDarwinProcessMetadata(
 
 async function addOwningTerminalPtys(metadata: Map<number, ProcessMetadata>): Promise<void> {
   const rows = await getCheapProcessTableSnapshot().catch(() => [])
-  const rowsByPid = new Map<number, AncestorProcessRow>()
-  for (const { pid, ppid, startTime } of rows) {
+  const rowsByPid = new Map<number, AncestorProcessRow & { startedAtMs?: number }>()
+  for (const { pid, ppid, startTime, startedAtMs } of rows) {
     const creationTimeMs = Date.parse(startTime ?? '')
     rowsByPid.set(pid, {
       pid,
       ppid,
+      startedAtMs,
       ...(Number.isFinite(creationTimeMs) ? { creationTimeMs } : {})
     })
   }
@@ -92,7 +93,10 @@ async function addOwningTerminalPtys(metadata: Map<number, ProcessMetadata>): Pr
       terminalsByPid
     })
     if (terminal) {
-      metadata.set(pid, { ...entry, terminalPtyId: terminal.ptyId })
+      // The snapshot may predate a reused PID, so it only refines a start time ps reported, never moves it earlier.
+      const creationTimeMs =
+        entry.creationTimeMs && Math.max(entry.creationTimeMs, rowsByPid.get(pid)?.startedAtMs ?? 0)
+      metadata.set(pid, { ...entry, creationTimeMs, terminalPtyId: terminal.ptyId })
     }
   }
 }

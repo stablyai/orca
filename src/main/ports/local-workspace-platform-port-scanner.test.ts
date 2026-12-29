@@ -28,7 +28,7 @@ const winTestHost = vi.hoisted((): { netstatOutput: string; rows: WinProcessRow[
 
 const darwinTestHost = vi.hoisted(
   (): {
-    psRows: { pid: number; ppid: number; lstart: string }[]
+    psRows: { pid: number; ppid: number; lstart: string; startedAtMs?: number }[]
     listeners: { port: number; pid: number; cwd: string }[]
   } => ({ psRows: [], listeners: [] })
 )
@@ -66,7 +66,8 @@ vi.mock('./port-scan-command-client', () => ({
 
 vi.mock('#shared/process-observation/tables/cheap-process-table-snapshot-reader', () => ({
   getCheapProcessTableSnapshot: async () =>
-    darwinTestHost.psRows.map(({ pid, ppid, lstart }) => ({
+    darwinTestHost.psRows.map(({ pid, ppid, lstart, startedAtMs }) => ({
+      startedAtMs,
       pid,
       ppid,
       pgid: pid,
@@ -359,7 +360,7 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
   function setListener(
     port: number,
     pid: number,
-    extraRows: { pid: number; ppid: number; lstart: string }[]
+    extraRows: { pid: number; ppid: number; lstart: string; startedAtMs?: number }[]
   ) {
     darwinTestHost.psRows = [
       { pid: 4000, ppid: 1, lstart: lstart(0) },
@@ -455,6 +456,20 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     setListener(3000, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(35) }])
     const rows = await scanRows(3000)
     expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([[null, 'http']])
+  })
+
+  it.each([
+    { startedAtMs: t0 + 30_200, origin: 'https://app.local:3000' },
+    { startedAtMs: t0 + 30_800, origin: null }
+  ])('tells apart servers started within the second of the reprint', async (server) => {
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    await scanRows(3000)
+
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 30_500)
+    const { startedAtMs, origin } = server
+    setListener(3000, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(30), startedAtMs }])
+    expect((await scanRows(3000)).map((r) => advertisedOrigin(r))).toEqual([origin])
   })
 
   it('drops a reprinted origin when the new listener has no known start time', () => {
