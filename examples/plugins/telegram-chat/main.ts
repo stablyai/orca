@@ -36,7 +36,7 @@ export default function activate(orca: OrcaWorkerApi) {
         const { url } = await api.call<{ url: string }>('getWebhookInfo', {}, { signal })
         if (url) {
           show({ text: 'Another program uses this bot. Take it over?' })
-          await ask([])
+          await ask({})
           await api.call('deleteWebhook', {}, { signal })
         }
         // Orca knows the owner already, and may be reading the messages right now.
