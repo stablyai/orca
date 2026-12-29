@@ -31,6 +31,7 @@ export function useAutomationTargetDrafts() {
       ...(key(next, 3) === key(current, 3)
         ? {}
         : (targetDrafts.current.get(key(next, depth)) ?? patch)),
+      ...(setupId !== next.setupId ? { baseBranch: '' } : {}),
       targetEdited: true
     }
   }
