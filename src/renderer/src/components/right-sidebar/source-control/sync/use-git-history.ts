@@ -33,7 +33,7 @@ import {
 } from './git-history-page-store'
 export type { GitHistoryPanelState } from './git-history-page-store'
 
-/** `wakeWslDistro`: the user opening the scope menu, a user act that may start a stopped WSL distro. */
+/** `wakeWslDistro`: the user opening the scope menu or Commits, a user act that may start a stopped WSL distro. */
 type HistoryRefresh = { wakeWslDistro?: boolean }
 const SHOWN_HISTORY_LOAD: HistoryRefresh = { wakeWslDistro: true }
 
@@ -251,7 +251,7 @@ export function useSourceControlGitHistory({
     const last = lastExpandedRef.current
     const userExpanded = isGitHistoryNeeded && !last.expanded && last.slotKey === slotKey
     lastExpandedRef.current = { slotKey, expanded: isGitHistoryNeeded }
-    // Defer Git subprocesses until the menu or a picked commit needs them, especially for large/remote repos.
+    // Defer Git subprocesses until the menu, a picked commit, or the Commits panel needs them, especially for large/remote repos.
     if (!isBranchVisible || !isGitHistoryNeeded || !isGitHistoryVisible) {
       return
     }

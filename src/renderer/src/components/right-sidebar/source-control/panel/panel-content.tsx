@@ -13,15 +13,24 @@ import { SourceControlForkPushNotice } from './fork-push-notice'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
+import { SourceControlCommitsDock } from './source-control-commits-dock'
 import { useIsSourceControlCard } from './worktree-scope'
+import type { GitGraphSupport } from '../sync/git-graph-open-button'
+import type { SourceControlRowOpenEvent } from '../listing/split-open'
 import { cn } from '@/lib/class-names'
 
 const noCommentCount = () => 0
 
 export function SourceControlPanelContent({
   fileListHeader = null,
+  graphSupport,
+  onOpenGitGraph,
   ...props
-}: SourceControlPanelReadyProps & { fileListHeader?: ReactNode }) {
+}: SourceControlPanelReadyProps & {
+  fileListHeader?: ReactNode
+  graphSupport?: GitGraphSupport
+  onOpenGitGraph?: (event?: SourceControlRowOpenEvent) => void
+}) {
   const { activeWorktree, currentWorktreeId, model, worktreePath } = props
   const embedded = useIsSourceControlCard()
   const t = useTranslate()
@@ -349,6 +358,13 @@ export function SourceControlPanelContent({
         // Height is fitted by useStickyFilterScroll so the stuck header never moves while filtering.
         <div ref={filterSpacerRef} aria-hidden="true" className="shrink-0" />
       ) : null}
+
+      <SourceControlCommitsDock
+        currentWorktreeId={currentWorktreeId}
+        model={model}
+        graphSupport={graphSupport}
+        onOpenGitGraph={onOpenGitGraph}
+      />
     </>
   )
 }

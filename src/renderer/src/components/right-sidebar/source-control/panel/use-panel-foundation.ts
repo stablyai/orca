@@ -71,8 +71,9 @@ export function useSourceControlPanelFoundation() {
     headOid: gitStatusLoaded ? (activeGitStatusHead ?? null) : undefined,
     isBranchVisible,
     isFolder,
-    // History feeds only the scope menu and a picked commit's existence check.
-    isGitHistoryNeeded: changeScopeMenuOpen || changeScope.kind === 'commit',
+    // History feeds the scope menu, a picked commit's existence check, and the bottom Commits panel.
+    isGitHistoryNeeded:
+      changeScopeMenuOpen || changeScope.kind === 'commit' || !collapsedSections.has('history'),
     isMac,
     refreshActiveGitStatusAfterMutation,
     remoteActionError,

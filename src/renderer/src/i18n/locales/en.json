@@ -17181,7 +17181,14 @@
             "c76693e456": "Could not load files for this workspace:"
           },
           "GitHistoryPanel": {
-            "6d1e0a7c3b": "Failed to load commit files"
+            "6d1e0a7c3b": "Failed to load commit files",
+            "e5e81e59a6": "Resize commits",
+            "d836037d02": "Commits",
+            "9289ba0cb9": "What are refs?",
+            "9f7535d22b": "Refs are branch or tag names pointing at that exact commit. They only appear where Git has a named ref for the commit.",
+            "d0fb0f4bf2": "Refresh commits",
+            "cf7cad58d2": "No commits yet",
+            "8232c8b2f2": "Open commit {{value0}}: {{value1}}"
           },
           "HostedReviewActions": {
             "9845a71e17": "More actions",
@@ -18654,6 +18661,10 @@
             "createInProgress": "Create PR in progress...",
             "workspaceHostUnresolved": "The workspace host is unresolved. Refresh the workspace and retry.",
             "branchDiscoveryFailed": "Branch discovery failed."
+          },
+          "GitHistoryRow": {
+            "4a8d9e0c1f": "Hide files in commit {{value0}}: {{value1}}",
+            "2f9c41ab07": "Show files in commit {{value0}}: {{value1}}"
           }
         }
       },
