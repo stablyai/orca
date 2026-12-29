@@ -23656,7 +23656,7 @@
         "restoreFilesDescription": "Deshace los cambios de archivos realizados por el agente y de forma manual desde este turno.",
         "checkingSnapshot": "Comprobando instantánea de archivos...",
         "folderUnverified": "Orca no pudo comprobar a dónde apunta esta unidad. No se cambió nada. Inténtalo de nuevo. Si sigue ocurriendo, reinicia o actualiza Orca.",
-        "folderChanged": "Orca no puede confirmar que esta letra de unidad siga apuntando a la carpeta en la que se tomó la instantánea. No se cambió nada.",
+        "folderChanged": "Orca no puede confirmar que esta ruta siga apuntando a la carpeta en la que se tomó la instantánea. No se cambió nada.",
         "checkpointUnavailable": "La instantánea de archivos de este mensaje ya no está disponible. No se cambió nada.",
         "workspaceBusy": "Hay otro chat activo en este espacio de trabajo. Detenlo primero para rebobinar archivos o conserva los cambios de archivos.",
         "gitIndexLocked": "Git está ocupado en este espacio de trabajo (.git/index.lock está bloqueado). Espera a que termine la otra operación de Git e inténtalo de nuevo.",
@@ -23666,7 +23666,7 @@
         "unavailableCaptureFailed": "No se pudo guardar la instantánea de archivos de este mensaje.",
         "unavailableNoCheckpoint": "No se guardó ninguna instantánea de archivos para este mensaje.",
         "unavailableFolderUnverified": "Orca no pudo comprobar a dónde apunta esta unidad. Inténtalo de nuevo. Si sigue ocurriendo, reinicia o actualiza Orca.",
-        "unavailableFolderChanged": "Orca no puede confirmar que esta letra de unidad siga apuntando a la carpeta en la que se tomó la instantánea.",
+        "unavailableFolderChanged": "Orca no puede confirmar que esta ruta siga apuntando a la carpeta en la que se tomó la instantánea.",
         "unavailableExpired": "La instantánea de archivos de este mensaje ya no está disponible.",
         "filesRestoreFailedAfterRewind": "El chat se rebobinó, pero no se pudieron restaurar los archivos del espacio de trabajo. Se conservaron los cambios en el disco.",
         "filesKeptAfterRewind": "Se conservaron algunos archivos porque Orca no pudo determinar si ya existían antes de este mensaje.",
@@ -34434,6 +34434,9 @@
       "orca": {
         "only": "Conectar solo {{name}}",
         "already": "{{workspace}} ya tiene Orca en Slack. Pulsa Permitir allí para añadir {{name}}.",
+        "first": "Aprueba Orca en Slack para añadir {{name}}. Solo tienes que hacerlo una vez.",
+        "unopened": "Aprueba Orca en Slack para añadir {{name}}.",
+        "declined": "Orca no se aprobó en Slack.",
         "waitingDetail": "Termina en Slack. Si un administrador tiene que aprobar Orca, vuelve aquí cuando lo haga.",
         "continue": "Continuar en Slack",
         "adding": "Añadiendo {{name}} a Slack…",
@@ -36341,14 +36344,10 @@
       }
     },
     "workIntro": {
-      "title": "Los agentes trabajadores y el seguimiento de tareas ahora son opcionales",
-      "body": "Tus bots también pueden hacer el trabajo ellos mismos y mantener las tareas y preguntas solo en el chat.",
-      "openSettings": "Abrir ajustes",
-      "keep": "Mantener como está",
-      "exampleRequest": "Corregir el error de inicio de sesión",
-      "exampleTask": "Encontrar y corregir la causa",
-      "exampleWorker": "Corrección de inicio de sesión",
-      "exampleQuestion": "¿Eliminar Node 18?"
+      "eyebrow": "Novedad en Bots",
+      "title": "Los agentes trabajadores de los bots ahora son opcionales",
+      "body": "Tus bots pueden encargarse del código ellos mismos. El seguimiento de tareas también es opcional.",
+      "openSettings": "Abrir ajustes"
     },
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",

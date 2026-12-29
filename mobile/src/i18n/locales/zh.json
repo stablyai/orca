@@ -1173,7 +1173,7 @@
       "timeout": "返回到此消息后聊天未更新。请重新打开以查看最新内容",
       "pending": "请等待对话回溯到更早的消息",
       "folderUnverified": "Orca 无法确认此驱动器指向何处。未做任何更改。请重试。如果问题仍然存在，请重启或更新 Orca",
-      "folderChanged": "Orca 无法确认此驱动器号是否仍指向创建快照时所在的文件夹。未做任何更改",
+      "folderChanged": "Orca 无法确认此路径是否仍指向创建快照时所在的文件夹。未做任何更改",
       "checkpointUnavailable": "此消息的文件快照已失效。未做任何更改。",
       "workspaceBusy": "此工作区内还有其他聊天正在运行。要回退文件，请先停止该聊天；也可以保留文件更改。",
       "gitIndexLocked": "Git 正在此工作区中执行操作（.git/index.lock 已被占用）。请等该操作完成后重试。",
@@ -1183,7 +1183,7 @@
       "unavailableCaptureFailed": "无法保存此消息的文件快照。",
       "unavailableNoCheckpoint": "此消息没有已保存的文件快照。",
       "unavailableFolderUnverified": "Orca 无法确认此驱动器指向何处。请重试。如果问题仍然存在，请重启或更新 Orca",
-      "unavailableFolderChanged": "Orca 无法确认此驱动器号是否仍指向创建快照时所在的文件夹",
+      "unavailableFolderChanged": "Orca 无法确认此路径是否仍指向创建快照时所在的文件夹",
       "unavailableExpired": "此消息的文件快照已失效。",
       "confirmationBase": "此消息及之后的所有内容都将被丢弃。此消息会回到输入框，你可以编辑后重新发送。",
       "confirmWithFiles": "回退聊天和文件",
@@ -6894,6 +6894,7 @@
       "cancel": "取消",
       "name": "名称",
       "back": "返回",
+      "automationGone": "此自动化已不存在",
       "automations": "自动化",
       "runs": "执行",
       "refresh": "刷新",
@@ -7489,7 +7490,8 @@
       "itemMissing": "该事项不在此电脑上。"
     },
     "activity": {
-      "loading": "正在加载活动…"
+      "loading": "正在加载活动…",
+      "waitsOnBackground": "正在等待它的后台任务"
     },
     "automations": {
       "couldNotFinish": "无法完成",
@@ -9266,6 +9268,9 @@
       "orca": {
         "only": "仅连接 {{name}}",
         "already": "{{workspace}} 的 Slack 已有 Orca。请在 Slack 中点击“允许”以添加 {{name}}。",
+        "first": "请在 Slack 中批准 Orca 以添加 {{name}}。只需操作一次。",
+        "unopened": "请在 Slack 中批准 Orca 以添加 {{name}}。",
+        "declined": "Orca 未在 Slack 中获得批准。",
         "waitingDetail": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处。",
         "continue": "在 Slack 中继续",
         "adding": "正在将 {{name}} 添加到 Slack…",

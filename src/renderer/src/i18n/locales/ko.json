@@ -23351,7 +23351,7 @@
         "restoreFilesDescription": "이 턴 이후에 에이전트와 사용자가 직접 수정한 파일 변경 사항을 모두 되돌립니다.",
         "checkingSnapshot": "파일 스냅샷 확인 중...",
         "folderUnverified": "Orca가 이 드라이브가 가리키는 위치를 확인하지 못했습니다. 변경된 사항은 없습니다. 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하거나 업데이트하세요.",
-        "folderChanged": "Orca가 이 드라이브 문자가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다. 변경된 사항은 없습니다.",
+        "folderChanged": "Orca가 이 경로가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다. 변경된 사항은 없습니다.",
         "checkpointUnavailable": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다. 변경된 사항은 없습니다.",
         "workspaceBusy": "이 워크스페이스에서 다른 채팅이 실행 중입니다. 파일을 되돌리려면 먼저 해당 채팅을 중지하거나 파일 변경 사항을 유지하세요.",
         "gitIndexLocked": "이 워크스페이스에서 Git이 작업 중입니다(.git/index.lock 잠김). 다른 Git 작업이 완료될 때까지 기다린 후 다시 시도하세요.",
@@ -23361,7 +23361,7 @@
         "unavailableCaptureFailed": "이 메시지의 파일 스냅샷을 저장하지 못했습니다.",
         "unavailableNoCheckpoint": "이 메시지에 저장된 파일 스냅샷이 없습니다.",
         "unavailableFolderUnverified": "Orca가 이 드라이브가 가리키는 위치를 확인하지 못했습니다. 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하거나 업데이트하세요.",
-        "unavailableFolderChanged": "Orca가 이 드라이브 문자가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다.",
+        "unavailableFolderChanged": "Orca가 이 경로가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다.",
         "unavailableExpired": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다.",
         "filesRestoreFailedAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일을 복원하지 못했습니다. 디스크의 파일 변경 사항은 유지되었습니다.",
         "filesKeptAfterRewind": "이 메시지 이전부터 있던 파일인지 Orca가 확인할 수 없어 일부 파일을 그대로 두었습니다.",
@@ -33787,6 +33787,9 @@
       "orca": {
         "only": "{{name}}만 연결",
         "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "first": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요. 한 번만 하면 됩니다.",
+        "unopened": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요.",
+        "declined": "Slack에서 Orca가 승인되지 않았습니다.",
         "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
@@ -35688,14 +35691,10 @@
       }
     },
     "workIntro": {
-      "title": "이제 워커 에이전트 사용과 작업 추적을 선택할 수 있습니다",
-      "body": "봇이 직접 작업을 처리하고 작업과 질문을 채팅에만 남길 수도 있습니다.",
-      "openSettings": "설정 열기",
-      "keep": "그대로 유지",
-      "exampleRequest": "로그인 버그 수정해 줘",
-      "exampleTask": "원인을 찾아 수정하기",
-      "exampleWorker": "로그인 오류 수정",
-      "exampleQuestion": "Node 18 지원을 중단할까요?"
+      "eyebrow": "Bots 새 기능",
+      "title": "봇의 워커 에이전트를 이제 끌 수 있습니다",
+      "body": "봇이 코딩 작업을 직접 처리할 수 있습니다. 작업 추적도 끌 수 있습니다.",
+      "openSettings": "설정 열기"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
