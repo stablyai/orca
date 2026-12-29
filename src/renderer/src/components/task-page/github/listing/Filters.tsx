@@ -133,10 +133,12 @@ export function TaskPageGitHubListChrome({
       : t('auto.components.TaskPage.b15ceb409d', 'Search GitHub issues...')
   const savedPreset = normalizeGitHubTaskPreset(groups.taskPage.settings?.defaultTaskViewPreset)
   const savedQuery = getTaskPresetQuery(savedPreset)
+  const clearedQuery = getTaskPresetQuery(getDefaultPresetForGitHubTaskKind(activeGithubTaskKind))
+  const canClearSearch =
+    Boolean(taskSearchInput || appliedTaskSearch) &&
+    (taskSearchInput !== clearedQuery || appliedTaskSearch !== clearedQuery)
   const defaultQuery =
-    getGitHubTaskKind(savedPreset, savedQuery) === activeGithubTaskKind
-      ? savedQuery
-      : getTaskPresetQuery(getDefaultPresetForGitHubTaskKind(activeGithubTaskKind))
+    getGitHubTaskKind(savedPreset, savedQuery) === activeGithubTaskKind ? savedQuery : clearedQuery
   const defaultFilters = parseTaskQuery(defaultQuery)
   const pills = getPRFilterPills(appliedTaskQuery, defaultFilters, t)
   const highlightedPreset = deriveGitHubTaskPreset(activeGithubTaskKind, appliedTaskQuery)
@@ -331,10 +333,7 @@ export function TaskPageGitHubListChrome({
             activeCount={pills.length}
             presets={presets}
           />
-          <RailPageSearch
-            inputRef={taskSearchInputRef}
-            hasValue={taskSearchInput !== defaultQuery && Boolean(taskSearchInput)}
-          >
+          <RailPageSearch inputRef={taskSearchInputRef} hasValue={canClearSearch}>
             <div className="relative w-full min-w-0">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -348,17 +347,17 @@ export function TaskPageGitHubListChrome({
                 density="compact"
                 surface="background"
                 inset="leadingIcon"
-                adornment={taskSearchInput === defaultQuery ? 'shortcutAndClear' : 'trailing'}
+                adornment={canClearSearch ? 'trailing' : 'shortcut'}
               />
-              {taskSearchInput || appliedTaskSearch ? (
+              {canClearSearch ? (
                 <button
                   type="button"
                   aria-label={t('auto.components.TaskPage.b797bdd7c3', 'Clear search')}
-                  onClick={handleResetGithubTaskSearch}
-                  className={cn(
-                    'absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground',
-                    taskSearchInput === defaultQuery && 'right-11 @max-[40rem]/rail-page:right-2'
-                  )}
+                  onClick={() => {
+                    taskSearchInputRef.current?.focus({ preventScroll: true })
+                    handleResetGithubTaskSearch()
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
                 >
                   <X className="size-4" />
                 </button>
