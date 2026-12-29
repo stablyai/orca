@@ -27,6 +27,8 @@ const MIN_PATH_DELAY_MS = PROBE_INTERVAL_MS / 2
 // Two looks this slow in a row mean a dead network path; shorter ones can come from a busy computer.
 const DEAD_LOOK_MS = 10_000
 const DEAD_PATH_DELAY_MS = 60_000
+// Git scans go first, but after this long without any look one look takes its turn.
+const MAX_LOOK_GAP_MS = 10_000
 // Outstanding stats cannot be canceled.
 const MAX_OUTSTANDING_PROBES = 16
 const MAX_QUEUE_VISITS = 32
@@ -35,6 +37,7 @@ const signaledPaths = new Set<PendingPath>()
 let backstop: ReturnType<typeof setTimeout> | undefined
 let immediateBackstop = false
 let checksInFlight = 0
+let lastLookAt = 0
 
 function enqueueProbe(entry: PendingPath): void {
   entry.nextProbe = 0
@@ -49,8 +52,10 @@ async function probe(entry: PendingPath): Promise<void> {
     const stats = await withBackgroundWorktreeFsSlot(
       async () => {
         const startedAt = Date.now()
+        lastLookAt = startedAt
         const found = await stat(entry.path).catch(() => null)
         const endedAt = Date.now()
+        lastLookAt = endedAt
         const took = endedAt - startedAt
         const bothTook = Math.min(took, entry.lastTook)
         entry.lastTook = took
@@ -61,7 +66,9 @@ async function probe(entry: PendingPath): Promise<void> {
       },
       {
         signal: entry.lifetime.signal,
-        priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+        priority: () =>
+          BACKGROUND_WORKTREE_FS_PRIORITY.background +
+          (Date.now() - lastLookAt < MAX_LOOK_GAP_MS ? 1 : 0),
         scopeKey: entry.path
       }
     )

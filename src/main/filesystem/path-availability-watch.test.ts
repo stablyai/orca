@@ -1,5 +1,9 @@
 import type * as FsPromises from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
+import {
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../lib/worktree-background-fs-semaphore'
 import { watchForPathAvailability } from './path-availability-watch'
 
 const looks = vi.hoisted((): Record<'took' | 'startedAt', number[]> => ({
@@ -15,7 +19,21 @@ vi.mock('node:fs/promises', async (original) => ({
   }
 }))
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  looks.startedAt = []
+})
+
+const gitScan = (ms: number): Promise<number> =>
+  withBackgroundWorktreeFsSlot(
+    async () => {
+      const startedAt = Date.now()
+      // ast-grep-ignore: test-no-real-time-wait -- fake timers, no real wait
+      await new Promise((resolve) => setTimeout(resolve, ms))
+      return startedAt
+    },
+    { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background }
+  )
 
 // A returning drive or project stayed away for up to a minute after looks slowed by a busy computer.
 it('looks less often only after two looks in a row that took 10 seconds', async () => {
@@ -29,4 +47,43 @@ it('looks less often only after two looks in a row that took 10 seconds', async 
   expect(pauses[2]).toBeLessThanOrEqual(16_000)
   expect(pauses[1]).toBeLessThanOrEqual(7_000)
   expect(pauses[3]).toBeGreaterThanOrEqual(60_000)
+})
+
+// Missing projects on a slow drive held back branch changes of healthy projects for up to 13 seconds.
+it('lets a Git scan go before looks that already wait, but never keeps the looks away', async () => {
+  vi.useFakeTimers({ now: 1_000_000 })
+  const stopFirst = watchForPathAvailability('/mnt/first', () => {})
+  await vi.advanceTimersByTimeAsync(1)
+  stopFirst()
+  looks.startedAt = []
+
+  const running = [gitScan(1_000), gitScan(3_000)]
+  const stops = Array.from({ length: 12 }, (_, i) =>
+    watchForPathAvailability(`/mnt/gone-${i}`, () => {})
+  )
+  await vi.advanceTimersByTimeAsync(500)
+  const late = gitScan(1_000)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(looks.startedAt).toEqual([])
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(await late).toBe(1_001_001)
+  await Promise.all(running)
+
+  let scanning = true
+  const scanForever = async (): Promise<void> => {
+    while (scanning) {
+      await gitScan(1_000)
+    }
+  }
+  const scans = Array.from({ length: 6 }, scanForever)
+  await vi.advanceTimersByTimeAsync(2_000)
+  looks.startedAt = []
+  await vi.advanceTimersByTimeAsync(60_000)
+  const looksWhileScanning = looks.startedAt.length
+  scanning = false
+  stops.forEach((stop) => stop())
+  await vi.advanceTimersByTimeAsync(5_000)
+  await Promise.all(scans)
+  expect(looksWhileScanning).toBeGreaterThanOrEqual(5)
+  expect(looksWhileScanning).toBeLessThanOrEqual(7)
 })
