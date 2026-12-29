@@ -1,4 +1,6 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { isPosixAbsolutePath } from '#shared/file-access/cross-platform-path'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import type {
   RuntimeReferenceFindResult,
   RuntimeReferenceListResult
@@ -19,7 +21,6 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
-import { resolveCallerDistroPathSelector } from '../workspace-selection/wsl-caller-path-selector'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { printResult } from '../output/command-result-output'
 import {
@@ -37,13 +38,8 @@ async function callReference<Method extends 'reference.list' | 'reference.find'>
   method: Method,
   params: RpcSendParamsExcept<Method, 'worktree'> & { worktree?: string }
 ): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>> {
-  // Resolve before a bare Linux path can select an SSH checkout with the same path.
-  const target =
-    params.worktree && getWslCallerDistro(cwd)
-      ? { ...params, worktree: await resolveCallerDistroPathSelector(params.worktree, cwd, client) }
-      : params
   try {
-    return await client.call<RpcResultByMethod[Method]>(method, target)
+    return await client.call<RpcResultByMethod[Method]>(method, params)
   } catch (error) {
     if (!(error instanceof RuntimeClientError)) {
       throw error
@@ -68,6 +64,12 @@ function workspaceTarget({ flags, client, cwd }: HandlerContext, required = true
     ? getRequiredStringFlag(flags, 'worktree')
     : getOptionalStringFlag(flags, 'worktree')
   if (selector !== 'current' && selector !== 'active') {
+    const distro = !client.isRemote && getWslCallerDistro(cwd)
+    const path = selector?.startsWith('path:') ? selector.slice(5) : selector
+    if (distro && path && isPosixAbsolutePath(path) && !path.includes('\\')) {
+      // For path: the catalog reads only the distro from cwd and checks rows hidden from worktree.list.
+      return { worktree: `path:${path}`, cwd: toWindowsWslUncPath('/', distro) }
+    }
     return {
       worktree: selector,
       ...(!client.isRemote && selector?.startsWith('path:') ? { cwd } : {})
