@@ -9,7 +9,7 @@ export type HeadlessTerminalSeedsHost = {
   readonly providerPreferred: Set<string>
   getController(): RuntimePtyController | null
   getOutputSequence(ptyId: string): number
-  rebuildFromProvider(ptyId: string): void
+  rebuildFromProvider(ptyId: string, size?: { cols: number; rows: number }): void
   /** Seeded bytes count as printed for cwd and recent-output readers. */
   recordOutput(ptyId: string, data: string): void
   getTrackedTitle(ptyId: string): string | null
@@ -141,7 +141,7 @@ export class HeadlessTerminalSeeds {
         controller?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true &&
         controller.hasRendererSerializer?.(ptyId) !== true
       ) {
-        this.host.rebuildFromProvider(ptyId)
+        this.host.rebuildFromProvider(ptyId, size)
       }
       return
     }

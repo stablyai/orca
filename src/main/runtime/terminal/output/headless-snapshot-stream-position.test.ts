@@ -166,18 +166,19 @@ it('resolves exact continued provider snapshotSeq even while live output advance
   }
 })
 
-const printed = 'first\r\nsecond\r\nthi\x1b[1mrd\r\nfourth'
+const printed = 'first\r\nsecond\r\n\x1b[6nthi\x1b[1mrd\r\nfourth'
 const rest = printed.slice('first\r\nsecond\r\n'.length)
+const lines = ['first', 'second', 'third', 'fourth']
 
-async function captureDaemon(seq: number) {
-  const daemon = new HeadlessEmulator(grid)
+async function captureDaemon(seq: number, size: typeof grid) {
+  const daemon = new HeadlessEmulator(size)
   try {
     await daemon.write(printed.slice(0, seq))
     const { rehydrateSequences, snapshotAnsi, pendingEscapeTailAnsi } = daemon.getSnapshot()
     return {
       data: rehydrateSequences + snapshotAnsi,
       pendingEscapeTailAnsi,
-      ...grid,
+      ...size,
       seq,
       source: 'headless' as const
     }
@@ -188,55 +189,91 @@ async function captureDaemon(seq: number) {
 
 /** A program that printed `second` before the attach that brings `first` was answered. The daemon's
  *  captures reach `captured`, one after the other; none is left when it can't answer. */
-async function reattachBusy(captured: number[], received: string) {
+async function reattachBusy(
+  captured: number[],
+  received: string[],
+  attached = grid,
+  now = attached
+) {
   const runtime = createRuntime()
   const id = 'pty-reattach-busy'
-  const { ingestion, ptyHost, screens } = runtime.parts
+  const { ingestion, ptyHost, screens, views } = runtime.parts
+  const replies: string[] = []
+  // Main learns any other size than the usual one only from the attach.
+  let known = attached === grid ? attached : null
   ptyHost.setPtyController({
     ...ptyHost.ptyController!,
+    write: (_ptyId, data) => replies.push(data) > 0,
+    getSize: () => known,
     canProvideAuthoritativeBufferSnapshot: () => true,
     serializeProviderBuffer: async () => {
       const seq = captured.shift()
-      return seq === undefined ? null : captureDaemon(seq)
+      return seq === undefined ? null : captureDaemon(seq, now)
     }
   })
+  vi.spyOn(views, 'shouldAnswerQueriesForLiveChunk').mockReturnValue(true)
   ingestion.onPtyData(id, 'second\r\n', 1)
   screens.synchronizePtyOutputSequenceFromProvider(id, { value: 7, generation: 'continued' }, 0)
-  screens.seedHeadlessTerminal(id, 'first\r\n', grid)
-  if (received) {
-    ingestion.onPtyData(id, received, 2)
+  screens.seedHeadlessTerminal(id, 'first\r\n', attached)
+  known = now
+  if (now === attached) {
+    // As a window's pane does once it has attached.
+    screens.reflowHeadlessTerminalToPtyGrid(id, now.cols, now.rows)
+  } else {
+    screens.resizeHeadlessTerminalToPtyGrid(id, now.cols, now.rows)
   }
+  received.forEach((data, index) => ingestion.onPtyData(id, data, index + 2))
   await vi.waitFor(() => expect(screens.isHydrating(id)).toBe(false))
-  return { runtime, id }
+  return { runtime, id, replies }
 }
 
 it.each([
-  { taken: 'in the middle of a batch', captured: [printed.indexOf('fourth')], received: rest },
-  { taken: 'inside an escape sequence', captured: [printed.indexOf('1m')], received: '' },
-  { taken: 'ahead of the stream', captured: [printed.length], received: rest.slice(0, 5) },
-  { taken: 'too early, for another reader', captured: [7, printed.length], received: rest }
+  { taken: 'in the middle of a batch', captured: [printed.indexOf('fourth')], received: [rest] },
+  { taken: 'inside an escape sequence', captured: [printed.indexOf('1m')], received: [] },
+  { taken: 'inside one of a batch', captured: [printed.indexOf('1m')], received: [rest] },
+  { taken: 'ahead of the stream', captured: [printed.length], received: [rest.slice(0, 6)] },
+  {
+    taken: 'after a query cut in two',
+    captured: [printed.length],
+    received: [rest.slice(0, 3), rest.slice(3)]
+  },
+  { taken: 'too early, for another reader', captured: [7, printed.length], received: [rest] }
 ])(
-  'completes a reattached screen, each line once, from a snapshot taken $taken',
+  'completes a reattached screen, each line and answer once, from a snapshot taken $taken',
   async ({ captured, received }) => {
-    const { runtime, id } = await reattachBusy(captured, received)
+    const { runtime, id, replies } = await reattachBusy(captured, received)
     try {
       const saved = await runtime.parts.screens.serializeMainTerminalBuffer(id)
-      expect(await replay(saved, printed.slice(saved?.seq))).toEqual([
-        'first',
-        'second',
-        'third',
-        'fourth'
-      ])
+      expect(await replay(saved, printed.slice(saved?.seq))).toEqual(lines)
+      expect(replies).toHaveLength(received.join('').includes('\x1b[6n') ? 1 : 0)
     } finally {
       await runtime.parts.exits.onPtyExit(id, 0)
     }
   }
 )
 
-it('keeps reading the daemon when it could not complete a reattached screen', async () => {
-  const { runtime, id } = await reattachBusy([], rest)
+it.each([
+  { size: 'main learns from the attach', attached: { cols: 100, rows: 30 }, now: undefined },
+  { size: 'changes meanwhile', attached: { cols: 10, rows: 3 }, now: { cols: 10, rows: 4 } }
+])('reads every row of a reattached screen whose size $size', async ({ attached, now }) => {
+  const { runtime, id } = await reattachBusy([printed.length], [rest], attached, now)
   try {
-    expect(runtime.parts.screens.terminalScreens.wholeModel(id)).toBeNull()
+    expect(runtime.parts.screens.terminalScreens.readRuled(id)?.lines).toEqual(lines)
+  } finally {
+    await runtime.parts.exits.onPtyExit(id, 0)
+  }
+})
+
+it('completes a reattached screen at the next attach when the daemon could not answer the first', async () => {
+  const captured: number[] = []
+  const { runtime, id } = await reattachBusy(captured, [rest])
+  const { screens } = runtime.parts
+  try {
+    expect(screens.terminalScreens.wholeModel(id)).toBeNull()
+    captured.push(printed.length)
+    screens.seedHeadlessTerminal(id, 'first\r\n', grid)
+    await vi.waitFor(() => expect(screens.isHydrating(id)).toBe(false))
+    expect(screens.terminalScreens.readRuled(id)?.lines).toEqual(lines)
   } finally {
     await runtime.parts.exits.onPtyExit(id, 0)
   }

@@ -9,6 +9,11 @@ import {
 } from './codex-notice-terminal-status'
 import type { TrustDialogStatusObserver } from './trust-dialog-status-observer'
 import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import {
+  EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
+  scanTerminalReplyQuerySequences
+} from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
+import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import type { TerminalAgentStatusPublisher } from './terminal-derived-agent-facts'
 import type { HeadlessTerminalModels } from './headless-terminal-models'
 
@@ -42,15 +47,21 @@ export class HeadlessTerminalLiveOutput {
     const completion = state.writeChain.then(async () => {
       let unseeded = data
       if (state.providerSeedSeq !== undefined) {
-        const unseededChars = outputSequence - state.providerSeedSeq
-        if (unseededChars <= 0) {
+        const unseededChars = Math.max(0, outputSequence - state.providerSeedSeq)
+        // The daemon joins output into batches, so one chunk can hold both sides of the snapshot's end.
+        const isSplit = unseededChars < sequenceChars && sequenceChars === data.length
+        unseeded = unseededChars === 0 ? '' : isSplit ? data.slice(-unseededChars) : data
+        await this.answerSkippedQueries(
+          state,
+          data.slice(0, data.length - unseeded.length),
+          outputSequence - unseededChars,
+          forwardQueryReplies
+        )
+        if (unseededChars === 0) {
           return
         }
         state.providerSeedSeq = undefined
-        // The daemon joins output into batches, so one chunk can hold both sides of the snapshot's end.
-        if (unseededChars < sequenceChars && sequenceChars === data.length) {
-          unseeded = data.slice(-unseededChars)
-        }
+        state.skippedQueryScan = undefined
       }
       // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
       state.ownership.scan(unseeded)
@@ -144,6 +155,27 @@ export class HeadlessTerminalLiveOutput {
       }
     })
     state.writeChain = completion.catch(() => {})
+  }
+
+  /** The snapshot shows what skipped output painted, but the program still waits for what it asked. */
+  private async answerSkippedQueries(
+    state: RuntimeHeadlessTerminal,
+    skipped: string,
+    endSequence: number,
+    forwardQueryReplies: boolean
+  ): Promise<void> {
+    const scan = scanTerminalReplyQuerySequences(
+      skipped,
+      endSequence - skipped.length,
+      state.skippedQueryScan ?? EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+    )
+    state.skippedQueryScan = scan.state
+    const queries = scan.queries.map((query) => query.data).join('')
+    if (queries && forwardQueryReplies) {
+      const tail = state.emulator.partialEscapeTailAnsi
+      // CAN keeps the snapshot's unfinished escape from swallowing them; the tail then re-arms it.
+      await state.emulator.write(tail ? `\x18${queries}${tail}` : queries, { forwardQueryReplies })
+    }
   }
 
   /** Answer stateless queries a sole remote view owned at ingestion but will never receive. */

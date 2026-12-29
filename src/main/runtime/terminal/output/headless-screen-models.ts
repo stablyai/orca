@@ -94,7 +94,8 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
       providerPreferred: state.providerPreferred,
       getController,
       getOutputSequence,
-      rebuildFromProvider: (ptyId) => headlessReplacement.replace(ptyId, { missedOutput: true }),
+      rebuildFromProvider: (ptyId, size) =>
+        headlessReplacement.replace(ptyId, { missedOutput: true, size }),
       recordOutput: (ptyId, data) => {
         records.terminalCwds.recordOutput(ptyId, data)
         output.recentPtyOutputs.append(ptyId, data)

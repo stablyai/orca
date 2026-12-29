@@ -6,6 +6,8 @@ import type { HeadlessTerminalModels } from './headless-terminal-models'
 type RebuildOptions = {
   /** Main knows that its own copy lacks output, so without a snapshot the provider's stays the one to read. */
   missedOutput?: boolean
+  /** The PTY's grid where the caller knows it before main does. */
+  size?: { cols: number; rows: number }
   retry?: boolean
 }
 
@@ -23,13 +25,12 @@ export class HeadlessTerminalReplacement {
     private readonly getOutputSequence: (ptyId: string) => number
   ) {}
 
-  replace(ptyId: string, { missedOutput = false, retry = true }: RebuildOptions = {}): void {
+  replace(ptyId: string, { missedOutput = false, size, retry = true }: RebuildOptions = {}): void {
     const disposedThrough = this.getOutputSequence(ptyId)
     this.retention.dispose(ptyId)
     this.providerSnapshotPreferredPtys.add(ptyId)
     this.hydration.set(ptyId, 'pending')
-    const dims = this.models.sizeOf(ptyId)
-    const state = this.models.create(ptyId, dims)
+    const state = this.models.create(ptyId, size ?? this.models.sizeOf(ptyId))
     this.models.live.set(ptyId, state)
     const generation = this.getLifecycleGeneration(ptyId)
     let trustLiveModel = false
@@ -38,9 +39,16 @@ export class HeadlessTerminalReplacement {
         if (this.models.live.get(ptyId) !== state) {
           return
         }
-        const { snapshot, late } = await this.providerBuffers.await(ptyId, {
-          scrollbackRows: state.providerOwnsScrollback ? 0 : this.models.scrollbackRows
-        })
+        const capture = () =>
+          this.providerBuffers.await(ptyId, {
+            scrollbackRows: state.providerOwnsScrollback ? 0 : this.models.scrollbackRows
+          })
+        let captured = await capture()
+        if (captured.snapshot && captured.snapshot.seq < disposedThrough) {
+          // Another reader began this capture earlier: the output since then went with the old model.
+          captured = await capture()
+        }
+        const { snapshot, late } = captured
         if (this.models.live.get(ptyId) !== state) {
           return
         }
@@ -67,10 +75,6 @@ export class HeadlessTerminalReplacement {
           return
         }
         if (snapshot.seq < disposedThrough) {
-          // A capture another reader began earlier: the output since then went with the old model.
-          if (retry) {
-            this.replace(ptyId, { missedOutput, retry: false })
-          }
           return
         }
         const data = `${snapshot.scrollbackAnsi ?? ''}${snapshot.data}`
@@ -79,6 +83,8 @@ export class HeadlessTerminalReplacement {
         if (this.terminalCwds.cwdOf(ptyId) === undefined) {
           this.terminalCwds.recordOutput(ptyId, data)
         }
+        // The snapshot's rows only fit its own grid. A resize since then waits in the write chain.
+        state.emulator.resize(snapshot.cols, snapshot.rows)
         await state.emulator.write(data)
         if (typeof snapshot.kittyKeyboardFlags === 'number') {
           await state.emulator.applyKittyKeyboardFlags(snapshot.kittyKeyboardFlags)
