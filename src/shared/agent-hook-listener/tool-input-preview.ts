@@ -113,7 +113,6 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'name',
   'description',
   'CommandLine',
-  'Path',
   'AbsolutePath',
   'TargetFile',
   'DirectoryPath',
@@ -122,7 +121,8 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'Url',
   'Prompt',
   'target_file',
-  'target_directory'
+  'target_directory',
+  'Path'
 ] as const
 
 /** Claude AskUserQuestion, Grok ask_user_question and Codex request_user_input send `questions: [{ question }]`, not a string. */
