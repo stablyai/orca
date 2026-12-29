@@ -5,6 +5,7 @@ import { app } from './repoint.mjs'
 import { asPrerelease, moveRecords, presence } from './released.mjs'
 import { openIt } from './drafts.mjs'
 import { terminal } from './bridge-drop.mjs'
+import { follow } from './move-states.mjs'
 import { cases, verdict } from './mv.mjs'
 const { step, log, js, sleep } = q, DS = ['qarun', 'qastop'], J = (x, n = 1500) => String(JSON.stringify(x)).slice(0, n), up = (d) => q.running().split(',').includes(d), ON = { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' }
 const facts = () => js(`return {repos:g().repos.map(r=>[r.path,r.executionHostId??'local']),active:(g().activeWorktreeId||'').replace(/^.*?::/,''),on:g().settings.experimentalWslHosts,hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses().catch(()=>[])).map(x=>[x.distro,x.state])}`).catch(() => null)
@@ -19,12 +20,12 @@ async function one(name, kind) {
   await step('start app', () => q.startApp(w, { ORCA_WSL_MOVE_AUTO: '0' })); await step('settings', q.basics); for (const p of [...DS.map(U), WIN]) { const r = await step('project ' + p, () => q.addProject(p, 'git')); if (!r?.id || r.host !== 'local') throw new Error('SETUP: not added on this computer: ' + J(r)); if (p === WIN) await q.openWorkspace(r.id) }
   const want = kind !== 'toggle'; log('WSL hosts ' + await q.setBridge(want)); await sleep(5000); const f0 = await facts(); log('before the restart ' + J(f0)); if (f0.hosts.length || !!f0.on !== want) throw new Error('SETUP: a host is there already, or WSL hosts are not as wanted'); await step('quit', () => q.quitApp())
   for (const d of DS) if (kind === 'one' && d === 'qastop') await stop(d); else q.hold(d)
-  let t0 = 0; globalThis.PAGE_UP = async () => { t0 = Date.now(); log(kind === 'user' ? 'the user is there: ' + J(await presence(true)) : 'nobody is there, window visible: ' + J(await AWAY())) }; await step('start again, automatic moves allowed', () => q.startApp(w, ON)); globalThis.PAGE_UP = null
+  let t0 = 0, S = null; globalThis.PAGE_UP = async () => { t0 = Date.now(); S = follow(w); log(kind === 'user' ? 'the user is there: ' + J(await presence(true)) : 'nobody is there, window visible: ' + J(await AWAY())) }; await step('start again, automatic moves allowed', () => q.startApp(w, ON)); globalThis.PAGE_UP = null
   const at = () => Math.round((Date.now() - t0) / 1000); let last = '', ph = ''; const first = {}, overlap = []
   const look = async () => { const f = await facts(), r = Object.fromEntries(DS.map((d) => [d, up(d)])), p = phone(w); if (p !== ph) { ph = p; log(`PHONE HOLD +${at()} s ${p}`) } if (!f) return
     const busy = []; for (const d of DS) { const m = moved(f, d), h = f.hosts.find((x) => x[0] === d); if (h) first['host ' + d] ??= at(); if (m) first['moved ' + d] ??= at(); if (r[d]) first['up ' + d] ??= at(); if (h && !m) busy.push(d) } if (busy.length > 1) overlap.push(at()); const s = J([f.active, f.hosts, DS.map((d) => [d, moved(f, d)]), r]); if (s !== last) { last = s; log(`+${at()} s ${s}`) } }
   const watch = async (secs, end = () => false) => { const s0 = Date.now(); while (Date.now() - s0 < secs * 1000) { await look(); if (end()) return true; await sleep(1000) } return false }, got = (d) => first['moved ' + d] !== undefined, both = () => DS.every(got), rec = () => moveRecords(w).slice(0, 500)
-  const order = () => { const [a, b] = [...DS].sort((x, y) => first['moved ' + x] - first['moved ' + y]); verdict(`${name}: one after the other, the second host is not set up before the first project is moved`, both() ? !overlap.length && first['host ' + b] >= first['moved ' + a] : null, { first, overlap: overlap.slice(0, 5) }) }
+  const order = () => { const [a, b] = [...DS].sort((x, y) => first['moved ' + x] - first['moved ' + y]); log(`second host listed before the first project was moved: ${first['host ' + b] < first['moved ' + a]}, both listed and unmoved at ${J(overlap.slice(0, 5))}`); const e = S.end(); verdict(`${name}: the two distros are never moving at the same time`, both() && e.everMoving.length === 2 ? !e.bothMovingAt.length : e.bothMovingAt.length ? false : null, { ...e, first }) }
   const a0 = await facts(); if (a0 && !a0.active.replaceAll('/', '\\').toLowerCase().endsWith('\\win')) log('NOTE another project is in front: ' + a0.active)
   if (kind === 'both') { await watch(780, both); for (const d of DS) verdict(`${name}: the project in ${d} moves by itself, nobody opened it`, got(d), { first, records: rec() }); order() }
   if (kind === 'one') {
@@ -37,7 +38,7 @@ async function one(name, kind) {
     const works = () => q.wsl('-d', 'qarun', '--', 'pgrep', '-fa', '^sleep 3333'); log('work in the terminal ' + works()); await q.shot('launch-work'); if (!/sleep 3333/.test(works())) throw new Error('SETUP: no running work in the terminal'); log(`+${at()} s the user leaves, window visible: ` + J(await AWAY())); const s = at(); await watch(900, () => got('qastop') && at() - s > 700)
     verdict(`${name}: qarun has running work, the project in qastop still moves`, got('qastop'), { secondsAfterTheUserLeft: got('qastop') ? first['moved qastop'] - s : null, first, records: rec() }); verdict(`${name}: the project with running work is not moved and its work still runs`, !got('qarun') && /sleep 3333/.test(works()), { work: works(), first })
   }
-  await q.shot('launch-' + kind); log('MOVES\n' + moveRecords(w)); log('FIRST SEEN ' + J(first))
+  await q.shot('launch-' + kind); log('STATES ' + J(S.end(), 4000)); log('MOVES\n' + moveRecords(w)); log('FIRST SEEN ' + J(first))
 }
 const NAMES = { both: 'both distros running', one: 'one distro stopped', user: 'user there, then away', toggle: 'WSL hosts turned on later' }
 export async function run(kind) { app(); asPrerelease(); await cases([kind, () => one(NAMES[kind], kind)]); await q.killApp().catch(() => ''); process.exit(0) }
