@@ -101,23 +101,48 @@ export function applyRowPatch(
   })
 }
 
-export function rollbackRowIfPresent(
+function undoListEdit<T>(current: T[], before: T[], edited: T[], keyOf: (item: T) => string): T[] {
+  if (current === edited) {
+    return before
+  }
+  const without = (items: T[], others: T[]): T[] => {
+    const keys = new Set(others.map(keyOf))
+    return items.filter((item) => !keys.has(keyOf(item)))
+  }
+  const added = without(edited, before)
+  const removed = without(before, edited)
+  const kept = without(current, added)
+  return [...kept, ...without(removed, kept)]
+}
+
+/** Takes back only what a refused edit changed; other edits of the row may have been saved meanwhile. */
+export function undoRowContentEdit(
   set: (fn: (s: AppState) => Partial<AppState>) => void,
   get: () => AppState,
   cacheKey: string,
-  rowId: string,
-  previousRow: GitHubProjectRow
+  before: GitHubProjectRow,
+  edited: GitHubProjectRow
 ): void {
-  // Rollback only the same entry/row; project switches must not receive stale data.
-  const entry = get().projectViewCache[cacheKey]
-  if (!entry?.data) {
+  const row = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === before.id)
+  if (!row) {
     return
   }
-  const stillPresent = entry.data.rows.some((r) => r.id === rowId)
-  if (!stillPresent) {
-    return
-  }
-  applyRowPatch(set, cacheKey, rowId, previousRow)
+  const { title, body, labels, assignees } = row.content
+  applyRowPatch(set, cacheKey, row.id, {
+    ...row,
+    content: {
+      ...row.content,
+      title: title === edited.content.title ? before.content.title : title,
+      body: body === edited.content.body ? before.content.body : body,
+      labels: undoListEdit(labels, before.content.labels, edited.content.labels, (l) => l.name),
+      assignees: undoListEdit(
+        assignees,
+        before.content.assignees,
+        edited.content.assignees,
+        (u) => u.login
+      )
+    }
+  })
 }
 
 export function parseSlugAndNumber(

@@ -6,7 +6,7 @@ import { translate } from '@/i18n/i18n'
 import { gitHubSlugApiForTarget } from '../../../runtime/repository-github/github-slug-owner-api'
 import { runtimeTargetForProjectRowOwner } from './github-project-row-owner'
 import { projectViewCacheKeyTarget } from '../cache/cache-identity'
-import { applyRowPatch, parseSlugAndNumber, rollbackRowIfPresent } from './project-cache'
+import { applyRowPatch, parseSlugAndNumber, undoRowContentEdit } from './project-cache'
 
 export const createProjectRowActions = (
   set: AppStoreSet,
@@ -157,13 +157,13 @@ export const createProjectRowActions = (
         envelope = issueRes.ok && !savedIssueBody ? envelope : issueRes
       }
       if (!envelope.ok) {
-        rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+        undoRowContentEdit(set, get, cacheKey, previousRow, optimisticRow)
       }
       settle(envelope.ok)
       return envelope
     } catch (error) {
       settle(false)
-      rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+      undoRowContentEdit(set, get, cacheKey, previousRow, optimisticRow)
       throw error
     }
   },
