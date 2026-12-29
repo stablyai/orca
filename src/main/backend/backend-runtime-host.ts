@@ -53,7 +53,7 @@ import { installBackendPowerSignals } from './backend-power-signals'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
-import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
 import { createBackendStatusBarVisibility } from './backend-limits-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { createBackendHostCalls, sendBackendHostPush } from './backend-window-broadcast'
@@ -264,8 +264,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
         : {}),
       statusBarVisibility: statusBarVisibility.source,
-      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
-        installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
+      installDesktopAgentStatusPublisher: backendAgentStatusPublisher(hostSend, terminalIpcHost),
       startDesktopConnections: (runtime, store, connectorLifetime) => {
         registerBackendSharedBotHosts({
           runtime,

@@ -60,10 +60,9 @@ export type BackendCoreHost = {
   agentHookEndpointNamespace?: string
   statusBarVisibility?: ProviderAccountStatusBarVisibilitySource
   installDesktopAgentStatusPublisher?(
-    runtime: OrcaRuntimeService,
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
-  ): void
+  ): (runtime: OrcaRuntimeService) => void
   desktopPairing?: ReturnType<typeof createDesktopPairing>
   startDesktopConnections?(
     runtime: OrcaRuntimeService,
