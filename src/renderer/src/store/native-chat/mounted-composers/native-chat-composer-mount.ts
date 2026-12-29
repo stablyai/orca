@@ -1,5 +1,10 @@
 import { useLayoutEffect } from 'react'
 import { noteComposerLeavingWithDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { appendPromptDocumentText } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 type MountedComposerInput = Pick<
   HTMLTextAreaElement,
@@ -13,6 +18,21 @@ type MountedComposer = {
 const inputs = new Map<string, Set<MountedComposer>>()
 const panes = new Map<string, Set<() => boolean>>()
 const listeners = new Set<() => void>()
+
+/** Puts what is typed after a composer went away on the end of the draft it left. */
+function goOnWithDraft(scopeKey: string): (typed: string) => void {
+  const left = readNativeChatComposerDraft(scopeKey)
+  let { text } = left
+  return (typed) => {
+    // Anything else that changed the draft since then keeps it.
+    if (readNativeChatComposerDraft(scopeKey).text !== text) {
+      return
+    }
+    text = `${left.text}${typed}`
+    const document = appendPromptDocumentText(left.document, left.text, text)
+    updateNativeChatComposerDraft(scopeKey, { text, document }, 'deferred')
+  }
+}
 
 export function notifyNativeChatComposerState(): void {
   // React may replace an owner in one commit; observe the settled registry and IME value.
@@ -55,7 +75,11 @@ export function useNativeChatComposerMount(
     return () => {
       // Layout cleanup runs before React removes the editor, so focus is still readable.
       if (input.contains?.(document.activeElement)) {
-        noteComposerLeavingWithDraft(document.activeElement, input.value)
+        noteComposerLeavingWithDraft(
+          document.activeElement,
+          input.value,
+          input.selectionStart === input.value.length ? goOnWithDraft(scopeKey) : undefined
+        )
       }
       owners.delete(owner)
       if (owners.size === 0) {

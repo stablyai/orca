@@ -2,7 +2,10 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { NATIVE_CHAT_ROOT_SELECTOR } from '@/lib/text-input/paste/native-chat-paste-request'
 import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
-import { replacesComposerMidDraft } from './native-chat-prompt-card-draft-handoff'
+import {
+  passInterruptedMessageKeys,
+  replacesComposerMidDraft
+} from './native-chat-prompt-card-draft-handoff'
 
 const PROMPT_CARD_WANTS_FOCUS_SELECTOR = '[data-native-chat-prompt-card-focus]'
 export const PROMPT_CARD_FOCUS_TARGET_SELECTOR =
@@ -86,6 +89,10 @@ export function useNativeChatPromptCardFocus(
   useLayoutEffect(() => {
     const card = cardRef.current
     return card ? ignoreHeldKeysOnButtons(card) : undefined
+  }, [cardRef])
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    return card ? passInterruptedMessageKeys(card) : undefined
   }, [cardRef])
   useLayoutEffect(() => {
     const stepChanged = previousStepRef.current !== step
