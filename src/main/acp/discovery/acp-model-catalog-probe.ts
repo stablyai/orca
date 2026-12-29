@@ -231,22 +231,27 @@ export function createAcpModelCatalogProbe(
                       spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts
                         ? ready
                         : undefined
-                    return readSessionModels(
+                    return readSessionModels({
                       spec,
                       listing,
                       connection,
-                      sessionCwd,
+                      workspace: sessionCwd,
                       operation,
                       selectedModels,
-                      model,
-                      sessionReady,
-                      hooks.onProgress,
-                      hooks.deferred,
-                      gate.onSession(started),
-                      { ...resolved, launchArgs: args, launchCwd: sessionLaunch.cwd, launchedAtMs },
+                      launchedModel: model,
+                      ready: sessionReady,
+                      publish: hooks.onProgress,
+                      deferred: hooks.deferred,
+                      onSessionStarted: gate.onSession(started),
+                      authContext: {
+                        ...resolved,
+                        launchArgs: args,
+                        launchCwd: sessionLaunch.cwd,
+                        launchedAtMs
+                      },
                       configEfforts,
-                      project?.confirm
-                    )
+                      confirmListing: project?.confirm
+                    })
                   },
                   run
                 )

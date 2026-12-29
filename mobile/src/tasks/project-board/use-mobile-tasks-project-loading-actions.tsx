@@ -1,4 +1,5 @@
 import { translate } from '../../i18n/mobile-i18n'
+import type { ProjectBoard } from './use-project-board'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import {
@@ -23,18 +24,16 @@ import {
   githubProjectViewTableRead
 } from './mobile-task-project-board-operations'
 
-export function useMobileTasksProjectLoadingActions(model: TaskPaginationActionsModel) {
+export function useMobileTasksProjectLoadingActions(
+  model: TaskPaginationActionsModel,
+  board: ProjectBoard
+) {
   const {
     activeGitHubProject,
     activeGitHubProjectHost,
     activeGitHubProjectViewId,
-    client,
-    connState,
     githubProjectPasteInput,
     githubProjectSettings,
-    loadTasks,
-    persistGitHubProjectSettings,
-    repoListReload,
     setAppliedGithubProjectSearch,
     setGithubProjectError,
     setGithubProjectLoading,
@@ -48,7 +47,14 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
     setGithubProjects,
     setPendingGitHubProjectViewSelection,
     setShowGitHubProjectPicker,
-    setShowGitHubProjectViewPicker,
+    setShowGitHubProjectViewPicker
+  } = board
+  const {
+    client,
+    connState,
+    loadTasks,
+    persistGitHubProjectSettings,
+    repoListReload,
     taskStateHydrated,
     tasksSupported
   } = model

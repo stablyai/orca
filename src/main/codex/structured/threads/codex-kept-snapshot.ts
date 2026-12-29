@@ -108,7 +108,9 @@ export async function readKeptThread(input: {
   const status = readCodexTurnStatus(turn)
   const running = status === 'inProgress'
   const at = (field: string) => (typeof turn[field] === 'number' ? turn[field] : null)
-  const saved = input.savedTurn ? await input.savedTurn(turn.id) : {}
+  const saved = input.savedTurn
+    ? await input.savedTurn(turn.id, !Array.isArray(turn.items) || !turn.items.length)
+    : {}
   const codexStart = at('startedAt')
   input.translator.seedKeptTurns(threadId, [
     {
@@ -315,7 +317,9 @@ export async function openKeptCodexState(input: {
   translator.seedSavedRows(saved?.historyRows)
   const snapshot = await readKeptCodexSnapshot({
     ...input,
-    ...(journal ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey) } : {}),
+    ...(journal
+      ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey, input.threadId) }
+      : {}),
     carriedThreadIds: [...keptCodexThreadIds(connection.relay), ...(saved?.helpers ?? [])],
     ownServer: connection.relay?.ownServer === true
   }).catch(async (error: unknown) => {

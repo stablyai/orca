@@ -1,3 +1,4 @@
+import { zcodeRuntimePreferences } from '../launch/zcode-runtime-preferences'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type {
   StructuredAgentSessionCommandRun,
@@ -53,14 +54,7 @@ export function handleZcodeServerRequest(
   id: number | string
 ): void {
   if (method === 'session/requestRuntimePreferences') {
-    ctx.connection.respond(id, {
-      askUserQuestionAutoResolutionEnabled: false,
-      memoryEnabled: false,
-      nativeSearchEnhancementsEnabled: false,
-      toolSearchMode: 'off',
-      totalTokensReminderEnabled: false,
-      agentAlwaysBackgroundEnabled: true
-    })
+    ctx.connection.respond(id, zcodeRuntimePreferences(ctx.launch.unknownPreferences))
     return
   }
   if (method === 'session/readReplyLanguage') {

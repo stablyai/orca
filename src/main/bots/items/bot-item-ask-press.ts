@@ -294,7 +294,7 @@ async function admitBotItemAskPress(
 
 export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskPressDeps {
   const origin = originRt.runtimeBotItemQuestionOrigin(runtime)
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   return {
     linkOfChat: origin.linkOfChat,
     act: origin.act,
@@ -307,11 +307,11 @@ export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskP
     ownerCommentByRequest: (uid, requestId) => store.ownerCommentByRequest(uid, requestId),
     ownerComment: (...args) => store.ownerComment(...args),
     bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
-    hostAccountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
+    hostAccountId: () => runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: fmt.resolveBotItemRuntimeHostId,
-    changed: (items) => runtime.botItems.changed(items),
+    changed: (items) => runtime.parts.bots.botItems.changed(items),
     sendOwedMail: () => {
-      void runtime.botItems
+      void runtime.parts.bots.botItems
         .sendOwedMail()
         .catch((error: unknown) => console.warn('[bots] items: mailing a comment failed', error))
     }

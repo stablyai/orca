@@ -14,12 +14,21 @@ const MAX_HISTORY_FILES = 100
 let histories: Map<string, readonly string[]> | undefined
 const listeners = createListenerSet()
 
+// Another window saved: read its files again, or this window's next save would drop them.
+function onStorage({ key }: StorageEvent): void {
+  if (key === STORAGE_KEY) {
+    histories = undefined
+    listeners.notify()
+  }
+}
+
 function historyMap(): Map<string, readonly string[]> {
   if (histories) {
     return histories
   }
   histories = new Map()
   try {
+    window.addEventListener('storage', onStorage)
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
     if (Array.isArray(saved)) {
       for (const entry of saved.slice(-MAX_HISTORY_SCOPES)) {
