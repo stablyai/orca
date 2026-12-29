@@ -54,6 +54,7 @@ function hitsIn(
   const hits: { index: number; end: number; matcher: PluginChatLinkMatcher }[] = []
   for (const matcher of matchers) {
     let found = 0
+    let matchedTo = 0
     for (let start = 0; start < value.length && found < limit; start += SCAN_WINDOW) {
       if (performance.now() > until) {
         break
@@ -62,13 +63,15 @@ function hitsIn(
       // units), and a match of the longest allowed length that starts inside it fits.
       const from = Math.max(0, start - 2)
       const slice = value.slice(from, start + SCAN_WINDOW + PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH + 2)
-      matcher.regex.lastIndex = 0
+      // Why not 0: a match begun in the margin would consume one that starts inside the window.
+      matcher.regex.lastIndex = Math.max(start, matchedTo) - from
       for (const match of slice.matchAll(matcher.regex)) {
         const index = from + match.index
         if (index >= start + SCAN_WINDOW) {
           break
         }
         const text = match[0]
+        matchedTo = index + text.length
         if (index < start || text.length === 0 || text.length > PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH) {
           continue
         }
