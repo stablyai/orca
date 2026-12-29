@@ -115,6 +115,10 @@ it.skipIf(process.platform === 'win32')(
           getExistingOrchestrationDbForReceipts: () => db
         },
         host: {
+          store: {
+            getProfileStorageDirectory: () => current.directory,
+            getBotsIncludingPending: () => [bot]
+          },
           requireStore: () => ({ getSettings: () => getDefaultSettings(current.directory) })
         },
         chatHost: {

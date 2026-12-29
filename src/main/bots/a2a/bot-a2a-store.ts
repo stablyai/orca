@@ -19,6 +19,37 @@ export const a2aDigest = (value: string): string => createHash('sha256').update(
 
 export class BotA2aAdmissionError extends Error {}
 
+export type LegacyA2aState = { directory: string; botIds: () => ReadonlySet<string> }
+
+async function readA2aState(directory: string): Promise<A2aState | undefined> {
+  let json: string
+  try {
+    json = await readFile(join(directory, 'bot-a2a.json'), 'utf8')
+  } catch (error) {
+    if (errnoCodeOrUnknown(error) === 'ENOENT') {
+      return undefined
+    }
+    throw error
+  }
+  return State.parse(JSON.parse(json))
+}
+
+async function readLegacyA2aState(legacy: LegacyA2aState): Promise<A2aState | undefined> {
+  const state = await readA2aState(legacy.directory)
+  if (!state) {
+    return undefined
+  }
+  const botIds = legacy.botIds()
+  const publications = state.publications.filter((publication) => botIds.has(publication.botId))
+  const publicationIds = new Set(publications.map((publication) => publication.id))
+  return {
+    ...state,
+    publications,
+    contexts: state.contexts.filter((context) => publicationIds.has(context.publicationId)),
+    receipts: state.receipts.filter((receipt) => publicationIds.has(receipt.publicationId))
+  }
+}
+
 export class BotA2aStore {
   private failed = false
   private state: A2aState
@@ -37,18 +68,13 @@ export class BotA2aStore {
     this.state = state
   }
 
-  static async open(directory: string): Promise<BotA2aStore> {
+  static async open(directory: string, legacy?: LegacyA2aState): Promise<BotA2aStore> {
     if (process.platform === 'win32' && 'error' in (await loadWindowsSecurityAsync())) {
       throw new Error('A2A requires owner-only file permissions')
     }
-    const path = join(directory, 'bot-a2a.json')
-    let json: string
-    try {
-      json = await readFile(path, 'utf8')
-    } catch (error) {
-      if (errnoCodeOrUnknown(error) !== 'ENOENT') {
-        throw error
-      }
+    const current = await readA2aState(directory)
+    const stored = current ?? (legacy && (await readLegacyA2aState(legacy)))
+    if (!stored) {
       return new BotA2aStore(directory, {
         version: 1,
         publications: [],
@@ -56,10 +82,9 @@ export class BotA2aStore {
         receipts: []
       })
     }
-    const stored = State.parse(JSON.parse(json))
     const recovered = interruptedA2aSettlement(stored)
-    if (recovered !== stored) {
-      await writeOwnerOnlyFileDurable(path, JSON.stringify(recovered))
+    if (recovered !== current) {
+      await writeOwnerOnlyFileDurable(join(directory, 'bot-a2a.json'), JSON.stringify(recovered))
     }
     return new BotA2aStore(directory, recovered)
   }

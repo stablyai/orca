@@ -80,11 +80,22 @@ export function withBotA2aSessionPolicy(
         throw new Error('External A2A session classification changed during launch')
       }
     },
-    onProviderSwitched: async (...args) => {
-      if (!external(args[0].sessionId)) {
-        await wiring.onProviderSwitched(...args)
-      }
-    },
+    onProviderSwitched: Object.assign(
+      async (...args: Parameters<Wiring['onProviderSwitched']>) => {
+        if (!external(args[0].sessionId)) {
+          await wiring.onProviderSwitched(...args)
+        }
+      },
+      {
+        ownerHomeSwitchKey: (record, target, typedBy) =>
+          external(record.sessionId)
+            ? undefined
+            : wiring.onProviderSwitched.ownerHomeSwitchKey?.(record, target, typedBy),
+        isOwnerHomeSwitch: (record, target, typedBy) =>
+          !external(record.sessionId) &&
+          (wiring.onProviderSwitched.isOwnerHomeSwitch?.(record, target, typedBy) ?? false)
+      } satisfies Partial<Wiring['onProviderSwitched']>
+    ),
     onContextCleared: async (...args) => {
       if (!external(args[0].sessionId)) {
         await wiring.onContextCleared(...args)

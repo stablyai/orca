@@ -24,6 +24,7 @@ it('keeps private startup inputs and every tool out of external sessions, includ
     db.botConversationActsFor.recordBotConversationActsFor(sessionId, {
       actsFor: [{ kind: 'external', source: 'a2a', clientId: 'client-a' }]
     })
+    const ownerHome = '22222222-2222-4222-8222-222222222222'
     const external = (id: string) =>
       db.botConversationActsFor
         .getBotConversationActsFor(id)
@@ -38,6 +39,7 @@ it('keeps private startup inputs and every tool out of external sessions, includ
         isSession: external,
         instructions: async () => 'Review code supplied by this client.'
       },
+      rootOfSession: () => ownerHome,
       store: () => ({
         getBots: () => [
           {
@@ -45,6 +47,7 @@ it('keeps private startup inputs and every tool out of external sessions, includ
             name: 'Reviewer',
             agent: configuredAgent,
             folderWorkspaceId: 'bot-home',
+            chatSessionId: ownerHome,
             permissionMode: 'full-access',
             hostMcpServers: true
           }
@@ -68,6 +71,13 @@ it('keeps private startup inputs and every tool out of external sessions, includ
         workspaceKind: 'folder'
       }
     })
+    const ownerRecord = { ...record, sessionId: ownerHome }
+    expect(wiring.onProviderSwitched.ownerHomeSwitchKey?.(ownerRecord, 'pi')).toBe(
+      'pi/0/["claude",null,[]]'
+    )
+    expect(wiring.onProviderSwitched.isOwnerHomeSwitch?.(ownerRecord, 'pi')).toBe(true)
+    expect(wiring.onProviderSwitched.ownerHomeSwitchKey?.(record, 'pi')).toBeUndefined()
+    expect(wiring.onProviderSwitched.isOwnerHomeSwitch?.(record, 'pi')).toBe(false)
     const prompt = await wiring.resolveSessionInstructions(
       record,
       directory,
@@ -93,10 +103,9 @@ it('keeps private startup inputs and every tool out of external sessions, includ
     )
     expect(await wiring.resolveSessionOwnSkills(record)).toEqual([])
     expect(wiring.readOnlySession(sessionId)).toBe('external-a2a')
-    const ordinarySession = '22222222-2222-4222-8222-222222222222'
-    wiring.turnContext.compacted?.(ordinarySession)
+    wiring.turnContext.compacted?.(ownerHome)
     wiring.turnContext.compacted?.(sessionId)
-    expect(wiring.turnContext.compactionGeneration?.(ordinarySession)).toBe(1)
+    expect(wiring.turnContext.compactionGeneration?.(ownerHome)).toBe(1)
     expect(wiring.turnContext.compactionGeneration?.(sessionId)).toBe(0)
     const options = await claudeBotSessionOptions(
       { instructions: async () => prompt, readOnly: wiring.readOnlySession(sessionId) },

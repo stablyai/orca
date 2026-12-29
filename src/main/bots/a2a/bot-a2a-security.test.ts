@@ -1,4 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { botA2aLaunchPolicy } from './bot-a2a-launch-policy'
+import { botA2aService, registerBotA2a, stopBotA2a } from './bot-a2a-services'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
@@ -254,4 +258,92 @@ it('bounds history per client, reclaims revoked/deleted state and interrupts in-
   })
   await store.pruneBots(new Set())
   expect(store.publication('bot-a')).toBeUndefined()
+})
+
+function registeredProfile(root: string, profile: string, ids: string[]) {
+  const bots = ids.map((id) => ({ id, name: id, agent: 'claude', paused: false }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the A2A registration and cleanup use this profile catalog subset.
+  const runtime = {
+    parts: {
+      host: {
+        store: {
+          getProfileStorageDirectory: () => join(root, profile),
+          getBotsIncludingPending: () => bots
+        }
+      },
+      bots: { records: { enabled: () => true, list: () => bots }, onBotsWritten: () => () => {} }
+    }
+  } as unknown as OrcaRuntimeService
+  registerBotA2a(runtime, root, () => true)
+  cleanups.push(() => stopBotA2a(runtime))
+  return runtime
+}
+
+it('isolates legacy publications and their history across profile restart order', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-a2a-profiles-'))
+  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  const legacy = await BotA2aStore.open(root)
+  const seed = async (id: string) => {
+    const publication = await legacy.publish(id, 'http://localhost', 'Public')
+    const client = await legacy.createClient(id, 'Fixture client')
+    const context = { id, clientId: client.id, publicationId: publication.id, sessionId: id }
+    await legacy.admit(context, {
+      key: id,
+      clientId: client.id,
+      publicationId: publication.id,
+      contextId: id,
+      replyId: id,
+      fingerprint: 'Fixture request'
+    })
+    await legacy.settle(id, { input: 'Question', reply: 'Answer' })
+    return { id, publication, client, context }
+  }
+  const a = await seed('bot-a')
+  const b = await seed('bot-b')
+  const bytes = readFileSync(join(root, 'bot-a2a.json'), 'utf8')
+  for (const order of [
+    [a, b],
+    [b, a]
+  ]) {
+    for (const entry of order) {
+      const runtime = registeredProfile(root, entry.id, [entry.id])
+      const { store } = await botA2aService(runtime)
+      const other = entry === a ? b : a
+      expect(store.publication(other.id)).toBeUndefined()
+      expect(store.receipt(other.id)).toBeUndefined()
+      expect(store.context(other.id, other.publication.id, other.client.id)).toBeUndefined()
+      expect(store.authenticate(entry.id, entry.client.token)?.publication.id).toBe(
+        entry.publication.id
+      )
+      expect(store.context(entry.id, entry.publication.id, entry.client.id)).toEqual(entry.context)
+      expect(store.receipt(entry.id)?.reply).toBe('Answer')
+      expect(store.conversation(entry.context)).toEqual([{ user: 'Question', assistant: 'Answer' }])
+      const extra = await store.createClient(entry.id, 'Only this profile')
+      expect(store.authenticate(entry.id, extra.token)?.publication.id).toBe(entry.publication.id)
+      await stopBotA2a(runtime)
+    }
+  }
+  expect(readFileSync(join(root, 'bot-a2a.json'), 'utf8')).toBe(bytes)
+})
+
+it('keeps confirmed owner launches available while corrupt publication state fails closed', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-a2a-corrupt-profile-'))
+  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  writeFileSync(join(root, 'bot-a2a.json'), '{broken fixture')
+  const runtime = registeredProfile(root, 'profile', ['bot'])
+  const records = new Map<string, BotConversationActsFor>([
+    ['owner', { actsFor: [{ kind: 'owner' }] }],
+    ['external', { actsFor: [{ kind: 'external', source: 'a2a', clientId: 'client' }] }]
+  ])
+  const policy = botA2aLaunchPolicy(runtime, (id) => records.get(id))
+  await expect(policy.verifyLaunch?.('owner', 'bot', false)).resolves.toBeUndefined()
+  await expect(policy.verifyLaunch?.('external', 'bot', false)).rejects.toThrow(
+    'authorization could not be confirmed'
+  )
+  await expect(policy.verifyLaunch?.('unknown', 'bot', false)).rejects.toThrow(
+    'authorization could not be confirmed'
+  )
+  await expect(policy.verifyLaunch?.('owner', 'bot', true)).rejects.toThrow(
+    'authorization could not be confirmed'
+  )
 })

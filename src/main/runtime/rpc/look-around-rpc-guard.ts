@@ -23,9 +23,8 @@ export function assertLookAroundMayCall(
   runtime: {
     parts?: {
       bots?: { lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'> }
-      orchestration?: Pick<
-        OrcaRuntimeService['parts']['orchestration'],
-        'getExistingOrchestrationDbForReceipts'
+      orchestration?: Partial<
+        Pick<OrcaRuntimeService['parts']['orchestration'], 'getExistingOrchestrationDbForReceipts'>
       >
     }
   },
@@ -50,7 +49,7 @@ export function assertLookAroundMayCall(
       activeBotA2aSession(runtime, root) ||
       hasKnownBotA2aSession(runtime, root) ||
       runtime.parts?.orchestration
-        ?.getExistingOrchestrationDbForReceipts()
+        ?.getExistingOrchestrationDbForReceipts?.()
         ?.botConversationActsFor.getBotConversationActsFor(root)
         ?.actsFor.some((asker) => asker.kind === 'external')
     ) {

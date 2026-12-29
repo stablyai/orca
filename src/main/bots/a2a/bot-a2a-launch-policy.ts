@@ -1,3 +1,4 @@
+import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import { existingBotA2aStoreForHost, hasKnownBotA2aSession } from './bot-a2a-services'
 import { activeBotA2aSession, matchesBotA2aAudience } from './bot-a2a-session-authority'
 import type { BotA2aStore } from './bot-a2a-store'
@@ -32,9 +33,21 @@ export function botA2aLaunchPolicy(
   return {
     isSession: isExternal,
     verifyLaunch: async (sessionId, botId, externalExpected) => {
-      const a2aStore = await existingBotA2aStoreForHost(runtime)
+      let store: BotA2aStore | undefined
+      try {
+        store = await existingBotA2aStoreForHost(runtime)
+      } catch {
+        if (
+          !externalExpected &&
+          !isExternal(sessionId) &&
+          actsForOwner(audience(sessionId)?.actsFor ?? [])
+        ) {
+          return
+        }
+        throw new Error('External A2A session authorization could not be confirmed')
+      }
       if (externalExpected || isExternal(sessionId)) {
-        verifyExternal(a2aStore, sessionId, botId)
+        verifyExternal(store, sessionId, botId)
       }
     },
     instructions: async (botId, sessionId) => {

@@ -226,8 +226,19 @@ export class BotA2aHandler {
           abort.signal,
           AbortSignal.timeout(120_000)
         ])
-        const execute = (history: Parameters<A2aExecution>[0]['history']) =>
-          this.execute({ botId: publication.botId, context, fresh, history, text, wanted, signal })
+        const stillWanted = () => !signal.aborted && wanted()
+        const execute = async (history: Parameters<A2aExecution>[0]['history']) => ({
+          text: await this.execute({
+            botId: publication.botId,
+            context,
+            fresh,
+            history,
+            text,
+            wanted: stillWanted,
+            signal
+          }),
+          stillWanted
+        })
         try {
           return await execute(history)
         } catch (error) {
@@ -245,8 +256,8 @@ export class BotA2aHandler {
           return execute(this.store.conversation(previous))
         }
       })
-      .then(async (text) => {
-        if (!wanted()) {
+      .then(async ({ text, stillWanted }) => {
+        if (!stillWanted()) {
           throw new Error('Access was revoked')
         }
         if (text.length > 64_000) {
@@ -257,7 +268,7 @@ export class BotA2aHandler {
           { reply: text, input: receiptInput },
           undefined,
           context,
-          wanted
+          stillWanted
         )
         return reply(context.id, receipt.replyId, text)
       })

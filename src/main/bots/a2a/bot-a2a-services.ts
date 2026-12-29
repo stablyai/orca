@@ -2,11 +2,12 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotA2aHandler } from './bot-a2a-handler'
-import type { BotA2aStore } from './bot-a2a-store'
+import type { BotA2aStore, LegacyA2aState } from './bot-a2a-store'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 
 type Registration = {
   directory: string
+  legacy: LegacyA2aState
   accepting: () => boolean
   store?: Promise<BotA2aStore>
   loadedStore?: BotA2aStore
@@ -17,10 +18,22 @@ const registrations = new WeakMap<object, Registration>()
 
 export function registerBotA2a(
   runtime: OrcaRuntimeService,
-  directory: string,
+  legacyDirectory: string,
   accepting: () => boolean
 ): void {
-  registrations.set(runtime, { directory, accepting })
+  const profile = runtime.parts.host?.store
+  const directory = profile?.getProfileStorageDirectory?.()
+  if (!profile || !directory) {
+    return
+  }
+  registrations.set(runtime, {
+    directory: join(directory, 'bot-a2a'),
+    legacy: {
+      directory: legacyDirectory,
+      botIds: () => new Set(profile.getBotsIncludingPending().map((bot) => bot.id))
+    },
+    accepting
+  })
 }
 
 export function botA2aStoreForHost(runtime: object): Promise<BotA2aStore> | undefined {
@@ -35,17 +48,21 @@ export async function existingBotA2aStoreForHost(
   if (!registration) {
     return undefined
   }
-  if (!registration.store) {
-    try {
-      await stat(join(registration.directory, 'bot-a2a.json'))
-    } catch (error) {
-      if (errnoCodeOrUnknown(error) === 'ENOENT') {
-        return registration.store
-      }
-      throw error
-    }
+  if (registration.store) {
+    return registration.store
   }
-  return loadStore(registration)
+  for (const directory of [registration.directory, registration.legacy.directory]) {
+    try {
+      await stat(join(directory, 'bot-a2a.json'))
+    } catch (error) {
+      if (errnoCodeOrUnknown(error) !== 'ENOENT') {
+        throw error
+      }
+      continue
+    }
+    return loadStore(registration)
+  }
+  return registration.store
 }
 
 export function hasKnownBotA2aSession(runtime: object, sessionId: string): boolean {
@@ -54,7 +71,7 @@ export function hasKnownBotA2aSession(runtime: object, sessionId: string): boole
 
 function loadStore(registration: Registration): Promise<BotA2aStore> {
   return (registration.store ??= import('./bot-a2a-store')
-    .then(({ BotA2aStore }) => BotA2aStore.open(registration.directory))
+    .then(({ BotA2aStore }) => BotA2aStore.open(registration.directory, registration.legacy))
     .then((store) => (registration.loadedStore = store))
     .catch((error: unknown) => {
       registration.store = undefined
@@ -84,11 +101,9 @@ export async function botA2aService(runtime: OrcaRuntimeService): Promise<BotA2a
       )
       const changed = () => {
         service.refreshAuthorization()
-        void service.store
-          .pruneBots(new Set(runtime.parts.bots.records.list().map((bot) => bot.id)))
-          .catch(() => {
-            service.stop()
-          })
+        void service.store.pruneBots(registration.legacy.botIds()).catch(() => {
+          service.stop()
+        })
       }
       registration.unsubscribe = runtime.parts.bots.onBotsWritten(changed)
       changed()

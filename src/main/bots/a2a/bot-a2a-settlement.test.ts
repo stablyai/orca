@@ -221,3 +221,47 @@ it('rejects an already-revoked queued settlement without publishing or changing 
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+it('never commits a reply if authorization was interrupted during settlement', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'a2a-interrupted-settlement-'))
+  const store = await BotA2aStore.open(directory)
+  const publication = await store.publish('bot', 'https://fixture.invalid', 'Public')
+  const client = await store.createClient('bot', 'Alice')
+  let runtime = 'claude'
+  const service = new BotA2aHandler(
+    store,
+    () => true,
+    async () => 'Uncommitted reply',
+    () => runtime
+  )
+  const write = durableWrite.writeOwnerOnlyFileDurable
+  const writer = vi
+    .spyOn(durableWrite, 'writeOwnerOnlyFileDurable')
+    .mockImplementation(async (file, contents) => {
+      await write(file, contents)
+      if (contents.includes('Settlement was interrupted')) {
+        runtime = 'pi'
+        service.refreshAuthorization()
+        runtime = 'claude'
+      }
+    })
+  try {
+    const send = async () =>
+      service.handler(publication, client.id, 'Bot').sendMessage(
+        SendMessageRequest.fromJSON({
+          message: { messageId: 'first', role: 'ROLE_USER', parts: [{ text: 'Hello' }] }
+        }),
+        new ServerCallContext()
+      )
+    await expect(send()).rejects.toThrow('will not be repeated')
+    await expect(send()).rejects.toThrow('will not be repeated')
+    const key = JSON.stringify([publication.id, client.id, 'first'])
+    const reloaded = await BotA2aStore.open(directory)
+    expect(reloaded.receipt(key)?.reply).toBeUndefined()
+    expect(reloaded.receipt(key)?.error).toContain('will not be repeated')
+  } finally {
+    writer.mockRestore()
+    service.stop()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
