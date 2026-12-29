@@ -15,6 +15,7 @@ import { watchLinkedBotWorkspaces } from './bot-chat-workspace-changes'
 import { readSharedBotChatTreeParts } from './chat-tree/bot-chat-tree-host'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
+import { loadBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../runtime/orchestration/db/orchestration-db-class'
 import { BOT_RPC_METHODS } from '../runtime/rpc/methods/bot-rpc-methods'
 import {
@@ -54,7 +55,7 @@ it('invalidates linked instances once per removal batch and preserves same-locat
 })
 
 it('projects only the assigned folder instance and keeps a later assignment when the old chat unlinks', async () => {
-  await loadOrchestrationDbClass()
+  await Promise.all([loadOrchestrationDbClass(), loadBotSubsystems()])
   const first = 'design-notes'
   const second = 'release-notes'
   const { runtime, profile, folderId, groupId } = await openAuthorityRuntime(
@@ -180,7 +181,7 @@ it('projects only the assigned folder instance and keeps a later assignment when
   expect(await released).toEqual([bot.id])
   expect(await read()).toEqual([{ chatId: first, workspaceId, instanceId }])
   const changed = nextNotice()
-  await runtime.removeManagedWorktree(`id:${workspaceId}`, { hostId: 'local' })
+  await runtime.parts.workspaces.removeManagedWorktree(`id:${workspaceId}`, { hostId: 'local' })
   expect(await changed).toEqual([bot.id])
   expect(await read()).toEqual([])
 })
