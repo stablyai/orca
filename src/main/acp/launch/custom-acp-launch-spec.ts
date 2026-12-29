@@ -2,8 +2,19 @@ import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
 import { customAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import { directoryAccountBinding } from './acp-account-binding'
-import { deliverCustomAcpInstructions } from './acp-instructions'
+import { writeFolderContextFile } from './acp-folder-context-file'
+import type { AcpInstructionsDelivery } from './acp-instructions'
 import type { AcpLaunchSpec } from './acp-launch-contract'
+
+// Custom ACP agents have no shared protocol channel for standing instructions; writing them into
+// AGENTS.md lets standard ACP harnesses read them at start and compaction while keeping user text.
+const deliverCustomAcpInstructions: AcpInstructionsDelivery = {
+  eachStart: true,
+  launch: async ({ text, cwd }) => {
+    const written = await writeFolderContextFile(cwd, 'AGENTS.md', 'custom ACP', text)
+    return written ? {} : null
+  }
+}
 
 /** Compiles a user-defined custom ACP connector config into a standard generic AcpLaunchSpec. */
 export function buildCustomAcpLaunchSpec(config: CustomAcpAgentConfig): AcpLaunchSpec {

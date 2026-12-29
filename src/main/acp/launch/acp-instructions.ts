@@ -266,13 +266,6 @@ export const deliverCodeBuddyInstructions = givenEachStart(async ({ text, cwd })
   return {}
 })
 
-// Custom ACP agents have no shared protocol channel for standing instructions; writing them into
-// AGENTS.md lets standard ACP harnesses read them at start and compaction while keeping user text.
-export const deliverCustomAcpInstructions = givenEachStart(async ({ text, cwd }) => {
-  const written = await writeFolderContextFile(cwd, 'AGENTS.md', 'custom ACP', text)
-  return written ? {} : null
-})
-
 // Copilot rebuilds them at every start from its instruction sources, so each launch passes the folder.
 // Only an instructions file applies at once: an AGENTS.md there counts as nested and loads on demand.
 export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, env }) => {

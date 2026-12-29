@@ -245,7 +245,8 @@ export function useBotModelChoices(
       model,
       effort: effortOption
         ? { option: effortOption, value: effort ?? effortOption.kind.defaultValue }
-        : undefined
+        : undefined,
+      ultracode: undefined
     }
   }
   const entry = {
