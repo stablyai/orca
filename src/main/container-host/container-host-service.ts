@@ -16,6 +16,8 @@ import { parseOrcadReadinessOutput } from '../managed-server/install/orcad-remot
 import { tunneledOrcadPairingCode } from '../managed-server/lifecycle/orcad-tunneled-pairing'
 import type { Store } from '../persistence/loading-store/store'
 import type { ServeReadiness } from '../server/serve-readiness'
+import { preparationPathKey } from '../workspaces/creation/preparation/worktree-create-preparation-claim'
+import { discardRepoPreparations } from '../workspaces/creation/preparation/worktree-create-preparation-pool'
 import {
   deleteContainerHost,
   readContainerHosts,
@@ -107,6 +109,12 @@ async function create(
     gitConfig: await readGitAuthor((folders.find(({ kind }) => kind === 'git') ?? repos[0]).path),
     build: ''
   }
+  // Git deletes `.git/worktrees` with the last checkout, and a running container notices that late.
+  await Promise.all(
+    [...setups.map(({ path }) => path), ...members.map(({ sourcePath }) => sourcePath)].map(
+      (path) => discardRepoPreparations(preparationPathKey(path))
+    )
+  )
   await ensureContainerService()
   let environmentId: string | null = null
   try {
@@ -186,8 +194,9 @@ export async function startContainerHosts(): Promise<void> {
 }
 
 async function currentBuild() {
-  const image = await ensureContainerImage()
   const server = await readContainerServer(userData())
+  // Last, so that the image cannot disappear during the download of the server.
+  const image = await ensureContainerImage()
   return { build: `${image} ${server.version}`, image, server }
 }
 

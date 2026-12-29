@@ -1,46 +1,57 @@
-import { useLatestHandler } from '@/lib/use-latest-handler'
-import { useContainerHostsAvailable } from '@/runtime/hosts/container/use-container-hosts-available'
+import { getProjectHostSetupSelectionKey } from '@/lib/workspace/creation/project-host-setup-options'
 import { isHomeProject } from '@/runtime/hosts/container/move-project-to-container'
-import { useMoveProjectToContainer } from '@/runtime/hosts/container/use-move-project-to-container'
+import { useContainerHostsAvailable } from '@/runtime/hosts/container/use-container-hosts-available'
+import { useConfirmContainer } from '@/runtime/hosts/container/use-move-project-to-container'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { NewContainerRow } from '../run-target/WorkspaceRunTargetCombobox'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
-/** The "New container" row of Run on: it runs the selected project in a container, then selects it there. */
+/** The "New container" row of Run on. The container starts when the user creates the workspace. */
 export function useNewContainerRunTarget({
   noProjectRunOn,
   selectedRepo,
   selectedRepoProjectId,
+  selectedRepoExecutionHostId,
   projectHostSetupOptions,
-  onRepoChange,
+  newContainerSelected,
+  onNewContainerSelect,
+  onProjectHostSetupChange,
   onNestedDialogOpenChange
-}: NewWorkspaceComposerCardProps): { moving: boolean; newContainer?: NewContainerRow } {
+}: NewWorkspaceComposerCardProps): NewContainerRow | undefined {
   const available = useContainerHostsAvailable()
   const projects = useAppStoreKey('projects')
-  const { moving, move } = useMoveProjectToContainer()
-  // The list of repos changes during the move, so an older handler does not know the new repo.
-  const selectRepo = useLatestHandler((repoId: string) =>
-    onRepoChange(repoId, { preserveStartFrom: true, resetHost: true })
-  )
+  const confirmContainer = useConfirmContainer()
   const project = projects.find((entry) => entry.id === selectedRepoProjectId)
-  const isLocal = projectHostSetupOptions?.some(
+  const local = projectHostSetupOptions?.find(
     (option) => option.kind === 'ready' && option.hostId === LOCAL_EXECUTION_HOST_ID
   )
-  if (!available || !(noProjectRunOn || isLocal)) {
-    return { moving }
+  if (!available || !(noProjectRunOn || local)) {
+    return undefined
   }
-  if (noProjectRunOn || !project || !selectedRepo || isHomeProject(selectedRepo)) {
-    return { moving, newContainer: {} }
+  if (noProjectRunOn || !local || !project || !selectedRepo || isHomeProject(selectedRepo)) {
+    return {}
   }
-  const onNewContainer = async (): Promise<void> => {
+  const onSelect = async (): Promise<void> => {
+    if (newContainerSelected) {
+      return
+    }
+    // The dialog gives the focus back, and the Run on field opens its menu on focus.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
     // Also blocks the keyboard shortcut that creates the workspace.
     onNestedDialogOpenChange?.(true)
-    const repoId = await move(project)
+    const confirmed = await confirmContainer(project)
     onNestedDialogOpenChange?.(false)
-    if (repoId) {
-      selectRepo(repoId)
+    if (!confirmed) {
+      return
     }
+    // The container gets the files of this Mac, so the branches must come from here too.
+    if (selectedRepoExecutionHostId !== LOCAL_EXECUTION_HOST_ID) {
+      onProjectHostSetupChange?.(getProjectHostSetupSelectionKey(local))
+    }
+    onNewContainerSelect?.(project.id)
   }
-  return { moving, newContainer: { onSelect: () => void onNewContainer() } }
+  return { selected: newContainerSelected, onSelect: () => void onSelect() }
 }

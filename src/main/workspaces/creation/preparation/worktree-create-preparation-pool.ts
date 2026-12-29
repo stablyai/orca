@@ -78,14 +78,11 @@ function evictEntry(entry: PreparationEntry): Promise<void> {
 }
 
 /** A removed project has no create left to claim its armed checkouts. */
-export function discardRepoPreparations(repoPathKey: string): void {
+export async function discardRepoPreparations(repoPathKey: string): Promise<void> {
   cancelPreparationAdmissions(repoPathKey)
-  for (const entry of preparations.values()) {
-    if (entry.repoPathKey === repoPathKey) {
-      evictEntry(entry)
-    }
-  }
+  const armed = listPreparations().filter((entry) => entry.repoPathKey === repoPathKey)
   void discardCowTemplatesForRepo(repoPathKey)
+  await Promise.allSettled(armed.map(evictEntry))
 }
 
 export function listPreparations(): PreparationEntry[] {

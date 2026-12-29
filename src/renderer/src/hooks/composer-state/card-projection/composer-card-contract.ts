@@ -14,6 +14,7 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'ephemeralVmRecipes'
     | 'selectedEphemeralVmRecipeId'
     | 'ephemeralVmRecipeError'
+    | 'newContainerSelected'
     | 'selectedRepoExecutionHostId'
     | 'selectedRepoProjectId'
     | 'selectedRepoConnectionId'
@@ -54,6 +55,7 @@ export type ComposerCardActionProps = {
   onProjectChange: ComposerGroups['projectTargetActions']['handleProjectChange']
   onProjectHostSetupChange: ComposerGroups['targetChangeActions']['handleProjectHostSetupChange']
   onEphemeralVmRecipeChange: ComposerGroups['runtimeTargetSelection']['setSelectedEphemeralVmRecipeId']
+  onNewContainerSelect: ComposerGroups['runtimeTargetSelection']['setNewContainerProjectId']
   repoBackedSearchRepos?: ComposerGroups['composerTargetStore']['eligibleRepos']
   repoBackedSourcesDisabled?: boolean
   allowSmartNameAddProject?: boolean

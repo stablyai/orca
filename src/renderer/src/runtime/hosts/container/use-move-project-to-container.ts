@@ -8,19 +8,13 @@ import { ERROR_TOAST_DURATION } from '@/store/repos/repo-state'
 import type { Project } from '#shared/project/project-types'
 import { moveProjectToContainer, projectHasOpenTerminals } from './move-project-to-container'
 
-/** `move` asks first and shows the result. It returns the id of the repo in the container, or null. */
-export function useMoveProjectToContainer(): {
-  moving: boolean
-  move: (project: Pick<Project, 'id' | 'displayName' | 'kind'>) => Promise<string | null>
-} {
+type ContainerProject = Pick<Project, 'id' | 'displayName' | 'kind'>
+
+/** Tells what changes in the container. True when the user agrees. */
+export function useConfirmContainer(): (project: ContainerProject) => Promise<boolean> {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const [moving, setMoving] = useState(false)
-
-  const move = async (
-    project: Pick<Project, 'id' | 'displayName' | 'kind'>
-  ): Promise<string | null> => {
-    const name = project.displayName
+  return async (project) => {
     if (projectHasOpenTerminals(useAppStore.getState(), project.id)) {
       toast.error(t('containerHost.failed', 'Could not run the project in a container'), {
         description: t(
@@ -29,7 +23,7 @@ export function useMoveProjectToContainer(): {
         ),
         duration: ERROR_TOAST_DURATION
       })
-      return null
+      return false
     }
     const description = t(
       'containerHost.confirmDescription',
@@ -39,27 +33,44 @@ export function useMoveProjectToContainer(): {
       'containerHost.confirmOldWorkspaces',
       'Orca does not show the old workspaces there, but their files and branches stay.'
     )
-    const confirmed = await confirm({
-      title: t('containerHost.confirmTitle', 'Run {{name}} in a container?', { name }),
+    return confirm({
+      title: t('containerHost.confirmTitle', 'Run {{name}} in a container?', {
+        name: project.displayName
+      }),
       description: project.kind === 'folder' ? `${description} ${oldWorkspaces}` : description,
       confirmLabel: t('containerHost.move', 'Run in container')
     })
-    if (!confirmed) {
-      return null
+  }
+}
+
+/** `move` asks first and shows the result. */
+export function useMoveProjectToContainer(): {
+  moving: boolean
+  move: (project: ContainerProject) => Promise<void>
+} {
+  const t = useTranslate()
+  const confirmContainer = useConfirmContainer()
+  const [moving, setMoving] = useState(false)
+
+  const move = async (project: ContainerProject): Promise<void> => {
+    if (!(await confirmContainer(project))) {
+      return
     }
     setMoving(true)
-    const repoId = await moveProjectToContainer(project.id).catch((error: unknown) => {
-      toast.error(t('containerHost.failed', 'Could not run the project in a container'), {
-        description: readIpcErrorDetail(error) ?? String(error),
-        duration: ERROR_TOAST_DURATION
-      })
-      return null
-    })
+    await moveProjectToContainer(project.id).then(
+      () =>
+        toast.success(
+          t('containerHost.moved', '{{name}} runs in a container now.', {
+            name: project.displayName
+          })
+        ),
+      (error: unknown) =>
+        toast.error(t('containerHost.failed', 'Could not run the project in a container'), {
+          description: readIpcErrorDetail(error) ?? String(error),
+          duration: ERROR_TOAST_DURATION
+        })
+    )
     setMoving(false)
-    if (repoId) {
-      toast.success(t('containerHost.moved', '{{name}} runs in a container now.', { name }))
-    }
-    return repoId
   }
   return { moving, move }
 }

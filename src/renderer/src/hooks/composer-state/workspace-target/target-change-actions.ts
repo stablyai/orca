@@ -42,7 +42,8 @@ export function useTargetChangeActions(
     moveStartPoint,
     projectHostSetupOptions,
     repoId,
-    selectedRepoProjectId
+    selectedRepoProjectId,
+    setNewContainerProjectId
   } = groups.runtimeTargetSelection
   const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
     groups.sourceContextState
@@ -71,8 +72,6 @@ export function useTargetChangeActions(
       options: {
         preserveStartFrom?: boolean
         forceResetStartFrom?: boolean
-        /** The project moved, so the host the user picked before does not have it anymore. */
-        resetHost?: boolean
       } = {}
     ): void => {
       setProjectError(null)
@@ -114,7 +113,7 @@ export function useTargetChangeActions(
         ? getLinearLinkedWorkItemBranchName(linkedWorkItem)
         : undefined
       setRepoId(value)
-      if (!options.preserveStartFrom || options.resetHost) {
+      if (!options.preserveStartFrom) {
         setSelectedProjectHostSetupOverrideId(null)
         setSelectedProjectHostSetupOverrideHostId(null)
       }
@@ -251,6 +250,7 @@ export function useTargetChangeActions(
       }
       // Why: switching run host for the same project must not erase the task/PR source the user is starting from.
       userSelectedHostRef.current = true
+      setNewContainerProjectId(null)
       setSelectedProjectHostSetupOverrideId(target.id)
       setSelectedProjectHostSetupOverrideHostId(target.hostId)
       moveStartPoint(target)
@@ -265,6 +265,7 @@ export function useTargetChangeActions(
       moveStartPoint,
       projectHostSetupOptions,
       selectedRepoProjectId,
+      setNewContainerProjectId,
       setSelectedProjectHostSetupOverrideId,
       setSelectedProjectHostSetupOverrideHostId,
       userSelectedHostRef

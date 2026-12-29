@@ -194,14 +194,8 @@ export default function NewWorkspaceComposerCard(
     }
   }, [hasSetLocationOption])
   const { noProjectRunOn } = props
-  const { moving, newContainer } = useNewContainerRunTarget(props)
-  const createBlockedReason = moving
-    ? t(
-        'containerHost.composerMoving',
-        'Starting the container. The first start takes a few minutes. Then you can create the workspace.'
-      )
-    : undefined
-  const createDisabled = props.createDisabled || sparseHasUnsavedChanges || moving
+  const newContainer = useNewContainerRunTarget(props)
+  const createDisabled = props.createDisabled || sparseHasUnsavedChanges
   const shouldShowRunTargetPicker =
     Boolean(noProjectRunOn) ||
     ephemeralVmRecipes.length > 0 ||
@@ -333,7 +327,7 @@ export default function NewWorkspaceComposerCard(
     <NewWorkspaceComposerProjectSection
       {...props}
       {...runTarget}
-      disabled={sparseHasUnsavedChanges || moving}
+      disabled={sparseHasUnsavedChanges}
       projectOptions={projectOptions}
       projectDescriptionId={projectDescriptionId}
       onAddProject={handleAddProject}
@@ -418,12 +412,12 @@ export default function NewWorkspaceComposerCard(
                   'startPage.unsavedPreset',
                   'Unsaved checkout preset. Save or cancel it in the New workspace options to create.'
                 )
-              : createBlockedReason
+              : undefined
           }
           projectSection={projectSection}
           runTargetSection={
             showTarget ? (
-              <fieldset className="contents" disabled={sparseHasUnsavedChanges || moving}>
+              <fieldset className="contents" disabled={sparseHasUnsavedChanges}>
                 <ComposerRunTarget {...props} {...runTarget} />
               </fieldset>
             ) : null
@@ -458,7 +452,7 @@ export default function NewWorkspaceComposerCard(
                       'auto.components.NewWorkspaceComposerCard.unsavedPresetCreateHint',
                       'Unsaved preset changes. Save or cancel in Advanced to create.'
                     )
-                  : createBlockedReason
+                  : undefined
               }
               submitShortcutModifierLabel={getScreenSubmitModifierLabel()}
             />

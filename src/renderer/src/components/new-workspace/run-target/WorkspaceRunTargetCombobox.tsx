@@ -17,7 +17,9 @@ import type { EphemeralVmRecipeOption, RunTargetHostOption } from './run-target-
 import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 /** Without `onSelect`, the row tells what the project needs. */
-export type NewContainerRow = { onSelect?: () => void }
+export type NewContainerRow = { selected?: boolean; onSelect?: () => void }
+
+const NEW_CONTAINER_ID = 'new-container'
 
 function handleRunTargetOpenChange(open: boolean): void {
   if (open) {
@@ -126,14 +128,14 @@ export default function WorkspaceRunTargetCombobox({
   if (newContainer) {
     const needs = t('containerHost.needsProject', 'Pick another project')
     options.push({
-      id: 'new-container',
+      id: NEW_CONTAINER_ID,
       hostId: LOCAL_EXECUTION_HOST_ID,
       label: t('containerHost.newContainer', 'New container'),
       detail: t(
         'containerHost.newContainerDetail',
         'Runs this project in a Linux container that sees only the files of this project.'
       ),
-      available: false,
+      available: Boolean(newContainer.onSelect),
       group: 'ready',
       icon: <Box className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />,
       description: newContainer.onSelect ? undefined : needs,
@@ -148,7 +150,13 @@ export default function WorkspaceRunTargetCombobox({
     <RunTargetCombobox
       {...picker}
       hostOptions={options}
-      selectedHostId={selected ? getProjectHostSetupSelectionKey(selected) : null}
+      selectedHostId={
+        newContainer?.selected
+          ? NEW_CONTAINER_ID
+          : selected
+            ? getProjectHostSetupSelectionKey(selected)
+            : null
+      }
       onOpenChange={handleRunTargetOpenChange}
     />
   )

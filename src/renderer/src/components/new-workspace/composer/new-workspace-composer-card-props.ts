@@ -90,10 +90,7 @@ export type NewWorkspaceComposerCardProps = {
   projectOptions?: NewWorkspaceProjectOption[]
   selectedProjectId?: string | null
   selectedRepoIsGit: boolean
-  onRepoChange: (
-    value: string,
-    options?: { preserveStartFrom?: boolean; resetHost?: boolean }
-  ) => void
+  onRepoChange: (value: string) => void
   onProjectChange: (value: string) => void
   projectHostSetupOptions?: ProjectHostSetupOption[]
   selectedProjectHostSetupId?: string | null
@@ -108,6 +105,9 @@ export type NewWorkspaceComposerCardProps = {
   selectedEphemeralVmRecipeId?: string | null
   onEphemeralVmRecipeChange?: (recipeId: string | null) => void
   ephemeralVmRecipeError?: string | null
+  /** The project gets a container of its own when the workspace is created. */
+  newContainerSelected?: boolean
+  onNewContainerSelect?: (projectId: string) => void
   repoBackedSearchRepos?: readonly RepoOption[]
   repoBackedSourcesDisabled?: boolean
   allowSmartNameAddProject?: boolean

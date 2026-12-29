@@ -42,18 +42,22 @@ const moves = new Map<string, Promise<string>>()
  * Returns the id of the repo in the container. Throws with a message for the user.
  * The local project stays until its repos work in the container.
  */
-export function moveProjectToContainer(projectId: string): Promise<string> {
-  // The user can close the dialog during a move, open it again and start a second one.
+export function moveProjectToContainer(
+  projectId: string,
+  isCancelled = (): boolean => false
+): Promise<string> {
+  // The user can create a second workspace during the start.
   const running = moves.get(projectId)
   if (running) {
     return running
   }
-  const move = moveProject(projectId).finally(() => moves.delete(projectId))
+  const move = moveProject(projectId, isCancelled).finally(() => moves.delete(projectId))
   moves.set(projectId, move)
   return move
 }
 
-async function moveProject(projectId: string): Promise<string> {
+async function moveProject(projectId: string, isCancelled: () => boolean): Promise<string> {
+  assertNoOpenTerminals(projectId)
   const created = await window.api.containerHosts.create({ projectId })
   const hostId = toRuntimeExecutionHostId(created.environmentId)
   const setups = localProjectSetups(useAppStore.getState().projectHostSetups, projectId)
@@ -102,13 +106,9 @@ async function moveProject(projectId: string): Promise<string> {
       }
     }
     // The first start takes minutes, so a terminal can be open again.
-    if (projectHasOpenTerminals(useAppStore.getState(), projectId)) {
-      throw new Error(
-        translate(
-          'containerHost.terminalOpened',
-          'A terminal of this project was opened. Close it and try again.'
-        )
-      )
+    assertNoOpenTerminals(projectId)
+    if (isCancelled()) {
+      throw new Error(translate('containerHost.cancelled', 'The start was cancelled.'))
     }
   } catch (error) {
     await window.api.runtimeEnvironments.remove({ selector: created.environmentId })
@@ -129,6 +129,14 @@ async function moveProject(projectId: string): Promise<string> {
     )
   }
   return repoId
+}
+
+function assertNoOpenTerminals(projectId: string): void {
+  if (projectHasOpenTerminals(useAppStore.getState(), projectId)) {
+    throw new Error(
+      translate('containerHost.closeTerminals', 'Close the terminals of this project first.')
+    )
+  }
 }
 
 function addFailed(path: string): Error {

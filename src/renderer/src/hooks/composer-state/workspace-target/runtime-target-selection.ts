@@ -1,7 +1,7 @@
 import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-host-visibility'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useComposerProjectHostSetupOptions } from './use-composer-project-options'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { currentTarget, openedTarget, useRestoredTarget } from './use-is-restored-target'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
@@ -274,6 +274,14 @@ export function useComposerRuntimeTargetSelection(
       groups.composerTargetStore.initialChoices !== undefined
   })
 
+  // Keyed by project, so a switch to another project does not keep the choice.
+  const [newContainerProjectId, setNewContainerProjectId] = useState<string | null>(null)
+  const newContainerSelected =
+    !isProjectGroupTarget &&
+    !(ephemeralVmsEnabled && selectedEphemeralVmRecipeId) &&
+    newContainerProjectId !== null &&
+    newContainerProjectId === selectedRepoProjectId
+
   // Why the shared gate: a paired server's own SSH target is read from that server (#25887).
   const selectedRepoSshGateInput = selectedRepo
     ? selectRepoSshGateInput(
@@ -335,6 +343,8 @@ export function useComposerRuntimeTargetSelection(
     restoringEphemeralVmRecipe,
     setSelectedEphemeralVmRecipeId,
     ephemeralVmRecipeError,
+    newContainerSelected,
+    setNewContainerProjectId,
     selectedRepoConnectionId,
     selectedRepoSshStatus,
     selectedRepoRequiresConnection,
