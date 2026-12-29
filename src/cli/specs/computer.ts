@@ -44,11 +44,13 @@ export const COMPUTER_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['computer', 'permissions'],
-    summary: 'Open computer-use permission setup',
+    summary:
+      'Legacy permission setup; denied on macOS (use computer privileged-run or manual Settings)',
     rootHelp: {
       section: 'Computer Use',
       order: -1,
-      summary: 'Show or open computer-use permission setup'
+      summary:
+        'Legacy permission setup; denied on macOS (use computer privileged-run or manual Settings)'
     },
     usage: 'orca computer permissions [--id <accessibility|screenshots>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id']

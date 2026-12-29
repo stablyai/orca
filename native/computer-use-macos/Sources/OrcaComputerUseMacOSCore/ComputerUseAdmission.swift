@@ -20,6 +20,14 @@ public final class ComputerUseAdmission {
         for item in locks { try Self.validate(path: item.path, fd: item.fd, directory: item.directory) }
     }
 
+    public static func acquireRequest(directory: URL? = nil, now: UInt64 = UInt64(ProcessInfo.processInfo.systemUptime)) throws -> ComputerUseAdmission {
+        let reservation = try acquire(privileged: false, directory: directory)
+        defer { reservation.release() }
+        try PrivilegedCUARequestBudget.reserve(admission: reservation, now: now)
+        reservation.release()
+        return try acquire(privileged: true, directory: directory)
+    }
+
     public static func acquire(privileged: Bool, directory: URL? = nil) throws -> ComputerUseAdmission {
         guard let home = getpwuid(getuid())?.pointee.pw_dir else { throw Failure.unavailable }
         let root = directory ?? URL(fileURLWithPath: String(cString: home), isDirectory: true)

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { MACOS_DEPLOYMENT_TARGET } from '../posix/build-provider-exec.mjs'
+import { assertApprovalProvisioningProfile } from './approval-provisioning-profile.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '../../../..')
 const packagePath = path.join(repoRoot, 'native', 'computer-use-macos')
@@ -107,21 +108,9 @@ function createApprovalApp() {
     return result.stdout.trim()
   }
   const teams = JSON.parse(property('TeamIdentifier', 'json'))
-  const groups = JSON.parse(property('Entitlements.keychain-access-groups', 'json'))
+  const entitlements = JSON.parse(property('Entitlements', 'json'))
   const expires = Date.parse(property('ExpirationDate', 'raw'))
-  const group = `${team}.com.stablyai.orca.computer-use.approval`
-  if (
-    !Array.isArray(teams) ||
-    !teams.includes(team) ||
-    !Array.isArray(groups) ||
-    !groups.some((value) => value === group || value === `${team}.*`) ||
-    !Number.isFinite(expires) ||
-    expires <= Date.now()
-  ) {
-    throw new Error(
-      'Privileged CUA profile does not authorize this signing team and keychain group'
-    )
-  }
+  assertApprovalProvisioningProfile({ teams, entitlements, expires }, team, Date.now())
   mkdirSync(path.dirname(executable), { recursive: true })
   copyFileSync(profile, path.join(approvalApp, 'Contents', 'embedded.provisionprofile'))
   copyFileSync(path.join(packagePath, '.build', 'release', 'orca-privileged-cua'), executable)

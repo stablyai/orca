@@ -39,6 +39,7 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
     private let plan: PrivilegedCUAPlan?
     private let run: PrivilegedCUARun?
     private let policyVerifier: (any PrivilegedCuaPolicyVerifier)?
+    private let requester: RequesterLifetime?
     private var window: NSWindow!
     private var button: NSButton!
     private var label: NSTextField!
@@ -52,9 +53,9 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
     init(group: String, host: Data, pane: PrivilegedCUAPane?, policyVerifier: (any PrivilegedCuaPolicyVerifier)? = nil) throws {
         self.group = group; self.host = host; self.pane = pane
         self.policyVerifier = policyVerifier
-        admission = try ComputerUseAdmission.acquire(privileged: true)
+        requester = pane == nil ? nil : try RequesterLifetime { finish("cancelled") }
+        admission = try (pane == nil ? ComputerUseAdmission.acquire(privileged: true) : ComputerUseAdmission.acquireRequest())
         if let pane {
-            try PrivilegedCUARequestBudget.reserve(admission: admission, now: UInt64(Date().timeIntervalSince1970))
             let now = UInt64(Date().timeIntervalSince1970)
             let requested = try PrivilegedCUAPlan(host: host, executor: random(16), nonce: random(32), pane: pane.rawValue, issuedAt: now, expiresAt: now + 120)
             plan = requested
@@ -93,7 +94,7 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
                 guard let self, self.window.isVisible else { return }
                 guard ReviewActivationPolicy.invalidates(isOwnProcess: activated?.processIdentifier == getpid(),
                     authenticating: self.authenticating, bundle: activated?.bundleIdentifier,
-                    appleSigned: self.authenticating && Self.isAppleAuthenticationApp(activated)) else { return }
+                    appleSigned: self.authenticating && AppleApplicationIntegrity.isAuthenticationApp(activated)) else { return }
                 self.invalidated = true
                 self.button.isEnabled = false
             }
@@ -125,6 +126,7 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
 
     private func operatorClicked() -> Bool {
         guard (try? admission.validate()) != nil else { return false }
+        if let requester, (try? requester.check()) == nil { return false }
         guard NSApp.isActive, window.isVisible, NSApp.keyWindow === window,
               let event = NSApp.currentEvent, event.type == .leftMouseUp, event.window === window else { return false }
         return !busy && !invalidated && !SessionLockProbe.isLocked()
@@ -150,8 +152,10 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
                     guard let self, let context = self.authenticationContext else { finish("approval_required") }
                     self.authenticating = false
                     defer { context.invalidate(); self.authenticationContext = nil }
-                    if NSApp.isActive, self.window.isVisible { self.window.makeKey() }
-                    guard allowed, !self.invalidated, !SessionLockProbe.isLocked(),
+                    guard allowed, !self.invalidated, !SessionLockProbe.isLocked(), self.window.isVisible else { finish("approval_required") }
+                    NSApp.activate(ignoringOtherApps: true)
+                    self.window.makeKey()
+                    guard
                           NSApp.isActive, NSApp.keyWindow === self.window else { finish("approval_required") }
                     do {
                         try self.admission.validate()
@@ -167,10 +171,12 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
     }
 
     private func approved(context: LAContext) throws {
+        try requester?.check()
         let key = try ApprovalKey.key(group: group, context: context)
         let publicKey = try ApprovalKey.publicBytes(key)
         let transcript = Data("orca.privileged-cua.enrollment.v1\0".utf8) + host + publicKey
         guard let plan, let pane, let run else {
+            try EnrollmentKeyBinding.confirm(displayed: try enrollmentKey.map { try ApprovalKey.publicBytes($0) }, loaded: publicKey, matches: 1)
             let signature = try ApprovalKey.sign(transcript, key: key)
             try ApprovalKey.store(transcript + signature, account: "enrollment", group: group)
             finish("enrolled", success: true)
@@ -189,16 +195,11 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
         // Store signed intent before the only effect. Lost results must never retry the run.
         try ApprovalKey.store(plan.digest + proof, account: "run-" + plan.nonce.base64EncodedString(), group: group)
         let target = URL(fileURLWithPath: "/System/Applications/System Settings.app", isDirectory: true)
-        var code: SecStaticCode?
-        var requirement: SecRequirement?
-        guard SecStaticCodeCreateWithPath(target as CFURL, [], &code) == errSecSuccess,
-              SecRequirementCreateWithString("anchor apple and identifier \"com.apple.systempreferences\"" as CFString, [], &requirement) == errSecSuccess,
-              let code, let requirement, SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess else {
-            throw PrivilegedCUAError.targetChanged
-        }
+        try AppleApplicationIntegrity.validate(target, identifier: "com.apple.systempreferences")
         try admission.validate()
         try preconditions().check()
         try run.dispatch(now: UInt64(Date().timeIntervalSince1970), preconditions: true) {
+            try requester?.check()
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
             print("{\"phase\":\"dispatching\"}"); fflush(stdout)
@@ -208,22 +209,12 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
         }
     }
 
-    private static func isAppleAuthenticationApp(_ app: NSRunningApplication?) -> Bool {
-        guard let app, SensitiveSurfacePolicy.isSystemAuthentication(bundle: app.bundleIdentifier),
-              let url = app.executableURL, let bundle = app.bundleIdentifier else { return false }
-        var code: SecStaticCode?, requirement: SecRequirement?
-        return SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess
-            && SecRequirementCreateWithString("anchor apple and identifier \"\(bundle)\"" as CFString, [], &requirement) == errSecSuccess
-            && code != nil && requirement != nil && SecStaticCodeCheckValidity(code!, [], requirement!) == errSecSuccess
-    }
-
     private func preconditions() -> PrivilegedCUAPreconditions {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         let authenticationVisible = windows == nil || windows!.contains { item in
             let pid = item[kCGWindowOwnerPID as String] as? pid_t
             if pid == getpid() { return false }
-            let bundle = pid.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
-            return SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: bundle)
+            return SensitiveSurfacePolicy.visibleWindowIsProtected(item)
         }
         return PrivilegedCUAPreconditions(reviewVisible: window.isVisible,
             reviewFocused: NSApp.isActive && NSApp.keyWindow === window,

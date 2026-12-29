@@ -35,12 +35,7 @@ enum ApprovalKey {
               let values = info as? [String: Any], let flags = values[kSecCodeInfoFlags as String] as? UInt32,
               flags & 0x10000 != 0 else { throw PrivilegedCUAError.operatorPresenceUnavailable }
         let entitlements = values[kSecCodeInfoEntitlementsDict as String] as? [String: Any] ?? [:]
-        guard entitlements["com.apple.security.get-task-allow"] as? Bool != true,
-              entitlements["com.apple.security.cs.disable-library-validation"] as? Bool != true,
-              entitlements["com.apple.security.cs.allow-jit"] as? Bool != true,
-              entitlements["keychain-access-groups"] as? [String] == [team + "." + bundleID] else {
-            throw PrivilegedCUAError.operatorPresenceUnavailable
-        }
+        try ApprovalKeyProfile.validateEntitlements(entitlements, group: team + "." + bundleID)
         return team + "." + bundleID
     }
 
@@ -55,10 +50,16 @@ enum ApprovalKey {
             kSecAttrAccessGroup as String: group, kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecUseDataProtectionKeychain as String: true, kSecReturnRef as String: true,
             kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
             kSecUseAuthenticationContext as String: context,
         ]
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let attributes = result as? [String: Any], let value = attributes[kSecValueRef as String],
+              let matches = result as? [[String: Any]] else {
+            throw PrivilegedCUAError.operatorPresenceUnavailable
+        }
+        guard matches.count == 1 else { throw PrivilegedCUAError.enrollmentRecoveryRequired }
+        let attributes = matches[0]
+        guard let value = attributes[kSecValueRef as String],
               CFGetTypeID(value as CFTypeRef) == SecKeyGetTypeID() else {
             throw PrivilegedCUAError.operatorPresenceUnavailable
         }
@@ -67,6 +68,14 @@ enum ApprovalKey {
     }
 
     static func create(group: String) throws -> SecKey {
+        let lookupContext = LAContext()
+        lookupContext.interactionNotAllowed = true
+        defer { lookupContext.invalidate() }
+        let existing: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: tag,
+            kSecAttrAccessGroup as String: group, kSecUseDataProtectionKeychain as String: true,
+            kSecReturnAttributes as String: true, kSecUseAuthenticationContext as String: lookupContext]
+        var found: CFTypeRef?
+        try EnrollmentKeyBinding.requireNoExistingKey(SecItemCopyMatching(existing as CFDictionary, &found))
         var error: Unmanaged<CFError>?
         let access = try ApprovalKeyProfile.accessControl()
         let attributes: [String: Any] = [
@@ -77,6 +86,7 @@ enum ApprovalKey {
                 kSecAttrAccessControl as String: access],
         ]
         guard let key = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
+            if let error, CFErrorGetCode(error.takeUnretainedValue()) == Int(errSecDuplicateItem) { throw PrivilegedCUAError.enrollmentRecoveryRequired }
             throw PrivilegedCUAError.operatorPresenceUnavailable
         }
         return key
@@ -142,14 +152,12 @@ enum ApprovalKey {
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { throw PrivilegedCUAError.approvalRequired }
-        let records = try rows.map { row -> (String, Date) in
-            guard let account = row[kSecAttrAccount as String] as? String,
-                  let created = row[kSecAttrCreationDate as String] as? Date else { throw PrivilegedCUAError.approvalRequired }
-            return (account, created)
-        }
-        for account in ApprovalIntentRetention.removals(records: records, now: Date()) {
+        let metadata = try ApprovalIntentRetention.metadata(rows)
+        if metadata.skipped > 0 { fputs("privileged-cua: skipped bounded unreadable intent metadata; revoke enrollment for recovery\n", stderr) }
+        for account in ApprovalIntentRetention.removals(records: metadata.records, now: Date()) {
             query = item(account, group: group)
-            guard SecItemDelete(query as CFDictionary) == errSecSuccess else { throw PrivilegedCUAError.approvalRequired }
+            let status = SecItemDelete(query as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw PrivilegedCUAError.approvalRequired }
         }
     }
 }

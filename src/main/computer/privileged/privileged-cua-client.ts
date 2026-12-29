@@ -29,6 +29,8 @@ export async function requestPrivilegedCuaRun(
     )
   }
   const result = await runProcess({
+    // The native NOTE_EXIT watch must observe this requester, not an independent launcher.
+    launch: () => null,
     program: executable,
     args: ['--request', pane],
     env: { ...process.env, ORCA_BACKGROUND_LAUNCH: '1' },

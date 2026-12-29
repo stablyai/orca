@@ -3,6 +3,9 @@ import Foundation
 import LocalAuthentication
 import ApplicationServices
 import Security
+import AppKit
+import CoreGraphics
+import Darwin
 import XCTest
 @testable import OrcaComputerUseMacOSCore
 
@@ -176,7 +179,7 @@ final class PrivilegedCUASecurityTests: XCTestCase {
             var values = ["CFBundleExecutable": "fixture", "CFBundlePackageType": "APPL"]
             values["CFBundleIdentifier"] = bundle
             try PropertyListSerialization.data(fromPropertyList: values, format: .xml, options: 0).write(to: plist)
-            if bundle == "org.example.fixture" { XCTAssertEqual(try NormalApplicationLaunch.validate(app), bundle) }
+            if bundle == "org.example.fixture" { XCTAssertEqual(try NormalApplicationLaunch.validate(app).bundleID, bundle) }
             else { XCTAssertThrowsError(try NormalApplicationLaunch.validate(app)) }
         }
         XCTAssertThrowsError(try NormalApplicationLaunch.validate(executable))
@@ -290,6 +293,170 @@ final class PrivilegedCUASecurityTests: XCTestCase {
         let start = ProcessInfo.processInfo.systemUptime
         XCTAssertThrowsError(try PrivilegedCUAPolicy.check(plan: plan, authorization: .biometric, verifier: Hanging(), now: plan.issuedAt))
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 2.5)
+    }
+
+    func testPromptOwnersDistinguishTrustedChromeFromUnknownWindows() {
+        for owner in ["com.apple.SecurityAgent", "com.apple.CoreServicesUIAgent", "com.apple.systempreferences", SensitiveSurfacePolicy.approvalBundle] {
+            XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: owner, ownerName: "Window Server", layer: 24, systemProcess: true))
+        }
+        XCTAssertFalse(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil, ownerName: "Window Server", layer: 24, systemProcess: true))
+        XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil, ownerName: "Window Server", layer: 24, systemProcess: false))
+        XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil, ownerName: "unknown", layer: 0, systemProcess: true))
+        XCTAssertFalse(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: "com.apple.dock", layer: 20, systemProcess: true))
+        XCTAssertFalse(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: "com.apple.systemuiserver", layer: 25, systemProcess: true))
+        XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: "com.apple.loginwindow", layer: 2000, systemProcess: true))
+        XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: "com.apple.controlcenter", layer: 0, systemProcess: true))
+    }
+
+    func testRealCGWindowListChromeAndProtectedOwners() throws {
+        let rows = try XCTUnwrap(CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]])
+        var chrome = 0
+        for row in rows {
+            if row[kCGWindowOwnerName as String] as? String == "Window Server", row[kCGWindowLayer as String] as? Int == 24 {
+                chrome += 1
+                XCTAssertFalse(SensitiveSurfacePolicy.visibleWindowIsProtected(row))
+            }
+            if let pid = row[kCGWindowOwnerPID as String] as? pid_t,
+               let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+               SensitiveSurfacePolicy.promptBundles.contains(bundle) {
+                XCTAssertTrue(SensitiveSurfacePolicy.visibleWindowIsProtected(row))
+                if SensitiveSurfacePolicy.isSystemAuthentication(bundle: bundle) {
+                    XCTAssertTrue(AppleApplicationIntegrity.isAuthenticationApp(NSRunningApplication(processIdentifier: pid)))
+                }
+            }
+        }
+        XCTAssertGreaterThan(chrome, 0, "Live Window Server menubar fixture is required")
+    }
+
+    func testRealUnlockedDesktopHasNoFalseProtectedPrompts() throws {
+        guard !SessionLockProbe.isLocked() else { throw XCTSkip("Operator must unlock this Mac for ordinary-desktop acceptance") }
+        let rows = try XCTUnwrap(CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]])
+        let activePrompts = rows.contains { row in
+            guard let pid = row[kCGWindowOwnerPID as String] as? pid_t,
+                  let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { return false }
+            return SensitiveSurfacePolicy.promptBundles.contains(bundle)
+        }
+        guard !activePrompts else { throw XCTSkip("Operator must close protected prompts and System Settings for ordinary-desktop acceptance") }
+        XCTAssertFalse(rows.contains(where: SensitiveSurfacePolicy.visibleWindowIsProtected))
+        XCTAssertFalse(SessionLockProbe.isLocked(), "Session changed during live acceptance")
+    }
+
+    func testDirectoryRenameAndReplacementInvalidateHeldAdmission() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let root = directory.appendingPathComponent("admission"), moved = directory.appendingPathComponent("moved")
+        let admission = try ComputerUseAdmission.acquire(privileged: true, directory: root)
+        defer { admission.release() }
+        try FileManager.default.moveItem(at: root, to: moved)
+        XCTAssertThrowsError(try admission.validate())
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        XCTAssertThrowsError(try admission.validate())
+        // Same-UID replacement creates a new lock domain; the original holder must deny before any effect.
+        let replacement = try ComputerUseAdmission.acquire(privileged: true, directory: root)
+        replacement.release()
+        XCTAssertThrowsError(try admission.validate())
+    }
+
+    func testCanonicalLaunchURLIgnoresAliasSwapAndRejectsTargetReplacement() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let apps = [directory.appendingPathComponent("Original.app"), directory.appendingPathComponent("Other.app")]
+        for app in apps {
+            let contents = app.appendingPathComponent("Contents"), executable = contents.appendingPathComponent("MacOS/fixture")
+            try FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("fixture".utf8).write(to: executable)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+            try PropertyListSerialization.data(fromPropertyList: ["CFBundlePackageType": "APPL", "CFBundleIdentifier": "org.example.fixture", "CFBundleExecutable": "fixture"], format: .xml, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
+        }
+        let alias = directory.appendingPathComponent("Alias.app")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: apps[0])
+        let validated = try NormalApplicationLaunch.validate(alias)
+        XCTAssertEqual(validated.url, apps[0].resolvingSymlinksInPath().standardizedFileURL)
+        try FileManager.default.removeItem(at: alias)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: apps[1])
+        XCTAssertEqual(try validated.revalidate(), validated.url)
+        try FileManager.default.moveItem(at: apps[0], to: directory.appendingPathComponent("Moved.app"))
+        try FileManager.default.createSymbolicLink(at: apps[0], withDestinationURL: apps[1])
+        XCTAssertThrowsError(try validated.revalidate())
+    }
+
+    func testInterruptedEnrollmentRequiresExplicitRecoveryAndExactFingerprint() throws {
+        XCTAssertNoThrow(try EnrollmentKeyBinding.requireNoExistingKey(errSecItemNotFound))
+        for status in [errSecSuccess, errSecDuplicateItem, errSecInteractionNotAllowed] {
+            XCTAssertThrowsError(try EnrollmentKeyBinding.requireNoExistingKey(status))
+        }
+        let shown = Data(repeating: 1, count: 65), other = Data(repeating: 2, count: 65)
+        XCTAssertNoThrow(try EnrollmentKeyBinding.confirm(displayed: shown, loaded: shown, matches: 1))
+        for count in [0, 2] { XCTAssertThrowsError(try EnrollmentKeyBinding.confirm(displayed: shown, loaded: shown, matches: count)) }
+        XCTAssertThrowsError(try EnrollmentKeyBinding.confirm(displayed: shown, loaded: other, matches: 1))
+        XCTAssertThrowsError(try EnrollmentKeyBinding.confirm(displayed: nil, loaded: shown, matches: 1))
+    }
+
+    func testMalformedIntentMetadataHasBoundedRecoveryWithoutWedgingValidRuns() throws {
+        let metadata = try ApprovalIntentRetention.metadata([[kSecAttrAccount as String: "run-missing-date"], [:],
+            [kSecAttrAccount as String: "enrollment"], [kSecAttrAccount as String: "run-valid", kSecAttrCreationDate as String: Date()]])
+        XCTAssertEqual(metadata.skipped, 1)
+        XCTAssertEqual(ApprovalIntentRetention.removals(records: metadata.records, now: Date()), ["run-missing-date"])
+        XCTAssertThrowsError(try ApprovalIntentRetention.metadata(Array(repeating: [:], count: 17)))
+    }
+
+    func testApprovalAppRejectsEveryInjectionEntitlementAndMalformedFlags() throws {
+        let base: [String: Any] = ["keychain-access-groups": ["TEAM.approval"]]
+        XCTAssertNoThrow(try ApprovalKeyProfile.validateEntitlements(base, group: "TEAM.approval"))
+        for key in ["com.apple.security.get-task-allow", "com.apple.security.cs.disable-library-validation", "com.apple.security.cs.allow-jit",
+            "com.apple.security.cs.allow-dyld-environment-variables", "com.apple.security.cs.allow-unsigned-executable-memory",
+            "com.apple.security.cs.disable-executable-page-protection", "com.apple.security.cs.debugger"] {
+            for value: Any in [true, "true"] {
+                var changed = base; changed[key] = value
+                XCTAssertThrowsError(try ApprovalKeyProfile.validateEntitlements(changed, group: "TEAM.approval"))
+            }
+        }
+    }
+
+    func testStrictAppleSettingsBundleValidationWithoutActivation() throws {
+        let target = URL(fileURLWithPath: "/System/Applications/System Settings.app")
+        XCTAssertNoThrow(try AppleApplicationIntegrity.validate(target, identifier: "com.apple.systempreferences"))
+        XCTAssertThrowsError(try AppleApplicationIntegrity.validate(target, identifier: "com.apple.SecurityAgent"))
+        XCTAssertThrowsError(try AppleApplicationIntegrity.validate(URL(fileURLWithPath: "/tmp/CopiedSecurityAgent.app"), identifier: "com.apple.SecurityAgent"))
+    }
+
+    func testBudgetIsSpentBeforeExclusiveAdmissionAndRejectsPartialRecords() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let reader = try ComputerUseAdmission.acquire(privileged: false, directory: directory)
+        XCTAssertThrowsError(try ComputerUseAdmission.acquireRequest(directory: directory, now: 1000))
+        reader.release()
+        XCTAssertThrowsError(try ComputerUseAdmission.acquireRequest(directory: directory, now: 1001))
+        let request = try ComputerUseAdmission.acquireRequest(directory: directory, now: 1150)
+        request.release()
+        try Data("partial:".utf8).write(to: directory.appendingPathComponent("request-budget"))
+        XCTAssertThrowsError(try ComputerUseAdmission.acquireRequest(directory: directory, now: 2000))
+    }
+
+    func testRequesterDeathCancelsNativeChildAndReleasesAdmission() throws {
+        let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let probe = package.appendingPathComponent(".build/debug/AdmissionProbe")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let process = Process(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "\"$0\" watch-parent \"$1\" & wait", probe.path, directory.path]
+        process.standardOutput = output; process.standardError = Pipe()
+        process.environment = ProcessInfo.processInfo.environment.merging(["ORCA_BACKGROUND_LAUNCH": "1"]) { _, next in next }
+        try process.run()
+        defer {
+            if process.isRunning { kill(process.processIdentifier, SIGKILL); process.waitUntilExit() }
+            if !FileManager.default.fileExists(atPath: directory.appendingPathComponent("cancelled").path),
+               let text = try? String(contentsOf: directory.appendingPathComponent("pid"), encoding: .utf8), let pid = Int32(text) { kill(pid, SIGKILL) }
+        }
+        XCTAssertEqual(output.fileHandleForReading.readData(ofLength: 6), Data("ready\n".utf8))
+        XCTAssertThrowsError(try ComputerUseAdmission.acquire(privileged: false, directory: directory))
+        kill(process.processIdentifier, SIGKILL); process.waitUntilExit()
+        let cancelled = directory.appendingPathComponent("cancelled"), deadline = Date().addingTimeInterval(3)
+        while !FileManager.default.fileExists(atPath: cancelled.path), Date() < deadline { Thread.sleep(forTimeInterval: 0.02) }
+        XCTAssertEqual(try String(contentsOf: cancelled, encoding: .utf8), "cancelled")
+        let released = try ComputerUseAdmission.acquire(privileged: true, directory: directory)
+        released.release()
     }
 
     func testConcurrentRunSpendIsAtomic() throws {

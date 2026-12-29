@@ -7,6 +7,7 @@ public enum PrivilegedCUAError: String, Error {
     case approvalRequired = "approval_required"
     case expired, replay, targetChanged = "target_changed"
     case policyDenied = "policy_denied"
+    case enrollmentRecoveryRequired = "enrollment_recovery_required"
 }
 
 public enum PrivilegedCUAPane: UInt64, CaseIterable {

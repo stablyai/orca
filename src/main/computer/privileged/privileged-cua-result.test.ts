@@ -57,13 +57,16 @@ describe('native privileged launch result boundary', () => {
       )
     ).toThrow(expect.objectContaining({ code: 'outcome_unknown' }))
   })
-  it('preserves safe native denials without exposing output', () => {
-    expect(() =>
-      privilegedCuaResult(
-        result({ code: 13, stdout: '{"ok":false,"code":"expired"}', stderr: 'sensitive' })
-      )
-    ).toThrow(expect.objectContaining({ code: 'expired' }))
-  })
+  it.each(['expired', 'enrollment_recovery_required'])(
+    'preserves safe native denial %s without exposing output',
+    (code) => {
+      expect(() =>
+        privilegedCuaResult(
+          result({ code: 13, stdout: `{"ok":false,"code":"${code}"}`, stderr: 'sensitive' })
+        )
+      ).toThrow(expect.objectContaining({ code }))
+    }
+  )
   it('uses the checkout instead of Electron development resources', () => {
     expect(
       privilegedCuaExecutable({

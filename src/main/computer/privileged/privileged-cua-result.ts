@@ -47,7 +47,8 @@ export function privilegedCuaResult(result: Awaited<ReturnType<typeof runProcess
           'cancelled',
           'expired',
           'target_changed',
-          'policy_denied'
+          'policy_denied',
+          'enrollment_recovery_required'
         ].find((code) => terminal === `{"ok":false,"code":"${code}"}`)
       : undefined
   throw new RuntimeClientError(

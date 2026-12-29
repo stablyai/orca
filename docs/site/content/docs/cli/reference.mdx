@@ -417,13 +417,15 @@ orca browser screenshot --worktree active --json
 Use `orca computer` for native desktop apps outside the built-in browser:
 
 ```bash
-orca computer permissions --json
+orca computer capabilities --json
 orca computer list-apps --json
 orca computer launch-app Safari --json
 orca computer get-app-state --app com.apple.Safari --json
 orca computer click --app com.apple.Safari --element-index 12 --json
 orca computer paste-text --app com.apple.Safari --text "hello" --json
 ```
+
+On macOS, permission changes remain operator actions. With explicit operator agreement, `orca computer privileged-run --pane accessibility --json` (or `--pane screenshots`) requests biometric-reviewed navigation on a provisioned, enrolled local Mac. Otherwise open System Settings manually. The legacy `computer permissions` command is denied on macOS.
 
 See [Computer use](/docs/cli/computer-use) for the full workflow and permission setup.
 

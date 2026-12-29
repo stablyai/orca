@@ -749,9 +749,10 @@ final class Provider {
             throw ProviderError.coded("app_blocked", "app '\(bundle)' is blocked for safety")
         }
         let root = AXUIElementCreateApplication(app.pid)
-        for window in try NormalAccessibilityGuard.elements(root, attribute: kAXWindowsAttribute as String) {
+        for window in try NormalAccessibilityGuard.elements(root, attribute: kAXWindowsAttribute as String, required: true) {
             try assertNormalWindowSafe(window, bundle: app.bundleId)
         }
+        try assertNormalWindowSafe(root, bundle: app.bundleId)
     }
 
     private func launchApp(params: [String: JSONValue]) throws -> [String: Any] {
@@ -765,8 +766,9 @@ final class Provider {
         guard let url = installedApplicationURL(query) else {
             throw ProviderError.coded("app_not_found", "app '\(query)' is not running and no installed app has that name, bundle ID or path")
         }
+        let target = try NormalApplicationLaunch.validate(url)
         do {
-            let bundleId = try NormalApplicationLaunch.validate(url)
+            let bundleId = target.bundleID
             if blockedBundleIds.contains(bundleId) {
                 throw ProviderError.coded("app_blocked", "app '\(bundleId)' is blocked for safety")
             }
@@ -783,7 +785,8 @@ final class Provider {
             pid = try BlockingAsync.run(timeout: 30, timeoutMessage: "launching '\(query)' timed out") {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = activate
-                return try await NSWorkspace.shared.openApplication(at: url, configuration: configuration).processIdentifier
+                let canonicalURL = try target.revalidate()
+                return try await NSWorkspace.shared.openApplication(at: canonicalURL, configuration: configuration).processIdentifier
             }
         } catch let error as ProviderError {
             throw error
@@ -919,12 +922,12 @@ final class Provider {
         let focused = try focusedWindow(appElement: appElement, app: app, inventory: inventory)
         let focusedTitle = stringAttribute(focused, kAXTitleAttribute as String) ?? app.name
         let canCaptureScreenshot = includeScreenshot && canCaptureScreen()
-        guard let capture = WindowCapture.resolve(
+        guard var capture = WindowCapture.resolve(
             candidates: observable.map(\.candidate),
             titleHint: focusedTitle,
             windowId: windowId,
             windowIndex: windowIndex,
-            captureImage: canCaptureScreenshot
+            captureImage: false
         ) else {
             if let windowId, inventory.unreadableOtherSpace.contains(windowId) {
                 throw unreadableOtherSpaceError(app)
@@ -937,6 +940,8 @@ final class Provider {
         guard let window = target?.element ?? matchingWindow(appElement: appElement, capture: capture, focused: focused, explicitTarget: windowId != nil || windowIndex != nil) else {
             throw ProviderError.coded("window_not_found", "could not match accessibility window to requested window; run get-app-state again or retry without a window selector")
         }
+        try assertNormalWindowSafe(window, bundle: app.bundleId)
+        capture.loadImage(enabled: canCaptureScreenshot)
         // Why: a window first read after a large tree walk gets a remote-token id past the lookup's range, so keep the element
         // for when the window moves to another Space.
         otherSpaceLookups = otherSpaceLookups.filter { pidIsLive($0.key) }
@@ -974,6 +979,7 @@ final class Provider {
             elementOrder = subtree.base.elementOrder.filter { kept[$0] != nil } + indexes.order
         }
         // Why: what CoreGraphics captures of an off-stage window is its Stage Manager thumbnail.
+        try assertNormalWindowSafe(window, bundle: app.bundleId)
         let screenshot = includeScreenshot && !visibility.isOffStage ? capture.screenshotPayload(screenshotOptions) : nil
         let screenshotStatus: ScreenshotStatus = if screenshot != nil {
             .captured
@@ -1562,9 +1568,7 @@ private func assertNoProtectedPrompt() throws {
         throw ProviderError.coded("computer_use_paused", "Cannot verify protected-window exclusion")
     }
     for window in windows {
-        let bundle = (window[kCGWindowOwnerPID as String] as? pid_t)
-            .flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
-        if SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: bundle) {
+        if SensitiveSurfacePolicy.visibleWindowIsProtected(window) {
             throw ProviderError.coded("computer_use_paused", "Computer Use is paused while a protected system surface is visible")
         }
     }
@@ -1573,7 +1577,9 @@ private func assertNoProtectedPrompt() throws {
 private func assertNormalWindowSafe(_ root: AXUIElement, bundle: String?) throws {
     var pending: [(AXUIElement, Int)] = [(root, 0)]
     var visited = 0
+    var seen = Set<AXUIElement>()
     while let (element, depth) = pending.popLast() {
+        if !seen.insert(element).inserted { continue }
         visited += 1
         guard visited <= 8192, depth <= 32 else {
             throw ProviderError.coded("approval_required", "Cannot verify protected control exclusion")
@@ -1586,6 +1592,11 @@ private func assertNormalWindowSafe(_ root: AXUIElement, bundle: String?) throws
         let children = try NormalAccessibilityGuard.elements(element, attribute: kAXChildrenAttribute as String)
             + NormalAccessibilityGuard.elements(element, attribute: "AXSheets")
         pending.append(contentsOf: children.map { ($0, depth + 1) })
+        for attribute in [kAXFocusedWindowAttribute as String, kAXFocusedUIElementAttribute as String] {
+            if let focused = try NormalAccessibilityGuard.element(element, attribute: attribute) {
+                pending.append((focused, depth + 1))
+            }
+        }
     }
 }
 
@@ -2628,7 +2639,11 @@ struct WindowCapture {
     let layer: Int
     let bounds: CGRect
     let title: String?
-    let image: CapturedImage?
+    private(set) var image: CapturedImage?
+
+    mutating func loadImage(enabled: Bool) {
+        if enabled { image = Self.captureImage(windowId: windowId, bounds: bounds) }
+    }
 
     static func resolve(
         pid: pid_t,

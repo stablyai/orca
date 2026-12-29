@@ -30,4 +30,10 @@ public enum NormalAccessibilityGuard {
         guard elements.allSatisfy({ CFGetTypeID($0) == AXUIElementGetTypeID() }) else { throw PrivilegedCUAError.approvalRequired }
         return elements
     }
+
+    public static func element(_ element: AXUIElement, attribute: String) throws -> AXUIElement? {
+        guard let value = try read(element, attribute: attribute) else { return nil }
+        guard CFGetTypeID(value) == AXUIElementGetTypeID() else { throw PrivilegedCUAError.approvalRequired }
+        return (value as! AXUIElement)
+    }
 }
