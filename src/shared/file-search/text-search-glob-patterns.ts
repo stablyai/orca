@@ -106,9 +106,6 @@ export function normalizeRootSearchInclude(includePattern?: string): string | un
 function rootDotSlashGlob(glob: string): string {
   const negation = glob.startsWith('!') ? '!' : ''
   const rest = glob.slice(negation.length)
-  if (isSearchRootGlob(rest)) {
-    return `${negation}/**`
-  }
   const rooted = rest.replace(/^(?:\.\/+)+/, '')
   return rooted === rest || !rooted ? glob : `${negation}/${rooted}`
 }
