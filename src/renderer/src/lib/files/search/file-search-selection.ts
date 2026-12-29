@@ -1,3 +1,5 @@
+import { codePointWidthAt } from '#shared/text/surrogate-safe-text-slice'
+
 export type FileSearchSelectedTextProvider = () => string | null | undefined
 export const FILE_SEARCH_SELECTED_TEXT_MAX_CHARS = 2 * 1024
 
@@ -27,9 +29,26 @@ export function normalizeSelectedTextForFileSearch(text: string | null | undefin
     ) {
       continue
     }
-    normalized = appendSelectedTextSearchLine(normalized, text, lineStart, index)
-    if (normalized.length >= FILE_SEARCH_SELECTED_TEXT_MAX_CHARS) {
-      break
+    const trimmedStart = findSelectedTextLineTrimStart(text, lineStart, index)
+    const trimmedEnd = findSelectedTextLineTrimEnd(text, trimmedStart, index)
+    if (trimmedStart < trimmedEnd) {
+      const prefix = normalized.length > 0 ? ' ' : ''
+      const limitEnd =
+        trimmedStart + (FILE_SEARCH_SELECTED_TEXT_MAX_CHARS - normalized.length - prefix.length)
+      let sliceEnd = Math.min(trimmedEnd, limitEnd)
+      if (
+        sliceEnd > trimmedStart &&
+        sliceEnd < trimmedEnd &&
+        codePointWidthAt(text, sliceEnd - 1) === 2
+      ) {
+        sliceEnd -= 1
+      }
+      if (sliceEnd > trimmedStart) {
+        normalized += prefix + text.slice(trimmedStart, sliceEnd)
+      }
+      if (trimmedEnd >= limitEnd) {
+        break
+      }
     }
     if (
       codeUnit === CARRIAGE_RETURN_CODE_UNIT &&
@@ -41,25 +60,6 @@ export function normalizeSelectedTextForFileSearch(text: string | null | undefin
     lineStart = index + 1
   }
   return normalized.length > 0 ? normalized : null
-}
-
-function appendSelectedTextSearchLine(
-  current: string,
-  text: string,
-  lineStart: number,
-  lineEnd: number
-): string {
-  const trimmedStart = findSelectedTextLineTrimStart(text, lineStart, lineEnd)
-  const trimmedEnd = findSelectedTextLineTrimEnd(text, trimmedStart, lineEnd)
-  if (trimmedStart >= trimmedEnd) {
-    return current
-  }
-  const prefix = current.length > 0 ? ' ' : ''
-  const remaining = FILE_SEARCH_SELECTED_TEXT_MAX_CHARS - current.length - prefix.length
-  if (remaining <= 0) {
-    return current
-  }
-  return `${current}${prefix}${text.slice(trimmedStart, Math.min(trimmedEnd, trimmedStart + remaining))}`
 }
 
 function findSelectedTextLineTrimStart(text: string, lineStart: number, lineEnd: number): number {
