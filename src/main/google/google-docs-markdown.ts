@@ -29,7 +29,9 @@ const LINK_ESCAPE = new RegExp(
   'g'
 )
 const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
-const LABEL = String.raw`((?:\\.|[^[\]\\])+)`
+const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
+// A path such as `app/[[...slug]]/page.tsx` nests two deep.
+const LABEL = String.raw`((?:${LABEL_CHAR}|\[(?:${LABEL_CHAR}|\[(?:${LABEL_CHAR})*\](?!\())*\](?!\())+)`
 // An image goes in as a link on its alt text; a linked image keeps only its outer link.
 const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABEL}\]\(`
 // CommonMark flanking: a literal `src/** ` or `f(**kwargs)` must not pair with a later marker.

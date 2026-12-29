@@ -39,6 +39,8 @@ type ResumeArgs = {
   providerSession?: AgentProviderSessionMetadata
   targetGroupId?: string
   splitDirection?: TabSplitDirection
+  /** Set when the agent starts a new conversation from a transcript instead of resuming one. */
+  prompt?: string
   aiVaultTitle?: Pick<AiVaultSessionTitle, 'title' | 'kind'>
 }
 
@@ -82,7 +84,7 @@ export function launchAiVaultSessionInNewTab(args: ResumeArgs): LaunchAiVaultSes
         worktreeId: args.worktreeId,
         environmentId: runtimeEnvironmentId,
         ...(targetGroupId ? { targetGroupId } : {}),
-        agentSessionKind: 'resume',
+        ...(args.prompt ? { prompt: args.prompt } : { agentSessionKind: 'resume' as const }),
         launchAgent: args.agent,
         command: args.command,
         ...(args.cwd ? { cwd: args.cwd } : {}),
@@ -90,7 +92,6 @@ export function launchAiVaultSessionInNewTab(args: ResumeArgs): LaunchAiVaultSes
         ...(args.envToDelete ? { envToDelete: args.envToDelete } : {}),
         ...(args.launchConfig ? { launchConfig: args.launchConfig } : {}),
         ...(args.providerSession ? { providerSession: args.providerSession } : {}),
-        ...(args.launchConfig ? { agentArgs: args.launchConfig.agentArgs } : {}),
         ...(args.deferWorkspaceSelection ? { selectWorktree: false } : {}),
         activate: true
       },

@@ -127,9 +127,12 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText(doc) {
     if (ariaLabelledBy) {
       var parts = getAriaLabelledByIds(ariaLabelledBy);
       var names = [];
-      var doc = pickerFrameDom.ownerDocument(el) || document;
+      var root = typeof el.getRootNode === 'function' ? el.getRootNode() : null;
+      var idRoot = root && typeof root.getElementById === 'function'
+        ? root
+        : pickerFrameDom.ownerDocument(el) || document;
       for (var i = 0; i < parts.length; i++) {
-        var ref = doc.getElementById(parts[i]);
+        var ref = idRoot.getElementById(parts[i]);
         if (!ref) continue;
         var refLabel = (ref.getAttribute('aria-label') || '').trim();
         var refText = refLabel ? clampStr(refLabel, 100) : getBoundedText(ref, 100);
@@ -138,16 +141,15 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText(doc) {
       if (names.length) accessibleName = names.join(' ');
     }
     if (!accessibleName && ariaLabel) {
-      accessibleName = ariaLabel;
+      accessibleName = ariaLabel.trim() || null;
     }
     if (!accessibleName) {
       var tag = el.tagName.toLowerCase();
       if (tag === 'button' || tag === 'a' || tag === 'label') {
-        accessibleName = getBoundedText(el, 100);
-      } else if (el.getAttribute('title')) {
-        accessibleName = el.getAttribute('title');
-      } else if (el.getAttribute('alt')) {
-        accessibleName = el.getAttribute('alt');
+        accessibleName = getBoundedText(el, 100) || null;
+      }
+      if (!accessibleName) {
+        accessibleName = (el.getAttribute('title') || '').trim() || (el.getAttribute('alt') || '').trim() || null;
       }
     }
     return {

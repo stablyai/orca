@@ -37,6 +37,9 @@ export type ProcessQueryClientOptions = {
 export type ProcessQueryClient = LibprocAddon & {
   readProcessCwd: (pid: number) => Promise<string | null>
   readProcessPath: (pid: number) => Promise<string | null>
+  /** When (monotonic ms) the lane began the start it is still waiting for; null when not starting. */
+  tableStartingSince: () => number | null
+  pathStartingSince: () => number | null
   abandonedCounts: () => { table: number; path: number }
   dispose: () => void
 }
@@ -54,19 +57,8 @@ export function createProcessQueryClient(
   const pathWatchdogMs = options.pathWatchdogMs ?? PATH_WATCHDOG_MS
   const maxAbandonedTable = options.maxAbandonedTable ?? MAX_ABANDONED_TABLE_WORKERS
 
-  let cachedBinaryPath: Promise<string | null> | null = null
-  const resolveBinaryPath = (): Promise<string | null> => {
-    if (!cachedBinaryPath) {
-      const resolver = options.resolveBinaryPath ?? resolveProcessQueryBinaryPath
-      cachedBinaryPath = resolver().then((resolved) => {
-        if (!resolved) {
-          cachedBinaryPath = null
-        }
-        return resolved
-      })
-    }
-    return cachedBinaryPath
-  }
+  // Resolved for each start: the file may have been lost or altered since the last one.
+  const resolveBinaryPath = options.resolveBinaryPath ?? resolveProcessQueryBinaryPath
 
   const tableLane: ProcessQueryWorkerLane = createProcessQueryWorkerLane({
     name: 'table',
@@ -190,9 +182,10 @@ export function createProcessQueryClient(
 
   return {
     isOutOfProcessHelper: true,
-    hasEverStarted: () => tableLane.hasEverStarted() || pathLane.hasEverStarted(),
     isTableStalled,
     isPathStalled,
+    tableStartingSince: tableLane.startingSince,
+    pathStartingSince: pathLane.startingSince,
     isTableWarmingUp: () => tableLane.isWarmingUp() && !isTableStalled(),
     isPathWarmingUp: () => pathLane.isWarmingUp() && !isPathStalled(),
     readProcessTable,
@@ -206,7 +199,6 @@ export function createProcessQueryClient(
       tableLane.dispose()
       pathLane.dispose()
       quarantinedPathPids.clear()
-      cachedBinaryPath = null
     }
   }
 }

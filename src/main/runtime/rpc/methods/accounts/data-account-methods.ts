@@ -15,7 +15,7 @@ export const DATA_ACCOUNT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }): Promise<RpcResultByMethod['accounts.listData']> =>
-      runtime.getDataAccountsSnapshot()
+      runtime.parts.host.accounts.dataAccountsSnapshot()
   }),
   defineMethod({
     name: 'accounts.addDataFromHome',
@@ -30,7 +30,7 @@ export const DATA_ACCOUNT_METHODS = [
         throw new Error('Adding accounts is only available on the Orca host runtime.')
       }
       const { provider, sourceDataHome, sourceConfigHome, label } = params
-      const state = await runtime.addDataAccountFromHome(
+      const state = await runtime.parts.host.accounts.addDataFromHome(
         provider,
         sourceDataHome,
         label,
@@ -53,7 +53,7 @@ export const DATA_ACCOUNT_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectDataAccountParams,
     handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.selectData']> => {
-      const state = await runtime.selectDataAccount(params.provider, params.accountId)
+      const state = await runtime.parts.host.accounts.selectData(params.provider, params.accountId)
       // A person picked this profile: limits that ended before now no longer switch it.
       const store = runtime.parts.host.requireStore()
       const settings = store?.getSettings()
@@ -69,6 +69,6 @@ export const DATA_ACCOUNT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: RemoveDataAccountParams,
     handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.removeData']> =>
-      runtime.removeDataAccount(params.provider, params.accountId)
+      runtime.parts.host.accounts.removeData(params.provider, params.accountId)
   })
 ]
