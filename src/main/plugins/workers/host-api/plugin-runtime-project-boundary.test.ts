@@ -482,24 +482,24 @@ it('rechecks plugin approval after a created WSL workspace becomes listed', asyn
   expect(boundary.opened()).toBe(false)
 })
 
-it('reports an offline selected host as retryably unavailable', async () => {
+it('reports a host lost before creation dispatch as retryably unavailable', async () => {
   const worktrees: unknown[] = []
-  let createAttempts = 0
   const paired: PluginPairedRuntimeHosts = {
     list: async () => [{ environmentId: 'offline', offline: false }],
     call: async () => ({ repos: [] }),
     effect: async (_environmentId, method, _params, options) => {
-      options.beforeEffect()
       if (method === 'repo.list') {
+        options.beforeEffect()
         return { repos: [repo('project')] }
       }
       if (method === 'worktree.list') {
+        options.beforeEffect()
         return { worktrees }
       }
       if (method === 'worktree.create') {
-        createAttempts += 1
         throw Object.assign(new Error('The paired Orca server is not connected.'), {
-          code: 'remote_runtime_unavailable'
+          code: 'remote_runtime_unavailable',
+          data: { requestSent: false }
         })
       }
       throw new Error(`unexpected ${method}`)
@@ -522,5 +522,63 @@ it('reports an offline selected host as retryably unavailable', async () => {
     error: 'the selected host is offline'
   })
   expect(worktrees).toEqual([])
-  expect(createAttempts).toBe(1)
+})
+
+it('does not invite a duplicate after the host disconnects following creation dispatch', async () => {
+  const worktrees: {
+    id: string
+    instanceId: string
+    repoId: string
+    path: string
+    displayName: string
+  }[] = []
+  const paired: PluginPairedRuntimeHosts = {
+    list: async () => [{ environmentId: 'unstable', offline: false }],
+    call: async () => ({ repos: [] }),
+    effect: async (_environmentId, method, _params, options) => {
+      options.beforeEffect()
+      if (method === 'repo.list') {
+        return { repos: [repo('project')] }
+      }
+      if (method === 'worktree.list') {
+        return { worktrees }
+      }
+      if (method === 'worktree.create') {
+        const ordinal = worktrees.length + 1
+        worktrees.push({
+          id: `project::/worktrees/issue-${ordinal}`,
+          instanceId: `issue-${ordinal}`,
+          repoId: 'project',
+          path: `/worktrees/issue-${ordinal}`,
+          displayName: 'issue'
+        })
+        throw Object.assign(new Error('The paired Orca server disconnected.'), {
+          code: 'remote_runtime_unavailable'
+        })
+      }
+      throw new Error(`unexpected ${method}`)
+    }
+  }
+  const create = () =>
+    executePluginHostCall({
+      pluginId: 'acme.issues',
+      method: 'workspace.create',
+      params: { projectId: 'project', hostId: 'runtime:unstable', name: 'issue' },
+      surface: 'worker',
+      grantedCapabilities: ['workspace:create'],
+      services: unusedServices({ pairedRuntimes: paired }),
+      audit: { record: async () => {} }
+    })
+
+  const first = await create()
+  if (!first.ok && first.code === 'unavailable') {
+    await create()
+  }
+
+  expect(worktrees).toHaveLength(1)
+  expect(first).toEqual({
+    ok: false,
+    code: 'action_failed',
+    error: 'the host disconnected after creation was sent; check workspace.list before retrying'
+  })
 })

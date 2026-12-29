@@ -105,3 +105,27 @@ it('allows long workspace effects without extending other remote mutations', asy
     vi.useRealTimers()
   }
 })
+
+it('preserves proof that an unavailable workspace mutation was not sent', async () => {
+  callRuntimeEnvironment.mockResolvedValue({
+    id: 'worktree.create',
+    ok: false,
+    error: {
+      code: 'remote_runtime_unavailable',
+      message: 'The host is offline.',
+      data: { requestSent: false }
+    }
+  })
+
+  await expect(
+    createDesktopPluginPairedRuntimeHosts('/profile').effect(
+      'paired-server',
+      'worktree.create',
+      {},
+      { beforeEffect: () => {} }
+    )
+  ).rejects.toMatchObject({
+    code: 'remote_runtime_unavailable',
+    data: { requestSent: false }
+  })
+})

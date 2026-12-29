@@ -15,6 +15,13 @@ export type PluginRuntimeProjectTarget = {
   environmentId: string
 }
 
+function requestWasNotSent(error: Error): boolean {
+  const data: unknown = 'data' in error ? error.data : undefined
+  return (
+    typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false
+  )
+}
+
 /** A plugin-authorized RPC to one paired host, with consent checked again at dispatch. */
 export function pluginPairedRuntimeRpc(
   pairedHosts: PluginPairedRuntimeHosts,
@@ -33,6 +40,21 @@ export function pluginPairedRuntimeRpc(
         }
       })
     } catch (error) {
+      if (
+        (method === 'worktree.create' || method === 'agent.launch') &&
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'remote_runtime_unavailable' &&
+        !requestWasNotSent(error)
+      ) {
+        throw new PluginRuntimeCallError(
+          'action_failed',
+          'the host disconnected after creation was sent; check workspace.list before retrying',
+          undefined,
+          error.message,
+          { cause: error }
+        )
+      }
       const failure = pluginRuntimeFailure(error)
       // A bare transport failure has no runtime refusal code; make it retryably unavailable.
       throw failure instanceof PluginRuntimeCallError &&

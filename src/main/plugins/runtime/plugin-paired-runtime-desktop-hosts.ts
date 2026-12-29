@@ -1,8 +1,11 @@
 import type { PluginPairedRuntimeHosts } from '../workers/host-api/plugin-paired-runtime-hosts'
 import { WORKTREE_CREATE_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
 
-function remoteFailure(error: { code: string; message: string }): Error {
-  return Object.assign(new Error(error.message), { code: error.code })
+function remoteFailure(error: { code: string; message: string; data?: unknown }): Error {
+  return Object.assign(new Error(error.message), {
+    code: error.code,
+    ...(error.data === undefined ? {} : { data: error.data })
+  })
 }
 
 /** The paired Orca servers the desktop sidebar lists, read and called as the sidebar does. */
