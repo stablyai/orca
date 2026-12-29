@@ -98,6 +98,7 @@ export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (
     ['repos:clone', 'repos:checkCloneTarget', 'repos:cloneAbort'],
     ['repos:getDefaultCreateProjectParent', 'repos:getBaseRefDefault'],
     ['repos:searchBaseRefs', 'repos:searchBaseRefDetails'],
+    ['projects:getMemberBaseRefDefault', 'projects:searchMemberBaseRefDetails'],
     ['projects:list', 'projects:create', 'projects:deleteStandalone', 'projects:update'],
     ['projects:getMultiRepoStatus', 'projects:getCompanionFileDiff', 'projects:probeMemberPath'],
     ['projects:listSecretBindings', 'projects:checkSecretsReadiness'],

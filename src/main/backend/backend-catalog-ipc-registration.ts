@@ -218,7 +218,9 @@ const REPO_CLONE_CHANNELS = ['repos:cloneAbort', 'repos:checkCloneTarget', 'repo
 const BASE_REF_QUERY_CHANNELS = [
   'repos:getBaseRefDefault',
   'repos:searchBaseRefs',
-  'repos:searchBaseRefDetails'
+  'repos:searchBaseRefDetails',
+  'projects:getMemberBaseRefDefault',
+  'projects:searchMemberBaseRefDetails'
 ] as const
 
 export function registerCatalogHandlers(

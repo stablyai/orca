@@ -14,15 +14,18 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
+  isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getDefaultBaseRefAsync as getBaseRefDefault } from '../../git/refs/resolution/repo-default-base-ref'
 import { getRemoteCount } from '../../git/remotes/repo-remote-queries'
 import { searchBaseRefDetails } from '../../git/refs/resolution/repo-base-ref-search'
 import { getProjectRuntimeReadGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   blockedWslDistroForPath,
-  guardWslUncPathAccess
+  guardWslUncPathAccess,
+  wslGitRuntimeDistro
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
@@ -53,29 +56,13 @@ export function registerBaseRefQueryHandlers(
       }
       // Where the project's runtime runs Git; a runtime needing repair reads with host Git.
       const git = getProjectRuntimeReadGitOptions(store, repo)
-      // Opening Settings must not start a stopped distro; the renderer re-asks once it runs.
-      // Retry goes ahead whatever WSL answers, so it asks only what needs no wsl.exe list.
-      const wake = args.wakeWslDistro === true
-      const blocked = wake ? null : await blockedWslDistroForPath(repo.path, git.wslDistro)
-      if (blocked?.state === 'offline' || (wake && wslBridgeOfflineSubjectOfPath(repo.path))) {
-        // An offline bridge project: nothing to wait for, so no running-distro poll.
-        return { defaultBaseRef: null, remoteCount: 0 }
-      }
-      if (blocked) {
-        broadcastWhenWslDistroRunning?.(blocked.distro, `base-ref-default:${repo.id}`)
-        return {
-          defaultBaseRef: null,
-          remoteCount: 0,
-          refusedWslDistro: blocked.distro,
-          refusedWslDistroState: blocked.state
-        }
-      }
-      const [defaultBaseRef, remoteCount] = await guardWslUncPathAccess(
+      return readGuardedBaseRefDefault(
         repo.path,
-        () => Promise.all([getBaseRefDefault(repo.path, git), getRemoteCount(repo.path, git)]),
-        { wake, wslDistro: git.wslDistro }
+        git,
+        args.wakeWslDistro === true,
+        `base-ref-default:${repo.id}`,
+        broadcastWhenWslDistroRunning
       )
-      return { defaultBaseRef, remoteCount }
     }
   )
 
@@ -87,11 +74,107 @@ export function registerBaseRefQueryHandlers(
     'repos:searchBaseRefDetails',
     async (
       _event,
-      args: { repoId: string; query: string; limit?: number; hostId?: ExecutionHostId }
+      args: {
+        repoId: string
+        query: string
+        limit?: number
+        hostId?: ExecutionHostId
+        wakeWslDistro?: boolean
+      }
     ) => {
       return searchBaseRefDetailsForRepo(store, args, { rejectOnFailure: true })
     }
   )
+
+  ipc.handle(
+    'projects:getMemberBaseRefDefault',
+    async (
+      _event,
+      args: {
+        projectId: string
+        memberId: string
+        hostId?: ExecutionHostId
+        wakeWslDistro?: boolean
+      }
+    ): Promise<BaseRefDefaultResult> => {
+      const target = resolveProjectGitMember(store, args)
+      if (!target) {
+        return { defaultBaseRef: null, remoteCount: 0 }
+      }
+      return readGuardedBaseRefDefault(
+        target.path,
+        target.git,
+        args.wakeWslDistro === true,
+        `member-base-ref-default:${args.projectId}:${args.memberId}`,
+        broadcastWhenWslDistroRunning
+      )
+    }
+  )
+
+  ipc.handle(
+    'projects:searchMemberBaseRefDetails',
+    async (
+      _event,
+      args: {
+        projectId: string
+        memberId: string
+        query: string
+        limit?: number
+        hostId?: ExecutionHostId
+        wakeWslDistro?: boolean
+      }
+    ): Promise<BaseRefSearchResult[]> => {
+      const requestedLimit = args.limit ?? REPO_SEARCH_REFS_DEFAULT_LIMIT
+      if (!isRepoSearchRefsRequestLimit(requestedLimit)) {
+        return []
+      }
+      const target = resolveProjectGitMember(store, args)
+      if (!target) {
+        return []
+      }
+      const limit = clampRepoSearchRefsLimit(requestedLimit)
+      const wslDistro = target.git.wslDistro ?? wslGitRuntimeDistro(target.path) ?? undefined
+      return guardWslUncPathAccess(
+        target.path,
+        () =>
+          searchBaseRefDetails(target.path, args.query, limit, true, target.git, {
+            rejectOnFailure: true
+          }),
+        { wake: args.wakeWslDistro === true, wslDistro }
+      )
+    }
+  )
+}
+
+async function readGuardedBaseRefDefault(
+  repoPath: string,
+  git: ReturnType<typeof getProjectRuntimeReadGitOptions>,
+  wake: boolean,
+  refusalKey: string,
+  broadcastWhenWslDistroRunning?: (distro: string, key: string) => void
+): Promise<BaseRefDefaultResult> {
+  // Opening Settings or a picker must not start a stopped distro; Retry wakes it explicitly.
+  const wslDistro = git.wslDistro ?? wslGitRuntimeDistro(repoPath) ?? undefined
+  const blocked = wake ? null : await blockedWslDistroForPath(repoPath, wslDistro)
+  if (blocked?.state === 'offline' || (wake && wslBridgeOfflineSubjectOfPath(repoPath))) {
+    // An offline bridge project: nothing to wait for, so no running-distro poll.
+    return { defaultBaseRef: null, remoteCount: 0 }
+  }
+  if (blocked) {
+    broadcastWhenWslDistroRunning?.(blocked.distro, refusalKey)
+    return {
+      defaultBaseRef: null,
+      remoteCount: 0,
+      refusedWslDistro: blocked.distro,
+      refusedWslDistroState: blocked.state
+    }
+  }
+  const [defaultBaseRef, remoteCount] = await guardWslUncPathAccess(
+    repoPath,
+    () => Promise.all([getBaseRefDefault(repoPath, git), getRemoteCount(repoPath, git)]),
+    { wake, wslDistro }
+  )
+  return { defaultBaseRef, remoteCount }
 }
 
 type SearchBaseRefsArgs = {
@@ -144,4 +227,56 @@ function getRepoForExecutionHost(
       .getRepos()
       .find((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === hostId) ?? null
   )
+}
+
+type ProjectGitMemberTarget = {
+  path: string
+  git: ReturnType<typeof getProjectRuntimeReadGitOptions>
+}
+
+function resolveProjectGitMember(
+  store: Store,
+  args: { projectId: string; memberId: string; hostId?: ExecutionHostId }
+): ProjectGitMemberTarget | null {
+  // Local IPC only queries repositories on this host; remote hosts use runtime RPC or manual input.
+  if (args.hostId && args.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return null
+  }
+  const project = store.getProjects().find((entry) => entry.id === args.projectId)
+  const member = project?.members?.find(
+    (entry) => entry.id === args.memberId && entry.kind === 'git'
+  )
+  if (!member) {
+    return null
+  }
+  if (member.repoId) {
+    const registered = getRepoForExecutionHost(store, member.repoId, LOCAL_EXECUTION_HOST_ID)
+    if (registered) {
+      if (
+        isFolderRepo(registered) ||
+        !isRepoOnCatalogHost(registered) ||
+        getRepoRoutingConnectionId(registered)
+      ) {
+        return null
+      }
+      return {
+        path: registered.path,
+        git: getProjectRuntimeReadGitOptions(store, registered)
+      }
+    }
+    // Never fall back to sourcePath when the linked repo belongs to another host.
+    if (
+      store.getRepo(member.repoId) ||
+      store.getRepos().some((entry) => entry.id === member.repoId)
+    ) {
+      return null
+    }
+  }
+  if (
+    !member.sourcePath ||
+    (member.sourceHostId && member.sourceHostId !== LOCAL_EXECUTION_HOST_ID)
+  ) {
+    return null
+  }
+  return { path: member.sourcePath, git: {} }
 }

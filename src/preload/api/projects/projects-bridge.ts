@@ -3,6 +3,9 @@ import type { PreloadApi } from '../../api-types'
 
 export const projectsApi = {
   list: () => ipcRenderer.invoke('projects:list'),
+  getMemberBaseRefDefault: (args) => ipcRenderer.invoke('projects:getMemberBaseRefDefault', args),
+  searchMemberBaseRefDetails: (args) =>
+    ipcRenderer.invoke('projects:searchMemberBaseRefDetails', args),
   create: (args) => ipcRenderer.invoke('projects:create', args),
   deleteStandalone: (args) => ipcRenderer.invoke('projects:deleteStandalone', args),
   update: (args) => ipcRenderer.invoke('projects:update', args),

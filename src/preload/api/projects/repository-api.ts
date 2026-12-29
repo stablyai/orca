@@ -115,6 +115,20 @@ export type SetProjectSecretBindingArgs =
 
 export type ProjectsApi = {
   list: () => Promise<Project[]>
+  getMemberBaseRefDefault: (args: {
+    projectId: string
+    memberId: string
+    hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
+  }) => Promise<BaseRefDefaultResult>
+  searchMemberBaseRefDetails: (args: {
+    projectId: string
+    memberId: string
+    query: string
+    limit?: number
+    hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
+  }) => Promise<BaseRefSearchResult[]>
   create: (args: ProjectCreateArgs) => Promise<Project>
   deleteStandalone: (args: { projectId: string }) => Promise<Project | null>
   update: (args: ProjectUpdateArgs) => Promise<Project | null>
