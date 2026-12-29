@@ -1,10 +1,10 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
   type RuntimeEnvironmentPortForwardsChanged
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
+} from '#shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 import {
   addPairedPortForward,
   ensurePairedPortForward,

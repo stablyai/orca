@@ -1,6 +1,6 @@
 // Which bot a bots.tools.* call is about, and whether its caller may change that bot's tools.
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotToolsTargetParams } from '../../../../../../shared/rpc-contract/bots-tools-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotToolsTargetParams } from '#shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botToolsEpoch } from '../../../../../bots/tools/bot-tools-revision'
@@ -9,12 +9,12 @@ import { InvalidArgumentError, type RpcContext } from '../../../core'
 /** The bot named, or the one whose chat ran the command; a paired client's session names none. */
 export function targetBot(params: BotToolsTargetParams, context: RpcContext): Bot {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
   const bot = params.botId
-    ? runtime.bots.list().find((entry) => entry.id === params.botId)
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
     : caller
-      ? botOfSession(runtime.bots, caller)
+      ? botOfSession(runtime.parts.bots.records, caller)
       : null
   if (!bot) {
     throw new InvalidArgumentError(

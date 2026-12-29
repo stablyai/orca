@@ -1,10 +1,16 @@
 import {
   applyCodexDaemonOverride,
-  codexDaemonSocketPathExceedsLimit
+  codexDaemonSocketPathExceedsLimit,
+  stripCodexDaemonOverride
 } from '../shared-server/codex-daemon-socket-path-guard'
 import {
+  applyCodexManagedAuthStore,
+  stripCodexManagedAuthStore
+} from '../toml/config-toml-managed-auth-store'
+import {
   applyCodexSharedSqliteHome,
-  readCodexSharedSqliteHome
+  readCodexSharedSqliteHome,
+  stripCodexSharedSqliteHome
 } from '../toml/config-toml-shared-sqlite-home'
 
 /**
@@ -32,7 +38,18 @@ export function applyMeasuredRuntimeOwnedConfig(
   daemonSocketPathExceedsLimit: boolean
 ): string {
   return applyCodexSharedSqliteHome(
-    applyCodexDaemonOverride(config, runtimeHomePath, daemonSocketPathExceedsLimit),
+    applyCodexManagedAuthStore(
+      applyCodexDaemonOverride(config, runtimeHomePath, daemonSocketPathExceedsLimit)
+    ),
     readCodexSharedSqliteHome(previousConfig ?? '')
+  )
+}
+
+/** True when removing every Orca-owned guard line leaves no user settings behind. */
+export function isOnlyCodexRuntimeOwnedConfig(config: string): boolean {
+  return (
+    stripCodexSharedSqliteHome(
+      stripCodexManagedAuthStore(stripCodexDaemonOverride(config))
+    ).trim() === ''
   )
 }

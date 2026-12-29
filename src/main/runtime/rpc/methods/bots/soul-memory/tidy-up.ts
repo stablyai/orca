@@ -1,13 +1,7 @@
 // Tidy-up over RPC: its state and last summary for Settings and the phone, Tidy now, and Undo of the
 // last one, which reverts that run's one History row.
-import {
-  botTidyUp,
-  type BotTidyUpView
-} from '../../../../../../shared/bots/soul-memory/bot-tidy-up'
-import {
-  BotTidyUpAct,
-  BotTidyUpUndo
-} from '../../../../../../shared/rpc-contract/bots-look-around-params'
+import { botTidyUp, type BotTidyUpView } from '#shared/bots/soul-memory/bot-tidy-up'
+import { BotTidyUpAct, BotTidyUpUndo } from '#shared/rpc-contract/bots-look-around-params'
 import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import { tidyUpState } from '../../../../../bots/soul-memory/bot-memory-tidy-up'
 import { tidyUpTurnedOff } from '../../../../../bots/soul-memory/bot-memory-tidy-up-failures'
@@ -16,8 +10,8 @@ import { botRunFailure } from '../../../../../bots/runs/bot-run-failure-code'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 
 function botById(context: RpcContext, botId: string) {
-  context.runtime.bots.assertEnabled()
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  context.runtime.parts.bots.records.assertEnabled()
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw new InvalidArgumentError('bot_not_found')
   }
@@ -35,9 +29,9 @@ export function botTidyUpView(context: RpcContext, botId: string): BotTidyUpView
   // say not undone, read it once, and have the view read again then.
   let undone = false
   if (rowId != null) {
-    const known = runtime.bots.memory.undoneKnown(bot.id, rowId)
+    const known = runtime.parts.bots.records.memory.undoneKnown(bot.id, rowId)
     if (known === undefined) {
-      runtime.bots.memory.whenUndoneKnown(bot.id, () =>
+      runtime.parts.bots.records.memory.whenUndoneKnown(bot.id, () =>
         runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['lookAround'] })
       )
     }
@@ -95,7 +89,7 @@ export const BOT_TIDY_UP_METHODS = [
       if (tidyUpState(context.runtime.lookAround.get(bot.id)).last?.rowId !== params.rowId) {
         throw new InvalidArgumentError('tidy_up_stale')
       }
-      const undone = await context.runtime.bots.memory.undo(
+      const undone = await context.runtime.parts.bots.records.memory.undo(
         bot.id,
         botHomeFolder(bot),
         params.rowId

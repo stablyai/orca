@@ -67,10 +67,11 @@ export function useAgentLaunchPickerInventory(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  seedSource?: 'configured' | 'chat'
 ): AgentPickerEntry[] {
   return useAgentPickerInventoryEntries(
-    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected)
+    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected, seedSource)
   )
 }
 export function useAgentLaunchPickerInventorySource(

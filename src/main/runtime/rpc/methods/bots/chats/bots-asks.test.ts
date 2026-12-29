@@ -105,9 +105,11 @@ describe('bots.asks', () => {
     const context = {
       pairedDeviceId,
       runtime: {
-        bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-        ensureStructuredAgentSessionHost: async () => {}
+        parts: {
+          bots: { records: { assertEnabled: () => {}, enabled: () => true, list: () => bots } },
+          chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+        }
       }
     } as unknown as RpcContext
     return BOT_ASKS_METHOD.handler(BOT_ASKS_METHOD.params.parse(params), context)

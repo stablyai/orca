@@ -75,7 +75,7 @@ export const STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS = [
       // The account the chat's next turn launches on, as its launch resolves it.
       const home =
         (await host.deps.launchAccountHome?.(saved).catch(() => null)) ?? saved.accountHome
-      const settings = ctx.runtime.requireStore().getSettings()
+      const settings = ctx.runtime.parts.host.requireStore().getSettings()
       return {
         env: agentSessionSignInAccountEnv(
           saved.provider,

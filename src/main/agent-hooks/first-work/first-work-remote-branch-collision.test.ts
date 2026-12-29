@@ -133,6 +133,17 @@ describe('first-work branch rename against fetched remote branches', () => {
     expect(repo.branch()).toBe('og/fix-login-redirect-2')
   })
 
+  it('can still push when a teammate publishes the prefix after workspace creation', async () => {
+    const repo = await setUp({ branchPrefix: 'custom', branchPrefixCustom: 'team' })
+    git(repo.user, 'branch', '-m', 'team/nautilus')
+    await repo.teammatePublishes('team')
+
+    await repo.rename()
+
+    expect(repo.branch()).toBe('team-fix-login-redirect')
+    await expect(gitPush(repo.user)).resolves.toBeUndefined()
+  })
+
   it('keeps the plain name when no remote branch has it', async () => {
     const repo = await setUp()
 

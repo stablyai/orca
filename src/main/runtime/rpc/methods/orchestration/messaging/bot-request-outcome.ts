@@ -57,7 +57,7 @@ export async function settleBotRequestFailure(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure
 ): Promise<void> {
-  const bot = botOfSession(runtime.bots, failure.sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, failure.sessionId)
   if (!bot) {
     return
   }
@@ -78,7 +78,11 @@ export async function settleBotRequestFailure(
     return
   }
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
-  const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
+  const text = await failureNamingHostCap(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    failure,
+    error
+  )
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
@@ -107,7 +111,7 @@ async function tellPendingNotStarted(
   submission: AgentJournalSubmission,
   reason: string | undefined
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { sessionId } = failure
   const { journal } = await (await requireStructuredHost(runtime)).conversation(sessionId)
   const requestIds = await botRequestsTurnAnswered(
@@ -166,11 +170,11 @@ async function settleBotRequests(
   }
 ): Promise<void> {
   // Every chat's turn ends here; only a bot's can be on a request.
-  const bot = botOfSession(runtime.bots, sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   if (!bot) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
   const { requestIds, noticeIds, turnMailIds, wokenParentIds } = await readBotTurnRequests(
     db,
@@ -269,7 +273,7 @@ export async function dropUnreadBotRequests(
   onlyTo?: string
 ): Promise<void> {
   try {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const matchesTarget = (message: MessageRow) => !onlyTo || message.to_handle.endsWith(onlyTo)
     const unread = db.botRequestOutcomes
       .listUnreadBotRequests(botId)

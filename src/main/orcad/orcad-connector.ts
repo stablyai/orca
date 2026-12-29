@@ -1,5 +1,6 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { requireLoadedBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
+import type { ServerSharedBotHosts } from '../bots/shared-with-me/server-shared-bot-hosts'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../backend/service-composition'
@@ -8,6 +9,7 @@ import type { BackendServiceCleanup } from '../backend/service-composition'
 export function installOrcadConnector(
   runtime: OrcaRuntimeService,
   store: Store,
+  sharedHosts: ServerSharedBotHosts | null,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): { connect: () => void } {
   let stopping = false
@@ -25,12 +27,16 @@ export function installOrcadConnector(
     connect: () => {
       registerCleanup(async () => {
         stopping = true
+        // First: a fenced connector answers a read still out as signed out, which would clear them.
+        sharedHosts?.hosts.stop()
         runtime.getConnectorCloud()?.fence()
         host.stop()
+        await sharedHosts?.hosts.flushed()
         // Records of which Slack drawing each bot shows get one bounded last try before exit.
-        await runtime.bots.slackIcons.shownRecords.finalSave()
+        await runtime.parts.bots.records.slackIcons.shownRecords.finalSave()
       })
       runtime.getConnectorCloud()?.connect()
+      sharedHosts?.start(runtime, () => stopping)
     }
   }
 }

@@ -85,7 +85,7 @@ function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Required<Pick<BotActingTurnLookups, 'bot' | 'personName'>> {
-  const bot = botOfSession(runtime.bots, sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   return {
     bot,
     personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null

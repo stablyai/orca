@@ -26,8 +26,10 @@ afterEach(() => {
 
 function roomWithPosts(texts: readonly string[]) {
   const runtime = {
-    getOrchestrationDb: () => db,
-    bots: { assertEnabled: () => {}, list: () => [] },
+    parts: {
+      bots: { records: { assertEnabled: () => {}, list: () => [] } },
+      orchestration: { getOrchestrationDb: () => db }
+    },
     notifyBotGroupsChanged: () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only the stubbed store and bot ports.

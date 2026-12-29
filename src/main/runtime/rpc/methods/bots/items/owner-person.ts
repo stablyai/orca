@@ -28,7 +28,7 @@ function pairedPersonOf(context: RpcContext): BotChatPerson | null {
   }
   const connectionClaim =
     context.clientKind === 'mobile' ? undefined : (context.deviceSelf?.orcaAccount() ?? null)
-  const claim = context.runtime.pairedDeviceAccount?.(caller.deviceId, connectionClaim)
+  const claim = context.runtime.parts.host.pairedDeviceAccount(caller.deviceId, connectionClaim)
   if (!claim?.id) {
     return null
   }
@@ -42,13 +42,13 @@ function pairedPersonOf(context: RpcContext): BotChatPerson | null {
 /** The panel's person: the owner, or the teammate / paired account acting on the item. */
 export function ownerActor(context: RpcContext): BotItemOwnerActor {
   ownerOnly(context, REFUSAL)
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   const share = actingTeammateOf(context)
   const person = share
     ? {
         accountId: share.accountId,
         name: botShareGivenName(
-          context.runtime.bots.list().find((bot) => bot.id === share.botId) ?? {},
+          context.runtime.parts.bots.records.list().find((bot) => bot.id === share.botId) ?? {},
           share.accountId
         )
       }
@@ -96,7 +96,7 @@ export async function markItemsSeen(
   botId: string,
   latest: number
 ): Promise<string> {
-  const { bots } = context.runtime
+  const bots = context.runtime.parts.bots.records
   const saved = itemsSeenOf(
     context,
     bots.list().find((bot) => bot.id === botId)

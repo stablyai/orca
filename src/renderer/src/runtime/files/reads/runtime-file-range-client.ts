@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -67,7 +68,7 @@ export function statRemoteRuntimeFile(
   remote: RuntimeRemoteFileAddress
 ): Promise<RuntimeFileSnapshot> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'stat')
-  return callRuntimeRpc<RuntimeFileSnapshot>(remote.target, method, params, {
+  return callRuntimeRpc<RpcResultByMethod[typeof method]>(remote.target, method, params, {
     timeoutMs: 15_000,
     expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
   })
@@ -79,7 +80,7 @@ export function readRemoteRuntimeFileChunk(
   length: number
 ): Promise<RuntimeFileReadChunkResult> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'readChunk')
-  return callRuntimeRpc<RuntimeFileReadChunkResult>(
+  return callRuntimeRpc<RpcResultByMethod[typeof method]>(
     remote.target,
     method,
     { ...params, offset, length },

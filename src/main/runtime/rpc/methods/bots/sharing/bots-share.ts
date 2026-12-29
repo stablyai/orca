@@ -1,12 +1,12 @@
 // Sharing a bot by link: build the candidate, publish it, move or stop the bot's one link.
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BotSharePartView,
   BotSharePublish,
   BotSharePrepare,
   BotShareStatusParams,
   BotShareStop
-} from '../../../../../../shared/rpc-contract/bots-share-params'
+} from '#shared/rpc-contract/bots-share-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 
@@ -16,7 +16,7 @@ export const BOT_SHARE_UNKNOWN_CALLER = 'Share a bot from Orca or its `orca` CLI
  *  here or over a pairing) can already read and paste its files, so all of them may share; only a
  *  client with no proven identity is refused. */
 export function assertTrustedCaller(context: RpcContext): void {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   if (!context.caller) {
     throw new InvalidArgumentError(BOT_SHARE_UNKNOWN_CALLER)
   }
@@ -28,7 +28,7 @@ function authorizedBot(context: RpcContext, botId: string): Bot {
 }
 
 function botOf(runtime: OrcaRuntimeService, botId: string): Bot {
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw new InvalidArgumentError('No such bot.')
   }
@@ -100,7 +100,10 @@ export const BOT_SHARE_METHODS = [
     // Every live bot link the owner has; botShareStatusOf reads one bot's from it.
     handler: async ({ botId }, context) => {
       assertTrustedCaller(context)
-      return (await context.runtime.botShares()).list(context.runtime.bots.list(), botId)
+      return (await context.runtime.botShares()).list(
+        context.runtime.parts.bots.records.list(),
+        botId
+      )
     }
   })
 ]

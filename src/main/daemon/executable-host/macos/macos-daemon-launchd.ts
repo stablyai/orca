@@ -9,6 +9,7 @@ import {
   DaemonEndpointOwnershipError,
   holdDaemonAdoptionLease
 } from '../../launch/daemon-endpoint-adoption'
+import { DaemonStartError } from '../../launch/daemon-start-error'
 import { buildMacDaemonLaunchJob, type MacDaemonLaunchOptions } from './macos-daemon-launch-job'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
 import {
@@ -113,10 +114,17 @@ export async function launchMacDaemonJob(
   const root = macBundle.getMacDaemonBundleRoot(options.userDataPath)
   const prepareFailure = () => (timeoutSignal.aborted ? 'deadline' : 'prepare-failed')
   let bundle: macBundle.MacDaemonBundle
+  const nodeTrace = isBun ? undefined : options.trace
+  if (nodeTrace) {
+    nodeTrace.nodeCopy = 'unfinished'
+  }
   try {
     bundle =
       bunBundle ??
       (await macBundle.materializeMacDaemonBundle(root, prepareSignal, options.entryFileName))
+    if (nodeTrace) {
+      nodeTrace.nodeCopy = bundle.reused ? 'ready' : 'made'
+    }
   } catch (error) {
     signal?.throwIfAborted()
     return fallBack(prepareFailure(), error)
@@ -142,7 +150,11 @@ export async function launchMacDaemonJob(
     const releaseWaitMs = isBun ? Date.now() + KILLED_JOB_EXIT_WAIT_MS : undefined
     if (!(await jobState.releaseMacDaemonJob(service, releaseWaitMs, undefined, neverRunWaitMs))) {
       const base = errorMessage(error)
-      throw new Error(`macOS launchd abandon failed (${reason}): ${base}`, { cause: error })
+      throw new DaemonStartError(
+        'launchd_job_unverified',
+        `macOS launchd abandon failed (${reason}): ${base}`,
+        { cause: error }
+      )
     }
     if (isBun) {
       await removeUnreadyMacDaemonPidFile(options.pidPath, options.launchNonce)
@@ -173,7 +185,7 @@ export async function launchMacDaemonJob(
       canceled() ||
       !(await discoverRetiredMacPrimary(options.runtimeDir))
     ) {
-      throw new Error(blocked)
+      throw new DaemonStartError('launchd_slot_busy', blocked)
     }
     if (!(await jobState.releaseMacDaemonJob(`${domain}/${standby}`, Date.now(), canceled))) {
       throw new RetiredMacPrimaryBlockedError(blocked)
@@ -226,7 +238,10 @@ export async function launchMacDaemonJob(
     maxOutputBytes: 8192
   }).finally(removeJobFile)
   if (bootstrap.timedOut) {
-    throw new Error('Could not start the macOS terminal service: launchctl bootstrap timed out')
+    throw new DaemonStartError(
+      'launchctl_timeout',
+      'Could not start the macOS terminal service: launchctl bootstrap timed out'
+    )
   }
   if (bootstrap.code !== 0) {
     return await abandon('bootstrap-refused', new Error('launchd refused the terminal service'))

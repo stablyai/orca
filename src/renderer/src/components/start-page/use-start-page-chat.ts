@@ -1,0 +1,134 @@
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { useEffect, useMemo, useState } from 'react'
+import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
+import { sayStartPageSessionOption as say } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  nativeChatModelPillLabel,
+  nativeChatOptionValuesLabel
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
+import { sortNativeChatSessionOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-snapshot'
+import type { StartPagePlacementArgs } from './use-start-page-placement'
+
+const LOCAL: RuntimeClientTarget = { kind: 'local' }
+
+type LaunchSeed = ReturnType<typeof parseStructuredLaunchSeedOptions>
+
+/** What a paired server starts a chat with, including the model last picked in one there; `unknown`
+ *  until it answers. Without a `selector` there is nothing to ask it about. */
+function useHostLaunchSeed(
+  target: RuntimeClientTarget | null,
+  selector: string | undefined,
+  agent: TuiAgent | null
+): { seed: LaunchSeed; unknown: boolean } {
+  const shown = useAppStateViewActive()
+  // The answer is the server's for every place on it, so another place does not clear it.
+  const key =
+    target?.kind === 'environment' && selector && agent
+      ? JSON.stringify([target.environmentId, agent])
+      : null
+  const [answer, setAnswer] = useState<{ key: string; seed: LaunchSeed } | null>(null)
+  useEffect(() => {
+    if (!shown || !key || !target) {
+      return
+    }
+    let current = true
+    // `key` is only set with a selector and an agent, which their types cannot say.
+    callStructuredAgentSession<RpcResultByMethod['agentSession.createSupport']>(
+      target,
+      'agentSession.createSupport',
+      {
+        worktree: selector,
+        agent
+      } satisfies RpcSendParamsExcept<'agentSession.createSupport', 'worktree' | 'agent'>
+    ).then(
+      ({ supported, seedOptions }) => {
+        if (current) {
+          const seed = supported ? parseStructuredLaunchSeedOptions(seedOptions) : undefined
+          setAnswer({ key, seed })
+        }
+      },
+      () => {}
+    )
+    return () => {
+      current = false
+    }
+  }, [agent, key, selector, shown, target])
+  const known = answer !== null && answer.key === key
+  return { seed: known ? answer.seed : undefined, unknown: key !== null && !known }
+}
+
+/** What the chat this page would open starts with; nothing for a terminal. */
+export function useStartPageChat({
+  scope,
+  agent,
+  choice,
+  readPickerInputs,
+  worktreeId,
+  repoPath
+}: {
+  scope: string | undefined
+  agent: TuiAgent | null
+  choice: AgentLaunchChoice | undefined
+  readPickerInputs: StartPagePlacementArgs['readPickerInputs']
+  worktreeId: string | undefined
+  repoPath: string | undefined
+}): { takesImages: boolean; modelPill: { model: string; options: string } | undefined } {
+  useUiLanguageRevision(!!scope)
+  const chatAgent = scope && choice?.route === 'structured-native-chat' ? agent : null
+  const picks = useMemo(() => {
+    if (!chatAgent) {
+      return undefined
+    }
+    const { launchInputs } = readPickerInputs()
+    return launchInputs?.chatSessionOptions ?? launchInputs?.sessionOptions
+  }, [chatAgent, readPickerInputs])
+  const executionHostId = choice?.executionHostId
+  const target = useMemo(
+    () => structuredAgentSessionTargetForHost(executionHostId),
+    [executionHostId]
+  )
+  const host = useHostLaunchSeed(
+    target,
+    worktreeId ? toRuntimeWorktreeSelector(worktreeId) : repoPath && `path:${repoPath}`,
+    chatAgent
+  )
+  const { snapshot } = useNewChatOptionSnapshot({
+    scope,
+    agent: chatAgent,
+    picks,
+    executionHostId,
+    worktreeId,
+    hostSeed: host.seed
+  })
+  const hostAgent = useHostStructuredAgent(target ?? LOCAL, chatAgent ?? '')
+  const model = snapshot.find(({ category }) => category === 'model')
+  const agentLabel = chatAgent ? structuredAgentLabel(chatAgent) : ''
+  return {
+    takesImages: chatAgent !== null && structuredAgentAcceptsImages(hostAgent, chatAgent),
+    modelPill:
+      !chatAgent || !model
+        ? undefined
+        : host.unknown && picks?.model === undefined
+          ? { model: agentLabel, options: '' }
+          : {
+              model: nativeChatModelPillLabel(model, say, agentLabel),
+              options: nativeChatOptionValuesLabel(
+                sortNativeChatSessionOptions(snapshot).filter(({ id }) => id !== 'interactionMode'),
+                say
+              )
+            }
+  }
+}

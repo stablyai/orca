@@ -151,13 +151,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...request
       }),
     readRebaseAutoStash: (worktreePath) => readRebaseAutoStash(worktreePath, base),
-    checkoutBranch: (worktreePath, branch, creation, detached) =>
-      checkoutBranch(
-        worktreePath,
-        branch,
-        { ...interactive, ...(detached ? { detached } : {}) },
-        creation
-      ),
+    checkoutBranch: (worktreePath, branch, creation, detached, leaveSubmodules) =>
+      checkoutBranch(worktreePath, branch, { ...interactive, detached, leaveSubmodules }, creation),
     listLocalBranches: (worktreePath) => listLocalBranches(worktreePath, base),
     getBranchCompare: (worktreePath, baseRef, compareOptions) =>
       getBranchCompare(worktreePath, baseRef, {

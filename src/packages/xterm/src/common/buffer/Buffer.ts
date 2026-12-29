@@ -509,8 +509,8 @@ export class Buffer extends Disposable implements IBuffer {
       let countInsertedSoFar = 0;
       for (let i = Math.min(this.lines.maxLength - 1, originalLinesLength + countToInsert - 1); i >= 0; i--) {
         if (nextToInsert && nextToInsert.start > originalLineIndex + countInsertedSoFar) {
-          // Insert extra lines here, adjusting i as needed
-          for (let nextI = nextToInsert.newLines.length - 1; nextI >= 0; nextI--) {
+          // Orca: a negative index can wrap around and overwrite the prompt.
+          for (let nextI = nextToInsert.newLines.length - 1; nextI >= 0 && i >= 0; nextI--) {
             this.lines.set(i--, nextToInsert.newLines[nextI]);
           }
           i++;

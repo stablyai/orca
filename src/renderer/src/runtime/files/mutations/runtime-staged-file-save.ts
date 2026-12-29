@@ -4,6 +4,7 @@
  * one-request save does. Pinned to one runtime connection, because the host ties a save to the
  * socket that began it.
  */
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   FILE_WRITE_OK,
@@ -51,19 +52,24 @@ export async function writeRemoteFileStaged(
   const { target } = context
   const bytes = new TextEncoder().encode(content)
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
-  const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-  const { saveId } = await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
+  let connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+  const { saveId } = await callRuntimeFileMutationWithCapabilities<
+    RpcResultByMethod['files.saveBegin']
+  >(
     target,
     STAGED_FILE_SAVE_METHODS.begin,
     async (capabilities) => {
       // An older host keeps today's refusal: it can't take more than one request's worth.
       if (!capabilities.includes(STAGED_FILE_SAVE_RUNTIME_CAPABILITY)) {
-        throw tooLargeForHost()
+        return { missingCapability: tooLargeForHost() }
       }
       return { params: { ...params, totalBytes: bytes.length } }
     },
     15_000,
-    pairingRevision
+    pairingRevision,
+    () => {
+      connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+    }
   )
   const send = <TResult>(
     method: RpcMethodName,

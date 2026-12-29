@@ -1,9 +1,9 @@
 // Closed-enum, non-throwing telemetry for native chat usage-limit reset continuation.
 // Never include names, ids, paths, prompts or error text.
 
-import * as agents from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { isBotGroupMemberSession } from '../../shared/bots/groups/bot-group'
-import type * as schema from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import * as agents from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import type * as schema from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { track } from './client'
 
 export const RESET_CONTINUE_HELD_MS = 10 * 60_000

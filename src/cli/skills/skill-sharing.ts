@@ -54,9 +54,7 @@ function rejectForwardedSkillFilesystem(ctx: HandlerContext, command: string): v
 async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
   let enabled: unknown
   try {
-    const response = await ctx.client.call<{
-      settings?: { agentSkillSharingEnabled?: boolean }
-    }>('settings.get')
+    const response = await ctx.client.call('settings.get')
     enabled = response.result?.settings?.agentSkillSharingEnabled
   } catch {
     return
@@ -130,7 +128,7 @@ async function callShare(
   }
 ): Promise<RuntimeRpcSuccess<AgentSkillShareOperation>> {
   try {
-    return await ctx.client.call<AgentSkillShareOperation>('skills.share', params, {
+    return await ctx.client.call('skills.share', params, {
       timeoutMs: SHARE_TIMEOUT_MS
     })
   } catch (error) {

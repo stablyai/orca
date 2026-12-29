@@ -27,11 +27,15 @@ import { readThreadMute } from '../../../../external-conversations/external-conv
 import type { ConversationKey } from '../../../../external-conversations/external-conversation-types'
 import { defineMethod } from '../../core'
 import { ConnectorActError } from './connector-act'
-import { leaveThreadCloudFeature } from '../../../../../shared/connector-cloud-features'
+import {
+  isLeaveThreadCloudSource,
+  leaveThreadCloudFeature
+} from '../../../../../shared/connector-cloud-features'
 import {
   LEAVE_THREAD_REFUSALS,
   LEAVE_THREAD_UNCONFIRMED
 } from '../../../../../shared/connectors/connector-leave-thread-copy'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const {
   not_a_thread: NOT_A_THREAD,
@@ -46,9 +50,11 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
   share: 'not-shared',
   callers: { phone: 'refused', teammate: 'refused' },
   params: ConnectorLeaveThread,
-  handler: async ({ sessionId }, context) => {
+  handler: async ({ sessionId }, context): Promise<RpcResultByMethod['connector.leaveThread']> => {
     const { runtime } = context
-    const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+    const bot = runtime.parts.bots.records.enabled()
+      ? botOfSession(runtime.parts.bots.records, sessionId)
+      : null
     // Only the chat itself, as Orca verified the caller: never one chat leaving for another.
     const caller = sessionCallerOf(context.orchestrationCaller)?.sessionId
     if (!bot || caller === undefined || !sameSession(caller, sessionId)) {
@@ -69,7 +75,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
     if (!seam || !key) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)
     }
-    const store = runtime.requireStore()
+    const store = runtime.parts.host.requireStore()
     const thread = readThreadMute(store, key)
     const slackPlace =
       key.source === 'slack'
@@ -83,12 +89,14 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
           ? parseDiscordGuildThread(key) !== null
           : key.source === 'lark'
             ? isKnownLarkGroupThread(key, runtime.larkHost?.stateStore)
-            : key.source === 'telegram' && isTelegramGroupThread(key)
+            : key.source === 'teams'
+              ? typeof thread === 'object' && thread?.teamsChannel === true
+              : key.source === 'telegram' && isTelegramGroupThread(key)
     if (!allowedThread || !thread || thread === 'not_bot' || thread.botId !== bot.id) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)
     }
     if (
-      (key.source === 'slack' || key.source === 'discord') &&
+      isLeaveThreadCloudSource(key.source) &&
       !runtime.getConnectorCloud()?.cloudFeatures()?.has(leaveThreadCloudFeature(key.source))
     ) {
       throw new ConnectorActError('leave_unavailable', LEAVE_THREAD_REFUSALS.leave_unavailable)
