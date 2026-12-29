@@ -304,8 +304,8 @@ export function createProviderAccountServices(
     // System default has no saved id, so it is read under its own key while a saved host account is selected.
     return selection.host ? [...inactive, { id: HOST_SYSTEM_DEFAULT_USAGE_IDS.claude }] : inactive
   })
-  rateLimits.setInactiveCodexAccountsResolver(() =>
-    resolveInactiveCodexAccounts(store.getSettings(), (account) =>
+  rateLimits.setInactiveCodexAccountsResolver((shown) =>
+    resolveInactiveCodexAccounts(store.getSettings(), shown, (account) =>
       codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
     )
   )
