@@ -35214,7 +35214,7 @@
     "teamShare": {
       "addLabel": "Add people",
       "done": "Done",
-      "emailNotSent": "Email not sent yet",
+      "emailNotSent": "Email not sent",
       "invite": "Invite {{email}}",
       "inviteActions": "Invite actions for {{name}}",
       "invited": "Invited",
