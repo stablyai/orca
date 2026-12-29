@@ -6,10 +6,11 @@ import { mentionStarts } from './bot-group-mention-starts'
 
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
 const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
-// Apostrophes inside words are not delimiters. A quote can touch the surrounding CJK prose.
+// Apostrophes inside words and a possessive 's after code or bold are not delimiters, and no quote
+// closes after a space or opening bracket. A quote can touch the surrounding CJK prose.
 const WORD_LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{sc=Hebrew}\p{sc=Armenian}`
 const SINGLE_QUOTED = new RegExp(
-  String.raw`(?<![${WORD_LETTER}\p{N}_])'(?:[^'\r\n]|(?<=[${WORD_LETTER}])'(?=[${WORD_LETTER}]))*'(?![${WORD_LETTER}\p{N}_])`,
+  String.raw`(?<![${WORD_LETTER}\p{N}_])'(?!s(?![${WORD_LETTER}]))(?:[^'\r\n]|(?<=[${WORD_LETTER}])'(?=[${WORD_LETTER}]))*(?<![\s([{])'(?![${WORD_LETTER}\p{N}_])`,
   'u'
 )
 const CURLY_SINGLE_QUOTED = new RegExp(
