@@ -1,5 +1,6 @@
 // The one handoff a worker is started for, only when Orca's records make it certain: the item it is
-// started on, else the turn that starts it. Anything else has no link, and is not counted.
+// started on or, for a start that names nothing, the turn that makes it. Anything else has no link, and
+// is not counted.
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { storedRecipient } from '../../../../../orchestration/dock/worker-dock-delegations'
@@ -11,13 +12,16 @@ export async function handoffOfWorkerStart(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string | undefined,
-  item?: { messageId: string; chatId: string }
+  /** `named`: the start names its item or question, so the turn's own handoff says nothing about it. */
+  { item, named }: { item?: { messageId: string; chatId: string }; named: boolean }
 ): Promise<string | undefined> {
   if (!sessionId) {
     return undefined
   }
   try {
-    return (item && itemHandoff(db, sessionId, item)) ?? (await turnHandoff(runtime, db, sessionId))
+    return named
+      ? item && itemHandoff(db, sessionId, item)
+      : await turnHandoff(runtime, db, sessionId)
   } catch {
     // Only a count depends on it, so a failed read never holds up a start.
     return undefined
@@ -57,7 +61,8 @@ async function turnHandoff(
     return undefined
   }
   const [mail, ...more] = mailIdsOf(opener.body)
-  return mail && more.length === 0 && db.inbox.getMessageById(mail)?.type === 'handoff'
+  // A group send's copies hand work to no one chat; only a request is always mailed to one.
+  return mail && more.length === 0 && db.botRequests.getBotRequest(mail)?.purpose === 'handoff'
     ? mail
     : undefined
 }

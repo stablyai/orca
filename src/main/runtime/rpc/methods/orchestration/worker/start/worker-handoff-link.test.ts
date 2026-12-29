@@ -21,6 +21,7 @@ let runtime: OrcaRuntimeService
 /** Each chat's running turn: the message that opened it, then those it took later. */
 let turns: Record<string, AgentJournalRenderItem[]>
 let cleared: boolean
+let handoffs = 0
 
 beforeEach(() => {
   ;({ db, runtime } = h.setup(false))
@@ -65,13 +66,26 @@ afterEach(() => {
   h.cleanup()
 })
 
-const handOver = (from: string, to = CEDAR) =>
-  db.messages.insertMessage({
-    from: `orca_session_id:${from}`,
-    to: `orca_session_id:${to}`,
-    subject: 'Tidy the seed list',
-    type: 'handoff'
-  }).id
+const handoffMail = (from: string, to: string) => ({
+  from: `orca_session_id:${from}`,
+  to: `orca_session_id:${to}`,
+  subject: 'Tidy the seed list',
+  type: 'handoff' as const
+})
+
+function handOver(from: string, to = CEDAR): string {
+  const id = `msg_handoff_${(handoffs += 1)}`
+  db.botRequests.admitBotRequest({
+    rootKey: id,
+    fromBotId: from,
+    toBotId: to,
+    purpose: 'handoff',
+    depth: 0,
+    record: '{}',
+    message: { ...handoffMail(from, to), id }
+  })
+  return id
+}
 
 /** Has a chat's running turn opened by one card of this mail, or by its owner's own message with none. */
 function turn(session: string, ...mail: string[]) {
@@ -112,11 +126,14 @@ async function start(
     followUpOf?: string
     retryOf?: string
     item?: { messageId: string; chatId: string }
+    named?: boolean
   } = {}
 ) {
-  const { session = CEDAR, followUpOf, retryOf, item } = options
+  const { session = CEDAR, followUpOf, retryOf, item, named = item !== undefined } = options
   const handoffMessageId =
-    followUpOf || retryOf ? undefined : await handoffOfWorkerStart(runtime, db, session, item)
+    followUpOf || retryOf
+      ? undefined
+      : await handoffOfWorkerStart(runtime, db, session, { item, named })
   const earlier = retryOf ? db.dispatches.getDispatchContextById(retryOf) : undefined
   return db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'session', orcaSessionId: CEDAR },
@@ -182,6 +199,24 @@ it('keeps two open handoffs apart, and counts for neither when one turn took bot
   await start()
   expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
   expect(pill(BIRCH)).toEqual([[CEDAR, 1]])
+})
+
+it('leaves out a worker started for a named item or question the turn’s handoff does not cover', async () => {
+  turn(CEDAR, handOver(MAPLE))
+  await start({ named: true })
+  await start({ item: { messageId: 'msg_item_none', chatId: CEDAR } })
+  expect(pill(MAPLE)).toEqual([])
+  await start()
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+})
+
+it('never links a copy of a handoff sent to a group', async () => {
+  const [copy] = db.messages.insertMessages(
+    [CEDAR, BIRCH].map((to) => ({ ...handoffMail(MAPLE, to), delegation: false }))
+  )
+  turn(CEDAR, copy!.id)
+  await start()
+  expect(pill(MAPLE)).toEqual([])
 })
 
 it('keeps what a retried or continued worker had, whatever handoff the turn took', async () => {

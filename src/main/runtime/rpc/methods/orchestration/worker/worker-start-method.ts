@@ -107,12 +107,10 @@ export async function startWorker(
   const handoffMessageId =
     followUp || params.retryOf
       ? undefined
-      : await handoffOfWorkerStart(
-          runtime,
-          db,
-          sessionCallerOf(orchestrationCaller)?.sessionId,
-          checked?.itemHandoff
-        )
+      : await handoffOfWorkerStart(runtime, db, sessionCallerOf(orchestrationCaller)?.sessionId, {
+          item: checked?.itemHandoff,
+          named: startParams.origin !== undefined || startParams.forQuestion !== undefined
+        })
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
