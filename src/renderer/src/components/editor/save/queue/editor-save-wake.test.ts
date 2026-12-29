@@ -24,7 +24,7 @@ import { RuntimeConnectionChangedBeforeSendError as ChangedErr } from '@/runtime
 import { RuntimeConnectionChangedError } from '@/runtime/files/mutations/runtime-file-mutation-rpc'
 import { writeRemoteFileIfUnchanged as writeUnchanged } from '@/runtime/files/mutations/runtime-file-write-disk-precondition'
 import { writeRuntimeTerminalArtifactFile as writeArt } from '@/runtime/files/grants/runtime-terminal-artifact-write'
-import { readRuntimeFileContent as readContent } from '@/runtime/files/reads/runtime-file-read-client'
+import * as rc from '@/runtime/files/reads/runtime-file-read-client'
 import { createEditorSaveQueue } from './editor-save-queue'
 import { liveEditorSaveWriter } from './editor-save-writer-view'
 import { discardEditorGenerations as discardGen } from '../flush/editor-discard-epoch'
@@ -316,16 +316,18 @@ it('saves folder child, queues/discards wake saves, handles fallbacks, and pins 
   expect(seen).toEqual([])
   stub(() => cap('rt-a'), onR('rt-a'), 'rt-a')
   expect([await runP(), seen]).toEqual([{ ok: true, unchanged: true }, ['files.read:rt-a']])
-  const [fbSeen, gp]: [string[], ReturnType<typeof vi.fn>] = [[], vi.fn(async () => null)]
+  const fbSeen: string[] = []
+  const [gp, rf] = [vi.fn(async () => null), vi.fn(async () => ({}))]
   const fbR = (r: R) =>
     r.method === 'files.read' ? err('e', 'binary_file') : ok({ content: 'b' }, 'rt-b')
-  stub('rt-a', (r) => (fbSeen.push(tag(r)), fbR(r)), 'rt-a', {
-    fs: { grantRuntimeFilePreview: gp }
-  })
+  const fs = { grantRuntimeFilePreview: gp, readFile: rf }
+  stub('rt-a', (r) => (fbSeen.push(tag(r)), fbR(r)), 'rt-a', { fs })
   const png = { ...r0a, filePath: `${WT}/pic.png`, relativePath: 'pic.png' }
   const gr = { ...r0a, filePath: '/tmp/a.txt', terminalArtifactGrantId: 'g1' }
-  await expect(readContent(gr)).rejects.toThrow()
-  const br = await readContent({ ...png, pageOversizedBinary: true })
+  await expect(rc.readRuntimeFileContent(gr)).rejects.toThrow()
+  const nw = { ...r0a, worktreeId: null, worktreePath: null }
+  await expect(rc.readWorktreeFileContent(nw, '/tmp/a.txt')).rejects.toThrow()
+  const br = await rc.readRuntimeFileContent({ ...png, pageOversizedBinary: true })
   expect([br.content, br.isBinary]).toEqual(['', true])
-  expect([gp.mock.calls.length, fbSeen]).toEqual([0, ['files.read:rt-a']])
+  expect([gp.mock.calls.length, rf.mock.calls.length, fbSeen]).toEqual([0, 0, ['files.read:rt-a']])
 })

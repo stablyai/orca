@@ -135,7 +135,9 @@ it('handles unregistered hosts strictly and holds shared bot hosts while active'
   try {
     await sharedHosts.sharedBotHostsAnswered()
     const sr = { executionHostId: null, runtimeEnvironmentId: h.environmentId }
-    expect((connectionMovesTo('r-s', h.environmentId), guard(sr).assertCurrent('r-s'))).toEqual(sr)
+    const sharedGuard = guard(sr)
+    connectionMovesTo('r-s', h.environmentId)
+    expect(sharedGuard.assertCurrent('r-s')).toEqual(sr)
   } finally {
     stop()
   }

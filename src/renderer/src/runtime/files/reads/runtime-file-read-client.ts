@@ -92,6 +92,9 @@ async function readRuntimeFileContentAsStored({
 }: RuntimeFileReadArgs): Promise<RuntimeReadableFileContent> {
   assertExternalSshReadOwnership(target, connectionId, expectedExternalSshTargetId)
   if (target.kind !== 'environment' || !worktreeId) {
+    if (expectedEnvironmentRuntimeId !== undefined) {
+      throw new Error('Pinned runtime read requires a remote worktree')
+    }
     const readLocal = () =>
       window.api.fs.readFile({
         filePath,
