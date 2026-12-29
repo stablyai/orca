@@ -1,3 +1,5 @@
+import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { canCloseMirroredEditorWithConsent } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import { useAppStore } from '@/store/index'
 import {
   editorBufferIdOfView,
@@ -62,6 +64,11 @@ export async function discardEditorFileChangesAndClose(
   tabId?: string,
   pinConfirmed?: boolean
 ): Promise<void> {
+  const state = useAppStore.getState()
+  const workspaceId = tabId ? editorTabWorkspace(state.unifiedTabsByWorktree, tabId) : undefined
+  if (!canCloseMirroredEditorWithConsent(state, fileId, tabId, workspaceId)) {
+    return
+  }
   const release = await discardEditorBuffer(fileId)
   try {
     if (tabId) {

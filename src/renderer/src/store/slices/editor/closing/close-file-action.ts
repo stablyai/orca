@@ -10,7 +10,10 @@ import {
 import type { EditorSlice } from '../types/editor-slice'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
-import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
+import {
+  canCloseMirroredEditorWithConsent,
+  notifyHostOfMirroredEditorClose
+} from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import { type ClosedEditorTabSnapshot, MAX_RECENT_CLOSED_EDITOR_TABS } from '../types/open-file'
 import { removeMarkdownVisibilityKeys } from '../tabs/workspace-editor-item'
 import {
@@ -34,6 +37,13 @@ export function createCloseFileAction(
       // Why: capture untitled+dirty state before set() mutates the store, so cleanup of throwaway untitled files can decide after removal.
       const preClose = get().openFiles.find((f) => f.id === fileId)
       const state = get()
+      if (
+        opts?.discardUnsavedDraft &&
+        !opts.recordOnly &&
+        !canCloseMirroredEditorWithConsent(state, fileId)
+      ) {
+        return
+      }
       const owners = editorPlacementIndex(state.unifiedTabsByWorktree).workspacesByEntityId.get(
         fileId
       )

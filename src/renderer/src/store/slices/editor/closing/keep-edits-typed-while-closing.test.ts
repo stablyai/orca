@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { discardEditorFileChangesAndClose } from '@/components/editor/save/flush/discard-editor-file-changes'
+import {
+  clearRuntimeCompatibilityCache,
+  markRuntimeEnvironmentCompatible
+} from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store'
 import {
   followEditorPathMovesOfOtherWindows,
@@ -100,6 +106,33 @@ it.each([
   await main.settle()
   expect(note()?.isDirty).toBe(true)
   expect(state().editorDrafts[note()!.id]).toBe('typed late')
+})
+
+it('keeps the tab and draft when the host only supports legacy force', async () => {
+  const id = note()!.id
+  const [tabId] = tabIds()
+  markRuntimeEnvironmentCompatible('paired', {
+    ...createCompatibleRuntimeStatusResponse('host').result,
+    capabilities: ['session-tabs.close-force.v1']
+  })
+  try {
+    useAppStore.setState({
+      openFiles: state().openFiles.map((file) =>
+        file.id === id
+          ? { ...file, runtimeEnvironmentId: 'paired', mirroredFromRuntimeSession: true }
+          : file
+      )
+    })
+    state().setEditorDraft(id, 'unsaved')
+    state().markFileDirty(id, true)
+    await discardEditorFileChangesAndClose(id, tabId)
+    await main.settle()
+    expect(tabIds()).toContain(tabId)
+    expect(state().editorDrafts[id]).toBe('unsaved')
+    expect(note()?.isDirty).toBe(true)
+  } finally {
+    clearRuntimeCompatibilityCache('paired')
+  }
 })
 
 it('a discarding close keeps no text', async () => {

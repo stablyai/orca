@@ -57,13 +57,16 @@ export function createTabsCloseActions(
         return null
       }
       const { tab, worktreeId } = found
-      clearPendingFrameDrawnFollow(worktreeId)
       const retireEditor = opts?.editorRetirementHandled
         ? () => {}
         : editorTabRetirement(set, get, state, tab, {
             pinConfirmed: opts?.pinConfirmed,
             discardUnsavedDraft: opts?.discardUnsavedDraft
           })
+      if (!retireEditor) {
+        return null
+      }
+      clearPendingFrameDrawnFollow(worktreeId)
       forgetDesktopCreatedServerTab(tab.id)
       forgetDesktopCreatedServerTab(tab.entityId)
       const group = findGroupForTab(state.groupsByWorktree, worktreeId, tab.groupId)

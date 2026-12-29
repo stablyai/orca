@@ -1133,6 +1133,11 @@
     }
   },
   "editor": {
+    "close": {
+      "updateHost": "Update Orca on the workspace host to close this file safely.",
+      "retry": "Workspace host verified. Try closing the tab again.",
+      "checkHost": "Could not verify the workspace host. Reconnect and try again."
+    },
     "recoveredText": {
       "openedTitle": "Recovered unsaved text from {{workspace}}",
       "openedIn": "Opened in {{target}}: {{files}}",

@@ -61,7 +61,7 @@ export function guardPinnedTabClose(params: {
   const { isPinned, tabLabel, onClose, onCancel, unsentNotes } = params
   const state = useAppStore.getState()
   if (!unsentNotes && (!isPinned || !shouldConfirmPinnedTabClose(state))) {
-    onClose()
+    onClose(isPinned)
     return undefined
   }
 

@@ -173,8 +173,10 @@ export function createWorkspaceTabCloseCommands({
         if (!live || !isEditorTabContentType(live.contentType)) {
           return
         }
-        if (closeEditorIfUnreferenced(live.entityId, item.id, whenEmptied, opts?.pinConfirmed)) {
+        if (
+          closeEditorIfUnreferenced(live.entityId, item.id, whenEmptied, opts?.pinConfirmed) &&
           closeUnifiedTab(item.id, { pinConfirmed: opts?.pinConfirmed })
+        ) {
           whenEmptied?.()
         }
       })

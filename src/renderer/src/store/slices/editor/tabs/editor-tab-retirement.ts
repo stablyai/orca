@@ -12,7 +12,10 @@ import { prependClosedTabEntries } from '../../tabs/recently-closed-tabs'
 import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file'
 import { shouldDeleteUntouchedUntitledFile } from './untitled-file-cleanup'
 import { isEditorTabContentType } from './editor-tab-content-type'
-import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
+import {
+  canCloseMirroredEditorWithConsent,
+  notifyHostOfMirroredEditorClose
+} from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import {
   editorContentIsReferenced,
   editorPlacementIndex,
@@ -138,6 +141,13 @@ export function editorTabRetirement(
   tab: Tab,
   options?: EditorCloseConsent
 ) {
+  if (
+    (options?.pinConfirmed || options?.discardUnsavedDraft) &&
+    isEditorTabContentType(tab.contentType) &&
+    !canCloseMirroredEditorWithConsent(before, tab.entityId, tab.id, tab.worktreeId)
+  ) {
+    return null
+  }
   return editorTabsRetirement(set, get, before, [tab], options)
 }
 

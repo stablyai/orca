@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { guardPinnedTabClose } from '@/store/slices/tabs/closing/pinned-tab-close-guard'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -81,7 +82,14 @@ it('keeps the last view of unsaved text open unless the caller agreed to lose it
   useAppStore.getState().pinTab(second)
   await drawn.settle()
   expect(await close(second)).toBe('session_tab_close_pinned')
-  expect(await close(second, { pinConfirmed: true })).toBeUndefined()
+  const desktopClose = new Promise<string | undefined>((resolve) => {
+    guardPinnedTabClose({
+      isPinned: true,
+      tabLabel: notes.relativePath,
+      onClose: (pinConfirmed) => resolve(close(second, { pinConfirmed }))
+    })
+  })
+  expect(await desktopClose).toBeUndefined()
   expect(tabIds()).toEqual([first])
 
   useAppStore.getState().setEditorDraft(fileId, 'typed, not saved')
