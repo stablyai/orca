@@ -2,6 +2,7 @@ import type {
   ActivityMirrorField,
   ActivityMirrorFrame
 } from '#shared/window-ownership/activity-window-mirror'
+import { isSeamTabMapField } from '@/store/workspace-layout/seam-record-fields'
 
 export type ActivityMirrorTouched = Map<ActivityMirrorField, Set<string>>
 
@@ -77,7 +78,7 @@ export class ActivityMirrorRows {
     if (values.length < 2) {
       return values[0]
     }
-    if (field === 'tabsByWorktree' || field === 'unifiedTabsByWorktree') {
+    if (isSeamTabMapField(field)) {
       const tabs = values.flat().filter(hasId)
       return Array.from(new Map(tabs.map((tab) => [tab.id, tab])).values())
     }

@@ -11,14 +11,19 @@ import {
 } from '@/store/record-transitions/keyed-record-transitions'
 import type { AgentStatusReplacement } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AppState } from '@/store/types'
+import {
+  isSeamTabMapField,
+  SEAM_SCOPED_TAB_RECORD_FIELDS,
+  SEAM_TAB_MAP_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { ActivityMirrorRows, type ActivityMirrorTouched } from './activity-mirror-rows'
 
 const PUBLISH_INTERVAL_MS = 100
 
 const RECORD_FIELDS = [
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
-  'ptyIdsByTabId',
+  ...SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS[0],
   'runtimeAgentOrchestrationByPaneKey',
   'remoteAgentOrchestrationByHost',
   'migrationUnsupportedByPtyId'
@@ -30,14 +35,11 @@ type SentRows = Map<ActivityMirrorField, Map<string, unknown>>
 
 function heldTabIds(state: AppState): Set<string> {
   const ids = new Set<string>()
-  for (const tabs of Object.values(state.tabsByWorktree)) {
-    for (const tab of tabs) {
-      ids.add(tab.id)
-    }
-  }
-  for (const tabs of Object.values(state.unifiedTabsByWorktree)) {
-    for (const tab of tabs) {
-      ids.add(tab.id)
+  for (const field of SEAM_TAB_MAP_FIELDS) {
+    for (const tabs of ownWorkspaceValues<readonly { id: string }[]>(state[field])) {
+      for (const tab of tabs) {
+        ids.add(tab.id)
+      }
     }
   }
   return ids
@@ -217,13 +219,12 @@ function replaceField(
   field: RecordField,
   replacements: [string, unknown][]
 ): Partial<AppState> {
-  const patch =
-    field === 'tabsByWorktree' || field === 'unifiedTabsByWorktree'
-      ? {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main relays these only from full-trust windows, which read them from this same store field.
-          [field]: replaceTabBuckets(state[field], replacements as [string, { id: string }[]][])
-        }
-      : { [field]: replaceRecordEntries<unknown>(state[field], replacements) }
+  const patch = isSeamTabMapField(field)
+    ? {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main relays these only from full-trust windows, which read them from this same store field.
+        [field]: replaceTabBuckets(state[field], replacements as [string, { id: string }[]][])
+      }
+    : { [field]: replaceRecordEntries<unknown>(state[field], replacements) }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each value came from the same field of a workspace window's store.
   return patch as Partial<AppState>
 }

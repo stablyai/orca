@@ -31,6 +31,10 @@ type ActivityThreadWorkspaceCatalog = Pick<
 > &
   Partial<Pick<AppState, 'repos' | 'projectGroups'>> & { defaultHostId: ExecutionHostId }
 
+function readActivityThreadDefaultHostId(): ExecutionHostId {
+  return getSettingsFocusedExecutionHostId(useAppStore.getState().settings)
+}
+
 function readActivityThreadWorkspaceCatalog(): ActivityThreadWorkspaceCatalog {
   const state = useAppStore.getState()
   return {
@@ -40,7 +44,7 @@ function readActivityThreadWorkspaceCatalog(): ActivityThreadWorkspaceCatalog {
     detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
     folderWorkspaces: selectFolderWorkspaces(state),
     floatingWorkspacePath: state.floatingWorkspacePath,
-    defaultHostId: getSettingsFocusedExecutionHostId(state.settings)
+    defaultHostId: readActivityThreadDefaultHostId()
   }
 }
 
@@ -95,10 +99,7 @@ export function createActivityThreadActions({
 
   const agentTarget = (thread: AgentPaneThread): ActivityAgentTarget => ({
     worktreeId: thread.worktree.id,
-    executionHostId: getActivityThreadExecutionHostId(
-      thread,
-      getSettingsFocusedExecutionHostId(useAppStore.getState().settings)
-    ),
+    executionHostId: getActivityThreadExecutionHostId(thread, readActivityThreadDefaultHostId()),
     tabId: thread.tab.id,
     paneKey: thread.paneKey
   })
