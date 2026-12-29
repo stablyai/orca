@@ -2,7 +2,7 @@ import { splitGitRemoteKey } from '../git/remotes/git-remote-identity'
 import { normalizeForgeWebHost } from '../git/remotes/git-remote-host-alias'
 import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
 import { getProjectProviderIdentity } from '../project/host-setup/project-host-setup-projection'
-import { getTaskRepoProjectKey, type TaskRepo } from './task-repo-selection'
+import type { TaskRepo } from './task-repo-selection'
 
 export type TaskRepoOrganization<T extends TaskRepo = TaskRepo> = {
   key: string
@@ -68,23 +68,15 @@ export function getTaskRepoOrganizations<T extends TaskRepo>(
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
-/** The organization whose projects are all selected, with nothing else selected. */
+/** The organization whose repos are exactly the selection. */
 export function getSelectedTaskRepoOrganization<T extends TaskRepo>(
   organizations: readonly TaskRepoOrganization<T>[],
   selection: ReadonlySet<string>
 ): TaskRepoOrganization<T> | null {
-  if (selection.size === 0) {
-    return null
-  }
   return (
-    organizations.find(({ repos }) => {
-      const selected = repos.filter((repo) => selection.has(repo.id))
-      // One project can be checked out on several hosts; any of its checkouts selects it.
-      const selectedProjects = new Set(selected.map(getTaskRepoProjectKey))
-      return (
-        selected.length === selection.size &&
-        repos.every((repo) => selectedProjects.has(getTaskRepoProjectKey(repo)))
-      )
-    }) ?? null
+    organizations.find(
+      ({ repos }) =>
+        repos.length === selection.size && repos.every((repo) => selection.has(repo.id))
+    ) ?? null
   )
 }
