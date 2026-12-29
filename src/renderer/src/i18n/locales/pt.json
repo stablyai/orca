@@ -26376,6 +26376,10 @@
           },
           "telegram": {
             "message": "Mensagem"
+          },
+          "teams": {
+            "mentioned": "Menção",
+            "message": "Mensagem"
           }
         },
         "afterThirtyDays": "Após 30 dias",
@@ -26400,7 +26404,8 @@
         "waiting": "Aguardando",
         "waitsFor": "Aguarda",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "Também publica na sua DM com {{bot}}",
@@ -31749,7 +31754,11 @@
         "telegramGroup_other": "{{count}} grupos do Telegram",
         "telegramBot_other": "{{count}} bots do Telegram",
         "telegramGroup_many": "{{count}} grupos do Telegram",
-        "telegramBot_many": "{{count}} bots do Telegram"
+        "telegramBot_many": "{{count}} bots do Telegram",
+        "teamsChannel_one": "um canal do Microsoft Teams",
+        "teamsChannel_other": "{{count}} canais do Microsoft Teams",
+        "teamsChannel_many": "{{count}} canais do Microsoft Teams",
+        "teamsChannel": "{{count}} canais do Microsoft Teams"
       },
       "newDraft": "Configure uma automação que seja executada quando ",
       "addDraft": "Altere a automação “{{name}}” para que ela também seja executada quando ",
@@ -34012,7 +34021,9 @@
         "gmailNewEmail": "Em um novo e-mail",
         "calendarStartingSoon": "Antes de uma reunião começar",
         "larkMessage": "Em uma mensagem do Feishu / Lark",
-        "telegramMessage": "Em uma mensagem do Telegram"
+        "telegramMessage": "Em uma mensagem do Telegram",
+        "teamsMentioned": "Quando você for mencionado no Microsoft Teams",
+        "teamsMessage": "Em uma mensagem do Microsoft Teams"
       },
       "next": "Próximo",
       "openOnPage": "Abrir na página de Automações",

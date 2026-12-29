@@ -24011,6 +24011,10 @@
           },
           "telegram": {
             "message": "메시지"
+          },
+          "teams": {
+            "mentioned": "멘션",
+            "message": "메시지"
           }
         },
         "afterThirtyDays": "30일 후",
@@ -24035,7 +24039,8 @@
         "waiting": "대기 중",
         "waitsFor": "대기 대상",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "{{bot}}과(와)의 내 DM에도 게시",
@@ -31235,7 +31240,10 @@
         "telegramGroup_other": "Telegram 그룹 {{count}}개",
         "telegramBot_other": "Telegram 봇 {{count}}개",
         "telegramGroup_one": "Telegram 그룹",
-        "telegramBot_one": "Telegram 봇"
+        "telegramBot_one": "Telegram 봇",
+        "teamsChannel_other": "Microsoft Teams 채널 {{count}}개",
+        "teamsChannel": "Microsoft Teams 채널 {{count}}개",
+        "teamsChannel_one": "Microsoft Teams 채널"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
@@ -33896,7 +33904,9 @@
         "gmailNewEmail": "새 메일이 올 때",
         "calendarStartingSoon": "회의가 시작되기 전",
         "larkMessage": "Feishu / Lark 메시지가 올 때",
-        "telegramMessage": "Telegram 메시지가 올 때"
+        "telegramMessage": "Telegram 메시지가 올 때",
+        "teamsMentioned": "Microsoft Teams에서 나를 멘션할 때",
+        "teamsMessage": "Microsoft Teams 메시지가 올 때"
       },
       "google": {
         "minutesBefore": "{{count}}분 전",

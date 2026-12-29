@@ -25151,6 +25151,10 @@
           },
           "telegram": {
             "message": "Nachricht"
+          },
+          "teams": {
+            "mentioned": "Erwähnung",
+            "message": "Nachricht"
           }
         },
         "afterThirtyDays": "Nach 30 Tagen",
@@ -25175,7 +25179,8 @@
         "waiting": "Wartet",
         "waitsFor": "Wartet auf",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "Wird auch in deine DM mit {{bot}} gepostet",
@@ -31193,7 +31198,10 @@
         "telegramGroup_one": "einer Telegram-Gruppe",
         "telegramBot_one": "einem Telegram-Bot",
         "telegramGroup_other": "{{count}} Telegram-Gruppen",
-        "telegramBot_other": "{{count}} Telegram-Bots"
+        "telegramBot_other": "{{count}} Telegram-Bots",
+        "teamsChannel_one": "einem Microsoft Teams-Kanal",
+        "teamsChannel_other": "{{count}} Microsoft Teams-Kanälen",
+        "teamsChannel": "{{count}} Microsoft Teams-Kanälen"
       },
       "newDraft": "Richte eine Automatisierung ein, die ausgeführt wird, wenn ",
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
@@ -33657,7 +33665,9 @@
         "gmailNewEmail": "Bei einer neuen E-Mail",
         "calendarStartingSoon": "Bevor ein Meeting beginnt",
         "larkMessage": "Bei einer Feishu / Lark-Nachricht",
-        "telegramMessage": "Bei einer Telegram-Nachricht"
+        "telegramMessage": "Bei einer Telegram-Nachricht",
+        "teamsMentioned": "Wenn du in Microsoft Teams erwähnt wirst",
+        "teamsMessage": "Bei einer Microsoft Teams-Nachricht"
       },
       "google": {
         "minutesBefore": "{{count}} Min. vorher",
