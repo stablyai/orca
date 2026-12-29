@@ -322,7 +322,7 @@ export function createStructuredAgentSessionConversationLifetime(
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
         await holdStopClose(sessionId, () =>
-          stopClosedChat(host.context(), sessionId, cause, evictedBy)
+          stopClosedChat(host.context(), serialize, sessionId, cause, evictedBy)
         )
       })
     }
