@@ -1,3 +1,4 @@
+import { ANIMATION_OFFLOAD_STATES } from '../app-lifecycle/animation-offload-contract'
 import { BackendWindowRestoreSchema } from './backend-window-host-contract'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -110,6 +111,7 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       pluginShortcuts: BackendPluginShortcutsSchema.partial({ floating: true }).optional(),
       sshHolds: z.unknown().optional(),
       desktopLaunchId: z.string().uuid().optional(),
+      animationOffloadState: z.enum(ANIMATION_OFFLOAD_STATES).optional(),
       browserHostClientId: z.string().min(1).max(256).optional(),
       backendRestarted: z.boolean().optional(),
       coreReadyAt: z.number().int().optional(),

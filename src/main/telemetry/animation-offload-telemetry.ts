@@ -1,11 +1,11 @@
 import { powerMonitor } from 'electron'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { GPU_PROCESS_CRASH_REASONS } from '#shared/telemetry/schemas/telemetry-animation-offload-event-schemas'
-import type { Store } from '../persistence/loading-store/store'
+import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { animationOffloadState } from '../startup/animation-offload/animation-offload-launch-state'
 import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'
 import { cpuPercentagesBetween, snapshotCpu, type CpuSnapshot } from './app-cpu-usage'
-import { track } from './client'
+import { trackAndConfirm } from './client'
 import { isHealthSampled } from './event-sampling'
 
 type CpuUsageTrigger = 'half_hour' | 'toggled'
@@ -25,13 +25,15 @@ function readCpu(): CpuSnapshot {
 }
 
 /** A CPU row for the first half hour of a launch and for the time before a toggle, from sampled installs and everyone who uses or tries the setting. */
-export function startAnimationOffloadTelemetry(store: Store): void {
+export function startAnimationOffloadTelemetry(
+  store: Pick<NativeSettingsProjection, 'getSettings' | 'onSettingsChanged'>
+): void {
   let start: CpuSnapshot | null = null
   let windowEnd: NodeJS.Timeout | undefined
   let reportedHalfHour = false
 
   /** Whether there was enough to report. */
-  const report = (trigger: CpuUsageTrigger, optedIn: boolean): boolean => {
+  const report = (trigger: CpuUsageTrigger, optedIn: boolean): boolean | Promise<boolean> => {
     const state = animationOffloadState()
     const sampled = isHealthSampled(store.getSettings().telemetry?.installId)
     if (!start || state === 'unsupported' || (!sampled && !optedIn)) {
@@ -40,7 +42,7 @@ export function startAnimationOffloadTelemetry(store: Store): void {
     const usage = cpuPercentagesBetween(start, readCpu())
     return (
       usage !== null &&
-      track('app_cpu_usage', {
+      trackAndConfirm('app_cpu_usage', {
         animation_offload: state,
         trigger,
         sample_group: sampled ? 'health' : 'opt_in',
@@ -74,8 +76,23 @@ export function startAnimationOffloadTelemetry(store: Store): void {
     }, SETTLE_MS).unref()
   }, WINDOW_FALLBACK_MS)
   store.onSettingsChanged((updates) => {
-    if ('experimentalAnimationOffload' in updates && report('toggled', true)) {
-      start = null
+    if (!('experimentalAnimationOffload' in updates) || !start) {
+      return
+    }
+    const sample = start
+    const accepted = report('toggled', true)
+    if (accepted === false) {
+      return
+    }
+    start = null
+    if (accepted !== true) {
+      // A resume or new window supersedes this sample while the backend decides.
+      const end = windowEnd
+      void accepted.then((sent) => {
+        if (!sent && end === windowEnd) {
+          start = sample
+        }
+      })
     }
   })
 }
@@ -87,8 +104,14 @@ export function trackGpuProcessCrash(reason: string): void {
   if (gpuCrashTracked || !known) {
     return
   }
-  gpuCrashTracked = track('gpu_process_crashed', {
+  const accepted = trackAndConfirm('gpu_process_crashed', {
     animation_offload: animationOffloadState(),
     reason: known
   })
+  gpuCrashTracked = accepted !== false
+  if (typeof accepted !== 'boolean') {
+    void accepted.then((sent) => {
+      gpuCrashTracked = sent
+    })
+  }
 }
