@@ -314,10 +314,10 @@ export function remoteHoldOnTask(
     return undefined
   }
   // The server owns the Task until its result has come home: a finished worker whose Task here is
-  // still dispatched holds it just as a running one does.
-  const held =
-    !isRemoteDispatchTerminal(attempt) || db.tasks.getTask(taskId)?.status === 'dispatched'
-  return held ? { dispatchId: attempt.dispatch_id, active: true, liveWorker: true } : undefined
+  // still dispatched holds it just as a running one does, though its worker is no longer live.
+  const terminal = isRemoteDispatchTerminal(attempt)
+  const held = !terminal || db.tasks.getTask(taskId)?.status === 'dispatched'
+  return held ? { dispatchId: attempt.dispatch_id, active: true, liveWorker: !terminal } : undefined
 }
 
 /**
