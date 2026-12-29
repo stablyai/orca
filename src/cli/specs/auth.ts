@@ -6,6 +6,7 @@ export const AUTH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['auth', 'login'],
     summary: "Sign this host's Orca in to your Orca account",
+    rootHelp: { section: 'Accounts' },
     usage: 'orca auth login [--org <id|name>] [--switch] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'org', 'switch'],
     notes: [
