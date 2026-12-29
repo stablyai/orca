@@ -224,7 +224,8 @@ export function MobileSourceControlContent({
     return (
       <View style={hubStyles.tabBody}>
         {feedback}
-        <View style={hubStyles.changesControls}>{header}</View>
+        {/* Only a folder project gets here with a read error, and it has no branch to show or switch. */}
+        {status?.readError ? null : <View style={hubStyles.changesControls}>{header}</View>}
         <CleanStateFade animate={cleanedByCommit}>
           <MobileStateView
             icon={CircleCheck}
