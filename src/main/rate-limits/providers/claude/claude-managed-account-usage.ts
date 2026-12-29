@@ -3,7 +3,7 @@ import {
   getClaudeProfileRouter,
   getClaudeWslProfileRouter
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { requireRunningNow } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
+import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
 import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import type { ClaudeManagedAccountUsageOptions } from './claude-usage-fetch-options'
 import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
@@ -74,7 +74,7 @@ async function readInactiveClaudeAccountUsage(
   if (options.signal?.aborted) {
     return claudeUsageUnavailable()
   }
-  const requireRunning = requireRunningNow(distro)
+  const requireRunning = requireRunningForReads(distro)
   const ac = new AbortController()
   const onAbort = () => ac.abort()
   options.signal?.addEventListener('abort', onAbort, { once: true })

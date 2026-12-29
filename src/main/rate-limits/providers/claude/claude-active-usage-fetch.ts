@@ -19,7 +19,7 @@ import {
 } from './claude-usage-result'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
-import { requireRunningNow } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
+import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
@@ -76,7 +76,7 @@ async function readActiveClaudeRateLimits(
   }
   if (auth?.runtime === 'wsl' && auth.wslDistro) {
     // The distro may have stopped since the login was looked up: reading its file would boot it.
-    const stopped = await requireRunningNow(auth.wslDistro)().then(
+    const stopped = await requireRunningForReads(auth.wslDistro)().then(
       () => false,
       () => true
     )

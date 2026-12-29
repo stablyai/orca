@@ -1,5 +1,6 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
+  requireRunningForReads,
   requireRunningNow,
   type RequireRunning,
   WslAddressChecks
@@ -259,7 +260,7 @@ export class ClaudeWslProfileRouter {
 
   /** For the background usage check: every step refuses once the distro stopped. */
   async preparation(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
-    const requireRunning = requireRunningNow(distro)
+    const requireRunning = requireRunningForReads(distro)
     const { home, selected, profile } = await this.resolve(distro, 'use', requireRunning)
     if (profile) {
       await requireRunning()
