@@ -70,6 +70,17 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
+    // Saved profiles stay unset, not off, so a later default can still reach them.
+    if (!existingProfile && state.settings?.experimentalNewAgentLoader === undefined) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          experimentalNewAgentLoader: NEW_PROFILE_COHORT_SEEDS.experimentalNewAgentLoader
+        }
+      }
+    }
     if (!existingProfile && state.settings?.unifiedSidebarIntro === undefined) {
       this.runtime.load.requestSave()
       state = {
