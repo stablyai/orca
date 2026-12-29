@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Repeat the import resolution memory comparison on independent Linux hosts
+run-name: Verify duplicate messages and measure desktop and mobile localization checks
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Repeat import checks on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Catalog diagnostics on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,14 +17,14 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: parent-first
-          - os: ubuntu-24.04
-            order: head-first
-          - os: ubuntu-24.04-arm
             order: head-first
           - os: ubuntu-24.04
             order: parent-first
-    timeout-minutes: 20
+          - os: macos-15
+            order: head-first
+          - os: windows-2022
+            order: parent-first
+    timeout-minutes: 26
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,19 +39,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 1240029f5a3e32f1e970339c9e66ffa89c65e0a7
+          ref: be38b7f3899d06469f8002f4ca6ddd841cc11e6d
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare six pairs of import checks including the esbuild service
+      - name: Compare 34 cases and 22 catalogs on Node and Bun with full command timings on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 1240029f5a3e32f1e970339c9e66ffa89c65e0a7
-          test "$(git rev-parse HEAD~1)" = f1124551c7f0813b27ba009ef8b2e689a3adf68f
+          test "$(git rev-parse HEAD)" = be38b7f3899d06469f8002f4ca6ddd841cc11e6d
+          test "$(git rev-parse HEAD~1)" = dd12b145fc871149840f4dd837d1103ceef7f65e
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/scope.sh" <<'PROBE'
@@ -147,77 +147,189 @@ jobs:
           print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/timed.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {spawnSync} from 'node:child_process'
-          import {pathToFileURL} from 'node:url'
+          cat > "$RUNDIR/exact.mjs" <<'PROBE'
+          import fs from 'node:fs'
           import path from 'node:path'
-          const here=f=>import(pathToFileURL(path.resolve('config/scripts',f+'.mjs')))
-          const {resolvePinnedBunExecutable}=await here('tool-invocation/pinned-bun-executable')
-          const {ratchetTreeEnv, MAIN_BLOCKING_RATCHET_ENV}=await here('static-analysis/ratchet-runner/run-ratchets')
-          const root=process.cwd()
-          const bun=resolvePinnedBunExecutable(root)
+          import {createRequire} from 'node:module'
+          import assert from 'node:assert/strict'
+          const req=createRequire(path.join(process.cwd(),'package.json'))
+          const ts=req('typescript-api')
+          const src=fs.readFileSync('config/scripts/localization/catalog-validation/verify-localization-catalog.mjs','utf8')
+          const next=src.indexOf('function needsDuplicateDiagnostics(')
+          const begin=src.indexOf('function collectDuplicateCatalogKeys(')
+          const end=src.indexOf('async function readCatalogFile(')
+          assert.ok(begin>0&&end>begin)
+          const check=Function('ts','visitJson',src.slice(next>0?next:begin,end)+'\nreturn collectDuplicateCatalogKeys')(ts,next>0?req('jsonc-parser').visit:undefined)
+          let n=0,bytes=0
+          for(const dir of ['mobile/src/i18n/locales','src/renderer/src/i18n/locales']){
+           for(const name of fs.readdirSync(dir).filter(f=>f.endsWith('.json')).sort()){
+            const text=fs.readFileSync(path.join(dir,name),'utf8')
+            assert.deepEqual(check(name,text),[])
+            JSON.parse(text)
+            bytes+=Buffer.byteLength(text)
+            n++
+           }
+          }
+          console.log('Checked',n,'catalogs',bytes,'bytes')
+          PROBE
+          cat > "$RUNDIR/proof.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {createRequire}from 'node:module'
+          import {pathToFileURL,fileURLToPath}from'node:url'
+          import {createHash}from'node:crypto'
+          import assert from 'node:assert/strict'
+          import {execFileSync}from'node:child_process'
+          const root=process.cwd(),d=path.dirname(fileURLToPath(import.meta.url))
+          const file='config/scripts/localization/catalog-validation/verify-localization-catalog.mjs'
+          const after=fs.readFileSync(file,'utf8')
+          const previous=execFileSync('git',['show',(process.argv[2]||'HEAD^')+':'+file],{encoding:'utf8',timeout:20000})
+          const req=createRequire(path.join(root,'package.json')), ts=req('typescript-api'), {visit}=req('jsonc-parser')
+          function moduleFrom(text){
+           const a=text.indexOf('function needsDuplicateDiagnostics('), b=text.indexOf('function collectDuplicateCatalogKeys('), c=text.indexOf('function verifyLocaleCatalog(')
+           assert.ok(b>0&&c>b)
+           const statements=text.slice(a>0?a:b,c)
+           return Function('ts','visitJson','fs','path',statements+'\nreturn {readCatalogFile,collectDuplicateCatalogKeys, fast: typeof needsDuplicateDiagnostics==="function"?(text)=>!needsDuplicateDiagnostics(text):null}')(ts,visit,fs.promises,path)
+          }
+          const original=moduleFrom(previous), candidate=moduleFrom(after)
+          assert.ok(candidate.fast && !original.fast)
+          const inputs=[
+           '{}','[]','{"x":1,"y":2}','{"a":1,"b":{"a":0}}','{"x":"\\\"q\\\":","y":"🐋"}',
+           '{"a":"x","a":"y"}','{"aa":1,"a\\u0061":2}','{"a":0,"b":{"a":1,"a":2},"a":3}',
+           '{"a":1,\r\n"a":2,\r"a":3}', '{"a":"\u2028","a":0}', '{"a":"\u2029","a":0}',
+           '{"a":1,"a":1,"a":0}', '{"__proto__":{},"__proto__":1}', '{"":1,"":2}',
+           '{"":{"x":3,"x":4}}','{"one.two":{"three":1,"three":0}}',
+           '{"a":[{"a":1,"a":2}],"a":1}','{"b":[{"a":1,"a":2}]}',
+           '{"\\uD83E\\uDDEA":2,"🧪":1}','{"путь":{"键":"a","键":"b"}}',
+           '{"a": {"b":1}, "d": {"b":1}}','{"a":0,/* comment */"a":1}', '{"a":0,"a":}', '[1,2,]',
+           '{"b":{"a":0,"a":1},}', '{"x":1,','{"x": 1, "y" 2}', '{"x":1,"x":1,',
+           '\ufeff{"a":"x","a":"y"}','{"a":01}', '', '{', 'null', '{"k":'.repeat(30)+'{"x":1,"x":2}'+'}'.repeat(30)
+          ]
+          const temp=fs.mkdtempSync(path.join(d,'duplicate-fixtures-')), f=path.join(temp,'sample.json')
+          let diagnostic=0,invalid=0
+          async function outcome(module){
+           const messages=[]
+           const error=console.error
+           console.error=(...v)=>messages.push(v.join(' '))
+           try{
+            const value=await module.readCatalogFile(f)
+            return {value,messages}
+           }catch(e){return {error:e.name,messages}}
+           finally{console.error=error}
+          }
+          try{
+           for(const [i,text] of inputs.entries()){
+            fs.writeFileSync(f,text)
+            const a=await outcome(original),b=await outcome(candidate)
+            assert.deepEqual(b,a,'sample '+i)
+            if(a.messages.length){diagnostic++;assert.ok(!candidate.fast(text))}
+            if(a.error)invalid++
+            if(i===9||i===10)assert.ok(a.messages.join().includes('sample.json:2 a'))
+           }
+          }finally{fs.rmSync(temp,{recursive:true,force:true})}
+          assert.ok(diagnostic>13&&invalid>4)
+          const files=['mobile/src/i18n/locales','src/renderer/src/i18n/locales'].flatMap(dir=>fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>path.join(dir,f))).sort()
+          const h=createHash('sha256')
+          for(const f of files){
+           const text=fs.readFileSync(f,'utf8')
+           assert.ok(candidate.fast(text),f)
+           assert.deepEqual(original.collectDuplicateCatalogKeys(path.basename(f),text),[])
+           assert.deepEqual(candidate.collectDuplicateCatalogKeys(path.basename(f),text),[])
+           h.update(text)
+          }
+          console.log('PASS',process.versions.bun?'Bun':'Node',inputs.length,'cases',diagnostic,'duplicate diagnostics',invalid,'syntax errors',files.length,'actual catalogs',h.digest('hex'))
+          PROBE
+          cat > "$RUNDIR/driver.mjs" <<'PROBE'
+          import {spawnSync}from'node:child_process'
+          import path from'node:path'
+          import {pathToFileURL}from'node:url'
+          import assert from'node:assert/strict'
+          const d=process.env.RUNDIR
+          const {resolvePinnedBunExecutable}=await import(pathToFileURL(path.resolve('config/scripts/tool-invocation/pinned-bun-executable.mjs')))
+          const bun=resolvePinnedBunExecutable(process.cwd())
           assert.ok(bun)
-          const tree=await ratchetTreeEnv(root,4)
-          assert.ok(tree.ORCA_RATCHET_TREE_SNAPSHOT)
-          const [kind,phase]=process.argv.slice(2)
-          for(const [tool,file] of [['blocking','ratchet-runner/run-main-blocking-ratchets.mjs'],['electron','process-boundaries/check-runtime-electron-ratchet.mjs']]){
-          const command=[path.join(process.env.RUNDIR,'meter.py'),kind,phase+'-'+tool,bun,'config/scripts/static-analysis/'+file]
-          const p=spawnSync('bash',[path.join(process.env.RUNDIR,'scope.sh'),...command],{stdio:'inherit',env:{...process.env,...tree,...(tool==='blocking'?MAIN_BLOCKING_RATCHET_ENV:{})},timeout:204000})
-          if(p.error)throw p.error
-          assert.equal(p.status,0)
+          for(const program of [process.execPath,bun]){
+           const p=spawnSync(program,[path.join(d,'proof.mjs')],{stdio:'inherit',timeout:96000,windowsHide:true})
+           if(p.error)throw p.error
+           assert.equal(p.status,0)
+          }
+          if(process.platform==='linux'){
+           const p=spawnSync('python3',['-u',path.join(d,'compare.py'),process.execPath,bun],{stdio:'inherit',timeout:1280000})
+           if(p.error)throw p.error
+           assert.equal(p.status,0)
           }
           PROBE
           cat > "$RUNDIR/compare.py" <<'PROBE'
+          import os,sys,re,json,subprocess as sp,statistics as st,hashlib
           from pathlib import Path
-          import os,subprocess as sp,sys,json,statistics,hashlib
           d=Path(os.environ['RUNDIR'])
-          def git(*args):return sp.check_output(['git',*args],encoding='utf8',timeout=35).strip()
-          head,parent=git('rev-parse','HEAD'),git('rev-parse','HEAD^')
+          node,bun=sys.argv[1:3]
+          def git(*args):return sp.check_output(['git',*args],text=True,timeout=36).strip()
+          assert os.environ.get('GITHUB_ACTIONS')=='true'
           assert not git('status','--porcelain')
-          order=[('before',parent),('after',head)]
-          if os.environ['PAIR']=='head-first':order.reverse()
+          parent,head=git('rev-parse','HEAD^'),git('rev-parse','HEAD')
+          revs=[('before',parent),('after',head)]
+          if os.environ['PAIR']=='head-first':revs.reverse()
           env=os.environ.copy()
-          for k in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_EVENT_LOOP_FACTS_CACHE','ORCA_IMPORT_SCAN_CACHE','ORCA_RATCHET_TREE_SNAPSHOT']:
-           env.pop(k,None)
+          env['ORCA_CODE_QUALITY_BASE']=parent
           env['NO_COLOR']='1'
-          ref=None
-          # Warm both versions before the six comparison pairs.
+          env.pop('FORCE_COLOR',None)
+          local=env.copy()
+          for k in ['CI','GITHUB_ACTIONS']:local.pop(k,None)
+          folder='config/scripts/localization/catalog-validation/'
+          mobile=folder+'verify-mobile-localization.mjs'
+          desktop=folder+'verify-localization-catalogs.mjs'
+          cases=[('catalogs-node',node,d/'exact.mjs',env),('catalogs-bun',bun,d/'exact.mjs',env),('desktop-ci',node,desktop,env),('mobile-ci',node,mobile,env),('desktop-local',bun,desktop,local),('mobile-local',bun,mobile,local)]
+          def move(a,b):
+           if a.exists():
+            assert not b.exists()
+            a.rename(b)
+          cache=Path('.git/orca-cache')
+          move(cache,d/'initial')
+          evidence={}
           try:
-           for i in range(7):
-            phase='warmup'if not i else 'repeat'+str(i)
-            pair=order if i%2 else order[::-1]
-            for kind,sha in pair:
+           for i in range(3):
+            for kind,sha in revs:
              git('switch','--detach',sha)
              assert not git('status','--porcelain')
-             p=sp.run(['node',d/'timed.mjs',kind,phase],stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',env=env,timeout=479)
-             print(phase,kind,p.stdout[-1660:],flush=True)
-             p.check_returncode()
-             lines=[l for l in p.stdout.splitlines()if not l.startswith("{'kind'")]
-             assert len([l for l in lines if 'ratchet OK' in l])>=7
-             if ref is None:ref=lines
-             assert ref==lines,(ref,lines)
+             move(d/('cache-'+kind),cache)
+             for name,exe,script,subenv in cases:
+              label=name+'-'+str(i)
+              print('RUN',kind,label,flush=True)
+              p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,label,exe,script],text=True,stdout=sp.PIPE,stderr=sp.STDOUT,env=subenv,timeout=165,errors='replace')
+              if p.returncode:
+               print('ERROR',kind,label,p.returncode,p.stdout[-780:],flush=True)
+               p.check_returncode()
+              content='\n'.join(l for l in p.stdout.splitlines()if not l.startswith("{'kind':")).strip()
+              assert content,(kind,label)
+              print('PROOF',kind,label,repr(content[-173:]),flush=True)
+              assert evidence.setdefault(label,content)==content,(kind,label,repr(evidence[label][-250:]),repr(content[-250:]))
+             move(cache,d/('cache-'+kind))
+             assert not git('status','--porcelain')
+            revs.reverse()
           finally:git('switch','--detach',head)
           rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==28
+          assert len(rows)==6*len(cases)
           for m in rows: print('Metric',json.dumps(m))
-          out=['### Alternating warm checks with shared caches','','Six pairs run in changing order with a new snapshot for each timed iteration. Linux memory.stat anon and shmem plus swap, less the pre-run baseline. Stable PSS excludes samples in which a child was mid-exec or shared an address space. Raw PSS includes all samples.','','| Check | Version | Wall s | CPU s | Group peak MiB | Stable PSS MiB | Raw PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for tool in ['blocking','electron']:
-           for kind in ['before','after']:
-            items=[m for m in rows if m['label'].startswith('repeat')and m['label'].endswith(tool)and m['kind']==kind]
-            assert len(items)==6
-            out.append('| '+tool+' | '+kind+' | '+' | '.join(f'{statistics.mean(m[k]for m in items):.3f}' for k in ('wall','cpu','peak','stable','pss','memorySeconds','writes'))+' |')
+          out=['### Check catalogs with both Node and Bun','','Linux user scopes measure anonymous memory, shared memory and swap. Catalog-only timings run the duplicate check and JSON parse across desktop and mobile. Node CI runs always read all inputs. Local Bun checks have separate checkout caches per version and both first and repeat timings.','','| Case | Revision | Samples | Wall s | CPU s | Group peak MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for name,*_ in cases:
+           for phase,indices in ([('first',[0]),('warm',[1,2])]if 'local' in name else [('full',[0,1,2])]):
+            for k in ['before','after']:
+             ms=[m for m in rows if m['kind']==k and m['label']in[name+'-'+str(i)for i in indices]]
+             assert len(ms)==len(indices)
+             out.append('| '+name+' '+phase+' | '+k+' | '+str(len(ms))+' | '+' | '.join(f'{st.mean(m[x]for m in ms):.3f}'for x in ['wall','cpu','peak','memorySeconds','writes'])+' |')
           print(*out,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
+          print('PASS',len(rows),'runs with identical full output',flush=True)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          python3 -u "$RUNDIR/compare.py"
+          node "$RUNDIR/driver.mjs"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 980s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1340s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
