@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { hash } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -181,7 +181,11 @@ export async function collectImportGraph(
     if (!scans) {
       return scanStaticImports(file, text)
     }
-    const key = hash('sha256', `${path.extname(file)}\0${text}`, 'base64url')
+    // A single concatenated string copies every source while the graph still holds the originals.
+    const key = createHash('sha256')
+      .update(`${path.extname(file)}\0`)
+      .update(text)
+      .digest('base64url')
     let specifiers = scans.get(key)
     if (specifiers === undefined) {
       specifiers = scanStaticImports(file, text)
