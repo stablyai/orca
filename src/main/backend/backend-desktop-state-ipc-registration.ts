@@ -6,10 +6,10 @@ import {
   BACKEND_UI_JIRA_FILTER_IPC_CHANNELS
 } from '../../shared/backend/backend-desktop-state-ipc-channels'
 import type { BackendCoreIpcHostSendChannel } from '../../shared/backend/backend-runtime-contract'
-import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { hermesLaunchNeedsPlugin } from '../hermes/hermes-arguments-profile'
+import { setMainUiLanguage } from '../i18n/main-i18n'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerOnboardingHandlers } from '../ipc/onboarding'
 import { registerSessionHandlers } from '../ipc/session'
@@ -23,7 +23,11 @@ import {
   trackChangedSettings,
   trackDashboardAndAccountSwitchingUpdate
 } from '../ipc/settings/shared-settings-side-effects'
-import { applyMainWindowUIUpdate, registerSharedUiHandlers } from '../ipc/shared-ui-handlers'
+import {
+  applyMainWindowUIUpdate,
+  onlyHostUIChanged,
+  registerSharedUiHandlers
+} from '../ipc/shared-ui-handlers'
 import type { Store } from '../persistence/loading-store/store'
 import {
   onCommittedStoreTrustedOrcaHooks,
@@ -97,15 +101,24 @@ async function applyBackendSettingsSideEffects(args: {
       shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }).catch((err) => console.warn('[settings] failed to reconcile managed agent hooks:', err))
   }
+  if ('uiLanguage' in sanitizedArgs && before.uiLanguage !== result.uiLanguage) {
+    await setMainUiLanguage(store.getSettings().uiLanguage)
+  }
   refreshWorktreeRootsAfterUpdate(args)
   trackChangedSettings(args)
 }
 
 /** Registers desktop profile-state IPC (`session:*`, `settings:*`, `cache:*`, `ui:*`, `onboarding:*`) on the backend. */
-export function registerBackendDesktopStateIpcHandlers(
+export async function registerBackendDesktopStateIpcHandlers(
   opts: RegisterBackendDesktopStateIpcOptions
-): () => void {
+): Promise<() => void> {
   const { registrar, userDataPath, runtime, store, hasLiveDesktopRenderer, hostSend } = opts
+  const applyInitialUiLanguage = (language: GlobalSettings['uiLanguage']) =>
+    setMainUiLanguage(language).catch((error: unknown) =>
+      console.warn('[i18n] Failed to apply backend UI language:', error)
+    )
+  const appliedLanguage = store.getSettings().uiLanguage
+  await applyInitialUiLanguage(appliedLanguage)
   registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender)
   ensureChatUiLaunchTipCohort(store)
   registerOnboardingHandlers(store, registrar)
@@ -133,6 +146,10 @@ export function registerBackendDesktopStateIpcHandlers(
     opts,
     applyBackendSettingsSideEffects
   )
+  const latestLanguage = store.getSettings().uiLanguage
+  if (latestLanguage !== appliedLanguage) {
+    await applyInitialUiLanguage(latestLanguage)
+  }
 
   let lastBroadcastUI =
     typeof store.getUI === 'function'
@@ -142,11 +159,7 @@ export function registerBackendDesktopStateIpcHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const prev = lastBroadcastUI
     lastBroadcastUI = ui
-    if (
-      prev &&
-      prev.botSidebarFolders !== ui.botSidebarFolders &&
-      persistedUIValuesEqual({ ...prev, botSidebarFolders: ui.botSidebarFolders }, ui)
-    ) {
+    if (prev && onlyHostUIChanged(prev, ui)) {
       return
     }
     if (hasLiveDesktopRenderer()) {

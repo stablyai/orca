@@ -10,9 +10,17 @@ import {
   decodePersistedAgentSessionProviderHandleChain,
   encodePersistedAgentSessionProviderHandleChain
 } from '../provider-handles/agent-session-provider-handle'
+import {
+  isAgentSessionProviderHandleField,
+  isStructuredAgentId
+} from '../provider-handles/agent-session-provider-handle-encoding'
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
 import type { AgentSessionBotContextKeys, AgentSessionRecord } from '../agent-session-record'
+
+export type AgentSessionPastConversation = NonNullable<
+  AgentSessionRecord['pastConversations']
+>[number]
 
 // Older builds accept only exit-observed, pid-absent and identity-mismatch and set aside any other
 // row, so a delivered kill is stored as the absent pid their restart probe would itself record.
@@ -54,7 +62,8 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
         k === 'memory' ||
         k === 'recentChats' ||
         k === 'idleItems' ||
-        k === 'personTurns') &&
+        k === 'personTurns' ||
+        k === 'readThrough') &&
       v !== undefined
     ) {
       if (!isKey(v)) {
@@ -65,6 +74,16 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
   }
   return Object.keys(out).length > 0 ? out : undefined
 }
+
+export const isAgentSessionPastConversation = (
+  value: unknown
+): value is AgentSessionPastConversation =>
+  typeof value === 'object' &&
+  value !== null &&
+  'provider' in value &&
+  isStructuredAgentId(value.provider) &&
+  'nativeId' in value &&
+  isAgentSessionProviderHandleField(value.nativeId)
 
 /** Report decode changes needing writeback; handle encoding alone is unchanged across builds and needs none. */
 export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessionObservationLease>(
@@ -83,6 +102,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     instructionsKey,
     openedInstructionsKey,
     botContextKeys: rawContextKeys,
+    pastConversations: _savedInOwnRows,
     asyncQuestionsSkippedThrough: skipped,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
@@ -119,7 +139,10 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
 }
 
 /** The record as a row stores it; Claude and Codex handles and death evidence keep the forms older builds read. */
-export function encodeAgentSessionRecord(record: AgentSessionRecord): PersistedAgentSessionRecord {
+export function encodeAgentSessionRecord({
+  pastConversations: _savedInOwnRows,
+  ...record
+}: AgentSessionRecord): PersistedAgentSessionRecord {
   return {
     ...record,
     lease: { ...record.lease, deathEvidence: encodeDeathEvidence(record.lease.deathEvidence) },

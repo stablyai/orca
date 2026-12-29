@@ -36,14 +36,7 @@ export type LinearClientForWorkspace = {
   credential: LinearCredential
 }
 
-export const LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS = 60 * 60
-
-// User-initiated Linear actions may decrypt credentials and trigger keychain prompts.
-export async function getClient(workspaceId?: string | null): Promise<LinearClient | null> {
-  const resolved = await resolveWorkspaceId(workspaceId)
-  const credential = resolved ? await loadCredential(resolved) : null
-  return credential ? createLinearClient(credential) : null
-}
+const LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS = 60 * 60
 
 export async function getClients(
   workspaceId?: LinearWorkspaceSelection | null,

@@ -13,7 +13,7 @@ import {
   salvagingArray
 } from '../../validation/zod-salvage'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { botItemOwnerSchema, type BotItemOwner } from '../../bots/bot-item-owner'
+import { botItemOwnerSchema, type BotItemOwner } from '../../bots/items/bot-item-owner'
 
 /** Resolve senders through the storing host's orchestration mailbox address (dispatch:<id> for federation), never a pane key. */
 export type AgentMessageSender = Readonly<{
@@ -103,6 +103,15 @@ export function orchestrationMailNotice(
   return from?.kind === 'agent' && from.orchestration?.message === 'mail-notice'
     ? from.orchestration
     : null
+}
+
+/** Mail or a Dispatch's Task: orchestration may take either back, and a failed turn lets both go first.
+ *  Matched by name, since a stored card can carry a kind a newer build wrote. */
+export function isOrchestrationMessage(
+  from: AgentMessageSource | undefined
+): from is AgentMessageSource & { orchestration: OrchestrationAgentMessage } {
+  const message = from?.kind === 'agent' ? from.orchestration?.message : undefined
+  return message === 'mail-notice' || message === 'task'
 }
 
 /** Persist only the source kind so restart/close retains human unsent cards; sender identities stay on the message body. */

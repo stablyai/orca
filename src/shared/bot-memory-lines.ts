@@ -25,7 +25,9 @@ export const BOT_MEMORY_SEED_INTRO =
   'One line per fact, newest first. Longer notes go in memory/<topic>.md.'
 // Headings ("# x", never "#123"), table rows, HTML comments and rules (---, ***, ===, * * *).
 const NOT_A_FACT = /^(?:#{1,6}(?:\s|$)|\||<!--|[\s*_=:-]+$)/
-const DATED_TEXT = /^(\d{4}-\d{2}-\d{2})(?:\s*[:\u2013\u2014-]\s*|\s+)(.*)$/
+// Colons and hyphens separate the date when attached or standalone. Keep :root, -20°C and --dry-run.
+const DATED_TEXT =
+  /^(\d{4}-\d{2}-\d{2})(?:\s*[\u2013\u2014]\s*|[:\uFF1A-]\s*|\s+[:\uFF1A-](?:\s+|$)|\s+)(.*)$/
 
 function splitLines(text: string): { lines: string[]; eol: string } {
   return { lines: text.split(/\r?\n/), eol: text.includes('\r\n') ? '\r\n' : '\n' }
@@ -165,7 +167,12 @@ export function dropBotMemoryFact(text: string, fact: string): { text: string; d
 }
 
 /** A fact line, and the non-blank line it followed (null: the top of the file). */
-export type BotMemoryLine = { line: string; after: string | null }
+export type BotMemoryLine = {
+  line: string
+  after: string | null
+  /** An Undo put it back in Orca's record only: the file already had the fact. */
+  alreadyInFile?: boolean
+}
 
 /** What a write did to MEMORY.md's facts, by their words: dates, marks and spacing aside. */
 export type BotMemoryChange = { added: BotMemoryLine[]; removed: BotMemoryLine[] }

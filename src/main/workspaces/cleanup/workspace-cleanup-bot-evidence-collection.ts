@@ -13,19 +13,19 @@ import {
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime-registry'
+import { loadedBotGroupHomeFolderIds } from '../../bots/groups/bot-group-runtime-registry'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import {
   knownHostInstallationId,
   readExistingHostInstallationId
 } from '../../runtime/hosts/platform-probe/host-descriptor'
-import { readWorktreeBotItemsCleanupHolds } from './workspace-cleanup-bot-item-holds'
+import { readWorktreeBotItemsCleanupHolds } from './scan/workspace-cleanup-bot-item-holds'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   readBotOrchestrationSnapshotOffThread,
   type BotOrchestrationSnapshot
-} from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-orchestration'
 import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
@@ -33,14 +33,14 @@ import {
   isWorktreeUnderBotHome,
   type BotAutomationIndex,
   type BotItemsCleanupHolds
-} from './workspace-cleanup-bot-holds'
-import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
-import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
+} from './scan/workspace-cleanup-bot-holds'
+import { readLocalWorktreeMeta } from './scan/workspace-cleanup-bot-ownership'
+import { readWorkspaceCleanupPRVerifiedAt } from './scan/workspace-cleanup-pr-backfill'
 import {
   buildHeldFileWorktreeIds,
   collectWorktreePrItemRefs,
   toWorktreeReviewView
-} from './workspace-cleanup-bot-review-holds'
+} from './scan/workspace-cleanup-bot-review-holds'
 
 export function resolveWorkspaceCleanupPolicyScope(args: {
   repos: ReadonlyMap<string, Repo>
@@ -177,12 +177,12 @@ export async function collectBotCleanupPreGitContext(args: {
 }): Promise<BotCleanupPreGitContext> {
   const { store, runtime, summaries, anyRuleEnabled } = args
   const readBots = () => [
-    ...(store.getBots?.() ?? []),
+    ...store.getBots(),
     ...loadedBotGroupHomeFolderIds(runtime).map((folderWorkspaceId) => ({ folderWorkspaceId }))
   ]
   const orchestrationSnapshot = anyRuleEnabled
     ? await readBotOrchestrationSnapshotOffThread({
-        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
         worktreeIds: summaries.map((summary) => summary.worktreeId),
         readBots,
         signal: args.signal
@@ -199,7 +199,7 @@ export async function collectBotCleanupPreGitContext(args: {
   const orchestrationUnverified = orchestrationSnapshot.status === 'unverified'
   const ownInstallationId =
     knownHostInstallationId(getCanonicalUserDataPath()) ??
-    (await runtime.readStoreInstallationId?.().catch(() => undefined)) ??
+    (await runtime.parts.host.readStoreInstallationId().catch(() => undefined)) ??
     (await readExistingHostInstallationId(getCanonicalUserDataPath()).catch(() => undefined))
   const potentialBotIds = new Set<string>()
   for (const summary of summaries) {

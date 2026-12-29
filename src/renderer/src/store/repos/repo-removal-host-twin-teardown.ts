@@ -1,6 +1,9 @@
 import type { AppState } from '../types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { EditorBufferKeepRequest } from '../slices/editor/buffers/editor-buffer-kept'
+import {
+  dropKeptLateEdits,
+  type EditorBufferKeepRequest
+} from '../slices/editor/buffers/editor-buffer-kept'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { buildTerminalTabRetirementPlans } from '../terminals/retirement/terminal-tab-retirement'
 import { cancelStructuredLaunchesForWorktrees } from '../slices/worktrees/teardown/purged-structured-launch-retirement'
@@ -130,6 +133,17 @@ export function closeRemovedHostTwinState(
               .flatMap((entry) => [...entry.twinHostIds.keys()])
           ])
         ].map((id) => ({ id, hostId }))
+      ),
+      editorBufferKept: dropKeptLateEdits(
+        state.editorBufferKept,
+        (kept) =>
+          hostTwinIds.has(kept.worktreeId) &&
+          removedHostCanonicalizer(
+            state,
+            kept.worktreeId,
+            hostId,
+            hostTwinIds.get(kept.worktreeId) ?? []
+          )(kept.hostId) === hostId
       ),
       suppressedPtyExitIds: omitRecordKeys(state.suppressedPtyExitIds, retiredPtyIds),
       pendingPaneAccountRestarts: omitRecordKeys(state.pendingPaneAccountRestarts, retiredPtyIds),

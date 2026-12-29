@@ -1,10 +1,10 @@
 // LocalChatActions adapter for Feishu / Lark: places, capabilities, find, and verb dispatch.
-import { botLarkApps, type Bot } from '../../shared/bot-types'
+import { botLarkApps, type Bot } from '#shared/bot-types'
 import type {
   BotConnectorWorkspace,
   LocalChatConnectorState
-} from '../../shared/bots/bot-connectors-view'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+} from '#shared/bots/connectors/bot-connectors-view'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
 import { larkProblem } from './lark-app-runtime-states'
@@ -15,6 +15,7 @@ import { formatLarkWorkspaceRef } from './lark-action-refs'
 import { appDisplayName, findLarkCandidates, resolveLarkTarget } from './lark-action-target'
 import { handleLarkAttach } from './lark-action-attach'
 import { handleLarkPost } from './lark-action-writes'
+import { larkTriggerRef } from './lark-message-triggers'
 import { larkConnectorOn } from './lark-switch'
 
 export const larkChatActions: LocalChatActions = {
@@ -71,6 +72,8 @@ export const larkChatActions: LocalChatActions = {
     }
   },
 
+  triggerRef: larkTriggerRef,
+
   async act({ verb, ref, args }, context): Promise<ConnectorActionResponse> {
     const aborted = abortedLarkAction(context.signal)
     if (aborted) {
@@ -101,7 +104,7 @@ export const larkChatActions: LocalChatActions = {
         result: { matches: found.matches.map(({ ref: r, label }) => ({ ref: r, label })), note }
       }
     }
-    const target = await resolveLarkTarget(host, context.bot, ref, args.workspace)
+    const target = await resolveLarkTarget(host, context.bot, ref, { workspaceRef: args.workspace })
     const abortedAfterTarget = abortedLarkAction(context.signal)
     if (abortedAfterTarget) {
       return abortedAfterTarget

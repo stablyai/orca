@@ -5,7 +5,8 @@ const LEAVE_APPS: Partial<Record<ChatAppSource, string>> = {
   slack: 'Slack',
   lark: 'Lark',
   telegram: 'Telegram',
-  discord: 'Discord'
+  discord: 'Discord',
+  teams: 'Microsoft Teams'
 }
 
 function leaveThreadAppsPhrase(chatApps: readonly ChatAppSource[]): string | null {
@@ -19,6 +20,8 @@ function leaveThreadAppsPhrase(chatApps: readonly ChatAppSource[]): string | nul
 const TAG_LINES: Partial<Record<ChatAppSource, string>> = {
   discord:
     '- On Discord, writing `<@id>` notifies that person: use it only when they need to see it.',
+  teams:
+    '- On Microsoft Teams, writing `<@id>` notifies that person: use it only when they need to see it. `orca bot reply --choice` puts buttons under your `--text`.',
   lark: '- On Feishu / Lark, writing `<@ou_…>` notifies that person or bot in the chat: use it only when they need to see it.'
 }
 
@@ -40,12 +43,18 @@ export function buildNonSlackChatAppLines(
     seen.add(source)
     const app = CHAT_APPS[source]
     if (app.command !== null) {
-      availableCount += 1
-      const verbList = (app.verbs ?? ['find', 'read', 'post', 'react'])
+      const verbs = app.verbs ?? ['find', 'read', 'post', 'react']
+      const verbList = verbs
         .map((verb, i) => `\`${i === 0 ? `${cli} ${app.command} ${verb}` : verb}\``)
         .join(', ')
+      const readOnly = verbs.every((verb) => verb === 'read')
+      if (!readOnly) {
+        availableCount += 1
+      }
       lines.push(
-        `- ${app.label}, as yourself: ${verbList} (\`${cli} ${app.command} --help\`; never use it in the waking thread — use \`${cli} bot reply\`).`
+        readOnly
+          ? `- ${app.label}: ${verbList} (\`${cli} ${app.command} --help\`).`
+          : `- ${app.label}, as yourself: ${verbList} (\`${cli} ${app.command} --help\`; never use it in the waking thread — use \`${cli} bot reply\`).`
       )
     } else if (app.ownerOnly) {
       availableCount += 1

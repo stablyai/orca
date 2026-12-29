@@ -29,6 +29,7 @@
               "**/i18n/i18n",
               "**/monaco-setup",
               "**/vim-register-clipboard",
+              "**/keyboard-input-modality",
               "**/react-commit-cascade-observer",
               "**/react-devtools-commit-hook-shim",
               "**/workspace-emoji-shortcode-dataset-eager",

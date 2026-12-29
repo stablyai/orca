@@ -1,6 +1,6 @@
 import { SignJWT } from 'jose'
 import { ASSIGNMENT_LEASE_AUDIENCE, assignmentLeaseKeyId } from '../assignment/assignment-lease.js'
-import type { RelayAssignment } from '../assignment/assignment-store.js'
+import type { RelayAssignment } from '../assignment/assignment-types.js'
 import type { RelayConfig } from '../config.js'
 
 export function createAssignmentLeaseSigner(config: RelayConfig) {

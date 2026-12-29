@@ -2,11 +2,20 @@ import {
   admitStructuredAgentSessionFork,
   type StructuredAgentSessionForkInput
 } from './structured-agent-session-fork-source'
+import {
+  agentPinsAccountHome,
+  agentSessionAccountHomePath,
+  type AgentSessionAccountHome
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
 import { agentSessionJournalProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
-import { AgentConversationCopyError } from '../../conversation-adoption/agent-conversation-copy-error'
+import {
+  AgentConversationCopyError,
+  AgentConversationCopySourceMissingError
+} from '../../conversation-adoption/agent-conversation-copy-error'
 import { AgentCliInstallationError } from '../../agent-launch/agent-cli-installation-error'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -40,7 +49,6 @@ export async function prepareStructuredAgentSessionFork(
     location: input.location,
     provider: input.agent,
     agent: input.agent,
-    accountHome: record.accountHome,
     runtimeKind: 'native' as const,
     options: {
       ...record.options,
@@ -69,27 +77,53 @@ export async function prepareStructuredAgentSessionFork(
     return {
       envelope: input.envelope,
       fork: { ...fork(prepared), conversationName: title },
-      ...inherited
+      ...inherited,
+      accountHome: record.accountHome
     }
   }
   if (!sourceHead || !metadata || !transcriptImport || !providerSessionId) {
     throw new Error('a native fork requires the source conversation')
   }
-  const copy = await host.deps.adapter.copyConversation!({
-    record,
-    checkpoint: selected.checkpoint,
-    title,
-    identity: {
-      sessionId: record.sessionId,
-      workspaceId: record.location.workspaceId,
-      hostId: record.location.executionHostId,
-      agent: input.agent,
-      providerHandle: sourceHead.handle
-    },
-    targetSessionId: input.envelope.sessionId,
-    providerSessionId,
-    accountHome: record.accountHome
-  }).catch((error: unknown) => {
+  // After a Codex account switch the founding home can hold an older copy of the thread.
+  // The child must resume in the same home where the provider writes the fork.
+  const launchedHome = record.launchedAccount?.accountHome
+  const homeKey = (home: AgentSessionAccountHome) =>
+    normalizeRuntimePathForLocalPlatform(agentSessionAccountHomePath(home) ?? '', process.platform)
+  let accountHome =
+    input.agent === 'codex' &&
+    launchedHome &&
+    agentPinsAccountHome(metadata.definition, launchedHome) &&
+    homeKey(launchedHome) !== homeKey(record.accountHome)
+      ? launchedHome
+      : record.accountHome
+  const copyFromHome = () =>
+    host.deps.adapter.copyConversation!({
+      record,
+      checkpoint: selected.checkpoint,
+      title,
+      identity: {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: input.agent,
+        providerHandle: sourceHead.handle
+      },
+      targetSessionId: input.envelope.sessionId,
+      providerSessionId,
+      accountHome
+    })
+  const copying = copyFromHome().catch((error: unknown) => {
+    if (
+      accountHome === record.accountHome ||
+      !(error instanceof Error && error.cause instanceof AgentConversationCopySourceMissingError)
+    ) {
+      throw error
+    }
+    // Turning off shared history or removing an account can leave the reply only here.
+    accountHome = record.accountHome
+    return copyFromHome()
+  })
+  const copy = await copying.catch((error: unknown) => {
     if (isAgentSessionRefusalError(error)) {
       return fail(error)
     }
@@ -135,6 +169,7 @@ export async function prepareStructuredAgentSessionFork(
     envelope: input.envelope,
     fork: {
       ...fork(prepared),
+      ...(copy.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {}),
       ...(copy.coverage
         ? {
             historyOrigin: {
@@ -152,6 +187,7 @@ export async function prepareStructuredAgentSessionFork(
         : {})
     },
     ...inherited,
+    accountHome,
     adopt: { providerHandle, conversationName: title }
   }
 }

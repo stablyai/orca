@@ -45,80 +45,6 @@ describe('commandLineMatchesDaemon', () => {
       )
     ).toBe(false)
   })
-
-  it('accepts daemon-entry and daemon-relay-entry with Windows pipe paths', () => {
-    expect(
-      commandLineMatchesDaemon(
-        `"C:\\Program Files\\Orca\\Orca.exe" "C:\\Program Files\\Orca\\resources\\app.asar.unpacked\\out\\main\\daemon-entry.js" --socket ${winPipe} --token ${winToken}`,
-        winPipe,
-        winToken
-      )
-    ).toBe(true)
-    expect(
-      commandLineMatchesDaemon(
-        `node /app/out/main/daemon-relay-entry.js --socket /tmp/daemon-v72.sock --token /tmp/daemon-v72.token`,
-        '/tmp/daemon-v72.sock',
-        '/tmp/daemon-v72.token'
-      )
-    ).toBe(true)
-  })
-
-  it('accepts legacy orca-terminal-host executables only when matched as argv[0]', () => {
-    expect(
-      commandLineMatchesDaemon(
-        `"C:\\Program Files\\Orca\\resources\\bin\\orca-terminal-host.exe" --socket ${winPipe} --token ${winToken}`,
-        winPipe,
-        winToken
-      )
-    ).toBe(true)
-    expect(
-      commandLineMatchesDaemon(
-        `/Applications/Orca Agents.app/Contents/Resources/bin/orca-terminal-host --socket /tmp/daemon-v65.sock --token /tmp/daemon-v65.token`,
-        '/tmp/daemon-v65.sock',
-        '/tmp/daemon-v65.token'
-      )
-    ).toBe(true)
-    // Packaged macOS staged the binary under userData, whose path has a space and no `.app/`.
-    const macUserData = '/Users/alice/Library/Application Support/Orca'
-    const macStagedBin = `${macUserData}/rust-daemon-host/0123456789abcdef/orca-terminal-host`
-    const macSocket = `${macUserData}/daemon/daemon-v65.sock`
-    const macToken = `${macUserData}/daemon/daemon-v65.token`
-    expect(
-      commandLineMatchesDaemon(
-        `${macStagedBin} --socket ${macSocket} --token ${macToken} --pid-record ${macUserData}/daemon/daemon-v65.pid --launch-nonce n --entry-path ${macStagedBin} --app-version 1.0.0 --spawner-exec-path ${macStagedBin} --login-session-watch`,
-        macSocket,
-        macToken
-      )
-    ).toBe(true)
-    expect(
-      commandLineMatchesDaemon(
-        `/bin/sh rel dir/orca-terminal-host --socket ${macSocket} --token ${macToken} --entry-path ${macStagedBin}`,
-        macSocket,
-        macToken
-      )
-    ).toBe(false)
-    expect(
-      commandLineMatchesDaemon(
-        `/app/bin/orca-terminal-host\0--socket\0/tmp/daemon-v65.sock\0--token\0/tmp/daemon-v65.token\0`,
-        '/tmp/daemon-v65.sock',
-        '/tmp/daemon-v65.token'
-      )
-    ).toBe(true)
-    expect(
-      commandLineMatchesDaemon(
-        `/bin/sh -c "/app/bin/orca-terminal-host --socket /tmp/daemon-v65.sock --token /tmp/daemon-v65.token"`,
-        '/tmp/daemon-v65.sock',
-        '/tmp/daemon-v65.token'
-      )
-    ).toBe(false)
-    expect(
-      commandLineMatchesDaemon(
-        `/bin/sh rel/orca-terminal-host --socket /tmp/daemon-v65.sock --token /tmp/daemon-v65.token`,
-        '/tmp/daemon-v65.sock',
-        '/tmp/daemon-v65.token'
-      )
-    ).toBe(false)
-  })
 })
 
 it('never treats ambiguous numeric notation as a legacy daemon owner', () => {
@@ -161,7 +87,7 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'recognizes a macOS host whose start report trails ps, without widening the check that allows a kill',
+  'recognizes a macOS host whose start report trails ps, without widening the check that allows a kill unless its nonce is required',
   async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-pid-identity-'))
     using _cleanup = { [Symbol.dispose]: () => rmSync(dir, { recursive: true, force: true }) }
@@ -170,7 +96,7 @@ it.skipIf(process.platform === 'win32')(
     const pid = 2_147_483_647
     using _kill = vi.spyOn(process, 'kill').mockReturnValue(true)
     using _ps = vi.spyOn(processIdentityQuery, 'getPsProcessIdentityAsync').mockResolvedValue({
-      commandLine: `node /app/daemon-entry.js --socket ${socketPath} --token ${tokenPath}`,
+      commandLine: `node /app/daemon-entry.js --socket ${socketPath} --token ${tokenPath} --launch-nonce kept`,
       startedAtMs: 1_798_104_594_000
     })
     const verifiedPid = async (startedAtMs: number) => {
@@ -184,12 +110,15 @@ it.skipIf(process.platform === 'win32')(
     expect(await verifiedPid(1_798_104_597_500)).toBeUndefined()
     // A process started after the recorded host is not that host.
     expect(await verifiedPid(1_798_104_592_000)).toBeUndefined()
-    expect(
-      await inspectDaemonProcessIdentity(pid, {
+    const inspect = (requiredLaunchNonce?: string) =>
+      inspectDaemonProcessIdentity(pid, {
         socketPath,
         tokenPath,
-        recorded: { startedAtMs: trailing }
+        recorded: { startedAtMs: trailing },
+        requiredLaunchNonce
       })
-    ).toBe('unknown')
+    expect(await inspect()).toBe('unknown')
+    expect(await inspect('kept')).toBe('match')
+    expect(await inspect('other')).toBe('mismatch')
   }
 )

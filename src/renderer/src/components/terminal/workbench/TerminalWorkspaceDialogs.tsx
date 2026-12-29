@@ -9,6 +9,8 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
+import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 import type { TerminalController } from './use-terminal-controller'
 
 export function TerminalWorkspaceDialogs({
@@ -29,22 +31,38 @@ export function TerminalWorkspaceDialogs({
     windowCloseDialogKind,
     windowCloseDialogOpen
   } = controller
+  const saveBlockedReason = useWorkspaceMemberReason(
+    saveDialogFile?.runtimeEnvironmentId === null ? null : (saveDialogFile?.worktreeId ?? null)
+  )
+  // No Radix trigger, so dismissing would leave focus on the body; Save and Don't Save close the file instead.
+  const { captureReturnFocus, skipReturnFocus, rearmReturnFocus } = useModalReturnFocus(
+    saveDialogFileId !== null,
+    { preferCapturedElement: 'only' }
+  )
+  const cancelSaveDialog = (): void => {
+    // An earlier Don't Save may have moved straight on to this file's prompt.
+    rearmReturnFocus()
+    handleSaveDialogCancel()
+  }
   return (
     <>
       <Dialog
         open={saveDialogFileId !== null}
         onOpenChange={(open) => {
           if (!open) {
-            handleSaveDialogCancel()
+            cancelSaveDialog()
           }
         }}
       >
-        <DialogContent className="max-w-sm">
+        <DialogContent
+          size="confirm"
+          showCloseButton
+          scrollable
+          onOpenAutoFocus={captureReturnFocus}
+        >
           <DialogHeader>
-            <DialogTitle className="text-sm">
-              {t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogTitle>{t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}</DialogTitle>
+            <DialogDescription className="break-words">
               {saveDialogFile
                 ? t(
                     'auto.components.Terminal.61ed600d29',
@@ -52,16 +70,33 @@ export function TerminalWorkspaceDialogs({
                     { value0: basename(saveDialogFile.relativePath) }
                   )
                 : t('auto.components.Terminal.46e08bc5c8', 'This file has unsaved changes.')}
+              {saveBlockedReason ? <span className="block pt-1">{saveBlockedReason}</span> : null}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={handleSaveDialogCancel}>
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={cancelSaveDialog}>
               {t('auto.components.Terminal.f82e9f02df', 'Cancel')}
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={handleSaveDialogDiscard}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                skipReturnFocus()
+                void handleSaveDialogDiscard()
+              }}
+            >
               {t('auto.components.Terminal.0037b21794', "Don't Save")}
             </Button>
-            <Button type="button" size="sm" onClick={handleSaveDialogSave}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={saveBlockedReason !== null}
+              onClick={() => {
+                skipReturnFocus()
+                void handleSaveDialogSave()
+              }}
+            >
               {t('auto.components.Terminal.cd51e28d8b', 'Save')}
             </Button>
           </DialogFooter>
@@ -76,12 +111,10 @@ export function TerminalWorkspaceDialogs({
           }
         }}
       >
-        <DialogContent className="max-w-sm" showCloseButton={false}>
+        <DialogContent size="confirm" scrollable>
           <DialogHeader>
-            <DialogTitle className="text-sm">
-              {t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogTitle>{t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}</DialogTitle>
+            <DialogDescription>
               {windowCloseDialogKind === 'unverifiable'
                 ? t(
                     'auto.components.Terminal.b7c1f0a934',
@@ -93,7 +126,7 @@ export function TerminalWorkspaceDialogs({
                   )}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2">
+          <DialogFooter>
             <Button type="button" variant="outline" size="sm" onClick={cancelNativeWindowClose}>
               {t('auto.components.Terminal.f82e9f02df', 'Cancel')}
             </Button>

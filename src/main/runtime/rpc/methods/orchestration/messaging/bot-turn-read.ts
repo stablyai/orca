@@ -1,7 +1,7 @@
 import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
-import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { botShareAskerOf } from '../../../../../../shared/bots/chats/bot-home-of'
+import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
 import {
   readBotActingTurn,
@@ -9,11 +9,11 @@ import {
   type BotActingTurnLookups,
   type BotRequestConversation
 } from '../../../../../bots/access/bot-request-asker'
-import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
+import { readNewestBotActingTurn } from '../../../../../bots/turns/bot-acting-turn-read'
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
+} from '../../../../../../shared/bots/access/bot-acts-for'
 import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
@@ -39,7 +39,9 @@ export async function readBotTurn(
   actsFor: BotRequestAsker[]
   triggeredBy: AutomationTriggeredBy | null
 }> {
-  const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
+  const target = runtime.parts.bots
+    .getExternalConversationSeam()
+    ?.replyTarget(chatPaneKey(sessionId))
   const conversation: BotRequestConversation | null = target
     ? {
         source: target.key.source,
@@ -62,7 +64,7 @@ export async function readBotTurn(
       people.personName
     )
     if (first) {
-      db.recordBotConversationActsFor(root, { actsFor: first })
+      db.botConversationActsFor.recordBotConversationActsFor(root, { actsFor: first })
       recorded = { actsFor: first }
     }
   }
@@ -84,10 +86,11 @@ export async function readBotTurn(
 function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
-): Required<Pick<BotActingTurnLookups, 'bot' | 'personName'>> {
-  const bot = botOfSession(runtime.bots, sessionId)
+): Required<Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>> {
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   return {
     bot,
+    onTeam: Boolean(bot?.shares?.length && runtime.parts.bots.records.shareRoles.teamOf(bot.id)),
     personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null
   }
 }
@@ -99,7 +102,7 @@ function botTurnLookups(
   sessionId: string,
   conversation: BotRequestConversation | null,
   actsFor: BotRequestAsker[],
-  people: Pick<BotActingTurnLookups, 'bot' | 'personName'>
+  people: Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>
 ): BotActingTurnLookups {
   return {
     requestIdsOf: (messageId: string) => requestIdsOfMail(db, messageId),

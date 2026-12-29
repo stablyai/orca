@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
@@ -25,15 +26,6 @@ import {
   validateLegacyQuickOpenRecentCandidates
 } from './runtime-legacy-quick-open-inventory'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
-import { translate } from '@/i18n/i18n'
-
-function quickOpenRemoteUpdateRequiredMessage(): string {
-  return translate(
-    'auto.runtime.errors.quickOpenUpdateRequired',
-    'Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.'
-  )
-}
 
 export async function searchRuntimeFiles(
   context: RuntimeFileOperationArgs,
@@ -66,7 +58,7 @@ export async function searchRuntimeFiles(
     }
   }
   const { rootPath: _rootPath, searchLane: _searchLane, ...runtimeOptions } = options
-  return callRuntimeRpc<SearchResult>(
+  return callRuntimeRpc(
     target,
     'files.search',
     {
@@ -111,7 +103,7 @@ export async function listRuntimeFiles(
   }
   let includeIgnored = args.includeIgnored
   if (includeIgnored === false || args.followSymlinks || args.candidatePaths !== undefined) {
-    const capability = await callRuntimeRpc<RuntimeFileListResult>(
+    const capability = await callRuntimeRpc(
       target,
       'files.searchPaths',
       {
@@ -122,7 +114,7 @@ export async function listRuntimeFiles(
       },
       { timeoutMs: 5_000, signal: args.signal }
     ).catch((error: unknown) => {
-      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_144)) {
         return null
       }
       throw error
@@ -153,7 +145,7 @@ export async function listRuntimeFiles(
       }
     }
   }
-  return callRuntimeRpc<string[]>(
+  return callRuntimeRpc(
     target,
     'files.listAll',
     {
@@ -181,11 +173,14 @@ export async function searchRuntimeFilePaths(
     requestToken?: string
     signal?: AbortSignal
     refresh?: boolean
+    /** Root-relative folder; only paired hosts apply it. */
+    scopePath?: string
+    hideDotfiles?: boolean
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
   if (target.kind !== 'environment') {
-    if (!context.connectionId || !context.worktreePath) {
+    if (!context.worktreePath) {
       return { files: [], truncated: false }
     }
     const limit = args.limit ?? 32
@@ -217,16 +212,6 @@ export async function searchRuntimeFilePaths(
       excludePaths: args.excludePaths,
       signal: args.signal
     })
-  const searchLegacyOrRequireUpdate = async () => {
-    try {
-      return await searchLegacy()
-    } catch (error) {
-      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-        throw new Error(quickOpenRemoteUpdateRequiredMessage())
-      }
-      throw error
-    }
-  }
   const hadCachedLegacyInventory = hasCachedLegacyQuickOpenInventory(
     target,
     worktreeSelector,
@@ -240,7 +225,7 @@ export async function searchRuntimeFilePaths(
   }
   let result: RuntimeFileListResult
   try {
-    result = await callRuntimeRpc<RuntimeFileListResult>(
+    result = await callRuntimeRpc(
       target,
       'files.searchPaths',
       {
@@ -248,6 +233,8 @@ export async function searchRuntimeFilePaths(
         query: args.query,
         limit,
         excludePaths: args.excludePaths,
+        ...(args.scopePath ? { scopePath: args.scopePath } : {}),
+        ...(args.hideDotfiles ? { hideDotfiles: true } : {}),
         ...(args.includeIgnored === undefined ? {} : { includeIgnored: args.includeIgnored }),
         ...(args.followSymlinks === undefined ? {} : { followSymlinks: args.followSymlinks }),
         ...(args.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {}),
@@ -256,14 +243,14 @@ export async function searchRuntimeFilePaths(
       { timeoutMs: 15_000, ...(args.signal === undefined ? {} : { signal: args.signal }) }
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_144)) {
       if (
         (args.includeIgnored === false && !args.allowLegacyIncludeIgnored) ||
         args.followSymlinks
       ) {
         throw new Error('Update the remote host to use Quick Open listing options.')
       }
-      return searchLegacyOrRequireUpdate()
+      return searchLegacy()
     }
     throw error
   }
@@ -274,7 +261,7 @@ export async function searchRuntimeFilePaths(
     throw new Error('Update the remote host to use Quick Open listing options.')
   }
   if (args.excludePaths?.length && (result.quickOpenSearchVersion ?? 0) < 1) {
-    return searchLegacyOrRequireUpdate()
+    return searchLegacy()
   }
   const excludePrefixes = buildExcludePathPrefixes(
     context.worktreePath ?? result.rootPath,

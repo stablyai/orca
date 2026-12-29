@@ -2,7 +2,8 @@ import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface
 import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
-import { memo, Suspense } from 'react'
+import { memo, Suspense, useCallback, useEffect, useState } from 'react'
+import { listenForDictationSetup } from '../components/dictation/dictation-control-events'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -18,10 +19,12 @@ import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-server
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
+import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
-import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
+import { WindowDropSurfaces } from './WindowDropSurfaces'
 import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
+import { SidebarModalHost } from '../components/sidebar/SidebarModalHost'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { WslMoveTypingLockDialog } from '../components/wsl-move/WslMoveTypingLockDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
@@ -97,6 +100,14 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const shouldMountDictation = useAppStore(
     (s) => surfaceSettings.selectAppRootSurfaceVoiceEnabled(s) || s.dictationState !== 'idle'
   )
+  const [firstRun, setFirstRun] = useState(false)
+  const finishFirstRun = useCallback(() => setFirstRun(false), [])
+  useEffect(() => {
+    if (!shouldMountDictation && !firstRun && !isPairedWebClientWindow()) {
+      return listenForDictationSetup(() => setFirstRun(true))
+    }
+    return undefined
+  }, [shouldMountDictation, firstRun])
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
@@ -155,7 +166,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       <Suspense fallback={null}>
         {shouldMountAddRepoDialog ? (
           <ModalBoundary boundaryId="modal.add-repo" resetKey={activeModal === 'add-repo'}>
-            <AddRepoDialog />
+            <AddRepoDialog fallback={null} recoveryEnabled={activeModal === 'add-repo'} />
           </ModalBoundary>
         ) : null}
         {/* Settings can add projects without Sidebar; host its handoff dialogs here too. */}
@@ -185,6 +196,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <NativeChatAccountUsageDialog />
           </ModalBoundary>
         ) : null}
+        <ModalBoundary boundaryId="modal.sidebar" resetKey={activeModal}>
+          <SidebarModalHost />
+        </ModalBoundary>
         {/* Own store, not activeModal: another modal must never evict a running move. */}
         <WslMoveDialogHost />
         <WslHostSetAsideDialogHost />
@@ -306,7 +320,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         <HistorySwipeIndicator />
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.window-drop-highlight" resetKey>
-        <WindowDropHighlightOverlay />
+        <WindowDropSurfaces />
       </OverlayBoundary>
       <Suspense fallback={null}>
         {activeModal === 'delete-old-orca-chats' ? (
@@ -374,10 +388,10 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             document.body
           )
         : null}
-      {shouldMountDictation && (
+      {(shouldMountDictation || firstRun) && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
-            <DictationController />
+            <DictationController onFirstRunEnd={firstRun ? finishFirstRun : undefined} />
           </OverlayBoundary>
         </Suspense>
       )}

@@ -1,5 +1,5 @@
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import {
   getBrowserExtensionSessionForProfile,

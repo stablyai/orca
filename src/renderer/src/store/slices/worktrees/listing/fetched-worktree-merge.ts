@@ -1,4 +1,5 @@
 import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
+import { noteAppliedWorktreeScan } from './worktree-refresh-result'
 import { appliedWorktreeCatalogVersionPatch } from './worktree-catalog-version-state'
 import {
   appliedWorktreeCatalogAuthorityPatch,
@@ -13,6 +14,7 @@ import {
 } from './worktree-catalog-visibility'
 import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import { mergeDetectedWorktreesForHost } from './detected-worktree-host-merge'
+import { leaveKeptActiveWorktree } from './kept-worktree-ids-by-host'
 import {
   mergeWorktreesForHost,
   toVisibleWorktrees,
@@ -28,6 +30,11 @@ import {
   worktreeListingRefusal,
   type WorktreeListingMergeOutcome
 } from './detected-worktree-refresh-admission'
+import {
+  settleDroppedBeforeListing,
+  strandMissingWorkspaceTexts
+} from '../teardown/missing-workspace-unsaved-texts'
+import { withoutTextsOfRemovedWorkspaces } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { preserveLocalSharedUnread } from '../../workspace-attention/shared-workspace-unread'
@@ -196,20 +203,41 @@ export function mergeFetchedWorktrees(
         : {}),
       ...detectedPatch,
       ...(removedIds.length > 0
-        ? buildWorktreePurgeState(
-            s,
-            removedIds.map((id) => hostWorktreeTarget({ id, hostId: args.hostId })),
-            changedPaneKeys
-          )
+        ? {
+            ...buildWorktreePurgeState(
+              s,
+              removedIds.map((id) => hostWorktreeTarget({ id, hostId: args.hostId })),
+              changedPaneKeys
+            ),
+            ...strandMissingWorkspaceTexts(
+              s,
+              removedIds.filter((id) => !args.refresh.result.removedInOrca?.includes(id))
+            )
+          }
         : {})
     }
   })
   if (decision.outcome === 'applied') {
+    noteAppliedWorktreeScan(args.repoId, args.refresh)
     if (!get().hasAppliedWorktreeListing) {
       // Why: the sidebar's empty state needs a real listing, not the placeholders session hydration seeds.
       set({ hasAppliedWorktreeListing: true })
     }
     retireNotices?.(get())
+    leaveKeptActiveWorktree(set, get(), args.hostId, args.refresh.result)
+    const { removedInOrca } = args.refresh.result
+    if (removedInOrca) {
+      // Another window or client may have removed a workspace that was already missing here.
+      set((s) => ({
+        strandedEditorDrafts: withoutTextsOfRemovedWorkspaces(s.strandedEditorDrafts, (key) =>
+          removedInOrca.includes(key)
+        )
+      }))
+    }
+    if (args.refresh.result.authoritative && settleDroppedBeforeListing(args.repoId)) {
+      // An unchanged list changes nothing else that would retry the texts.
+      set((s) => ({ strandedEditorDrafts: { ...s.strandedEditorDrafts } }))
+    }
     // Why: applied outside the updater so a repeated updater call cannot double-apply the removal memory.
     forgetAuthoritativelyRemovedWorktrees(args.hostId, authoritativelySeenIds)
     rememberAuthoritativelyRemovedWorktrees(args.hostId, authoritativelyRemovedIds)

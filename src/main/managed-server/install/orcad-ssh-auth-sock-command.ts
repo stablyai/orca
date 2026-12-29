@@ -1,6 +1,6 @@
 // POSIX shell command builders for the stable managed-orcad SSH_AUTH_SOCK symlink (#47388).
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
@@ -93,13 +93,16 @@ export function orcadLaunchSshAuthSockParts(prepared?: PreparedLaunchSshAuthSock
   }
 }
 
+const PREPARED_SOCK_RE = /^\/tmp\/orca-ssh-\d+\/a-([0-9a-f]{12})(?:-[0-9a-f]{8})?\.sock$/
+const PREPARED_SCRIPT_RE = /^\/tmp\/orca-ssh-\d+\/a-([0-9a-f]{12})-[0-9a-f]{8}\.sh$/
+
 export function parsePreparedLaunchSshAuthSock(
   output: string,
   userDataDir: string
 ): PreparedLaunchSshAuthSock | null {
   const hash = userDataDirHash(userDataDir)
-  const sockRe = new RegExp(`^/tmp/orca-ssh-\\d+/a-${hash}(?:-[0-9a-f]{8})?\\.sock$`)
-  const scriptRe = new RegExp(`^/tmp/orca-ssh-\\d+/a-${hash}-[0-9a-f]{8}\\.sh$`)
+  const isPreparedSock = (value: string): boolean => PREPARED_SOCK_RE.exec(value)?.[1] === hash
+  const isPreparedScript = (value: string): boolean => PREPARED_SCRIPT_RE.exec(value)?.[1] === hash
   for (const rawLine of output.split(/\r?\n/u)) {
     const line = rawLine.trim()
     if (!line.startsWith(ORCA_SSH_AUTH_PREPARE_MARKER)) {
@@ -109,8 +112,8 @@ export function parsePreparedLaunchSshAuthSock(
     if (
       parts[0] === 'reuse' &&
       parts.length === 3 &&
-      sockRe.test(parts[1]) &&
-      scriptRe.test(parts[2])
+      isPreparedSock(parts[1]) &&
+      isPreparedScript(parts[2])
     ) {
       return { kind: 'reuse', sockPath: parts[1], scriptPath: parts[2] }
     }
@@ -118,8 +121,8 @@ export function parsePreparedLaunchSshAuthSock(
       parts[0] === 'iso' &&
       parts.length === 4 &&
       /^[0-9a-f]{8}$/.test(parts[1]) &&
-      sockRe.test(parts[2]) &&
-      scriptRe.test(parts[3])
+      isPreparedSock(parts[2]) &&
+      isPreparedScript(parts[3])
     ) {
       return { kind: 'iso', nonce: parts[1], sockPath: parts[2], scriptPath: parts[3] }
     }

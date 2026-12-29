@@ -45,10 +45,11 @@ async function locateParty(
   const located = locateOrchestrationParty(
     params.address,
     {
-      db: runtime.getOrchestrationDb(),
+      db: runtime.parts.orchestration.getOrchestrationDb(),
       records,
-      terminalPaneKey: (handle) => runtime.getTerminalPaneKey(handle),
-      terminalHandleForPaneKey: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+      terminalPaneKey: (handle) => runtime.parts.records.getTerminalPaneKey(handle),
+      terminalHandleForPaneKey: (paneKey) =>
+        runtime.parts.records.getTerminalHandleForPaneKey(paneKey)
     },
     params.messageIds
   )
@@ -76,7 +77,8 @@ function closedWorkerHandle(
     return null
   }
   return address.startsWith('dispatch:')
-    ? (db.getDispatchContextById(address.slice('dispatch:'.length))?.assignee_handle ?? null)
+    ? (db.dispatches.getDispatchContextById(address.slice('dispatch:'.length))?.assignee_handle ??
+        null)
     : address
 }
 
@@ -95,6 +97,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     // Dispatch already admitted the environment's session; do not resolve another caller from params.
     handler: (
@@ -111,9 +114,12 @@ export const ORCHESTRATION_CALLER_METHODS = [
       // An Orca-launched agent's own pane and launch secret prove it is one; no hook needs to have fired.
       terminal:
         !orchestrationCaller &&
-        runtime.verifyOrchestrationCompatibilityCaller(orchestrationCompatibilityEvidence, {
-          currentRuntimeLaunchSufficient: true
-        }) !== null
+        runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
+          orchestrationCompatibilityEvidence,
+          {
+            currentRuntimeLaunchSufficient: true
+          }
+        ) !== null
     })
   }),
   defineOrchestrationMethod({
@@ -121,10 +127,11 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'reads', targets: { sessionId: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SessionAddressParams,
     // Only host records know the chat's /clear root.
     handler: (params, { runtime }): OrchestrationSessionAddressResult => {
-      const party = sessionParty(params.sessionId, runtime.getOrchestrationDb())
+      const party = sessionParty(params.sessionId, runtime.parts.orchestration.getOrchestrationDb())
       return { orcaSessionId: formatOrcaSessionAddress(party.orcaSessionId) }
     }
   }),
@@ -133,10 +140,11 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'localOnly', targets: { sessionId: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionAddressParams,
     handler: (params, { runtime }): OrchestrationSessionActiveRunsResult => {
-      const db = runtime.getOrchestrationDb()
-      const bound = db.runsBoundToCoordinator(sessionParty(params.sessionId, db))
+      const db = runtime.parts.orchestration.getOrchestrationDb()
+      const bound = db.runs.runsBoundToCoordinator(sessionParty(params.sessionId, db))
       return {
         runIds: activeRunIds(
           db,
@@ -152,6 +160,8 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'localOnly', targets: { address: 'party', messageIds: 'message' } },
     permission: 'workspace',
     share: 'not-shared',
+    // Sender cards resolve on the host that owns the orchestration records.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PartyLocationParams,
     // Resolve the chat sender's live /clear successor on its owning host.
     handler: (params, ctx): Promise<OrchestrationPartyLocationResult> => locateParty(params, ctx)
@@ -161,11 +171,12 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'localOnly', targets: { address: 'party', messageIds: 'message' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PartyLocationParams,
     // The lookup, except that a terminal worker Orca closed resumes its conversation in a new terminal.
     handler: async (params, ctx): Promise<OrchestrationPartyLocationResult> => {
       const located = await locateParty(params, ctx)
-      const db = ctx.runtime.getOrchestrationDb()
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
       const handle = db && closedWorkerHandle(params.address, located, db)
       const reopened = handle ? await openClosedWorkerTerminal(ctx.runtime, db, handle) : null
       return reopened ? { location: reopened } : located

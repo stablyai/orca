@@ -2,10 +2,12 @@ import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { TerminalInputKind } from '../terminal/input/terminal-input-kind'
 import type { TabContentType } from '../workspace-layout/tab-groups/tab-types'
+import type { GroupSide } from '../workspace-layout/workspace-layout-command-types'
 import type {
   WindowClaim,
   WindowClaims,
   WindowOwnershipView,
+  WindowWorkspaceRef,
   WorkspaceIdentity
 } from './window-claims'
 
@@ -19,11 +21,8 @@ export {
   type OwnershipAgentLaunchPayload,
   type OwnershipAgentLaunchRequest,
   type OwnershipAgentLaunchResult,
-  type OwnershipAgentLaunchRoute,
-  type OwnershipSessionForkLaunchPayload,
   type OwnershipWorkItemDirectLaunchPayload,
   type OwnershipWorktreeCreationComposerDraft,
-  type OwnershipWorktreeCreationComposerDraftImage,
   type OwnershipWorktreeCreationLaunchPayload,
   type OwnershipWorktreeCreationPreparePayload,
   type OwnershipWorktreeCreationQueuedChatMessage
@@ -103,6 +102,32 @@ export type WindowDropTab = {
   readonly workspaceKey: string
   /** False for the last tab of a tab window: it is already in a window of its own. */
   readonly canMoveToNewWindow: boolean
+  /** Another workspace on its host can take it, so a window showing one is asked where it would land. */
+  readonly canChangeWorkspace?: true
+}
+
+export const OWNERSHIP_TAB_SPOT_CHANNEL = 'ownership:tabSpot'
+export const OWNERSHIP_TAB_SPOT_ASKED_CHANNEL = 'ownership:tabSpotAsked'
+export const OWNERSHIP_TAB_SPOT_ANSWER_CHANNEL = 'ownership:tabSpotAnswer'
+
+/** Where a tab dragged out of its workspace lands in another; no group means the one last used there. */
+export type TabWorkspaceSpot = WindowWorkspaceRef & {
+  readonly groupId?: string
+  /** Null for the front of the group; absent for its end. */
+  readonly afterTabId?: string | null
+  readonly splitSide?: GroupSide
+  /** Its row was reached but it is not open yet: a release now leaves the tab where it was. */
+  readonly opening?: true
+}
+
+/** Asks the window under the pointer, in its own coordinates; null once the tab left it. */
+export type TabSpotQuestion = {
+  readonly seq: number
+  readonly x: number
+  readonly y: number
+  readonly from: WindowWorkspaceRef
+  /** Asked as the tab is let go: a workspace opened for it stays open. */
+  readonly dropping?: true
 }
 
 export type WindowDropHighlightRequest = {
@@ -271,6 +296,8 @@ export type WindowMoveAction =
 /** Cross-window tab overview entry for Cmd+J: a tab of a split workspace drawn by another window. */
 export type OtherWindowTabOverview = {
   readonly windowKey: string
+  /** Set by the window process; false once its renderer crashed. Tabs no window claims name the main window even while it is closed. */
+  readonly isWindowOpen?: boolean
   readonly hostId: ExecutionHostId
   readonly workspaceKey: string
   readonly tabId: string
@@ -280,6 +307,8 @@ export type OtherWindowTabOverview = {
   readonly title: string
   readonly secondaryText?: string
   readonly filePath?: string
+  /** The host of `filePath`; absent when unknown. */
+  readonly fileHostId?: ExecutionHostId
   readonly url?: string
   readonly faviconUrl?: string | null
   readonly pageId?: string

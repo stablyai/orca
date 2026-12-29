@@ -1,11 +1,11 @@
 // Main starts window-drawn tabs under their IDs after recording them; panes attach. A saved resume keeps the window's spawn.
 
+import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {
   CommandOf,
   LayoutApplyReply
 } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WindowTabCreateReply } from '../../../../../../shared/rpc-contract/terminal/window-tab-start-params'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isSupportedWindowsShellOverride } from '../../../../../../shared/shell/launch/windows-terminal-shell'
@@ -109,7 +109,7 @@ export function createWindowTabInMain(
   const paneKey = makePaneKey(tab.id, leafId)
   const cwd = state.pendingInitialCwdByTabId[tab.id] ?? tab.startupCwd
   const written: LayoutApplyReply = { ok: true, result: { tabId: tab.id, leafId, paneKey } }
-  return callRuntimeRpc<WindowTabCreateReply & { frameSeq?: number }>(
+  return callRuntimeRpc<RpcResultByMethod['terminal.create']>(
     { kind: 'local' },
     'terminal.create',
     {

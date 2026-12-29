@@ -14,7 +14,7 @@ import {
   type BrowserFocusRequestDetail
 } from '@/lib/browser/navigation/browser-focus'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
-import type { BrowserAddressBarSelection } from '../address-bar/browser-address-bar-edit-session'
+import type { BrowserAddressBarSelection } from '@/lib/browser/navigation/browser-address-bar-edit-session'
 import type { BrowserPageGuestFocus } from './browser-page-guest-focus'
 import { useBrowserHistoryShortcut } from '../../history/use-browser-history-shortcut'
 import { useBrowserAddressBarShortcut } from '../address-bar/use-browser-address-bar-shortcut'
@@ -252,6 +252,8 @@ export function useBrowserPageChromeFocus({
     startGuestFocusRetry
   ])
 
+  // Why an effect event: a phone taking over must not re-run the effect and cancel an address-bar grab.
+  const mayFocusGuest = useEffectEvent(() => !inputLocked)
   useEffect(() => {
     if (!isActive) {
       return
@@ -273,7 +275,10 @@ export function useBrowserPageChromeFocus({
       cancelAddressBarFocusGrab()
       cancelGuestFocus?.({ requeue: false })
       // Remote requests can arrive after mounting but before guest attachment; use the same wait path.
-      cancelGuestFocus = startGuestFocusRetry({ firstAttempt: 'now' })
+      cancelGuestFocus = startGuestFocusRetry({
+        firstAttempt: 'now',
+        stillWanted: () => mayFocusGuest()
+      })
     }
     let cancelGuestFocus: ReturnType<typeof startGuestFocusRetry> | null = null
     // Why: an already-active page never remounts, so listen for the event to consume the durable focus request immediately.

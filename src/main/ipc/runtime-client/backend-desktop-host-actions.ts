@@ -1,21 +1,33 @@
 import { app, BrowserWindow, shell, webContents } from 'electron'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
   BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
+import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
   type JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
+import {
+  BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS,
+  lookupWindowRelayChannel
+} from '#shared/backend/backend-window-relay-channels'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
+import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
+import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
+import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import {
@@ -25,7 +37,10 @@ import {
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-export type DesktopWindowHostActionHandler = (action: BackendWindowHostAction) => Promise<unknown>
+export type DesktopWindowHostActionHandler = (
+  action: BackendWindowHostAction,
+  signal?: AbortSignal
+) => Promise<unknown>
 export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
 export type DesktopUiStateChangedHandler = (ui: unknown) => void
 
@@ -39,8 +54,32 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
   'workspaceSpace:progress',
-  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
+  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
+  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
+  ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
 ])
+
+function refusedWindowRelaySend(
+  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
+): string | null {
+  if (parsed.senderId === null) {
+    return lookupWindowRelayChannel(parsed.channel)?.kind === 'new-broadcast'
+      ? sendToAllFullWindows(parsed.channel, ...parsed.args) > 0
+        ? null
+        : 'no-full-window'
+      : 'missing-sender'
+  }
+  const target = webContents.fromId(parsed.senderId)
+  return !target
+    ? 'missing-webcontents'
+    : target.isDestroyed()
+      ? 'destroyed-webcontents'
+      : windowOfSender(target)?.trust !== 'full'
+        ? 'non-full-window'
+        : sendToSenderWindow(target, parsed.channel, ...parsed.args)
+          ? null
+          : 'send-failed'
+}
 
 export function setDesktopWindowHostActionHandler(
   handler: DesktopWindowHostActionHandler | null
@@ -96,18 +135,76 @@ export function forwardWslSignalsToBackend(
   }
 }
 
+/** Forwards OS sleep and wake lifecycle transitions from Electron main to the desktop backend. */
+export function forwardSystemPowerSignalsToBackend(
+  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
+  isQuitting: () => boolean
+): () => void {
+  const notify = (
+    channel:
+      | typeof BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
+      | typeof BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL
+  ): void => {
+    if (isQuitting()) {
+      return
+    }
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+        channel,
+        senderId: 0,
+        args: []
+      })
+      .catch(() => {})
+  }
+  let initialized = false
+  const unsubscribe = subscribeSystemPowerLifecycle({
+    onSuspend: () => notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL),
+    onResume: () => {
+      if (initialized) {
+        notify(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL)
+      }
+    }
+  })
+  initialized = true
+  return unsubscribe
+}
+
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
-  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
+  signal?: AbortSignal
 ): Promise<unknown> {
+  if (signal?.aborted) {
+    return null
+  }
   if (parsed.op === 'window') {
-    return windowHostActionHandler ? windowHostActionHandler(parsed.action) : null
+    return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
+  }
+  if (parsed.op === 'raiseWindow') {
+    const win = appWindowByKey(parsed.windowKey)?.window
+    if (win && !win.isDestroyed()) {
+      focusExistingMainWindow({
+        app,
+        getWindow: () => win,
+        canOpenWindow: () => false,
+        openWindow: () => win
+      })
+    }
+    return null
   }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
   if (parsed.op === 'trash') {
-    await shell.trashItem(parsed.path)
+    try {
+      await shell.trashItem(parsed.path)
+    } catch (error) {
+      // BackendPortRpc serializes only message; preserve canonical ENOENT so repeat deletes stay idempotent.
+      if (isENOENT(error) && !/\bENOENT: no such file or directory\b/.test(errorMessage(error))) {
+        throw new Error(`ENOENT: no such file or directory, trashItem '${parsed.path}'`)
+      }
+      throw error
+    }
     return null
   }
   if (parsed.op === 'jiraGrant') {
@@ -173,6 +270,14 @@ export function routeBackendHostSend(
   }
   if (isCatalogBroadcast(parsed.channel)) {
     sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return
+  }
+  const relayKind = lookupWindowRelayChannel(parsed.channel)?.kind
+  if (relayKind === 'new-broadcast' || relayKind === 'window') {
+    const reason = refusedWindowRelaySend(parsed)
+    if (reason) {
+      throw new Error(reason)
+    }
     return
   }
   if (routeAgentStatusHostSend(parsed.channel, parsed.args)) {

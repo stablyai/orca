@@ -44,8 +44,6 @@ import {
   watchOrcadEmergencyFloor
 } from './orcad-update-team-policy'
 
-export type { OrcadRemoteUpdaterController } from './orcad-remote-updater-eligibility'
-
 const ADVERTISES_CAPABILITY = true
 const INSTALL_SHUTDOWN_DELAY_MS = 150
 const SUPPORT: RemoteServerUpdateSupport = {
@@ -72,6 +70,14 @@ export async function createOrcadRemoteUpdaterController(
     options.isSlotComplete ??
     ((remoteDir: string) => probeOrcadSlotComplete(remoteDir, host, signal))
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
+  // A manual install that reached the requested version leaves no failure to report.
+  if (
+    status.state === 'error' &&
+    status.version &&
+    compareAppVersions(getAppVersion(), status.version) >= 0
+  ) {
+    status = { state: 'idle' }
+  }
   let checkedRelease: OrcadReleaseTarget | null = null
   /** With the release it was downloaded and verified from. */
   let stagedCandidate: (StagedOrcadCandidate & { release: OrcadReleaseTarget }) | null = null
