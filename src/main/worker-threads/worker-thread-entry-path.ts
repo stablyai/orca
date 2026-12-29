@@ -18,6 +18,8 @@ export const BUNDLED_BUN_AOT_WORKER_ENTRIES: Readonly<Record<string, string>> = 
     'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.js',
   'journal-sql-reader-entry.js':
     'src/main/native-chat/agent-session-journal/journal-sql-reader-entry.js',
+  'orchestration-writer-entry.js':
+    'src/main/runtime/orchestration/db/writer-worker/orchestration-writer-entry.js',
   'worktree-catalog-worker-entry.js':
     'src/main/workspaces/catalog/worker/worktree-catalog-worker-entry.js',
   'workspace-space-scan-worker-entry.js':

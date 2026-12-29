@@ -49,6 +49,8 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   botsDbWorker: 'src/main/bots/db-worker/bots-db-worker-entry.ts',
   orchestrationReader:
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts',
+  orchestrationWriter:
+    'src/main/runtime/orchestration/db/writer-worker/orchestration-writer-entry.ts',
   pageMetadataWorker: 'src/main/network/page-metadata/page-metadata-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
   commandPathDirectoryWorker: 'src/main/command-path/command-path-directory-worker-entry.ts',

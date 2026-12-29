@@ -111,7 +111,7 @@
 1 src/main/runtime/orchestration/db/federation/federated-stub-home-run-backfill.ts
 9 src/main/runtime/orchestration/db/federation/federation-relay-ack.ts
 3 src/main/runtime/orchestration/db/federation/paired-server-access-migration.ts # one-shot carryover of paired_server_allowances to paired_server_access at orchestration DB open; later opens exit after one primary-key lookup
-36 src/main/runtime/orchestration/db/federation/paired-server-asks-store.ts
+34 src/main/runtime/orchestration/db/federation/paired-server-asks-store.ts
 25 src/main/runtime/orchestration/db/federation/peer-mail-store.ts
 10 src/main/runtime/orchestration/db/federation/replaced-client-pairings-store.ts
 10 src/main/runtime/orchestration/db/legacy/legacy-ask-operation.ts

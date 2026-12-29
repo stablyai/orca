@@ -140,7 +140,7 @@ it('projects only the assigned folder instance and keeps a later assignment when
   await read()
   const other = makeTestBot({ id: 'editor', folder: 'editor', folderWorkspaceId: 'editor-home' })
   profile.saveBot(other)
-  saveChatWorkspaceLink(db, other.id, {
+  await saveChatWorkspaceLink(runtime, other.id, {
     chatId: 'editor-chat',
     workspaceId,
     instanceId: 'old-instance'

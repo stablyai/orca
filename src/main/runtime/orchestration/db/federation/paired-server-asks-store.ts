@@ -345,9 +345,3 @@ export function listPairedServerPromptBotIds(db: OrchestrationDb): string[] {
 }
 
 /** Whether this agent shows a server's prompt. */
-export function hasPairedServerCards(db: OrchestrationDb, botId: string): boolean {
-  return (
-    db.db.prepare(`SELECT 1 FROM (${PROMPT_ANCHORS_SQL}) WHERE bot_id = ? LIMIT 1`).get(botId) !==
-    undefined
-  )
-}

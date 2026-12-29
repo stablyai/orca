@@ -52,12 +52,7 @@ export async function listedBotsFacts(
   viewer: string
 ) {
   const db = runtime.getExistingOrchestrationDb()
-  const linkedBots = new Set(
-    db?.db
-      .prepare('SELECT DISTINCT bot_id FROM bot_chat_workspaces')
-      .all()
-      .map((row) => row.bot_id)
-  )
+  const linkedBots = new Set(db ? await runtime.parts.orchestration.readLinkedBotIds() : [])
   return {
     bots: bots.map((bot) => ({
       ...bot,

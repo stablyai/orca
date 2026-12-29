@@ -9,7 +9,6 @@ import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import type { Worktree } from '#shared/worktree/types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
 export function isProjectChat(chat: BotChatHostChat, record?: BotConversationActsFor): boolean {
   return (
@@ -32,32 +31,26 @@ export function linkableProjectRoot(row: Worktree): boolean {
   )
 }
 
-export function saveChatWorkspaceLink(
-  db: OrchestrationDb,
+export async function saveChatWorkspaceLink(
+  runtime: OrcaRuntimeService,
   botId: string,
   link: BotChatWorkspaceLink
-): boolean {
-  const result = db.db
-    .prepare(`INSERT INTO bot_chat_workspaces (bot_id, workspace_id, instance_id, chat_id) VALUES (?, ?, ?, ?)
-      ON CONFLICT(bot_id, workspace_id) DO UPDATE SET instance_id = excluded.instance_id, chat_id = excluded.chat_id
-      WHERE instance_id <> excluded.instance_id OR chat_id <> excluded.chat_id`)
-    .run(botId, link.workspaceId, link.instanceId, link.chatId)
-  return result.changes > 0
+): Promise<boolean> {
+  return runtime.parts.orchestration.saveBotChatWorkspaceLink({
+    botId,
+    workspaceId: link.workspaceId,
+    instanceId: link.instanceId,
+    chatId: link.chatId
+  })
 }
 
-export function removeChatWorkspaceLink(
-  db: OrchestrationDb,
+export async function removeChatWorkspaceLink(
+  runtime: OrcaRuntimeService,
   botId: string,
   workspaceId: string,
   chatId: string
-): boolean {
-  return (
-    db.db
-      .prepare(
-        'DELETE FROM bot_chat_workspaces WHERE bot_id = ? AND workspace_id = ? AND chat_id = ?'
-      )
-      .run(botId, workspaceId, chatId).changes > 0
-  )
+): Promise<boolean> {
+  return runtime.parts.orchestration.removeBotChatWorkspaceLink({ botId, workspaceId, chatId })
 }
 
 export async function withChatWorkspaceLinks(
@@ -65,17 +58,7 @@ export async function withChatWorkspaceLinks(
   bot: Bot,
   tree: BotChatHostTree
 ): Promise<BotChatHostTree> {
-  const rows = runtime
-    .getOrchestrationDb()
-    .db.prepare(
-      'SELECT workspace_id, instance_id, chat_id FROM bot_chat_workspaces WHERE bot_id = ? ORDER BY workspace_id'
-    )
-    .all(bot.id)
-  const assignments = rows.map((row) => ({
-    chatId: String(row.chat_id),
-    workspaceId: String(row.workspace_id),
-    instanceId: String(row.instance_id)
-  }))
+  const assignments = await runtime.parts.orchestration.readBotChatWorkspaceLinks(bot.id)
   runtime.parts.bots.watchBotWorkspaceLinks?.(bot.id, assignments)
   if (!assignments.length) {
     return tree

@@ -55,11 +55,10 @@ export const LINK_WORKSPACE = defineMethod({
       chatId: raw
     })
     const chatId = rootOf(raw)
-    const database = runtime.getOrchestrationDb()
     let changed: boolean
     if (params.remove) {
       // The exact chat may already be closed or its workspace gone.
-      changed = removeChatWorkspaceLink(database, bot.id, target.id, chatId)
+      changed = await removeChatWorkspaceLink(runtime, bot.id, target.id, chatId)
     } else {
       const chat = tree.chats.find((row) => row.chatId === chatId)
       if (!chat || !isProjectChat(chat, readBotConversationActsFor(runtime, chatId))) {
@@ -70,7 +69,7 @@ export const LINK_WORKSPACE = defineMethod({
       if (!workspace?.instanceId) {
         throw new InvalidArgumentError('Choose a visible project workspace root on this host.')
       }
-      changed = saveChatWorkspaceLink(database, bot.id, {
+      changed = await saveChatWorkspaceLink(runtime, bot.id, {
         workspaceId: workspace.id,
         instanceId: workspace.instanceId,
         chatId

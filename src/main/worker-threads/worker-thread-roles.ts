@@ -24,6 +24,7 @@ export type WorkerThreadRole =
   | 'orca-markdown-account-home'
   | 'orca-opencode-sqlite-reader'
   | 'orca-orchestration-checkpoint'
+  | 'orca-orchestration-db'
   | 'orca-orchestration-reader'
   | 'orca-plugin-transpile'
   | 'orca-plugin-worker-parent-watchdog'
