@@ -1,4 +1,5 @@
 import React from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -54,11 +55,13 @@ function HealthCell({
         ) : null}
         <span className="truncate tabular-nums">{value}</span>
       </div>
-      {detail ? (
-        <div className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums" title={detail}>
-          {detail}
-        </div>
-      ) : null}
+      <CollapsePresence value={detail || null}>
+        {(shown) => (
+          <div className="truncate pt-0.5 text-xs text-muted-foreground tabular-nums" title={shown}>
+            {shown}
+          </div>
+        )}
+      </CollapsePresence>
     </>
   )
   return onClick ? (
