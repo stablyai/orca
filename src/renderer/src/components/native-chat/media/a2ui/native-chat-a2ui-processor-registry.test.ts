@@ -557,9 +557,34 @@ describe('a2ui replay narrowing', () => {
     const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
     // The walk stops at the scalar x: the restoration emits at /x, the path it stopped on,
     // not at the batch path the setter would wrap in an object.
-    expect(
-      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
-    ).toEqual([late, { updateDataModel: { surfaceId: 's', path: '/x', value: 'new' } }])
+    const writes = narrowAncestorReplayWrites(sliced, batch, narrowAccessors)
+    expect(writes.map((held) => held.value)).toEqual([
+      late,
+      { updateDataModel: { surfaceId: 's', path: '/x', value: 'new' } }
+    ])
+    // The emission replays through the real setter: /x ends the scalar the root write carried,
+    // not the empty object a leaf deletion would leave behind.
+    const processor = getA2uiProcessor('scalar-restore-session')
+    feedA2uiMessages(
+      'scalar-restore-session',
+      [
+        {
+          version: '1.0',
+          createSurface: {
+            surfaceId: 's',
+            catalogId: BASIC_CATALOG,
+            components: [{ id: 'root', component: 'Text', text: 'x' }]
+          }
+        }
+      ],
+      rank(0)
+    )
+    feedA2uiMessages(
+      'scalar-restore-session',
+      writes.map((held) => ({ version: '1.0', ...(held.value as object) }) as A2uiWireMessage),
+      rank(1)
+    )
+    expect(processor.getSurfaces().get('s')?.dataModel.get('/x')).toBe('new')
   })
 
   it('decodes pointer segments when reading the subtree', () => {
@@ -649,9 +674,9 @@ describe('a2ui client model splice', () => {
 
 describe('a2ui dead generation reconcile', () => {
   it('skips a replay whose delete already ended the appended generation', async () => {
-    // create(0), delete(2), replacement create(3) and /draft(4) all delivered, then the user
-    // types: a late component-only update at rank 1 belongs to the dead generation — replaying
-    // it would delete the live replacement and rebuild it over the user's edit.
+    // create(0), delete(2) with the replacement and the /draft seed(4) all delivered, then the
+    // user types: a late component-only update at rank 1 belongs to the dead generation —
+    // replaying it would delete the live replacement and rebuild it over the user's edit.
     const processor = getA2uiProcessor('dead-generation-session')
     const replacement: A2uiWireMessage = {
       version: '1.0',
@@ -670,13 +695,17 @@ describe('a2ui dead generation reconcile', () => {
       version: '1.0',
       updateComponents: { surfaceId: 'order_summary', components: [] }
     }
+    const draftSeed: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/draft', value: 'seed' }
+    }
     const draftTyped: A2uiWireMessage = {
       version: '1.0',
       updateDataModel: { surfaceId: 'order_summary', path: '/draft', value: 'typed' }
     }
     feedA2uiMessages('dead-generation-session', [CREATE], rank(0))
     feedA2uiMessages('dead-generation-session', [DELETE_SURFACE, replacement], rank(2))
-    feedA2uiMessages('dead-generation-session', [draftTyped], rank(4))
+    feedA2uiMessages('dead-generation-session', [draftSeed], rank(4))
     // The user's edit writes the same model path a binder writes; it is not a log entry.
     processor.processMessagesWithErrors([draftTyped])
     feedA2uiMessages('dead-generation-session', [lateComponent], rank(1))
