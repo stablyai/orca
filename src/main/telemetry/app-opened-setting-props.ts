@@ -1,5 +1,6 @@
 import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { animationOffloadState } from '../startup/animation-offload/animation-offload-launch-state'
 import { isHealthSampled } from './event-sampling'
 import { pendingAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookProfile, agentHookState, agentHookSurface } from './agent-hook-telemetry'
@@ -11,6 +12,7 @@ export function appOpenedSettingProps(settings: GlobalSettings) {
   return {
     agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
     bun_aot_runtime_enabled: resolveDesktopBunAotRuntimePath() !== null,
+    animation_offload: animationOffloadState(),
     automatic_account_switching: settings.automaticAccountSwitching === true,
     app_rail_enabled: appRail,
     activity_center_enabled: appRail && settings.experimentalActivityCenter === true,

@@ -53,7 +53,10 @@ export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>)
 }
 
 /** Without bots there is no handover; with them it needs the whole runtime. */
-export type ClosingBotSideChatRuntime = OrcaRuntimeService | { bots?: undefined }
+export type ClosingBotSideChatRuntime = OrcaRuntimeService | { parts?: { bots?: undefined } }
+
+const runsBots = (rt: ClosingBotSideChatRuntime | undefined): rt is OrcaRuntimeService =>
+  Boolean(rt?.parts?.bots)
 
 export function prepareClosingBotSideChatHandover(
   host: StructuredAgentSessionHost,
@@ -61,10 +64,10 @@ export function prepareClosingBotSideChatHandover(
   rt?: ClosingBotSideChatRuntime,
   skip?: boolean
 ): (() => Promise<unknown>) | null {
-  if (skip || !rt?.bots) {
+  if (skip || !runsBots(rt)) {
     return null
   }
-  const bot = botOfSession(rt.bots, sessionId, host)
+  const bot = botOfSession(rt.parts.bots.records, sessionId, host)
   const root = bot ? toOrcaId(sessionId) : null
   const isHome = Boolean(bot && root && botHomeOfSession(bot, root, rootOf) !== null)
   if (!bot || !root || isHome || suppressed.has(bot.id)) {
@@ -149,9 +152,7 @@ export async function handOverBotChatToHome(
     }
     const { reason, chatTitle, targetSessionId: tgt, readRequests = [] } = input
     const isRep = reason === 'replaced'
-    let db = rt.getExistingOrchestrationDb
-      ? rt.getExistingOrchestrationDb()
-      : rt.getOrchestrationDb()
+    let db = rt.parts.orchestration.getExistingOrchestrationDb()
     const matchIds = new Set<string>([...fromIds, chatId])
     const move = (to: OrcaSessionId) => {
       if (!db) {
@@ -219,7 +220,7 @@ export async function handOverBotChatToHome(
         const ensured = await mod.botHomeTakingItems(rt, bot, homeOf, chatId, chatIds, totalItems)
         // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
         target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
-        db ??= rt.getExistingOrchestrationDb?.() ?? null
+        db ??= rt.parts.orchestration.getExistingOrchestrationDb() ?? null
         runs = readSideChatRuns(db, fromIds, true)
         questions = readSideChatOpenQuestions(db, fromIds)
       }
@@ -251,7 +252,7 @@ export async function handOverBotChatToHome(
     }
     let notified = false
     if (runs.runIds.length || items.length || activeAutos.length) {
-      db ??= rt.getOrchestrationDb()
+      db ??= rt.parts.orchestration.getOrchestrationDb()
     }
     if (db && !unreadNoticesCover(db, { threadId: dedupeThread, to }, work)) {
       try {

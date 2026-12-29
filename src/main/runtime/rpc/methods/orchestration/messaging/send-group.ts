@@ -76,9 +76,11 @@ function listRunGroupCandidates(args: {
     }
     const paneKey =
       row.paneKey ??
-      (row.agentTerminalHandle ? runtime.getLiveTerminalPaneKey(row.agentTerminalHandle) : null)
+      (row.agentTerminalHandle
+        ? runtime.parts.records.getLiveTerminalPaneKey(row.agentTerminalHandle)
+        : null)
     const handle =
-      (paneKey ? runtime.getTerminalHandleForPaneKey(paneKey) : null) ??
+      (paneKey ? runtime.parts.records.getTerminalHandleForPaneKey(paneKey) : null) ??
       row.agentTerminalHandle ??
       to
     // Nested coordinators consume their child Run mailbox, not their parent Dispatch mailbox.
@@ -328,6 +330,6 @@ export async function sendGroupMessage(args: {
     for (const message of messages) {
       runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     }
-    armStrandedGroupMessages(runtime, db, messages)
+    armStrandedGroupMessages(runtime, messages)
   })
 }
