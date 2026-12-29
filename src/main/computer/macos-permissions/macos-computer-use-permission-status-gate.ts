@@ -1,6 +1,6 @@
 import type { ComputerUsePermissionStatusResult } from '#shared/computer/computer-use-permissions-types'
 
-// Each macOS probe launches a helper that settles TCC for ~2s; 5s between real spawns allows 12 per 60s window.
+// Each macOS probe launches a helper, and maybe its copy, that settles TCC for ~2s; 5s between probes allows 12 per 60s window.
 // performance.now is monotonic, so a wall-clock step can't stretch or skip the floor.
 const PERMISSION_STATUS_LAUNCH_FLOOR_MS = 5_000
 // A probe older than this may predate a grant, so a denial from it sends the reader to the next probe.

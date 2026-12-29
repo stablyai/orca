@@ -178,8 +178,8 @@ async function openComputerUsePermissionsAsync(
     }
   }
 
-  const helperAppPath = resolveMacOSComputerUseAppPath()
-  if (!helperAppPath) {
+  const installedAppPath = resolveMacOSComputerUseAppPath()
+  if (!installedAppPath) {
     throw new RuntimeClientError('accessibility_error', 'Orca Computer Use.app was not found')
   }
   // Wait out a reset before reading status, so this Open never sees pre-reset grants.
@@ -196,7 +196,8 @@ async function openComputerUsePermissionsAsync(
   if (status.sessionLocked) {
     throw new RuntimeClientError(COMPUTER_ERROR_CODES.screen_locked, COMPUTER_SCREEN_LOCKED_MESSAGE)
   }
-  const nextStep = nextPermissionStep(status.permissions)
+  const helperAppPath = status.helperAppPath ?? installedAppPath
+  const nextStep = nextPermissionStep(status.permissions, helperAppPath)
   if (generation !== setupGeneration || isHostShuttingDown()) {
     // An error rather than launchedHelper: false, which clients render as "setup complete".
     throw new RuntimeClientError(
@@ -333,11 +334,15 @@ async function resetTccPermission(service: string, bundleId: string): Promise<vo
 }
 
 function nextPermissionStep(
-  permissions: ComputerUsePermissionStatusResult['permissions']
+  permissions: ComputerUsePermissionStatusResult['permissions'],
+  helperAppPath: string
 ): string | null {
   const missing = permissions.find((permission) => permission.status !== 'granted')
   if (!missing) {
     return null
   }
-  return `Grant ${missing.id === 'accessibility' ? 'Accessibility' : 'Screen Recording'} to Orca Computer Use, then retry get-app-state.`
+  // Why: macOS checks Screen Recording against the outermost app, so inside Orca.app only Orca's own grant counts.
+  const grantee =
+    missing.id === 'screenshots' && helperAppPath.includes('.app/') ? 'Orca' : 'Orca Computer Use'
+  return `Grant ${missing.id === 'accessibility' ? 'Accessibility' : 'Screen Recording'} to ${grantee}, then retry get-app-state.`
 }

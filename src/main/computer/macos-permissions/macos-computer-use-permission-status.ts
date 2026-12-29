@@ -10,11 +10,14 @@ import {
 } from '../macos-native/macos-native-provider-paths'
 import { RuntimeClientError } from '../runtime-client-error'
 
-// Covers both settled TCC reads (up to ~2 s each, run in parallel) with room for a slow spawn.
+// Covers waiting for the helper's copy (up to ~5.5 s), then both settled TCC reads (up to ~2 s each, run in parallel).
 const PERMISSION_STATUS_HELPER_TIMEOUT_MS = 10_000
 
 type HelperPermissionStatus = Partial<
-  Record<ComputerUsePermissionId, ComputerUsePermissionStatus> & { sessionLocked: boolean }
+  Record<ComputerUsePermissionId, ComputerUsePermissionStatus> & {
+    sessionLocked: boolean
+    helperAppPath: string
+  }
 >
 
 // onHelperSpawn fires when the helper actually starts, so launch budgets measure real spawns.
@@ -53,7 +56,8 @@ async function getComputerUsePermissionStatusAsync(
 
   return {
     platform: process.platform,
-    helperAppPath,
+    // The app that answered: the helper's copy outside Orca.app when Orca.app itself lacks Screen Recording.
+    helperAppPath: raw.helperAppPath ?? helperAppPath,
     helperUnavailableReason: null,
     permissions: [
       { id: 'accessibility', status: raw.accessibility ?? 'not-granted' },
@@ -94,7 +98,7 @@ async function readPermissionStatusFromHelper(
   executablePath: string,
   onHelperSpawn: () => void
 ): Promise<HelperPermissionStatus> {
-  // A direct child, so a timeout stops this probe by PID; the helper disclaims Orca so TCC checks its own grant.
+  // A direct child, so a timeout stops this probe by PID; the helper disclaims Orca so TCC checks its own Accessibility grant.
   const probe = runProcess({
     program: executablePath,
     args: ['--permission-status'],

@@ -297,6 +297,9 @@ final class Provider {
     private var unconfirmedActionError: (action: String, error: AXError)?
     /// Set once a Screen Recording check waited out its settle, so a helper without the grant waits once, not per snapshot.
     private var screenCaptureDenied = false
+    private var restartCheckedAt = Date.distantPast
+    /// Set when a restarted helper could take the screenshot this one was denied, to end the session after the reply.
+    private(set) var restartAllowsScreenshots = false
 
     init() {
         // Why: the system-wide element sets the wait for every AX call in this process, so a hung app costs one bounded timeout whatever the macOS default.
@@ -1138,7 +1141,9 @@ final class Provider {
         let screenshotStatus: ScreenshotStatus = if screenshot != nil {
             .captured
         } else if includeScreenshot && !canCaptureScreenshot {
-            .failed("Screen Recording permission is required for Orca Computer Use; grant permission or pass --no-screenshot to inspect accessibility state only.")
+            .failed(restartAllowsScreenshots
+                ? "This helper started before it was allowed to take screenshots, so it is restarting. Run get-app-state again for the screenshot and fresh element indexes."
+                : "Screen Recording permission is required for Orca Computer Use. Run `orca computer permissions` or open Settings > Computer Use, grant what is missing, then retry, or pass --no-screenshot to inspect accessibility state only.")
         } else if includeScreenshot && visibility != .onScreen {
             .failed("the window \(visibility.reason), so it has no pixels to capture; the accessibility tree is still current. Pass --no-screenshot to skip the capture.")
         } else if includeScreenshot {
@@ -1174,6 +1179,11 @@ final class Provider {
         // Why: the settle covers a fresh helper's transient denials, so a helper without the grant waits it out once.
         let granted = screenCaptureDenied ? screenCaptureTrusted() : screenCaptureTrustedSettled()
         screenCaptureDenied = !granted
+        // Why limited: the check takes half a second while the permission is still missing.
+        if !granted, -restartCheckedAt.timeIntervalSinceNow > 10 {
+            restartAllowsScreenshots = restartWouldAllowScreenshots()
+            restartCheckedAt = Date()
+        }
         return granted
     }
 
@@ -5782,24 +5792,25 @@ private func runPermissionCheck(
     app.run()
 }
 
-private func permissionStatusJSON() -> String {
+private func permissionReport() -> PermissionReport {
     // Why: behind the lock screen macOS reports Accessibility as untrusted even when it is granted, so a lock at
     // either end of the probes marks the whole answer as read while locked.
     let lockedBefore = SessionLockProbe.isLocked()
     let snapshot = permissionStatusSnapshotSettled()
-    let accessibility = snapshot.accessibilityGranted ? "granted" : "not-granted"
-    let screenshots = snapshot.screenshotsGranted ? "granted" : "not-granted"
-    let sessionLocked = lockedBefore || SessionLockProbe.isLocked()
-    return #"{"accessibility":"\#(accessibility)","screenshots":"\#(screenshots)","sessionLocked":\#(sessionLocked)}"#
+    return PermissionReport(snapshot: snapshot, sessionLocked: lockedBefore || SessionLockProbe.isLocked())
 }
 
-private func printPermissionStatus() {
-    print(permissionStatusJSON())
+private func printPermissionStatus(_ report: PermissionReport) {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .withoutEscapingSlashes
+    guard let data = try? encoder.encode(report) else { return }
+    print(String(decoding: data, as: UTF8.self))
 }
 
-private let selfResponsibleMarker = "ORCA_COMPUTER_USE_SELF_RESPONSIBLE"
+struct ResponsibilityDisclaimAPI {
+    /// Set in the environment of a helper started as its own responsible app.
+    static let marker = "ORCA_COMPUTER_USE_SELF_RESPONSIBLE"
 
-private struct ResponsibilityDisclaimAPI {
     typealias ResponsiblePid = @convention(c) (pid_t) -> pid_t
     typealias SetDisclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Bool) -> Int32
 
@@ -5823,31 +5834,41 @@ private struct ResponsibilityDisclaimAPI {
 }
 
 private func canStillDisclaimResponsibility() -> Bool {
-    guard getenv(selfResponsibleMarker) == nil,
-          let api = ResponsibilityDisclaimAPI.resolve()
-    else {
-        return false
-    }
-    return !api.isSelfResponsible
+    getenv(ResponsibilityDisclaimAPI.marker) == nil && ResponsibilityDisclaimAPI.resolve() != nil
 }
 
-// Why: dev builds always disclaim (#51379); packaged agents disclaim only when unlocked and the parent lacks trust.
-private func shouldAgentBecomeSelfResponsible(arguments: [String]) -> Bool {
-    if arguments.contains("--self-responsible") || getenv(selfResponsibleMarker) != nil {
-        return true
+/// The helper app to run as itself, or nil to stay as started: whichever has both permissions, or else Accessibility.
+/// See docs/agents-md-refs/macos-computer-use-permissions.md.
+private func selfResponsibleAgentHelper(arguments: [String]) -> Bundle? {
+    // Why: dev builds always disclaim (#51379).
+    if arguments.contains("--self-responsible") || getenv(ResponsibilityDisclaimAPI.marker) != nil {
+        return .main
     }
     guard canStillDisclaimResponsibility(), !SessionLockProbe.isLocked() else {
-        return false
+        return nil
     }
-    guard !accessibilityTrustedSettled() else {
-        return false
+    if accessibilityTrusted(), screenCaptureTrusted() {
+        return nil
     }
-    // Why: the screen can lock mid-settle, making a valid parent grant read as untrusted.
-    return !SessionLockProbe.isLocked()
+    let probe = HelperPermissionProbe(executable: CommandLine.arguments[0])
+    let hasUsableGrants = PermissionTrustSettling.settle {
+        accessibilityTrusted() || probe?.report(within: 0)?.readyHelper != nil
+    }.settled
+    guard hasUsableGrants else {
+        // Why: the screen can lock mid-settle, making a valid parent grant read as untrusted.
+        return SessionLockProbe.isLocked() ? nil : .main
+    }
+    return probe?.report(within: 0.5)?.readyHelper
+}
+
+/// Whether a new helper could take the screenshot this one was denied, because of a permission granted since it started.
+private func restartWouldAllowScreenshots() -> Bool {
+    // argv[0] stays the installed helper, also when this one runs from the copy.
+    HelperPermissionProbe(executable: CommandLine.arguments[0])?.report(within: 0.5)?.readyHelper != nil
 }
 
 // Why: TCC judges the spawner's responsible app, so the probe and eligible agents disclaim it to be judged as this helper.
-private func becomeSelfResponsible(required: Bool) {
+private func becomeSelfResponsible(required: Bool, runningFrom helper: Bundle = .main) {
     func fail(_ message: String) {
         fputs("\(message)\n", stderr)
         if required {
@@ -5857,19 +5878,20 @@ private func becomeSelfResponsible(required: Bool) {
     guard let api = ResponsibilityDisclaimAPI.resolve() else {
         return fail("computer-use helper needs macOS responsibility disclaim")
     }
-    if api.isSelfResponsible {
+    // Why the marker decides: a helper whose responsible app has quit reads as its own too, but is still judged as that app.
+    if getenv(ResponsibilityDisclaimAPI.marker) != nil {
+        if !api.isSelfResponsible {
+            fail("computer-use helper is still attributed to its parent")
+        }
         return
     }
-    guard getenv(selfResponsibleMarker) == nil else {
-        return fail("computer-use helper is still attributed to its parent")
-    }
-    setenv(selfResponsibleMarker, "1", 1)
+    setenv(ResponsibilityDisclaimAPI.marker, "1", 1)
     var attributes: posix_spawnattr_t?
     posix_spawnattr_init(&attributes)
     // SETEXEC replaces this image in place, so the PID Orca owns stays the helper's PID.
     posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETEXEC))
     _ = api.setDisclaim(&attributes, true)
-    let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
+    let executable = helper.executablePath ?? CommandLine.arguments[0]
     let status = posix_spawn(nil, executable, nil, &attributes, CommandLine.unsafeArgv, environ)
     posix_spawnattr_destroy(&attributes)
     fail("failed to re-exec computer-use helper: \(String(cString: strerror(status)))")
@@ -5924,13 +5946,13 @@ private func handleRequest(
         let result = try provider.handle(method: request.method, params: request.params ?? [:])
         return RequestHandlingResult(
             response: ["id": request.id, "ok": true, "result": result],
-            closeSession: false
+            closeSession: provider.restartAllowsScreenshots
         )
     } catch let error as ProviderError {
         // Why: exit on untrusted denial so the next spawn re-evaluates parent vs self attribution.
         let closeSession = error.isAccessibilityUntrusted
             && (canStillDisclaimResponsibility()
-                || (getenv(selfResponsibleMarker) != nil && !CommandLine.arguments.contains("--self-responsible")))
+                || (getenv(ResponsibilityDisclaimAPI.marker) != nil && !CommandLine.arguments.contains("--self-responsible")))
         return RequestHandlingResult(
             response: ["id": request.id, "ok": false, "error": ["code": error.code, "message": error.message]],
             closeSession: closeSession
@@ -6025,8 +6047,8 @@ if arguments.first == "--agent" {
         fputs("orca-computer-use-macos --agent requires a non-empty --token-file\n", stderr)
         exit(2)
     }
-    if shouldAgentBecomeSelfResponsible(arguments: arguments) {
-        becomeSelfResponsible(required: false)
+    if let helper = selfResponsibleAgentHelper(arguments: arguments) {
+        becomeSelfResponsible(required: false, runningFrom: helper)
     }
     runAgent(socketPath: arguments[1], token: token)
 } else if arguments.first == "--permissions" {
@@ -6038,7 +6060,11 @@ if arguments.first == "--agent" {
     )
 } else if arguments.first == "--permission-status" {
     becomeSelfResponsible(required: true)
-    printPermissionStatus()
+    // Why: Orca only stops the process it started, so one started by a helper must end even if macOS never answers.
+    alarm(10)
+    // Why: inside Orca.app, Screen Recording is Orca's grant. Only the copy can use the helper's own.
+    let copyReport = screenCaptureTrusted() ? nil : HelperCopy.permissionReport()
+    printPermissionStatus(copyReport ?? permissionReport())
 } else {
     runStdio()
 }
