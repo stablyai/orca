@@ -162,20 +162,21 @@ describe('telegram albums', () => {
       timeout: 5_000
     })
 
-  it('keeps two albums and the text after them in order, without holding up another chat', async () => {
+  it('delivers an album before text between its photos without holding up another chat', async () => {
     const a1 = sendItem('a', { caption: '@scout_bot first' })
+    send({ text: '@scout_bot Which photo is clearer?' })
     const b1 = sendItem('b', { caption: '@scout_bot second' })
     const a2 = sendItem('a')
     const b2 = sendItem('b')
     send({ text: '@scout_bot third' })
     send({ chat: DM, text: 'unrelated' })
-    await deliveries(1)
+    await deliveries(5)
     expect(delivered[0]!.prompt).toContain('unrelated')
-    await deliveries(4)
-    expect(delivered.slice(1).map((d) => filesIn(d.prompt))).toEqual([[a1, a2], [b1, b2], []])
-    expect(delivered[3]!.prompt).toContain('third')
+    expect(delivered.slice(1).map((d) => filesIn(d.prompt))).toEqual([[a1, a2], [], [b1, b2], []])
+    expect(delivered[2]!.prompt).toContain('Which photo is clearer?')
+    expect(delivered[4]!.prompt).toContain('third')
     await allHandled()
-    expect(delivered).toHaveLength(4)
+    expect(delivered).toHaveLength(5)
   })
 
   it('loses nothing and answers nothing twice when Orca quits while an album is arriving', async () => {
