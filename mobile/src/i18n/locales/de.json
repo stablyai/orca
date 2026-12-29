@@ -3774,7 +3774,8 @@
       "chooseSetupScript": "Wähle aus, ob das Einrichtungsskript ausgeführt werden soll.",
       "projectUnavailableOnHost": "Das Projekt dieses Eintrags ist auf diesem Host nicht verfügbar.",
       "searchFailed": "Suche fehlgeschlagen",
-      "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus."
+      "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus.",
+      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
@@ -6618,7 +6619,9 @@
       "create": "Erstellen",
       "fileInRow": "Ablegen in",
       "connectLinear": "Linear verbinden",
-      "source": "Erstellen in"
+      "source": "Erstellen in",
+      "linearTeamsEmpty": "Keine Linear-Teams gefunden. Prüfe die Linear-Verbindung auf deinem Computer.",
+      "linearTeamsFailed": "Linear-Teams konnten nicht geladen werden."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Leeres Terminal"
@@ -6732,7 +6735,8 @@
       "loadLinearContextFailed": "Linear-Kontext konnte nicht geladen werden",
       "loadMoreGitHubTasksFailed": "Weitere GitHub-Aufgaben konnten nicht geladen werden",
       "loadTasksFailed": "Aufgaben konnten nicht geladen werden",
-      "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden"
+      "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden",
+      "selectLinearTeam": "Wähle zuerst ein Linear-Team aus."
     },
     "projectBoard": {
       "addProjectFailed": "Projekt konnte nicht hinzugefügt werden.",
@@ -7153,7 +7157,8 @@
       "noMatchingRuns": "Keine passenden Ausführungen",
       "needsNewerOrca": "Erforderlich, um hier Automatisierungen auszuführen",
       "agentVerificationNeedsNewerOrca": "Das Prüfen der Agenten dieses Projekts erfordert eine neuere Version.",
-      "once": "Einmalig"
+      "once": "Einmalig",
+      "automationGone": "Diese Automatisierung existiert nicht mehr"
     },
     "orphanIssues": {
       "hostReselection": "Bearbeite diese Automatisierung und wähle ihren Host erneut aus, bevor du sie ausführst.",
@@ -8925,7 +8930,8 @@
       "hostOffline": "Der Computer von {{bot}} ist offline",
       "errors": {
         "notFound": "Dieser Webhook wurde gelöscht.",
-        "unavailable": "Webhooks sind gerade nicht verfügbar."
+        "unavailable": "Webhooks sind gerade nicht verfügbar.",
+        "goneOrNotShared": "Dieser Webhook wurde gelöscht oder ist nicht für dich freigegeben."
       },
       "calls": {
         "run": "Ausführung #{{number}}",
@@ -10053,7 +10059,8 @@
     },
     "settingsView": {
       "sharing": "Teilen",
-      "sharingOn": "Ein"
+      "sharingOn": "Ein",
+      "effort": "Denkaufwand"
     },
     "memory": {
       "source": "Aus {{source}}",
