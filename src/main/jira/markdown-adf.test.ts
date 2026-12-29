@@ -212,3 +212,8 @@ it('preserves adjacent ordered lists and their starting numbers on read-back', a
   const doc = await markdownToAdf('1. Alpha\n2. Beta\n\n7) Gamma\n8) Delta\n\n1. Restart')
   expect(await markdownToAdf(adfToMarkdownText(doc))).toEqual(doc)
 })
+
+it('keeps adjacent bullet lists separate on read-back', async () => {
+  const doc = await markdownToAdf('- Alpha\n- Beta\n\n+ Gamma\n\n- Delta')
+  expect(await markdownToAdf(adfToMarkdownText(doc))).toEqual(doc)
+})
