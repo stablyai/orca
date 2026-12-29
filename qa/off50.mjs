@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import * as q from './lib.mjs'
-import { only, ownRuns, thenOwn } from './packaged.mjs'
+import { only, ownRuns, pair, thenOwn } from './packaged.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
 import { presence } from './released.mjs'
@@ -124,3 +124,5 @@ export async function run(...names) {
 export const kit = { setup() { globalThis.OLD_LABEL = 'v1.4.326'; thenOwn('1.4.326', 'cf6863de9fe14456745c42846596471e520a793fbbca100b0198857674f18508'); q.hold(D); noUsageData(); install() }, use: (old) => use(old ? OLD : NEW), inside: (tag) => inside(tag, 1), facts, consent, makeChat: r.makeChat, chatTab: r.chatTab, view: r.view, CHAT }
 /** v1.4.326 as published and nothing else */
 export const oldKit = { ...kit, setup() { globalThis.OLD_LABEL = 'v1.4.326'; q.hold(D); noUsageData(); only('1.4.326', 'cf6863de9fe14456745c42846596471e520a793fbbca100b0198857674f18508') }, use: () => globalThis.PACKED(false), inside: () => {} }
+/** v1.4.324 as published, then v1.4.326 as published over it (there is no published v1.4.325) */
+export const pairKit = { ...kit, from: 'v1.4.324', setup() { globalThis.OLD_LABEL = 'v1.4.324'; q.hold(D); noUsageData(); pair('1.4.324', '1d3471e78a89ebb2cb3aa6a0990fdc835322b3edb01a1ecf2ee6d1340eece095', '1.4.326', 'cf6863de9fe14456745c42846596471e520a793fbbca100b0198857674f18508') }, use: (old) => globalThis.PACKED(old), inside: () => {} }

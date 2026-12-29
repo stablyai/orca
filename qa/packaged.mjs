@@ -50,6 +50,8 @@ export async function onDrive(...names) { globalThis.PACKED_TAG = 'ud-rep'; try 
 /** one published version, installed fresh; the file must be the release's own */
 export function only(v, sha) { TO = v; get(v); const h = q.ps(`(Get-FileHash '${file(v)}').Hash`).trim().toLowerCase(); if (h !== sha) throw new Error('SETUP: other file ' + h); globalThis.PACKED(false) }
 
+/** two published versions, `to` installed over `from`; both files must be the releases' own */
+export function pair(from, sha1, to, sha2) { FROM = from; TO = to; for (const [v, sha] of [[from, sha1], [to, sha2]]) { get(v); const h = q.ps(`(Get-FileHash '${file(v)}').Hash`).trim().toLowerCase(); if (h !== sha) throw new Error('SETUP: other file ' + h) } }
 /** `from` as published, then the app that this run packaged, on the same profile */
 export function thenOwn(from, sha) { FROM = from; TO = 'main'; get(from); const h = q.ps(`(Get-FileHash '${file(from)}').Hash`).trim().toLowerCase(); if (h !== sha) throw new Error('SETUP: other file ' + h) }
 export const ownRuns = () => have === 'main'
