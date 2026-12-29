@@ -30773,7 +30773,11 @@
       "autoMovedNoticeSkippedNamed_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
       "autoMovedNoticeSkippedNamed_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
       "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 个",
-      "distroReplacedWindowNotSaved": "未移动任何内容。请检查每个窗口中未保存的更改，并在再次尝试“移到主机”前保留每个版本的副本。"
+      "distroReplacedWindowNotSaved": "未移动任何内容。请检查每个窗口中未保存的更改，并在再次尝试“移到主机”前保留每个版本的副本。",
+      "autoMovedNoticeChats_one": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
+      "showChats_one": "显示聊天",
+      "autoMovedNoticeChats_other": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
+      "showChats_other": "显示聊天"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
