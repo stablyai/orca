@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { pluginChatLinkRequestSchema } from '#shared/plugins/contributions/plugin-chat-link-contribution'
 import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import type { PluginPanelPush } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
@@ -86,7 +87,7 @@ describe('requestPluginChatLink', () => {
     const echo: PluginWorkerHandle = {
       ...worker(null),
       requestChatLink: async (params) => [
-        (params as { workspaceId: string | null }).workspaceId ?? 'none'
+        pluginChatLinkRequestSchema.parse(params).workspaceId ?? 'none'
       ]
     }
     for (const [granted, seen] of [
