@@ -14,6 +14,7 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../..
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { WorkItemCommentsUnavailable } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
 import type { MentionOption } from '../page-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { ConversationCommentGroup } from './comment-group'
@@ -23,6 +24,8 @@ export function ConversationCommentsList({
   itemType,
   comments,
   loadingSkeleton = false,
+  unavailable,
+  onRetry,
   visibleComments,
   visibleCommentGroups,
   commentFilter,
@@ -46,6 +49,8 @@ export function ConversationCommentsList({
   comments: PRComment[]
   /** Cold read: no details yet. Never shows "No comments yet." before a read confirms it. */
   loadingSkeleton?: boolean
+  unavailable: boolean
+  onRetry: () => void
   visibleComments: PRComment[]
   visibleCommentGroups: PRCommentGroup[]
   commentFilter: PRCommentAudienceFilter
@@ -107,6 +112,8 @@ export function ConversationCommentsList({
 
       {loadingSkeleton ? (
         <CommentCardsLoading />
+      ) : comments.length === 0 && unavailable ? (
+        <WorkItemCommentsUnavailable onRetry={onRetry} />
       ) : comments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-left text-[13px] text-muted-foreground">
           {t('auto.components.PullRequestPage.d2d589556c', 'No comments yet.')}

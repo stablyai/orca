@@ -13,6 +13,7 @@ import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pu
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { WorkItemCommentsUnavailable } from '../load-item-details/work-item-details-error-pane'
 import type { IssueConversationEntry } from './issue-conversation-entries'
 import { ConversationTabCommentGroup } from './conversation-tab-comment-group'
 import { ConversationTabTimelineActivity } from './conversation-tab-timeline'
@@ -20,6 +21,8 @@ import { ConversationTabTimelineActivity } from './conversation-tab-timeline'
 export function ConversationTabActivity({
   item,
   comments,
+  commentsUnavailable,
+  onRetryComments,
   commentFilter,
   commentCounts,
   visibleComments,
@@ -32,6 +35,8 @@ export function ConversationTabActivity({
 }: {
   item: GitHubWorkItem
   comments: PRComment[]
+  commentsUnavailable: boolean
+  onRetryComments: () => void
   commentFilter: PRCommentAudienceFilter
   commentCounts: Record<PRCommentAudienceFilter, number>
   visibleComments: PRComment[]
@@ -121,6 +126,8 @@ export function ConversationTabActivity({
             )}
           </div>
         )
+      ) : comments.length === 0 && commentsUnavailable ? (
+        <WorkItemCommentsUnavailable onRetry={onRetryComments} />
       ) : comments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-left text-[13px] text-muted-foreground">
           {t('auto.components.GitHubItemDialog.5a94f3d0e9', 'No comments yet.')}
