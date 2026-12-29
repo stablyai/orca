@@ -45,7 +45,7 @@ export class CodebuddyLane {
       if (request === 'poll') {
         return this.running
       }
-      // Only an explicit request in this batch authorizes a read while disabled.
+      // An explicit request in this batch keeps its rejected-login retry permission.
       if (!this.queued || (request !== 'resume' && this.queued !== 'user')) {
         this.queued = request
       }
@@ -92,10 +92,12 @@ export class CodebuddyLane {
 
   private async read(request: Request, stopSignal: AbortSignal, retry = true): Promise<void> {
     const { gate, readings, credentialWatcher, backoff } = this.deps
-    if (request !== 'user' && !gate.isEnabled('codebuddy')) {
+    // A disabled provider must never spend the host credential, even on an explicit request;
+    // the gate signal also discards results from reads that a disable transition interrupts.
+    if (!gate.isEnabled('codebuddy')) {
       return
     }
-    const signal = request === 'user' ? stopSignal : gate.fetchSignal('codebuddy', stopSignal)
+    const signal = gate.fetchSignal('codebuddy', stopSignal)
     const previous = readings.current.codebuddy
     await credentialWatcher.watchHost('codebuddy', 'host', getCodebuddyAuthDir(), signal)
     if (signal.aborted) {
@@ -122,12 +124,12 @@ export class CodebuddyLane {
         fetchCodebuddyWithCredentials(credentials, signal)
       )
     )
-    if (signal.aborted || (request !== 'user' && !gate.isEnabled('codebuddy'))) {
+    if (signal.aborted || !gate.isEnabled('codebuddy')) {
       return
     }
     if (credentials.status === 'ok') {
       const current = await readCodebuddyCredentials()
-      if (signal.aborted || (request !== 'user' && !gate.isEnabled('codebuddy'))) {
+      if (signal.aborted || !gate.isEnabled('codebuddy')) {
         return
       }
       if (current.status !== 'ok' || current.digest !== credentials.digest) {
@@ -146,7 +148,8 @@ export class CodebuddyLane {
     this.account = account
     this.lastAttempt = Date.now()
     backoff.lastRetryAt.codebuddy = this.lastAttempt
-    backoff.trackWatched('codebuddy', fresh)
+    // Keep watching while healthy: a CLI login switch must invalidate the settled balance.
+    backoff.trackWatched('codebuddy', fresh, { keepWatcherOnSuccess: true })
     this.rejectedDigest =
       fresh.usageMetadata?.failureKind === 'stale-token' && credentials.status === 'ok'
         ? credentials.digest

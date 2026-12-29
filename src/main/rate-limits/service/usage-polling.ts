@@ -99,10 +99,15 @@ export class UsagePolling {
 
   async fetchAll(options?: FullFetchOptions & { startedAt?: number }): Promise<void> {
     const { queue, antigravity, plan, readings, backoff, claude } = this.deps
-    // Only an explicit refresh may retry a rejected login; 'user' alone bypasses the enabled gate.
-    void this.deps.codebuddy
-      .fetch(options?.force && options.explicit ? 'user' : options?.force ? 'watch' : 'poll')
-      .catch(() => {})
+    // Only a refresh that names CodeBuddy may retry a rejected login; a broad refresh that
+    // happens to carry Claude or Codex display lists must not spend the CodeBuddy login.
+    const codebuddyRequest =
+      options?.force && options.explicit && options.codebuddyExplicit !== false
+        ? 'user'
+        : options?.force
+          ? 'watch'
+          : 'poll'
+    void this.deps.codebuddy.fetch(codebuddyRequest).catch(() => {})
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
     if (options?.force || !queue.isFetching || !isWithinRefetchLimit(antigravity.lane.startedAt)) {

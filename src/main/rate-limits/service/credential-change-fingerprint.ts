@@ -198,7 +198,13 @@ export class CredentialChangeWatcher {
           return false
         }
         const status = args.getLimits(provider)?.status
-        return status === 'unavailable' || status === 'error'
+        // CodeBuddy's switchable CLI login invalidates a healthy balance too; a changed file
+        // dispatches a watch read that replaces the slot before the next viewer sees it.
+        return (
+          status === 'unavailable' ||
+          status === 'error' ||
+          (provider === 'codebuddy' && status === 'ok')
+        )
       })
       if (providers.length === 0) {
         return

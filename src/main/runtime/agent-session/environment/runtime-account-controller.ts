@@ -198,7 +198,9 @@ export class RuntimeAccountController {
     const { rateLimits } = this.requireServices()
     const refresh = () =>
       Promise.allSettled([
-        rateLimits.refresh(displayedAccounts),
+        // A paired client refreshing displayed Claude/Codex rows never names CodeBuddy, so its
+        // broad refresh must not grant the CodeBuddy lane's rejected-login bypass.
+        rateLimits.refresh(displayedAccounts, { codebuddyExplicit: false }),
         rateLimits.fetchInactiveCodexAccountsOnOpen()
       ])
     // Only the phone's Refresh names its displayed accounts; the stream's fallback refresh does not.

@@ -17,6 +17,8 @@ export type FullFetchOptions = {
   force?: boolean
   scheduled?: boolean
   explicit?: boolean
+  /** False when the caller refreshed without naming CodeBuddy; only a named request may bypass its rejected-login lock. */
+  codebuddyExplicit?: boolean
   explicitTargetKey?: string
   requestedAt?: number
   requestedTargetKey?: string

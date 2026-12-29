@@ -142,6 +142,33 @@ describe('codebuddy lane rejection lock', () => {
     }
   )
 
+  it('replaces a healthy balance when the CLI login changes while enabled', async () => {
+    writeCredential('ONE')
+    httpFetch.mockResolvedValueOnce(okResponse(7))
+    const service = createService()
+    try {
+      await service.codebuddy.fetch()
+      expect(service.readings.current.codebuddy).toMatchObject({
+        status: 'ok',
+        extraUsage: { unit: 'credits', balance: 7 }
+      })
+
+      // The watcher keeps tracking a healthy CodeBuddy balance so a login switch cannot
+      // leave the previous account's credits in the active slot.
+      writeCredential('TWO')
+      httpFetch.mockResolvedValueOnce(okResponse(9))
+      await service.polling.refreshDue()
+      await vi.waitFor(() =>
+        expect(service.readings.current.codebuddy).toMatchObject({
+          status: 'ok',
+          extraUsage: { balance: 9 }
+        })
+      )
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
   it('does not unlock when an unrelated credential file appears in the same directory', async () => {
     const dir = writeCredential('ONE')
     httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
@@ -186,15 +213,18 @@ describe('codebuddy lane queued round authorization', () => {
       // A watcher-style dispatch queues an unauthorized round behind it.
       const unauthorized = service.codebuddy.fetch('watch')
 
-      httpFetch.mockResolvedValueOnce(okResponse(99))
       service.gate.setProviderUsagePolicyResolver(() => 'disabled')
       service.enablement.reconcile()
       meter.respond(new Response('denied', { status: 401 }))
       await authorized
       await unauthorized
 
+      // The disable transition aborts and discards the in-flight round, and the queued round
+      // is refused: neither may publish over the disabled snapshot.
       const reading = service.readings.current.codebuddy
-      expect(reading?.usageMetadata?.failureKind).toBe('stale-token')
+      expect(reading?.status).toBe('unavailable')
+      expect(reading?.usageMetadata?.failureKind).toBeUndefined()
+      expect(httpFetch).toHaveBeenCalledTimes(1)
     } finally {
       service.lifecycle.stop()
     }
@@ -242,17 +272,13 @@ describe('codebuddy lane queued round authorization', () => {
       // The user's manual refresh queues with its own authorization.
       const authorized = service.codebuddy.fetch('user')
 
-      // The provider disables mid-flight.
-      service.gate.setProviderUsagePolicyResolver(() => 'disabled')
-      service.enablement.reconcile()
       meter.respond(new Response('denied', { status: 401 }))
 
-      // The lane loop runs both rounds sequentially: the watcher round's stale-token result
-      // is discarded by the mid-read disable, while the authorized round records its balance.
+      // The lane loop runs both rounds sequentially: the watcher round records the stale-token
+      // rejection, and the authorized round keeps its own authorization and publishes the balance.
       httpFetch.mockImplementationOnce(async () => okResponse(42))
       await Promise.all([watcher, authorized])
       const reading = service.readings.current.codebuddy
-      expect(reading?.usageMetadata?.failureKind).not.toBe('stale-token')
       expect(reading?.status).toBe('ok')
       expect(
         reading?.extraUsage && reading.extraUsage.unit === 'credits'
@@ -265,29 +291,55 @@ describe('codebuddy lane queued round authorization', () => {
   })
 })
 
-describe('codebuddy authorized reads while disabled', () => {
-  it('publishes a real balance for an allowDisabled refresh even with an aborted gate', async () => {
+describe('codebuddy reads while disabled', () => {
+  it('makes no meter request for an explicit refresh while the provider is disabled', async () => {
     writeCredential('ONE')
 
     const service = createService()
     try {
-      const signal = service.gate.signal('codebuddy')
       service.gate.setProviderUsagePolicyResolver(() => 'disabled')
       service.enablement.reconcile()
-      expect(signal.aborted).toBe(true)
       httpFetch.mockImplementationOnce(async () => okResponse(42))
 
-      // The user's explicit refresh reads through the disabled state.
+      // The host's disable decision outranks even a named paired-client refresh.
       await service.codebuddy.fetch('user')
 
+      expect(httpFetch).not.toHaveBeenCalled()
+      expect(service.readings.current.codebuddy?.status).toBe('unavailable')
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
+  it('does not restore a suspended balance from a login that changed while disabled', async () => {
+    writeCredential('ONE')
+    httpFetch.mockResolvedValueOnce(okResponse(7))
+    const service = createService()
+    try {
+      service.gate.viewers = 1
+      await service.codebuddy.fetch()
+      service.gate.setProviderUsagePolicyResolver(() => 'disabled')
+      service.enablement.reconcile()
+      writeCredential('TWO')
+      httpFetch.mockResolvedValueOnce(okResponse(9))
+      service.gate.setProviderUsagePolicyResolver((p) =>
+        p === 'codebuddy' ? 'enabled' : 'disabled'
+      )
+      service.enablement.reconcile()
+
+      // The slot must not republish account ONE's balance after the re-enable.
       const reading = service.readings.current.codebuddy
-      expect(reading?.status).toBe('ok')
-      expect(reading?.error).toBeNull()
       expect(
         reading?.extraUsage && reading.extraUsage.unit === 'credits'
           ? reading.extraUsage.balance
           : null
-      ).toBe(42)
+      ).not.toBe(7)
+      await vi.waitFor(() =>
+        expect(service.readings.current.codebuddy).toMatchObject({
+          status: 'ok',
+          extraUsage: { unit: 'credits', balance: 9 }
+        })
+      )
     } finally {
       service.lifecycle.stop()
     }
@@ -345,6 +397,25 @@ describe('codebuddy in shared refresh plans', () => {
         kind: 'providers',
         providers: ['codebuddy']
       })
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
+  it('keeps a broad paired refresh from unlocking a rejected login', async () => {
+    writeCredential('ONE')
+    httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
+    const service = createService()
+    try {
+      await service.codebuddy.fetch()
+      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).toBe('stale-token')
+
+      // A paired client refreshing Claude/Codex rows never names CodeBuddy, so its broad
+      // refresh must not spend the rejected login; the named desktop refresh still can.
+      httpFetch.mockClear()
+      await service.polling.fetchAll({ force: true, explicit: true, codebuddyExplicit: false })
+      expect(httpFetch).not.toHaveBeenCalled()
+      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).toBe('stale-token')
     } finally {
       service.lifecycle.stop()
     }

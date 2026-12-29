@@ -72,9 +72,13 @@ export class FailureBackoff {
     }
   }
 
-  trackWatched(provider: CredentialWatchedProvider, reading: ProviderRateLimits): void {
+  trackWatched(
+    provider: CredentialWatchedProvider,
+    reading: ProviderRateLimits,
+    options?: { keepWatcherOnSuccess?: boolean }
+  ): void {
     this.track(provider, reading)
-    if (reading.status === 'ok') {
+    if (reading.status === 'ok' && !options?.keepWatcherOnSuccess) {
       this.credentialWatcher.clear(provider)
     }
   }

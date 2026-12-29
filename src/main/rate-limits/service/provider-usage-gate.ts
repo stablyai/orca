@@ -292,7 +292,14 @@ export class ProviderUsageGate {
         continue
       }
       if (state[slot] === disabledSnapshot) {
-        nextState[slot] = this.takeSuspendedReading(provider)
+        if (provider === 'codebuddy') {
+          // A suspended CodeBuddy reading carries no proof of which CLI login owns it, so
+          // re-enable starts empty and the resume read refills the slot from the current login.
+          this.clearSuspendedReading(provider)
+          nextState[slot] = null
+        } else {
+          nextState[slot] = this.takeSuspendedReading(provider)
+        }
         stateChanged = true
         markReEnabled(provider)
       }
