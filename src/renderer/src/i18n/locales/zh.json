@@ -75,8 +75,8 @@
       "open": "侧边栏设置",
       "intro": {
         "title": "让侧边栏更合你心意",
-        "body": "只显示你使用的分区：项目、Bots 或新的对话视图",
-        "bodyWithoutThreads": "只显示你使用的分区：项目或 Bots",
+        "body": "只显示你使用的分区。试试新的对话视图。",
+        "bodyWithoutThreads": "只显示你使用的分区。",
         "notNow": "暂不",
         "preview": "试一试",
         "previewTitle": "选择你的分区",
@@ -1701,7 +1701,12 @@
       "signInFailedDetail": "浏览器仍然打开了控制台，请在其中登录后继续"
     },
     "mobile": {
-      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网"
+      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网",
+      "viewsBanner": {
+        "title": "移动端即将推出“对话”",
+        "body": "工作区和 Bots 现已可在移动端使用。“对话”将随下次应用更新推出",
+        "eta": "预计 {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "你的团队已关闭“计算机控制”"
@@ -16519,7 +16524,6 @@
             "panel": {
               "content": {
                 "755be805f6": "暂无评论",
-                "751f7c6e5c": "显示每个来源的前 100 条评论",
                 "94557d68e2": "评论",
                 "3fff651d32": "添加 PR 评论",
                 "ea9fd5ed6a": "开始对话...",
@@ -16534,7 +16538,6 @@
                 "d3923d18fe": "前往评论",
                 "1abb17aac9": "更多",
                 "74c6885b8a": "更多评论动作",
-                "cbcc4ab3db": "显示前 100 项检查",
                 "0dca6bfab5": "打开检查详细信息",
                 "991f50c7e4": "尚未报告任何 CI 检查",
                 "e15a8b77ef": "此检查没有可用的内联详细信息",
@@ -26011,6 +26014,18 @@
           "body": "使用应用栏边缘的标签切换自动隐藏。导览结束后，将指针移到窗口左边缘即可显示隐藏的应用栏。",
           "action": "完成"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "选择侧边栏视图",
+          "threads": "扁平的智能体列表",
+          "workspaces": "按 git worktree 分组的智能体",
+          "example": "示例",
+          "exampleRedirectTask": "修复重定向循环",
+          "exampleTestsTask": "添加登录测试",
+          "exampleThemeTask": "更新主题颜色",
+          "done": "完成"
+        }
       }
     },
     "toastFallbacks": {
@@ -26505,6 +26520,10 @@
     },
     "request": {
       "pairedServerWorkspace": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页",
+      "pairedServerWorkspaceCreate": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页，或加上 --on-this-device，改用此电脑的网络打开页面",
+      "wslHostNotRunning": "此工作区的 WSL 主机未运行。请在 Orca 中打开此工作区以启动该主机",
+      "notOnThisDevice": "此工作区无法在此设备上打开标签页。请去掉 --on-this-device，以使用此工作区自己的浏览器设置",
+      "noWorkspaceForWslFolder": "Orca 列出的工作区都不包含 {{folder}}。请加上 --worktree 指定一个工作区",
       "floatingWorkspaceDisabled": "此桌面端已停用浮动工作区。"
     },
     "managedProfile": {
@@ -27056,7 +27075,7 @@
       "fullPageView": "此页面在侧边栏中没有对应的行",
       "archived": "已归档的工作区不会列在侧边栏中",
       "botsOff": "侧边栏未显示 Bots，因此列表中没有此 bot",
-      "projectsHidden": "显示“项目”以显示此工作区",
+      "projectsHidden": "显示“{{section}}”以显示此工作区",
       "botHidden": "此 bot 已暂停，并被 Bot 选项隐藏",
       "renameBotPage": "bot 或群组的页面不是工作树。要重命名，请使用其行菜单中的“重命名”",
       "renameUnlisted": "此工作区当前未列在侧边栏中，因此无法在那里重命名"
@@ -27384,7 +27403,7 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试",
-        "laterTitle": "随时可以试一试"
+        "laterTitle": "随时可以试用对话视图"
       }
     }
   },
@@ -28298,7 +28317,6 @@
     "pathInstructions": "从仓库中选择文件夹，或输入任意相对于仓库根目录的路径",
     "retryLoad": "重试加载预设",
     "fullCheckout": "完整检出",
-    "checkoutPreset": "检出预设",
     "search": "查找预设…",
     "noMatches": "没有匹配的预设",
     "allFiles": "仓库中的所有文件",
@@ -28319,7 +28337,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} 未切换到新账户",
-      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本"
+      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本",
+      "descriptionUnnamed": "它的输入框中可能还有未发送的文本"
     },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中应用账户选择",
@@ -28746,6 +28765,10 @@
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
+      "heldProgram": "{{program}} 正在 {{workspace}} 的终端中运行。未停止任何内容。",
+      "heldShell": "{{workspace}} 的终端中仍在运行其他程序或 Shell。未停止任何内容。",
+      "heldTitleMany": "{{count}} 个终端未重启",
+      "heldMany": "其中仍在运行其他程序或 Shell。未停止任何内容。",
       "cancel": "取消",
       "restarting": "正在重启…",
       "restartAllCount": "全部重启 ({{count}})",
@@ -29013,6 +29036,8 @@
       "createdBranchSkipped": "设置脚本未运行：此工作区分支中的 orca.yaml 设置命令与你批准的命令不同",
       "runFailed": "无法启动设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "checkFailed": "设置脚本未运行：Orca 无法检查 {{repo}} 的设置脚本",
+      "unreadable": "{{repo}} 的 orca.yaml 设置脚本未运行：文件有误或无法读取",
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "reviewAction": "审查设置脚本",
       "branchDiffersTitle": "此工作区的分支包含不同的设置命令",
@@ -30235,7 +30260,7 @@
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
       "clientTooOld": "此 Orca 客户端版本过旧，无法连接所选服务器。请更新本机上的 Orca。客户端协议版本为 {{clientProtocol}}，服务器要求的客户端协议版本为 {{requiredProtocol}}",
-      "serverTooOld": "所选 Orca 服务器版本过旧，无法与此客户端兼容。请更新服务器上的 Orca。服务器协议版本为 {{serverProtocol}}，客户端要求的服务器协议版本为 {{requiredProtocol}}"
+      "serverTooOld": "此应用需要 {{host}} 上有更新版本的 Orca。请在该电脑上打开 orca.dev/download，直接安装 Orca 覆盖旧版本。在此之前，该电脑上正在运行的内容会继续运行"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "配对码无效。需要 orca://pair?... URL 或原始配对数据",
@@ -30647,7 +30672,14 @@
       "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试",
       "windowNotPaused": "未移动任何内容，因为 Orca 无法暂停其窗口“{{window}}”。请重试。如果问题持续出现，请先关闭该窗口",
       "distroReplaced": "自 Orca 上次使用以来，{{distro}} 已被替换、恢复或重新导入，因此未移动任何内容。如需按其当前状态继续，请在设置中对 {{distro}} 主机选择“移到主机”",
-      "distroUnverified": "Orca 无法通过 Windows 确认 {{distro}} 是否仍是同一个发行版，因此未移动任何内容。请重试"
+      "distroUnverified": "Orca 无法通过 Windows 确认 {{distro}} 是否仍是同一个发行版，因此未移动任何内容。请重试",
+      "tooLargeRunHistory": "这些项目的自动化运行历史过大，无法一次移动（{{size}}，上限为 {{limit}}）。",
+      "tooLargeProjects_other": "这 {{count}} 个项目的已保存状态过大，无法一次移动（{{size}}，上限为 {{limit}}）。",
+      "tooLargeMostlyRunHistory": "其中大部分是自动化运行历史。",
+      "tooLargeRunHistoryStep": "请每次少移动一些项目，或删除不再需要的自动化（其运行历史也会一并删除）",
+      "tooLargeDetailsStep": "其中大部分是工作区详情，例如笔记和评审评论。请每次少移动一些项目，或先删除不再需要的工作区",
+      "tooLargeTabsStep": "请每次少移动一些项目，或先关闭未使用的标签页并清除旧的终端历史记录",
+      "tooLargeStep": "请每次少移动一些项目"
     },
     "step": {
       "preparing": "准备中",
@@ -30683,6 +30715,9 @@
       "processRunning": "停止该程序（例如开发服务器或编辑器），然后重新检查",
       "agentNotResumable": "在其终端中退出该智能体，然后重新检查",
       "unverifiable": "请稍候，然后重新检查。Orca 不会为了移动而停止任何内容",
+      "closeTerminal": "关闭此终端，然后重新检查",
+      "closeTerminals": "关闭这些终端，然后重新检查",
+      "endTerminalsNoTab": "在状态栏中打开资源管理器，结束这些项目中没有标签页的终端，然后重新检查",
       "wait": "等待其完成，然后重新检查",
       "scrollbackTooLarge": "清除这些终端中的输出，然后重新检查"
     },
@@ -37413,6 +37448,9 @@
     "unsaved": "请先保存此文件，再将其移到其他窗口。",
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
-    "otherHost": "标签页只能在同一主机上的工作区之间移动。"
+    "otherHost": "标签页只能在同一主机上的工作区之间移动。",
+    "menuItem": "移至工作区…",
+    "title": "将标签页移至工作区",
+    "description": "选择同一主机上的工作区。"
   }
 }
