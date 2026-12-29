@@ -22,14 +22,14 @@ export function questionOf({ fill }: Row): ChatMessageAt | undefined {
     : undefined
 }
 
-/** Where a conversation goes on now. `root`: the message its chain began with; none comes along when
- *  the chat gets a new id. `opened`: by the app, for the answer under way. */
+/** Where a conversation goes on now. `root`: the message its chain began with, if it is there. `opened`: by the app, for the answer under way. */
 export function placeNow(state: ChatAppStateStore, externalId: string, opened?: string) {
-  const { account, chat: home, kind, id } = parsePluginConversation(externalId)
+  const { account, chat: first, kind, id } = parsePluginConversation(externalId)
+  const home = state.homeOf(account, first)
   const chat = state.chatNow(account, home)
   const isChain = kind === 'reply'
   const thread = isChain ? state.threadOf(account, home, externalId) : (id ?? opened)
-  return { chat, home, kind, isChain, thread, root: isChain && chat === home ? id : undefined }
+  return { chat, home, kind, isChain, thread, root: isChain && chat === first ? id : undefined }
 }
 
 export type ChatAppOwnerNotice = {

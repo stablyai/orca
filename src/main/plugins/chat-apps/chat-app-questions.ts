@@ -139,10 +139,12 @@ export class ChatAppQuestions {
 
   /** What is open in a chat is asked again under its new id: the old posts are out of reach. */
   moved(account: string, home: string): void {
-    const now = this.deps.state.chatNow(account, home)
-    for (const card of this.cards.under(`${account}:${pluginIdPart(home)}:`)) {
+    const { state } = this.deps
+    const now = state.chatNow(account, home)
+    for (const card of this.cards.under(`${account}:`)) {
+      const { chat } = parsePluginConversation(card.externalId)
       // One on its way right now may be there already.
-      if (card.at.chat !== now) {
+      if (state.homeOf(account, chat) === home && card.at.chat !== now) {
         this.cards.drop(card)
       }
     }
@@ -376,10 +378,13 @@ export class ChatAppQuestions {
     const shown = decides ? (whole ?? NOT_SHOWN) : text
     const inWords = masked ? text : [shown, list, how].filter(Boolean).join('\n\n')
     const beside = decides || isAllOnButtons(options) ? shown : `${shown}\n\n${list}`
-    let result = buttons ? await this.say(externalId, beside, { asksIn, buttons }) : undefined
-    const hasButtons = result !== undefined && result.kind !== 'never'
-    if (!result || !hasButtons) {
-      result = await this.say(externalId, inWords, { asksIn })
+    const pressed = buttons && (await this.say(externalId, beside, { asksIn, buttons }))
+    const hasButtons = pressed !== undefined && pressed.kind !== 'never'
+    const result = hasButtons ? pressed : await this.say(externalId, inWords, { asksIn })
+    const { chat = state.chatNow(account, first) } = result
+    if (chat !== state.chatNow(account, first)) {
+      // The group got its new id meanwhile, and nobody can answer in the old one.
+      return this.post(conversation, prompt, token)
     }
     // It may be there, so it is not asked again.
     const isUnsure = result.kind === 'unknown'
@@ -392,7 +397,6 @@ export class ChatAppQuestions {
     if (masked) {
       return null
     }
-    const { chat = first } = result
     const { id: post, sentAt } = result.kind === 'done' ? result : {}
     if (takesWords && post) {
       state.asked(account, chat, post)

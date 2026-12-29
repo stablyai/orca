@@ -112,7 +112,7 @@ export class ChatAppInbox {
     await state.saved()
     const home = state.homeOf(account, to)
     if (isNew) {
-      questions.moved(account, home)
+      this.askAgain(() => questions.moved(account, home))
     }
     return home === state.homeOf(account, from)
   }
@@ -274,13 +274,21 @@ export class ChatAppInbox {
     author: Partial<ChatIncoming['sender']> | undefined
   ): { noAccess?: true } {
     const { state } = this.deps
-    const now = state.chatNow(account.id, state.homeOf(account.id, chat.id))
+    // The group may have moved while the message was read, so both with the ids of now.
+    const now = state.chatNow(account.id, chat.id)
     return author?.id === account.me
       ? {}
-      : quotedAuthorAccess(bot, 'plugin', account.id, account.owner, now, {
-          id: author?.id,
-          fromBot: author?.bot ?? false
-        })
+      : quotedAuthorAccess(
+          withGroupIdsNow(bot, 'plugin', state.movedGroups),
+          'plugin',
+          account.id,
+          account.owner,
+          now,
+          {
+            id: author?.id,
+            fromBot: author?.bot ?? false
+          }
+        )
   }
 
   /** From the app, which also knows what was said while Orca was off or before the bot came. */
@@ -346,11 +354,12 @@ export class ChatAppInbox {
       return { externalId: known, known: true }
     }
     const place = !isGroup
-      ? { kind: 'direct' as const, id: thread }
+      ? { chat: home, kind: 'direct' as const, id: thread }
       : thread === undefined
-        ? { kind: 'reply' as const, id }
-        : { kind: 'thread' as const, id: thread }
-    return { externalId: pluginConversationId({ account, chat: home, ...place }), known: false }
+        ? // Under the id of now: after a move another message can have the same number.
+          { chat: chat.id, kind: 'reply' as const, id }
+        : { chat: home, kind: 'thread' as const, id: thread }
+    return { externalId: pluginConversationId({ account, ...place }), known: false }
   }
 
   async people(account: string): Promise<ChatIncoming['sender'][]> {
@@ -366,10 +375,14 @@ export class ChatAppInbox {
 
   /** From now on a chat of before may ask something, without a new message. */
   connected(): void {
+    this.askAgain(() => this.deps.questions.watch(true))
+  }
+
+  /** The next message tries again; the connection must stand meanwhile. */
+  private askAgain(watch: () => void): void {
     try {
-      this.deps.questions.watch(true)
+      watch()
     } catch (error) {
-      // The next message tries again; the connection must stand meanwhile.
       console.warn('[chat-apps] could not watch the chats', error)
     }
   }

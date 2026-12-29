@@ -63,6 +63,15 @@ const fieldSchema = lazyZodSchema(() =>
 
 export type PluginChatAppField = z.infer<typeof fieldSchema>
 
+export const pluginChatAppFieldsSchema = lazyZodSchema(() =>
+  z
+    .array(fieldSchema)
+    .max(FIELD_LIMIT)
+    .refine((fields) => new Set(fields.map((field) => field.key)).size === fields.length, {
+      message: 'must not repeat a key'
+    })
+)
+
 export const pluginChatAppContributionSchema = lazyZodSchema(() =>
   z
     .strictObject({
@@ -77,12 +86,7 @@ export const pluginChatAppContributionSchema = lazyZodSchema(() =>
       chatApi: chatApiSchema.meta(
         pluginFieldDoc('Version of the `orca/chat` types the plugin is written for.', SINCE)
       ),
-      fields: z
-        .array(fieldSchema)
-        .max(FIELD_LIMIT)
-        .refine((fields) => new Set(fields.map((field) => field.key)).size === fields.length, {
-          message: 'must not repeat a key'
-        })
+      fields: pluginChatAppFieldsSchema
         .optional()
         .meta(pluginFieldDoc(`What a person types in to connect. At most ${FIELD_LIMIT}.`, SINCE))
     })

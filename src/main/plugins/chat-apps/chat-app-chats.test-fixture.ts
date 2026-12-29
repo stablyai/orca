@@ -1,3 +1,15 @@
+import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
+import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-links'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
+import {
+  hasJournalConnectorDelivery,
+  readJournalConnectorReplies,
+  type JournalConnectorDeliveryCheck
+} from '../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
+import {
+  fillJournalConnectorReplies,
+  sentJournalConnectorReplies
+} from '../../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { applyJournalDomainSubmission } from '../../native-chat/agent-session-journal/journal-domain-submission-admission'
@@ -130,3 +142,66 @@ export function testChats({
   }
   return { chat, conversations }
 }
+
+/** The assistant answered everything, and the chat apps took it. */
+export function answerAllInTestChat(chats: InstanceType<typeof Database>): void {
+  const rows = readJournalConnectorReplies(chats)
+  const fills = rows.map(({ account, deliveryId }) => ({
+    account,
+    deliveryId,
+    outcome: 'answered' as const,
+    answerDeliveryId: deliveryId,
+    prose: 'Done.'
+  }))
+  fillJournalConnectorReplies(chats, fills, Date.now())
+  sentJournalConnectorReplies(chats, rows, Date.now())
+}
+
+type Store = ExternalConversationLinkStore
+export type TestFolder = ReturnType<NonNullable<Store['getFolderWorkspaces']>>[number]
+
+/** The one folder that an assistant works in. */
+export const testFolders = (read: () => TestFolder, write: (next: TestFolder) => void): Store => ({
+  getWorktreeMeta: () => undefined,
+  setWorktreeMeta: () => {},
+  getRepos: () => [],
+  getAllWorktreeMeta: () => ({}),
+  getFolderWorkspaces: () => [read()],
+  getFolderWorkspace: read,
+  updateFolderWorkspace: (_id, patch) => write({ ...read(), ...patch })
+})
+
+/** What Orca still has to send. */
+export const testReplies = (
+  chats: InstanceType<typeof Database>,
+  read: () => JournalConnectorReplyRow[],
+  write: (next: JournalConnectorReplyRow[]) => void
+): DiscardableReplyJournal =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the inbox reads.
+  ({
+    readOwed: async () => read(),
+    sent: async () => write([]),
+    discardAccount: async (account: string) => {
+      write(read().filter((row) => row.account !== account))
+      return true
+    },
+    delivered: async (delivery: JournalConnectorDeliveryCheck) =>
+      hasJournalConnectorDelivery(chats, delivery)
+  }) as unknown as DiscardableReplyJournal
+
+/** The answer of a chat to a message that it was handed. */
+export const testAnswer = (
+  { session, delivery: { account, deliveryId } }: TestChatMessage,
+  externalId: string,
+  messageId: string,
+  prose: string
+): JournalConnectorReplyRow => ({
+  account,
+  deliveryId,
+  conversation: { source: 'plugin', externalId },
+  sessionId: session,
+  epoch: 'epoch',
+  messageId,
+  queued: false,
+  fill: { outcome: 'answered', answerDeliveryId: deliveryId, prose, filledAt: Date.now() }
+})

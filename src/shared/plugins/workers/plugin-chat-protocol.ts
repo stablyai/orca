@@ -81,7 +81,7 @@ function word<const T extends string>(known: readonly T[], unknown: T) {
   return z.string().transform((text): T => known.find((entry) => entry === text) ?? unknown)
 }
 
-const personSchema = lazyZodSchema(() =>
+export const chatPersonSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
     name: label().optional(),
@@ -114,7 +114,7 @@ export type ChatTag = z.infer<typeof tagsSchema>[number]
 const quoteSchema = lazyZodSchema(() =>
   z.object({
     id: id().optional(),
-    sender: personSchema.partial({ id: true }).optional(),
+    sender: chatPersonSchema.partial({ id: true }).optional(),
     text: cut(QUOTE_TEXT_MAX_LENGTH).optional(),
     files: files()
   })
@@ -133,7 +133,7 @@ const incomingSchema = lazyZodSchema(() =>
     id: id(),
     chat: placeSchema,
     thread: id().optional(),
-    sender: personSchema,
+    sender: chatPersonSchema,
     sentAt: time().optional(),
     text: z.string().max(CHAT_MESSAGE_TEXT_MAX_LENGTH),
     // Why catch: without them the names in the text are plain words.
@@ -167,7 +167,7 @@ const messageAtSchema = lazyZodSchema(() =>
   z.object({ chat: id(), thread: id().optional(), message: id() })
 )
 const pressSchema = lazyZodSchema(() =>
-  z.object({ id: id(), at: messageAtSchema, button: id(), sender: personSchema })
+  z.object({ id: id(), at: messageAtSchema, button: id(), sender: chatPersonSchema })
 )
 /** Somebody pressed a button under a post. */
 export type ChatPress = z.infer<typeof pressSchema>
@@ -244,7 +244,7 @@ export const chatStatusParamsSchema = lazyZodSchema(() =>
 /** What `connect` answered, without its functions: those stay in the worker. */
 const chatConnectedSchema = lazyZodSchema(() =>
   z.object({
-    me: personSchema,
+    me: chatPersonSchema,
     server: id().optional(),
     /** Which of `CHAT_OPTIONAL_CALLS` it has. */
     can: z.array(z.string()).default([]),

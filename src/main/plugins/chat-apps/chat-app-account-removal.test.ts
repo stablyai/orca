@@ -166,6 +166,7 @@ describe('Removing the accounts of a chat app', () => {
       parts: { bots: messaging },
       ensureStructuredAgentSessionHost: async () => null,
       bots: {
+        list: () => [],
         update: (...input: Parameters<BotController['update']>) => controller.update(...input)
       },
       notifyBotsChanged: vi.fn()

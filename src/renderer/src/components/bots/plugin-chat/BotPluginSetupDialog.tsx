@@ -9,7 +9,8 @@ import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorPluginApp,
   ConnectorPluginClaim,
-  ConnectorPluginRefusal
+  ConnectorPluginRefusal,
+  ConnectorPluginSignIn
 } from '#shared/connector-bot-plugin-contract'
 import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
 import { ConnectorClaimStep } from '../connectors/ConnectorClaimStep'
@@ -24,6 +25,8 @@ import {
 } from './bot-plugin-card-face'
 import { PLUGIN_BRAND } from './plugin-setup-request'
 import { PluginLoginStep } from './PluginLoginStep'
+import { PluginSignInStep } from './PluginSignInStep'
+import { usePluginSignIn } from './use-plugin-sign-in'
 
 const POLL_MS = 2_000
 
@@ -49,6 +52,8 @@ export function BotPluginSetupDialog(p: {
   const [claim, setClaim] = useState(p.claim ?? null)
   const [refusal, setRefusal] = useState<ConnectorPluginRefusal | null>(null)
   const [busy, setBusy] = useState(false)
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const [signIn, setSignIn] = useState<ConnectorPluginSignIn | null>(null)
   const unreadable =
     view.status === 'ready' && view.failure === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
   const [replacing, setReplacing] = useState(false)
@@ -62,6 +67,7 @@ export function BotPluginSetupDialog(p: {
 
   const connect = async (login: Record<string, string>): Promise<void> => {
     setRefusal(null)
+    setTyped(login)
     setBusy(true)
     const { pluginKey, app: id } = app
     const result = await calls.connect({
@@ -72,9 +78,20 @@ export function BotPluginSetupDialog(p: {
       accountId,
       ...(replacing ? { replaceUnreadable: true } : {})
     })
-    const value = result.ok
-      ? result.value
-      : { status: 'refused' as const, reason: 'failed' as const }
+    await take(result.ok ? result.value : { status: 'refused', reason: 'failed' })
+  }
+
+  const take = async (
+    value: ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
+  ): Promise<void> => {
+    if (value.status === 'signing-in') {
+      if (closed.current) {
+        await calls.stopSignIn({ botId: bot.id, signIn: value.signIn })
+      } else {
+        setSignIn(value)
+      }
+      return
+    }
     if (closed.current && value.status === 'pending' && !accountId) {
       // Nobody is left to send its code.
       await calls.disconnect({ botId: bot.id, accountId: value.accountId })
@@ -84,6 +101,7 @@ export function BotPluginSetupDialog(p: {
       return
     }
     setBusy(false)
+    setSignIn(null)
     if (accountId && value.status === 'refused' && value.reason === 'gone') {
       p.onClose()
     } else if (value.status === 'refused') {
@@ -92,6 +110,7 @@ export function BotPluginSetupDialog(p: {
       setClaim(value)
     }
   }
+  const answer = usePluginSignIn(calls, bot.id, signIn?.signIn ?? null, (news) => void take(news))
 
   const live =
     view.status === 'ready' ? view.accounts.find(({ id }) => id === claim?.accountId) : undefined
@@ -140,7 +159,7 @@ export function BotPluginSetupDialog(p: {
       connector={PLUGIN_BRAND}
       service={app.name}
       botName={bot.name}
-      waiting={false}
+      waiting={signIn !== null}
       contentClassName="sm:max-w-[456px]"
     >
       {!claim && unreadable && !replacing ? (
@@ -158,12 +177,21 @@ export function BotPluginSetupDialog(p: {
             )}
           </DialogFooter>
         </>
+      ) : signIn ? (
+        <PluginSignInStep
+          service={app.name}
+          title={p.title}
+          signIn={signIn}
+          onAnswer={answer}
+          onClose={p.onClose}
+        />
       ) : !claim ? (
         <PluginLoginStep
           app={app}
           title={p.title}
           refusal={refusal}
           busy={busy}
+          initial={typed}
           onEdit={() => setRefusal(null)}
           onSubmit={(login) => void connect(login)}
           onClose={p.onClose}
