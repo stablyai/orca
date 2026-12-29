@@ -1,8 +1,7 @@
 // Atomic private-mode file writer for ~/.orca/telegram/state.json.
 import { randomBytes } from 'node:crypto'
-import { chmod, mkdir, open, rm } from 'node:fs/promises'
+import { chmod, mkdir, open, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 
 export async function writeAtomicStateFile(filePath: string, snapshot: string): Promise<void> {
   const dir = dirname(filePath)
@@ -19,7 +18,7 @@ export async function writeAtomicStateFile(filePath: string, snapshot: string): 
     } finally {
       await handle.close()
     }
-    await renameFileWithWindowsRetryAsync(temp, filePath)
+    await rename(temp, filePath)
   } finally {
     await rm(temp, { force: true }).catch(() => undefined)
   }

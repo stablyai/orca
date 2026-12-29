@@ -25,8 +25,6 @@ const MAX_MESSAGE_IDS_PER_THREAD = 200
 const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
-const SAVE_RETRY_MS = 5_000
-const MAX_SAVE_RETRY_MS = 5 * 60_000
 
 export const defaultTelegramStatePath = (userDataPath?: string): string =>
   join(connectorStateFolder('telegram', userDataPath), 'state.json')
@@ -37,11 +35,8 @@ export class TelegramStateStore {
   private state: PersistedTelegramState = { version: 1, bots: {} }
   private loadPromise: Promise<void> | null = null
   private dirty = false
-  private persistTimer: ReturnType<typeof setTimeout> | null = null
-  private retryTimer: ReturnType<typeof setTimeout> | undefined
   private saveFailing = false
-  private retries = 0
-  private retriesStopped = false
+  private persistTimer: ReturnType<typeof setTimeout> | null = null
   private writeQueue: Promise<void> = Promise.resolve()
 
   constructor(
@@ -306,7 +301,6 @@ export class TelegramStateStore {
       clearTimeout(this.persistTimer)
       this.persistTimer = null
     }
-    clearTimeout(this.retryTimer)
     if (!this.dirty) {
       return this.writeQueue
     }
@@ -314,39 +308,17 @@ export class TelegramStateStore {
     return this.persist().then(
       () => {
         this.saveFailing = false
-        this.retries = 0
       },
       (error: unknown) => {
         this.dirty = true
-        this.retrySave(error)
+        // No retry: another server or this one's successor may have saved to the same file since.
+        if (!this.saveFailing) {
+          console.warn('[telegram] Failed to save state file:', error)
+        }
+        this.saveFailing = true
         throw error
       }
     )
-  }
-
-  /** A stopped service's late retry would overwrite what its successor saved to the same file. */
-  stopRetries(): void {
-    this.retriesStopped = true
-    clearTimeout(this.retryTimer)
-  }
-
-  /** A quiet bot may not change again before Orca quits, so don't wait for the next change. */
-  private retrySave(error: unknown): void {
-    if (!this.saveFailing) {
-      this.saveFailing = true
-      console.warn('[telegram] Failed to save state file:', error)
-    }
-    clearTimeout(this.retryTimer)
-    if (this.retriesStopped) {
-      return
-    }
-    // Only retries stretch the delay: a busy bot's own failed saves must not.
-    const delayMs = Math.min(MAX_SAVE_RETRY_MS, SAVE_RETRY_MS * 2 ** this.retries)
-    this.retryTimer = setTimeout(() => {
-      this.retries += 1
-      void this.flush().catch(() => undefined)
-    }, delayMs)
-    this.retryTimer.unref?.()
   }
 
   private schedulePersist(): void {
