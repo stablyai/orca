@@ -28624,7 +28624,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} wasn't moved to the new account",
-      "description": "Its prompt in {{workspace}} may have unsent text."
+      "description": "Its prompt in {{workspace}} may have unsent text.",
+      "descriptionUnnamed": "Its prompt may have unsent text."
     },
     "directory": {
       "selected": "Current accounts",
@@ -29956,6 +29957,7 @@
     "blockerHint": {
       "chatWorking": "Let it finish, or stop it in the chat, then check again.",
       "agentWorking": "Let it finish, or stop it in its terminal, then check again.",
+      "openCodeService": "OpenCode is still running in the background. Run `opencode service stop` in this terminal to stop it. This also stops OpenCode's work in other terminals.",
       "processRunning": "Stop the program (for example a dev server or editor), then check again.",
       "agentNotResumable": "Exit the agent in its terminal, then check again.",
       "unverifiable": "Wait a moment, then check again. Nothing is stopped to make the move happen.",

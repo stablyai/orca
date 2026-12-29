@@ -28337,7 +28337,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} 未切换到新账户",
-      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本"
+      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本",
+      "descriptionUnnamed": "它的输入框中可能还有未发送的文本"
     },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中应用账户选择",
