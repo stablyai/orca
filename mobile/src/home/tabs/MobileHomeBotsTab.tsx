@@ -35,14 +35,13 @@ import {
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBottomBar'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
-import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
 import { BotOpeningToast } from '../bots/BotOpeningToast'
 import { useHomeBotPins } from '../bots/use-home-bot-pins'
+import { setShowPausedBots, useHomeBotVisibility } from '../bots/use-home-bot-visibility'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
 import { useOrderHold } from './use-list-order-hold'
-import { useWhileActive } from './use-while-active'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 const LOADING_ROWS = Array.from({ length: 7 }, () => 62)
@@ -168,13 +167,8 @@ export function MobileHomeBotsTab(props: {
       {newGroup.sheets}
     </>
   )
-  const { rows } = data.bots
-  const listedRows = useWhileActive(rows, props.active)
-  const folderSource = useWhileActive(data.bots.folderSource, props.active)
-  const activeAsks = useWhileActive(data.needsYou.asks, props.active)
-  const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
-  const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
-  const activeNow = useWhileActive(data.agentList.now, props.active)
+  const { showPaused, hasRows, listedRows, folderSource, askLines, askCount, askingBotIds } =
+    useHomeBotVisibility(data, props.active, props.onOpenBot)
   const { folders, overlay, ...pins } = useHomeBotPins(
     listedRows,
     folderSource,
@@ -185,15 +179,7 @@ export function MobileHomeBotsTab(props: {
     () => filterHomeBotRows(listedRows, query, folders),
     [listedRows, query, folders]
   )
-  const { onOpenBot } = props
-  const { askLines, askCount } = useHomeBotAskLines({
-    asks: activeAsks,
-    rows: listedRows,
-    unfetchedItemsByBot: activeUnfetchedItemsByBot,
-    now: activeNow,
-    onOpenBot
-  })
-  const searchable = props.active && rows.length > 0
+  const searchable = props.active && hasRows
   const allowed =
     props.active &&
     data.hostCatalogLoaded &&
@@ -332,7 +318,7 @@ export function MobileHomeBotsTab(props: {
       </>
     )
   }
-  const narrowed = listedRows.length > 0 && query.trim() !== ''
+  const narrowed = hasRows && query.trim() !== ''
   const listStyle = [
     { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
     isWideLayout && {
@@ -389,6 +375,11 @@ export function MobileHomeBotsTab(props: {
             ) : null}
             {shown.length === 0 && narrowed ? (
               <MobileNoMatchState onClear={() => setQuery('')} />
+            ) : listedRows.length === 0 && hasRows ? (
+              <MobileNoMatchState
+                clearLabel={t('home.bots.showPaused', 'Show paused bots')}
+                onClear={() => setShowPausedBots(true)}
+              />
             ) : null}
           </View>
           <MobileHomeBotsList
@@ -403,7 +394,7 @@ export function MobileHomeBotsTab(props: {
             askingBotIds={askingBotIds}
             underInvites={requests.length > 0}
             holdOrder={orderHold.holding}
-            onOpen={onOpenBot}
+            onOpen={props.onOpenBot}
             {...needsYou.listProps}
           />
           <View style={styles.content}>
@@ -422,6 +413,7 @@ export function MobileHomeBotsTab(props: {
         <MobileHomeBotsBottomBar
           query={query}
           onQueryChange={setQuery}
+          pausedFilter={{ showPaused, onChange: setShowPausedBots }}
           onCoveredHeightChange={onBarHeight}
         />
       ) : null}
