@@ -189,7 +189,6 @@ describe('R1490 real-start Codex resume routing', () => {
       const launched = await resolveCodexResumeLaunch(history.command, prepared)
       expect(launched.codexResumeHome?.codexHomePath).toBe(env.homeB)
       const route = resolveCodexPaneLaunchAccount({
-        pinnedByResume: true,
         launchCodexHomePath: launched.codexResumeHome!.codexHomePath,
         systemCodexHomePath: env.systemHome,
         settings: env.getSettings(),
@@ -532,6 +531,10 @@ describe('R1490 real-start Codex resume routing', () => {
       droppedResumeArgv: true,
       notifyResumeUnavailable: true
     })
+    env.setSettings({ automaticAccountSwitching: true })
+    await expect(prepare({ ...args, useSelectedAccount: true })).rejects.toThrow(
+      CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE
+    )
   })
 
   it('does not seed a discovered path on an ID-only History launch', async () => {
