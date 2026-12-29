@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
@@ -55,7 +56,7 @@ export async function remoteChunkedDownloadAvailable(
     return true
   } catch (error) {
     // Older hosts may lack chunk downloads but still satisfy preview-sized reads.
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_102)) {
       return false
     }
     throw error
@@ -207,7 +208,7 @@ function isUnsupportedRemotePreviewDownload(error: unknown): boolean {
     return false
   }
   return (
-    error.code === 'method_not_found' ||
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_3) ||
     (error.code === 'runtime_error' &&
       (error.message === 'file_too_large' || error.message === 'binary_file'))
   )
