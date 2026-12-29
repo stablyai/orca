@@ -102,8 +102,9 @@ async function askAboutLostRetry(
 
 /**
  * As a local abandon, nothing is stopped and the Task half runs here at once, so the Task can be
- * retried: when the server did not answer, or when it answered that the worker ended without a
- * result, which its queue may never bring home. A lost retry of the Dispatch is settled first.
+ * retried: when the server did not answer, or when it answered that the worker ended without
+ * succeeding. After an answer, a result its queue brings home later still settles the Task. A lost
+ * retry of the Dispatch is settled first.
  */
 export async function abandonRemoteWorker(
   runtime: OrcaRuntimeService,
@@ -138,10 +139,10 @@ export async function abandonRemoteWorker(
     }
     unanswered = error
   }
-  if (unanswered || EndedWithoutResult.safeParse(answer).success) {
-    const onlyWhileWaiting = !unanswered
-    const settled = settleRemoteAttemptHere(db, dispatchId, 'abandoned', { onlyWhileWaiting })
-    if (unanswered && !settled) {
+  const ended = unanswered ? undefined : EndedWithoutResult.safeParse(answer).data
+  if (unanswered || ended) {
+    const how = ended ? { endedThere: ended.state } : 'abandoned'
+    if (!settleRemoteAttemptHere(db, dispatchId, how) && unanswered) {
       throw unanswered
     }
   }

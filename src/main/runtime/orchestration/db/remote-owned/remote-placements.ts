@@ -15,6 +15,7 @@ import {
   isRemoteDispatchActive,
   isRemoteDispatchTerminal,
   markRemoteAskerProven,
+  recordRemoteDispatchState,
   type RemoteDispatchRow
 } from './remote-dispatch-records'
 import { getOpenRemoteRunLink, type RemoteRunLinkRow } from './remote-run-links'
@@ -349,17 +350,16 @@ export function remoteHoldOnTask(
 }
 
 /**
- * A stop or abandon the server did not answer: the Task half runs here at once, as a local stop's
- * does (blocked, so it can be retried), while the stop stays owed. The first result stands, so a
- * later state from the server changes only this attempt's record. `onlyWhileWaiting` leaves an
- * attempt alone once its Task no longer waits on it. False when the attempt's link is closed, so
- * nothing about it is this Orca's to settle.
+ * Runs an attempt's Task half here at once, as a local stop's does: blocked, so it can be retried.
+ * For a stop or abandon the server did not answer, the first result stands, so a later state from
+ * the server changes only this attempt's record. When it answered that the attempt ended
+ * (`endedThere`), only a Task still waiting on it is blocked, and a result that comes home later
+ * still settles it. False when there was nothing to settle, as when the attempt's link is closed.
  */
 export function settleRemoteAttemptHere(
   db: OrchestrationDb,
   dispatchId: string,
-  how: 'stopped' | 'abandoned',
-  { onlyWhileWaiting = false }: { onlyWhileWaiting?: boolean } = {}
+  how: 'stopped' | 'abandoned' | { endedThere: 'failed' | 'stopped' | 'abandoned' }
 ): boolean {
   const settled = runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
     const record = getRemoteDispatch(db, dispatchId)
@@ -367,16 +367,27 @@ export function settleRemoteAttemptHere(
       return false
     }
     const current = currentRemoteAttempt(db, record.task_id)?.dispatch_id === dispatchId
-    const waiting = current && db.tasks.getTask(record.task_id)?.status === 'dispatched'
-    if (waiting || !onlyWhileWaiting) {
-      if (how === 'abandoned' || !record.task_settled_here) {
-        db.db
-          .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
-          .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
+    const answered = typeof how === 'object'
+    if (answered) {
+      if (!current || db.tasks.getTask(record.task_id)?.status !== 'dispatched') {
+        return false
       }
-      if (!record.task_settled_here && current) {
-        reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
+      if (!isRemoteDispatchTerminal(record)) {
+        const { endedThere } = how
+        recordRemoteDispatchState(db, dispatchId, {
+          status: 'failed',
+          worker_state: endedThere,
+          last_failure: record.last_failure ?? (endedThere === 'failed' ? null : endedThere),
+          agent: record.agent
+        })
       }
+    } else if (how === 'abandoned' || !record.task_settled_here) {
+      db.db
+        .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
+        .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
+    }
+    if (current && (answered || !record.task_settled_here)) {
+      reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
     }
     return true
   })
