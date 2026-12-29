@@ -2537,6 +2537,7 @@
         "pairedComputer": "Сопряжённый компьютер"
       },
       "slashCommandDescriptions": {
+        "goal": "Задать или просмотреть цель",
         "newChat": "Начать новый чат",
         "compactContext": "Сжать контекст переписки",
         "mcpManage": "Управлять серверами MCP",

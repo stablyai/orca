@@ -15,6 +15,10 @@ const STRUCTURED_SLASH_COMMAND_DESCRIPTIONS: DescriptionCopy = {
     'Start a new chat': (t) =>
       t('components.native-chat.slashCommandDescriptions.newChat', 'Start a new chat')
   },
+  goal: {
+    'Set or view the goal': (t) =>
+      t('components.native-chat.slashCommandDescriptions.goal', 'Set or view the goal')
+  },
   clear: {
     'Clear conversation context': (t) =>
       t('components.native-chat.composer.clearDescription', 'Clear conversation context')
@@ -68,7 +72,7 @@ export function localizeMobileStructuredSlashCommands(
       (isAgentSessionConversationCommand(command.name) &&
         conversationCommands?.includes(command.name) === true)
     let nextDescription: string | undefined
-    if (hostOwned) {
+    if (hostOwned || (agent === 'dsh' && command.name === 'goal')) {
       const byDescription = Object.hasOwn(STRUCTURED_SLASH_COMMAND_DESCRIPTIONS, command.name)
         ? STRUCTURED_SLASH_COMMAND_DESCRIPTIONS[command.name]
         : undefined

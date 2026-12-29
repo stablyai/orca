@@ -104,6 +104,16 @@ export function structuredSessionSlashCommands(
   ]
   const hostOwned = [
     ...orcaOwned,
+    // A fresh DSH chat may report disk skills before it opens its ACP transport.
+    ...(menuAgent === 'dsh' && !reported?.some((row) => row.kind !== 'skill')
+      ? [
+          {
+            name: 'goal',
+            description: 'Set or view the goal',
+            argumentHint: '[<objective>|edit <objective>|pause|resume|clear]'
+          }
+        ]
+      : []),
     ...structuredSlashCommands(conversationCommands, menuAgent, compactInstructions).filter(
       ({ name }) => !orcaOwned.some((entry) => entry.name === name)
     )

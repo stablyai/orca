@@ -2502,6 +2502,7 @@
         "pairedComputer": "Gekoppelter Computer"
       },
       "slashCommandDescriptions": {
+        "goal": "Ziel festlegen oder anzeigen",
         "newChat": "Neuen Chat starten",
         "compactContext": "Gesprächskontext komprimieren",
         "mcpManage": "MCP-Server verwalten",

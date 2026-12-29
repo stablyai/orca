@@ -2427,6 +2427,7 @@
         "pairedComputer": "已配对的计算机"
       },
       "slashCommandDescriptions": {
+        "goal": "设置或查看目标",
         "newChat": "开始新聊天",
         "compactContext": "压缩对话上下文",
         "mcpManage": "管理 MCP 服务器",

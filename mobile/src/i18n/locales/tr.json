@@ -2407,6 +2407,7 @@
         "pairedComputer": "Eşleştirilmiş bilgisayar"
       },
       "slashCommandDescriptions": {
+        "goal": "Hedefi belirle veya görüntüle",
         "newChat": "Yeni bir sohbet başlat",
         "compactContext": "Sohbet bağlamını sıkıştır",
         "mcpManage": "MCP sunucularını yönet",

@@ -2490,6 +2490,7 @@
         "pairedComputer": "페어링된 컴퓨터"
       },
       "slashCommandDescriptions": {
+        "goal": "목표 설정 또는 보기",
         "newChat": "새 채팅 시작",
         "compactContext": "대화 컨텍스트 압축",
         "mcpManage": "MCP 서버 관리",

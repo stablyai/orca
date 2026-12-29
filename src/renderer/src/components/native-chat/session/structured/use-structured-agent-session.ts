@@ -137,6 +137,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sessionId,
     target,
     activeAgent: agent,
+    hasDshGoal:
+      agent === 'dsh' && state.commands?.some((command) => command.name === 'goal') === true,
     // Never held for an in-doubt rewind: the host recovers it on the next send.
     fence: transportState.fence,
     cursor: state.cursor,
