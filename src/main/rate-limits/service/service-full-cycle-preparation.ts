@@ -19,6 +19,7 @@ import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fal
 import * as usageGate from './provider-usage-gate'
 import * as claudeFresh from './service-claude-freshness'
 import * as fetchers from './service-full-cycle-fetchers'
+import type { MuseUsageAccount } from './service-muse-usage-fetch'
 import { withFetchingStatus } from './service-result-policy'
 import type {
   FullFetchOptions,
@@ -34,6 +35,7 @@ export type FullCycleDeps = {
   credentialWatcher: CredentialChangeWatcher
   claude: ClaudeUsageAccount
   codex: CodexUsageAccount
+  muse: MuseUsageAccount
   siblings: SiblingProviders
   networkProxySettings: () => ClaudeUsageProxySettings | undefined
   /** An account or saved key changed while preparing; the full read has to start over. */

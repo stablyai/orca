@@ -9,6 +9,7 @@ import { readFile, stat } from 'node:fs/promises'
 import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { CreateSourceHooks } from '../../workspace-hooks/create-source-setup-hooks'
 import { readHooksFileAsync } from '../../workspace-hooks/hooks'
 import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
 import {
@@ -35,7 +36,7 @@ type RuntimeRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
   readCreateSourceHooks: (
     repo: TRepo,
     source: SetupHooksCreateSource
-  ) => Promise<{ hooks: OrcaHooks | null } | undefined>
+  ) => Promise<CreateSourceHooks | undefined>
 }
 
 export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = Repo> {
@@ -130,7 +131,8 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
           status: 'ok' as const,
           hasHooks: created.hooks !== null,
           hooks: created.hooks,
-          mayNeedUpdate: false
+          mayNeedUpdate: false,
+          ...(created.unreadable ? { unreadable: true as const } : {})
         }
       }
     }

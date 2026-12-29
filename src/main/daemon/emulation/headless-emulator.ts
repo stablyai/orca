@@ -27,6 +27,7 @@ import {
   buildHeadlessSnapshotMetadata,
   buildHeadlessTerminalSnapshot
 } from './headless-emulator-snapshot'
+import { restoreOscLinks, type RestoredOscLinks } from './headless-osc-link-ranges'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import {
   installTerminalViewAttributeResponder,
@@ -36,6 +37,7 @@ import { installDeviceAttributesResponder } from './startup-device-attributes-re
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
+import type { TerminalPaneColumns } from '#shared/terminal/input/terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import * as emulatorRows from './headless-terminal-rows'
 import { noteParsedOutput } from './quiet-output-memory-release'
@@ -81,7 +83,7 @@ export class HeadlessEmulator {
   private oscText: TerminalOscCwdTitleScanner
   private readonly pathFlavor?: 'posix' | 'win32'
   private readonly remotePosixFileUriAuthority: boolean
-  private restoredOscLinks: TerminalOscLinkRange[] = []
+  private restoredOscLinks?: RestoredOscLinks
   private disposed = false
   private pendingAsyncWrites = 0
   private writeGapGeneration = 0
@@ -328,7 +330,7 @@ export class HeadlessEmulator {
     if (this.disposed || (this.terminal.cols === cols && this.terminal.rows === rows)) {
       return
     }
-    this.restoredOscLinks = []
+    this.restoredOscLinks = undefined
     const writeSync = this.partialEscapeTail ? null : (data: string) => void this.writeSync(data)
     resizeLikeOwnPty(this.terminal, cols, rows, writeSync)
   }
@@ -384,6 +386,10 @@ export class HeadlessEmulator {
     return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
   }
 
+  getVisibleRowBesidePane(row: number, pane: TerminalPaneColumns, text: string): string {
+    return emulatorRows.readHeadlessTerminalRowBesidePane(this.terminal, row, pane, text)
+  }
+
   getBufferTailRows(limit: number): emulatorRows.HeadlessTerminalRow[] {
     return emulatorRows.readHeadlessTerminalRows(this.terminal, limit)
   }
@@ -433,11 +439,11 @@ export class HeadlessEmulator {
   }
 
   setRestoredOscLinks(links: TerminalOscLinkRange[] | undefined): void {
-    this.restoredOscLinks = links?.slice() ?? []
+    this.restoredOscLinks = restoreOscLinks(this.terminal, links)
   }
 
   clearScrollback(): void {
-    this.restoredOscLinks = []
+    this.restoredOscLinks = undefined
     this.terminal.clear()
   }
 

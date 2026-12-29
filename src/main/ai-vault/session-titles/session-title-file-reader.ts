@@ -148,6 +148,8 @@ async function readOneTitle(
     // Raw lstat matches scanner keys for providers without sidecar content dependencies: Claude, Codex, and Antigravity.
     const candidate = {
       agent: request.agent,
+      // A busy writer could otherwise keep extending the read and hold up History scans.
+      limitToStatSize: true,
       file: {
         path: transcriptPath,
         mtimeMs: stats.mtimeMs,

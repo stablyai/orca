@@ -9,7 +9,11 @@ export type WslMoveRestoreHint = { paneKey: string; cwd: string }
 
 export type WslMoveRestoreHintPane = {
   paneKey: string
+  /** The key its shell was started with; absent when unreported. */
+  shellPaneKey?: string
   sessionId: string
+  /** Where the saved session keeps its tab; absent for a pane listed from its live terminal. */
+  workspaceId?: string
   /** Daemon-reported distro; null means a native shell. */
   wslDistro?: string | null
   /**

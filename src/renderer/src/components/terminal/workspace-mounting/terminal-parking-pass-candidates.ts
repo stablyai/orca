@@ -167,7 +167,7 @@ export function collectTerminalParkingPassCandidates(
       parkCooldownUntilMs: candidate.parkCooldownUntilMs,
       ordinaryParkingCovers: covered && canPark(null),
       hasPendingSpawnWork: terminalTabs.some((tab) =>
-        hasPendingRetentionSpawnWork(tab, pendingStartupByTabId)
+        hasPendingRetentionSpawnWork(tab, pendingStartupByTabId, storeState)
       )
     }
     const previousBudget = owner.budget.get(worktreeId)
