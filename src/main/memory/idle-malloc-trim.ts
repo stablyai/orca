@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
+import { recordLabMessage } from '../runtime/rpc/server/lab-request-recorder'
 import { loadPatchedNodePtyAddon } from '../pty/process-retirement/native-process-exit-watch'
 
 const WATCH_MS = 60_000
@@ -91,6 +92,7 @@ function trimMalloc(): boolean {
       typeof native.trimMalloc === 'function'
     ) {
       native.trimMalloc()
+      recordLabMessage('trim', 'begin')
       return true
     }
   } catch {

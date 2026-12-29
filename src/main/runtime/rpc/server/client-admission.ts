@@ -10,6 +10,7 @@ import {
   isIdlePassiveSocket
 } from '../mobile/mobile-socket-idle-passive'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
+import { labMethod, recordLabMessage } from './lab-request-recorder'
 import { errorResponse } from '../responses/rpc-response'
 import type { WebSocketSourceGuard } from '../transports/websocket/source-admission/ws-network-source-guard'
 
@@ -68,14 +69,18 @@ export class ClientAdmission {
       reply(JSON.stringify(this.refusal(plaintext)))
       return Promise.resolve()
     }
-    if (
-      isIdlePassiveSocket(socket) ||
-      (isIdlePassiveControlSocket(socket) &&
-        isIdleExemptControlMessage(plaintext, this.host.isStreamingMethod))
-    ) {
-      return work()
+    const exempt = isIdleExemptControlMessage(plaintext, this.host.isStreamingMethod)
+    const control = isIdlePassiveControlSocket(socket)
+    const kind = `${isIdlePassiveSocket(socket) ? 'watcher' : control ? 'control' : 'plain'}${exempt ? '-exempt' : '-use'}`
+    const name = labMethod(plaintext)
+    const startedAt = performance.timeOrigin + performance.now()
+    recordLabMessage(kind, name)
+    const recorded = (): Promise<void> =>
+      work().finally(() => recordLabMessage(`${kind}-end`, name, startedAt))
+    if (isIdlePassiveSocket(socket) || (control && exempt)) {
+      return recorded()
     }
-    return this.trackRequest(work)
+    return this.trackRequest(recorded)
   }
 
   /** Counts a client message for idle exit, from receipt until its dispatch settles. */
@@ -94,6 +99,10 @@ export class ClientAdmission {
     socket: SocketCapabilities | undefined,
     bytes: Uint8Array<ArrayBufferLike>
   ): void {
+    recordLabMessage(
+      isIdleExemptBinaryFrame(socket, bytes) ? 'binary-exempt' : 'binary-use',
+      `${bytes[0]}-${bytes[2]}-${bytes[8]}-${bytes[10]}-${bytes.length}`
+    )
     if (!isIdleExemptBinaryFrame(socket, bytes)) {
       this.lastRequestAt = Date.now()
     }
