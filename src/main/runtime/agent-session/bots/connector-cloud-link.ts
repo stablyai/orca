@@ -8,7 +8,7 @@ import type { RuntimeCommands } from '../../construction/runtime-commands-contra
 export class ConnectorCloudLink {
   private cloud: ConnectorCloud | null = null
 
-  constructor(private readonly automation: () => RuntimeCommands['automation']) {}
+  constructor(private readonly automation: () => RuntimeCommands['automationController']) {}
 
   current(): ConnectorCloud | null {
     return this.cloud

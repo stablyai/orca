@@ -6,10 +6,7 @@ import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type {
-  ManagedDataAccountProvider,
-  ManagedDataAccountsState
-} from '../../shared/agent-accounts/managed-account-types'
+import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 import {
   withInteractiveLoginCleanup,
   type InteractiveLoginSession
@@ -31,10 +28,7 @@ export async function assertDataAccountsSupported(
   }
   if (provider === 'muse') {
     // Older hosts advertise DATA_ACCOUNT_RUNTIME_CAPABILITY without Muse in their provider enum.
-    const snapshot =
-      await ctx.client.call<Partial<Record<ManagedDataAccountProvider, ManagedDataAccountsState>>>(
-        'accounts.listData'
-      )
+    const snapshot = await ctx.client.call('accounts.listData')
     if (!snapshot.result.muse) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -142,7 +136,7 @@ export async function addDataAccount(
           : null
       )
       session.registering = true
-      return ctx.client.call<ManagedDataAccountsState>('accounts.addDataFromHome', {
+      return ctx.client.call('accounts.addDataFromHome', {
         provider,
         sourceDataHome: dataHome,
         ...(provider === 'muse' ? { sourceConfigHome: configHome } : {}),
@@ -208,10 +202,7 @@ export async function listDataAccounts(ctx: HandlerContext, provider: unknown): 
     )
   }
   await assertDataAccountsSupported(ctx)
-  const result =
-    await ctx.client.call<Partial<Record<ManagedDataAccountProvider, ManagedDataAccountsState>>>(
-      'accounts.listData'
-    )
+  const result = await ctx.client.call('accounts.listData')
   printResult(result, ctx.json, (snapshot) => {
     const state = snapshot[provider]
     if (!state) {

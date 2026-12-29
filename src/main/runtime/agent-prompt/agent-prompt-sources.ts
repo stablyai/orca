@@ -19,9 +19,13 @@ export function agentPromptRuntime(runtime: OrcaRuntimeService): AgentPromptRunt
   const input = runtime.parts.input
   return {
     agentTransitions: runtime.parts.agents.agentTransitions,
-    getTerminalHandleForPaneKey: runtime.getTerminalHandleForPaneKey.bind(runtime),
-    getTerminalProcessIncarnation: runtime.getTerminalProcessIncarnation.bind(runtime),
-    readObservedAgentStatusPaneIdentityFn: runtime.readObservedAgentStatusPaneIdentityFn,
+    getTerminalHandleForPaneKey: runtime.parts.records.getTerminalHandleForPaneKey.bind(
+      runtime.parts.records
+    ),
+    getTerminalProcessIncarnation: runtime.parts.records.getTerminalProcessIncarnation.bind(
+      runtime.parts.records
+    ),
+    readObservedAgentStatusPaneIdentityFn: runtime.parts.host.readObservedAgentStatusPaneIdentityFn,
     getTerminalPromptRequestBinding: input.getTerminalPromptRequestBinding.bind(input),
     sendTerminal: input.sendTerminal.bind(input)
   }

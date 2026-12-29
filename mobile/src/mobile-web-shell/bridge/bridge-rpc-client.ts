@@ -33,7 +33,6 @@ import {
 import {
   BridgeClientCapExceededError,
   BridgeClientClosedError,
-  BridgeClientNotNativeVerbError,
   BridgeClientNotReadyError,
   BridgeRequestOversizedError,
   BridgeSendFailedError,
@@ -51,6 +50,7 @@ import {
   readBridgeRpcEnvelope
 } from './client-state/bridge-client-rpc-envelope'
 import { BridgeClientSubscriptions } from './client-state/bridge-client-subscriptions'
+import { nativeVerbCaller } from './client-state/native-verb-caller'
 import { isBridgeNativeMethod } from './native-capabilities/bridge-native-verbs'
 import { routeParamClearFrame } from './page-lifecycle/bridge-route-update'
 import { BRIDGE_PROTOCOL_VERSION, BRIDGE_RPC_ENVELOPE_GRANT } from './protocol/bridge-frame-fields'
@@ -74,7 +74,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   function sendFrame(frame: BridgeClientMessage): 'sent' | 'oversized' | 'port-failed' {
     try {
       const json = JSON.stringify(frame)
-      if (!isBridgeFrameWithinCap(json)) {
+      if (!isBridgeFrameWithinCap(json, options.frameOverheadBytes)) {
         // Count UTF-8 bytes like Swift utf8.count and Kotlin UTF_8 size; JS code units undercount non-ASCII requests.
         report({ kind: 'send-oversized', bytes: utf8ByteLength(json) })
         return 'oversized'
@@ -91,7 +91,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
 
   const posted = (frame: BridgeClientMessage): boolean => sendFrame(frame) === 'sent'
 
-  // Use a deterministic counter for recorded replay; one page/client makes it unique across active exchanges.
+  // One page has one client, so a counter is unique across active exchanges.
   function nextId(): string {
     idCounter += 1
     return idCounter.toString(36).padStart(BRIDGE_ID_CHARS, '0')
@@ -162,7 +162,12 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     acceptConnectionPath: (connection) => acceptState(cache.applyPath(connection)),
     acceptBack: back.press,
     // Only a page booted before its screen, with no init yet, is parked; the shell answers its ready on adoption.
-    acceptParked: handshake.stop,
+    acceptParked: (pathname) => {
+      handshake.stop()
+      if (pathname !== null) {
+        options.onParked?.(pathname)
+      }
+    },
     acceptAppInactive: appPresence.acceptAppInactive,
     acceptAppResumed: appPresence.acceptAppResumed,
     acceptConnectorReturn: emitPageConnectorReturn,
@@ -181,14 +186,17 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     }
   }
 
-  function sendRequest(...args: [string, unknown?, SendRequestOptions?]): Promise<RpcResponse> {
+  function sendRequest(
+    method: string,
+    params?: unknown,
+    requestOptions?: SendRequestOptions
+  ): Promise<RpcResponse> {
     // Missing session is a synchronous mount-order bug; in-flight cap refusal instead rejects like the shell’s response.
     requireSession()
     if (closed) {
       // Return a rejected promise: deferred operations hand it back directly, so synchronous throws would bypass callers’ promise catches.
       return Promise.reject(new BridgeClientClosedError())
     }
-    const [method, params, requestOptions] = args
     const cap = bridgePendingRequestCap(isBridgeNativeMethod(method))
     if (requests.size >= cap) {
       return Promise.reject(new BridgeClientCapExceededError(`over ${cap} requests in flight`))
@@ -204,8 +212,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
         type: 'request',
         id,
         method,
-        // Preserve absent params for replayed arity. JSON cannot carry explicit undefined, so that spelling necessarily arrives as the absent form.
-        ...(args.length > 1 ? { params } : {}),
+        params,
         ...frameOptions
       })
       if (outcome !== 'sent') {
@@ -305,19 +312,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigate: notifications.notifyNavigate,
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
-    callNativeVerb: (verb, params, signal) => {
-      // Validate the typed verb at runtime too; widened callers must not turn this into an untracked raw desktop RPC port.
-      if (!isBridgeNativeMethod(verb)) {
-        return Promise.reject(new BridgeClientNotNativeVerbError(verb))
-      }
-      return sendRequest(verb, params, signal ? { signal } : undefined).then((reply) => {
-        // Native refusals reject as error frames and never forward to desktop, so the return has no RpcFailure arm.
-        if (!reply.ok) {
-          throw new Error(reply.error.message)
-        }
-        return reply
-      })
-    },
+    callNativeVerb: nativeVerbCaller(sendRequest),
     notifyStorageWrite: (key, value) =>
       shellSession.writeStorage(key, value, notifications.notifyStorageWrite),
     notifyHaptics: notifications.notifyHaptics,

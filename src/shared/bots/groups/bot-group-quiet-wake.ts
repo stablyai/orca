@@ -1,10 +1,10 @@
 import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../../agent-session/lifecycle/records/agent-session-turn-record'
+import { hasOnlyPlainTextBlocks } from '../../agent-session/requests/structured-agent-session-assistant-prose'
 import { structuredAgentSessionTurnReply } from '../../agent-session/requests/structured-agent-session-turn-reply'
 import { journalItemHasSideEffects } from '../../agent-session/requests/tool-call-side-effects'
 import { isAskUserQuestionTool } from '../../agent-status/lifecycle/agent-question-answered-intent'
 import { isQuietBotResult } from '../../bot-quiet-result'
-import { withoutNativeChatVisualDirectiveLines } from '../../native-chat/visuals/native-chat-visual-directive'
 import type { BotGroupTurn } from './bot-group-schema'
 
 export function isQuietBotGroupWake(
@@ -40,11 +40,7 @@ export function isQuietBotGroupWake(
           item.turnScope?.kind === 'turn' &&
           item.turnScope.turnItemId === row.itemId &&
           !item.shortened &&
-          body.blocks.every(
-            (block) =>
-              block.type === 'text' &&
-              withoutNativeChatVisualDirectiveLines(block.text) === block.text
-          ))
+          hasOnlyPlainTextBlocks(body.blocks))
       )
     }
     return (
