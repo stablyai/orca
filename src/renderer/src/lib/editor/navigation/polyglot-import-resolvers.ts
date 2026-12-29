@@ -20,6 +20,15 @@ const PY_ABS_IMPORT = /^[^\S\r\n]*import\s+([^\n#]{1,512})/gm
 const JAVA_IMPORT =
   /^[^\S\r\n]*import\s+(static\s+)?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\.\*)?)\s*;/gm
 const CPP_LOCAL_INCLUDE = /^[^\S\r\n]*#\s*include\s*"([^"\n]{1,512})"/gm
+// Match strings, raw strings, and single-char literals first so comment markers inside them never swallow later `#include` lines.
+const CPP_NON_CODE =
+  /\b(?:u8|u|U|L)?R"([^\s()\\]{0,16})\([\s\S]*?(?:\)\1"|$)|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S][^'\n]*|[^'\\\n])'|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
+
+function blankCppComments(sourceText: string): string {
+  return sourceText.replace(CPP_NON_CODE, (match) =>
+    match.startsWith('/') ? match.replace(/[^\n]/g, ' ') : match
+  )
+}
 
 const CPP_SOURCE_EXTS = new Set(['.c', '.cc', '.cpp', '.cxx'])
 const CPP_HEADER_EXTS = new Set(['.h', '.hh', '.hpp', '.hxx'])
@@ -295,7 +304,7 @@ export function findCppLocalSymbolCandidates(
   }
 
   // 1. Explicit local `#include "..."` headers first so they are never truncated by speculative companions.
-  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+  const cleanText = blankCppComments(sourceText)
   let includeCount = 0
   for (const match of cleanText.matchAll(CPP_LOCAL_INCLUDE)) {
     if (includeCount >= MAX_CPP_INCLUDES) {

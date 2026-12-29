@@ -64,6 +64,35 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       'x'
     )
     expect(bad?.candidates.some((c) => c.includes('passwd') || c.includes('secret'))).toBe(false)
+
+    // Comment markers inside string/raw-string literals must not swallow later `#include` directives.
+    const withCommentLikeStrings = findCppLocalSymbolCandidates(
+      [
+        'const char* open = "/*";',
+        '#include "net/codec.hpp"',
+        'const char* close = "*/";',
+        'const char* raw = R"delim(/*)delim";',
+        '#include "net/frame.hpp"',
+        'const char* rawEnd = "*/";',
+        '/* note */ #include "net/wire.hpp"',
+        '/* #include "net/ignored-block.hpp" */',
+        '// #include "net/ignored-line.hpp"'
+      ].join('\n'),
+      'src/app.cpp',
+      'decodeFrame'
+    )
+    expect(withCommentLikeStrings?.candidates).toEqual(
+      expect.arrayContaining([
+        'include/net/codec.hpp',
+        'include/net/frame.hpp',
+        'include/net/wire.hpp'
+      ])
+    )
+    expect(
+      withCommentLikeStrings?.candidates.some(
+        (c) => c.includes('ignored-block') || c.includes('ignored-line')
+      )
+    ).toBe(false)
   })
 
   it('resolves Java static imports of nested class members and doubly-nested wildcard imports without ripgrep', async () => {
