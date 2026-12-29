@@ -20,6 +20,12 @@ type ReadTextFile = (targetPath: string, options?: { tailBytes?: number }) => Pr
 // Read only the newest reflog entry; full histories can span megabytes per checkout.
 const REFLOG_TAIL_BYTES = 8192
 
+// Git never writes a tab or NUL into a message; either one means a damaged line.
+const REFLOG_ENTRY =
+  /^(?:[0-9a-f]{40} [0-9a-f]{40}|[0-9a-f]{64} [0-9a-f]{64}) [^<>\t\0]*<[^<>\t\0]*> (\d{1,11}) [-+]\d{4}(?:\t([^\t\0]*)|\r?)$/
+// In a message, this may be an entry Git appended to a cut-off line.
+const REFLOG_HEADER_END = /> \d+ [-+]\d{4}/
+
 export function resolvePersistedWorkspaceCleanupActivityWorktree(worktree: Worktree): Worktree {
   const persistedActivityAt = getPersistedWorkspaceCleanupActivityAt(worktree)
   if (persistedActivityAt <= worktree.lastActivityAt) {
@@ -202,9 +208,11 @@ async function readNewestReflogEntryAt(
 ): Promise<number> {
   try {
     const tail = await readTextFile(reflogPath, { tailBytes: REFLOG_TAIL_BYTES })
-    // Oversized entries can place their timestamp before the tail window.
-    const newest =
-      parseNewestReflogEntryAt(tail) ?? parseNewestReflogEntryAt(await readTextFile(reflogPath))
+    let newest = parseNewestReflogEntryAt(tail, false)
+    if (newest === null) {
+      const whole = await readTextFile(reflogPath)
+      newest = whole === '' ? 0 : parseNewestReflogEntryAt(whole, true)
+    }
     if (newest === null) {
       throw new Error('The newest reflog entry is damaged.')
     }
@@ -215,17 +223,24 @@ async function readNewestReflogEntryAt(
   }
 }
 
-/** 0 without entries. Null when the newest one is cut off: an older one would make its age look higher. */
-function parseNewestReflogEntryAt(reflog: string): number | null {
-  const newest = reflog.split('\n').findLast((line) => line.trim() !== '')
-  if (newest === undefined) {
-    return 0
+/** Null unless the newest entry is whole and unambiguous: a wrong date could delete a used workspace. */
+function parseNewestReflogEntryAt(reflog: string, isWholeFile: boolean): number | null {
+  let newest = 0
+  for (const line of reflog.split('\n').toReversed()) {
+    if (line === '' || line === '\r') {
+      continue
+    }
+    const [, seconds, message] = REFLOG_ENTRY.exec(line) ?? []
+    if (seconds === undefined || (message && REFLOG_HEADER_END.test(message))) {
+      return null
+    }
+    newest = Math.max(newest, Number(seconds) * 1000)
+    // Past an entry without a message, the one before it guards against a clock set back.
+    if (message !== undefined) {
+      return newest
+    }
   }
-  // The last header counts: Git appends to a cut-off line. An entry without a message has no tab.
-  const seconds = /^[0-9a-f]{40}.*[0-9a-f]{40} [^>]*> (\d{1,11}) [-+]\d{4}(?:\t|\r?$)/.exec(
-    newest
-  )?.[1]
-  return seconds === undefined ? null : Number(seconds) * 1000
+  return isWholeFile && newest > 0 ? newest : null
 }
 
 export async function readLocalWorktreeGitDir(
