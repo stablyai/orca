@@ -53,7 +53,7 @@ export class UpdateChecks {
     }
   ) {}
 
-  /** Returns false when the check was deferred instead of launched, so timer-driven callers can re-arm. */
+  /** Returns false when the check was deferred instead of launched. */
   runInBackground(nudgeId: string | null = this.updater.nudges.getPendingId()): boolean {
     const {
       settings,
