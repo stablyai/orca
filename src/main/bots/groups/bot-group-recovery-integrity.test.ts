@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-owner-narrowing'
+import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import { resumeBotGroupReplies } from './bot-group-latest'
 import { botMailOwner } from './bot-group-runtime'
 import { busy, room, setup } from './bot-group-recovery.test-fixture'
@@ -50,6 +52,21 @@ it('rejects another room stored under the requested key before deletion or admis
   )
   expect(store.get(group.id)).toEqual(group)
   expect(store.message('stale')?.turns[0].error).toBeUndefined()
+})
+
+it('keeps the room and its messages when a picture is added ahead of an unauthorized deletion', async () => {
+  const { groups, store, append } = setup()
+  const group = room()
+  const post = append(group)
+  const avatar = 'upload:0123456789abcdef'
+  const upload = runKeyedSerializedOperation(groups.queues, group.id, async () => {
+    store.put({ ...group, revision: 2, avatar })
+  })
+  const deletion = groups.delete(group.id, false)
+  await upload
+  await expect(deletion).rejects.toThrow(InvalidArgumentError)
+  expect(store.get(group.id).avatar).toBe(avatar)
+  expect(store.message(post.id)?.text).toBe('Check')
 })
 
 it('recovers only verified rooms and preserves unreadable rows until repair', async () => {

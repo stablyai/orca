@@ -109,7 +109,12 @@ export function BotGroupRow({
     <BotSidebarRow
       entryKey={botSidebarEntryKey(group)}
       avatar={
-        <BotGroupFaces faces={botGroupFaces(members, botRefKey)} className="size-8" slot={32} />
+        <BotGroupFaces
+          group={group}
+          faces={botGroupFaces(members, botRefKey)}
+          className="size-8"
+          slot={32}
+        />
       }
       name={group.name}
       windowBadge={

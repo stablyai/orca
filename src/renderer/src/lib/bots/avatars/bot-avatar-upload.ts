@@ -26,12 +26,13 @@ export function squareAvatarPng(file: Blob): Promise<string> {
 }
 
 /** `png` as one request to a paired host can carry it: softened when its base64 is over that limit. */
-export async function pairedHostAvatarPng(png: string): Promise<string> {
-  if (png.length <= PAIRED_HOST_AVATAR_MAX_BASE64_CHARS) {
+export async function pairedHostAvatarPng(png: string, extraBytes = 0): Promise<string> {
+  const limit = PAIRED_HOST_AVATAR_MAX_BASE64_CHARS - extraBytes
+  if (png.length <= limit) {
     return png
   }
   return withSquareAvatar(new Blob([decodeBase64Bytes(png)], { type: 'image/png' }), (square) =>
-    fitBotAvatarPng(square.canvas, pngBase64, PAIRED_HOST_AVATAR_MAX_BASE64_CHARS)
+    fitBotAvatarPng(square.canvas, pngBase64, limit)
   )
 }
 

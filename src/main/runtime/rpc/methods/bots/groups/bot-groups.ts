@@ -1,4 +1,5 @@
 import {
+  BotGroupAvatarRead,
   BotGroupCreate,
   BotGroupRead,
   BotGroupTurnRows,
@@ -9,13 +10,14 @@ import {
   BotGroupNewThread,
   BotGroupRenameThread,
   BotGroupReorder
-} from '../../../../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import { discoverStoredBotGroups } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { defineMethod, type RpcContext } from '../../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
+import { isPersonCaller } from '../../orchestration/access/worker-approval-access'
 
 async function botGroups(runtime: OrcaRuntimeService) {
   // Room storage may create the orchestration DB synchronously.
@@ -31,6 +33,20 @@ export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
   throw new Error(
     'Use the group chat as its human owner. Bots use the explicit question or handoff action.'
   )
+}
+
+function canManageGroupPicture(context: RpcContext): boolean {
+  return (
+    context.plugin === undefined &&
+    context.orchestrationCaller === undefined &&
+    isPersonCaller(context)
+  )
+}
+
+function assertGroupPictureOwner(context: RpcContext): void {
+  if (!canManageGroupPicture(context)) {
+    throw new InvalidArgumentError('Only a person using Orca can access group pictures.')
+  }
 }
 
 /** Bots on other computers join or leave only from this computer's own window. */
@@ -68,6 +84,20 @@ export const BOT_GROUP_METHODS = [
     }
   }),
   defineMethod({
+    name: 'bots.groups.avatar',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotGroupAvatarRead,
+    handler: async ({ groupId, avatar }, context) => {
+      assertGroupPictureOwner(context)
+      context.runtime.parts.bots.records.assertEnabled()
+      const groups = await botGroups(context.runtime)
+      const png = await groups.readAvatar(groupId, avatar)
+      return { png: png?.toString('base64') ?? null }
+    }
+  }),
+  defineMethod({
     name: 'bots.groups.create',
     permission: 'workspace',
     share: 'not-shared',
@@ -93,6 +123,9 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupUpdate,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      if (params.avatarPng !== undefined) {
+        assertGroupPictureOwner(context)
+      }
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
       return { group: await groups.update(params) }
@@ -209,7 +242,7 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       const groups = await botGroups(context.runtime)
-      await groups.delete(params.groupId)
+      await groups.delete(params.groupId, canManageGroupPicture(context))
       return { deleted: true }
     }
   })

@@ -34,7 +34,12 @@ const STRIP_WINDOW_SIZE = 3
 const PLACEHOLDER_KEYS = ['a', 'b', 'c', 'd', 'e', 'f']
 
 type BotTileFace =
-  | { kind: 'group'; faces: readonly HomeBotGroupFace[] }
+  | {
+      kind: 'group'
+      group: { id: string; avatar?: string | null }
+      hostKey: string
+      faces: readonly HomeBotGroupFace[]
+    }
   | { kind: 'avatar'; avatar: MobileBotAvatarSource }
 
 type BotTileItem = {
@@ -82,7 +87,11 @@ const getTileLayout = (data: ArrayLike<StripItem> | null | undefined, index: num
 
 function sameTileFace(prev: BotTileItem, row: HomeBotRow): BotTileFace | null {
   if (row.kind === 'group') {
-    return prev.face.kind === 'group' && sameGroupFaces(prev.face.faces, row.faces)
+    return prev.face.kind === 'group' &&
+      prev.face.hostKey === row.computerKey &&
+      prev.face.group.id === row.group.id &&
+      prev.face.group.avatar === row.group.avatar &&
+      sameGroupFaces(prev.face.faces, row.faces)
       ? prev.face
       : null
   }
@@ -108,7 +117,12 @@ function makeBotTileItem(
 ): BotTileItem {
   const face: BotTileFace =
     row.kind === 'group'
-      ? { kind: 'group', faces: row.faces }
+      ? {
+          kind: 'group',
+          group: { id: row.group.id, avatar: row.group.avatar },
+          hostKey: row.computerKey,
+          faces: row.faces
+        }
       : {
           kind: 'avatar',
           avatar: row.kind === 'bot' ? mobileBotAvatarSource(row.bot, row.computerKey) : row.avatar
@@ -346,6 +360,8 @@ const BotTile = memo(function BotTile(props: {
         {(size) =>
           item.face.kind === 'group' ? (
             <MobileBotFaceStack
+              group={item.face.group}
+              hostKey={item.face.hostKey}
               faces={item.face.faces}
               slot={size}
               ringColor={colors.groupedPage}

@@ -34030,6 +34030,7 @@
       "attachmentsHostTooOld": "{{host}} braucht ein Update, um in Gruppenchats Dateien anzuhängen.",
       "loadEarlierMessages": "Frühere Nachrichten laden",
       "loadingGroup": "Gruppe wird geladen…",
+      "removePicture": "Bild entfernen",
       "manageMembers": "Mitglieder verwalten",
       "newGroup": "Neue Gruppe",
       "name": "Name",

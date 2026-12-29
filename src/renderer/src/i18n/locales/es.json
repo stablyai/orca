@@ -34908,6 +34908,7 @@
       "attachmentsHostTooOld": "{{host}} necesita una actualización para adjuntar archivos en los chats de grupo.",
       "loadEarlierMessages": "Cargar mensajes anteriores",
       "loadingGroup": "Cargando grupo…",
+      "removePicture": "Quitar imagen",
       "manageMembers": "Gestionar miembros",
       "newGroup": "Nuevo grupo",
       "name": "Nombre",

@@ -109,6 +109,13 @@ export const BotGroupSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
     name: BotNameSchema,
+    /** Only the upload label travels with a room. Absent or cleared means member portraits. */
+    avatar: z
+      .string()
+      .regex(/^upload:[a-f0-9]{16}$/)
+      .nullable()
+      .optional()
+      .catch(undefined),
     hostId: z.literal('local'),
     revision: z.number().int().positive(),
     /** Its hidden home, `~/.orca/bots/<folder>`, which holds the room tab as a bot's home holds its chat. */

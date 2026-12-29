@@ -60,8 +60,9 @@ export const phoneAskChatId = (
     : null
 }
 
-const roomsKey = (g: Pick<BotGroup, 'name' | 'members' | 'formerSessionIds' | 'threads'>) =>
-  JSON.stringify([g.name, g.members, g.formerSessionIds, g.threads])
+const roomsKey = (
+  g: Pick<BotGroup, 'name' | 'avatar' | 'members' | 'formerSessionIds' | 'threads'>
+) => JSON.stringify([g.name, g.avatar, g.members, g.formerSessionIds, g.threads])
 
 export function useMobileGroupList(
   visible: boolean,

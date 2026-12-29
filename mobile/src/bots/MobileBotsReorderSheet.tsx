@@ -42,6 +42,7 @@ type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
   key: string
   id: string
   name: string
+  avatar?: string | null
   kind: 'bot' | 'group'
   faces: { id: string; avatar: ReturnType<typeof mobileBotAvatarSource> }[]
 }
@@ -86,11 +87,13 @@ export function MobileBotsReorderSheet({
   visible,
   onClose,
   client,
+  hostKey,
   listing
 }: {
   visible: boolean
   onClose: () => void
   client: RpcClient | null
+  hostKey?: string
   /** The paired computer's bots: groups are its alone, and a relayed server's keep their own order. */
   listing: ListedHostBots | null
 }) {
@@ -102,17 +105,21 @@ export function MobileBotsReorderSheet({
       contentScrollable={false}
       dragContentToDismiss={false}
     >
-      {listing ? <Content client={client} listing={listing} onClose={onClose} /> : null}
+      {listing ? (
+        <Content client={client} hostKey={hostKey} listing={listing} onClose={onClose} />
+      ) : null}
     </BottomDrawer>
   )
 }
 
 function Content({
   client,
+  hostKey,
   listing,
   onClose
 }: {
   client: RpcClient | null
+  hostKey?: string
   listing: ListedHostBots
   onClose: () => void
 }) {
@@ -212,6 +219,8 @@ function Content({
               <View style={styles.row}>
                 {entry.kind === 'group' ? (
                   <MobileBotFaceStack
+                    group={entry}
+                    hostKey={hostKey}
                     faces={entry.faces}
                     slot={FACE}
                     ringColor={colors.sheetGroup}

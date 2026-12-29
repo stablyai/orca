@@ -59,6 +59,7 @@ function memberNames(members: readonly { name: string }[], t: Translate): string
 export function MobileBotGroupTranscript({
   client,
   roomId,
+  hostKey,
   data,
   members,
   onLoadEarlier,
@@ -68,6 +69,7 @@ export function MobileBotGroupTranscript({
   client: RpcClient
   /** The group's id for its original room, a thread's id for that thread. */
   roomId: string
+  hostKey: string
   data: BotGroupTranscript | null
   /** Who is in the room, for its empty state. */
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
@@ -135,7 +137,14 @@ export function MobileBotGroupTranscript({
   if (data?.messages.length === 0) {
     return (
       <MobileNativeChatEmptyStateView
-        picture={<MobileBotFaceStack faces={members} slot={EMPTY_FACES} />}
+        picture={
+          <MobileBotFaceStack
+            group={data.group}
+            hostKey={hostKey}
+            faces={members}
+            slot={EMPTY_FACES}
+          />
+        }
         copy={{
           title:
             roomId === data.group.id

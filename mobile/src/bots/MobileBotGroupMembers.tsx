@@ -16,6 +16,7 @@ import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { PhoneBot } from './core/host-bots-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
+import { hostBotsKey } from './core/host-bots-read'
 import { groupCreate, groupUpdate } from './bot-group-operations'
 import { sendBotCreate } from './core/send-bot-create'
 import { useBotPurposes } from './create/use-bot-purposes'
@@ -150,6 +151,8 @@ export function MobileBotGroupMembers({
       <View style={styles.picture}>
         {/* Mounted while empty too, so the first face picked pops in like the rest. */}
         <MobileBotFaceStack
+          group={group}
+          hostKey={hostBotsKey(place.pairedHostId, place.executionHost)}
           slot={96}
           ringColor={colors.sheetSurface}
           pop
@@ -161,7 +164,7 @@ export function MobileBotGroupMembers({
             }))
           ]}
         />
-        {picked.length + remote.length === 0 ? (
+        {!group?.avatar && picked.length + remote.length === 0 ? (
           // The desktop dialog's empty picture, so the space reads as the group's picture to come.
           <View style={[styles.emptyPicture, styles.emptyPictureOver]}>
             <Users size={28} strokeWidth={1.5} color={colors.textMuted} />

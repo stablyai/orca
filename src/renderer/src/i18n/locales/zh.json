@@ -33792,6 +33792,7 @@
       "attachmentsHostTooOld": "{{host}} 需要更新才能在群组聊天中附加文件",
       "loadEarlierMessages": "加载更早的消息",
       "loadingGroup": "正在加载群组…",
+      "removePicture": "移除群头像",
       "manageMembers": "管理成员",
       "newGroup": "新建群组",
       "name": "名称",

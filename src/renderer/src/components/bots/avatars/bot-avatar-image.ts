@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'reac
 import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { isBotHostAway } from '@/lib/bot-host-views'
 import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
-import { botRefKey, type BotOnHost } from '@/lib/bot-hosts'
+import type { BotOnHost } from '@/lib/bot-hosts'
+import type { AvatarUploadRef } from '@/lib/bot-avatar-rpc'
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
 import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
@@ -11,6 +12,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { BotGroupFacePicture, BotGroupFacePictures } from '../groups/bot-group-face-pictures'
 import { useBotMascotLayers, type BotOutfitArt, type BotPictureSize } from './bot-mascot-look'
 import {
+  avatarUploadKey,
   botUploadRead,
   peekBotUploadSrc,
   readBotUploadSrc,
@@ -106,12 +108,15 @@ type ShownUpload = {
   holds: boolean
 }
 
-function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
-  const parsed = parseBotAvatar(bot.avatar)
-  const { hostId, id } = bot
+export function useUploadSrc(bot: AvatarUploadRef & { avatar?: string | null }): {
+  src: string | null
+  held: boolean
+} {
+  const parsed = parseBotAvatar(bot.avatar ?? null)
+  const { hostId, id, group } = bot
   const version = parsed?.kind === 'upload' ? parsed.version : null
-  const key = botRefKey({ hostId, id })
-  const cached = version ? peekBotUploadSrc({ hostId, id }, version) : null
+  const key = avatarUploadKey(bot)
+  const cached = version ? peekBotUploadSrc(bot, version) : null
   const [upload, setUpload] = useState<ShownUpload | null>(() =>
     version && cached ? { botKey: key, version, src: cached, holds: true } : null
   )
@@ -132,13 +137,13 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
     if (!displayed?.src) {
       return
     }
-    return retainBotUploadSrc({ hostId, id }, displayed.version, displayed.src)
-  }, [hostId, id, displayed])
+    return retainBotUploadSrc({ hostId, id, group }, displayed.version, displayed.src)
+  }, [hostId, id, group, displayed])
   useEffect(() => {
     if (!version || alreadyLoaded) {
       return
     }
-    const ref = { hostId, id }
+    const ref = { hostId, id, group }
     let live = true
     // A version names the bytes, so a picture shown for it stays: an empty or failed answer for the
     // same version never hides it, whatever the shared cache holds by then (another view may have put
@@ -193,7 +198,7 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
       live = false
       stopLoads()
     }
-  }, [hostId, id, key, version, generation, alreadyLoaded])
+  }, [hostId, id, group, key, version, generation, alreadyLoaded])
   const src = displayed?.src ?? null
   return { src, held: src !== null && !exact }
 }

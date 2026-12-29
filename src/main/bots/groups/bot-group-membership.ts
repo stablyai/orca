@@ -1,6 +1,10 @@
 import type { BotController } from '../core/bot-controller'
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
+import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
+import { botAvatarUploadLabel } from '../avatars/bot-avatar-revision'
+import { isCompleteBotAvatarPng } from '../avatars/bot-avatar-png'
+import { removeBotGroupAvatar, writeBotGroupAvatar } from './bot-group-avatar'
 import type { z } from 'zod'
 import {
   botGroupRoomMembers,
@@ -90,6 +94,12 @@ export async function updateBotGroup(
     if (previous.revision !== input.revision) {
       throw new BotFailureError('groupChanged')
     }
+    const png =
+      typeof input.avatarPng === 'string' ? Buffer.from(input.avatarPng, 'base64') : input.avatarPng
+    if (png && !(await isCompleteBotAvatarPng(png))) {
+      throw new Error('bot_avatar_invalid')
+    }
+    const avatar = png ? botAvatarUploadLabel(png) : png
     const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
     const bots = requireGroupBots(groups, botIds)
     const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
@@ -124,6 +134,7 @@ export async function updateBotGroup(
       const next: BotGroup = {
         ...previous,
         name: input.name ?? previous.name,
+        ...(avatar !== undefined && { avatar }),
         members: roster(previous.members, joining[0] ?? []),
         remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
         ...(previous.threads && {
@@ -134,7 +145,7 @@ export async function updateBotGroup(
         }),
         replyMode
       }
-      return await retireMembers(groups, next, permissions)
+      return await retireMembers(groups, next, permissions, png)
     } catch (error) {
       await closeSessions(groups, joining.flat())
       throw error
@@ -198,15 +209,33 @@ export function createBotGroupThread(
 }
 
 /** Removes the room's rows first, so no queued turn is admitted while its sessions close. */
-export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promise<void> {
+export function deleteBotGroup(
+  groups: BotGroupRuntime,
+  groupId: string,
+  canDeletePicture = false
+): Promise<void> {
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
-    const group = groups.store.get(groupId)
-    groups.store.deleteGroup(groupId)
+    // An upload ahead of this deletion in the queue may have added a picture.
+    let group!: BotGroup
+    groups.store.transaction(() => {
+      group = groups.store.get(groupId)
+      if (group.avatar && !canDeletePicture) {
+        throw new InvalidArgumentError(
+          'Only a person using Orca can delete a group with a picture.'
+        )
+      }
+      groups.store.deleteGroup(groupId)
+    })
     groups.untrackHomeFolderId?.(group.folderWorkspaceId)
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
-    await closeSessions(groups, botGroupRoomMembers(group).flat())
-    await removeBotGroupHome(groups.runtime, group)
+    const removingPicture = removeBotGroupAvatar(group)
+    try {
+      await closeSessions(groups, botGroupRoomMembers(group).flat())
+      await removeBotGroupHome(groups.runtime, group)
+    } finally {
+      await removingPicture
+    }
   })
 }
 
@@ -215,7 +244,8 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
 async function retireMembers(
   groups: BotGroupRuntime,
   next: BotGroup,
-  joined?: NewBotGroupSeatPermissions
+  joined?: NewBotGroupSeatPermissions,
+  avatarPng?: Uint8Array | null
 ): Promise<BotGroup> {
   const previous = groups.store.get(next.id)
   const { replyMode } = next
@@ -235,26 +265,60 @@ async function retireMembers(
   const leaving = botGroupRoomMembers(previous)
     .flat()
     .filter((old) => !kept.has(old.sessionId))
-  if (leaving.length === 0) {
-    groups.store.put(group)
-    joined?.save()
-    groups.changed()
-    return group
+  // Session journals can advance during file I/O. Stage the picture before freezing any turns.
+  if (avatarPng) {
+    await writeBotGroupAvatar(group, avatarPng)
   }
-  const leavingSessionIds = new Set(leaving.map((member) => member.sessionId))
-  const reads = botChatReads(groups.runtime)
-  const takesOver = groupTakesOver(groups, group.id)
-  const frozen = new Map<string, BotGroupTurnStretch>()
-  const leavingTurns = groups.store
-    .messages(group.id, Number.MAX_SAFE_INTEGER)
-    .flatMap((message) => message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId)))
-  for (const turn of leavingTurns) {
-    // One turn per read, as the room reads it, so a long chat never has to fit one reply.
-    const read = await reads.turnItems(turn.sessionId, [turn], undefined, takesOver)
-    for (const [operationId, { items, ...continuation }] of read) {
-      frozen.set(operationId, { ...continuation, items: frozenBotGroupTurnItems(items) })
+  const changed = group.avatar !== previous.avatar
+  try {
+    if (leaving.length === 0) {
+      groups.store.put(group)
+    } else {
+      const leavingSessionIds = new Set(leaving.map((member) => member.sessionId))
+      const reads = botChatReads(groups.runtime)
+      const takesOver = groupTakesOver(groups, group.id)
+      const frozen = new Map<string, BotGroupTurnStretch>()
+      const leavingTurns = groups.store
+        .messages(group.id, Number.MAX_SAFE_INTEGER)
+        .flatMap((message) => message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId)))
+      for (const turn of leavingTurns) {
+        // One turn per read, as the room reads it, so a long chat never has to fit one reply.
+        const read = await reads.turnItems(turn.sessionId, [turn], undefined, takesOver)
+        for (const [operationId, { items, ...continuation }] of read) {
+          frozen.set(operationId, { ...continuation, items: frozenBotGroupTurnItems(items) })
+        }
+      }
+      saveRemoval(groups, group, leavingSessionIds, frozen)
     }
+  } catch (error) {
+    if (changed && avatarPng) {
+      await removeBotGroupAvatar(group)
+    }
+    throw error
   }
+  joined?.save()
+  if (leaving.length) {
+    publishMembershipRevocation(leaving)
+  }
+  const removingPicture = changed && previous.avatar ? removeBotGroupAvatar(previous) : undefined
+  try {
+    if (leaving.length) {
+      await closeSessions(groups, leaving)
+    }
+    groups.changed()
+  } finally {
+    // Keep the queue until unlink finishes: a later upload can reuse the same filename.
+    await removingPicture
+  }
+  return group
+}
+
+function saveRemoval(
+  groups: BotGroupRuntime,
+  group: BotGroup,
+  leavingSessionIds: ReadonlySet<string>,
+  frozen: ReadonlyMap<string, BotGroupTurnStretch>
+): void {
   groups.store.transaction(() => {
     groups.store.put(group)
     for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
@@ -277,11 +341,6 @@ async function retireMembers(
       })
     }
   })
-  joined?.save()
-  publishMembershipRevocation(leaving)
-  await closeSessions(groups, leaving)
-  groups.changed()
-  return group
 }
 
 /** Each room remembers the sessions that left it, so its Session History rows still open it. */

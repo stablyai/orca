@@ -94,6 +94,12 @@ export function SidebarBotsSectionContent({
   const deleteGroup = useBotGroupDelete()
   const [newMenuOpen, setNewMenuOpen] = useState(false)
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
+  const liveGroup =
+    editingGroup && editingGroup !== 'new'
+      ? (groups.find(
+          ({ hostId, id }) => hostId === editingGroup.hostId && id === editingGroup.id
+        ) ?? editingGroup)
+      : undefined
   const unresolvedClaims = windowScoped
     ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries)
     : []
@@ -402,7 +408,7 @@ export function SidebarBotsSectionContent({
         ) : null}
         {editingGroup ? (
           <LazyBotGroupMembersDialog
-            group={editingGroup === 'new' ? undefined : editingGroup}
+            group={liveGroup}
             availableBots={windowScoped && editingGroup === 'new' ? bots : undefined}
             onClose={() => setEditingGroup(null)}
           />

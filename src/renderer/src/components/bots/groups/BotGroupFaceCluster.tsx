@@ -43,7 +43,7 @@ export function BotGroupFaceCluster({
     ])
   }
   return (
-    <span className={compact ? 'relative block size-7' : 'relative block size-28'} aria-hidden>
+    <span className={compact ? 'relative block size-7' : 'relative block size-21'} aria-hidden>
       {leaving.map((face) => (
         <ClusterFace
           key={`leaving-${face.key}`}
@@ -117,7 +117,7 @@ function ClusterFace({
       )
     }
   }, [more])
-  const scale = compact ? 1 : 4
+  const scale = compact ? 1 : 3
   return (
     <span
       ref={ref}
@@ -150,7 +150,7 @@ function ClusterFace({
           bot={face.face.member}
           size={compact ? 'small' : 'large'}
           className="size-full rounded-full"
-          style={{ fontSize: compact ? face.font : 28 }}
+          style={{ fontSize: compact ? face.font : 21 }}
         />
       ) : (
         <BotAvatarTile

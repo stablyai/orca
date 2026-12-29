@@ -34279,6 +34279,7 @@
       "attachmentsHostTooOld": "그룹 채팅에서 파일을 첨부하려면 {{host}}을(를) 업데이트해야 합니다.",
       "loadEarlierMessages": "이전 메시지 로드",
       "loadingGroup": "그룹 로드 중…",
+      "removePicture": "사진 삭제",
       "manageMembers": "멤버 관리",
       "newGroup": "새 그룹",
       "name": "이름",

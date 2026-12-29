@@ -34320,6 +34320,7 @@
       "attachmentsHostTooOld": "グループチャットでファイルを添付するには、{{host}} の更新が必要です。",
       "loadEarlierMessages": "以前のメッセージを読み込む",
       "loadingGroup": "グループを読み込み中…",
+      "removePicture": "画像を削除",
       "manageMembers": "メンバーを管理",
       "newGroup": "新規グループ",
       "name": "名前",

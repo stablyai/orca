@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Text, View, type ViewStyle } from 'react-native'
+import { Image, Text, View, type ViewStyle } from 'react-native'
 import Animated from 'react-native-reanimated'
 import {
   BOT_GROUP_FACE_GAP,
@@ -12,6 +12,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotAvatar } from './MobileBotAvatar'
+import { useBotAvatarUpload } from './bot-avatar-uploads'
 
 const FACE_IN_MS = 180
 const FACE_OUT_MS = 140
@@ -22,11 +23,15 @@ type DrawnFace = { key: string; style: ViewStyle; content: ReactNode }
 /** A group's members as overlapping circles filling a bot avatar's square. */
 export function MobileBotFaceStack({
   faces,
+  group,
+  hostKey,
   slot = 32,
   ringColor,
   pop = false
 }: {
   faces: readonly { id: string; avatar: MobileBotAvatarSource }[]
+  group?: { id: string; avatar?: string | null } | null
+  hostKey?: string
   /** Side of the square, in pt; the row's avatar size by default. */
   slot?: number
   /** The surface behind it, which the gap between faces shows. */
@@ -36,6 +41,7 @@ export function MobileBotFaceStack({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const uri = useBotAvatarUpload(group?.id ?? null, group?.avatar ?? null, hostKey, true)
   const surface = ringColor ?? colors.bgBase
   const scale = slot / BOT_GROUP_FACE_SLOT
   const gap = BOT_GROUP_FACE_GAP * scale
@@ -65,22 +71,54 @@ export function MobileBotFaceStack({
         )
     }
   })
+  const portraits = pop ? (
+    <PoppingFaces drawn={drawn} />
+  ) : (
+    drawn.map((face) => (
+      <View key={face.key} style={face.style}>
+        {face.content}
+      </View>
+    ))
+  )
   return (
     <View
       style={{ width: slot, height: slot }}
       accessibilityElementsHidden
       importantForAccessibility="no"
     >
-      {pop ? (
-        <PoppingFaces drawn={drawn} />
+      {uri ? (
+        <GroupPicture key={group?.avatar} uri={uri} slot={slot}>
+          {portraits}
+        </GroupPicture>
       ) : (
-        drawn.map((face) => (
-          <View key={face.key} style={face.style}>
-            {face.content}
-          </View>
-        ))
+        portraits
       )}
     </View>
+  )
+}
+
+/** Each mounted image must load, even when a removed picture is restored from the cache. */
+function GroupPicture({ uri, slot, children }: { uri: string; slot: number; children: ReactNode }) {
+  const colors = useMobileColors()
+  const [loaded, setLoaded] = useState(false)
+  return (
+    <>
+      <Image
+        source={{ uri }}
+        accessibilityIgnoresInvertColors
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(false)}
+        style={{
+          position: 'absolute',
+          width: slot,
+          height: slot,
+          borderRadius: slot / 2,
+          backgroundColor: colors.bgRaised,
+          opacity: loaded ? 1 : 0
+        }}
+      />
+      {!loaded && children}
+    </>
   )
 }
 
