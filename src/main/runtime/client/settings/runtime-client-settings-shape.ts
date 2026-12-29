@@ -70,6 +70,7 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   | 'chatNaming'
   | SettingLeftOutOfUpdateReply
   | 'localWindowsRuntimeDefault'
+  | 'newChatsStartIn'
 > &
   Partial<
     Pick<
@@ -78,16 +79,42 @@ export type RuntimeClientSettingsUpdateReply = Omit<
     >
   >
 
-/** Strip desktop-only chatNaming from settings replies sent to non-desktop callers (#72122). */
-export function omitChatNamingForNonDesktopCaller<T extends { chatNaming?: unknown }>(
-  settings: T
-): T {
-  if (!Object.hasOwn(settings, 'chatNaming')) {
-    return settings
+function omitCustomAgentEnvForNonDesktopCaller<T extends { env?: unknown }>(
+  agents: readonly T[] | undefined
+): readonly T[] | undefined {
+  if (!Array.isArray(agents)) {
+    return agents
   }
-  const { chatNaming: _chatNaming, ...rest } = settings
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chatNaming is optional on T.
-  return rest as T
+  return agents.map((agent) => {
+    if (!Object.hasOwn(agent, 'env')) {
+      return agent
+    }
+    const { env: _env, ...rest } = agent
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: env is optional on CustomAcpAgentConfig / CustomCliAgentConfig.
+    return rest as T
+  })
+}
+
+/** Strip desktop-only chatNaming and custom-agent env secrets from settings replies sent to non-desktop callers (#72122). */
+export function omitChatNamingForNonDesktopCaller<
+  T extends {
+    chatNaming?: unknown
+    customAcpAgents?: readonly { env?: unknown }[]
+    customCliAgents?: readonly { env?: unknown }[]
+  }
+>(settings: T): T {
+  const { chatNaming: _chatNaming, ...withoutNaming } = settings
+  const next: Record<string, unknown> = Object.hasOwn(settings, 'chatNaming')
+    ? { ...withoutNaming }
+    : { ...settings }
+  if (Array.isArray(settings.customAcpAgents)) {
+    next.customAcpAgents = omitCustomAgentEnvForNonDesktopCaller(settings.customAcpAgents)
+  }
+  if (Array.isArray(settings.customCliAgents)) {
+    next.customCliAgents = omitCustomAgentEnvForNonDesktopCaller(settings.customCliAgents)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only strips optional chatNaming and optional env keys from custom agent entries.
+  return next as T
 }
 
 export function projectRuntimeClientSettingsUpdateReply(
@@ -96,6 +123,7 @@ export function projectRuntimeClientSettingsUpdateReply(
 ): RuntimeClientSettingsUpdateReply {
   const {
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
+    newChatsStartIn: _newChatsStartIn,
     botsEnabled,
     antigravityChatNaming,
     chatNaming,

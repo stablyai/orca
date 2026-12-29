@@ -113,12 +113,13 @@ async function stageReviewedPaths(
     const wslDistro = parseWslUncPath(checkoutPath)?.distro
     const options = wslDistro ? { wslDistro } : {}
     const behindLinks = await pathsBehindLinkedFolders(checkoutPath, selected, error, options)
-    await assertMemberIdentity(member)
-    await stageDeletionsBehindLinks(checkoutPath, behindLinks, options)
+    // Deletions last: a file Git refuses must not leave them staged alone.
     await stageReviewedPaths(
       member,
       selected.filter((file) => !behindLinks.has(file))
     )
+    await assertMemberIdentity(member)
+    await stageDeletionsBehindLinks(checkoutPath, behindLinks, options)
   }
 }
 

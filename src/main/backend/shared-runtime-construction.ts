@@ -1,3 +1,4 @@
+import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { join } from 'node:path'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -35,7 +36,6 @@ export type SharedRuntimeConstructionOptions = {
   agentHookServer: AgentHookServer
   /** Callers that buffer hook status before construction pass the same instance here. */
   observedPaneIdentities?: AgentStatusObservedPaneIdentities
-  attestAgentHookCompatibilityAuthority?: boolean
   legacyStructuredSessionTabIds?: readonly string[]
   servedOrcaProfileId?: string
   skillTransactionRecovery?: Promise<unknown>
@@ -90,12 +90,6 @@ export function buildSharedRuntimeConstructionDeps(options: SharedRuntimeConstru
     ...(options.servedOrcaProfileId !== undefined
       ? { servedOrcaProfileId: options.servedOrcaProfileId }
       : {}),
-    ...(options.attestAgentHookCompatibilityAuthority
-      ? {
-          attestAgentHookCompatibilityAuthority: (candidate) =>
-            agentHookServer.attestCompatibilityAuthority(candidate)
-        }
-      : {}),
     ...(ptyHost?.canRecoverPersistentLocalPtys
       ? { canRecoverPersistentLocalPtys: ptyHost.canRecoverPersistentLocalPtys }
       : {}),
@@ -121,6 +115,10 @@ export function createSharedOrcaRuntime(
   options: SharedRuntimeConstructionOptions
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
+  const { store } = options
+  readMovedPtysFrom(() =>
+    (store?.getWorkspaceSessionHostIds() ?? []).map((hostId) => store!.getWorkspaceSession(hostId))
+  )
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
   // Fixed at startup: orcad has no desktop host, and Electron serve says so.
   if (!options.desktopHost || options.desktopHost.headlessServer) {
