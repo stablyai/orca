@@ -298,7 +298,8 @@ describe('clearLaunchAgent in a split tab', () => {
         creation: { launchAgent: 'codex', launchAgentCopy: copies.a }
       }
     ])
-    const { tabId, leafId: a } = results[0]! as { tabId: string; leafId: string }
+    const tabId = results[0]!.tabId!
+    const a = results[0]!.leafId!
     const split = build(
       ctx,
       [
@@ -367,7 +368,8 @@ it.each([undefined, 'codex.gateway', 'claude.gateway'])(
     const { model, results } = build(ctx, [
       { type: 'createTerminalTab', workspace: WS, creation: launch }
     ])
-    const { tabId, leafId } = results[0]! as { tabId: string; leafId: string }
+    const tabId = results[0]!.tabId!
+    const leafId = results[0]!.leafId!
     delete terminalTab(model, tabId).terminal.launchAgentCopiesByLeafId
     const on = { workspace: WS, tabId }
     const copy = second ? { launchAgentCopy: second } : {}

@@ -14,7 +14,7 @@ import {
   resolveLaunchedAgentExitEvidence,
   resolveTabAgentFromSignals
 } from '../../../../../shared/agent-status/identity/tab-agent-from-signals'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'

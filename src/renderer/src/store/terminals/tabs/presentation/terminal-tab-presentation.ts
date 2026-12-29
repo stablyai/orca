@@ -15,7 +15,7 @@ import {
   enqueueBatchedRuntimePaneTitleWrite,
   isBatchingRuntimePaneTitleWrites
 } from './runtime-pane-title-batch-scope'
-import { withoutEndedLaunch } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-launch'
+import { withoutEndedLaunch } from '#shared/workspace-layout/terminal-topology/terminal-pane-launch'
 import { clearPaneTitleAuthoritativeRevision } from './renderer-owned-pane-title'
 import {
   adoptTerminalTabOwnerMetadataOnlyBuckets,
