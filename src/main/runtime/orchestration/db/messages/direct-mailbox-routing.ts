@@ -57,8 +57,11 @@ export class DirectMailStore extends OrchestrationStore {
     }
     this.db
       .prepare(
-        `UPDATE messages SET run_id = ?, delivered_at = NULL, pointer_enter_pending = 0,
-           pointer_pty_id = NULL, pointer_process_incarnation = NULL
+        `UPDATE messages SET run_id = ?,
+           delivered_at = CASE WHEN pointer_enter_pending = 0 THEN NULL ELSE delivered_at END,
+           pointer_pty_id = CASE WHEN pointer_enter_pending = 0 THEN NULL ELSE pointer_pty_id END,
+           pointer_process_incarnation = CASE WHEN pointer_enter_pending = 0 THEN NULL
+             ELSE pointer_process_incarnation END
          WHERE ${waiting}`
       )
       .run(runId, directHandle, runId)
