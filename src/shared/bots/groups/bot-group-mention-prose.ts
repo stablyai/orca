@@ -17,7 +17,9 @@ const CURLY_SINGLE_QUOTED = new RegExp(
   String.raw`\u2018(?:[^\u2018\u2019\r\n]|(?<=[${WORD_LETTER}])\u2019(?=[${WORD_LETTER}]))*(?:\u2019(?![${WORD_LETTER}])|(?<![${WORD_LETTER}])\u2019)`,
   'u'
 )
-const CORNER_QUOTED = /\u300c[^\u300c\u300d]*\u300d|\u300e[^\u300e\u300f]*\u300f/u
+// `«` after a word closes a reversed `»…«` pair; one-line pairs cannot swallow a code fence.
+const PAIRED_QUOTED =
+  /\u300c[^\u300c\u300d]*\u300d|\u300e[^\u300e\u300f]*\u300f|(?<![^\s([{])\u00ab[^\u00ab\u00bb\r\n]*\u00bb|\u201e[^\u201c-\u201e\r\n]*[\u201c\u201d]/u
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 // Three or more backticks that open a line or list item, with no other backtick on that line, run to
 // the next run at least as long; all others pair as plain ```. The cap keeps failed searches linear.
@@ -36,7 +38,7 @@ const ESCAPED_STRING =
 // closing quote or backtick.
 const withFileReferences = (unaddressed: RegExp) =>
   new RegExp(
-    `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${CORNER_QUOTED.source})|${unaddressed.source}`,
+    `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${PAIRED_QUOTED.source})|${unaddressed.source}`,
     'gmu'
   )
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
