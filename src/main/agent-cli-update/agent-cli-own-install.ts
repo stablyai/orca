@@ -114,6 +114,18 @@ export function resolveWindowsDshShim(
     : { realPath }
 }
 
+async function resolvePackagedAgentCommand(
+  agent: AgentCliUpdateAgent,
+  program: string,
+  realPath: string | null
+): Promise<{ realPath: string | null; dshDesktop?: OwnAgentCli['dshDesktop'] }> {
+  if (agent === 'dsh' && process.platform === 'win32' && realPath && /\.cmd$/i.test(realPath)) {
+    const contents = await readFile(realPath, 'utf8').catch(() => '')
+    return resolveWindowsDshShim(realPath, contents)
+  }
+  return { realPath: await packagedCommandFile(program, realPath) }
+}
+
 export async function findOwnAgentCli(
   agent: AgentCliUpdateAgent,
   settings: AgentCliUpdateSettings
@@ -164,19 +176,10 @@ export async function findOwnAgentCli(
   if (!realPath && programRealPath && isMiseShim(program, programRealPath, env)) {
     const target = await miseShimTarget(program, await findMise(), env)
     realPath = target ? await packagedCommandFile(target) : programRealPath
-  } else if (
-    !realPath &&
-    agent === 'dsh' &&
-    process.platform === 'win32' &&
-    programRealPath &&
-    /\.cmd$/i.test(programRealPath)
-  ) {
-    const contents = await readFile(programRealPath, 'utf8').catch(() => '')
-    const resolved = resolveWindowsDshShim(programRealPath, contents)
+  } else if (!realPath) {
+    const resolved = await resolvePackagedAgentCommand(agent, program, programRealPath)
     realPath = resolved.realPath
     dshDesktop = resolved.dshDesktop
-  } else if (!realPath) {
-    realPath = await packagedCommandFile(program, programRealPath)
   }
   // Orca's own copies live in its data folder and update without asking.
   if (

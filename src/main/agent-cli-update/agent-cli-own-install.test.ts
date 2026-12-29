@@ -146,8 +146,8 @@ it.skipIf(process.platform === 'win32')(
 describe('Windows DeepSeek Harness Desktop', () => {
   const path = 'C:\\Users\\test\\npm\\dsh.cmd'
   const root = 'D:\\R&D\\Custom Install'
-  const archive = root + '\\resources\\app.asar'
-  const script = archive + '\\dsh\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js'
+  const archive = `${root}\\resources\\app.asar`
+  const script = `${archive}\\dsh\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js`
   const shim = [
     '@echo off',
     'set "ELECTRON_RUN_AS_NODE=1"',
@@ -157,7 +157,7 @@ describe('Windows DeepSeek Harness Desktop', () => {
   it('keeps both the external launcher and the bundled command on the Desktop channel', async () => {
     const launcher = resolveWindowsDshShim(path, shim)
     expect(launcher.dshDesktop?.archive).toBe('D:\\R&D\\Custom Install\\resources\\app.asar')
-    const bundled = root + '\\resources\\runtime\\cli\\bin\\dsh.cmd'
+    const bundled = `${root}\\resources\\runtime\\cli\\bin\\dsh.cmd`
     for (const resolved of [launcher, resolveWindowsDshShim(bundled, '@echo off')]) {
       const cli = {
         ...resolved,
