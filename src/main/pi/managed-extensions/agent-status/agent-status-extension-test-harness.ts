@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import * as nodePath from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 // TypeScript 7 is a native CLI; transpile tests still need the legacy JavaScript API.
 import ts from 'typescript-api'
@@ -109,7 +110,19 @@ export function createAgentStatusExtensionHarness(args: {
   argv?: readonly string[]
   existsSync?: (path: string) => boolean
   readFileSync?: (path: string, encoding: string) => string
-  statSync?: (path: string) => { mtimeMs: number; size: number; ino: number }
+  statSync?: (path: string) => {
+    mtimeMs: number
+    size: number
+    ino: number
+    isFile?: () => boolean
+  }
+  accessSync?: (path: string, mode?: number) => void
+  mkdtempSync?: (prefix: string) => string
+  chmodSync?: (path: string, mode: number) => void
+  writeFileSync?: (path: string, data: string, options?: unknown) => void
+  rmSync?: (path: string, options?: unknown) => void
+  execFileSync?: (program: string, args: readonly string[], options?: unknown) => string
+  tmpdir?: string
   curlExitCode?: number | null
   fetchImpl?: (...params: Parameters<typeof fetch>) => Promise<HookAnswer>
   seedEventBus?: (bus: EventEmitter) => void
@@ -158,6 +171,7 @@ export function createAgentStatusExtensionHarness(args: {
   })
 
   const fsMock = {
+    constants: { X_OK: 1 },
     existsSync: vi.fn(args.existsSync ?? (() => false)),
     statSync: vi.fn(
       args.statSync ??
@@ -165,13 +179,24 @@ export function createAgentStatusExtensionHarness(args: {
           throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
         })
     ),
+    accessSync: vi.fn(args.accessSync ?? (() => undefined)),
     readFileSync: vi.fn(
       args.readFileSync ??
         ((path: string) => {
           throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
         })
-    )
+    ),
+    mkdtempSync: vi.fn(args.mkdtempSync ?? ((prefix: string) => `${prefix}tmp`)),
+    chmodSync: vi.fn(args.chmodSync ?? (() => undefined)),
+    writeFileSync: vi.fn(args.writeFileSync ?? (() => undefined)),
+    rmSync: vi.fn(args.rmSync ?? (() => undefined))
   }
+  const execFileSyncMock = vi.fn(
+    args.execFileSync ??
+      (() => {
+        throw Object.assign(new Error('ENOENT: wslpath'), { code: 'ENOENT' })
+      })
+  )
 
   const module: {
     exports: {
@@ -192,7 +217,13 @@ export function createAgentStatusExtensionHarness(args: {
       return fsMock
     }
     if (specifier === 'child_process') {
-      return { spawn: spawnMock }
+      return { spawn: spawnMock, execFileSync: execFileSyncMock }
+    }
+    if (specifier === 'path') {
+      return nodePath
+    }
+    if (specifier === 'os') {
+      return { tmpdir: () => args.tmpdir ?? '/tmp' }
     }
     if (specifier === 'node:net') {
       return { connect: connectMock }

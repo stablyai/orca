@@ -484,5 +484,94 @@ describe('agent hook token auth and argv isolation', () => {
         )
       ).toBeUndefined()
     })
+
+    it('finds Windows curl.exe via wslpath in Codex WSL fallback when appendWindowsPath is disabled', async () => {
+      const realCurl = spawnSync('which', ['curl'], { encoding: 'utf8' }).stdout.trim()
+      const scriptPath = join(workDir, 'codex-wsl-fallback.sh')
+      writeFileSync(scriptPath, getCodexScript('posix'), { mode: 0o700 })
+      expect(spawnSync('/bin/sh', ['-n', scriptPath], { encoding: 'utf8' }).status).toBe(0)
+
+      const fakeBin = join(workDir, 'wsl-bin')
+      const customSystem32 = join(workDir, 'custom-root', 'd', 'Windows', 'System32')
+      mkdirSync(fakeBin, { recursive: true })
+      mkdirSync(customSystem32, { recursive: true })
+
+      const argvLog = join(workDir, 'wsl-curl-argv.log')
+      const fakeWindowsCurl = join(customSystem32, 'curl.exe')
+      writeFileSync(
+        fakeWindowsCurl,
+        `#!/bin/sh\nfor a in "$@"; do printf '[%s] ' "$a" >> "${argvLog}"; done\nprintf '\\n' >> "${argvLog}"\nexec "${realCurl}" "$@"\n`,
+        { mode: 0o755 }
+      )
+      // Simulate failing guest loopback curl so the script enters the WSL Windows curl.exe fallback.
+      writeFileSync(join(fakeBin, 'curl'), '#!/bin/sh\nexit 7\n', { mode: 0o755 })
+      // Relative ./curl.exe in cwd must never be chosen via a '.' PATH entry.
+      const decoyDir = join(workDir, 'cwd-decoy')
+      mkdirSync(decoyDir, { recursive: true })
+      const decoyHit = join(workDir, 'decoy.hit')
+      writeFileSync(join(decoyDir, 'curl.exe'), `#!/bin/sh\necho hit > "${decoyHit}"\nexit 1\n`, {
+        mode: 0o755
+      })
+      writeFileSync(
+        join(fakeBin, 'wslpath'),
+        `#!/bin/sh
+case "$1" in
+  -u)
+    if [ "$2" = 'D:\\Windows\\System32\\curl.exe' ]; then
+      printf '%s\\n' "${fakeWindowsCurl}"
+      exit 0
+    fi
+    exit 1
+    ;;
+  -w)
+    printf '%s\\n' "$2"
+    exit 0
+    ;;
+esac
+exit 1
+`,
+        { mode: 0o755 }
+      )
+
+      const before = received.length
+      const code = await new Promise<number | null>((resolve) => {
+        const child = spawn('/bin/sh', [scriptPath], {
+          cwd: decoyDir,
+          env: {
+            PATH: `.:${fakeBin}:/usr/bin:/bin`,
+            HOME: workDir,
+            TMPDIR: workDir,
+            WSL_DISTRO_NAME: 'Ubuntu',
+            SystemRoot: 'D:\\Windows\\',
+            ORCA_PANE_KEY: PANE_KEY,
+            ORCA_TAB_ID: 'tab-1',
+            ORCA_AGENT_LAUNCH_TOKEN: SECRET_LAUNCH,
+            ORCA_WORKTREE_ID: 'wt-1',
+            ORCA_AGENT_HOOK_PORT: String(port),
+            ORCA_AGENT_HOOK_TOKEN: SECRET_TOKEN,
+            ORCA_AGENT_HOOK_ENV: 'production',
+            ORCA_AGENT_HOOK_VERSION: '1',
+            ORCA_AGENT_HOOK_TRANSPORT: 'raw-json-v1'
+          }
+        })
+        child.stdin.end('{"hook_event_name":"Stop"}')
+        child.on('close', resolve)
+      })
+
+      expect(code).toBe(0)
+      expect(received.length).toBe(before + 1)
+      expect(received.at(-1)?.url).toBe('/hook/codex')
+      expect(received.at(-1)?.headers['x-orca-agent-hook-token']).toBe(SECRET_TOKEN)
+      expect(
+        mergeAgentHookRequestHeaders(
+          JSON.parse(received.at(-1)?.body ?? '{}'),
+          received.at(-1)?.headers ?? {}
+        )
+      ).toMatchObject({ launchToken: SECRET_LAUNCH })
+      expect(() => statSync(decoyHit)).toThrow()
+      const argv = readFileSync(argvLog, 'utf8')
+      expect(argv).not.toContain(SECRET_TOKEN)
+      expect(argv).not.toContain(SECRET_LAUNCH)
+    })
   })
 })
