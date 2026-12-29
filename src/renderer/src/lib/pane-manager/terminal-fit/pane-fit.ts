@@ -160,10 +160,10 @@ function performSafeFit(pane: ManagedPane): boolean {
 export function safeFit(pane: ManagedPane): boolean {
   const completed = performSafeFit(pane)
   if (completed) {
-    // Record first: the notification can attach WebGL after a DOM fit.
-    recordPaneFit(pane)
     // Successful fit is a recovery opportunity for DOM-stuck panes.
     notifyPaneFitSucceeded(pane)
+    // Record last: a fit that lets WebGL attach was already measured with its cells.
+    recordPaneFit(pane)
     // A successful ordinary fit makes renderer dimensions authoritative for waiting replay transactions.
     flushPendingSafeFitContinuations(pane)
     clearPaneFitContinuationRetry(pane)

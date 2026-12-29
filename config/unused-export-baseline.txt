@@ -43,6 +43,8 @@ bot-recipient.test-fixture.ts dispatchWorker
 bot-recipient.test-fixture.ts serveLiveChats
 bot-share-chats.ts callerBotHome
 branch-conflict-ref-probes.ts listRemoteNamesViaExec
+bridge-app-page.ts BridgeAppComputer
+bridge-app-settings.ts BridgeAppSettings
 bridge-page-route-grants.ts BridgePageRouteGrants
 browser-cookie-import-picker-rows.ts BrowserCookieImportPickerSection
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt
@@ -134,13 +136,11 @@ process-query-protocol.ts STATUS_ERROR
 process-query-protocol.ts isProcessQueryError
 project-cloud-target-adapter.ts resolveCloudBotProjectPolicy
 project-config-resolution.ts resolveProjectConfig
-project-worktree-companion-members.ts assertCompanionMembersCleanForRemoval
 project-worktree-companion-members.ts assertStoredWorktreeCompanionsClean
 project-worktree-companion-members.ts cleanupStoredWorktreeCompanions
 react-commit-cascade-telemetry.ts recordReactCommit
 react-commit-cascade-write-probe.ts StoreSetArgs
 relay-delivery-window.ts readRelayFlowAttachOptions
-relayed-wsl-hosts.ts isRelayedWslMachineUnverified
 relayed-wsl-hosts.ts noteRelayedWslMachinesListed
 remote-owed-actions.ts isRemoteStopProof
 remote-server-last-seen-store.ts projectLastSeenWorkspaceSession
