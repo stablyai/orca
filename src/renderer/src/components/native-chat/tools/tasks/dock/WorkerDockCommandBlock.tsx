@@ -229,12 +229,8 @@ function resolveCommandState(
   return state === 'idle' || ended ? 'done' : 'unavailable'
 }
 
-function resolveTitleAndText(
-  props: CommandBlockProps,
-  viewDesc: string | undefined,
-  t: Translate
-) {
-  const desc = viewDesc ? collapse(viewDesc) : ''
+function resolveTitleAndText(props: CommandBlockProps, rawDesc: string | undefined, t: Translate) {
+  const desc = rawDesc ? collapse(rawDesc) : ''
   const descIsCmd =
     Boolean(desc) && !desc.startsWith(PRIMARY_COMMAND_PREFIX) && nativeChatLooksLikeCommand(desc)
   const loaded = props.command.exact ?? props.launchCommand
@@ -247,7 +243,7 @@ function resolveTitleAndText(
     (clean && !desc.startsWith(PRIMARY_COMMAND_PREFIX) && !descIsCmd && !same
       ? desc
       : t('components.native-chat.workerDock.command', 'Command'))
-  return { title, text: loaded ?? (viewDesc && descIsCmd ? viewDesc : null) }
+  return { title, text: loaded ?? (rawDesc && descIsCmd ? rawDesc : null) }
 }
 
 function deriveCommandView(
@@ -264,7 +260,7 @@ function deriveCommandView(
     : null
   const baseState = resolveCommandState(props, liveView, liveRunning, openedRunning)
   const hasExit = baseState !== 'running' && baseState !== 'unavailable' && run?.exitCode != null
-  const state: CommandState = hasExit ? (run.exitCode === 0 ? 'done' : 'failed') : baseState
+  const state: CommandState = !hasExit ? baseState : run.exitCode === 0 ? 'done' : 'failed'
   const statusWord = hasExit
     ? t('components.native-chat.tool.exitCode', 'exit {{value0}}', { value0: run.exitCode })
     : state === 'unavailable'
@@ -284,23 +280,22 @@ type CommandView = ReturnType<typeof deriveCommandView>
 function CommandStatusMeta(p: { view: CommandView; running: boolean; preview: boolean }) {
   const t = useTranslate()
   const { view, running, preview } = p
-  const glyph = view.state === 'stopped' || view.state === 'unavailable' ? 'idle' : view.state
+  const glyph = view.state === 'stopped' || view.state === 'unavailable' ? 'queued' : view.state
+  let elapsed: React.ReactNode = null
+  if (view.showElapsed) {
+    if (!running && view.run?.duration) {
+      elapsed = view.run.duration
+    } else if (view.startedAt !== null) {
+      elapsed = <CommandElapsed start={view.startedAt} end={view.settledAt} running={running} />
+    }
+  }
   return (
     <>
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <WorkerDockGlyph glyph={glyph} />
         <span className={cn(view.state === 'failed' && 'text-destructive')}>{view.statusWord}</span>
       </span>
-      {view.showElapsed && (
-        <span className="whitespace-nowrap">
-          {'· '}
-          {!running && view.run?.duration ? (
-            view.run.duration
-          ) : view.startedAt !== null ? (
-            <CommandElapsed start={view.startedAt} end={view.settledAt} running={running} />
-          ) : null}
-        </span>
-      )}
+      {elapsed !== null && <span className="whitespace-nowrap">· {elapsed}</span>}
       {preview && (
         <span className="whitespace-nowrap">
           {`· ${t('components.native-chat.workerDock.preview', 'Preview')}`}
@@ -322,11 +317,11 @@ function CommandOutputSection(p: { view: CommandView; reason: string | null }) {
   const t = useTranslate()
   const { run, state } = p.view
   const failed = state === 'failed'
-  const reason = run
-    ? run.commandOutput === null && run.exitCode === null
+  const reason = !run
+    ? p.reason
+    : run.commandOutput === null && run.exitCode === null
       ? run.sentence
       : null
-    : p.reason
   const out = run?.commandOutput ?? null
   const file = run?.output ?? null
   if (!reason && out === null && !file) {
