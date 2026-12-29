@@ -23,7 +23,7 @@ import { MAX_SLICED_WORKSPACES } from '#shared/workspace-layout/persistence/work
 import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
-import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../persistence/terminal-topology/layout-cache-oracle-gate'
 import {
   peekSavedPartition,
   readSavedPartition,
