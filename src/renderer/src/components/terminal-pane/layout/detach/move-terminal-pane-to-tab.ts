@@ -22,7 +22,7 @@ export function moveTerminalPaneToTab(args: {
   ptyId: string
   targetLeafId: string
   side: PaneSide
-  preview: ReturnType<typeof createPaneTabPreview>
+  preview: Pick<ReturnType<typeof createPaneTabPreview>, 'commit' | 'confirm' | 'restore'>
   onMoved?: () => void
 }): void {
   const { source, target, leafId, ptyId, targetLeafId, side } = args

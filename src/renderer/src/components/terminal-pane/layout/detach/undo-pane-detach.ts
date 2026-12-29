@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import { changedSplitRatios } from '#shared/workspace-layout/tab-groups/split-ratio-intents'
 import {
@@ -43,6 +44,13 @@ function restoreRatios({ worktreeId, id, entityId }: Tab, root: TerminalPaneLayo
   }
 }
 
+/** Puts the pane back without showing it. */
+const unseen: Parameters<typeof moveTerminalPaneToTab>[0]['preview'] = {
+  commit: (_tab, forgetFocus) => forgetFocus(),
+  confirm: () => false,
+  restore: () => {}
+}
+
 /** Call before a pane gets a tab of its own; the result puts it back when that tab can't move on. */
 export function undoPaneDetach({
   source,
@@ -55,7 +63,8 @@ export function undoPaneDetach({
   detachedTabId: string
 ) => void {
   return (detachedTabId) => {
-    const { terminalLayoutsByTabId: layouts, unifiedTabsByWorktree } = useAppStore.getState()
+    const state = useAppStore.getState()
+    const { terminalLayoutsByTabId: layouts, unifiedTabsByWorktree } = state
     const tabs = unifiedTabsByWorktree[source.worktreeId]
     const detached = tabs?.find((tab) => tab.id === detachedTabId)
     const target = tabs?.find((tab) => tab.id === source.id)
@@ -72,12 +81,17 @@ export function undoPaneDetach({
     const remaining = removeLayoutLeaves(root, new Set(closed))
     const spot = remaining && paneSpotIn(remaining, pane.leafId)
     if (spot && ptyId) {
+      const shown =
+        state.activeWorktreeId === source.worktreeId &&
+        selectActiveTabForWorktree(state, source.worktreeId)
       moveTerminalPaneToTab({
         ...pane,
         ...spot,
         ptyId,
         source: detached,
         target,
+        // A tab picked while the move was pending stays in front.
+        preview: shown === detached || shown === target ? pane.preview : unseen,
         onMoved: () => restoreRatios(target, remaining)
       })
     }
