@@ -21,7 +21,6 @@ import {
   recordRemoteDispatchState
 } from './remote-dispatch-records'
 import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
-import { inheritRemoteFollowUpRoomRequest } from './remote-dispatch-identity'
 import { ANSWERED_HERE } from './remote-start-answer'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
@@ -248,7 +247,8 @@ function importWorkerState(
     dispatchId: dispatch.id,
     agent: dispatch.agent,
     worktreeId: dispatch.worktreeId,
-    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
+    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId,
+    followUpOf: dispatch.followUpOf
   })
   // The server's Dispatch and worker never leave a terminal state, so an item behind one already
   // recorded (as a failed start's answer records it) is older, Task and all: it changes nothing.
@@ -279,7 +279,6 @@ function importWorkerState(
     dispatched_at: dispatch.dispatchedAt,
     completed_at: dispatch.completedAt
   })
-  inheritRemoteFollowUpRoomRequest(db, record, dispatch.followUpOf)
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
