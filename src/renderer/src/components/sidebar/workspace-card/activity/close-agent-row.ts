@@ -46,6 +46,9 @@ export function closeAgentRow(worktreeId: string, paneKey: string): void {
 }
 
 function closeSplitPane(worktreeId: string, tabId: string, leafId: string): void {
+  const leafPtyId = () =>
+    useAppStore.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId]
+  const askedPtyId = leafPtyId()
   guardRunningTerminalClose({
     terminalTabId: tabId,
     leafId,
@@ -54,6 +57,11 @@ function closeSplitPane(worktreeId: string, tabId: string, leafId: string): void
       const state = useAppStore.getState()
       const leafIds = collectTerminalTabLeafIds(state.terminalLayoutsByTabId[tabId])
       if (!leafIds.has(leafId)) {
+        return
+      }
+      if (leafPtyId() !== askedPtyId) {
+        // The pane restarted while it asked, so the answer was about another program.
+        closeSplitPane(worktreeId, tabId, leafId)
         return
       }
       if (leafIds.size === 1) {
