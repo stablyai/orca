@@ -130,7 +130,7 @@ const ACTION_KEY_LIST = [
   'readPRComments readRuntimeHostStatusSnapshots rebaseFromBase recheckAgentCliUpdates',
   'reconcileEditorBufferIdentities reconcileRightSidebarTab reconcileWorktreeTabModel',
   'reconnectPersistedTerminals recordAgentProviderSession recordAutomationsPageVisit',
-  'recordClientHostedBrowserCloseIntents recordClosedChatTab recordFeatureInteraction',
+  'recordClientHostedBrowserCloseIntents recordClosedChatTab recordClosedTerminalTab recordFeatureInteraction',
   'recordPairedTerminalTabCloseIntent recordSshRepoReadoptions recordTaskOpenAct recordTaskRepoPick recordTerminalInput',
   'recordViewVisit recordWorkspaceDocVisit recordWorktreeVisit',
   'refreshAllDetectedAgents refreshAllGitHub refreshClaudeRateLimitsForTarget',
