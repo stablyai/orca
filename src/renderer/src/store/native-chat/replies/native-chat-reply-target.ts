@@ -62,6 +62,8 @@ const custody = new Map<string, number>()
 const custodyOwners = new Map<string, NativeChatComposerDraftOwner>()
 /** Scopes that live only while an editor is open (a queued-message edit): released on close. */
 const ephemeral = new Set<string>()
+/** Ends the watch on the saved copy of each scope's read-back reply. */
+const followed = new Map<string, () => void>()
 const decide = (scopeKey: string): void => {
   custody.set(scopeKey, (custody.get(scopeKey) ?? 0) + 1)
 }
@@ -130,9 +132,15 @@ function removeSavedReply(scopeKey: string): void {
   }
 }
 
+function stopFollowingSavedReply(scopeKey: string): void {
+  followed.get(scopeKey)?.()
+  followed.delete(scopeKey)
+}
+
 /** Drops this window's reply and its saved copy, but not one another window has saved since. */
 function forgetReply(scopeKey: string): void {
   const target = targets.get(scopeKey)
+  stopFollowingSavedReply(scopeKey)
   targets.delete(scopeKey)
   const savedKey = replyTargetDraftScopeKey(scopeKey)
   const saved = savedKey && records.get(savedKey)
@@ -148,12 +156,11 @@ function followSavedReply(savedKey: string, scopeKey: string, id: string): void 
     if (saved && parseSavedReply(saved.text)?.id === id) {
       return
     }
-    stop()
-    if (targets.get(scopeKey)?.id === id) {
-      targets.delete(scopeKey)
-      notify(scopeKey)
-    }
+    stopFollowingSavedReply(scopeKey)
+    targets.delete(scopeKey)
+    notify(scopeKey)
   })
+  followed.set(scopeKey, stop)
 }
 
 /** Takes over the replies an earlier run saved, once, except where this window already decided. */
@@ -196,6 +203,7 @@ export function setNativeChatReplyTarget(
   // Every reply belongs to its chat's workspace, including one rebuilt from sent text, so removing
   // the workspace forgets it.
   const owner = target.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
+  stopFollowingSavedReply(scopeKey)
   targets.delete(scopeKey)
   const held = owner && !target.owner ? { ...target, owner } : target
   targets.set(scopeKey, held)
@@ -311,6 +319,7 @@ export function clearNativeChatReplyTargetsWhere(
 
 /** An editor-only scope closed: its reply and all bookkeeping go; nothing can be sent from it any more. */
 export function releaseNativeChatReplyScope(scopeKey: string): void {
+  stopFollowingSavedReply(scopeKey)
   const had = targets.delete(scopeKey)
   custody.delete(scopeKey)
   custodyOwners.delete(scopeKey)
@@ -384,6 +393,9 @@ export function nativeChatReplyTargetFromSentText(text: string): {
 
 /** Test-only: forget all targets, as a fresh window starts. */
 export function resetNativeChatReplyTargetsForTests(): void {
+  for (const scopeKey of followed.keys()) {
+    stopFollowingSavedReply(scopeKey)
+  }
   targets.clear()
   custody.clear()
   custodyOwners.clear()
