@@ -252,11 +252,6 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
         showCloseButton={!applying}
         onPointerDownOutside={guardOutsideDismiss}
         onInteractOutside={guardOutsideDismiss}
-        onEscapeKeyDown={(event) => {
-          if (dirty) {
-            event.preventDefault()
-          }
-        }}
       >
         <DialogHeader className="mx-5 mt-5 mb-2 shrink-0 text-left">
           <DialogTitle>
