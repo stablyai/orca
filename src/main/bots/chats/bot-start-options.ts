@@ -83,7 +83,9 @@ export function botLaunchOptionsMatch(
   const expected = supportedStructuredSeedOptions(agent, expectedOptions)
   const fastOff = unpickedFastModeIsOff(agent)
   const norm = (opts: Record<string, string>, k: string) =>
-    k === 'fastMode' && opts[k] === 'false' && fastOff ? undefined : opts[k]
+    opts[k] === 'false' && (k === 'ultracode' || (k === 'fastMode' && fastOff))
+      ? undefined
+      : opts[k]
   return STRUCTURED_LAUNCH_SEED_OPTION_IDS.every((key) => norm(saved, key) === norm(expected, key))
 }
 

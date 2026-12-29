@@ -4,13 +4,11 @@ import {
   botMentionLabel
 } from '../../../../../src/shared/bots/turns/bot-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../../src/shared/bot-roster'
-import {
-  SLACK_MENTION_HREF,
-  type SlackPeople
-} from '../../../../../src/shared/connectors/slack-message-markup'
+import { SLACK_MENTION_HREF } from '../../../../../src/shared/connectors/slack-message-markup'
+import type { ChatPeople } from '../../../../../src/shared/connectors/slack-mention-tokens'
 
-/** The Slack people the chat knows; with them, Slack's `<@U…>` tokens in its text draw as names. */
-export const MobileMarkdownSlackPeopleContext = createContext<SlackPeople | null>(null)
+/** The people the chat knows; with them, `<@U…>` tokens in its text draw as names. */
+export const MobileMarkdownSlackPeopleContext = createContext<ChatPeople | null>(null)
 
 type MarkdownNode = { type: string; value?: string; url?: string; children?: MarkdownNode[] }
 

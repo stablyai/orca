@@ -320,7 +320,7 @@ function BotItemCommentField({
     dismissPicker: picker.dismiss,
     interrupt: undefined,
     send: offline ? () => {} : () => send(),
-    setActiveSuggestion: picker.navigateSuggestion,
+    setActiveSuggestion: mentions.navigateSuggestion,
     setDraft,
     setCaret
   })
@@ -356,6 +356,11 @@ function BotItemCommentField({
     if (composing && input.current) {
       events.onImeSettled(input.current)
     }
+  })
+  const removeAttachment = useLatestHandler((id: string) => {
+    attachments.removeImageAttachment(id)
+    // The remove button left with its tile, so typing and Enter stay in the box.
+    input.current?.focus()
   })
   return (
     // Click-to-focus for the padding; the editor itself stays the keyboard target.
@@ -398,7 +403,7 @@ function BotItemCommentField({
                 hostEnvironmentId={attachTo?.runtimeEnvironmentId ?? undefined}
                 number={index + 1}
                 canReorder
-                onRemove={attachments.removeImageAttachment}
+                onRemove={removeAttachment}
               />
             ))}
           </div>
