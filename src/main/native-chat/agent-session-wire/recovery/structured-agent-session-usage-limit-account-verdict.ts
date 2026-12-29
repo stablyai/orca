@@ -36,30 +36,58 @@ const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
 const UNKNOWN_RESET_ASK_MS = 10 * 60_000
 const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
+const SESSION_WINDOW_MINUTES = 300
+const WEEKLY_WINDOW_MINUTES = 10_080
 // A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
 const RECOVERED_MAX_USED_PERCENT = 50
+
+function antigravityWindowRecovered(
+  reading: ProviderRateLimits,
+  window: 'session' | 'weekly',
+  demand: demandEval.AccountQuotaDemand | undefined
+): boolean {
+  if (!demand || demand.provider !== 'antigravity' || demand.scope === 'unknown') {
+    return false
+  }
+  const targetMinutes = window === 'weekly' ? WEEKLY_WINDOW_MINUTES : SESSION_WINDOW_MINUTES
+  const matching = (reading.buckets ?? []).filter(
+    (bucket) =>
+      bucket.windowMinutes === targetMinutes &&
+      demandEval.antigravityBucketMatchesScope(bucket, demand.scope)
+  )
+  return (
+    matching.length > 0 &&
+    matching.every((bucket) => bucket.usedPercent <= RECOVERED_MAX_USED_PERCENT)
+  )
+}
 
 /** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
 export const stoppingWindowRecovered = (
   cut: Omit<UsageLimitHoldCut, 'turnItemId'>,
   reading: ProviderRateLimits,
-  allowUnnamed: boolean
+  allowUnnamed: boolean,
+  demand?: demandEval.AccountQuotaDemand
 ) => {
-  // Codex lacks a limit name when its own numbers read low, so only Claude guesses from the date.
+  // Codex lacks a limit name when its own numbers read low, so only Claude and Antigravity guess from the date.
   const windows = cut.window
     ? [cut.window]
     : !allowUnnamed
       ? [undefined]
       : cut.blockers?.length
         ? cut.blockers.map(legacyBlockerWindow)
-        : reading.provider === 'claude' && cut.turnEndedAt !== undefined
+        : (reading.provider === 'claude' || reading.provider === 'antigravity') &&
+            cut.turnEndedAt !== undefined
           ? [cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session']
           : [undefined]
-  return windows.every(
-    (window) =>
-      (window === 'session' || window === 'weekly') &&
-      (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
-  )
+  return windows.every((window) => {
+    if (window !== 'session' && window !== 'weekly') {
+      return false
+    }
+    if (reading.provider === 'antigravity') {
+      return antigravityWindowRecovered(reading, window, demand)
+    }
+    return (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  })
 }
 
 /** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
@@ -190,7 +218,8 @@ export function accountHoldVerdict({
     (stoppingWindowRecovered(
       cut,
       currentReading,
-      cut.chain === 0 && cut.turnEndedAt > unnamedAfter
+      cut.chain === 0 && cut.turnEndedAt > unnamedAfter,
+      demand
     ) ||
       deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.

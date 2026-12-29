@@ -81,7 +81,7 @@ export function isFreshClaudeFullCycle(
 }
 
 export function canRequestUsageReading(
-  provider: 'claude' | 'codex',
+  provider: 'claude' | 'codex' | 'antigravity',
   limits: ProviderRateLimits | null,
   now: number,
   checkedAt: number | null,

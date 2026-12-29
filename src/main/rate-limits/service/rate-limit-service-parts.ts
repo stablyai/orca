@@ -161,7 +161,7 @@ export function createRateLimitServiceParts(host: {
     runWithFetchAbortSignal: (cycle) => cycles.run(cycle)
   })
   const accountDeps = { ...shared, inactiveClaude, inactiveCodex, queue, plan }
-  const accountRequests = new AccountUsageRequests(accountDeps)
+  const accountRequests = new AccountUsageRequests({ ...accountDeps, antigravity })
   const selectedAccounts = new SelectedAccountRefresh(accountDeps)
 
   const lifecycle: UsageLifecycle = new UsageLifecycle({

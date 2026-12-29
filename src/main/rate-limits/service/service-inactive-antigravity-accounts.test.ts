@@ -253,3 +253,47 @@ describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
     })
   }
 )
+
+describe('RateLimitService Antigravity usageReading', () => {
+  it('exposes host Antigravity usageReading, readingSource, and requestUsageReading while isolating WSL targets', async () => {
+    const active = makeAccount('active')
+    const bob = makeAccount('bob')
+    const harness = createHarness([active, bob], active.credentials)
+    vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => antigravityOk(15))
+
+    expect(harness.rateLimits.usageReading('antigravity')).toBeNull()
+    expect(harness.rateLimits.usageReadingAccount('antigravity')).toBeNull()
+
+    await harness.rateLimits.refreshAntigravity({ allowDisabled: true })
+    const reading = harness.rateLimits.usageReading('antigravity')
+    const source1 = harness.rateLimits.usageReadingAccount('antigravity')
+    expect(reading?.status).toBe('ok')
+    expect(reading?.usageMetadata?.account?.id).toBe('active')
+    expect(source1).not.toBeNull()
+    // Same account stays referentially identical across reads.
+    expect(harness.rateLimits.usageReadingAccount('antigravity')).toBe(source1)
+
+    // Throttled when a fresh reading was just recorded.
+    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
+      false
+    )
+
+    // Switching target to WSL hides host reading & blocks host requestUsageReading.
+    harness.rateLimits.setAntigravityFetchTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    expect(harness.rateLimits.usageReading('antigravity')).toBeNull()
+    expect(harness.rateLimits.usageReadingAccount('antigravity')).toBeNull()
+    expect(harness.rateLimits.requestUsageReading('antigravity')).toBe(false)
+
+    // Switching back to host and reading triggers a new source identity.
+    harness.rateLimits.setAntigravityFetchTarget({ runtime: 'host', wslDistro: null })
+    vi.advanceTimersByTime(60_001)
+    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
+      true
+    )
+    await vi.waitFor(() =>
+      expect(harness.rateLimits.usageReadingAccount('antigravity')).not.toBeNull()
+    )
+    const source2 = harness.rateLimits.usageReadingAccount('antigravity')
+    expect(source2).not.toBe(source1)
+  })
+})

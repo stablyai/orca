@@ -214,11 +214,11 @@ export class RateLimitService {
     return this.parts.codexReset.consume(...args)
   }
 
-  usageReading(provider: 'claude' | 'codex'): ProviderRateLimits | null {
+  usageReading(provider: 'claude' | 'codex' | 'antigravity'): ProviderRateLimits | null {
     return this.parts.accountRequests.reading(provider)
   }
 
-  usageReadingAccount(provider: 'claude' | 'codex'): UsageReadingSource | null {
+  usageReadingAccount(provider: 'claude' | 'codex' | 'antigravity'): UsageReadingSource | null {
     return this.parts.accountRequests.readingSource(provider)
   }
 

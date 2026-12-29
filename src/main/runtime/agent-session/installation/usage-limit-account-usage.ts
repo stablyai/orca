@@ -31,7 +31,15 @@ import { hostSelectionId } from '../../../providers/accounts/host-account-mutati
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { agyUsageLimitAccounts } from '../../../antigravity/accounts/agy-usage-limit-accounts'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { isAntigravityHostAccountHome } from '../../../antigravity/acp/antigravity-host-acp'
+import { savedChatAuthOverridesAgyHost } from '../../../antigravity/chat/antigravity-chat-route'
+import {
+  agyDirectLoginBootId,
+  agyDirectLoginRevision
+} from '../../../antigravity/login/agy-direct-login-revision'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
 type AccountUsageReader = NonNullable<
@@ -73,6 +81,7 @@ type AccountSettings = Partial<
     GlobalSettings,
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
+    | 'antigravityChatAuth'
     | 'nativeChatInheritShellEnvironment'
     | 'nativeChatShellEnvironmentVariables'
     | 'agentDefaultEnv'
@@ -100,6 +109,8 @@ export type UsageLimitAccountSourceDeps = {
   /** The user's and the host account's Claude overlay, as a launch lays it over the base. */
   claudeLaunchEnv: (settings: AccountSettings) => Record<string, string>
   processEnvironment?: NodeJS.ProcessEnv
+  /** Override for the active host Antigravity saved-account selection in tests. */
+  antigravitySelection?: () => string | null
 }
 
 /** The account a chat would launch on and its polled usage, with a synchronous witness of every
@@ -123,21 +134,79 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
     return id
   }
   const readingSource = (provider: string) =>
-    provider === 'claude' || provider === 'codex'
+    provider === 'claude' || provider === 'codex' || provider === 'antigravity'
       ? deps.rateLimits()?.usageReadingAccount(provider)
       : null
+  const antigravitySelection = deps.antigravitySelection ?? (() => AGY_HOST_SELECTION.target())
   return {
     accountWitness: (provider) =>
       `${idOf(deps.settings())}:${deps.shellEnvironmentRevision()}:${idOf(readingSource(provider))}`,
     accountUsage: async (provider, accountHome) => {
       const path = agentSessionAccountHomePath(accountHome)
       const service = deps.rateLimits()
-      if ((provider !== 'claude' && provider !== 'codex') || !path || !service) {
+      if (
+        (provider !== 'claude' && provider !== 'codex' && provider !== 'antigravity') ||
+        !path ||
+        !service
+      ) {
         return undefined
       }
       const settings = deps.settings()
-      const reading = service.usageReadingAccount(provider)
       const home = await canonicalHome(path)
+      if (provider === 'antigravity') {
+        if (!isAntigravityHostAccountHome(accountHome)) {
+          return undefined
+        }
+        if (savedChatAuthOverridesAgyHost(settings.antigravityChatAuth)) {
+          return { scope: JSON.stringify([home, 'non-subscription']), nonSubscription: true }
+        }
+        const scope = JSON.stringify([home, 'subscription'])
+        const selected = antigravitySelection()
+        if (selected === null) {
+          return { scope }
+        }
+        const reading = service.usageReadingAccount('antigravity')
+        if (!reading) {
+          return {
+            scope,
+            bootstrap: (notWithinMs) =>
+              service.requestUsageReading(
+                'antigravity',
+                notWithinMs === undefined ? {} : { notWithinMs }
+              )
+          }
+        }
+        const matchesSelected = (limits: ProviderRateLimits | null | undefined): boolean => {
+          const accountId = limits?.usageMetadata?.account?.id ?? null
+          return selected !== '' ? accountId === selected : accountId === null
+        }
+        if (!matchesSelected(service.usageReading('antigravity'))) {
+          return { scope }
+        }
+        const key =
+          selected !== ''
+            ? JSON.stringify([home, selected])
+            : JSON.stringify([home, 'direct', agyDirectLoginBootId(), agyDirectLoginRevision()])
+        return {
+          scope,
+          account: {
+            key,
+            read: () => {
+              if (service.usageReadingAccount('antigravity') !== reading) {
+                return null
+              }
+              const current = service.usageReading('antigravity')
+              return matchesSelected(current) ? current : null
+            },
+            refresh: (notWithinMs) =>
+              service.requestUsageReading(
+                'antigravity',
+                notWithinMs === undefined ? {} : { notWithinMs }
+              )
+          }
+        }
+      }
+      const reading = service.usageReadingAccount(provider)
       if (provider === 'claude') {
         // Billing follows the env a launch computes now, through the launch's own composition.
         const environment = createStructuredAgentEnvironmentResolvers({

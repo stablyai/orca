@@ -106,6 +106,7 @@ const agyHit = ({ id, group: g }: { id?: string; group?: string }, s: Scope) =>
   s === 'all' ||
   s === 'unknown' ||
   (id ? id.startsWith(`${s}-`) : Boolean(g) && /^gemini\b/i.test(g!) === (s === 'gemini'))
+export const antigravityBucketMatchesScope = agyHit
 const demandWins = (r: ProviderRateLimits, d?: Demand) => {
   const fw = d?.provider === 'claude' && d.scope !== 'ordinary' ? r.fableWeekly : null
   return d?.provider === 'antigravity'
