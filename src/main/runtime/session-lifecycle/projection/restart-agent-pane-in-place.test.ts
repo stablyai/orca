@@ -40,6 +40,7 @@ let folder: string
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   rmSync(folder, { recursive: true, force: true })
 })
 
@@ -265,6 +266,8 @@ it('does not stop a new process registered on the same terminal during checks', 
 })
 
 it("continues another organization's Claude chat only on a consented move to the selected account", async () => {
+  // The launch line depends on the login shell: csh gets no variable.
+  vi.stubEnv('SHELL', '/bin/bash')
   const launches: { env?: string; onCommand: boolean }[] = []
   for (const [allowed, useSelectedAccount] of [
     [false, true],

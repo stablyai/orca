@@ -83,12 +83,8 @@ it.each([
     undefined,
     "try { $env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG='1'; claude '--resume' 's-1' } finally { Remove-Item Env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG -ErrorAction SilentlyContinue }"
   ],
-  [
-    'win32',
-    'cmd',
-    undefined,
-    'set "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1" && claude "--resume" "s-1" & set "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG="'
-  ]
+  // cmd can only set it for the whole shell, where an interrupted launch would leave it behind.
+  ['win32', 'cmd', undefined, 'claude "--resume" "s-1"']
 ] as const)(
   "turns off Claude's other-account screen on the launched command only (%s, %s, %s)",
   (platform, shell, typedLineShell, expected) => {

@@ -59,6 +59,8 @@ const ACCOUNT_DIALOG_OFF_WORD = `${CLAUDE_DISABLE_ACCOUNT_DIALOG_ENV}=1`
  * hand-typed `claude`, and it reaches Claude inside WSL, whose wsl.exe drops env not in WSLENV.
  * A shell not known to run `NAME=value command` (csh, or one Orca cannot name: SSH, WSL, a
  * renderer-built restart) keeps the screen rather than risk failing the launch.
+ * cmd keeps it too: it can only set the variable for the whole shell, and a line interrupted
+ * before its cleanup would leave later launches there without the screen.
  */
 export function withClaudeAccountDialogOff(
   launch: string,
@@ -70,10 +72,11 @@ export function withClaudeAccountDialogOff(
     // `finally` so a terminating error in the launch still leaves the shell without it.
     return `try { $env:${name}='1'; ${launch} } finally { ${clearEnvCommand(name, shell)} }`
   }
-  if (shell === 'cmd') {
-    return `set "${name}=1" && ${launch} & ${clearEnvCommand(name, shell)}`
-  }
-  if (!typedLineShell || !PER_COMMAND_ASSIGNMENT_SHELLS.has(typedLineShell)) {
+  if (
+    !isPosixStartupShell(shell) ||
+    !typedLineShell ||
+    !PER_COMMAND_ASSIGNMENT_SHELLS.has(typedLineShell)
+  ) {
     return launch
   }
   return `${ACCOUNT_DIALOG_OFF_WORD} ${launch}`
