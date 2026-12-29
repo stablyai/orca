@@ -43,9 +43,14 @@ export function buildFolderWorkspaceStartupPayload({
             submitPastedPrompt: Boolean(startupPlan.followupPrompt)
           })
         },
+        ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
         ...(startupPlan.draftPrompt ? { draftPrompt: startupPlan.draftPrompt } : {}),
         ...(startupPlan.startupCommandDelivery
           ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
+          : {}),
+        // Command Code lacks prompt-submit hooks; seed working status as worktree and tab launches do.
+        ...(quickAgent === 'command-code' && !launchDraftPrompt && note.trim().length > 0
+          ? { initialAgentStatus: { agent: quickAgent, prompt: note.trim() } }
           : {}),
         telemetry: {
           agent_kind: tuiAgentToAgentKind(quickAgent),
