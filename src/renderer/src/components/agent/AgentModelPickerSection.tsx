@@ -1,101 +1,138 @@
 import type { ReactNode, Ref } from 'react'
-import { Check, Settings, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Settings, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 export type AgentModelPickerRow = {
   key: string
-  icon: ReactNode
+  icon?: ReactNode
   label: string
   detail?: string
   current?: boolean
+  legacy?: boolean
   disabled?: boolean
-  /** The agent this row starts, and what the row chooses for it. */
-  setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices }
-  onSelect: (close?: boolean) => void
+  /** Shows or hides further rows in place, rather than picking anything. */
+  toggles?: 'open' | 'closed'
+  /** The agent this row starts, and what the row chooses for it; `null` drops any choice. */
+  setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices | null }
+  onSelect: (close: boolean) => void
 }
 
 export type AgentModelPickerSectionContent = {
   key: string
   title?: string
   rows: AgentModelPickerRow[]
-  onMore?: () => void
-  more?: number
+  /** Its models are still loading: rows of the real height hold their place. */
+  loading?: boolean
 }
 
-/** One group of the list, whose heading says how many rows it holds back. */
+const SKELETON_WIDTHS = ['46%', '58%', '40%', '52%']
+
+/** Holds a group's place at its real row height while its models load; no animation. */
+export function AgentModelPickerSkeleton(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div role="status">
+      <span className="sr-only">{t('agentPicker.catalogLoading', 'Loading models…')}</span>
+      {SKELETON_WIDTHS.map((width) => (
+        <div key={width} aria-hidden className="flex h-8 items-center gap-2 px-3">
+          <div className="palette-skeleton-static size-4 rounded-[4px]" />
+          <div className="palette-skeleton-static h-2.5 rounded-[4px]" style={{ width }} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** One group of the list, headed by what its rows have in common. */
 export function AgentModelPickerSection({
   section,
-  currentKey,
-  shown,
+  shownKey,
   shownRef,
   disabled,
-  onMore,
   onSelect
 }: {
   section: AgentModelPickerSectionContent
-  currentKey: string | undefined
   /** The row whose setup is open, which anchors it. */
-  shown: AgentModelPickerRow | undefined
+  shownKey: string | undefined
   shownRef: Ref<HTMLDivElement>
   disabled?: boolean
-  onMore: () => void
-  onSelect: (row: AgentModelPickerRow, current: boolean) => void
+  onSelect: (row: AgentModelPickerRow) => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div role="group" aria-label={section.title}>
       {section.title ? (
-        <div className="flex h-8 items-center justify-between pt-1 pr-1 pl-3 text-xs font-medium text-muted-foreground">
+        <div className="flex h-7 items-end px-3 pb-1 text-xs font-medium text-muted-foreground">
           {section.title}
-          {section.more ? (
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="xs"
-              onKeyDown={(event) => event.stopPropagation()}
-              onClick={() => {
-                section.onMore?.()
-                onMore()
-              }}
-            >
-              {t('agentPicker.countMore', '{{count}} more', { count: section.more })}
-            </Button>
-          ) : null}
         </div>
       ) : null}
       <CommandGroup>
-        {section.rows.map((row) => {
-          const current = row.current ?? row.key === currentKey
-          return (
-            <CommandItem
-              key={row.key}
-              ref={row === shown ? shownRef : undefined}
-              value={row.key}
-              selection="palette"
-              density="search"
-              disabled={disabled || row.disabled}
-              data-current={current}
-              aria-current={current || undefined}
-              onMouseDown={(event) => event.preventDefault()}
-              onSelect={() => onSelect(row, current)}
+        {section.rows.map((row) => (
+          <CommandItem
+            key={row.key}
+            ref={row.key === shownKey ? shownRef : undefined}
+            value={row.key}
+            selection="palette"
+            density="search"
+            disabled={disabled || row.disabled}
+            data-current={row.current}
+            aria-current={row.current || undefined}
+            aria-expanded={row.toggles && row.toggles === 'open'}
+            // Focus stays in the search field, so the arrows keep moving through the list.
+            onMouseDown={(event) => event.preventDefault()}
+            onSelect={() => onSelect(row)}
+          >
+            {row.icon ?? (row.toggles === 'open' ? <ChevronUp /> : <ChevronDown />)}
+            <span
+              className="flex min-w-0 flex-1 items-baseline justify-between gap-2"
+              title={[row.label, section.title, row.detail].filter(Boolean).join(' · ')}
             >
-              {row.icon}
-              <span className="min-w-0 flex-1 truncate">{row.label}</span>
+              {/* The source gives way first: variants of one model differ at the end of the name. */}
+              <span
+                className={cn(
+                  'shrink-0 truncate',
+                  row.detail ? 'max-w-4/5' : 'max-w-full',
+                  row.toggles && !row.icon && 'text-muted-foreground'
+                )}
+              >
+                {row.label}
+              </span>
               {row.detail ? (
-                <span className="max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">
+                <span className="min-w-0 truncate text-right text-xs text-muted-foreground">
                   {row.detail}
                 </span>
               ) : null}
-              {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-            </CommandItem>
-          )
-        })}
+            </span>
+            {row.legacy ? (
+              <span
+                data-legacy-tag=""
+                className="shrink-0 rounded-[4px] bg-foreground/7 px-[5px] py-px text-[10.5px] leading-[14px] text-muted-foreground"
+              >
+                {t('agentPicker.legacyTag', 'Legacy')}
+              </span>
+            ) : null}
+            {/* Kept on every row, so a check never rewraps one. */}
+            <span className="flex size-3.5 shrink-0 items-center justify-center">
+              {row.current ? (
+                <Check className="size-3.5 text-muted-foreground" />
+              ) : row.toggles && row.icon ? (
+                row.toggles === 'open' ? (
+                  <ChevronUp className="size-3.5 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="size-3.5 text-muted-foreground" />
+                )
+              ) : null}
+            </span>
+          </CommandItem>
+        ))}
       </CommandGroup>
+      {section.loading ? <AgentModelPickerSkeleton /> : null}
     </div>
   )
 }
@@ -138,7 +175,6 @@ export function AgentModelPickerSearchTrailing({
       className="-mr-1"
       aria-label={settings.label}
       title={settings.label}
-      onKeyDown={(event) => event.stopPropagation()}
       onClick={settings.onSelect}
     >
       <Settings className="size-3.5" />

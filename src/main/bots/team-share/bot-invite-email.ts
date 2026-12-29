@@ -1,16 +1,21 @@
 // The invite email for someone a bot was just shared with, sent by Orca Cloud's sign-in service as
 // this host's signed-in account (the bot's owner). Only the email: the share stands either way.
 import { mainSessionFetch } from '../../network/main-session-fetch'
-import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
 import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cloud-client'
 import type { BotMascotId } from '#shared/bot-avatar'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
-const INVITE_TIMEOUT_MS = 15_000
 const InviteAnswer = lazyZodSchema(() => z.object({ sent: z.boolean() }))
 
-export type BotInviteEmail = { to: string; agentName: string; mascot?: BotMascotId }
+/** `requestId`: one per press of Share or Resend, so no retry inside it mails twice. */
+export type BotInviteEmail = {
+  to: string
+  agentName: string
+  mascot?: BotMascotId
+  requestId: string
+}
 
 /** A call as the host's signed-in account, with its access token and the sign-in service's address. */
 export type BotInviteCloudCall = <T>(
@@ -22,20 +27,20 @@ export async function postBotInvite(
   apiBaseUrl: string,
   accessToken: string,
   invite: BotInviteEmail,
+  signal: AbortSignal,
   fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<boolean> {
   const response = await fetchImpl(`${apiBaseUrl}/v1/desktop/agent-invites`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
-    // One id per send, so the cloud's retry of this request mails once.
     body: JSON.stringify({
       to: invite.to,
       agentName: invite.agentName,
       ...(invite.mascot ? { mascot: invite.mascot } : {}),
-      requestId: randomUUID()
+      requestId: invite.requestId
     }),
     redirect: 'error',
-    signal: AbortSignal.timeout(INVITE_TIMEOUT_MS)
+    signal
   })
   if (response.status === 401) {
     throw new OrcaCloudRequestError(401)
@@ -49,20 +54,25 @@ export async function postBotInvite(
   return answer.data?.sent === true
 }
 
-/** Whether the email went out; false (Email not sent yet) on a host with no Orca Cloud. Never
- *  throws, since a share is never refused for its email. */
+/** Whether the email went out; false (Email not sent) on a host with no Orca Cloud. `signal`
+ *  ends the wait. Never throws, since a share is never refused for its email. */
 export async function sendBotInviteEmail(
   call: BotInviteCloudCall | null,
-  invite: BotInviteEmail
+  invite: BotInviteEmail,
+  signal: AbortSignal
 ): Promise<boolean> {
   if (!call) {
     return false
   }
   try {
-    const result = await call((token, apiBaseUrl) => postBotInvite(apiBaseUrl, token, invite))
+    const result = await waitForPromiseWithSignal(
+      call((token, apiBaseUrl) => postBotInvite(apiBaseUrl, token, invite, signal)),
+      signal
+    )
     return result.status === 'ok' && result.value
   } catch (error) {
-    console.warn('[bots] invite email not sent:', error instanceof Error ? error.message : error)
+    const reason = error instanceof OrcaCloudRequestError ? 'sign-in-refused' : 'unreachable'
+    console.warn('[bots] invite email not sent', { step: 'mail', reason })
     return false
   }
 }

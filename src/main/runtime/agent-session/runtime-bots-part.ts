@@ -363,6 +363,8 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   }
 
   /** Before the scheduler binds, no run can race a removal. */
-  inAutomationLane: WaitCancelRuntime['inAutomationLane'] = (_automationId, operation) =>
-    operation()
+  inAutomationLane: WaitCancelRuntime['parts']['bots']['inAutomationLane'] = (
+    _automationId,
+    operation
+  ) => operation()
 }
