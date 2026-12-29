@@ -51,8 +51,11 @@ describe('app page record', () => {
   it('never goes back to a page that failed while a newer one waited, nor writes over the only way back', () => {
     const shown = drawnPage('1')
     const waiting = recordInstalled(shown, { slot: 'b', buildId: build('2') })
-    expect(mustDrawFirst(recordAsked(waiting))).toBe(true)
-    expect(mustDrawFirst(recordDrawn(recordAsked(waiting)))).toBe(false)
+    expect(mustDrawFirst(recordAsked(waiting), 'b')).toBe(true)
+    // On screen under a reopened chat, so never asked.
+    expect(mustDrawFirst(waiting, 'b')).toBe(true)
+    expect(mustDrawFirst(waiting, 'a')).toBe(false)
+    expect(mustDrawFirst(recordDrawn(recordAsked(waiting)), 'b')).toBe(false)
 
     const failed = withoutBuild(waiting, build('1'))
     expect(withoutBuild(failed, build('2'))).toMatchObject({ slot: null, buildId: null })
