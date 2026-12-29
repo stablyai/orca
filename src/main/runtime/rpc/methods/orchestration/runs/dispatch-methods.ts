@@ -30,6 +30,7 @@ import {
 } from '../../../../orchestration/addressing/orchestration-party'
 import {
   admitChatAssignee,
+  refuseChatInStoppedDistro,
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../chat-assignee-admission'
@@ -67,9 +68,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       const assignee = assigneeParty?.address
       // A chat has no pane, process or agent to probe: it is reached as mail to it is.
       const chatAssignee = assigneeParty ? chatAssigneeOf(assigneeParty) : null
-      if (chatAssignee) {
-        await admitChatAssignee(runtime, chatAssignee, db)
-      }
+      const chatSession = chatAssignee ? await admitChatAssignee(runtime, chatAssignee, db) : null
 
       // Dry-run previews without state changes; skip readiness and use a placeholder Dispatch id.
       if (params.dryRun) {
@@ -162,6 +161,10 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           'stable_pane_required',
           `Terminal ${to} has no stable pane/process incarnation for lifecycle authority.`
         )
+      }
+
+      if (params.inject && chatSession) {
+        await refuseChatInStoppedDistro(chatSession.sessionId)
       }
 
       revalidateLegacyCoordinator?.()
