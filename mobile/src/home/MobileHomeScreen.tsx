@@ -422,10 +422,12 @@ export function MobileHomeScreen() {
             actionTarget
               ? [
                   [
-                    actionTargetConnected && actionTargetPath
-                      ? mobileConnectionPathLabel(actionTargetPath, t)
-                      : null,
-                    hostEndpointLabel(actionTarget.endpoint, t)
+                    ...new Set([
+                      actionTargetConnected && actionTargetPath
+                        ? mobileConnectionPathLabel(actionTargetPath, t)
+                        : null,
+                      hostEndpointLabel(actionTarget, t)
+                    ])
                   ]
                     .filter(Boolean)
                     .join(' · '),
