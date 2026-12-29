@@ -5,7 +5,7 @@ import {
   restoreEol,
   toLf
 } from '../../../../../../shared/editor/saving/editor-line-endings'
-import { matchListIndents } from './rich-markdown-list-indent-style'
+import { matchListIndents, nestsListsLikeEdit } from './rich-markdown-list-indent-style'
 import {
   matchInsertedListMarkers,
   onlyDropsTrailingListItemSpaces
@@ -125,8 +125,11 @@ export function reconcileSerializedMarkdown({
         provedSource(merged))
   // Matched indents are a guess, so they need a proof of their own.
   const indented = roundTrip && matchListIndents(mergeOurs, [tightBase, tightEdit])
+  const indentedMerge = indented && merge(indented[0], indented[1])
   const provedLf =
-    (indented && provedMerge(merge(indented[0], indented[1]))) ??
+    (indentedMerge && nestsListsLikeEdit(indentedMerge, tightEdit)
+      ? provedMerge(indentedMerge)
+      : null) ??
     provedMerge(mergedLf) ??
     // Without the blank line, some edits would turn the list below into text.
     (isTightened ? provedMerge(merge(baseLf, editedLf)) : null)

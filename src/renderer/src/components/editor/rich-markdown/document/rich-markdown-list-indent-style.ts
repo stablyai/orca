@@ -12,6 +12,7 @@ type Item = {
   /** Where the serializer writes this item. */
   canonicalColumn: number
   parent: Item | undefined
+  depth: number
   /** Worked out once: each level asks for the two above it. */
   sourceIndent?: string
 }
@@ -67,7 +68,8 @@ function findLists(lines: readonly string[]): List[] {
       const paddedColumn = columnAfter(padding, contentColumn - 1)
       // Wider padding is code inside the item, which starts after one space.
       const textColumn = padding && paddedColumn - contentColumn < 4 ? paddedColumn : contentColumn
-      open.push({ indent, column, contentColumn, textColumn, canonicalColumn, parent })
+      const depth = open.length
+      open.push({ indent, column, contentColumn, textColumn, canonicalColumn, parent, depth })
     }
     const item = open.at(-1)
     if (item && (marker || inFence || column >= item.contentColumn)) {
@@ -92,38 +94,23 @@ function sourceIndent(item: Item, indents: ReadonlyMap<number, string>): string 
   return item.sourceIndent
 }
 
-/** Whether each item lands under the text of every source item on its parent's level: GitHub reads one that is too
- *  shallow as a sibling, and one that is too deep as text. */
-function fitsParents(list: List, sourceList: List, indents: ReadonlyMap<number, string>): boolean {
-  const textColumns = new Map<number, { min: number; max: number }>()
-  for (const [, { canonicalColumn, textColumn }] of sourceList) {
-    const range = textColumns.get(canonicalColumn)
-    if (!range) {
-      textColumns.set(canonicalColumn, { min: textColumn, max: textColumn })
-    } else {
-      range.min = Math.min(range.min, textColumn)
-      range.max = Math.max(range.max, textColumn)
-    }
-  }
-  return list.every(([, item]) => {
-    const { parent } = item
-    if (!parent) {
-      return true
-    }
-    const newText =
-      columnAfter(sourceIndent(parent, indents)) + parent.contentColumn - parent.column
-    // The parent may be a new item, which gets one space after its marker.
-    const { min, max } = textColumns.get(parent.column) ?? { min: newText, max: newText }
-    const column = columnAfter(sourceIndent(item, indents))
-    return column >= Math.max(max, newText) && column < Math.min(min, newText) + 4
-  })
+/** Whether merged text has the list lines of the edit, each in an item as deep, and each item right under its parent's
+ *  text: GitHub reads a line that is too shallow as outside its item, and an item that is too deep as text. */
+export function nestsListsLikeEdit(merged: string, edited: string): boolean {
+  const [lines, editedLines] = [merged, edited].map((text) => findLists(text.split('\n')).flat())
+  return (
+    lines.length === editedLines.length &&
+    lines.every(([, { column, depth, parent }], index) => {
+      const offset = parent ? column - parent.textColumn : 0
+      return depth === editedLines[index][1].depth && offset >= 0 && offset < 4
+    })
+  )
 }
 
 /** The serializer starts lists at the margin and nests them by the width of the marker. Indents the lists of canonical
  *  texts like their source, so that a new item lands in its list. Null when they are alike or cannot be matched. */
 export function matchListIndents(source: string, canonicals: readonly string[]): string[] | null {
-  const sourceLists = findLists(source.split('\n'))
-  const sourceIndents = sourceLists.map((list) => {
+  const sourceIndents = findLists(source.split('\n')).map((list) => {
     const indents = new Map<number, string>()
     for (const [, { canonicalColumn, indent }] of list) {
       if (!indents.has(canonicalColumn)) {
@@ -138,12 +125,6 @@ export function matchListIndents(source: string, canonicals: readonly string[]):
   const texts = isCanonical ? [] : canonicals.map((canonical) => canonical.split('\n'))
   const lists = texts.map(findLists)
   if (isCanonical || lists.some(({ length }) => length !== sourceIndents.length)) {
-    return null
-  }
-  const fits = lists.every((text) =>
-    text.every((list, index) => fitsParents(list, sourceLists[index], sourceIndents[index]))
-  )
-  if (!fits) {
     return null
   }
   return texts.map((lines, text) => {
