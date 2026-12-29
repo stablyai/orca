@@ -1,5 +1,6 @@
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { RepoHookSettingsChanges } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 
 /** Repo fields the settings pane edits; `null` clears a field across the host transport. */
 export type RepositoryPaneRepoUpdate = Omit<
@@ -15,4 +16,5 @@ export type RepositoryPaneRepoUpdate = Omit<
   ghAccount?: GhAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   browserProfileId?: string | null
+  hookSettingsChanges?: RepoHookSettingsChanges
 }

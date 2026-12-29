@@ -4,9 +4,9 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { RepoHookSettingsChanges } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { findRepoRowForHostScopedWrite } from '../../persistence/tracking-repos/repo-update-operations'
-import { buildSetupAgentStartupHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
+import { applyHookSettingsChanges } from '#shared/workspace-setup/repo-hook-settings-defaults'
 
 import {
   type ExecutionHostId,
@@ -83,7 +83,7 @@ export function registerRepoUpdateHandler(
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
-          setupAgentStartupPolicy?: SetupAgentStartupPolicy
+          hookSettingsChanges?: RepoHookSettingsChanges
           importedExternalWorktreePathsBase?: string[]
           forgottenWorktreePathsRestore?: string[]
         }
@@ -93,7 +93,7 @@ export function registerRepoUpdateHandler(
         assertWslMoveProjectWritable(store, { repoId: args.repoId })
       }
       // Invalid preferences would silently resolve to auto; discard only the malformed field.
-      const { setupAgentStartupPolicy, ...updates } = args.updates
+      const { hookSettingsChanges, ...updates } = args.updates
       if (
         'issueSourcePreference' in updates &&
         updates.issueSourcePreference !== undefined &&
@@ -284,7 +284,7 @@ export function registerRepoUpdateHandler(
         if (isWslMoveSourceHost(args.hostId)) {
           assertWslMoveProjectWritable(store, { repoId: args.repoId })
         }
-        if (!setupAgentStartupPolicy) {
+        if (!hookSettingsChanges) {
           return store.updateRepo(target, { ...updates, ...proven })
         }
         // The lookup the write uses: a miss in any other would replace the row's scripts with defaults.
@@ -296,9 +296,9 @@ export function registerRepoUpdateHandler(
         if (!saved) {
           return null
         }
-        const hookSettings = buildSetupAgentStartupHookSettings(
+        const hookSettings = applyHookSettingsChanges(
           updates.hookSettings ?? saved.hookSettings,
-          setupAgentStartupPolicy
+          hookSettingsChanges
         )
         return store.updateRepo(target, { ...updates, hookSettings, ...proven })
       }

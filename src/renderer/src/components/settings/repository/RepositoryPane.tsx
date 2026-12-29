@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 import type {
   OrcaHooks,
-  RepoHookSettings
+  RepoHookSettings,
+  RepoHookSettingsChanges
 } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type {
   Project,
@@ -150,10 +151,10 @@ export function RepositoryPane({
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
 
-  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) =>
-    updateSelectedRepo(repo.id, {
-      hookSettings: nextSettings
-    })
+  const updateSelectedRepoHookSettings = (
+    _nextSettings: RepoHookSettings,
+    hookSettingsChanges: RepoHookSettingsChanges
+  ) => updateSelectedRepo(repo.id, { hookSettingsChanges })
 
   const refreshRepoWorktrees = useCallback(
     (repoId: string) =>

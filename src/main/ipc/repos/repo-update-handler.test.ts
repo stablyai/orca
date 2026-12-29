@@ -37,7 +37,7 @@ it('keeps scripts another window saved when only the Wait choice is saved', asyn
 
   const scripts = { setup: 'new setup', archive: 'new archive' }
   await save({ hookSettings: { mode: 'auto', setupRunPolicy: 'ask', scripts } })
-  await save({ setupAgentStartupPolicy: 'wait-for-setup' })
+  await save({ hookSettingsChanges: { setupAgentStartupPolicy: 'wait-for-setup' } })
 
   expect(store.getRepos().map((repo) => repo.hookSettings)).toMatchObject([
     { scripts: { setup: 'old setup', archive: 'old archive' } },

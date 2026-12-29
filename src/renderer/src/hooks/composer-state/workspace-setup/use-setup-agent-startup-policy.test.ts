@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
-import { buildSetupAgentStartupHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
+import { applyHookSettingsChanges } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import type { RepoUpdate } from '@/store/repos/repo-state'
 import { useAppStore } from '@/store/index'
 // updateRepo loads this on first use, which can outlast waitFor on a busy CI machine.
@@ -11,9 +11,9 @@ import { useSetupAgentStartupPolicy } from './use-setup-agent-startup-policy'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const savedByHost = (repo: Repo, { setupAgentStartupPolicy }: RepoUpdate): Repo => ({
+const savedByHost = (repo: Repo, { hookSettingsChanges }: RepoUpdate): Repo => ({
   ...repo,
-  hookSettings: buildSetupAgentStartupHookSettings(repo.hookSettings, setupAgentStartupPolicy!)
+  hookSettings: applyHookSettingsChanges(repo.hookSettings, hookSettingsChanges!)
 })
 
 it('ends on the last pick when the choice is flipped faster than it saves', async () => {
@@ -79,7 +79,11 @@ it("never writes a project's Wait choice, or its script, to the copy on another 
   await act(async () => expect(await result.current.savePolicy()).toBe(true))
 
   expect(writes).toEqual([
-    { repoId: 'r', hostId: 'local', updates: { setupAgentStartupPolicy: 'wait-for-setup' } }
+    {
+      repoId: 'r',
+      hostId: 'local',
+      updates: { hookSettingsChanges: { setupAgentStartupPolicy: 'wait-for-setup' } }
+    }
   ])
   expect(useAppStore.getState().repos[0]).toBe(server)
 })

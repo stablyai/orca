@@ -20,10 +20,11 @@ import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-ident
 import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
 import { toRuntimeRepoIdSelector } from '#shared/repository/repo-selector'
 import { WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
-  buildSetupAgentStartupHookSettings,
+  applyHookSettingsChanges,
   getRepoSetupAgentStartupPolicy
 } from '#shared/workspace-setup/repo-hook-settings-defaults'
 
@@ -102,24 +103,25 @@ export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   return sanitized
 }
 
-/** Servers without this capability may ignore the policy-only field, so they get the row's whole settings. */
+/** Servers can change only the startup policy alone; other changes, and older servers, get the row's whole settings. */
 function repoUpdateForOwner(
   updates: RepoUpdate,
   row: Repo,
   target: RuntimeClientTarget
-): RepoUpdate {
-  const { setupAgentStartupPolicy, ...others } = updates
+): RepoUpdate & Pick<RepoHookSettings, 'setupAgentStartupPolicy'> {
+  const { hookSettingsChanges, ...others } = updates
+  if (!hookSettingsChanges || target.kind !== 'environment') {
+    return updates
+  }
+  const { setupAgentStartupPolicy, ...otherChanges } = hookSettingsChanges
   return setupAgentStartupPolicy &&
-    target.kind === 'environment' &&
-    !readCachedRuntimeEnvironmentCapability(
+    Object.keys(otherChanges).length === 0 &&
+    readCachedRuntimeEnvironmentCapability(
       target.environmentId,
       WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
     )
-    ? {
-        ...others,
-        hookSettings: buildSetupAgentStartupHookSettings(row.hookSettings, setupAgentStartupPolicy)
-      }
-    : updates
+    ? { ...others, setupAgentStartupPolicy }
+    : { ...others, hookSettings: applyHookSettingsChanges(row.hookSettings, hookSettingsChanges) }
 }
 
 export const updateRepoChainsByStore = new WeakMap<() => AppState, Map<string, Promise<boolean>>>()
@@ -192,11 +194,11 @@ export function createRepoUpdateActions(
                     { timeoutMs: 15_000 }
                   )
                 ).repo
+          const startupPolicy = sanitizedUpdates.hookSettingsChanges?.setupAgentStartupPolicy
           if (
-            sanitizedUpdates.setupAgentStartupPolicy &&
+            sanitizedUpdates.hookSettingsChanges &&
             (!updatedRepo ||
-              getRepoSetupAgentStartupPolicy(updatedRepo) !==
-                sanitizedUpdates.setupAgentStartupPolicy)
+              (startupPolicy && getRepoSetupAgentStartupPolicy(updatedRepo) !== startupPolicy))
           ) {
             return false
           }

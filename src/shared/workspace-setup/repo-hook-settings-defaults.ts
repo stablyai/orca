@@ -1,5 +1,9 @@
 import { DEFAULT_SETUP_AGENT_STARTUP_POLICY } from './setup-agent-startup-policy'
-import type { RepoHookSettings, SetupAgentStartupPolicy } from './orca-yaml-hook-types'
+import type {
+  RepoHookSettings,
+  RepoHookSettingsChanges,
+  SetupAgentStartupPolicy
+} from './orca-yaml-hook-types'
 
 export function getDefaultRepoHookSettings(): RepoHookSettings {
   return {
@@ -24,15 +28,25 @@ export function buildSetupAgentStartupHookSettings(
   current: RepoHookSettings | undefined,
   setupAgentStartupPolicy: SetupAgentStartupPolicy
 ): RepoHookSettings {
+  return applyHookSettingsChanges(current, { setupAgentStartupPolicy })
+}
+
+export function applyHookSettingsChanges(
+  current: RepoHookSettings | undefined,
+  { setup, archive, ...policies }: RepoHookSettingsChanges
+): RepoHookSettings {
   const defaults = getDefaultRepoHookSettings()
+  const { devcontainerCommands, ...scripts } = { ...defaults.scripts, ...current?.scripts }
   return {
     ...defaults,
     ...current,
     setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-    setupAgentStartupPolicy,
+    ...policies,
     scripts: {
-      ...defaults.scripts,
-      ...current?.scripts
+      ...scripts,
+      // Imported commands belong to the script they came with.
+      ...(setup === undefined ? devcontainerCommands && { devcontainerCommands } : { setup }),
+      ...(archive === undefined ? {} : { archive })
     }
   }
 }

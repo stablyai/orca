@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import type {
   OrcaHooks,
-  RepoHookSettings,
   SetupAgentStartupPolicy,
   SetupRunPolicy
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -33,7 +32,10 @@ import {
 import { RepositorySetupScriptExample } from './RepositorySetupScriptExample'
 import { OrcaYamlApprovalRow } from './OrcaYamlApprovalRow'
 import { RepositoryIssueCommandSetting } from './RepositoryIssueCommandSetting'
-import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
+import {
+  useRepositoryHookSettingsDraft,
+  type SaveHookSettings
+} from './use-repository-hook-settings-draft'
 import { useRepositoryIssueCommand } from './use-repository-issue-command'
 import {
   getRepositoryGitHooksSearchParts,
@@ -54,7 +56,7 @@ type RepositoryHooksSectionProps = {
   copiedTemplate: boolean
   forceVisible?: boolean
   onCopyTemplate: () => void
-  onUpdateHookSettings: (settings: RepoHookSettings) => void | Promise<unknown>
+  onUpdateHookSettings: SaveHookSettings
 }
 
 export function RepositoryHooksSection({
@@ -96,7 +98,13 @@ export function RepositoryHooksSection({
     commitScriptDraft,
     flushScriptDraftOnUnmount,
     updateHookSettingsPolicyDraft
-  } = useRepositoryHookSettingsDraft({ repo, repoHostIdentity, onUpdateHookSettings })
+  } = useRepositoryHookSettingsDraft({
+    repo,
+    repoHostIdentity,
+    onUpdateHookSettings,
+    // A project group puts the saved settings back itself.
+    keepsFailedChanges: gitRepo !== undefined
+  })
   const isFolder = isFolderRepo(repo)
   const hookSearch = getRepositoryGitHooksSearchParts(repo, t)
   const localHookFields = getLocalHookFields(t, isFolder)

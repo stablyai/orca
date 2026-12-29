@@ -76,7 +76,7 @@ export function useSetupAgentStartupPolicy({
         const promise = appStoreActions
           .updateRepo(
             currentRepo.id,
-            { setupAgentStartupPolicy: next },
+            { hookSettingsChanges: { setupAgentStartupPolicy: next } },
             { hostId: getRepoExecutionHostId(currentRepo), expectedRepo: currentRepo }
           )
           .finally(() => pendingSavesRef.current.delete(rowKey))
