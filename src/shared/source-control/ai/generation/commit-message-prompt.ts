@@ -140,8 +140,11 @@ export function tokenizeCustomCommandTemplate(
     const ch = template[i]
     if (quote) {
       if (backslashEscapes && ch === '\\' && quote === '"' && '$`"\\\n'.includes(template[i + 1])) {
-        // As in a shell, double quotes keep every other backslash (`"\d"`) and join a continued line.
-        current += template[i + 1] === '\n' ? '' : template[i + 1]
+        // As in a shell, double quotes keep every other backslash (`"\d"`) and join a continued line,
+        // which can split a `$(` so that the check below misses it.
+        const continuesLine = template[i + 1] === '\n'
+        divergesFromShell ||= continuesLine
+        current += continuesLine ? '' : template[i + 1]
         i += 2
         continue
       }

@@ -53,8 +53,7 @@ describe('backslashes in POSIX double quotes', () => {
   it.each([
     [String.raw`"In German.\nShort."`, String.raw`In German.\nShort.`],
     [String.raw`"\.env$"`, String.raw`\.env$`],
-    [String.raw`"\$5 \"x\" \\"`, '$5 "x" \\'],
-    ['"two \\\nlines"', 'two lines']
+    [String.raw`"\$5 \"x\" \\"`, '$5 "x" \\']
   ])('%s', (typed, word) => {
     const parsed = tokenizeStartupCommand(typed, 'posix')
     expect(parsed).toMatchObject({
