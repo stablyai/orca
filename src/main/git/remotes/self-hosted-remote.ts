@@ -6,15 +6,25 @@ import type { HostedRemote } from './hosted-remote-url'
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
-/** The repository a remote names on a server that `gh` or `glab` is signed in to. */
+export type ForgeRemoteResolver = (
+  repoPath: string,
+  remoteName: string,
+  options: LocalGitExecOptions
+) => Promise<HostedRemote | null>
+
+/** The caller brings the lookup for forges whose own code builds on this folder. */
+export type WebRemoteOptions = LocalGitExecOptions & { resolveForgeRemote?: ForgeRemoteResolver }
+
+/** The repository a remote names on a server that the caller, `gh` or `glab` knows. */
 export async function resolveSelfHostedRemote(
   repoPath: string,
   remoteName: string,
   remoteUrl: string,
-  options: LocalGitExecOptions = {},
+  options: WebRemoteOptions = {},
   batch?: GitHubHostAuthBatch
 ): Promise<HostedRemote | null> {
   return (
+    (await options.resolveForgeRemote?.(repoPath, remoteName, options)) ??
     (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl, options, batch)) ??
     (await resolveSelfManagedGitLabRemote(repoPath, remoteName, remoteUrl, options))
   )

@@ -8,6 +8,7 @@ import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/
 import { getHistory, getHistoryRefs } from '../../git/source-control/history'
 import { gitFastForward, gitFetch, gitPull, gitPush } from '../../git/remotes/remote'
 import { getRemoteCommitUrl, getRemoteFileUrl } from '../../git/remotes/repo-remote-queries'
+import { resolveForgeRemote } from './forge-web-remote'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -199,11 +200,14 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       }),
     getRemoteFileUrl: async (worktreePath, relativePath, line, endLine) => {
       await awaitWindowsHostGitEnvironmentReady({ ...base, cwd: worktreePath })
-      return getRemoteFileUrl(worktreePath, relativePath, line, endLine, base)
+      return getRemoteFileUrl(worktreePath, relativePath, line, endLine, {
+        ...base,
+        resolveForgeRemote
+      })
     },
     getRemoteCommitUrl: async (worktreePath, sha) => {
       await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
-      return getRemoteCommitUrl(worktreePath, sha)
+      return getRemoteCommitUrl(worktreePath, sha, { resolveForgeRemote })
     }
   }
 }
