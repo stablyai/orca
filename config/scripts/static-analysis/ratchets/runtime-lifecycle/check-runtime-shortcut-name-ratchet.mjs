@@ -9,6 +9,7 @@ import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 // `runtime.<name>` is a shortcut that hides which controller of which part does the work. The members of
 // the `*CommandSurface` types are the shortcuts still offered. They are resolved from syntax, because
 // loading the main process's types would take many seconds.
+// Most names left may stay: moving them only lengthens the call, and Linear's would lose its lazy load.
 
 const BASELINE_PATH = 'config/runtime-shortcut-name-baseline.txt'
 const SURFACES_FILE = 'src/main/runtime/construction/runtime-installed-command-surfaces.ts'

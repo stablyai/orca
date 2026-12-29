@@ -133,31 +133,33 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
     }
   })
   const far: ExecutionHostId = 'runtime:devbox'
+  const threads = empty
+    ? []
+    : [
+        ...OPEN_THREADS.map((thread) =>
+          options.unnamed && thread.tab.id === 'totals'
+            ? { ...thread, paneTitle: '✳ Claude Code' }
+            : thread
+        ),
+        ...(grouped ? [NO_PROJECT_THREAD] : []),
+        ...(options.twoComputers
+          ? [
+              {
+                ...NO_PROJECT_THREAD,
+                paneKey: 'launch-far',
+                worktree: { ...NO_PROJECT_THREAD.worktree, hostId: far }
+              }
+            ]
+          : [])
+      ]
+  const terminals = view?.plainTerminals && !empty ? [TERMINAL] : []
   useUnifiedThreads.setState({
     ...NO_UNIFIED_THREADS,
     actions: { open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} },
-    threadPanes: new Set(OPEN_THREADS.map((thread) => thread.paneKey)),
-    threads: empty
-      ? []
-      : [
-          ...OPEN_THREADS.map((thread) =>
-            options.unnamed && thread.tab.id === 'totals'
-              ? { ...thread, paneTitle: '✳ Claude Code' }
-              : thread
-          ),
-          ...(grouped ? [NO_PROJECT_THREAD] : []),
-          ...(options.twoComputers
-            ? [
-                {
-                  ...NO_PROJECT_THREAD,
-                  paneKey: 'launch-far',
-                  worktree: { ...NO_PROJECT_THREAD.worktree, hostId: far }
-                }
-              ]
-            : [])
-        ],
+    threadPanes: new Map([...threads, ...terminals].map((thread) => [thread.paneKey, 'open'])),
+    threads,
     closed: empty ? [] : CLOSED,
-    terminals: view?.plainTerminals && !empty ? [TERMINAL] : [],
+    terminals,
     archived: empty
       ? []
       : options.manyDone
@@ -190,6 +192,10 @@ function list(view: Partial<UnifiedSidebarView>, options: Options = {}) {
 
 export const byProject = list({}, { front: 'totals', openArchived: true, height: 1080 })
 export const flat = list({ threadGroupBy: 'none', plainTerminals: true }, { front: 'totals' })
+export const terminalHover = list(
+  { threadGroupBy: 'none', plainTerminals: true },
+  { width: 238, hover: `[data-thread-list-row="${TERMINAL.paneKey}"] [data-thread-target]` }
+)
 export const byStatus = list(
   { threadGroupBy: 'agent-status', plainTerminals: true },
   { front: 'totals', height: 1080 }
@@ -211,6 +217,10 @@ export const twoComputers = list(
 export const frontPastCap = list({}, { front: 'oldest' })
 export const currentWorkspace = list({})
 export const workspaceHoverCard = list({}, { hover: '[data-thread-target][aria-current]' })
+export const workingThreadHoverCard = list(
+  {},
+  { front: 'totals', hover: '[aria-label^="Fix the failing totals"]', height: 480 }
+)
 export const folded = list({}, { folded: ['orca', 'shop'], height: 480 })
 export const doneOpen = list({}, { openArchived: true, folded: ['orca', 'shop'], height: 640 })
 export const fewerParts = list(
