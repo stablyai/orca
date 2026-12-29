@@ -393,7 +393,8 @@ export function NativeChatComposerField({
                 />
               ))}
             </ComposerAttachmentRow>
-            <div className={cn('group/suggestion relative', oneRow && 'min-w-0 flex-1')}>
+            {/* A zero-width editor fits beside the full-width attachment row and strands the mic. */}
+            <div className={cn('group/suggestion relative', oneRow && 'min-w-px flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
