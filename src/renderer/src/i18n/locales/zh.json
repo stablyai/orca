@@ -3504,7 +3504,8 @@
       "composerCreateHandoff": {
         "reopen": "重新打开",
         "preparationTimedOut": "工作树准备超时",
-        "needsInput": "需要更多输入，因此未创建工作树"
+        "needsInput": "需要更多输入，因此未创建工作树",
+        "needsSetupChoice": "未为 {{project}} 创建工作区。请重新选择该项目，并选择是否运行其设置。"
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "正在检出文件… {{percent}}%",
@@ -31007,6 +31008,7 @@
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -31065,6 +31067,7 @@
       "resultsToThreadUnsupported": "事件所在的话题（Orca Cloud 尚不支持）",
       "resultsToNone": "不发送",
       "channelPlaceholder": "#频道名或 Slack 链接",
+      "anyChannelPlaceholder": "频道或群组的名称",
       "channelLabel": "频道",
       "prompt": "它要做什么？",
       "when": "运行时机",
