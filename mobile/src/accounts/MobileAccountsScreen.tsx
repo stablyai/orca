@@ -246,9 +246,14 @@ export function MobileAccountsScreen() {
             accessory={busyAccountId === `${provider}:default` ? spinner : undefined}
             selected={activeAccountId === null}
             onPress={
-              switchBlocked || activeAccountId === null
+              switchBlocked
                 ? undefined
-                : () => void selectAccount(provider, null)
+                : () => {
+                    // The picked row keeps its press so screen readers still hear it as selected.
+                    if (activeAccountId !== null) {
+                      void selectAccount(provider, null)
+                    }
+                  }
             }
           />
           {accounts.orderedAccounts[provider].map((account) => {
