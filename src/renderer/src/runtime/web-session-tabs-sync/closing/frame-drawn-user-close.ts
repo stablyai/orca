@@ -94,12 +94,13 @@ export function withoutClosedWslTerminals(session: WorkspaceSessionState): Works
   if (kept.length === 0) {
     return session
   }
-  const tabsByWorktree = Object.fromEntries(
-    Object.entries(session.tabsByWorktree).map(([worktreeId, tabs]) => [
-      worktreeId,
-      tabs.filter((tab) => !isCloseKept(kept, worktreeId, tab.id))
-    ])
-  )
+  const tabsByWorktree = { ...session.tabsByWorktree }
+  for (const { worktreeId } of kept) {
+    const tabs = tabsByWorktree[worktreeId]
+    if (tabs) {
+      tabsByWorktree[worktreeId] = tabs.filter((tab) => !isCloseKept(kept, worktreeId, tab.id))
+    }
+  }
   return filterWorkspaceSessionTabs(
     { ...session, tabsByWorktree },
     (worktreeId, tab) => !isCloseKept(kept, worktreeId, tab.entityId)
