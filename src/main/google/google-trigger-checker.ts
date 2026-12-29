@@ -50,7 +50,7 @@ export class GoogleTriggerChecker {
   /** Each pending Calendar timer, with the rule and account it was set for. */
   private readonly timers = new Map<string, { timer: Timer; target: string }>()
   private readonly fired = new Set<string>()
-  private readonly calendarEventsSeenBeforeStart = new Set<string>()
+  private readonly calendarEventsSeenBeforeStart = new Map<string, string>()
   private warnedUnreadableDefault = false
 
   constructor(private readonly deps: GoogleTriggerCheckerDeps) {}
@@ -130,13 +130,19 @@ export class GoogleTriggerChecker {
     }
   }
 
-  // A rule that moved to another account (its own, or the default changed) stops its old timers.
+  // A rule that moved to another account (its own, or the default changed) or stopped listening
+  // drops its old timers and forgets the meetings it saw.
   private dropStaleTimers(targets: GoogleRuleTarget[]): void {
     const current = new Set(targets.filter(isCalendarTarget).map(timerTarget))
     for (const [id, entry] of this.timers) {
       if (!current.has(entry.target)) {
         ;(this.deps.clearTimer ?? clearTimeout)(entry.timer)
         this.timers.delete(id)
+      }
+    }
+    for (const [id, seenFor] of this.calendarEventsSeenBeforeStart) {
+      if (!current.has(seenFor)) {
+        this.calendarEventsSeenBeforeStart.delete(id)
       }
     }
   }
@@ -270,10 +276,10 @@ export class GoogleTriggerChecker {
         return
       }
     } else if (target.rule.minutesBefore === 0) {
-      this.calendarEventsSeenBeforeStart.add(id)
+      this.calendarEventsSeenBeforeStart.set(id, timerTarget(target))
       if (this.calendarEventsSeenBeforeStart.size > MAX_REMEMBERED_FIRES) {
         this.calendarEventsSeenBeforeStart.delete(
-          this.calendarEventsSeenBeforeStart.values().next().value ?? ''
+          this.calendarEventsSeenBeforeStart.keys().next().value ?? ''
         )
       }
     }
