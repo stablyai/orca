@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Reverse the first checkout on fresh workers to isolate snapshot costs
+run-name: Identify the high water mark in twelve clean ARM64 preflights
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Source snapshot on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Clean snapshot on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -18,9 +18,9 @@ jobs:
         include:
           - os: ubuntu-24.04-arm
             order: parent-first
-          - os: ubuntu-24.04
+          - os: ubuntu-24.04-arm
             order: head-first
-    timeout-minutes: 37
+    timeout-minutes: 35
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -42,7 +42,7 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Check every path on Node and Bun then measure index loading and eight real preflights
+      - name: Alternate revisions on fresh caches and attribute memory at peak usage
         shell: bash
         run: |
           set -euo pipefail
@@ -50,173 +50,6 @@ jobs:
           test "$(git rev-parse HEAD~1)" = efe74c5862342856d0c56bf301fb5625cdf536ed
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/proof.mjs" <<'PROBE'
-          import {createHash}from 'node:crypto'
-          import path from 'node:path'
-          import {pathToFileURL,fileURLToPath}from 'node:url'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import {execFileSync}from 'node:child_process'
-          const d=path.dirname(fileURLToPath(import.meta.url))
-          const fromRoot=rel=>import(pathToFileURL(path.resolve('config/scripts',rel+'.mjs')))
-          const {createTreeSnapshot,openTreeSnapshot}=await fromRoot('static-analysis/tree-snapshot/tree-snapshot')
-          const {MAX_FILE_BYTES:max}=await fromRoot('static-analysis/tree-snapshot/tree-snapshot-source')
-          const {resolvePinnedBunExecutable}=await fromRoot('tool-invocation/pinned-bun-executable')
-          const odd=process.platform==='win32'?'unicode-⚡空 🧪.mjs':'unicode-⚡空 \n"🧪.mjs'
-          const run=(exe,env,action,dir)=>{
-           const args=[fileURLToPath(import.meta.url),action,dir]
-           return execFileSync(exe,args,{encoding:'utf8',env:{...process.env,...env},windowsHide:true,timeout:26000}).trim()
-          }
-          if(process.argv[2]==='read'){
-           const dir=process.argv[3]
-           const files=JSON.parse(fs.readFileSync(path.join(dir,'request.json'),'utf8'))
-           const snapshot=openTreeSnapshot(dir)
-           assert.ok(snapshot)
-           assert.equal(openTreeSnapshot(process.cwd()),null)
-           const digest=createHash('sha256')
-           for(const sequence of [files,[...files].reverse(),[files[2],files[0],files[2],files.at(-1)]]){
-            let j=0
-            for(const [file,text] of snapshot.entries(sequence)){
-             assert.equal(file,sequence[j++])
-             assert.equal(text===fs.readFileSync(path.join(dir,file+'.expected'),'utf8'),true,file)
-             digest.update(JSON.stringify([file,text.length])).update(text)
-            }
-            assert.equal(j,sequence.length)
-           }
-           assert.deepEqual([...snapshot.read(files,['⚡','bar']).keys()],files.filter(file=>/⚡|bar/.test(fs.readFileSync(path.join(dir,file+'.expected'),'utf8'))))
-           assert.equal(snapshot.has('first.ts'),true)
-           assert.equal(snapshot.has('empty.ts'),true)
-           assert.equal(snapshot.has('extra.js'),true)
-           assert.equal(snapshot.has('late.ts'),false)
-           assert.equal(snapshot.has('oversize.ts'),false)
-           assert.equal(snapshot.has('notjs.md'),false)
-           assert.equal(snapshot.has('missing.ts'),false)
-           assert.equal(snapshot.read(['missing.ts']).size,0)
-           console.log(digest.digest('hex'))
-          }else{
-           const dir=fs.mkdtempSync(path.join(d,'snapshot-fixture-'))
-           const files=[]
-           function add(file,text){
-            files.push(file)
-            fs.writeFileSync(path.join(dir,file),text)
-            fs.writeFileSync(path.join(dir,file+'.expected'),text)
-           }
-           try{
-            add('first.ts','first')
-            add('empty.ts','')
-            add(odd,'⚡ \\ ü\n')
-            add('full.ts',Buffer.alloc(max,97))
-            add('near.cjs',Buffer.alloc(max-1,98))
-            add('empty-tail.ts','')
-            add('oversize.ts','bar'+'X'.repeat(max))
-            add('notjs.md','extra')
-            for(let i=0;i<257;i++)add('item'+i+'.tsx','content '+i+'\r\n')
-            add('extra.js','export const bar = null\n')
-            const env=await createTreeSnapshot(dir,[...files,'missing.ts'])
-            Object.assign(process.env,env)
-            const folder=Object.values(env)[0]
-            const index=path.join(folder,'index.json')
-            const info=JSON.parse(fs.readFileSync(index,'utf8'))
-            fs.writeFileSync(path.join(dir,'first.ts'),'changed after snapshot')
-            fs.unlinkSync(path.join(dir,'empty.ts'))
-            add('late.ts','bar')
-            fs.writeFileSync(path.join(dir,'request.json'),JSON.stringify(files))
-            const candidate=run(process.execPath,env,'read',dir)
-            assert.equal(candidate,run(resolvePinnedBunExecutable(process.cwd()),env,'read',dir))
-            console.log('PASS Node and Bun',files.length,'files, boundary sizes, first and empty, Unicode, missing and reordered reads',candidate)
-            if(info.offsets){
-             for(const values of [[],[2],[-1],[.5],[max+1],['5'],[7,3],[Number.MAX_SAFE_INTEGER+1]]){
-              const copy=structuredClone(info)
-              if(values.length)copy.offsets.splice(1,values.length,...values)
-              else copy.offsets.pop()
-              if(values[0]===2)copy.offsets[0]=2
-              fs.writeFileSync(index,JSON.stringify(copy))
-              assert.throws(()=>openTreeSnapshot(dir),/Invalid source snapshot/)
-             }
-             fs.writeFileSync(index,JSON.stringify(info))
-             fs.truncateSync(path.join(folder,'contents'),2)
-             assert.throws(()=>openTreeSnapshot(dir).read(['first.ts']),/Incomplete source snapshot/)
-             console.log('PASS malformed offsets and truncated snapshot rejected')
-            }
-            const none=await createTreeSnapshot(dir,['removed.ts','notjs.md'])
-            Object.assign(process.env,none)
-            assert.equal(openTreeSnapshot(dir).has('notjs.md'),false)
-            assert.deepEqual([...openTreeSnapshot(dir).read(['notjs.md'])],[['notjs.md','extra']])
-            console.log('PASS no snapshotted sources')
-           }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})}
-          }
-          PROBE
-          cat > "$RUNDIR/full.mjs" <<'PROBE'
-          import {createHash}from 'node:crypto'
-          import path from 'node:path'
-          import {pathToFileURL,fileURLToPath}from 'node:url'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import {execFileSync}from 'node:child_process'
-          const d=path.dirname(fileURLToPath(import.meta.url)),root=process.cwd()
-          const fromRoot=rel=>import(pathToFileURL(path.resolve('config/scripts',rel+'.mjs')))
-          const {createTreeSnapshot,openTreeSnapshot}=await fromRoot('static-analysis/tree-snapshot/tree-snapshot')
-          const {listTrackedFiles}=await fromRoot('static-analysis/ratchet-baseline/ratchet-baseline')
-          const {resolvePinnedBunExecutable}=await fromRoot('tool-invocation/pinned-bun-executable')
-          const files=listTrackedFiles(root,[]).filter(f=>/\.[cm]?[jt]sx?$/.test(f))
-          if(process.argv[2]==='check'){
-           const snapshot=openTreeSnapshot(root)
-           assert.ok(snapshot)
-           let i=0,n=0
-           const hash=createHash('sha256')
-           const script='config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'
-           for(const [f,text] of snapshot.entries(files)){
-            assert.equal(f,files[i++])
-            assert.equal(text===fs.readFileSync(f,'utf8'),true,f)
-            if(f!==script)hash.update(JSON.stringify([f,text.length])).update(text)
-            if(snapshot.has(f))n++
-           }
-           assert.equal(i,files.length)
-           assert.ok(n>43000)
-           console.log('PASS',i,'paths',n,'stored',hash.digest('hex'))
-          }else{
-           const env=await createTreeSnapshot(root,files)
-           const fn=path.join(Object.values(env)[0],'index.json')
-           const size=fs.statSync(fn).size
-           console.log('Index',size,'bytes')
-           const read=exe=>execFileSync(exe,[fileURLToPath(import.meta.url),'check'],{encoding:'utf8',windowsHide:true,env:{...process.env,...env},timeout:180000}).trim()
-           const result=read(process.execPath)
-           assert.equal(result,read(resolvePinnedBunExecutable(root)))
-           console.log(result)
-          }
-          PROBE
-          cat > "$RUNDIR/sample.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL,fileURLToPath}from 'node:url'
-          import {execFileSync}from 'node:child_process'
-          import assert from 'node:assert/strict'
-          const here=rel=>import(pathToFileURL(path.resolve('config/scripts',rel+'.mjs')))
-          const root=process.cwd()
-          if(process.argv[2]==='read'){
-           const {openTreeSnapshot}=await here('static-analysis/tree-snapshot/tree-snapshot')
-           const usage=process.cpuUsage(),t=performance.now()
-           const index=openTreeSnapshot(root)
-           assert.ok(index.has('config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'))
-           const elapsed=performance.now()-t,c=process.cpuUsage(usage)
-           console.log(JSON.stringify([elapsed,(c.user+c.system)/1000,process.resourceUsage().maxRSS/1024]))
-          }else{
-           const {ratchetTreeEnv}=await here('static-analysis/ratchet-runner/run-ratchets')
-           const {resolvePinnedBunExecutable}=await here('tool-invocation/pinned-bun-executable')
-           const env=await ratchetTreeEnv(root,4)
-           const dir=Object.values(env)[0]
-           assert.ok(dir)
-           const size=fs.statSync(path.join(dir,'index.json')).size
-           const exe={node:process.execPath,bun:resolvePinnedBunExecutable(root)}
-           const kind=process.argv[2]
-           const mean=values=>values.reduce((a,b)=>a+b,0)/values.length
-           for(const [runtime,cmd]of Object.entries(exe)){
-            const rows=Array.from({length:6},()=>JSON.parse(execFileSync(cmd,[fileURLToPath(import.meta.url),'read'],{encoding:'utf8',env:{...process.env,...env},windowsHide:true,timeout:45000})))
-            const summary=[0,1,2].map(i=>mean(rows.map(r=>r[i])).toFixed(2))
-            console.log('Open',kind,runtime,'bytes',size,'wall ms CPU ms max RSS MiB',...summary)
-           }
-          }
-          PROBE
           cat > "$RUNDIR/cycle.py" <<'PROBE'
           from pathlib import Path
           import sys,os,json,subprocess as sp,re,hashlib,shutil
@@ -255,25 +88,24 @@ jobs:
           env['NO_COLOR']='1'
           def run(args,timeout=260):
            return sp.run(args,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=timeout)
-          phases=['first','repeat1','repeat2','repeat3']
+          phases=['cold-1','cold-2','cold-3']
           digest={}
           tasks={}
           retire('install')
           order=[('before',parent),('after',real)]
           if os.environ.get('PAIR')=='head-first':order.reverse()
-          for label,ref in order:
-           git('switch','--detach',ref)
-           assert not git('status','--porcelain')
-           temp=d/'work'/label/'tmp'
-           temp.mkdir(parents=True)
-           env['TMPDIR']=str(temp)
-           sp.run(['node',d/'sample.mjs',label],env=env,check=True,timeout=120)
-           setup=run(['pnpm','run','build:packages'])
-           print('Developer dependencies ready',label,setup.stdout[-280:],flush=True)
-           setup.check_returncode()
-           retire(label+'-setup')
-           try:
-            for phase in phases:
+          for phase in phases:
+           for label,ref in order:
+            git('switch','--detach',ref)
+            assert not git('status','--porcelain')
+            temp=d/'work'/label/phase/'tmp'
+            temp.mkdir(parents=True)
+            env['TMPDIR']=str(temp)
+            setup=run(['pnpm','run','build:packages'])
+            print('Developer dependencies ready',label,setup.stdout[-280:],flush=True)
+            setup.check_returncode()
+            retire(label+phase+'-setup')
+            try:
              fingerprint=edit(phase)
              assert digest.setdefault(phase,fingerprint)==fingerprint
              print('::group::'+label+' '+phase+' '+str(fingerprint),flush=True)
@@ -287,13 +119,14 @@ jobs:
              assert 'unit tests' in tasknames
              assert any(t.startswith('typecheck (tsconfig.node')for t in tasknames),tasknames
              tasks[label,phase]=tasknames
-           finally:reset()
-           retire(label)
+            finally:reset()
+            retire(label+phase)
+           order.reverse()
           assert len(set(digest.values()))==len(phases)
           git('switch','--detach',real)
           expected=set()
           metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
-          out=['### One shared test, four edits','','Both versions use the same two CPUs and run the actual preflight including tests and typechecking. Caches start empty for each version, then three edits reuse that version’s caches.','','| Edit | Version | Tasks | Wall s | CPU s | Peak MiB | MiB s | Stable PSS MiB | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
+          out=['### Fresh preflights on ARM64','','Both versions use the same two CPUs and run the actual preflight including tests and typechecking. Every command starts with empty checkout caches. Each host runs three distinct edits in alternating order.','','| Edit | Version | Tasks | Wall s | CPU s | Peak MiB | MiB s | Stable PSS MiB | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
           for phase in phases:
            before,after=(tasks[name,phase]for name in ('before','after'))
            assert len(after)>=12 and not (after-before) and before-after==expected,(before-after,after-before)
@@ -303,9 +136,9 @@ jobs:
             out.append(f'| {phase} | {label} | {len(tasks[label,phase])} | '+' | '.join(f'{r[k]:.3f}' for k in ('wall','cpu','peak','memorySeconds','stable','writes'))+' |')
           from statistics import mean
           for label in ('before','after'):
-           repeats=[m for m in metrics if m['kind']==label and m['label'].startswith('repeat')]
+           repeats=[m for m in metrics if m['kind']==label and m['label'].startswith('cold-')]
            assert len(repeats)==3
-           out.append('| Repeat mean | '+label+' | '+str(len(tasks[label,'repeat1']))+' | '+' | '.join(f'{mean(m[k]for m in repeats):.3f}' for k in ('wall','cpu','peak','memorySeconds','stable','writes'))+' |')
+           out.append('| Cold mean | '+label+' | '+str(len(tasks[label,'cold-1']))+' | '+' | '.join(f'{mean(m[k]for m in repeats):.3f}' for k in ('wall','cpu','peak','memorySeconds','stable','writes'))+' |')
           for m in metrics:
            print('Metric',json.dumps({k:round(v,3)if type(v)==float else v for k,v in m.items()}))
           print(*out,sep='\n')
@@ -349,6 +182,14 @@ jobs:
                       before=space(p)
                       v=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines()if l.startswith(('Pss_Anon:','Pss_Shmem:','SwapPss:')))/1024
                       role=(p/'comm').read_text().strip()
+                      args=(p/'cmdline').read_bytes().decode('utf8','replace').split('\0')
+                      for name in args[:8]:
+                          if name.startswith('-') or not name:continue
+                          leaf=name.rsplit('/',1)[-1]
+                          if leaf.endswith(('.mjs','.ts','.cjs','.js'))and len(leaf)<90 and all(c.isalnum()or c in '._-'for c in leaf):
+                              role=leaf
+                              break
+                          if leaf=='check'and role in ('bun','bun.exe'):role='bun check'
                       after=space(p)
                       if before!=after or after in ids:stable=False
                       ids.add(after)
@@ -366,7 +207,7 @@ jobs:
           last=lastTime=0
           t=time.monotonic()
           p=sp.Popen(sys.argv[3:])
-          samples=0
+          samples=0;atPeak={};stableRoles={};when=0;timings={}
           while p.poll() is None:
               measured=max(0,anon()-base)
               peak=max(measured,peak)
@@ -374,9 +215,14 @@ jobs:
               memorySeconds+=(measured+last)/2*(now-lastTime)
               lastTime=now;last=measured
               v,parts,valid=tree(p.pid)
+              if measured>=peak:
+                  atPeak=parts;when=round(now,3)
+              for role,value in parts.items():
+                  entry=timings.setdefault(role,[round(now,3),round(now,3)])
+                  entry[1]=round(now,3)
               if v>pss:roles=parts;pss=v
               if valid:
-                  stablePeak=max(stablePeak,v)
+                  if v>stablePeak:stablePeak=v;stableRoles=parts
                   for k,value in parts.items():high[k]=max(high.get(k,0),value)
                   if parts.get('esbuild'):peakClient=max(peakClient,v-parts['esbuild'])
               else:unstable+=1
@@ -389,7 +235,7 @@ jobs:
           if p.returncode:sys.exit(p.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0 and stablePeak>0
-          row=dict(kind=kind,label=label,wall=wall,cpu=r.ru_utime+r.ru_stime,pss=pss,stable=stablePeak,roles=roles,roleHigh=high,buildClient=peakClient,peak=peak,memorySeconds=memorySeconds+last*(wall-lastTime)/2,writes=r.ru_oublock/2048,rss=r.ru_maxrss/1024,baseline=base,samples=samples,unstable=unstable,scope=os.environ.get('METER_SCOPE','runner'))
+          row=dict(atPeak=atPeak,when=when,stableRoles=stableRoles,timings=timings,kind=kind,label=label,wall=wall,cpu=r.ru_utime+r.ru_stime,pss=pss,stable=stablePeak,roles=roles,roleHigh=high,buildClient=peakClient,peak=peak,memorySeconds=memorySeconds+last*(wall-lastTime)/2,writes=r.ru_oublock/2048,rss=r.ru_maxrss/1024,baseline=base,samples=samples,unstable=unstable,scope=os.environ.get('METER_SCOPE','runner'))
           print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
@@ -406,16 +252,12 @@ jobs:
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          node "$RUNDIR/proof.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
-          node "$RUNDIR/full.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$RUNNER_OS" == Linux ]];then
-           python3 -u "$RUNDIR/cycle.py"
-          fi
+          python3 -u "$RUNDIR/cycle.py"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 2000s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1880s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
