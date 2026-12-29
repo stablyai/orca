@@ -29,6 +29,8 @@ import {
   chatTerminalControlledHint,
   chatTerminalControlledTooltip,
   getChatAppearanceEntriesByKey,
+  getChatRailMotionOptions,
+  getChatRailStyleOptions,
   getChatWidthOptions
 } from './chat-appearance-search'
 import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
@@ -144,6 +146,42 @@ export function AppearanceChatSection({
               onChange={(width) => update({ width })}
               options={getChatWidthOptions(t)}
               ariaLabel={entries.width.title}
+            />
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.railStyle.targetSectionId}
+        {...entries.railStyle}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsRow
+          label={entries.railStyle.title}
+          description={entries.railStyle.description}
+          control={
+            <SettingsSegmentedControl
+              value={appearance.railStyle}
+              onChange={(railStyle) => update({ railStyle })}
+              options={getChatRailStyleOptions(t)}
+              ariaLabel={entries.railStyle.title}
+            />
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.railMotion.targetSectionId}
+        {...entries.railMotion}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsRow
+          label={entries.railMotion.title}
+          description={entries.railMotion.description}
+          control={
+            <SettingsSegmentedControl
+              value={appearance.railMotion}
+              onChange={(railMotion) => update({ railMotion })}
+              options={getChatRailMotionOptions(t)}
+              ariaLabel={entries.railMotion.title}
             />
           }
         />

@@ -110,6 +110,32 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...getChatWidthOptions().map((option) => option.label)
         ]
       },
+      railStyle: {
+        targetSectionId: 'chat-rail-style',
+        title: translate('settings.appearance.chat.railStyle', 'Message rail'),
+        description: translate(
+          'settings.appearance.chat.railStyleDescription',
+          'The marks at the right edge, one for each message you sent. Index shows only a counter and opens the whole list.'
+        ),
+        keywords: [
+          translate('settings.appearance.chat.title', 'Chat UI'),
+          translate('settings.appearance.chat.railKeywordTimeline', 'timeline'),
+          ...getChatRailStyleOptions().map((option) => option.label)
+        ]
+      },
+      railMotion: {
+        targetSectionId: 'chat-rail-motion',
+        title: translate('settings.appearance.chat.railMotion', 'Go to a message'),
+        description: translate(
+          'settings.appearance.chat.railMotionDescription',
+          'How a message you pick in the rail comes into view.'
+        ),
+        keywords: [
+          translate('settings.appearance.chat.title', 'Chat UI'),
+          translate('settings.appearance.chat.railKeywordTimeline', 'timeline'),
+          ...getChatRailMotionOptions().map((option) => option.label)
+        ]
+      },
       reset: {
         targetSectionId: 'chat-reset',
         title: translate('settings.appearance.chat.resetAppearance', 'Reset chat appearance'),
@@ -149,6 +175,21 @@ export function getChatAppearanceSearchEntries(t: Translate = translate): Settin
     ...Object.values(getChatAppearanceEntriesByKey(undefined, t)),
     ...getChatContrastSearchEntries()
   ]
+}
+
+export function getChatRailStyleOptions(t: Translate = translate) {
+  return [
+    { value: 'ticks', label: t('settings.appearance.chat.railTicks', 'Ticks') },
+    { value: 'dots', label: t('settings.appearance.chat.railDots', 'Dots') },
+    { value: 'index', label: t('settings.appearance.chat.railIndex', 'Index') }
+  ] as const
+}
+
+export function getChatRailMotionOptions(t: Translate = translate) {
+  return [
+    { value: 'jump', label: t('settings.appearance.chat.railJump', 'Jump') },
+    { value: 'scroll', label: t('settings.appearance.chat.railScroll', 'Scroll') }
+  ] as const
 }
 
 export function getChatWidthOptions(t: Translate = translate) {

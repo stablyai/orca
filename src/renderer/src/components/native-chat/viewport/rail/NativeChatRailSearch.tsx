@@ -7,6 +7,8 @@ import { useTranslate } from '@/i18n/use-translate'
 export type RailSearch = {
   panelId: string
   query: string
+  /** Opened by a resting pointer: focus stays where the person types. */
+  hover: boolean
   /** Driven by keys, so the highlighted result shows what hovering it would. */
   keyboard: boolean
   positions: ReadonlyMap<string, number>
@@ -30,9 +32,12 @@ export function NativeChatRailSearch({
 }): React.JSX.Element {
   const t = useTranslate()
   const input = useRef<HTMLInputElement | null>(null)
+  const { hover } = search
   useLayoutEffect(() => {
-    input.current?.focus({ preventScroll: true })
-  }, [])
+    if (!hover) {
+      input.current?.focus({ preventScroll: true })
+    }
+  }, [hover])
   const label = t('components.native-chat.railFilterPlaceholder', 'Filter your messages')
   const previous = t('components.native-chat.find.previousMatch', 'Previous match')
   const next = t('components.native-chat.find.nextMatch', 'Next match')

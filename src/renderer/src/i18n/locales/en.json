@@ -1470,7 +1470,17 @@
         "softer": "Softer",
         "sharper": "Sharper",
         "terminalControlledHint": "Set by terminal interface.",
-        "terminalControlledTooltip": "Turn off Match terminal interface to customize this."
+        "terminalControlledTooltip": "Turn off Match terminal interface to customize this.",
+        "railStyle": "Message rail",
+        "railStyleDescription": "The marks at the right edge, one for each message you sent. Index shows only a counter and opens the whole list.",
+        "railKeywordTimeline": "timeline",
+        "railMotion": "Go to a message",
+        "railMotionDescription": "How a message you pick in the rail comes into view.",
+        "railTicks": "Ticks",
+        "railDots": "Dots",
+        "railIndex": "Index",
+        "railJump": "Jump",
+        "railScroll": "Scroll"
       },
       "editorTheme": {
         "light": "Light editor theme",

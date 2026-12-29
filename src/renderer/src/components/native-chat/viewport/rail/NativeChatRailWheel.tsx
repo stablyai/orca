@@ -8,6 +8,7 @@ import { railWheelDepth, railWheelY } from './native-chat-rail-wheel'
 
 export function NativeChatRailWheel({
   ticks,
+  dots,
   expanded,
   selected,
   pendingId,
@@ -15,6 +16,8 @@ export function NativeChatRailWheel({
   marksRef
 }: {
   ticks: readonly (NativeChatRailItem | undefined)[]
+  /** Dots on a line instead of ticks. */
+  dots: boolean
   expanded: boolean
   selected: string | null
   pendingId: string | null
@@ -41,6 +44,9 @@ export function NativeChatRailWheel({
       ref={marksRef}
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >
+      {dots && (
+        <span className="absolute inset-y-1 left-1/2 w-px -translate-x-1/2 bg-foreground/10" />
+      )}
       {/* Keep a mark just past each edge for the next wheel step. */}
       {Array.from({ length: count + 2 }, (_, i) => {
         const slot = i - 1
@@ -56,20 +62,56 @@ export function NativeChatRailWheel({
               pendingId === item?.id && 'motion-safe:animate-pulse'
             )}
             style={{
-              transform: `translateY(calc(${center - 1}px - var(--rail-fraction, 0) * ${pitch}px)) scaleX(${expanded ? depth : 1})`,
-              opacity: !item ? 0 : expanded ? depth ** 2 * 0.65 : item.id === selected ? 0 : 0.18
+              transform: `translateY(calc(${center - (dots ? 2.5 : 1)}px - var(--rail-fraction, 0) * ${pitch}px)) ${dots ? 'scale' : 'scaleX'}(${expanded ? depth : 1})`,
+              opacity: !item
+                ? 0
+                : expanded
+                  ? depth ** 2 * 0.65
+                  : item.id === selected
+                    ? 0
+                    : dots
+                      ? 0.3
+                      : 0.18
             }}
           >
             <span
               className={cn(
-                'h-[2px] rounded-full bg-foreground motion-safe:transition-[width]',
-                expanded ? 'w-4' : 'w-2'
+                'rounded-full bg-foreground motion-safe:transition-[width]',
+                dots ? 'size-[5px]' : expanded ? 'h-[2px] w-4' : 'h-[2px] w-2'
               )}
             />
           </span>
         )
       })}
     </div>
+  )
+}
+
+/** The mark a tick's button draws over the wheel's own while its message is lit. */
+export function NativeChatRailMark({
+  dots,
+  lit,
+  expanded,
+  still
+}: {
+  dots: boolean
+  lit: boolean
+  expanded: boolean
+  still: boolean
+}): React.JSX.Element {
+  const shape = dots
+    ? ['size-2', !expanded && 'opacity-60']
+    : ['h-[2px]', expanded ? 'w-5' : 'w-2.5 opacity-30']
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'rounded-full bg-foreground transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none',
+        shape,
+        !lit && 'w-2 opacity-0',
+        still && 'transition-none'
+      )}
+    />
   )
 }
 
