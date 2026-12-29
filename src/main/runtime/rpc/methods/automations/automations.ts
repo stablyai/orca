@@ -29,7 +29,7 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
-import { resultPlaceAskers } from './result-place-askers'
+import { editedTarget, resultPlaceAskers } from './result-place-askers'
 import { isAgentCommand } from '../../callers/agent-command'
 import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
@@ -196,7 +196,7 @@ export const AUTOMATION_METHODS = [
             context,
             caller,
             // Anyone may pause it: that posts nothing.
-            params.updates.bot ?? (isPause(params.updates) ? undefined : current.bot)
+            isPause(params.updates) ? undefined : editedTarget(params.updates.bot, current.bot)
           ))
         },
         {
