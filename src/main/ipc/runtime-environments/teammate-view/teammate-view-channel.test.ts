@@ -267,7 +267,7 @@ it('opens no view for a stranger, a declined share, an agent hosted elsewhere or
   const declined = SHARED.shares.map((share) =>
     share.accountId === TEAMMATE.accountId ? { ...share, declinedAt: 2 } : share
   )
-  await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: declined }))
+  await r.runtime.parts.bots.records.update(TEAMMATE.botId, () => ({ shares: declined }))
 
   expect(open.closed()).toBe(true)
   expect(await view.call('session.tabs.list', { worktree: view.worktree })).toMatchObject(refused)
