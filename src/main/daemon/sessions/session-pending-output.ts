@@ -122,6 +122,9 @@ export class SessionPendingOutputBuffer {
     if (older?.base) {
       return { base: older.base, records: [...older.records, ...newest.records] }
     }
-    return newest.base ? { base: newest.base, records: newest.records } : undefined
+    // A base alone holds only the visible screen, less than the daemon's own.
+    return newest.base && newest.records.length > 0
+      ? { base: newest.base, records: newest.records }
+      : undefined
   }
 }
