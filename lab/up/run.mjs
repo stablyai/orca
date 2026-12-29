@@ -599,7 +599,21 @@ async function seam(spec) {
     const T = await make(o, 's')
     const stop = join(o.x, 'seam.stop'),
       last = join(o.x, 'seam.last')
-    if (how === 'load') {
+    if (how === 'chat') {
+      // A chat keeps the terminal service from being handed over, so the pairing stays crossed.
+      await o.rpc(
+        'agent.launch',
+        {
+          agent: 'claude',
+          target: { kind: 'existing', worktree: `id:${o.wt}` },
+          surface: 'chat',
+          prompt: { text: 'hello', delivery: 'submit' }
+        },
+        90000
+      )
+      await sleep(5000)
+    }
+    if (how !== 'swap') {
       const F = await make(o, 'f')
       await send(o, F, cmd(node, gen, 'flood', o.x))
       await pick(o, T.tabId)

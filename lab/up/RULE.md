@@ -29,3 +29,5 @@ seen. A further run changes the version every time without that load, to check t
 Settled after the trials, before any counted round: search results are compared as sets, because the order of equal results also
 changes in control. If a terminal's kept rows don't reach back to the switch, that is reported as not covered, not as a loss.
 Counted rounds are 1 to 5 on ubuntu-24.04, windows-2025, macos-15 (arm64) and macos-15-intel.
+Under load the service was still handed over (52439915111), so its crossed pairings are not used either; a chat keeps it in place.
+The Fisher rule above is applied to this run, 60 times for each pairing.
