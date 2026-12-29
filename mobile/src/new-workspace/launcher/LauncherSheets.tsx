@@ -42,16 +42,16 @@ export function LauncherSheets(props: {
   const { selectedRepoIsGit, agentSelection, lockWith } = props
   const { models, placement, bots, agentBack } = props.launcher
   const { groupPick } = addProject
-  const group = groupPick.selected
+  const groupPicked = groupPick.pickedName !== null
   return (
     <>
       <LauncherDetailsSheet
         visible={navigation.detailsVisible}
         interactive={navigation.formContentView === 'details'}
-        namesOnly={group !== null}
+        namesOnly={groupPicked}
         options={{
           composer,
-          selectedRepoIsGit: selectedRepoIsGit && !group,
+          selectedRepoIsGit: selectedRepoIsGit && !groupPicked,
           note: props.note,
           setupCommand: setupScript.setupCommand,
           setupSource: setupScript.setupSource,
