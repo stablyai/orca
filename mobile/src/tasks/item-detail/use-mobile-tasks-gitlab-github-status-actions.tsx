@@ -24,6 +24,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     | 'setActionItem'
     | 'setDetailPayload'
     | 'setError'
+    | 'clearErrors'
     | 'setItemAddAssigneesDraft'
     | 'setItemAddLabelsDraft'
     | 'setItemRemoveAssigneesDraft'
@@ -41,6 +42,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     setActionItem,
     setDetailPayload,
     setError,
+    clearErrors,
     setItemAddAssigneesDraft,
     setItemAddLabelsDraft,
     setItemRemoveAssigneesDraft,
@@ -57,7 +59,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const nextState = item.source.state === 'closed' ? 'open' : 'closed'
       const result = claimItemResult(item)
       try {
@@ -129,7 +131,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const nextState = item.source.state === 'closed' ? 'opened' : 'closed'
       const result = claimItemResult(item)
       try {
@@ -197,7 +199,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const isCurrent = claimPublication(item)
       try {
         const target = requireGitHubTaskTarget(item.source)

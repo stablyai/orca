@@ -200,20 +200,6 @@ export function withHostedItemState(
   return item
 }
 
-/** How people name the item: #12, !12, ABC-12. */
-export function taskItemReference(item: ActionableTaskItem): string {
-  switch (item.provider) {
-    case 'github':
-      return `#${item.source.number}`
-    case 'gitlab':
-      return `${item.source.type === 'mr' ? '!' : '#'}${item.source.number}`
-    case 'linear':
-      return item.source.identifier
-    case 'jira':
-      return item.source.key
-  }
-}
-
 export function gitLabTodoTargetLabel(
   todo: Pick<GitLabTodo, 'targetType'>,
   t: Translate = translate

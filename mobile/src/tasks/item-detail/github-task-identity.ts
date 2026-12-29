@@ -131,12 +131,6 @@ export function useMobileTasksSelection(
     },
     [hydrateActionItem, setActionItem]
   )
-  // An item action's late result belongs to the list or its own item, never to another open item.
-  // Unlike claimPublication, a failed state change must not be swallowed after going back to the list.
-  const isOtherItemOpen = useCallback((item: ActionableTaskItem) => {
-    const open = owner.current.item
-    return open !== null && taskItemIdentity(open) !== taskItemIdentity(item)
-  }, [])
   const claimPublication = useCallback(
     (item: TaskItem | null, accepted?: DetailPayload | null) => {
       const current = owner.current
@@ -168,7 +162,6 @@ export function useMobileTasksSelection(
     setActionItem,
     hydrateActionItem,
     claimPublication,
-    claimItemResult,
-    isOtherItemOpen
+    claimItemResult
   }
 }

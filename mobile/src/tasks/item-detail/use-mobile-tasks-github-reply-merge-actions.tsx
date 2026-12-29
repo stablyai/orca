@@ -36,6 +36,7 @@ export type useMobileTasksGithubReplyMergeActionsInput = Pick<
   | 'setActionItem'
   | 'setDetailPayload'
   | 'setError'
+  | 'clearErrors'
   | 'setItemReplyDrafts'
   | 'setItems'
   | 'tryBeginMutation'
@@ -54,6 +55,7 @@ export function useMobileTasksGithubReplyMergeActions<
     setActionItem,
     setDetailPayload,
     setError,
+    clearErrors,
     setItemReplyDrafts,
     setItems,
     tryBeginMutation,
@@ -83,7 +85,7 @@ export function useMobileTasksGithubReplyMergeActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(item)
       const send = beginCommentSend(item)
       const isCurrent = claimPublication(item)
       const slot: CommentDraftSlot = `reply:${key}`
@@ -206,7 +208,7 @@ export function useMobileTasksGithubReplyMergeActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const result = claimItemResult(item)
       try {
         const merged =
@@ -278,7 +280,7 @@ export function useMobileTasksGithubReplyMergeActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const result = claimItemResult(item)
       const failedCopy = () =>
         translate('tasks.itemActions.updateLinearIssueFailed', 'Failed to update Linear issue')

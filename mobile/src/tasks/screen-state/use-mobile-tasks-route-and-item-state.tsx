@@ -1,5 +1,4 @@
 import { taskItemIdentity, useMobileTasksSelection } from '../item-detail/github-task-identity'
-import { taskItemReference } from '../item-detail/mobile-tasks-item-mapping'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -49,6 +48,7 @@ import type {
   ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
+import { useTaskItemFailures } from '../item-detail/use-task-item-failures'
 import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
 import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
@@ -195,21 +195,27 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [{ error, errorItemKey, errorItemReference }, setFailure] = useState({
-    error: '',
-    errorItemKey: '',
-    errorItemReference: ''
-  })
-  const setError = useCallback((update: SetStateAction<string>, item?: ActionableTaskItem) => {
-    setFailure((current) => {
-      const error = typeof update === 'function' ? update(current.error) : update
-      const errorItemKey = item ? taskItemIdentity(item) : ''
-      return error === current.error &&
-        (typeof update === 'function' || errorItemKey === current.errorItemKey)
-        ? current
-        : { error, errorItemKey, errorItemReference: item ? taskItemReference(item) : '' }
-    })
-  }, [])
+  const [error, setListError] = useState('')
+  const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
+  // An item's failure is kept under its name; without an item the text is the list's own.
+  const setError = useCallback(
+    (update: SetStateAction<string>, item?: ActionableTaskItem) => {
+      if (item) {
+        failItem(item, typeof update === 'function' ? update('') : update)
+      } else {
+        setListError(update)
+      }
+    },
+    [failItem]
+  )
+  // An action on an item starts with nothing said about it, and the list's error read.
+  const clearErrors = useCallback(
+    (item: ActionableTaskItem) => {
+      setListError('')
+      clearItemFailure(taskItemIdentity(item))
+    },
+    [clearItemFailure]
+  )
   const itemState = useMobileTasksItemState()
   const itemSelection = useMobileTasksSelection(
     client,
@@ -354,9 +360,10 @@ export function useMobileTasksRouteAndItemState() {
     tasksSupportState,
     setTasksSupportState,
     error,
-    errorItemKey,
-    errorItemReference,
     setError,
+    clearErrors,
+    itemFailures,
+    clearItemFailure,
     ...itemSelection,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,

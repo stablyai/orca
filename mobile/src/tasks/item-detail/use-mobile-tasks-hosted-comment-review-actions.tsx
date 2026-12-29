@@ -35,6 +35,7 @@ export type HostedCommentReviewActionsInput = Pick<
   | 'setCopiedLinkKey'
   | 'setDetailPayload'
   | 'setError'
+  | 'clearErrors'
   | 'setItemCommentDraft'
   | 'setItemReviewersDraft'
   | 'setItems'
@@ -57,6 +58,7 @@ export function useMobileTasksHostedCommentReviewActions<
     setCopiedLinkKey,
     setDetailPayload,
     setError,
+    clearErrors,
     setItemCommentDraft,
     setItemReviewersDraft,
     setItems
@@ -83,7 +85,7 @@ export function useMobileTasksHostedCommentReviewActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(item)
       const send = beginCommentSend(item)
       const isCurrent = claimPublication(item)
       const clearDraft = () =>
@@ -227,7 +229,7 @@ export function useMobileTasksHostedCommentReviewActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(item)
       const isCurrent = claimPublication(item)
       try {
         const reply = await githubReviewerRequest.request(
