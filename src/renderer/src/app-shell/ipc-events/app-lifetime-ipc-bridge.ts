@@ -257,8 +257,14 @@ export function installAppLifetimeIpcEvents(): () => void {
   const activityWindow = window.api.activityWindow
   if (activityWindow) {
     const openAgent = (target: ActivityAgentTarget): void => {
-      void import('@/components/activity/thread-list/activity-thread-actions')
-        .then(({ openActivityAgent }) => openActivityAgent(target))
+      void Promise.all([
+        import('@/components/activity/thread-list/activity-thread-actions'),
+        import('@/lib/workspace/activation/worktree-agent-activation-gate')
+      ])
+        .then(async ([{ openActivityAgent }, { waitForWorkspaceSessionReady }]) => {
+          await waitForWorkspaceSessionReady()
+          return openActivityAgent(target)
+        })
         .catch((error: unknown) => console.error('[activity] agent open failed', error))
     }
     let liveOpens: ActivityAgentTarget[] | null = []
