@@ -181,14 +181,6 @@ export function AiVaultPanelSearch({
           className="space-y-2 border-b border-sidebar-border px-3 py-3 text-xs text-muted-foreground"
           role="status"
         >
-          {listIncomplete && !noAgents && (
-            <p>
-              {t(
-                'sessionSearch.panel.listIncomplete',
-                'Session list loading; results may be incomplete.'
-              )}
-            </p>
-          )}
           {message && <p>{message}</p>}
           {skippedHosts && <p>{skippedHosts}</p>}
           {needsLocalConsent ? (
@@ -213,6 +205,17 @@ export function AiVaultPanelSearch({
           ) : null}
         </div>
       )}
+      {/* Its own live region, so a refresh doesn't re-announce the notice above. */}
+      <div role="status" className="text-xs text-muted-foreground">
+        {listIncomplete && !noAgents && (
+          <p className="px-3 py-2">
+            {t(
+              'sessionSearch.panel.listIncomplete',
+              'Session list loading; results may be incomplete.'
+            )}
+          </p>
+        )}
+      </div>
       {children}
       {response?.kind === 'results' && response.page.hasMore && (
         <div className="border-t border-sidebar-border p-2">

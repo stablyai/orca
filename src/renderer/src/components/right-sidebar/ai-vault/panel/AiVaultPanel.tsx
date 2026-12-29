@@ -192,9 +192,7 @@ export default function AiVaultPanel({
     unlimited: sessionLimit === 'unlimited'
   })
   const scanProgress = useAiVaultScanProgress(executionHostScope, requestedScanKey)
-  const listIncomplete = refreshing && search.hasQuery && !searching
-  // A finished strip would contradict the incomplete-results warning.
-  const stripProgress = searching || (listIncomplete && !scanProgress?.active) ? null : scanProgress
+  const stripProgress = searching ? null : scanProgress
   // Keep session maps independent of active workspace switches and reuse cached attributions across streaming batches.
   const sessionProjectResolver = useMemo(
     () =>
@@ -361,7 +359,7 @@ export default function AiVaultPanel({
         search={search}
         noAgents={agents.length === 0}
         listed={counts.all > 0}
-        listIncomplete={listIncomplete}
+        listIncomplete={refreshing && !searching}
       >
         {hiddenByKind ? (
           <EmptySessionKind sessionKind={sessionKind} onSessionKindChange={setSessionKind} />
