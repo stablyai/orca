@@ -75,9 +75,11 @@ export function createChatTabControls(
     workspaceChatRecords,
     visibleTabs: visibleChatTabs,
     localChatTabs,
+    locations: chatHost.structuredSessionLocations,
     getPublication: () => tabs.sessionTabsPublication,
     getStore: () => host.store,
     hydrateSavedTabs: () => hydrateSavedTabs(deps),
+    applyLayoutCommand: (command) => deps.layout().applyLayoutCommand(command),
     changeSavedTabs: (...changes) => windowlessTabs.changeMany(...changes),
     restorePersonTabs: () => personChatTabs.restore()
   })

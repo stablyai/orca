@@ -122,24 +122,25 @@ export class WorkspaceChatRecords {
     )
   }
 
-  /** One chat goes to another workspace on its host; it keeps starting in the folder its conversation belongs to. */
+  /** One chat goes to another workspace on its host; it keeps starting in the folder its conversation belongs to.
+   *  Only `moved` says this call wrote it there. */
   async moveChat(
     sessionId: string,
     fromWorkspaceId: string,
     toWorkspaceId: string
-  ): Promise<'moved' | 'busy' | 'elsewhere'> {
+  ): Promise<'moved' | 'already-there' | 'busy' | 'elsewhere'> {
     const store = peekActiveAgentSessionRecordStore() ?? (await this.host.openRecords())
     const record = store.getConversation(sessionId)
     if (!record) {
       // A chat this build can't read keeps its tab where its record says.
-      return store.isSessionUnreadable(sessionId) ? 'busy' : 'moved'
+      return store.isSessionUnreadable(sessionId) ? 'busy' : 'already-there'
     }
     if (store.readOnly) {
       return 'busy'
     }
     const { location } = record
     if (location.workspaceId === toWorkspaceId) {
-      return 'moved'
+      return 'already-there'
     }
     const target = await this.locations.resolve(`id:${toWorkspaceId}`)
     if (

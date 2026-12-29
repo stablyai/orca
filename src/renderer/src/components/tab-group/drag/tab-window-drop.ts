@@ -69,7 +69,9 @@ export function dropOnOtherWindow(
   worktreeId: string,
   describe: () => WindowDropTab | null,
   /** A pane has no tab until it is known to go somewhere. */
-  takeTab: () => Promise<string | null>
+  takeTab: () => Promise<string | null>,
+  /** The tab taken stayed in this window. */
+  putBack?: () => void
 ): false | WindowDrop {
   let spot: TabWorkspaceSpot | null = null
   return dropOutsideWindow(
@@ -85,17 +87,25 @@ export function dropOnOtherWindow(
         return
       }
       const landing = spot
-      return takeTab().then((tabId) => {
+      return takeTab().then(async (tabId) => {
         if (!tabId || deadline.aborted) {
+          putBack?.()
           return false
         }
         if (landing) {
           // It reports its own refusals.
-          return moveTabToWorkspace(worktreeId, tabId, landing, true).then(() => true)
+          if (!(await moveTabToWorkspace(worktreeId, tabId, landing, true))) {
+            putBack?.()
+          }
+          return true
         }
-        return target !== null
+        const moved = await (target !== null
           ? moveTabsToWindow(workspace, [tabId], target)
-          : moveTabToNewWindow(workspace, tabId, point)
+          : moveTabToNewWindow(workspace, tabId, point))
+        if (!moved.ok) {
+          putBack?.()
+        }
+        return moved
       })
     },
     async (_target, point) => {

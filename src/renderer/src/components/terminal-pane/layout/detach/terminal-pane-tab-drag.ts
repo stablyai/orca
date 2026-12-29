@@ -35,6 +35,7 @@ import { moveTerminalPaneToTab } from './move-terminal-pane-to-tab'
 import { terminalPaneDropPlacement } from './terminal-pane-drop-placement'
 import { createPaneTabPreview } from './terminal-pane-tab-preview'
 import { resolveTerminalTabStripDropTarget } from './terminal-tab-strip-drop-target'
+import { undoPaneDetach } from './undo-pane-detach'
 
 function moveSinglePaneTab(source: Tab, group: TabGroup, index: number): void {
   const { worktreeId, id: tabId } = source
@@ -66,6 +67,8 @@ export function beginTerminalPaneTabDrag(args: {
   const preview = createPaneTabPreview(worktreeId, leafId, args.refresh)
   const environmentId = runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId)
   let committed = false
+  /** Puts a pane that got its own tab back in its split; null while it has none. */
+  let putBack: (() => void) | null = null
   const sourceTab = (): Tab | undefined =>
     useAppStore
       .getState()
@@ -83,7 +86,13 @@ export function beginTerminalPaneTabDrag(args: {
     if (!source || !root || !args.stillAttached()) {
       return null
     }
-    return root.type === 'leaf' ? source.id : args.detachToOwnTab(source.groupId)
+    if (root.type === 'leaf') {
+      return source.id
+    }
+    const undo = undoPaneDetach({ source, root, leafId, ptyId, preview })
+    const own = await args.detachToOwnTab(source.groupId)
+    putBack = own ? () => undo(own) : null
+    return own
   }
 
   async function moveTo(spot: TabWorkspaceSpot): Promise<void> {
@@ -91,6 +100,7 @@ export function beginTerminalPaneTabDrag(args: {
     const taken = await takeTab()
     if (!taken || !(await moveTabToWorkspace(worktreeId, taken, spot, false))) {
       goBack()
+      putBack?.()
     }
   }
 
@@ -271,7 +281,8 @@ export function beginTerminalPaneTabDrag(args: {
       )
     },
     dropOutside: (event) => {
-      const drop = leaves && dropOnOtherWindow(event, worktreeId, describe, takeTab)
+      const drop =
+        leaves && dropOnOtherWindow(event, worktreeId, describe, takeTab, () => putBack?.())
       if (drop) {
         tracker.clear(drop)
       }

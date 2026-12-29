@@ -26,12 +26,34 @@ export type SavedTabReads = {
 
 /** A person's move of a running tab: what runs in it changes workspace with its layout, or neither does. */
 export class TabWorkspaceMoves {
+  /** The last move of each chat: a second one must see where the first left it. */
+  private readonly movingChats = new Map<string, Promise<unknown>>()
+
   constructor(
     private readonly deps: WorkspaceLayoutsDeps,
     private readonly layouts: SavedTabReads
   ) {}
 
-  async apply(
+  apply(...move: Parameters<TabWorkspaceMoves['move']>): Promise<LayoutApplyReply> {
+    const [{ workspace, tabs }] = move
+    const tab = this.layouts.tabOf(workspace, tabs[0]!.tabId)
+    if (tab?.kind !== 'agent-session') {
+      return this.move(...move)
+    }
+    const chat = tab.entityId
+    const moved = (this.movingChats.get(chat) ?? Promise.resolve()).then(() => this.move(...move))
+    const settled = moved
+      .catch(() => {})
+      .then(() => {
+        if (this.movingChats.get(chat) === settled) {
+          this.movingChats.delete(chat)
+        }
+      })
+    this.movingChats.set(chat, settled)
+    return moved
+  }
+
+  private async move(
     command: WorkspaceMove,
     run: LayoutCommandRunOptions | undefined,
     write: (command: WorkspaceMove, run: LayoutCommandRunOptions) => Promise<LayoutApplyReply>
@@ -47,16 +69,16 @@ export class TabWorkspaceMoves {
       return { ok: false, code: refusal }
     }
     const chat = tab.kind === 'agent-session' ? tab.entityId : null
-    if (chat) {
-      const moved = await this.moveChat(chat, from, to)
-      if (moved !== 'moved') {
-        return { ok: false, code: moved === 'busy' ? 'tab_busy' : 'other_partition' }
-      }
-    }
     let refused: LayoutRefusalCode | null = null
     // A write can fail and still keep the new layout, so only its own undo says it went back.
     let landed = false
+    // Until it answers, the record may have moved; undoing is a no-op when it didn't.
+    let recorded: Awaited<ReturnType<TabWorkspaceMoves['moveChat']>> = 'moved'
     try {
+      recorded = chat ? await this.moveChat(chat, from, to) : 'already-there'
+      if (recorded === 'busy' || recorded === 'elsewhere') {
+        return { ok: false, code: recorded === 'busy' ? 'tab_busy' : 'other_partition' }
+      }
       const reply = await write(this.placed(command, tab), {
         ...run,
         admit: (partitions) => {
@@ -75,7 +97,7 @@ export class TabWorkspaceMoves {
       })
       return refused ? { ok: false, code: refused } : reply
     } finally {
-      if (!landed && chat) {
+      if (!landed && chat && recorded === 'moved') {
         await this.moveChat(chat, to, from).catch((error: unknown) =>
           console.warn('[layout] a chat that did not move kept its new workspace:', error)
         )
