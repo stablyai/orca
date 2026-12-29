@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { HOST_TEST_LOCATION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -125,6 +126,7 @@ const agentCaller: OrchestrationSessionCaller = {
 
 it.each([
   { worktree: 'existing', distro: 'worker-existing' },
+  { worktree: 'folder', distro: 'worker-folder' },
   { worktree: 'new-top-level', distro: 'worker-new' }
 ])('starts no agent’s worker in a stopped distro ($worktree worktree)', async (target) => {
   const { db, ctx, runtime } = await chatIn(target.distro)
@@ -132,7 +134,10 @@ it.each([
   const { catalog, host, workspaceCreation } = runtime.parts
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
   const place = { id: `repo::${path}`, repoId: 'repo', path } as never
-  vi.spyOn(catalog, 'showManagedTerminalWorkspace').mockResolvedValue(place)
+  const shown = vi.spyOn(catalog, 'showManagedTerminalWorkspace').mockResolvedValue(place)
+  if (target.worktree === 'folder') {
+    shown.mockRejectedValue(new Error(wslDistroHoldMessage(target.distro, 'stopped')))
+  }
   vi.spyOn(runtime, 'showRepo').mockResolvedValue(place)
   vi.spyOn(host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
@@ -153,9 +158,9 @@ it.each([
       task: task.id,
       from: ADDRESS,
       agent: 'codex',
-      ...(target.worktree === 'existing'
-        ? { worktree: `id:repo::${path}` }
-        : { worktree: target.worktree, repo: 'id:repo' })
+      ...(target.worktree === 'new-top-level'
+        ? { worktree: target.worktree, repo: 'id:repo' }
+        : { worktree: `id:repo::${path}` })
     },
     { ...ctx, orchestrationCaller: agentCaller }
   )

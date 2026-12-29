@@ -1,6 +1,9 @@
 import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import { errorMessage } from '#shared/errors/error-message'
+import { parseWslDistroHold } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { BackgroundStartHold } from '../../../../../../agent-session/records/agent-session-background-start-hold'
 import { stoppedDistroRefusal } from '../../../../../../agent-session/records/agent-triggered-start-refusal'
 import { sessionCallerOf } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -16,15 +19,16 @@ type WorkerCaller = Pick<
   'runtime' | 'callerSession' | 'helperCreator' | 'coordinator'
 >
 
+type WorkerPlacement = {
+  existingWorktree: string
+  /** Set when the start creates its worktree. */
+  creationRepo?: () => Promise<string>
+}
+
 /** Before anything is created or probed: an agent's worker must not boot a stopped distro. */
 export async function refuseAgentWorkerInStoppedDistro(
   caller: WorkerCaller,
-  target: {
-    chat: OrcaSessionId | null
-    existingWorktree: string
-    /** Set when the start creates its worktree. */
-    creationRepo?: () => Promise<string>
-  }
+  target: WorkerPlacement & { chat: OrcaSessionId | null }
 ): Promise<void> {
   if (process.platform !== 'win32' || !(await isKnownAgent(caller))) {
     return
@@ -32,20 +36,34 @@ export async function refuseAgentWorkerInStoppedDistro(
   if (target.chat) {
     return refuseChatInStoppedDistro(target.chat)
   }
-  const places = await workerPlaces(caller.runtime, target).catch(() => {
-    // A target that does not resolve is refused, in its own words, by the start itself.
-    return []
-  })
+  const refusal = await stoppedDistroRefusal('This worker would run in', () =>
+    workerStartHold(caller.runtime, target)
+  )
+  if (refusal) {
+    throw new OrchestrationError('wsl_distro_stopped', `${refusal} No effects were applied.`, {
+      effectsApplied: false
+    })
+  }
+}
+
+async function workerStartHold(
+  runtime: OrcaRuntimeService,
+  target: WorkerPlacement
+): Promise<BackgroundStartHold | null> {
+  let places: Awaited<ReturnType<typeof workerPlaces>>
+  try {
+    places = await workerPlaces(runtime, target)
+  } catch (error) {
+    // A folder workspace holds as it resolves. Any other failure the start reports itself.
+    return parseWslDistroHold(errorMessage(error))
+  }
   for (const { path, wslDistro } of places) {
-    const refusal = await stoppedDistroRefusal('This worker would run in', () =>
-      blockedWslDistroForPath(path, wslDistro)
-    )
-    if (refusal) {
-      throw new OrchestrationError('wsl_distro_stopped', `${refusal} No effects were applied.`, {
-        effectsApplied: false
-      })
+    const blocked = await blockedWslDistroForPath(path, wslDistro)
+    if (blocked) {
+      return blocked
     }
   }
+  return null
 }
 
 /** False when Orca can't tell: a person at a terminal may start the distro. */
@@ -63,7 +81,7 @@ async function isKnownAgent(caller: WorkerCaller): Promise<boolean> {
 /** Every folder the start touches, with the distro its programs run in. */
 async function workerPlaces(
   runtime: OrcaRuntimeService,
-  target: { existingWorktree: string; creationRepo?: () => Promise<string> }
+  target: WorkerPlacement
 ): Promise<{ path: string; wslDistro: string | undefined }[]> {
   if (!target.creationRepo) {
     const worktree = await resolveExistingWorkerWorkspace(
