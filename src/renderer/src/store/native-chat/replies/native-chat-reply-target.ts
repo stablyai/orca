@@ -211,7 +211,8 @@ export function restoreNativeChatReplyTarget(
       current.agentLabel === target.agentLabel
     )
   }
-  if (takenAt !== undefined && nativeChatReplyCustody(scopeKey) !== takenAt) {
+  // A reply in the slot was picked since, perhaps in another window.
+  if (takenAt !== undefined && (current || nativeChatReplyCustody(scopeKey) !== takenAt)) {
     return false
   }
   setNativeChatReplyTarget(scopeKey, target)
@@ -276,6 +277,12 @@ export function clearNativeChatReplyTarget(scopeKey: string, id?: string): boole
   targets.delete(scopeKey)
   const savedScope = savedReplyScope(scopeKey)
   if (savedScope) {
+    // One from an earlier run was never picked here; removing its workspace must still decide it.
+    const owner = resolveNativeChatComposerDraftOwner(scopeKey)
+    custody.set(scopeKey, nativeChatReplyCustody(scopeKey))
+    if (owner) {
+      custodyOwners.set(scopeKey, owner)
+    }
     writeNativeChatDraftCache(savedScope, '')
   }
   notify(scopeKey)
