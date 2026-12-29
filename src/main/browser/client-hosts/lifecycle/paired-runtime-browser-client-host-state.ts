@@ -44,7 +44,8 @@ export function registerPairedRuntimeBrowserNextTabPlacement(
 
 /**
  * Settings names no page, so it works on the jar of the server's next tab; null when the server draws that tab.
- * Asking makes this desktop the host, as opening the tab would. A server that can't be asked keeps its last jar, unless the setting says it draws the tab.
+ * Asking makes this desktop the host, as opening the tab would. A server that can't be asked keeps its last jar,
+ * unless the setting gives it the tab and its last answer said it can stream one.
  */
 export async function nextTabClientRouteIdentity(
   environmentId: string

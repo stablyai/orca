@@ -62,7 +62,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
   const { store, getUserDataPath, invalidateTransport } = options
 
   registerPairedRuntimeBrowserNextTabPlacement(async (environmentId) => {
-    const { prepareRuntimeEnvironmentBrowserPlacement } =
+    const { prepareRuntimeEnvironmentBrowserPlacement, lastKnownServerCanStream } =
       await import('../../runtime/environments/browser-hosting/runtime-environment-browser-placement')
     const enabled = store.getSettings().browserClientHostedRemoteEnabled !== false
     return prepareRuntimeEnvironmentBrowserPlacement(getUserDataPath(), {
@@ -71,7 +71,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
       enabled,
       requireStatus: true
     }).catch((error) => {
-      if (!enabled) {
+      if (!enabled && lastKnownServerCanStream(environmentId)) {
         return { kind: 'server' }
       }
       throw error
