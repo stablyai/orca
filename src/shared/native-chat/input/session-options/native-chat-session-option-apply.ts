@@ -133,7 +133,7 @@ async function handleAgentPicker(
 ): Promise<SessionOptionSetResult> {
   await ctx.dispatchCommand(midSession.command, {
     delivery: midSession.delivery,
-    keepUnsentText: optionId === 'effort'
+    keepUnsentText: optionId === 'effort' || midSession.delivery === 'type'
   })
   ctx.clearModelTruth()
   const snapshot = ctx.publish()

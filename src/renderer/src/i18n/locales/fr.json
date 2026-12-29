@@ -24521,8 +24521,8 @@
         "afterStartOnly": "Cette option n’est disponible qu’après le démarrage de la session.",
         "valueRequired": "Cette option nécessite une valeur.",
         "toggleValueKnown": "Cette option a une valeur connue ; choisissez « Activé » ou « Désactivé ».",
-        "unsentTerminalText": "Le terminal contient du texte non envoyé qui serait effacé. Envoyez-le ou effacez-le, puis modifiez l’effort.",
-        "unreadableTerminalInput": "Modifier l’effort ici pourrait effacer du texte non envoyé dans le terminal. Modifiez-le plutôt dans le terminal."
+        "unsentTerminalText": "Le terminal contient du texte non envoyé qui serait effacé. Envoyez-le ou effacez-le d’abord.",
+        "unreadableTerminalInput": "Cette modification pourrait effacer du texte non envoyé dans le terminal. Faites-la plutôt dans le terminal."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Décrivez l’objectif après /goal.",

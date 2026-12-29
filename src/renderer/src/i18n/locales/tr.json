@@ -24847,8 +24847,8 @@
         "afterStartOnly": "Bu seçenek yalnızca oturum başladıktan sonra kullanılabilir.",
         "valueRequired": "Bu seçenek bir değer gerektirir.",
         "toggleValueKnown": "Bu seçeneğin değeri biliniyor; bunun yerine Açık veya Kapalı seçin.",
-        "unsentTerminalText": "Terminalde bu işlemin sileceği gönderilmemiş metin var. Metni gönderin veya silin, ardından çabayı değiştirin.",
-        "unreadableTerminalInput": "Çabayı burada değiştirmek terminaldeki gönderilmemiş metni silebilir. Bunun yerine terminalde değiştirin."
+        "unsentTerminalText": "Terminalde bu işlemin sileceği gönderilmemiş metin var. Önce metni gönderin veya silin.",
+        "unreadableTerminalInput": "Bu değişiklik terminaldeki gönderilmemiş metni silebilir. Değişikliği terminalde yapın."
       },
       "composerErrors": {
         "goalObjectiveMissing": "/goal sonrasında hedefi açıklayın.",
