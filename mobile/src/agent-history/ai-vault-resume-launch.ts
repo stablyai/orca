@@ -52,7 +52,9 @@ export function buildMobileAiVaultResumeLaunch(args: {
   hostTerminalWindowsShell?: string | null
   settings?: AiVaultResumeLaunchSettings | null
 }): MobileAiVaultResumeLaunch {
-  const commandOverride = args.settings?.agentCmdOverrides?.[args.session.agent]
+  const commandOverride = isTuiAgent(args.session.agent)
+    ? args.settings?.agentCmdOverrides?.[args.session.agent]
+    : undefined
   const startup =
     buildAiVaultRemoteResumeStartup(args.session, commandOverride) ??
     buildAiVaultLocalResumeStartup({

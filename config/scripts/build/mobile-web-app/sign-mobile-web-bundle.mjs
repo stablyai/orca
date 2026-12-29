@@ -99,11 +99,6 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
       process.exit(1)
     }
     const bundleDir = process.argv[2] ?? MOBILE_WEB_BUNDLE_DIR
-    // Until the build lists app screens there is nothing a phone needs a signature for.
-    if (assertMobileWebBundleBuilt(bundleDir).app === undefined) {
-      console.log("[sign-mobile-web-bundle] none of the app's own screens to sign for")
-      process.exit(0)
-    }
     const { buildId } = await signMobileWebBundle({ bundleDir, keys })
     console.log(
       `[sign-mobile-web-bundle] OK — ${buildId} signed by ${keys.map(({ keyId }) => keyId).join(', ')}`
