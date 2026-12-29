@@ -29,8 +29,14 @@ import { botOfSession } from '../chats/bot-session-tabs'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots/composio/composio-ingress'
 import {
   admitBotShareCall,
+  refuseBotShareCall,
   type BotShareRefusal
 } from '../../runtime/rpc/dispatch/bot-share-call-admission'
+import {
+  SHARE_BY_ENVELOPE_SESSION,
+  SHARE_BY_SESSION
+} from '#shared/bots/sharing/bot-share-rpc-methods'
+import { namesHome } from './bot-share-folder'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
 import { withTeammateForwards } from './teammate-emulator-forwards'
@@ -185,11 +191,55 @@ export function teammateAgentRefusal(
     : null
 }
 
+/** A Member's call, past its mark, runs held to the agent's own chats and Home, where a full
+ *  teammate's runs as the owner's: by the method's `share` rule, else by the chat and workspace it
+ *  names, and one that names neither is refused. */
+async function holdMemberCall(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  { method, params }: Admitted
+): Promise<{ params: unknown } | { refusal: BotShareRefusal }> {
+  if (method.share !== 'not-shared') {
+    return admitBotShareCall(context.runtime, scope, method.share, params)
+  }
+  if (teammateMethodClass(method.name) !== 'scoped') {
+    return { params }
+  }
+  // Someone else's tabs are theirs to close and arrange.
+  const views = scope.viewedBy !== undefined || scope.viewsOwnerList === true
+  if (views && (writesNamedTabList(method.name) || method.name === 'session.tabs.close')) {
+    return { refusal: 'method_not_found' }
+  }
+  const named = namedWorktree(params)
+  const home = context.runtime.parts.bots.records.list().find((bot) => bot.id === scope.botId)
+  if (
+    named === 'new' ||
+    (named !== 'none' && !(home && namesHome(named.worktree, home.folderWorkspaceId)))
+  ) {
+    return { refusal: 'method_not_found' }
+  }
+  const bySession = [SHARE_BY_SESSION, SHARE_BY_ENVELOPE_SESSION].filter(
+    (share) => share.kind === 'chat' && share.sessionId(params) !== undefined
+  )
+  for (const share of bySession) {
+    const refusal = await refuseBotShareCall(context.runtime, scope, share, params)
+    if (refusal) {
+      return { refusal }
+    }
+  }
+  return named === 'none' && bySession.length === 0 ? { refusal: 'method_not_found' } : { params }
+}
+
 export async function admitTeammateCall<A extends Admitted>(
   context: RpcContext,
   scope: BotShareCallerScope,
-  admitted: A
+  call: A
 ): Promise<A | { refusal: BotShareRefusal }> {
+  const held = scope.member ? await holdMemberCall(context, scope, call) : call
+  if ('refusal' in held) {
+    return held
+  }
+  const admitted = { ...call, params: held.params }
   const { method, params } = admitted
   // The shared agent itself, its views, and the caller's own connection: as for any teammate.
   if (method.share !== 'not-shared' && ['bot', 'scoped', 'self'].includes(method.share.kind)) {

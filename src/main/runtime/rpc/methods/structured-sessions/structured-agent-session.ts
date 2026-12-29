@@ -115,7 +115,10 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.conversationCommand',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: ConversationCommandParams,
     handler: runConversationCommandForClient
   }),
@@ -148,7 +151,10 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.send',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: SendParams,
     handler: sendStructuredAgentSessionForClient
   }),
@@ -228,7 +234,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.find',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: true } },
     params: FindParams,
     handler: async (
       { sessionId, ...input },
@@ -249,7 +255,10 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.history',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: HistoryParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.history']> => {
       const host = await requireInstalledHost(ctx, params.sessionId)
@@ -282,7 +291,10 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.unsubscribe',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: UnsubscribeParams,
     handler: async (params, ctx) => {
       requireStructuredCleanupHost(ctx)

@@ -33,7 +33,10 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageUpdate',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: QueuedMessageUpdateParams,
     handler: async (
       params,
@@ -55,7 +58,10 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageEditHold',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: QueuedMessageEditHoldParams,
     handler: async (
       params,
@@ -73,7 +79,10 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageSend',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: QueuedMessageSendParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.queuedMessageSend']> =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessageSend(
@@ -85,7 +94,10 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessagesSendAll',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: QueuedMessagesSendAllParams,
     handler: async (
       params,
@@ -100,7 +112,10 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageDelete',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: QueuedMessageActionParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.queuedMessageDelete']> =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessageDelete(
@@ -112,7 +127,10 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageMove',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: QueuedMessageMoveParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.queuedMessageMove']> =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessageMove(
@@ -124,7 +142,10 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessagesResume',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: QueuedMessagesResumeParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.queuedMessagesResume']> =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessagesResume(

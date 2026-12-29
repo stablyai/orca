@@ -83,7 +83,10 @@ export const BOT_METHODS = [
     name: 'bots.roster',
     permission: 'workspace',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: BotRoster,
     handler: async (params, context) => {
       const { runtime } = context
@@ -193,7 +196,10 @@ export const BOT_METHODS = [
     name: 'bots.avatar.read',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: BotAvatarRead,
     handler: async (params, { runtime }) => {
       if (params.catalogRevision !== undefined) {
@@ -235,7 +241,10 @@ export const BOT_METHODS = [
     name: 'bots.activity',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: BotActivityRead,
     handler: async (params, context) => ({
       activity: botActivityForClient(
@@ -260,7 +269,10 @@ export const BOT_METHODS = [
     name: 'bots.chat.reset',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: BotChatReset,
     handler: newHomeChat
   }),
@@ -269,7 +281,10 @@ export const BOT_METHODS = [
     name: 'bots.session.start',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: BotSessionStart,
     handler: async (params, context) => {
       const { runtime } = context

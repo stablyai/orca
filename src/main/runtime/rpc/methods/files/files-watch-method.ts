@@ -10,7 +10,7 @@ let filesWatchSubscriptionSeq = 0
 export const FILE_WATCH_METHOD = defineStreamingMethod({
   name: 'files.watch',
   ...BOT_FOLDER_READ,
-  callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: true } },
   params: FileWatch,
   handler: async (params, context, emit) => {
     const { runtime, connectionId } = context

@@ -25,7 +25,10 @@ export const PROJECT_GROUP_METHODS = [
     name: 'projectGroup.list',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: null,
     handler: (_params, { runtime }) => ({ groups: runtime.listVisibleProjectGroups() })
   }),

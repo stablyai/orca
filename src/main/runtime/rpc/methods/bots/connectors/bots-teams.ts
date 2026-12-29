@@ -135,7 +135,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.state',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: true } },
     params: BotTeamsBot,
     handler: ({ botId }, context): Promise<RpcResultByMethod['bots.teams.state']> =>
       withTeams(context, async (client, accountChanged) => {

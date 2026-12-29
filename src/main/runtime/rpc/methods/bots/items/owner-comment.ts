@@ -21,7 +21,10 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   name: 'bots.items.owner.comment',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', member: true }
+  },
   params: BotItemsOwnerComment,
   handler: async (params, context) => {
     const actor = ownerActor(context)

@@ -52,7 +52,10 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: null,
     handler: async (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
       viewedAnswer(

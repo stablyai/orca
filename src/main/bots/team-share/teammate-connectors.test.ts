@@ -126,7 +126,7 @@ const device: BotShareDevice = {
   botId: AGENT.id,
   accountId: 'acct-mate'
 }
-const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
+const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
 
 let runtime: OrcaRuntimeService
 let dispatcher: RpcDispatcher

@@ -86,7 +86,10 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
     permission: 'workspace',
     share: SHARE_SCOPED,
     // Every session's status on one stream: the phone's chat reads the host's "Stopping…" from it.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: null,
     handler: async (_params, ctx, emit) => {
       const restoration = prepareStructuredTabsIfSupported(ctx)

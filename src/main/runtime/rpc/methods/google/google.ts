@@ -111,7 +111,10 @@ export const GOOGLE_METHODS = [
     name: 'google.status',
     permission: 'workspace',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: GoogleStatusParams,
     handler: async (params, context): Promise<GoogleStatusView> => {
       const connect = await google()

@@ -25,7 +25,10 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
   name: 'agentSession.subscribe',
   permission: 'workspace',
   share: SHARE_BY_SESSION,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', member: true }
+  },
   params: SubscribeParams,
   handler: async (params, ctx, emitFrame) => {
     const { capabilities } = params

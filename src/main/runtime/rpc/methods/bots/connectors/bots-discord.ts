@@ -17,7 +17,10 @@ export const BOT_DISCORD_METHODS = [
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
     // Gated on bots.chat-app-people.v1; older hosts refuse it here.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: null,
     handler: async (_params, context): Promise<RpcResultByMethod['bots.discord.state']> =>
       viewedAnswer(

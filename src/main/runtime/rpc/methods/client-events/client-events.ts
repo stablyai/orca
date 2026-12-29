@@ -66,7 +66,10 @@ export const CLIENT_EVENT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // The Mac republishes host changes it already observes.
-    callers: { phone: 'paired-desktop', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'paired-desktop',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: ClientEventsSubscribeParams,
     handler: async (params, ctx, emit) => {
       const { runtime, connectionId, clientKind, pairedDeviceId, clientCapabilities } = ctx
@@ -260,7 +263,10 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: {
+      phone: 'paired-desktop',
+      teammate: { class: 'own', hostWindow: 'none', member: true }
+    },
     params: ClientEventsUnsubscribeParams,
     handler: async (params, { runtime, connectionId }) => {
       const expectedPrefix = `runtime-client-events-${connectionId ?? 'inproc'}-`

@@ -33,7 +33,10 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.list',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: null,
     handler: (_params, { runtime }) => ({
       folderWorkspaces: runtime.listVisibleFolderWorkspaces()

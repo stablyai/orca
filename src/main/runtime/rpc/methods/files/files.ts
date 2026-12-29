@@ -51,7 +51,7 @@ export const FILE_METHODS = [
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
-      teammate: { class: 'scoped', hostWindow: 'none' }
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
     },
     params: WorktreeSelector,
     handler: async (params, { runtime, signal }) =>
@@ -65,7 +65,7 @@ export const FILE_METHODS = [
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
-      teammate: { class: 'scoped', hostWindow: 'none' }
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
     },
     params: FilePathSearch,
     handler: async (params, { runtime, signal, clientKind, requestId, connectionId }) => {
@@ -135,7 +135,7 @@ export const FILE_METHODS = [
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
-      teammate: { class: 'scoped', hostWindow: 'none' }
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
     },
     params: FileRead,
     handler: confinedFolderRead(async (params: FileReadParams, context) =>
@@ -210,7 +210,7 @@ export const FILE_METHODS = [
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
-      teammate: { class: 'scoped', hostWindow: 'none' }
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
     },
     params: FileOpen,
     handler: confinedFolderRead(async (params: FileOpenParams, context) => {
@@ -241,7 +241,7 @@ export const FILE_METHODS = [
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
-      teammate: { class: 'scoped', hostWindow: 'none' }
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
     },
     params: FileReadChunk,
     handler: confinedFolderRead(async (params: z.infer<typeof FileReadChunk>, context) =>
@@ -260,7 +260,7 @@ export const FILE_METHODS = [
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
-      teammate: { class: 'scoped', hostWindow: 'none' }
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
     },
     params: FileDirRead,
     handler: confinedFolderRead(async (params: z.infer<typeof FileDirRead>, context) => {
@@ -346,7 +346,7 @@ export const FILE_METHODS = [
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
-      teammate: { class: 'scoped', hostWindow: 'none' }
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
     },
     params: FileTreePath,
     handler: confinedFolderRead(async (params: z.infer<typeof FileTreePath>, context) =>
@@ -361,7 +361,7 @@ export const FILE_METHODS = [
   defineMethod({
     name: 'files.unwatch',
     ...notShared('workspace'),
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none', member: true } },
     params: FileUnwatch,
     handler: async (params, { runtime }) => {
       await runtime.cleanupSubscriptionAndWait(params.subscriptionId)

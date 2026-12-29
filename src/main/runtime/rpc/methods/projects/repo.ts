@@ -46,7 +46,10 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.list',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: RepoList,
     handler: async (params, context) => {
       context.runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()

@@ -35,7 +35,10 @@ export const STATUS_METHODS = [
     permission: 'workspace',
     share: SHARE_SCOPED,
     // A targeted status is the server's own, so a server workspace gates on what that server supports.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: StatusGetParams,
     handler: async (params, context): Promise<RpcResultByMethod['status.get']> => {
       const { runtime, pairedDeviceId, clientKind, clientCapabilities } = context

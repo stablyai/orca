@@ -110,7 +110,10 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chatTree',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: BotChatTreeRead,
     handler: async (params, context) => {
       const { runtime } = context
@@ -136,7 +139,10 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chats.own',
     permission: 'workspace',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: BotChatsOwn,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()
@@ -153,7 +159,10 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chats.search',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: BotChatSearch,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()

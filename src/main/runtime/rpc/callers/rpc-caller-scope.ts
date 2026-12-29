@@ -1,6 +1,6 @@
 /** Transport stamps proven scope; unstamped calls are local desktop/owner CLI. Non-owner methods require an explicitly granted permission. */
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
-import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
+import { memberMayCall, teammateMethodClass } from '../../../bots/team-share/teammate-rules'
 import { PHONE_CHAT_METHODS } from './phone-chat-methods'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
 import type { RpcMethodShare } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
@@ -26,6 +26,9 @@ export type BotShareCallerScope = {
   /** Their Orca works in the agent's workspaces (`bots.share-workspaces.v1`): every method as
    *  `teammateMethodClass` classifies it, each list kept to the agent's workspaces. */
   workspaceTier?: true
+  /** Shared with them by their team, where they are a Member: only methods marked for Members. Read
+   *  from their share on every call (`BotShareRoles.accessOf`). */
+  member?: true
   /** A phone that accepted with its own sign-in: only PHONE_CHAT_METHODS, whatever it claims. */
   chatOnly?: true
   /** A view of this teammate's workspace (teammate-view-caller.ts): calls land in their list, but
@@ -76,7 +79,9 @@ export function denyRpcMethodForCaller(
       ? teammateMethodClass(methodName) !== 'refused'
       : share !== undefined && share !== 'not-shared'
     const allowed = shared && (!scope.chatOnly || PHONE_CHAT_METHODS.has(methodName))
-    return allowed ? null : `Method '${methodName}' is not available to a shared agent's teammates`
+    return allowed && (!scope.member || memberMayCall(methodName))
+      ? null
+      : `Method '${methodName}' is not available to a shared agent's teammates`
   }
   if (scope.kind === 'owner' || permission === undefined) {
     return null

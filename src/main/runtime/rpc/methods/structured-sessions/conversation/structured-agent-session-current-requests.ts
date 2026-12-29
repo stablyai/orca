@@ -20,7 +20,10 @@ export const STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS = [
     name: 'agentSession.currentRequests',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: CurrentRequestsParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.currentRequests']> => {
       if (!clientReadsCurrentRequests(ctx)) {

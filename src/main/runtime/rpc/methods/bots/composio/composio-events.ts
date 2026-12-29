@@ -57,7 +57,10 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     name: 'bots.composio.eventsStatus',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: ComposioEventsStatus,
     handler: ({ botId, hookId, trigger }, context) => {
       composio(context, botId)

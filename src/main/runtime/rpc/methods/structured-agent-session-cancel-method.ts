@@ -14,7 +14,10 @@ export const STRUCTURED_AGENT_SESSION_CANCEL_METHOD = defineMethod({
   name: 'agentSession.cancel',
   permission: 'workspace',
   share: SHARE_BY_ENVELOPE_SESSION,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', member: true }
+  },
   params: CancelParams,
   handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.cancel']> => {
     assertBotGroupSessionAccess(ctx.runtime, params.envelope.sessionId)

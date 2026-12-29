@@ -62,7 +62,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     // Reached only through the share allowlist; never granted to a paired client.
     permission: 'pairing-admin',
     share: SHARE_SELF,
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none', member: true } },
     params: BotShareProvisionPhoneParams,
     handler: async (params, context) => {
       const devices = context.runtime.parts.host.botShareDevices
@@ -76,7 +76,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     name: BOT_SHARE_REVOKE_PHONE_METHOD,
     permission: 'pairing-admin',
     share: SHARE_SELF,
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none', member: true } },
     params: BotShareRevokePhoneParams,
     handler: async ({ deviceId }, context) => {
       const revoked =

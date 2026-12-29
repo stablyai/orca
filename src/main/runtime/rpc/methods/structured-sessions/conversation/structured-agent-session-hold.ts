@@ -17,7 +17,10 @@ export const STRUCTURED_AGENT_SESSION_HOLD_METHODS = [
     share: 'not-shared',
     // No-ops on a current host; kept until MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION passes the
     // mobile builds that still call them.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: HoldParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.hold']> => {
       await requireInstalledStructuredHost(ctx, params.sessionId)
@@ -28,7 +31,10 @@ export const STRUCTURED_AGENT_SESSION_HOLD_METHODS = [
     name: 'agentSession.release',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: HoldParams,
     handler: async (_params, ctx): Promise<RpcResultByMethod['agentSession.release']> => {
       requireStructuredCleanupHost(ctx)

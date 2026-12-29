@@ -20,7 +20,10 @@ const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', member: true }
+  },
   params: BotChats,
   handler: async (params, context) => {
     const { runtime } = context

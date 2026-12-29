@@ -96,7 +96,10 @@ export const WORKTREE_METHODS = [
     name: 'worktree.lineageList',
     ...notShared('workspace'),
     // The Bots section lists the workspaces a bot's workers made from its home.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: null,
     handler: async (_params, { runtime }) => ({
       lineage: await runtime.parts.projects.listWorktreeLineage(),

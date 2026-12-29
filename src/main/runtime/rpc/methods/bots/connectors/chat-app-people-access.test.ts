@@ -79,7 +79,7 @@ it('still refuses a teammate the people of the owner’s chat apps', async () =>
     accountId: 'acct-mate'
   }
   for (const capabilities of [[], [BOTS_SHARE_WORKSPACES_CAPABILITY]]) {
-    const teammate = botShareCallerScopeOf(device, capabilities)
+    const teammate = botShareCallerScopeOf(device, capabilities, 'full')
     for (const [method, params] of PEOPLE_CALLS) {
       expect(await callFrom(teammate, method, params), method).toMatchObject({
         ok: false,

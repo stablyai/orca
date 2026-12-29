@@ -19,7 +19,10 @@ export const SESSION_TAB_CLOSE_METHODS = [
     name: 'session.tabs.close',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: CloseTab,
     handler: async (params, context): Promise<RpcResultByMethod['session.tabs.close']> => {
       const tabTarget = await resolveSessionTabTarget(params, context, {

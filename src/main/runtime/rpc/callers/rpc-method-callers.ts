@@ -20,6 +20,9 @@ export type RpcTeammateReach = {
   readonly hostWindow: 'none' | 'always' | HostWindowCondition
   /** Set when it writes the tab list of the workspace it names: the host's, or the caller's own. */
   readonly homeTabs?: 'hostList' | 'ownWorkspace'
+  /** Whether a team Member, who may use the agent but not change it, may call it too, held to the
+   *  agent's chats and Home (teammate-call-admission.ts). Unsaid, they may not. */
+  readonly member?: boolean
 }
 
 /** `accountWide` is refused too, whatever `share` says: it would change the owner's other agents. */

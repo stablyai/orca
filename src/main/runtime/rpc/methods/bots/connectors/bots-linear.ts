@@ -17,7 +17,10 @@ export const BOT_LINEAR_METHODS = [
     name: 'bots.linear.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: null,
     handler: async (_params, context): Promise<RpcResultByMethod['bots.linear.state']> =>
       viewedAnswer(

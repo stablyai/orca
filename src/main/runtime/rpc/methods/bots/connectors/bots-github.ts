@@ -18,7 +18,10 @@ export const BOT_GITHUB_METHODS = [
     name: 'bots.github.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: null,
     // What the owner sees is what the next hello says, so a finished install reaches GitHub at once.
     handler: async (_params, context): Promise<RpcResultByMethod['bots.github.state']> => {

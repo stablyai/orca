@@ -28,7 +28,12 @@ import {
 import { admitOrchestrationPeerCall } from '../orchestration/callers/orchestration-peer-caller'
 import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/worker-caller-identity-restore-wait'
 import { admitBotShareCall } from './bot-share-call-admission'
-import { browserTarget, reachesHostWindow } from '../../../bots/team-share/teammate-rules'
+import { botMemberRefusal } from '../../../bots/team-share/bot-member-refusal'
+import {
+  browserTarget,
+  reachesHostWindow,
+  teammateMethodClass
+} from '../../../bots/team-share/teammate-rules'
 import { withOwnTabList } from '../../browser/tabs/teammate-own-tab-list'
 import {
   runsInSharedList,
@@ -71,6 +76,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   if (denial) {
     if (callerScope.kind === 'bot-share') {
       reportAgentShareFailure({ stage: 'admission_refused', reason: 'method_not_found' })
+      if (callerScope.member && teammateMethodClass(rawRequest.method) !== 'refused') {
+        const { message, data } = botMemberRefusal(runtime, callerScope.botId)
+        return reject(errorResponse(rawRequest.id, meta, 'forbidden', message, data))
+      }
     }
     return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial))
   }

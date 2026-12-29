@@ -54,7 +54,10 @@ export const BOT_KICKOFF_METHODS = [
     name: 'bots.chat.open',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: BotChat,
     handler: async (params, context) => {
       const { runtime } = context

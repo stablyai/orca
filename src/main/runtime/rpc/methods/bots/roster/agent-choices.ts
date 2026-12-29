@@ -159,7 +159,10 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
   name: 'bots.agentChoices',
   permission: 'workspace',
   share: SHARE_SCOPED,
-  callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'filtered', hostWindow: 'none', member: true }
+  },
   params: BotAgentChoices,
   handler: async ({ proposedName }, context) => {
     const share = botShareScopedView(context)?.['bots.agentChoices']

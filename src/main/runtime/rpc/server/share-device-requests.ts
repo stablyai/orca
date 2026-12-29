@@ -59,7 +59,11 @@ export class ShareDeviceRequests {
       reply(JSON.stringify(this.host.buildError(request.id, 'phone_pass_required', 'No pass')))
       return
     }
-    const callerScope = botShareCallerScopeOf(shareDevice, socket.clientCapabilities)
+    const callerScope = botShareCallerScopeOf(
+      shareDevice,
+      socket.clientCapabilities,
+      this.host.runtime.parts.bots.records.shareRoles.accessOf(shareDevice)
+    )
     const route = routePeerViewRequest(
       request,
       {
@@ -151,7 +155,11 @@ export class ShareDeviceRequests {
         // As the teammate's desktop would send it live: its handshake's capabilities, which take a
         // send's answer at acceptance.
         clientKind: 'runtime',
-        callerScope: botShareCallerScopeOf(device, clientCapabilities),
+        callerScope: botShareCallerScopeOf(
+          device,
+          clientCapabilities,
+          this.host.runtime.parts.bots.records.shareRoles.accessOf(device)
+        ),
         clientCapabilities
       }
     )

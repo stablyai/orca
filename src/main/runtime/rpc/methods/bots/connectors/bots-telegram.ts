@@ -75,7 +75,10 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: null,
     handler: async (_p, ctx): Promise<RpcResultByMethod['bots.telegram.state']> =>
       viewedAnswer(

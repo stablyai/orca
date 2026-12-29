@@ -190,7 +190,10 @@ export const AGENT_ACTIVITY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // Read state lives with the host whose worktree.ps reports it.
-    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'own', hostWindow: 'none', member: true }
+    },
     params: AgentActivitySetReadParams,
     handler: async (params, context) => {
       const change = {
@@ -236,7 +239,10 @@ export const AGENT_ACTIVITY_METHODS = [
     name: 'agentActivity.clear',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'own', hostWindow: 'none', member: true }
+    },
     params: AgentActivityClearParams,
     handler: async (params, context) => {
       const { paneKeys } = params
@@ -264,7 +270,7 @@ export const AGENT_ACTIVITY_METHODS = [
     name: AGENT_ACTIVITY_MARK_METHOD,
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none', member: true } },
     params: AgentActivityMarkParams,
     handler: (params, context) => callerActivityMarks(context).apply(params.patch)
   }),
@@ -272,7 +278,7 @@ export const AGENT_ACTIVITY_METHODS = [
     name: AGENT_ACTIVITY_MARKS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none', member: true } },
     params: AgentActivityMarksParams,
     handler: (params, context): AgentActivityMarksResult =>
       callerActivityMarks(context).readSince(params.epoch, params.sinceRevision)

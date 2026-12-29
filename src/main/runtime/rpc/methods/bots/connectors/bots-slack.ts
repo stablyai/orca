@@ -181,7 +181,10 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.state',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context): Promise<RpcResultByMethod['bots.slack.state']> => {
       const cloud = context.runtime.getConnectorCloud()

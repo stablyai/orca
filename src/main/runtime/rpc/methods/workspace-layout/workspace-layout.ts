@@ -41,7 +41,10 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.subscribe',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'filtered', hostWindow: 'none', member: true }
+    },
     params: LayoutSubscribeParams,
     handler: async (params, context, emitFrame) => {
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
@@ -195,7 +198,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none', member: true } },
     params: LayoutUnsubscribeParams,
     handler: async (params, { runtime, connectionId }) => {
       runtime.cleanupSubscription(layoutCleanupKey(connectionId, params.subscriptionId))

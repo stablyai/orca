@@ -33,7 +33,10 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // Whether the host recorded a send, for one the phone lost track of; gated on agent-session.send-recorded.v1.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: SendRecordedParams,
     handler: async (params, ctx): Promise<SendRecordedResult> => {
       const { sessionId, clientMessageId } = params
@@ -52,7 +55,10 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_SESSION,
     // Indexed lookup for accepted operations older than the currently loaded history window.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
     params: EarlierOperationsParams,
     handler: async (params, ctx): Promise<EarlierOperationsResult> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
