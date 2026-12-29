@@ -195,6 +195,7 @@ export function createRateLimitServiceParts(host: {
     codexReset: new CodexResetCreditUse(accountDeps),
     liveClaude: new LiveClaudeUsage({ ...shared, inactiveClaude }),
     runtimeTargetUsage: new RuntimeTargetUsageReader({
+      externalUsage,
       providerUsageAbortSignal: (provider) => gate.signal(provider),
       isProviderUsageEnabled: (provider) => gate.isEnabled(provider),
       isClaudeOAuthUsageEnabled: () => claude.isOAuthEnabled(),

@@ -1,11 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AntigravityAccountUsage } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   normalizeExternalUsageSources,
   resolveEffectiveUsageSource,
   type ExternalUsageSourcesSettings
 } from '#shared/agent-usage/rate-limits/external-usage-source-types'
 import { clearExternalUsageCacheForTests, parseExternalUsagePayload } from './external-usage-runner'
-import { matchExternalUsageEntry, toProviderRateLimitsFromExternal } from './external-usage-types'
+import {
+  matchExternalUsageEntry,
+  toExternalUsageErrorReading,
+  toProviderRateLimitsFromExternal
+} from './external-usage-types'
 
 const fetchActiveClaudeRateLimitsMock = vi.hoisted(() => vi.fn())
 const fetchCodexRateLimitsMock = vi.hoisted(() => vi.fn())
@@ -17,9 +22,13 @@ vi.mock('../codex/codex-fetcher', () => ({
   fetchCodexRateLimits: fetchCodexRateLimitsMock
 }))
 
+import { ExternalAntigravityUsage } from '../../service/external-antigravity-usage'
 import { RateLimitService } from '../../service/rate-limit-service'
 
-function buildAiUsagebarPayload(now = Date.now()): string {
+// Reset windows and staleness are judged against the clock, so the clock is pinned.
+const FIXED_NOW = Date.UTC(2026, 5, 15, 12)
+
+function buildAiUsagebarPayload(now = FIXED_NOW): string {
   const fetchedAt = new Date(now - 30_000).toISOString()
   const reset5h = new Date(now + 2 * 60 * 60 * 1000).toISOString()
   const reset7d = new Date(now + 24 * 60 * 60 * 1000).toISOString()
@@ -77,7 +86,12 @@ function buildAiUsagebarPayload(now = Date.now()): string {
   })
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: FIXED_NOW })
+})
+
 afterEach(() => {
+  vi.useRealTimers()
   clearExternalUsageCacheForTests()
   fetchActiveClaudeRateLimitsMock.mockReset()
   fetchCodexRateLimitsMock.mockReset()
@@ -104,6 +118,17 @@ describe('external usage sources', () => {
         external: { command: '   ' }
       }
     })
+    const argv = normalizeExternalUsageSources({
+      codex: {
+        mode: 'external',
+        external: { command: 'tool', args: ['--prefix', '', ' padded '] },
+        accounts: { c1: { mode: 'external', external: { command: 'other', args: [] } } }
+      }
+    })
+    // An argv value is never trimmed or dropped, and an explicit empty override does not inherit.
+    expect(argv.codex?.external?.args).toEqual(['--prefix', '', ' padded '])
+    const c1 = resolveEffectiveUsageSource(argv, 'codex', 'c1')
+    expect(c1.mode === 'external' && c1.external.args).toEqual([])
     expect(normalized.codex).toBeUndefined()
     expect(normalized.claude?.external?.cacheTtlSeconds).toBe(600)
     expect(resolveEffectiveUsageSource(normalized, 'claude', 'b')).toEqual({ mode: 'native' })
@@ -139,6 +164,12 @@ describe('external usage sources', () => {
     expect(v1).toHaveLength(1)
     expect(v1[0]?.session?.usedPercent).toBe(18)
 
+    expect(() => parseExternalUsagePayload('not json', 'orca-v1')).toThrow(/not valid orca-v1 JSON/)
+    expect(() => parseExternalUsagePayload('[]', 'ai-usagebar')).toThrow(/"entries" array/)
+    // A labeled entry that matched nothing belongs to another account, even when it is the only one.
+    expect(matchExternalUsageEntry(v1, { accountId: 'bob', email: 'bob@example.com' })).toBeNull()
+    expect(matchExternalUsageEntry(v1, { accountId: null })?.accountLabel).toBe('work')
+
     const adapted = parseExternalUsagePayload(buildAiUsagebarPayload(), 'ai-usagebar')
     expect(adapted).toHaveLength(4)
     const c1 = adapted.find((e) => e.id === 'openai@codex-1')
@@ -148,8 +179,41 @@ describe('external usage sources', () => {
     expect(kessia?.buckets.find((b) => b.id === '3p-weekly')?.usedPercent).toBe(100)
   })
 
+  it('rebuilds external Antigravity rows from each snapshot and drops vanished accounts', async () => {
+    const snapshot = (rows: [string, number][]): string =>
+      JSON.stringify({
+        version: 1,
+        entries: rows.map(([account, usedPercent]) => ({
+          provider: 'antigravity',
+          account,
+          session: { usedPercent, windowMinutes: 300 }
+        }))
+      })
+    let output = snapshot([['agy-a', 10]])
+    const usage = new ExternalAntigravityUsage({
+      resolveSource: () => ({ mode: 'external', external: { command: 'tool' } }),
+      accountOverrideIds: () => [],
+      readEntries: async () => ({ ok: true, entries: parseExternalUsagePayload(output) })
+    })
+    const percents = (rows: readonly AntigravityAccountUsage[]): [string, number | null][] =>
+      rows.map((row) => [row.accountId, row.rateLimits?.session?.usedPercent ?? null])
+
+    await usage.refresh([], {})
+    let rows = usage.mergeAccounts([])
+    expect(percents(rows)).toEqual([['external:agy-a', 10]])
+
+    output = snapshot([['agy-a', 80]])
+    await usage.refresh(rows, { force: true })
+    rows = usage.mergeAccounts(rows)
+    expect(percents(rows)).toEqual([['external:agy-a', 80]])
+
+    output = snapshot([['agy-b', 5]])
+    await usage.refresh(rows, { force: true })
+    expect(percents(usage.mergeAccounts(rows))).toEqual([['external:agy-b', 5]])
+  })
+
   it('never calls Claude OAuth when external, supports per-account native override, Codex fallback, and WSL Antigravity', async () => {
-    const now = Date.now()
+    const now = FIXED_NOW
     const entries = parseExternalUsagePayload(buildAiUsagebarPayload(now), 'ai-usagebar')
     const reset5hIso = new Date(now + 2 * 60 * 60 * 1000).toISOString()
     const service = new RateLimitService()
@@ -200,9 +264,14 @@ describe('external usage sources', () => {
       readProviderUsage: async (cfg, provider, hint, provenance) => {
         const subset = entries.filter((e) => e.provider === provider)
         const hit = matchExternalUsageEntry(subset, hint, cfg.accountSelector)
-        return hit ? toProviderRateLimitsFromExternal(hit, hint, provenance, now) : null
+        return hit
+          ? toProviderRateLimitsFromExternal(hit, hint, provenance, now)
+          : toExternalUsageErrorReading(provider, 'no entry', hint, provenance, now)
       },
-      readAntigravityEntries: async () => entries.filter((e) => e.provider === 'antigravity')
+      readAntigravityEntries: async () => ({
+        ok: true,
+        entries: entries.filter((e) => e.provider === 'antigravity')
+      })
     })
     service.setClaudeAuthPreparationResolver(async () => ({
       configDir: `/home/test/.claude-${activeClaudeId}`,

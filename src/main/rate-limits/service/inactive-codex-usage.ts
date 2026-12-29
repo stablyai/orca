@@ -3,7 +3,12 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { isRetryAfterActive } from './failure-backoff'
 import type { FetchCycles } from './fetch-cycles'
-import type { ExternalUsageService } from './external-usage-service'
+import {
+  externalUsageProvenance,
+  toExternalUsageAccountId,
+  type ExternalUsageReadOutcome,
+  type ExternalUsageService
+} from './external-usage-service'
 import { pruneInactiveUsage } from './inactive-account-readings'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import { applyStalePolicy } from './service-result-policy'
@@ -105,44 +110,7 @@ export class InactiveCodexUsage {
     let staggerNextProbe = false
     const concurrentReads: Promise<unknown>[] = []
     try {
-      const externalUsage = this.deps.externalUsage
-      if (externalUsage?.hasAnyExternal('codex')) {
-        const remaining: InactiveCodexAccountInfo[] = []
-        let changed = false
-        await Promise.all(
-          accounts.map(async (account, index) => {
-            const readingAccount = account.readingAccount
-            const accountId = readingAccount?.accountId ?? account.id
-            const runtime = readingAccount?.runtime ?? 'host'
-            const wslDistro = runtime === 'wsl' ? (readingAccount?.wslDistro ?? null) : null
-            const provenance =
-              runtime === 'wsl' && wslDistro
-                ? `profile:${accountId}:wsl:${wslDistro}`
-                : `profile:${accountId}`
-            const outcome = await externalUsage.readCodex(
-              { runtime, wslDistro },
-              readingAccount ?? { accountId, runtime, wslDistro },
-              provenance,
-              signal,
-              force && index === 0
-            )
-            if (isCancelled() || !this.isCurrent(account.id)) {
-              return
-            }
-            if (outcome.handled) {
-              this.cache.set(account.id, outcome.reading)
-              this.deps.history.record(outcome.reading, account.id)
-              changed = true
-            } else {
-              remaining.push(account)
-            }
-          })
-        )
-        if (changed) {
-          push()
-        }
-        accounts = remaining
-      }
+      accounts = await this.readExternalAccounts(accounts, signal, force, isCancelled)
       for (const account of accounts) {
         if (isCancelled()) {
           break
@@ -259,4 +227,71 @@ export class InactiveCodexUsage {
       push()
     }
   }
+
+  /** Reads externally sourced accounts at once; returns the accounts native probes still need. */
+  private async readExternalAccounts(
+    accounts: InactiveCodexAccountInfo[],
+    signal: AbortSignal,
+    force: boolean,
+    isCancelled: () => boolean
+  ): Promise<InactiveCodexAccountInfo[]> {
+    const externalUsage = this.deps.externalUsage
+    if (!externalUsage?.hasAnyExternal('codex')) {
+      return accounts
+    }
+    // Force reaches every read: accounts may use different commands, and the runner joins shared ones.
+    const settled = await Promise.all(
+      accounts.map(async (account) => ({
+        account,
+        outcome: await readInactiveCodexExternal(externalUsage, account, signal, force)
+      }))
+    )
+    if (isCancelled()) {
+      return []
+    }
+    const remaining: InactiveCodexAccountInfo[] = []
+    for (const { account, outcome } of settled) {
+      if (!this.isCurrent(account.id)) {
+        continue
+      }
+      if (!outcome.handled) {
+        remaining.push(account)
+        continue
+      }
+      this.cache.set(account.id, outcome.reading)
+      this.deps.history.record(outcome.reading, account.id)
+    }
+    if (remaining.length < settled.length) {
+      this.deps.push()
+    }
+    return remaining
+  }
+}
+
+function readInactiveCodexExternal(
+  externalUsage: ExternalUsageService,
+  account: InactiveCodexAccountInfo,
+  signal: AbortSignal,
+  force: boolean
+): Promise<ExternalUsageReadOutcome> {
+  const source = externalUsage.resolveFor('codex', account.id)
+  if (source.mode === 'native') {
+    return Promise.resolve({ handled: false })
+  }
+  const runtime = account.readingAccount?.runtime ?? 'host'
+  const target = {
+    runtime,
+    wslDistro: runtime === 'wsl' ? (account.readingAccount?.wslDistro ?? null) : null
+  }
+  const accountId = toExternalUsageAccountId(
+    'codex',
+    account.readingAccount?.accountId ?? account.id
+  )
+  return externalUsage.readCodex(source.external, {
+    target,
+    readingAccount: { accountId, ...target },
+    provenance: externalUsageProvenance(accountId, target),
+    signal,
+    force
+  })
 }

@@ -62,16 +62,21 @@ export class ClaudeUsageCycle {
     }
     this.deps.claude.rememberLogin(claudeAuthPreparation, claudeGeneration, claudeTarget)
     const selectedAccountId = claudeAuthPreparation?.readingAccount?.accountId ?? null
-    if (this.deps.externalUsage?.isExternal('claude', selectedAccountId)) {
-      const next = await this.deps.externalUsage.readClaude(
-        claudeAuthPreparation,
-        claudeTarget,
-        this.deps.claude.usageWithoutOAuth(),
-        this.deps.claude.liveUsage,
-        claudeSignal,
-        options?.force
-      )
-      if (!isAborted() && claudeGeneration === this.deps.claude.generation) {
+    const source = this.deps.externalUsage?.resolveFor('claude', selectedAccountId)
+    if (this.deps.externalUsage && source?.mode === 'external') {
+      const next = await this.deps.externalUsage.readClaude(source.external, {
+        authPreparation: claudeAuthPreparation,
+        target: claudeTarget,
+        liveUsage: () => this.deps.claude.liveUsage,
+        signal: claudeSignal,
+        force: options?.force
+      })
+      // Why claudeSignal: saving sources aborts reads without a new generation; keep the shown reading.
+      if (
+        !isAborted() &&
+        !claudeSignal.aborted &&
+        claudeGeneration === this.deps.claude.generation
+      ) {
         this.deps.claude.recordCheck(next)
         readings.set('claude', next)
       }

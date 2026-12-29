@@ -187,7 +187,9 @@ export class FullCyclePreparation {
       options,
       { k: this.deps.claude.targetKey(claudeTarget), g: claudeGeneration },
       claudeDisabled,
-      this.deps.claude.isActivePollingEnabled(),
+      this.deps.claude.isActivePollingEnabled(
+        claudeAuthPreparation?.readingAccount?.accountId ?? null
+      ),
       claudeFreshSkipped ||
         claudeGeneration !== this.deps.claude.generation ||
         (!force && shouldSkipAutomatedFetch('claude', previousState.claude))
@@ -257,11 +259,11 @@ export class FullCyclePreparation {
       ...this.deps.externalUsage?.cycleOverrides({
         claudeAuth: claudeAuthPreparation,
         claudeTarget,
-        claudeFallback: () => this.deps.claude.usageWithoutOAuth(),
-        claudeLiveUsage: this.deps.claude.liveUsage,
+        claudeLiveUsage: () => this.deps.claude.liveUsage,
         codexHome,
         codexTarget,
         codexProvenance,
+        missingWslCodexHome,
         networkProxySettings: this.deps.networkProxySettings,
         force
       }),

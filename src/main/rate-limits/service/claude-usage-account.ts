@@ -146,8 +146,11 @@ export class ClaudeUsageAccount {
     return this.oauthEnabledResolver?.() ?? true
   }
 
-  isActivePollingEnabled(): boolean {
-    return this.isOAuthEnabled() || (this.deps.externalUsage?.hasAnyExternal('claude') ?? false)
+  /** Polling runs for OAuth or the selected account's external source, never for another account's. */
+  isActivePollingEnabled(
+    accountId: string | null = this.login?.readingAccount?.accountId ?? null
+  ): boolean {
+    return this.isOAuthEnabled() || this.isExternalSelected(accountId)
   }
 
   isExternalSelected(

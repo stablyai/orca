@@ -4,8 +4,10 @@ import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 import type { AntigravityUsageBucket } from '../antigravity/antigravity-usage-response'
 import {
+  describeJsonValue,
   extractExternalAccountLabel,
   normalizeExternalPlanType,
+  parseExternalUsageJson,
   parseExternalTimestampMs,
   type NormalizedExternalUsageEntry
 } from './external-usage-types'
@@ -96,14 +98,11 @@ function toRawMetric(value: unknown): RawMetric | null {
 
 /** Optional adapter for `ai-usagebar usage --json` output format. */
 export function parseAiUsagebarExternalUsage(rawJson: string): NormalizedExternalUsageEntry[] {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(rawJson)
-  } catch {
-    return []
-  }
+  const parsed = parseExternalUsageJson(rawJson, 'ai-usagebar')
   if (!isRecord(parsed) || !Array.isArray(parsed.entries)) {
-    return []
+    throw new Error(
+      `External usage output must be an ai-usagebar JSON object with an "entries" array, got ${describeJsonValue(parsed)}.`
+    )
   }
   const entries: NormalizedExternalUsageEntry[] = []
   for (const item of parsed.entries) {

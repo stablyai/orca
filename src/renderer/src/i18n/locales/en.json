@@ -29248,6 +29248,7 @@
     "usageSources": {
       "summaryExternal": "{{value0}} external",
       "summaryNative": "Native (Orca)",
+      "missingCommand": "Enter an executable for {{value0}}, or set its external sources back to Native.",
       "title": "Usage sources",
       "description": "Choose native Orca polling or a non-Orca command per harness or account.",
       "formatOrcaV1": "Orca JSON (v1)",

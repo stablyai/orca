@@ -42,16 +42,14 @@ export class InactiveAntigravityUsage {
 
   async fetch(force: boolean): Promise<void> {
     const { externalUsage, gate, accounts, isStopped } = this.deps
-    const native = startInactiveAntigravityFetch(this.host(), force)
-    const external =
-      externalUsage?.hasAnyExternal('antigravity') && gate.isEnabled('antigravity')
-        ? externalUsage.refreshAntigravityEntries(undefined, force).then((entries) => {
-            if (entries && !isStopped()) {
-              accounts.publish(accounts.list, localAccountRuntimeTargetKey(accounts.target))
-            }
-          })
-        : Promise.resolve()
-    await Promise.all([native, external])
+    // Why first: the native pass skips accounts whose external command just answered for them.
+    if (externalUsage?.hasAnyExternal('antigravity') && gate.isEnabled('antigravity')) {
+      await externalUsage.antigravity.refresh(accounts.list, { force })
+      if (!isStopped()) {
+        accounts.publish(accounts.list, localAccountRuntimeTargetKey(accounts.target))
+      }
+    }
+    await startInactiveAntigravityFetch(this.host(), force)
   }
 
   publishedReads(): InactiveAntigravityRead[] {
@@ -92,6 +90,14 @@ export class InactiveAntigravityUsage {
       antigravityGeneration: () => accounts.generation,
       networkProxySettings: this.deps.networkProxySettings,
       publishAccounts: (list, targetKey) => accounts.publish(list, targetKey),
+      skipsNativeProbe: (accountId) => {
+        const row = accounts.list.find((account) => account.accountId === accountId)
+        return (
+          this.deps.externalUsage?.antigravity.skipsNativeProbe(
+            row ?? { accountId, email: null }
+          ) ?? false
+        )
+      },
       publishReadStatus: push
     }
   }

@@ -30,6 +30,10 @@ export type ExternalUsageSourcesSettings = Partial<
   Record<ExternalUsageProvider, ProviderUsageSourceSetting>
 >
 
+export type EffectiveUsageSource =
+  | { mode: 'native' }
+  | { mode: 'external'; external: ExternalUsageCommandConfig }
+
 export type ExternalUsageAccountLookupHint = {
   accountId: string | null
   displayName?: string | null
@@ -57,6 +61,16 @@ export type ExternalUsageTestResult = {
 }
 
 export const SYSTEM_DEFAULT_USAGE_ACCOUNT_KEY = 'system-default'
+const EXTERNAL_ANTIGRAVITY_ACCOUNT_ID_PREFIX = 'external:'
+
+/** Antigravity rows only an external command reports carry this prefix; they have no native account. */
+export function toExternalAntigravityAccountId(externalEntryId: string): string {
+  return `${EXTERNAL_ANTIGRAVITY_ACCOUNT_ID_PREFIX}${externalEntryId}`
+}
+
+export function isExternalAntigravityAccountId(accountId: string): boolean {
+  return accountId.startsWith(EXTERNAL_ANTIGRAVITY_ACCOUNT_ID_PREFIX)
+}
 export const EXTERNAL_USAGE_PROVIDERS: readonly ExternalUsageProvider[] = [
   'claude',
   'codex',
@@ -75,7 +89,8 @@ function normalizeFormat(raw: unknown): ExternalUsageOutputFormat {
   return raw === 'ai-usagebar' ? 'ai-usagebar' : 'orca-v1'
 }
 
-function normalizeCacheTtl(raw: unknown): number | undefined {
+/** Clamps a cache TTL into the supported range; undefined when it is not a finite number. */
+export function normalizeExternalUsageCacheTtl(raw: unknown): number | undefined {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) {
     return undefined
   }
@@ -93,23 +108,20 @@ function normalizeCommandConfig(
   if (!command && !allowEmptyCommand) {
     return undefined
   }
+  // Why untrimmed: each entry is one argv value, so empty and padded values are meaningful.
   const args = Array.isArray(raw.args)
-    ? raw.args
-        .filter((item): item is string => typeof item === 'string')
-        .map((item) => item.trim())
-        .filter((item) => item.length > 0)
-        .slice(0, MAX_ARGS)
+    ? raw.args.filter((item): item is string => typeof item === 'string').slice(0, MAX_ARGS)
     : undefined
   const accountSelector =
     typeof raw.accountSelector === 'string' && raw.accountSelector.trim().length > 0
       ? raw.accountSelector.trim()
       : undefined
-  const cacheTtlSeconds = normalizeCacheTtl(raw.cacheTtlSeconds)
+  const cacheTtlSeconds = normalizeExternalUsageCacheTtl(raw.cacheTtlSeconds)
   const fallbackToNative =
     typeof raw.fallbackToNative === 'boolean' ? raw.fallbackToNative : undefined
   return {
     command,
-    ...(args && args.length > 0 ? { args } : {}),
+    ...(args !== undefined ? { args } : {}),
     ...(raw.format !== undefined ? { format: normalizeFormat(raw.format) } : {}),
     ...(accountSelector ? { accountSelector } : {}),
     ...(cacheTtlSeconds !== undefined ? { cacheTtlSeconds } : {}),
@@ -166,7 +178,7 @@ export function resolveEffectiveUsageSource(
   settings: ExternalUsageSourcesSettings | undefined,
   provider: ExternalUsageProvider,
   accountId: string | null
-): { mode: UsageSourceMode; external?: ExternalUsageCommandConfig } {
+): EffectiveUsageSource {
   const providerSetting = settings?.[provider]
   if (!providerSetting) {
     return { mode: 'native' }

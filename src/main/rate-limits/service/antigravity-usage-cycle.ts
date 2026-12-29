@@ -61,22 +61,14 @@ export class AntigravityUsageCycle {
       (allowDisabled || gate.isEnabled('antigravity')) &&
       accounts.ownsTarget(generation, targetKey)
     lane.startedAt = Date.now()
-    const external = this.deps.externalUsage
-    if (external?.hasAnyExternal('antigravity')) {
-      const entries = await external.refreshAntigravityEntries(antigravitySignal, options?.force)
-      if (entries && isStillValid()) {
-        accounts.publish(accounts.list, targetKey)
-        const matched = external.matchActiveAntigravity(accounts.list)
-        if (!external.antigravityFallbackToNative() || matched?.status === 'ok') {
-          if (matched) {
-            backoff.track('antigravity', matched)
-            readings.set('antigravity', matched)
-          }
-          return
-        }
-      } else if (external && !external.antigravityFallbackToNative() && isStillValid()) {
-        return
-      }
+    const externalRead = await this.readExternal(
+      antigravitySignal,
+      targetKey,
+      isStillValid,
+      options
+    )
+    if (externalRead === 'settled') {
+      return
     }
     const read = await this.beginAccountRead(target, antigravitySignal, isStillValid)
     if (!isStillValid() || read === 'unconfirmed') {
@@ -107,6 +99,34 @@ export class AntigravityUsageCycle {
         ? antigravity
         : applyStalePolicy(antigravity, previousAntigravity)
     )
+  }
+
+  /** Settles the reading from the active account's external source unless it is native or falls back. */
+  private async readExternal(
+    signal: AbortSignal,
+    targetKey: string,
+    isStillValid: () => boolean,
+    options: readingFetch.AntigravityFetchOptions | undefined
+  ): Promise<'settled' | 'native'> {
+    const { accounts, backoff, readings } = this.deps
+    const external = this.deps.externalUsage?.antigravity
+    if (!external || !this.deps.externalUsage?.hasAnyExternal('antigravity')) {
+      return 'native'
+    }
+    await external.refresh(accounts.list, { signal, force: options?.force })
+    if (!isStillValid()) {
+      return 'settled'
+    }
+    accounts.publish(accounts.list, targetKey)
+    const active = accounts.list.find((account) => account.active) ?? null
+    const reading = external.readingFor(active)
+    if (!reading || (reading.status !== 'ok' && external.fallsBackToNative(active))) {
+      return 'native'
+    }
+    // Why also on failure: a reading left at "fetching" by an account switch must settle.
+    backoff.track('antigravity', reading)
+    readings.set('antigravity', reading)
+    return 'settled'
   }
 
   private async beginAccountRead(

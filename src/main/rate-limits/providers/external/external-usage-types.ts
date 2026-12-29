@@ -1,7 +1,9 @@
-import type {
-  ExternalUsageAccountLookupHint,
-  ExternalUsageAccountPreview,
-  ExternalUsageProvider
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  toExternalAntigravityAccountId,
+  type ExternalUsageAccountLookupHint,
+  type ExternalUsageAccountPreview,
+  type ExternalUsageProvider
 } from '#shared/agent-usage/rate-limits/external-usage-source-types'
 import type {
   AntigravityAccountUsage,
@@ -29,6 +31,21 @@ export type NormalizedExternalUsageEntry = {
 export type ExternalUsageSnapshot = {
   entries: NormalizedExternalUsageEntry[]
   fetchedAtMs: number
+}
+
+export const EXTERNAL_USAGE_CREDENTIAL_SOURCE = 'external-command'
+
+/** Parses command stdout; a non-JSON reply is a command failure, never an empty result. */
+export function parseExternalUsageJson(rawJson: string, format: string): unknown {
+  try {
+    return JSON.parse(rawJson)
+  } catch (error) {
+    throw new Error(`External usage output is not valid ${format} JSON: ${errorMessage(error)}`)
+  }
+}
+
+export function describeJsonValue(value: unknown): string {
+  return Array.isArray(value) ? 'an array' : value === null ? 'null' : typeof value
 }
 
 export function normExternalValue(value: string | null | undefined): string {
@@ -141,8 +158,46 @@ export function matchExternalUsageEntry(
       return prefixed[0]!
     }
   }
-  const ready = entries.filter((e) => e.status === 'ready')
+  // Why: a labeled entry that matched nothing above belongs to some other account.
+  const ready = entries.filter(
+    (e) => e.status === 'ready' && (hint.accountId === null || e.accountLabel === null)
+  )
   return ready.length === 1 ? ready[0]! : null
+}
+
+function toExternalReadingAccount(hint: ExternalUsageAccountLookupHint): UsageReadingAccount {
+  return {
+    accountId: hint.accountId,
+    runtime: hint.runtime ?? 'host',
+    wslDistro: hint.runtime === 'wsl' ? (hint.wslDistro ?? null) : null
+  }
+}
+
+/** An unavailable reading attributed to the external command, so its cause reaches the UI. */
+export function toExternalUsageErrorReading(
+  provider: ExternalUsageProvider,
+  error: string,
+  hint: ExternalUsageAccountLookupHint,
+  provenance: string,
+  updatedAt: number
+): ProviderRateLimits {
+  return {
+    provider,
+    session: null,
+    weekly: null,
+    ...(provider === 'antigravity' ? { buckets: [] } : {}),
+    updatedAt,
+    error,
+    status: 'error',
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      failureKind: 'usage-unavailable',
+      credentialSource: EXTERNAL_USAGE_CREDENTIAL_SOURCE,
+      authProvenance: provenance,
+      ...(provider !== 'antigravity' ? { attemptedAccount: toExternalReadingAccount(hint) } : {})
+    }
+  }
 }
 
 export function toProviderRateLimitsFromExternal(
@@ -151,52 +206,37 @@ export function toProviderRateLimitsFromExternal(
   provenance: string,
   now = Date.now()
 ): ProviderRateLimits {
-  const readingAccount: UsageReadingAccount = {
-    accountId: hint.accountId,
-    runtime: hint.runtime ?? 'host',
-    wslDistro: hint.runtime === 'wsl' ? (hint.wslDistro ?? null) : null
-  }
   const updatedAt = entry.fetchedAtMs ?? now
-  const hasData = Boolean(entry.session || entry.weekly || entry.buckets.length > 0)
-  if (entry.status === 'ready' && hasData) {
+  const hasData = Boolean(
+    entry.session || entry.weekly || entry.fableWeekly || entry.buckets.length > 0
+  )
+  if (entry.status !== 'ready' || !hasData) {
+    const error = entry.error ?? `Usage for ${entry.provider} is unavailable from external command.`
     return {
-      provider: entry.provider,
-      session: entry.session,
-      weekly: entry.weekly,
-      ...(entry.fableWeekly ? { fableWeekly: entry.fableWeekly } : {}),
-      ...(entry.provider === 'antigravity' ? { buckets: entry.buckets } : {}),
-      ...(entry.planType ? { planType: entry.planType } : {}),
-      updatedAt,
-      error: null,
-      status: 'ok',
-      usageMetadata: {
-        source: 'cli',
-        attemptedSources: ['cli'],
-        lastSuccessfulSource: 'cli',
-        credentialSource: 'external-command',
-        authProvenance: provenance,
-        ...(entry.provider !== 'antigravity'
-          ? { readingAccount, attemptedAccount: readingAccount }
-          : {})
-      }
+      ...toExternalUsageErrorReading(entry.provider, error, hint, provenance, updatedAt),
+      ...(entry.planType ? { planType: entry.planType } : {})
     }
   }
+  const readingAccount = toExternalReadingAccount(hint)
   return {
     provider: entry.provider,
-    session: null,
-    weekly: null,
-    ...(entry.provider === 'antigravity' ? { buckets: [] } : {}),
+    session: entry.session,
+    weekly: entry.weekly,
+    ...(entry.fableWeekly ? { fableWeekly: entry.fableWeekly } : {}),
+    ...(entry.provider === 'antigravity' ? { buckets: entry.buckets } : {}),
     ...(entry.planType ? { planType: entry.planType } : {}),
     updatedAt,
-    error: entry.error ?? `Usage for ${entry.provider} is unavailable from external command.`,
-    status: 'error',
+    error: null,
+    status: 'ok',
     usageMetadata: {
       source: 'cli',
       attemptedSources: ['cli'],
-      failureKind: 'usage-unavailable',
-      credentialSource: 'external-command',
+      lastSuccessfulSource: 'cli',
+      credentialSource: EXTERNAL_USAGE_CREDENTIAL_SOURCE,
       authProvenance: provenance,
-      ...(entry.provider !== 'antigravity' ? { attemptedAccount: readingAccount } : {})
+      ...(entry.provider !== 'antigravity'
+        ? { readingAccount, attemptedAccount: readingAccount }
+        : {})
     }
   }
 }
@@ -213,14 +253,10 @@ function dropExpiredWindows(limits: ProviderRateLimits, now: number): ProviderRa
 }
 
 export function mergeClaudePassiveWithExternal(
-  external: ProviderRateLimits | null,
+  external: ProviderRateLimits,
   liveClaudeUsage: ProviderRateLimits | null,
-  now: number,
-  fallback: ProviderRateLimits
+  now: number
 ): ProviderRateLimits {
-  if (!external) {
-    return fallback
-  }
   const live = liveClaudeUsage ? dropExpiredWindows(liveClaudeUsage, now) : null
   if (!live || (!live.session && !live.weekly)) {
     return external
@@ -246,59 +282,39 @@ export function mergeClaudePassiveWithExternal(
   }
 }
 
-export function mergeExternalAntigravityAccounts(
-  existing: readonly AntigravityAccountUsage[],
+export function isExternalUsageReading(reading: ProviderRateLimits | null): boolean {
+  return reading?.usageMetadata?.credentialSource === EXTERNAL_USAGE_CREDENTIAL_SOURCE
+}
+
+export function findExternalEntryForAntigravityAccount(
   entries: readonly NormalizedExternalUsageEntry[],
-  now = Date.now()
-): AntigravityAccountUsage[] {
-  const agyEntries = entries.filter((e) => e.provider === 'antigravity')
-  if (agyEntries.length === 0) {
-    return [...existing]
+  account: Pick<AntigravityAccountUsage, 'accountId' | 'email' | 'displayName'> | null,
+  accountSelector?: string
+): NormalizedExternalUsageEntry | null {
+  return matchExternalUsageEntry(
+    entries,
+    {
+      accountId: account?.accountId ?? null,
+      email: account?.email,
+      displayName: account?.displayName
+    },
+    accountSelector
+  )
+}
+
+/** A row for an account only the external command reports; rebuilt from every new snapshot. */
+export function toExternalAntigravityAccountRow(
+  entry: NormalizedExternalUsageEntry,
+  now: number
+): AntigravityAccountUsage {
+  const accountId = toExternalAntigravityAccountId(entry.id)
+  return {
+    accountId,
+    email: null,
+    displayName: entry.accountLabel ?? entry.displayName,
+    active: false,
+    rateLimits: toProviderRateLimitsFromExternal(entry, { accountId }, 'external', now)
   }
-  const matchedIds = new Set<string>()
-  const existingIds = new Set(existing.map((a) => a.accountId))
-  const merged: AntigravityAccountUsage[] = existing.map((account) => {
-    const match = matchExternalUsageEntry(agyEntries, {
-      accountId: account.accountId,
-      email: account.email,
-      displayName: account.displayName
-    })
-    if (!match) {
-      return account
-    }
-    matchedIds.add(match.id)
-    if (account.rateLimits?.status === 'ok') {
-      return account
-    }
-    return {
-      ...account,
-      rateLimits: toProviderRateLimitsFromExternal(
-        match,
-        { accountId: account.accountId },
-        'external',
-        now
-      )
-    }
-  })
-  for (const entry of agyEntries) {
-    const syntheticId = `external:${entry.id}`
-    if (matchedIds.has(entry.id) || existingIds.has(syntheticId)) {
-      continue
-    }
-    merged.push({
-      accountId: syntheticId,
-      email: null,
-      displayName: entry.accountLabel ?? entry.displayName,
-      active: false,
-      rateLimits: toProviderRateLimitsFromExternal(
-        entry,
-        { accountId: syntheticId },
-        'external',
-        now
-      )
-    })
-  }
-  return merged
 }
 
 export function toExternalAccountsPreview(

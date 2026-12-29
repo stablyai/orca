@@ -250,19 +250,20 @@ export function startFullCycleProviderFetches(
             : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: gated slot preserves prior reading without applying it.
               (previousState.codex as ProviderRateLimits)
         )
-      : (args.missingWslCodexHome ??
-        (args.fetchCodexOverride
-          ? args.fetchCodexOverride(codexSignal)
-          : import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
-              codexSignal.aborted
-                ? providerDisabledUsageSnapshot('codex')
-                : fetchCodexRateLimits({
-                    codexHomePath: args.codexHomePath,
-                    readingAccount: args.codexReadingAccount,
-                    networkProxySettings: args.networkProxySettings,
-                    signal: codexSignal
-                  })
-            ))),
+      : args.fetchCodexOverride
+        ? // Why first: an external command needs no Codex home, so a missing WSL home must not block it.
+          args.fetchCodexOverride(codexSignal)
+        : (args.missingWslCodexHome ??
+          import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
+            codexSignal.aborted
+              ? providerDisabledUsageSnapshot('codex')
+              : fetchCodexRateLimits({
+                  codexHomePath: args.codexHomePath,
+                  readingAccount: args.codexReadingAccount,
+                  networkProxySettings: args.networkProxySettings,
+                  signal: codexSignal
+                })
+          )),
     args.opencodeSkipped
       ? Promise.resolve(providerDisabledUsageSnapshot('opencode-go'))
       : import('../providers/opencode-go/opencode-go-usage-source-selection').then(

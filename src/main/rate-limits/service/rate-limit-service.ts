@@ -6,6 +6,7 @@ import type {
   ExternalUsageSourcesSettings,
   ExternalUsageTestResult
 } from '#shared/agent-usage/rate-limits/external-usage-source-types'
+import { applyExternalUsageConfigChange } from './external-usage-config-change'
 import type { ExternalUsageAccountMetadata, ExternalUsageRunner } from './external-usage-service'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
@@ -199,19 +200,7 @@ export class RateLimitService {
   }
 
   onExternalUsageConfigChanged(): void {
-    this.parts.claude.abortReads()
-    this.parts.inactiveClaude.discardRunningReads()
-    this.parts.inactiveCodex.discardRunningReads()
-    void this.parts.polling.fetchAll({ force: true })
-    if (this.parts.externalUsage.hasAnyExternal('claude')) {
-      void this.parts.inactiveClaude.fetch(false, true)
-    }
-    if (this.parts.externalUsage.hasAnyExternal('codex')) {
-      void this.parts.inactiveCodex.fetch(true)
-    }
-    if (this.parts.externalUsage.hasAnyExternal('antigravity')) {
-      void this.parts.antigravity.inactive.fetch(true)
-    }
+    applyExternalUsageConfigChange(this.parts)
   }
 
   discardClaudeOAuthUsage(): void {

@@ -102,7 +102,7 @@ export class AntigravityUsageAccounts {
       return
     }
     const push = readGeneration === undefined
-    const merged = this.deps.externalUsage?.mergeAntigravityAccounts(accounts) ?? accounts
+    const merged = this.deps.externalUsage?.antigravity.mergeAccounts(accounts) ?? accounts
     const next = this.displayNames.reconcile(merged, targetKey, nameGeneration)
     if (push && readingFetch.sameAntigravityAccountList(this.list, next)) {
       return

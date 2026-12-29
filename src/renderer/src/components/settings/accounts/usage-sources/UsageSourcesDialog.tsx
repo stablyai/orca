@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Terminal } from 'lucide-react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
 import {
   EXTERNAL_USAGE_PROVIDERS,
-  SYSTEM_DEFAULT_USAGE_ACCOUNT_KEY,
+  hasAnyExternalUsageSource,
+  isExternalAntigravityAccountId,
+  type ExternalUsageCommandConfig,
   type ExternalUsageOutputFormat,
   type ExternalUsageProvider,
   type ExternalUsageSourcesSettings,
@@ -22,17 +25,23 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
+import { AccountUsageOverrides, type UsageSourceAccountRow } from './AccountUsageOverrides'
 import { ExternalCommandFields } from './ExternalCommandFields'
 import {
+  applyExternalCommandTexts,
   buildDraftCommandConfig,
   countExternalProviders,
-  formatCommandArgs,
+  hasExternalAccountOverride,
+  lacksExternalCommand,
+  toExternalCommandTextByProvider,
   updateAccountOverride,
-  updateProviderSetting
+  updateExternalCommandOptions,
+  updateProviderSetting,
+  type ExternalCommandText,
+  type ExternalCommandTextByProvider
 } from './usage-sources-draft'
 
 const PROVIDER_LABELS: Record<ExternalUsageProvider, string> = {
@@ -88,82 +97,158 @@ export function UsageSourcesSetting({ model }: { model: UsageSourcesModel }) {
   )
 }
 
-function AccountOverridesSection({
-  provider,
-  current,
-  accountRows,
-  onOverrideChange
-}: {
+function useUsageSourceAccountRows(
+  provider: ExternalUsageProvider,
+  model: UsageSourcesModel
+): UsageSourceAccountRow[] {
+  const t = useTranslate()
+  const antigravityAccounts = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.antigravityAccounts
+  )
+  const systemDefault = {
+    id: null,
+    label: t('accounts.usageSources.systemDefault', 'System default')
+  }
+  if (provider === 'antigravity') {
+    // Rows only an external command reports have no native account to override.
+    const nativeAccounts = (antigravityAccounts ?? []).filter(
+      (account) => !isExternalAntigravityAccountId(account.accountId)
+    )
+    return [
+      systemDefault,
+      ...nativeAccounts.map((account) => ({
+        id: account.accountId,
+        label: account.displayName ?? account.email ?? account.accountId
+      }))
+    ]
+  }
+  const accounts = provider === 'claude' ? model.visibleClaudeAccounts : model.visibleCodexAccounts
+  return [
+    systemDefault,
+    ...accounts.map((account) => ({
+      id: account.id,
+      label: getManagedAccountPrimaryLabel(account)
+    }))
+  ]
+}
+
+type ExternalCommandTestRequest = {
   provider: ExternalUsageProvider
-  current: ProviderUsageSourceSetting
-  accountRows: { id: string | null; label: string }[]
-  onOverrideChange: (
-    accountId: string | null,
-    override: ProviderUsageSourceSetting['accounts'] extends Record<string, infer V> | undefined
-      ? V | null
-      : null
-  ) => void
-}) {
+  config: ExternalUsageCommandConfig
+  isCurrent: () => boolean
+  setTesting: (testing: boolean) => void
+  setTestResult: (result: ExternalUsageTestResult | null) => void
+}
+
+// Module-level because React Compiler cannot compile try/finally inside a component or hook.
+async function runExternalCommandTest(request: ExternalCommandTestRequest): Promise<void> {
+  const testFn = window.api.rateLimits.testExternalUsageSource
+  if (!testFn || !request.config.command) {
+    return
+  }
+  request.setTesting(true)
+  request.setTestResult(null)
+  try {
+    const result = await testFn(request.provider, request.config, { accountId: null })
+    if (request.isCurrent()) {
+      request.setTestResult(result)
+    }
+  } finally {
+    if (request.isCurrent()) {
+      request.setTesting(false)
+    }
+  }
+}
+
+/** Runs one command test at a time; a result that arrives after an edit or tab switch is dropped. */
+function useExternalCommandTest(): {
+  testing: boolean
+  testResult: ExternalUsageTestResult | null
+  runTest: (provider: ExternalUsageProvider, config: ExternalUsageCommandConfig) => Promise<void>
+  discardTest: () => void
+} {
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<ExternalUsageTestResult | null>(null)
+  const testRequestGeneration = useRef(0)
+  const discardTest = (): void => {
+    testRequestGeneration.current += 1
+    setTesting(false)
+    setTestResult(null)
+  }
+  const runTest = (
+    provider: ExternalUsageProvider,
+    config: ExternalUsageCommandConfig
+  ): Promise<void> => {
+    const requestGeneration = ++testRequestGeneration.current
+    return runExternalCommandTest({
+      provider,
+      config,
+      isCurrent: () => requestGeneration === testRequestGeneration.current,
+      setTesting,
+      setTestResult
+    })
+  }
+  return { testing, testResult, runTest, discardTest }
+}
+
+function UsageSourceProviderTabs({
+  draft,
+  provider,
+  onSelect
+}: {
+  draft: ExternalUsageSourcesSettings
+  provider: ExternalUsageProvider
+  onSelect: (provider: ExternalUsageProvider) => void
+}): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="space-y-2 pt-2">
-      <div className="text-sm font-medium">
-        {t('accounts.usageSources.perAccount', 'Per-account overrides')}
+    <div className="flex gap-2">
+      {EXTERNAL_USAGE_PROVIDERS.map((item) => (
+        <Button
+          key={item}
+          variant={provider === item ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => onSelect(item)}
+        >
+          {hasAnyExternalUsageSource(draft, item)
+            ? t('accounts.usageSources.providerExternalTab', '{{value0}} · ext', {
+                value0: PROVIDER_LABELS[item]
+              })
+            : PROVIDER_LABELS[item]}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+function DefaultUsageSourceToggle({
+  mode,
+  onModeChange
+}: {
+  mode: ProviderUsageSourceSetting['mode']
+  onModeChange: (mode: ProviderUsageSourceSetting['mode']) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <Label>{t('accounts.usageSources.defaultSource', 'Default source')}</Label>
+      <div className="flex gap-2">
+        <Button
+          variant={mode === 'native' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => onModeChange('native')}
+        >
+          {t('accounts.usageSources.native', 'Native (Orca)')}
+        </Button>
+        <Button
+          variant={mode === 'external' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => onModeChange('external')}
+        >
+          {t('accounts.usageSources.external', 'External tool')}
+        </Button>
       </div>
-      {accountRows.map((row) => {
-        const key = row.id ?? SYSTEM_DEFAULT_USAGE_ACCOUNT_KEY
-        const ov = current.accounts?.[key]
-        const modeValue = ov ? ov.mode : 'inherit'
-        return (
-          <div
-            key={key}
-            className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2"
-          >
-            <span className="mr-auto min-w-0 truncate text-xs font-medium">{row.label}</span>
-            <select
-              data-provider={provider}
-              className="h-7 rounded-md border border-border bg-background px-2 text-xs"
-              value={modeValue}
-              onChange={(e) => {
-                const val = e.target.value
-                onOverrideChange(
-                  row.id,
-                  val === 'inherit'
-                    ? null
-                    : {
-                        mode: val === 'external' ? 'external' : 'native',
-                        ...(val === 'external' && ov?.external ? { external: ov.external } : {})
-                      }
-                )
-              }}
-            >
-              <option value="inherit">{t('accounts.usageSources.modeInherit', 'Inherit')}</option>
-              <option value="native">{t('accounts.usageSources.modeNative', 'Native')}</option>
-              <option value="external">
-                {t('accounts.usageSources.modeExternal', 'External')}
-              </option>
-            </select>
-            {modeValue === 'external' && (
-              <Input
-                className="h-7 w-40"
-                placeholder={t('accounts.usageSources.selector', 'Account selector')}
-                value={ov?.external?.accountSelector ?? ''}
-                onChange={(e) =>
-                  onOverrideChange(row.id, {
-                    mode: 'external',
-                    external: {
-                      command: ov?.external?.command ?? '',
-                      ...(ov?.external?.args ? { args: ov.external.args } : {}),
-                      ...(ov?.external?.format ? { format: ov.external.format } : {}),
-                      accountSelector: e.target.value
-                    }
-                  })
-                }
-              />
-            )}
-          </div>
-        )
-      })}
     </div>
   )
 }
@@ -173,81 +258,42 @@ function UsageSourcesDialog({ model, onClose }: { model: UsageSourcesModel; onCl
   const [draft, setDraft] = useState<ExternalUsageSourcesSettings>(() =>
     structuredClone(model.settings.externalUsageSources ?? {})
   )
+  // Raw text per provider so partial input (a trailing space, an open quote) survives re-render.
+  const [commandTexts, setCommandTexts] = useState<ExternalCommandTextByProvider>(() =>
+    toExternalCommandTextByProvider(model.settings.externalUsageSources ?? {})
+  )
   const [provider, setProvider] = useState<ExternalUsageProvider>('claude')
-  const [testing, setTesting] = useState(false)
-  const [testResult, setTestResult] = useState<ExternalUsageTestResult | null>(null)
+  const [missingCommandProvider, setMissingCommandProvider] =
+    useState<ExternalUsageProvider | null>(null)
+  const { testing, testResult, runTest, discardTest } = useExternalCommandTest()
+  const accountRows = useUsageSourceAccountRows(provider, model)
 
   const current = draft[provider] ?? { mode: 'native' as const }
   const format: ExternalUsageOutputFormat = current.external?.format ?? 'orca-v1'
-  const command = current.external?.command ?? ''
-  const argsText = formatCommandArgs(current.external?.args)
-  const cacheTtlText = String(current.external?.cacheTtlSeconds ?? 45)
-  const fallbackToNative = current.external?.fallbackToNative === true
-
-  const updateExternal = (
-    patch: Partial<{
-      command: string
-      argsText: string
-      format: ExternalUsageOutputFormat
-      cacheTtlText: string
-      fallbackToNative: boolean
-    }>
+  const commandText = commandTexts[provider]
+  const editDraft = (
+    next: (prev: ExternalUsageSourcesSettings) => ExternalUsageSourcesSettings
   ) => {
-    const nextConfig = buildDraftCommandConfig({
-      command: patch.command ?? command,
-      argsText: patch.argsText ?? argsText,
-      format: patch.format ?? format,
-      cacheTtlText: patch.cacheTtlText ?? cacheTtlText,
-      fallbackToNative: patch.fallbackToNative ?? fallbackToNative,
-      provider
-    })
-    setDraft((prev) =>
-      updateProviderSetting(prev, provider, { ...current, mode: 'external', external: nextConfig })
-    )
-    setTestResult(null)
+    setDraft(next)
+    setMissingCommandProvider(null)
+    discardTest()
   }
-
-  const handleTest = async () => {
-    const testFn = window.api.rateLimits.testExternalUsageSource
-    if (!testFn || !command.trim()) {
+  const editCommandText = (patch: Partial<ExternalCommandText>) => {
+    setCommandTexts((prev) => ({ ...prev, [provider]: { ...prev[provider], ...patch } }))
+    setMissingCommandProvider(null)
+    discardTest()
+  }
+  const save = () => {
+    const next = applyExternalCommandTexts(draft, commandTexts)
+    const missing = EXTERNAL_USAGE_PROVIDERS.find((item) => lacksExternalCommand(next[item]))
+    if (missing) {
+      setProvider(missing)
+      setMissingCommandProvider(missing)
       return
     }
-    setTesting(true)
-    setTestResult(null)
-    try {
-      const config = buildDraftCommandConfig({
-        command,
-        argsText,
-        format,
-        cacheTtlText,
-        fallbackToNative,
-        provider
-      })
-      setTestResult(await testFn(provider, config, { accountId: null }))
-    } finally {
-      setTesting(false)
-    }
+    model.updateSettings({ externalUsageSources: next })
+    onClose()
   }
-
-  const sysDefault = { id: null, label: t('accounts.usageSources.systemDefault', 'System default') }
-  const accountRows: { id: string | null; label: string }[] =
-    provider === 'claude'
-      ? [
-          sysDefault,
-          ...model.visibleClaudeAccounts.map((a) => ({
-            id: a.id,
-            label: getManagedAccountPrimaryLabel(a)
-          }))
-        ]
-      : provider === 'codex'
-        ? [
-            sysDefault,
-            ...model.visibleCodexAccounts.map((a) => ({
-              id: a.id,
-              label: getManagedAccountPrimaryLabel(a)
-            }))
-          ]
-        : [sysDefault]
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
@@ -262,102 +308,69 @@ function UsageSourcesDialog({ model, onClose }: { model: UsageSourcesModel; onCl
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex gap-2">
-          {EXTERNAL_USAGE_PROVIDERS.map((item) => {
-            const label =
-              draft[item]?.mode === 'external'
-                ? t('accounts.usageSources.providerExternalTab', '{{value0}} · ext', {
-                    value0: PROVIDER_LABELS[item]
-                  })
-                : PROVIDER_LABELS[item]
-            return (
-              <Button
-                key={item}
-                variant={provider === item ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => {
-                  setProvider(item)
-                  setTestResult(null)
-                }}
-              >
-                {label}
-              </Button>
-            )
-          })}
-        </div>
+        <UsageSourceProviderTabs
+          draft={draft}
+          provider={provider}
+          onSelect={(item) => {
+            setProvider(item)
+            discardTest()
+          }}
+        />
 
         <div className="scrollbar-sleek max-h-[60vh] space-y-4 overflow-y-auto border-y py-4 pr-1">
-          <div className="flex items-center justify-between gap-4">
-            <Label>{t('accounts.usageSources.defaultSource', 'Default source')}</Label>
-            <div className="flex gap-2">
-              <Button
-                variant={current.mode === 'native' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() =>
-                  setDraft((prev) =>
-                    updateProviderSetting(prev, provider, { ...current, mode: 'native' })
-                  )
-                }
-              >
-                {t('accounts.usageSources.native', 'Native (Orca)')}
-              </Button>
-              <Button
-                variant={current.mode === 'external' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() =>
-                  setDraft((prev) =>
-                    updateProviderSetting(prev, provider, {
-                      ...current,
-                      mode: 'external',
-                      external: current.external ?? { command: '', format: 'orca-v1' }
-                    })
-                  )
-                }
-              >
-                {t('accounts.usageSources.external', 'External tool')}
-              </Button>
-            </div>
-          </div>
+          <DefaultUsageSourceToggle
+            mode={current.mode}
+            onModeChange={(mode) =>
+              editDraft((prev) => updateProviderSetting(prev, provider, { ...current, mode }))
+            }
+          />
 
-          {current.mode === 'external' && (
+          {(current.mode === 'external' || hasExternalAccountOverride(current)) && (
             <ExternalCommandFields
               provider={provider}
               format={format}
-              command={command}
-              argsText={argsText}
-              cacheTtlText={cacheTtlText}
-              fallbackToNative={fallbackToNative}
+              text={commandText}
+              fallbackToNative={current.external?.fallbackToNative === true}
               testing={testing}
               testResult={testResult}
-              onChange={updateExternal}
-              onTest={() => void handleTest()}
-            />
-          )}
-
-          {accountRows.length > 0 && (
-            <AccountOverridesSection
-              provider={provider}
-              current={current}
-              accountRows={accountRows}
-              onOverrideChange={(accountId, override) =>
-                setDraft((prev) => updateAccountOverride(prev, provider, accountId, override))
+              onTextChange={editCommandText}
+              onOptionsChange={(patch) =>
+                editDraft((prev) => updateExternalCommandOptions(prev, provider, patch))
+              }
+              onTest={() =>
+                void runTest(
+                  provider,
+                  buildDraftCommandConfig(current.external, commandText, provider)
+                )
               }
             />
           )}
+
+          <AccountUsageOverrides
+            provider={provider}
+            current={current}
+            accountRows={accountRows}
+            onOverrideChange={(accountId, override) =>
+              editDraft((prev) => updateAccountOverride(prev, provider, accountId, override))
+            }
+          />
         </div>
+
+        {missingCommandProvider && (
+          <p className="text-xs text-destructive">
+            {t(
+              'accounts.usageSources.missingCommand',
+              'Enter an executable for {{value0}}, or set its external sources back to Native.',
+              { value0: PROVIDER_LABELS[missingCommandProvider] }
+            )}
+          </p>
+        )}
 
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline">{t('accounts.usageSources.cancel', 'Cancel')}</Button>
           </DialogClose>
-          <Button
-            onClick={() => {
-              model.updateSettings({ externalUsageSources: draft })
-              onClose()
-            }}
-          >
-            {t('accounts.usageSources.save', 'Save')}
-          </Button>
+          <Button onClick={save}>{t('accounts.usageSources.save', 'Save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

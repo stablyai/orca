@@ -4,7 +4,9 @@ import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 import type { AntigravityUsageBucket } from '../antigravity/antigravity-usage-response'
 import {
+  describeJsonValue,
   extractExternalAccountLabel,
+  parseExternalUsageJson,
   normalizeExternalPlanType,
   parseExternalTimestampMs,
   type NormalizedExternalUsageEntry
@@ -129,14 +131,11 @@ function parseOneEntry(
 
 /** Parses the open `orca-v1` external usage JSON contract (`{ version: 1, entries: [...] }` or single entry). */
 export function parseOrcaV1ExternalUsage(rawJson: string): NormalizedExternalUsageEntry[] {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(rawJson)
-  } catch {
-    return []
-  }
+  const parsed = parseExternalUsageJson(rawJson, 'orca-v1')
   if (!isRecord(parsed)) {
-    return []
+    throw new Error(
+      `External usage output must be a JSON object (orca-v1: { "version": 1, "entries": [...] }), got ${describeJsonValue(parsed)}.`
+    )
   }
   if (Array.isArray(parsed.entries)) {
     const entries: NormalizedExternalUsageEntry[] = []

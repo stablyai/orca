@@ -8,39 +8,33 @@ import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
-import { USAGE_FORMAT_PRESETS } from './usage-sources-draft'
+import { USAGE_FORMAT_PRESETS, type ExternalCommandText } from './usage-sources-draft'
 
 export function ExternalCommandFields({
   provider,
   format,
-  command,
-  argsText,
-  cacheTtlText,
+  text,
   fallbackToNative,
   testing,
   testResult,
-  onChange,
+  onTextChange,
+  onOptionsChange,
   onTest
 }: {
   provider: ExternalUsageProvider
   format: ExternalUsageOutputFormat
-  command: string
-  argsText: string
-  cacheTtlText: string
+  text: ExternalCommandText
   fallbackToNative: boolean
   testing: boolean
   testResult: ExternalUsageTestResult | null
-  onChange: (
-    patch: Partial<{
-      command: string
-      argsText: string
-      format: ExternalUsageOutputFormat
-      cacheTtlText: string
-      fallbackToNative: boolean
-    }>
-  ) => void
+  onTextChange: (patch: Partial<ExternalCommandText>) => void
+  onOptionsChange: (patch: {
+    format?: ExternalUsageOutputFormat
+    fallbackToNative?: boolean
+  }) => void
   onTest: () => void
-}) {
+}): React.JSX.Element {
+  const { command, argsText, cacheTtlText } = text
   const t = useTranslate()
   const formatLabels: Record<ExternalUsageOutputFormat, string> = {
     'orca-v1': t('accounts.usageSources.formatOrcaV1', 'Orca JSON (v1)'),
@@ -68,8 +62,8 @@ export function ExternalCommandFields({
             size="sm"
             onClick={() => {
               const preset = USAGE_FORMAT_PRESETS[presetKey]
-              onChange({
-                format: presetKey,
+              onOptionsChange({ format: presetKey })
+              onTextChange({
                 command: command || preset.command,
                 argsText: argsText || preset.args
               })
@@ -90,7 +84,7 @@ export function ExternalCommandFields({
             id="ext-usage-command"
             placeholder={t('accounts.usageSources.commandPlaceholder', 'usage-tool')}
             value={command}
-            onChange={(e) => onChange({ command: e.target.value })}
+            onChange={(e) => onTextChange({ command: e.target.value })}
           />
         </div>
         <div className="space-y-1">
@@ -99,7 +93,7 @@ export function ExternalCommandFields({
             id="ext-usage-args"
             placeholder={t('accounts.usageSources.argsPlaceholder', 'usage --json')}
             value={argsText}
-            onChange={(e) => onChange({ argsText: e.target.value })}
+            onChange={(e) => onTextChange({ argsText: e.target.value })}
           />
         </div>
       </div>
@@ -115,14 +109,14 @@ export function ExternalCommandFields({
             min={10}
             max={600}
             value={cacheTtlText}
-            onChange={(e) => onChange({ cacheTtlText: e.target.value })}
+            onChange={(e) => onTextChange({ cacheTtlText: e.target.value })}
           />
         </div>
         {provider !== 'claude' && (
           <label className="flex items-center gap-2 pb-1.5 text-sm">
             <Switch
               checked={fallbackToNative}
-              onCheckedChange={(checked) => onChange({ fallbackToNative: checked })}
+              onCheckedChange={(checked) => onOptionsChange({ fallbackToNative: checked })}
             />
             <span>
               {t('accounts.usageSources.fallbackNative', 'Fallback to native if unavailable')}
