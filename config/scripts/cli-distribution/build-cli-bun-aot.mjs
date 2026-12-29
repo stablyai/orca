@@ -64,6 +64,9 @@ const bunSupportsOrder = supportsBunAotOrder(bunExecutable, ROOT)
 if (recordOrder && process.platform !== 'linux') {
   throw new Error('--record-order is only supported on Linux (Bun --aot-record-order limitation).')
 }
+if (recordOrder && explainKind) {
+  throw new Error('--record-order cannot be combined with --explain.')
+}
 if (recordOrder && !bunSupportsOrder) {
   throw new Error('--record-order requires Bun 1.5.0 or newer.')
 }
