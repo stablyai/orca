@@ -123,7 +123,7 @@ describe('Tidy-up chats: a Home turn record and its thread-scoped opener', () =>
 it('never cuts an emoji in half where a chat, the chats total, the archive or a topic file is cut', () => {
   const chat = (text: string) => ({ title: null, lines: [{ by: 'owner' as const, text }] })
   const cuts = [
-    { files: [], chats: [chat(`\u{1F68C}${'x'.repeat(3_999)}`)] },
+    { files: [], chats: [chat(`\u{1F68C}${'x'.repeat(39_999)}`)] },
     // Nine full chats and one of 3,999 leave room for one unit of the last.
     {
       files: [],
@@ -142,6 +142,26 @@ it('never cuts an emoji in half where a chat, the chats total, the archive or a 
     ).toBe(true)
     expect(tidyUpOpsPrompt({ ...cut, snapshot: [] }).isWellFormed()).toBe(true)
   }
+})
+
+it('reads more of a busy chat while the others leave room, and no chat less than its part', () => {
+  const shown = (...lengths: number[]): number[] => {
+    const chats = lengths.map((length) => ({
+      title: null,
+      lines: [{ by: 'owner' as const, text: 'x'.repeat(length) }]
+    }))
+    const input = { files: [], chats }
+    const prompts = [
+      tidyUpPrompt({ ...input, memory: '', skills: '', today: '2026-12-30' }),
+      tidyUpOpsPrompt({ ...input, snapshot: [] })
+    ].map((prompt) => (prompt.match(/x{9,}/g) ?? []).map((run) => run.length))
+    expect(prompts[0]).toEqual(prompts[1])
+    return prompts[0]
+  }
+  expect(shown(30_000)).toEqual([30_000])
+  expect(shown(50_000, 993)).toEqual([39_000, 993])
+  expect(shown(993, 50_000, 5_000)).toEqual([993, 35_000, 4_000])
+  expect(shown(...Array<number>(20).fill(5_000))).toEqual(Array<number>(10).fill(4_000))
 })
 
 describe("Tidy-up's own skills", () => {
