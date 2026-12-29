@@ -68,7 +68,8 @@ it.each([
     formatted: 'add(\n  first,\n  second,\n)',
     next: '.id',
     result: 'add(\n  first,\n  second,\n).id'
-  }
+  },
+  { typed: ' ', formatted: '    ', next: 'x', result: '    x' }
 ])(
   'goes on after the same word when a save formats $typed',
   ({ typed, formatted, next, result }) => {

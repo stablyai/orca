@@ -65,40 +65,55 @@ function positionAfterEdits(
 ): IPosition {
   const line = lineAfterEdits(lineNumber, hunks)
   const index = lineNumber - 1
-  const hunk = hunks.find(
-    ({ oldStart, oldCount }) => index >= oldStart && index < oldStart + oldCount
-  )
-  // A formatter may split one line into several; of more lines, only the one in the same place counts.
-  const rewritten =
-    hunk?.oldCount === 1 ? hunk.newLines.join('\n') : hunk?.newLines[index - hunk.oldStart]
-  if (!rewritten || column === 1) {
+  const rewritten = textInPlaceOf(index, hunks)
+  const offset =
+    rewritten && column > 1 ? offsetAfterRewrite(oldLines[index], rewritten, column - 1) : undefined
+  if (!rewritten || offset === undefined) {
     return { lineNumber: line, column }
   }
-  const before = rewritten
-    .slice(0, offsetAfterRewrite(oldLines[index], rewritten, column - 1))
-    .split('\n')
+  const before = rewritten.slice(0, offset).split('\n')
   return { lineNumber: line + before.length - 1, column: before.at(-1)!.length + 1 }
 }
 
-// A minified or fully rewritten line must not stall the update; its caret keeps its column.
-const MAX_REWRITTEN_CHARACTERS = 10_000
-const WORD_DIFF_LIMITS = { maxEditLength: 100, timeout: 10 }
+/** The text that replaced this line; undefined when nothing did, or when it is unclear which part. */
+function textInPlaceOf(index: number, hunks: LinesHunk[]): string | undefined {
+  const hunk = hunks.find(
+    ({ oldStart, oldCount }) => index >= oldStart && index < oldStart + oldCount
+  )
+  if (!hunk) {
+    return undefined
+  }
+  const { oldStart, oldCount, newLines } = hunk
+  // A formatter may split one line into several.
+  if (oldCount === 1) {
+    return newLines.join('\n')
+  }
+  return oldCount === newLines.length ? newLines[index - oldStart] : undefined
+}
 
-function offsetAfterRewrite(oldText: string, newText: string, offset: number): number {
+// A minified or fully rewritten line must not stall the update.
+const MAX_REWRITTEN_CHARACTERS = 10_000
+const MAX_CHANGED_WORDS = 100
+
+/** The place behind the same word in `newText`; undefined when too much differs to tell. */
+function offsetAfterRewrite(oldText: string, newText: string, offset: number): number | undefined {
   const changes =
     oldText.length + newText.length > MAX_REWRITTEN_CHARACTERS
       ? undefined
-      : diffWordsWithSpace(oldText, newText, WORD_DIFF_LIMITS)
+      : diffWordsWithSpace(oldText, newText, { maxEditLength: MAX_CHANGED_WORDS })
   let oldAt = 0
   let newAt = 0
   for (const [i, { added, removed, value }] of (changes ?? []).entries()) {
     const inside = offset - oldAt
     if (!added && inside <= value.length) {
-      const next = changes?.[i + 1]
-      return newAt + (removed ? Math.min(inside, next?.added ? next.value.length : 0) : inside)
+      if (!removed) {
+        return newAt + inside
+      }
+      const replacement = changes?.[i + 1]?.added ? changes[i + 1].value.length : 0
+      return newAt + (inside === value.length ? replacement : Math.min(inside, replacement))
     }
     oldAt += added ? 0 : value.length
     newAt += removed ? 0 : value.length
   }
-  return offset
+  return undefined
 }
