@@ -137,7 +137,11 @@ export type ProviderRelayRequest =
    * at most that many chars; the agent's stdin is a byte stream, so a line may span writes, and a
    * surrogate pair split between two writes is joined before it is encoded.
    */
-  | { id: string; type: 'relayWrite'; payload: { relayId: string; data: string } }
+  | {
+      id: string
+      type: 'relayWrite'
+      payload: { relayId: string; data: string; captureBeforeDelete?: true }
+    }
   /**
    * The client received through `seq`. `keepFrom` (optional) is the first line it still needs after
    * a restart, such as the start of an open streamed item: memory is freed through `seq`, lines from
