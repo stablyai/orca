@@ -33,6 +33,8 @@ type DashboardState = {
   loading: boolean
   nextCursors: ReadonlyMap<string, string>
   hasMore: boolean
+  // Why: lets summary windows include runs that finished after the page clock's last tick.
+  loadedAt: number
   loadMore: () => void
 }
 
@@ -42,6 +44,7 @@ const EMPTY_STATE: DashboardState = {
   loading: false,
   nextCursors: new Map(),
   hasMore: false,
+  loadedAt: 0,
   loadMore: () => undefined
 }
 
@@ -177,6 +180,7 @@ export function useAutomationRunsDashboard({
           loading: false,
           nextCursors,
           hasMore: nextCursors.size > 0,
+          loadedAt: Date.now(),
           loadMore
         })
       }
