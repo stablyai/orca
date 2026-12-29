@@ -16,6 +16,27 @@ export function terminalPaneLaunch(tab: LayoutTerminalCreation, leafId: string, 
   }
 }
 
+/** An ended agent's launch leaves with it: its own pane's when named, else a sole pane's. */
+export function withoutEndedLaunch<T extends LayoutTerminalCreation>(
+  tab: T,
+  leafId: string | undefined,
+  sole: boolean
+): T {
+  const kept = { ...tab }
+  delete kept.launchAgent
+  delete kept.launchAgentCopy
+  if (leafId && tab.launchAgentCopiesByLeafId?.[leafId]) {
+    return {
+      ...kept,
+      launchAgentCopiesByLeafId: withoutKey(tab.launchAgentCopiesByLeafId, leafId)
+    }
+  }
+  if (!leafId && sole) {
+    delete kept.launchAgentCopiesByLeafId
+  }
+  return kept
+}
+
 export function withoutPaneLaunch(
   tab: LayoutTerminalCreation,
   leafId: string

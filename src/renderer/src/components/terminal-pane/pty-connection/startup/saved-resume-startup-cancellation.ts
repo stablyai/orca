@@ -91,7 +91,7 @@ export function installSavedResumeStartupCancellation(
           tab?.launchAgent === ('agent' in startup ? startup.agent : startup.launchAgent) &&
           (tab?.generation ?? 0) === session.tabGeneration
         ) {
-          state.clearTabLaunchAgent(session.deps.tabId)
+          state.clearTabLaunchAgent(session.deps.tabId, session.pane.leafId)
           clearStaleAgentTabTitleOnConfirmedShell(session)
         }
       }

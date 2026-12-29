@@ -143,7 +143,8 @@ export type TerminalActions = {
     }
   ) => void
   setGeneratedTabTitlesFromAgentPrompts: (updates: readonly GeneratedTabTitleUpdate[]) => void
-  clearTabLaunchAgent: (tabId: string) => void
+  /** `leafId`: the pane whose agent ended; the other panes keep their copies. */
+  clearTabLaunchAgent: (tabId: string, leafId?: string) => void
   /** alsoTabTitle applies updateTabTitle in the same store update. */
   setRuntimePaneTitle: (
     tabId: string,

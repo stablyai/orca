@@ -162,15 +162,21 @@ export function routeTerminalTabChangesThroughLayoutOwner(
       }
     },
     setGeneratedTabTitlesFromAgentPrompts: routeGeneratedTitles,
-    clearTabLaunchAgent: (tabId) => {
-      if (!terminalTab(get(), tabId)?.launchAgent) {
-        actions.clearTabLaunchAgent(tabId)
+    clearTabLaunchAgent: (tabId, leafId) => {
+      const tab = terminalTab(get(), tabId)
+      if (!tab?.launchAgent && !(leafId && tab?.launchAgentCopiesByLeafId?.[leafId])) {
+        actions.clearTabLaunchAgent(tabId, leafId)
         return
       }
       route(
         tabId,
-        (id) => ({ type: 'setTabProps', tabId: id, clearLaunchAgent: true }),
-        () => actions.clearTabLaunchAgent(tabId)
+        (id) => ({
+          type: 'setTabProps',
+          tabId: id,
+          clearLaunchAgent: true,
+          ...(leafId ? { leafId } : {})
+        }),
+        () => actions.clearTabLaunchAgent(tabId, leafId)
       )
     }
   }

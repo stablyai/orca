@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { applyLayoutCommand } from '../workspace-layout-commands'
 import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
-import { build, testContext, WS } from './workspace-layout-command.test-fixture'
+import { build, terminalTab, testContext, WS } from './workspace-layout-command.test-fixture'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 import '../persistence/workspace-layout-save'
+import { terminalPaneLaunch } from '../terminal-topology/terminal-pane-launch'
 
 const context = testContext()
 
@@ -283,6 +284,78 @@ describe('layout command refusals', () => {
       effects: { startPaneKeys: [] }
     })
     expect(cleared.ok && cleared.model.workspaces[WS]!.leaves![leafB]).toEqual({ ptyId: 'pty-b' })
+  })
+})
+
+describe('clearLaunchAgent in a split tab', () => {
+  const copies = { a: 'codex.gateway', b: 'claude.gateway' }
+  function setupCopies(second?: string) {
+    const ctx = testContext()
+    const { model, results } = build(ctx, [
+      {
+        type: 'createTerminalTab',
+        workspace: WS,
+        creation: { launchAgent: 'codex', launchAgentCopy: copies.a }
+      }
+    ])
+    const { tabId, leafId: a } = results[0]! as { tabId: string; leafId: string }
+    const split = build(
+      ctx,
+      [
+        {
+          type: 'splitPane',
+          workspace: WS,
+          tabId,
+          leafId: a,
+          direction: 'vertical',
+          ...(second ? { launchAgentCopy: second } : {})
+        }
+      ],
+      model
+    )
+    const b = split.results[0]!.leafId!
+    const run = (commands: LayoutCommand[], from = split.model) => build(ctx, commands, from).model
+    const clear = (leafId: string): LayoutCommand => ({
+      type: 'setTabProps',
+      workspace: WS,
+      tabId,
+      clearLaunchAgent: true,
+      leafId
+    })
+    const close = (leafId: string): LayoutCommand => ({
+      type: 'closePane',
+      workspace: WS,
+      tabId,
+      leafId
+    })
+    const launch = (from: WorkspaceLayoutModel, leafId: string) => {
+      const { terminal, panes } = terminalTab(from, tabId)
+      return terminalPaneLaunch(terminal, leafId, panes.root?.type === 'leaf')
+    }
+    return { a, b, run, clear, close, launch }
+  }
+
+  it('leaves a quit copy a plain shell, also once its sibling closes', () => {
+    const { a, b, run, clear, close, launch } = setupCopies()
+    const cleared = run([clear(a)])
+    expect(launch(cleared, a)).toEqual({})
+    expect(launch(run([close(b)], cleared), a)).toEqual({})
+  })
+
+  it.each([copies.a, copies.b])('keeps the running copy beside a quit one (%s)', (second) => {
+    const { a, b, run, clear, close, launch } = setupCopies(second)
+    for (const [quit, kept, copy] of [
+      [a, b, second],
+      [b, a, copies.a]
+    ] as const) {
+      const cleared = run([clear(quit)])
+      expect(launch(cleared, quit)).toEqual({})
+      expect(launch(cleared, kept)).toMatchObject({ launchAgentCopy: copy })
+      expect(launch(run([close(quit)], cleared), kept)).toMatchObject({ launchAgentCopy: copy })
+      // The window reports a closed pane's agent after main has already removed the pane.
+      expect(launch(run([close(quit), clear(quit)]), kept)).toMatchObject({ launchAgentCopy: copy })
+      expect(launch(run([clear(kept)], cleared), kept)).toEqual({})
+    }
   })
 })
 
