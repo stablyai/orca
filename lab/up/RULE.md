@@ -205,3 +205,7 @@ without them. A stable to stable update doesn't. Every profile therefore now sta
 
 Second trial (52624040042): every step passed on Linux and Windows. NEW is 1.4.328-hourly.202612292201, built from facd138da6146d47c8fb1c5fae7709991af3d646,
 which contains 897dcdf96f6, 8a4ddbab317, 08698921d62 and 4a67fbe1bc4. Counted rounds: Linux 6601 to 6620, Windows 6701 to 6720, Mac 6801 to 6820.
+
+Linux x64 and Windows x64 (52628638996): not blocking. On each, 20 upgrade, 20 up327 and 5 control: no line repeated or missing, every step passed, the
+service on Bun started in all 40, one service and no leftover after each last quit. The window of the fastest terminal (flood) is after the switch in
+every session, so it says nothing about the switch. In every main session the old version's Node service kept running, so the build's own Node service was not started.
