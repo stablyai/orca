@@ -36,8 +36,7 @@ import {
 import { registerWslMoveLocalAutomationsStore } from './wsl-move-local-automations-rewrite'
 import { registerWslMoveMainRewriteStores } from './wsl-move-main-rewrite-stores'
 
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', async () => ({
   ipcMain: new (await import('node:events')).EventEmitter()
 }))
 

@@ -69,7 +69,7 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
   if (registration.released) {
     return
   }
-  const size = runtime.getTerminalSize(ptyId)
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
   const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
   const seq = runtime.parts.views.getLayout(ptyId)?.seq
   emit({

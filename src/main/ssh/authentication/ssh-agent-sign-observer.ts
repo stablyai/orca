@@ -1,5 +1,6 @@
 import type {
   BaseAgent,
+  GetStreamCallback,
   IdentityCallback,
   ParsedKey,
   SignCallback,
@@ -8,6 +9,10 @@ import type {
 import { loadSsh2 } from './ssh2-module-load'
 
 type AgentPublicKey = Parameters<BaseAgent['sign']>[0]
+type AgentStream = Parameters<GetStreamCallback>[1]
+
+/** Runs when a signature is requested and returns what to run once the agent answers; `withdraw` drops the request. */
+export type AgentSignObserver = (withdraw: () => void) => () => void
 
 // Define on first use: extending BaseAgent would otherwise load ssh2 at startup (#35731).
 function defineSignObservingAgent() {
@@ -17,7 +22,7 @@ function defineSignObservingAgent() {
 
     constructor(
       private readonly source: BaseAgent | string,
-      private readonly onSign: () => void
+      private readonly onSign: AgentSignObserver
     ) {
       super()
     }
@@ -39,19 +44,47 @@ function defineSignObservingAgent() {
       optionsOrCallback?: SigningRequestOptions | SignCallback,
       callback?: SignCallback
     ): void {
-      this.onSign()
-      if (typeof optionsOrCallback === 'function') {
-        this.agent.sign(pubKey, data, optionsOrCallback)
-        return
+      const hasOptions = typeof optionsOrCallback !== 'function'
+      const onAnswer = hasOptions ? callback : optionsOrCallback
+      let stream: AgentStream
+      let withdrawn = false
+      const onSettled = this.onSign(() => {
+        withdrawn = true
+        stream?.destroy()
+      })
+      // ssh2's sign() keeps its agent stream to itself; supplying the stream lets withdraw() hang up.
+      const signer = new (loadSsh2().OpenSSHAgent)('')
+      signer.getStream = (onStream) => {
+        if (!this.agent.getStream) {
+          onStream(new Error('SSH agent has no stream to sign over'))
+          return
+        }
+        this.agent.getStream((error, opened) => {
+          if (withdrawn) {
+            opened?.destroy()
+            return
+          }
+          stream = opened
+          onStream(error, opened)
+        })
       }
-      this.agent.sign(pubKey, data, optionsOrCallback ?? {}, callback)
+      signer.sign(pubKey, data, hasOptions ? (optionsOrCallback ?? {}) : {}, (error, signature) => {
+        if (withdrawn) {
+          return
+        }
+        onSettled()
+        onAnswer?.(error, signature)
+      })
     }
   }
 }
 
 let SignObservingAgent: ReturnType<typeof defineSignObservingAgent> | null = null
 
-export function observeAgentSigning(agent: BaseAgent | string, onSign: () => void): BaseAgent {
+export function observeAgentSigning(
+  agent: BaseAgent | string,
+  onSign: AgentSignObserver
+): BaseAgent {
   SignObservingAgent ??= defineSignObservingAgent()
   return new SignObservingAgent(agent, onSign)
 }

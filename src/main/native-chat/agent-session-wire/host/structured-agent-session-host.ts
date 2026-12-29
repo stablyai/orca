@@ -55,9 +55,11 @@ export class StructuredAgentSessionHost {
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
     (sessionId) => {
       this.background.publish(sessionId)
-      const pending = this.conversationDelivery?.hasPendingOffAccount(sessionId)
-      if (pending && !this.clientDelivery.childWorkOpen(sessionId)) {
-        this.conversationDelivery.retryOffAccount(sessionId)
+      if (!this.clientDelivery.childWorkOpen(sessionId)) {
+        if (this.conversationDelivery?.hasPendingOffAccount(sessionId)) {
+          this.conversationDelivery.retryOffAccount(sessionId)
+        }
+        this.conversationDelivery?.notifyWorkCleared(sessionId)
       }
     },
     (sessionId) => this.background.read(sessionId),

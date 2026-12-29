@@ -37,6 +37,13 @@ export const githubPullRequestMergeSchema = z.looseObject({
   queued: prFlag('queued')
 })
 
+// `autoMerge` means only scheduled: GitLab merges once the pipeline succeeds.
+export const gitlabMergeRequestMergeSchema = z.looseObject({
+  ok: prFlag('ok'),
+  error: prText('error'),
+  autoMerge: prFlag('autoMerge')
+})
+
 // Drop rows without name/status, which both checks panels and the shared classifier read unguarded.
 export const githubPullRequestChecksSchema = detailCheckListSchema
 
@@ -49,8 +56,3 @@ export const githubPullRequestFileContentsSchema = z.looseObject({
   originalTooLarge: prFlag('originalTooLarge'),
   modifiedTooLarge: prFlag('modifiedTooLarge')
 })
-
-// Only true confirms viewed-state writes; preserve false for the caller’s failure copy.
-
-// Preserve existing behavior: Linear’s in-band failure payload is unread here; only outer refusal raises an error.
-export const linearIssueUpdatedSchema = z.unknown()

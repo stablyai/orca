@@ -15,6 +15,9 @@ export type BotWorkWorker = {
   /** Its Dispatch is open but its agent waits, on its coordinator or an answer. */
   idle?: boolean
   waitsOnBackground?: boolean
+  /** Its turn ended without a pending question or background wait. */
+  turnEnded?: boolean
+  phaseKey?: string
   progressNote?: string | null
   progressUpdatedAt?: number | null
   /** Its durable record says it was stopped or abandoned. */

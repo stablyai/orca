@@ -76,17 +76,17 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     [args]
   )
   const moveWorktreesToStatus = useCallback(
-    (worktreeIds: readonly string[], status: WorkspaceStatus) => {
+    (worktreeKeys: readonly string[], status: WorkspaceStatus) => {
       const updates: WorktreeMetaBatchUpdate[] = []
       const changedKeys: string[] = []
-      for (const worktreeId of worktreeIds) {
-        const current = args.worktreeById.get(worktreeId)
+      for (const key of worktreeKeys) {
+        const current = args.worktreeByKey.get(key)
         if (!current || getWorkspaceStatus(current, args.workspaceStatuses) === status) {
           continue
         }
-        changedKeys.push(getWorktreeHostIdentity(current))
+        changedKeys.push(key)
         updates.push({
-          worktreeId,
+          worktreeId: current.id,
           updates: { workspaceStatus: status },
           executionHostId: current.hostId ?? 'local'
         })

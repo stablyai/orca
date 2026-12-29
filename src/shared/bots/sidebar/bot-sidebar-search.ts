@@ -2,6 +2,8 @@
 // Case- and accent-insensitive substring or word-prefix matching, with no typo tolerance:
 // in a filter that hides everything else, a near-miss reads as a wrong result.
 
+import { foldSearchText } from '../../locale-lowercase-index'
+
 export type BotSearchRange = { start: number; end: number }
 
 /** Text folded for matching, with each folded unit's source span; null spans mean the same offsets. */
@@ -177,15 +179,32 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
   )
 }
 
-function foldWithoutMarks(text: string): string {
+function foldWithoutMarks(text: string, phrase?: string): string {
   if (PLAIN_ASCII.test(text)) {
-    return text.toLowerCase()
+    return phrase ?? text.toLowerCase()
   }
   return text.normalize('NFD').replace(MARKS, '').toLowerCase().replaceAll('ς', 'σ')
 }
 
-/** Texts folded by earlier queries; `words` only for those that passed a query's quick check. */
-export type BotSearchFolds = Map<string, { withoutMarks: string; words?: FoldedWords }>
+type BotSearchFold = { phrase?: string; withoutMarks?: string; words?: FoldedWords }
+
+/** One entry per source text in this tree, independent of the number of queries. */
+export type BotSearchFolds = Map<string, BotSearchFold>
+
+function botSearchFold(text: string, folds: BotSearchFolds): BotSearchFold {
+  let fold = folds.get(text)
+  if (!fold) {
+    fold = {}
+    folds.set(text, fold)
+  }
+  return fold
+}
+
+export function botSearchPhrase(text: string, folds: BotSearchFolds): string {
+  const fold = botSearchFold(text, folds)
+  fold.phrase ??= PLAIN_ASCII.test(text) ? text.toLowerCase() : foldSearchText(text)
+  return fold.phrase
+}
 
 /** Whether `query` matches a text. Finding words is slow, so a text missing one of them skips it. */
 export function botSearchTextMatcher(
@@ -198,11 +217,8 @@ export function botSearchTextMatcher(
   }
   const needed = parsed.tokens.map(({ token }) => foldWithoutMarks(token))
   return (text) => {
-    let fold = folds.get(text)
-    if (!fold) {
-      fold = { withoutMarks: foldWithoutMarks(text) }
-      folds.set(text, fold)
-    }
+    const fold = botSearchFold(text, folds)
+    fold.withoutMarks ??= foldWithoutMarks(text, fold.phrase)
     const { withoutMarks } = fold
     if (!needed.every((word) => withoutMarks.includes(word))) {
       return false

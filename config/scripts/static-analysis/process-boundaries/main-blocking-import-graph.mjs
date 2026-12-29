@@ -2,11 +2,12 @@ import { build } from 'esbuild'
 import { hash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 import ts from 'typescript-api'
 import { createWorkspaceSourceResolver } from '../../workspace/source-exports/workspace-source-exports.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import {
-  listTrackedFiles,
+  listWorkingTreeFiles,
   readTrackedSourcesConcurrently
 } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
@@ -41,8 +42,8 @@ const externalNativeAddons = {
 }
 
 const KNOWN_TARGET = 'main-blocking-known-target'
-// Hides the extension: esbuild would treat a stub named `.mts` as an ES module and check its export names.
-const STUB_SUFFIX = '#stub'
+// esbuild retains the original specifier on every edge, so all known files can share one CommonJS module.
+const STUB = { path: 'stub', namespace: KNOWN_TARGET }
 const ENTRY_NAME = 'main-blocking-import-graph-entry.js'
 
 /** Edges of `files` from a real esbuild bundle. `resolveKnown` answers keep it from loading files beyond `files`. */
@@ -71,9 +72,7 @@ async function collectEsbuildImportGraph(
         if (target === undefined) {
           return undefined
         }
-        return target === null
-          ? { path: specifier, external: true }
-          : { path: target + STUB_SUFFIX, namespace: KNOWN_TARGET }
+        return target === null ? { path: specifier, external: true } : STUB
       })
       // Not external: esbuild lists even unused imports of external files. CommonJS accepts any imported name.
       pluginBuild.onLoad({ filter: /.*/, namespace: KNOWN_TARGET }, () => ({
@@ -120,23 +119,28 @@ async function collectEsbuildImportGraph(
     ]
   })
   const graph = new Map()
-  const knownPrefix = `${KNOWN_TARGET}:`
+  const stubPath = `${STUB.namespace}:${STUB.path}`
   for (const [file, info] of Object.entries(result.metafile.inputs)) {
-    if (file === ENTRY_NAME || file.startsWith(knownPrefix)) {
+    if (file === ENTRY_NAME || file === stubPath) {
       continue
     }
+    const importer = relative(file)
     const targets = []
     for (const edge of info.imports ?? []) {
-      if (edge.path.startsWith(knownPrefix)) {
-        targets.push(edge.path.slice(knownPrefix.length, -STUB_SUFFIX.length))
+      if (!edge.external && edge.path === stubPath) {
+        const target = edge.original && resolveKnown(importer, edge.original)
+        if (!target) {
+          throw new Error(`main-blocking-import-graph: missing import target in ${importer}`)
+        }
+        targets.push(target)
       } else if (!edge.external) {
         targets.push(relative(edge.path))
       } else if (edge.path !== '<runtime>') {
         // `<runtime>` is esbuild's own helper code.
-        onExternalImport?.(relative(file), edge.path, edge.kind)
+        onExternalImport?.(importer, edge.path, edge.kind)
       }
     }
-    graph.set(relative(file), targets)
+    graph.set(importer, targets)
   }
   const unread = files.filter((file) => !graph.has(file))
   if (unread.length > 0) {
@@ -150,27 +154,33 @@ async function collectEsbuildImportGraph(
  * Bun's scanner reads plain static imports without bundling. Files it cannot answer exactly, or with a specifier
  * the resolver is unsure of, go to esbuild, which also reports unresolvable imports and syntax errors.
  * `onExternalImport(file, specifier, kind)` hears each import left out of the graph: packages, builtins, addons.
+ * `onSource(file, text)` sees sources read by the scanner, excluding files read only by esbuild.
  */
 export async function collectImportGraph(
   root,
   files,
-  sources = undefined,
-  onExternalImport = undefined
+  { sources, onExternalImport, onSource } = {}
 ) {
   if (typeof Bun === 'undefined') {
     return collectEsbuildImportGraph(root, files, undefined, onExternalImport)
   }
   const { preload, resolve, usesRootConfig } = createRepoSourceResolver(root)
   await preload(files)
-  const scans = openCloneResultCache(root, {
-    name: 'static-import-scans',
-    disableVariable: 'ORCA_IMPORT_SCAN_CACHE',
-    signature: () =>
-      analysisSignature(path.join(import.meta.dirname, 'source-import-scan.mjs'), []),
-    maxEntries: 60_000
-  })
+  const scans = process.env.CI
+    ? null
+    : openCloneResultCache(root, {
+        name: 'static-import-scans',
+        disableVariable: 'ORCA_IMPORT_SCAN_CACHE',
+        signature: () =>
+          analysisSignature(path.join(import.meta.dirname, 'source-import-scan.mjs'), []),
+        maxEntries: 60_000
+      })
   const scanImports = (file) => {
     const text = sources?.get(file) ?? readFileSync(path.join(root, file), 'utf8')
+    onSource?.(file, text)
+    if (!scans) {
+      return scanStaticImports(file, text)
+    }
     const key = hash('sha256', `${path.extname(file)}\0${text}`, 'base64url')
     let specifiers = scans.get(key)
     if (specifiers === undefined) {
@@ -226,7 +236,7 @@ export async function collectImportGraph(
       }
     }
   }
-  scans.save()
+  scans?.save()
   return graph
 }
 
@@ -279,7 +289,7 @@ function createRequireTargets(file, contents, sources) {
 export function eventLoopEntryFiles(root) {
   // Fixtures lack build config; a renamed main entry must not disable root validation in the real repo.
   const realRepo =
-    listTrackedFiles(root, ['config/build-plugins/main-build-entry-points.ts']).length > 0
+    listWorkingTreeFiles(root, ['config/build-plugins/main-build-entry-points.ts']).length > 0
   const read = (file) => {
     try {
       return readFileSync(path.join(root, file), 'utf8')
@@ -312,14 +322,17 @@ export function eventLoopEntryFiles(root) {
     ts.isArrayLiteralExpression(cliList) &&
     cliList.elements.every(ts.isStringLiteral)
   const cli = validCli ? cliList.elements.map((element) => `src/main/${element.text}.ts`) : []
-  const preload = listTrackedFiles(root, ['src/preload']).filter(
-    (file) => file.split('/').length === 3 && isMainBlockingSource(file)
+  const preload = listWorkingTreeFiles(root, ['src/preload']).filter(
+    (file) =>
+      file.split('/').length === 3 &&
+      isMainBlockingSource(file) &&
+      existsSync(path.join(root, file))
   )
   const entries = [...built, ...cli, 'src/main/index.ts', 'src/main/orcad/main.ts', ...preload]
   if (realRepo) {
-    const tracked = new Set(listTrackedFiles(root, entries))
+    const listed = new Set(listWorkingTreeFiles(root, entries))
     const missing = entries.filter(
-      (file) => !tracked.has(file) || !existsSync(path.join(root, file))
+      (file) => !listed.has(file) || !existsSync(path.join(root, file))
     )
     // Every non-template resolve() in the entry list must be a literal we read, or a root went missing.
     const resolveCalls = (builtSource.match(/resolve\(\s*(?!`)/g) ?? []).length
@@ -368,7 +381,7 @@ export function workerOnlyFiles(graph, files, eventLoopEntries = []) {
   return new Set(files.filter((file) => underWorker.has(file) && !guarded.has(file)))
 }
 
-/** Tracked event-loop sources under `pathspecs`: main-blocking sources minus worker-only modules. */
+/** Event-loop sources under `pathspecs`: main-blocking sources minus worker-only modules. */
 export async function readEventLoopSources(root, pathspecs = EVENT_LOOP_SOURCE_ROOTS) {
   const sources = await readTrackedSourcesConcurrently(
     root,
@@ -376,8 +389,8 @@ export async function readEventLoopSources(root, pathspecs = EVENT_LOOP_SOURCE_R
     isMainBlockingSource
   )
   // Worker entries themselves are not main-blocking sources, but the graph must start from them.
-  const entries = new Set(listTrackedFiles(root, Object.keys(MAIN_BLOCKING_WORKER_ENTRIES)))
-  const graph = await collectImportGraph(root, [...sources.keys(), ...entries], sources)
+  const entries = new Set(listWorkingTreeFiles(root, Object.keys(MAIN_BLOCKING_WORKER_ENTRIES)))
+  const graph = await collectImportGraph(root, [...sources.keys(), ...entries], { sources })
   for (const [file, contents] of sources) {
     if (contents.includes('createRequire')) {
       graph.set(file, [
