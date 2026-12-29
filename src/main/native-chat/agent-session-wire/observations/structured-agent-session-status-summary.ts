@@ -35,6 +35,8 @@ export function structuredAgentSessionStatusSummary({
   record,
   state,
   stopping,
+  compacting,
+  replyItemEvents,
   starting,
   usageLimitContinue,
   runningPermissionMode,
@@ -58,6 +60,8 @@ export function structuredAgentSessionStatusSummary({
   usageLimitContinue?: AgentSessionStatusSummary['usageLimitContinue']
   runningPermissionMode?: string
   stopping: boolean
+  compacting?: boolean
+  replyItemEvents?: readonly string[]
   childWork: Pick<AgentSessionStatusSummary, 'children' | 'backgroundTasks'>
   namingFailure: StructuredChatNamingFailure | undefined
   now: () => number
@@ -70,6 +74,7 @@ export function structuredAgentSessionStatusSummary({
   const permissionMode = record?.permissionMode
   // Published so another device's pick moves the client's option stamp.
   const effort = record?.options?.effort
+  const ultracode = record?.options?.ultracode
   const fastMode = record?.options?.fastMode
   const serviceTier = record?.options?.serviceTier
   const interactionMode = record?.options?.interactionMode
@@ -89,6 +94,9 @@ export function structuredAgentSessionStatusSummary({
           hostExecutionPhase: session.child?.phase ?? 'starting'
         }
       : {}),
+    ...(session.child?.phase === 'starting' && session.child.startingMcpServers?.length
+      ? { startingMcpServers: session.child.startingMcpServers }
+      : {}),
     ...(session.restartResume ? { restartResume: { phase: session.restartResume.phase } } : {}),
     ...projected,
     ...(structuredAgentSessionAwaitsAnswer(openAsyncQuestion, skippedThrough)
@@ -98,6 +106,11 @@ export function structuredAgentSessionStatusSummary({
     runtimePermission: structuredAgentSessionRuntimePermission(session.child ?? undefined),
     // Only a working session is still being stopped; any other status already ended that work.
     ...(stopping && projected.status === 'working' ? { stopping: true as const } : {}),
+    // The host's own live activity: gone with the agent, whatever it last said.
+    ...(compacting && session.child && projected.status === 'working'
+      ? { compacting: true as const }
+      : {}),
+    ...(replyItemEvents?.length ? { replyItemEvents } : {}),
     ...(record?.rewind?.phase === 'prepared' || record?.rewind?.phase === 'provider-succeeded'
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
@@ -112,6 +125,7 @@ export function structuredAgentSessionStatusSummary({
         }
       : {}),
     ...(effort ? { effort } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
@@ -199,6 +213,7 @@ export function renamedStructuredStatusSummary(
     sleptAt: _sleptAt,
     model: prevModel,
     effort: prevEffort,
+    ultracode: prevUltracode,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
     interactionMode: prevInteractionMode,
@@ -209,6 +224,7 @@ export function renamedStructuredStatusSummary(
     ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
     : prevModel
   const effort = record ? record.options?.effort : prevEffort
+  const ultracode = record ? record.options?.ultracode : prevUltracode
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
   const interactionMode = record
@@ -223,6 +239,7 @@ export function renamedStructuredStatusSummary(
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(interactionMode ? { interactionMode } : {}),
@@ -246,7 +263,9 @@ export function releasedStructuredStatusSummary(
   const {
     hostExecutionOwned: _hostExecutionOwned,
     hostExecutionPhase: _hostExecutionPhase,
+    startingMcpServers: _startingMcpServers,
     stopping: _stopping,
+    compacting: _compacting,
     restartResume: _restartResume,
     usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,

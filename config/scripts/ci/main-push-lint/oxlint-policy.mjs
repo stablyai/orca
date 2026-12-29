@@ -3,6 +3,7 @@
 // any name, and symlinked files followed to their target. What cannot be read statically (a script config, a
 // config that does not parse, a link out of the repository) counts as changed on every push, so it is linted.
 import path from 'node:path'
+import { clipMiddle, reportPath } from './main-push-report.mjs'
 import { decodeStrict, EMPTY_TREE_SHA, git, gitBuffer, splitNul } from './main-push-range.mjs'
 
 // The names oxlint 1.94 discovers. The script forms run JavaScript, so their inputs cannot be read here.
@@ -23,7 +24,10 @@ const MAX_WHY_CHARS = 300
 
 // The first few items, then a count of the rest.
 function someOf(items) {
-  const named = items.slice(0, MAX_NAMED).join(', ')
+  const named = items
+    .slice(0, MAX_NAMED)
+    .map((file) => reportPath(file, 48))
+    .join(', ')
   return items.length > MAX_NAMED ? `${named} and ${items.length - MAX_NAMED} more` : named
 }
 
@@ -288,7 +292,7 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
         dir: configDir(file),
         paths: [file],
         unreadable: [],
-        why: bounded(`${file} ${VERB[status] ?? 'changed'}`)
+        why: bounded(`${reportPath(file)} ${VERB[status] ?? 'changed'}`)
       }
       direct.set(file, policy)
       policies.push(policy)
@@ -314,7 +318,9 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
         dir: configDir(config),
         paths: roots,
         unreadable,
-        why: bounded(`${config} ${how} ${someOf(roots)}, which changed${alsoUnreadable}`)
+        why: bounded(
+          `${reportPath(config, 48)} ${how} ${someOf(roots)}, which changed${alsoUnreadable}`
+        )
       })
     } else if (unreadable.length > 0 && !direct.has(config)) {
       policies.push({
@@ -322,7 +328,7 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
         paths: [],
         unreadable,
         why: bounded(
-          `${unreadable[0]}${unreadable.length > 1 ? ` (and ${unreadable.length - 1} more unreadable inputs)` : ''}, so its scope is linted on every push`
+          `${clipMiddle(unreadable[0], 180)}${unreadable.length > 1 ? ` (and ${unreadable.length - 1} more unreadable inputs)` : ''}, so every push schedules its scope for linting`
         )
       })
     }
@@ -339,7 +345,7 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
       dir: ROOT,
       paths: [],
       unreadable: [reason],
-      why: `${reason}, so the whole tree is linted`
+      why: `${reason}, so the plan includes the whole tree`
     })
   }
   if (graph.undecodableConfigs.length > 0) {
@@ -348,7 +354,7 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
       dir: ROOT,
       paths: [],
       unreadable: [reason],
-      why: `${reason}, so the whole tree is linted on every push`
+      why: `${reason}, so the plan includes the whole tree on every push`
     })
   }
   if (changed.has(LOCKFILE)) {

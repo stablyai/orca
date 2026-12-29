@@ -448,11 +448,27 @@ impl NdjsonEmitter {
     }
 
     #[cfg(test)]
-    fn new_for_test() -> Self {
+    pub(crate) fn new_for_test() -> Self {
         Self {
             inner: Arc::new((Mutex::new(OutboundQueues::new()), Condvar::new())),
             writer_handle: Arc::new(Mutex::new(None)),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_for_frame(&self, timeout: std::time::Duration) -> Option<String> {
+        let (lock, cv) = &*self.inner;
+        let deadline = std::time::Instant::now() + timeout;
+        let mut queues = lock.lock().ok()?;
+        while queues.is_empty() {
+            let rem = deadline.saturating_duration_since(std::time::Instant::now());
+            if rem.is_zero() {
+                return None;
+            }
+            let (g, _) = cv.wait_timeout(queues, rem).ok()?;
+            queues = g;
+        }
+        queues.pop_next()
     }
 
     pub fn begin_subscription_generation(&self, id: u64) -> u64 {

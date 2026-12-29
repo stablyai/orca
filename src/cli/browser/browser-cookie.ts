@@ -1,10 +1,6 @@
-import type {
-  BrowserCookieDeleteResult,
-  BrowserCookieGetResult,
-  BrowserCookieSetResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import {
   getOptionalStringFlag,
   getPresentNonBlankStringFlag,
@@ -36,11 +32,11 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
   'cookie get': async ({ flags, client, cwd, json }) => {
     const url = getOptionalStringFlag(flags, 'url')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserCookieGetResult>('browser.cookie.get', {
+    const result = await client.call('browser.cookie.get', {
       url,
       ...target
     })
-    printResult(result, json, (v) => {
+    printBrowserResult(result, json, (v) => {
       if (v.cookies.length === 0) {
         return 'No cookies'
       }
@@ -75,12 +71,15 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
       params.expires = expires
     }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
-    const result = await client.call<BrowserCookieSetResult>('browser.cookie.set', params)
+    const result = await client.call<RpcResultByMethod['browser.cookie.set']>(
+      'browser.cookie.set',
+      params
+    )
     const set = result.result.set === true
-    printResult(result, json, () =>
+    printBrowserResult(result, json, () =>
       set ? `Cookie "${name}" set` : `Failed to set cookie "${name}"`
     )
-    // A reported failure should stop shell chains like `orca cookie set ... && next`.
+    // A reported failure should stop shell chains like `orca browser cookie set ... && next`.
     if (!set) {
       process.exitCode = 1
     }
@@ -97,9 +96,12 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
       params.url = url
     }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
-    const result = await client.call<BrowserCookieDeleteResult>('browser.cookie.delete', params)
+    const result = await client.call<RpcResultByMethod['browser.cookie.delete']>(
+      'browser.cookie.delete',
+      params
+    )
     const deleted = result.result.deleted !== false
-    printResult(result, json, () =>
+    printBrowserResult(result, json, () =>
       deleted ? `Cookie "${name}" deleted` : `No cookie "${name}" found`
     )
     // No matching cookie means nothing was deleted, so `cookie delete && next` stops.

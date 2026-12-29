@@ -2,7 +2,6 @@ import {
   omitWorktreeRecordKey as omitKey,
   setBoundedWorktreeRecordEntry
 } from '../bounded-worktree-record'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
   areGitStatusEntriesEqual,
@@ -16,15 +15,19 @@ import {
 } from './branch-compare-state'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
+import { notifyUnchangedGitStatus } from './unchanged-git-status-listeners'
 import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitStatusActions(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'gitStatusByWorktree'
+  | 'gitStatusHostByWorktree'
   | 'gitStatusHeadByWorktree'
+  | 'gitStatusIgnoreCaseByWorktree'
   | 'gitRebaseIndexObservationByWorktree'
   | 'gitOperationRunIdentityByWorktree'
   | 'gitStatusHugeByWorktree'
@@ -39,7 +42,9 @@ export function createGitStatusActions(
 > {
   return {
     gitStatusByWorktree: {},
+    gitStatusHostByWorktree: {},
     gitStatusHeadByWorktree: {},
+    gitStatusIgnoreCaseByWorktree: {},
     gitRebaseIndexObservationByWorktree: {},
     gitOperationRunIdentityByWorktree: {},
     gitStatusHugeByWorktree: {},
@@ -62,7 +67,7 @@ export function createGitStatusActions(
         }
       }),
     // Why: session-local conflict tracking (Resolved-locally) lives only in the renderer; main returns raw git status, so the renderer owns conflictStatusSource.
-    setGitStatus: (worktreeId, status) => {
+    setGitStatus: (worktreeId, status, ownerHostId = null) => {
       const { readError } = status
       if (readError !== undefined) {
         // A failed read proves nothing about the tree, so keep the last known state and flag it.
@@ -81,6 +86,7 @@ export function createGitStatusActions(
         return
       }
       const filesBefore = get().openFiles
+      const entriesBefore = get().gitStatusByWorktree[worktreeId]
       set((s) => {
         const hadStatusEntry = Object.hasOwn(s.gitStatusByWorktree, worktreeId)
         const prevEntries = s.gitStatusByWorktree[worktreeId] ?? []
@@ -146,6 +152,7 @@ export function createGitStatusActions(
           nextEntries,
           statusIsComplete
         )
+        const ownerUnchanged = s.gitStatusHostByWorktree[worktreeId] === ownerHostId
         const statusUnchanged = hadStatusEntry && areGitStatusEntriesEqual(prevEntries, nextEntries)
         const trackedUnchanged = areTrackedConflictMapsEqual(
           s.trackedConflictPathsByWorktree[worktreeId] ?? {},
@@ -210,6 +217,7 @@ export function createGitStatusActions(
 
         if (
           statusUnchanged &&
+          ownerUnchanged &&
           trackedUnchanged &&
           openFilesUnchanged &&
           operationUnchanged &&
@@ -262,6 +270,9 @@ export function createGitStatusActions(
           gitBranchLineTotalByWorktree: nextBranchLineTotalMap,
           gitStatusHeadByWorktree: nextStatusHeadMap,
           ...nextMarkerMaps,
+          gitStatusHostByWorktree: ownerUnchanged
+            ? s.gitStatusHostByWorktree
+            : { ...s.gitStatusHostByWorktree, [worktreeId]: ownerHostId },
           gitStatusByWorktree: statusUnchanged
             ? s.gitStatusByWorktree
             : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },
@@ -289,6 +300,9 @@ export function createGitStatusActions(
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab, and its frame drops it.
       if (filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
+      }
+      if (get().gitStatusByWorktree[worktreeId] === entriesBefore) {
+        notifyUnchangedGitStatus(worktreeId)
       }
     },
     setConflictOperation: (worktreeId, operation) =>

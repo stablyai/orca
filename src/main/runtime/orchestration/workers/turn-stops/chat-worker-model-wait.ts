@@ -8,8 +8,8 @@ import {
   clearChatWorkerModelWaitStalls,
   initialWaitLimit,
   nextChatWorkerWaitCheck,
-  reportChatWorkerModelWait,
   reportChatWorkerModelWaitElapsed,
+  ChatWorkerRetryNote,
   type ChatWorkerModelWaitDeps,
   type ChatWorkerModelWaitReportState,
   type ChatWorkerWaitLimits
@@ -29,9 +29,11 @@ type Watch = ChatWorkerModelWaitReportState & {
   attention: boolean
   seeding: boolean
   lastRetry?: string
-  retried: boolean
+  retry: ChatWorkerRetryNote
   earlyWaitingReported: boolean
   quietReported: boolean
+  /** Silence, not the agent, ended the last turn: it may still be working. */
+  endInferred?: boolean
   timer?: { deadline: number; cancel: () => void }
   unsubscribe: () => void
 }
@@ -55,7 +57,8 @@ export class ChatWorkerModelWait {
   ) {}
 
   /** A chat's working edge starts its watch, if a worker Dispatch is open on it; an idle edge ends
-   *  it. An attention edge (a prompt waiting on a person) keeps it: the prompt row pauses it. */
+   *  it, unless only silence ended the turn. An attention edge (a prompt waiting on a person) keeps
+   *  it: the prompt row pauses it. */
   observe(sessionId: string, status: 'working' | 'attention' | 'idle' | null): void {
     const existing = this.watches.get(sessionId)
     if (status === 'attention') {
@@ -66,7 +69,7 @@ export class ChatWorkerModelWait {
       }
       return
     }
-    if (status !== 'working') {
+    if (status !== 'working' && !(status === 'idle' && existing?.endInferred)) {
       this.end(sessionId)
       return
     }
@@ -93,7 +96,7 @@ export class ChatWorkerModelWait {
       paused: new Set(),
       attention: false,
       seeding: false,
-      retried: false,
+      retry: new ChatWorkerRetryNote(),
       earlyWaitingReported: false,
       quietReported: false,
       stopSuppressed: false,
@@ -128,12 +131,16 @@ export class ChatWorkerModelWait {
     }
   }
 
+  /** Only silence ended its last turn: this watch, not a stop report, speaks for it. */
+  turnEndInferred = (sessionId: string) => this.watches.get(sessionId)?.endInferred === true
+
   /** The chat's work is settled: its watch ends whatever edge comes next. */
   end(sessionId: string): void {
     const watch = this.watches.get(sessionId)
     if (watch) {
       this.watches.delete(sessionId)
       clearChatWorkerModelWaitStalls(watch)
+      watch.retry.end()
       watch.timer?.cancel()
       watch.unsubscribe()
     }
@@ -164,7 +171,7 @@ export class ChatWorkerModelWait {
       watch.tools.clear()
       watch.paused.clear()
       watch.pausedAt = undefined
-      watch.retried = false
+      watch.retry.end()
       watch.stopSuppressed = false
       this.recordActivity(watch)
     } else {
@@ -173,16 +180,19 @@ export class ChatWorkerModelWait {
         if (!turn || !isRootAgentJournalItem(item)) {
           continue
         }
+        const endsTurn = item.itemId === watch.turnItemId || (watch.seeding && !watch.turnItemId)
         if (turn.state === 'running' && item.itemId !== watch.turnItemId) {
           watch.turnItemId = item.itemId
           watch.turnKey = `${sessionId}:${item.itemId}`
           watch.tools.clear()
-          watch.retried = false
+          watch.retry.end()
           watch.stopSuppressed = false
+          watch.endInferred = false
           this.recordActivity(watch)
-        } else if (turn.state !== 'running' && item.itemId === watch.turnItemId) {
+        } else if (turn.state !== 'running' && endsTurn) {
           watch.turnItemId = undefined
           watch.tools.clear()
+          watch.endInferred = turn.endInferred === true
           this.recordActivity(watch)
         }
       }
@@ -241,11 +251,7 @@ export class ChatWorkerModelWait {
     }
     if (body.kind === 'status' && body.failure?.kind === 'providerRetrying') {
       watch.lastRetry = body.text
-      watch.retried ||= reportChatWorkerModelWait(this.deps, sessionId, watch, {
-        kind: 'retrying',
-        stretchKey: watch.turnKey,
-        lastSeen: body.text
-      })
+      watch.retry.record(this.deps, sessionId, watch, watch.turnKey, body.text)
       return
     }
     if (body.kind === 'tool-call' && body.state === 'running') {
@@ -258,6 +264,7 @@ export class ChatWorkerModelWait {
         watch.tools.set(itemId, { name: body.name })
       }
     }
+    watch.retry.endIfAnswered(body)
     this.recordActivity(
       watch,
       (body.kind === 'message' && body.role === 'assistant') ||

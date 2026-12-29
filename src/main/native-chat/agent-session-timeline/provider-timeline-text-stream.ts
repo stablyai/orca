@@ -6,7 +6,7 @@ import type {
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { ProviderTimelineTextChannel } from './provider-timeline-event'
 import type { ProviderTimelineRowId } from './provider-timeline-rows'
-import { JOURNAL_TEXT_TAIL_WRITES } from '../agent-session-journal/journal-text-tail-writes'
+import { JOURNAL_TEXT_TAIL_WRITES } from '../agent-session-journal/text-tail/journal-text-tail-writes'
 import { noteReplyTextGrowth } from '../../../shared/agent-session/view/live-read/agent-session-text-append'
 
 export type ProviderTimelineStream = {
@@ -26,6 +26,8 @@ export type ProviderTimelineStream = {
   /** True once a non-final save ran while tail writes were enabled and may need a closing fold. */
   mayHaveTail: boolean
   savedAt: number
+  /** When its first words were seen; a slow save must not start the row after its end. */
+  startedAt?: number
   pending: number
   closing: boolean
   /** Once a write finds a settled turn, later text cannot land. */

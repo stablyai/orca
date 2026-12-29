@@ -1,6 +1,7 @@
 import type { NativeChatTaskList, NativeChatTaskStatus } from './native-chat-task-list'
 
 const CHECKLIST_LINE = /^- \[([ xX~])\] (.+)$/
+const LINE_BREAK = /\r?\n/
 const MARK_STATUS: Record<string, NativeChatTaskStatus> = {
   ' ': 'pending',
   x: 'completed',
@@ -22,7 +23,7 @@ const BLOCK_STARTS = [
 /** A plan document of checklist lines only, as ACP plans are written, read as a task list; any prose keeps it markdown. */
 export function planDocumentChecklist(text: string): NativeChatTaskList | null {
   const tasks: NativeChatTaskList['tasks'] = []
-  for (const line of text.split('\n')) {
+  for (const line of text.split(LINE_BREAK)) {
     if (!line.trim()) {
       continue
     }

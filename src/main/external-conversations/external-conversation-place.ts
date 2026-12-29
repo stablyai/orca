@@ -2,6 +2,7 @@
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../../shared/connector-bot-discord-contract'
+import { listsTeams } from '#shared/connector-cloud-features'
 import { isRefOf } from '../../shared/connector-place-names'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
@@ -67,7 +68,8 @@ export function conversationPlaceLabel(
     case 'slack':
     case 'imessage':
     case 'lark':
-      // Slack & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows icon only.
+    case 'teams':
+      // Slack, Teams & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows an icon only.
       return null
     case 'telegram': {
       if (place.kind === 'direct_message') {
@@ -92,11 +94,16 @@ export function conversationPlaceLabel(
   }
 }
 
+type CloudNamedSource = 'slack' | 'discord' | 'teams'
+
+const isCloudNamed = (source: ConnectorSource): source is CloudNamedSource =>
+  source === 'slack' || source === 'discord' || source === 'teams'
+
 function needsAsyncLookup(source: ConnectorSource, place: ConnectorAsker['place']): boolean {
   if (source === 'lark') {
     return true
   }
-  return (source === 'slack' || source === 'discord') && isChannelPlace(place)
+  return isCloudNamed(source) && isChannelPlace(place)
 }
 
 /** Named once: uses delivery data first, falling back to an async cached lookup when needed. */
@@ -197,17 +204,17 @@ export class PlaceNameCache {
   }
 }
 
-/** Caches cloud channel lookups (Slack & Discord) with TTL, in-flight dedup, and 5-minute negative caching. */
+/** Caches cloud channel lookups (Slack, Discord & Teams) with TTL, in-flight dedup, and 5-minute negative caching. */
 export function createCachedCloudPlaceNamer(
   getResolver: () => ConnectorRefResolver | null,
   now: () => number = Date.now
 ): ConversationPlaceNamer {
   const cache = new PlaceNameCache()
   return ({ key, botId, place }) => {
-    if ((key.source !== 'slack' && key.source !== 'discord') || !isChannelPlace(place)) {
+    const { source } = key
+    if (!isCloudNamed(source) || !isChannelPlace(place)) {
       return Promise.resolve(null)
     }
-    const source = key.source
     return cache.resolve(
       `${source}:${botId}:${place.id}`,
       () => {
@@ -235,22 +242,33 @@ export type LarkPlaceNameResolver = (
   senderOpenId?: string
 ) => Promise<string | null>
 
-/** Runtime place namer shared by all connectors: Feishu/Lark via local host, Slack/Discord via cached cloud refs. */
+/** Runtime place namer shared by all connectors: Feishu/Lark via local host, Slack/Discord/Teams via cached cloud refs. */
 export function createRuntimePlaceNamer(runtime: {
-  getConnectorCloud?: () => { refResolver(): ConnectorRefResolver | null } | null
-  larkHost?: { placeNames?: { resolve: LarkPlaceNameResolver } } | null
+  parts: {
+    bots: {
+      getConnectorCloud?: () => {
+        refResolver(): ConnectorRefResolver | null
+        cloudFeatures(): ReadonlySet<string> | null
+      } | null
+      larkHost?: { placeNames?: { resolve: LarkPlaceNameResolver } } | null
+    }
+  }
 }): ConversationPlaceNamer {
-  const cloud = createCachedCloudPlaceNamer(
-    () => runtime.getConnectorCloud?.()?.refResolver() ?? null
-  )
-  return (lookup) =>
-    lookup.key.source === 'lark'
-      ? (runtime.larkHost?.placeNames?.resolve(
+  const getCloud = () => runtime.parts.bots.getConnectorCloud?.()
+  const cloud = createCachedCloudPlaceNamer(() => getCloud()?.refResolver() ?? null)
+  return (lookup) => {
+    // While Teams is off for the account, nothing of it is sent.
+    if (lookup.key.source === 'teams' && !listsTeams(getCloud()?.cloudFeatures())) {
+      return Promise.resolve(null)
+    }
+    return lookup.key.source === 'lark'
+      ? (runtime.parts.bots.larkHost?.placeNames?.resolve(
           lookup.key.externalId,
           lookup.place,
           lookup.asker?.userId
         ) ?? Promise.resolve(null))
       : cloud(lookup)
+  }
 }
 
 /** A bot's conversation keeps where it is, for its sidebar row; looked up once per conversation. */

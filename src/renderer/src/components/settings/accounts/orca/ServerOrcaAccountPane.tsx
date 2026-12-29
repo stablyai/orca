@@ -3,11 +3,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount, useBotHostOrcaAccountSettled } from '@/lib/bot-host-orca-account'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import { BotHostSignInControl } from '../../../bots/BotConnectorsHostNotice'
-import { useBotHostLabel } from '../../../bots/use-bot-host-label'
+import { BotHostSignInControl } from '../../../bots/connectors/BotConnectorsHostNotice'
+import { useBotHostLabel } from '../../../bots/hosts/use-bot-host-label'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { OrcaAccountServerStatus } from '../../../../../../shared/orca-account-server-sign-in'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { accountStatusCopy, OrcaAccountHeader } from './OrcaAccountSettingsPane'
 import { LinkedAccountsSettings } from './LinkedAccountsSettings'
 
@@ -34,7 +35,7 @@ export function ServerOrcaAccountPane({
   const wslState = useAppStoreEntry('wslHostStatuses', environmentId, (entry) => entry?.state)
   const wslReady = wslState === 'ready'
   const wslConnecting = wslState === 'connecting' || wslState === 'reconnecting'
-  // E9: never wake a stopped WSL distro just to inspect its account status or bots.
+  // Never wake a stopped WSL distro just to inspect its account status or bots.
   const canRead = !isWslHost || wslReady
   const account = useBotHostOrcaAccount(hostId, canRead)
   const settled = useBotHostOrcaAccountSettled(hostId)
@@ -73,33 +74,39 @@ export function ServerOrcaAccountPane({
     cantSave === null &&
     (account?.state === 'signed-out' || account?.state === 'reconnect-required')
   return (
-    <div className="space-y-6">
-      <OrcaAccountHeader name={canRead ? account?.displayName : undefined} line={line}>
-        {canSignIn && (hasBots || isWslHost) ? (
-          <BotHostSignInControl
-            hostId={hostId}
-            host={host}
-            bot={null}
-            label={
-              account.state === 'signed-out'
-                ? t('bots.host.signIn.start', 'Sign in on {{host}}', { host })
-                : t('bots.host.signIn.again', 'Sign {{host}} in again', { host })
-            }
-            firstSignIn={account.state === 'signed-out'}
-          />
-        ) : canSignIn ? (
-          <p className="basis-full text-xs text-muted-foreground">
-            {t(
-              'components.settings.orcaAccount.server.signInThere',
-              'Run `orca auth login` on {{host}} to sign it in.',
-              { host }
-            )}
-          </p>
-        ) : null}
-      </OrcaAccountHeader>
+    <>
+      <SettingsGroup bodyClassName="py-4">
+        <OrcaAccountHeader
+          name={canRead ? account?.displayName : undefined}
+          email={canRead && account?.state === 'signed-in' ? account.email : undefined}
+          line={line}
+        >
+          {canSignIn && (hasBots || isWslHost) ? (
+            <BotHostSignInControl
+              hostId={hostId}
+              host={host}
+              bot={null}
+              label={
+                account.state === 'signed-out'
+                  ? t('bots.host.signIn.start', 'Sign in on {{host}}', { host })
+                  : t('bots.host.signIn.again', 'Sign {{host}} in again', { host })
+              }
+              firstSignIn={account.state === 'signed-out'}
+            />
+          ) : canSignIn ? (
+            <p className="basis-full text-xs text-muted-foreground">
+              {t(
+                'components.settings.orcaAccount.server.signInThere',
+                'Run `orca auth login` on {{host}} to sign it in.',
+                { host }
+              )}
+            </p>
+          ) : null}
+        </OrcaAccountHeader>
+      </SettingsGroup>
       {canRead && account?.state === 'signed-in' ? (
         <LinkedAccountsSettings hostId={hostId} hostName={host} />
       ) : null}
-    </div>
+    </>
   )
 }

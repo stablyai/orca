@@ -1,6 +1,6 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { AgentLaunchDefaultsFields } from '@/components/agent/AgentLaunchDefaultsFields'
-import { sameAgentLaunchPickerModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useLayoutEffect, useRef, type ComponentProps } from 'react'
 import { pickSourceControlLaunchAgent } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'

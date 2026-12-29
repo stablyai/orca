@@ -5,7 +5,7 @@
  *
  * Caught:
  * - Direct calls to `LOCALIZATION_FUNCTION_NAMES` (`t`, `translate`,
- *   `translateMain`, `translateSearchKeyword`), file-local named import or
+ *   `translateMain`), file-local named import or
  *   translation-hook aliases (`useTranslate`, `useTranslation`,
  *   `useMobileTranslation`), and member calls `*.t(...)` (including optional
  *   chaining such as `i18n?.t(...)` / `t?.(...)` and dynamic key expressions)
@@ -260,11 +260,8 @@ export function walkSourceFileWithRawElementGuard(
   })
 }
 
-export function attachRawElementScanViolations(scan, violations) {
-  RAW_ELEMENT_VIOLATIONS_BY_SCAN.set(scan, violations)
-  if (scan?.references) {
-    RAW_ELEMENT_VIOLATIONS_BY_SCAN.set(scan.references, violations)
-  }
+export function attachRawElementScanViolations(references, violations) {
+  RAW_ELEMENT_VIOLATIONS_BY_SCAN.set(references, violations)
 }
 
 export function reportRawElementTranslationViolations(references) {

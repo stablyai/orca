@@ -7,12 +7,18 @@ import type {
   SheetsTab,
   SheetsWriteView
 } from '../../shared/google/google-files-types'
-import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
+import { columnLetters, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
-import { createUpsertRowIndex, normalizeUpsertInputKey } from './google-sheets-upsert-keys'
+import {
+  createUpsertRowIndex,
+  keyColumn,
+  newKeyNeedsText,
+  normalizeUpsertInputKey,
+  SHEETS_NUMBER
+} from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -164,17 +170,14 @@ export async function readAllTabs(
   }
 }
 
+function needsFormulaEscape(cell: Cell | undefined, formulas: boolean): boolean {
+  return !formulas && typeof cell === 'string' && /^[=+\-@]/.test(cell) && !SHEETS_NUMBER.test(cell)
+}
+
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
 export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
   return values.map((row) =>
-    row.map((cell) =>
-      !formulas &&
-      typeof cell === 'string' &&
-      /^[=+\-@]/.test(cell) &&
-      !/^[+-]?\d+(\.\d+)?$/.test(cell)
-        ? `'${cell}`
-        : cell
-    )
+    row.map((cell) => (needsFormulaEscape(cell, formulas) ? `'${cell}` : cell))
   )
 }
 
@@ -201,26 +204,51 @@ export async function writeSheet(
   ])
 }
 
-async function appendRows(api: GoogleApi, sheet: Spreadsheet, tab: string, values: Cell[][]) {
+async function appendRows(
+  api: GoogleApi,
+  sheet: Spreadsheet,
+  tab: string,
+  values: Cell[][],
+  input: 'USER_ENTERED' | 'RAW' = 'USER_ENTERED'
+) {
   const url = valuesUrl(sheet.spreadsheetId, `${quotedTab(tab)}!A1`, ':append')
-  url.searchParams.set('valueInputOption', 'USER_ENTERED')
+  url.searchParams.set('valueInputOption', input)
   url.searchParams.set('insertDataOption', 'INSERT_ROWS')
   const answer = await api.send(
     'sheets',
     { method: 'POST', url: url.toString(), json: { majorDimension: 'ROWS', values } },
     parseGoogleJson(z.object({ updates: UpdateSchema.optional() }))
   )
-  return answer.updates?.updatedRange ?? quotedTab(tab)
+  return answer.updates?.updatedRange
+}
+
+type RangeUpdate = { range: string; values: Cell[][] }
+
+async function updateRanges(api: GoogleApi, sheet: Spreadsheet, data: RangeUpdate[]) {
+  await api.send(
+    'sheets',
+    {
+      method: 'POST',
+      url: `${SHEETS}/${encodeURIComponent(sheet.spreadsheetId)}/values:batchUpdate`,
+      json: { valueInputOption: 'USER_ENTERED', data }
+    },
+    parseGoogleJson(z.object({}).passthrough())
+  )
+  return data.map((update) => update.range)
 }
 
 export async function appendSheet(api: GoogleApi, args: ValuesWrite): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
   const values = cellsForInput(args.values, args.formulas === true)
-  const range = await appendRows(api, sheet, pickTab(sheet, args), values)
+  const tab = pickTab(sheet, args)
+  const range = (await appendRows(api, sheet, tab, values)) ?? quotedTab(tab)
   return written(api, sheet, `Added ${values.length} row${values.length === 1 ? '' : 's'}`, [range])
 }
 
-/** Updates the row whose key column matches, else adds it. Not atomic: a concurrent edit can race. */
+/**
+ * Updates the row whose key column matches, else adds it. Not atomic: a concurrent edit can race.
+ * A matched key cell is never written, so a key formula stays and must not depend on updated cells.
+ */
 export async function upsertSheet(
   api: GoogleApi,
   args: ValuesWrite & { key: string }
@@ -241,62 +269,63 @@ export async function upsertSheet(
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
   const existing = createUpsertRowIndex(keys, args.key)
-  let remaining = keys.length
-  for (let i = 1; i < current.values.length && remaining > 0; i++) {
+  for (let i = 1; i < current.values.length; i++) {
     const key = asText(current.values[i][keyIndex]).trim()
-    // Preserve the first stored row when the sheet already has duplicate keys.
-    if (existing.get(key) === -1) {
-      existing.set(key, i)
-      remaining--
+    const previous = existing.get(key)
+    if (previous === undefined) {
+      continue
     }
+    if (previous !== -1) {
+      throw new GoogleToolError(
+        `Existing key ${JSON.stringify(key)} matches rows ${origin.row + previous}, ${origin.row + i}. Make that key unique in the sheet; nothing changed.`
+      )
+    }
+    existing.set(key, i)
   }
-  const updates: { range: string; values: Cell[][] }[] = []
+  const updates: RangeUpdate[] = []
   const additions: Cell[][] = []
+  const newKeyRows: Cell[][] = []
+  let keepsKeyText = false
   for (const [rowIndex, row] of rows.entries()) {
     const at = existing.get(keys[rowIndex]) ?? -1
     if (at === -1) {
-      additions.push(row)
+      const needsText =
+        newKeyNeedsText(row[keyIndex]) || needsFormulaEscape(row[keyIndex], formulas)
+      keepsKeyText ||= needsText
+      additions.push(needsText ? row.with(keyIndex, null) : row)
+      newKeyRows.push(
+        row.map((cell, column) => (column === keyIndex ? keys[rowIndex] : (cell ?? '')))
+      )
       continue
     }
+    // Sheets skips null: writing the matched key again could turn a stored text ID into a number.
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
-      values: cellsForInput([row], formulas)
+      values: cellsForInput([row.with(keyIndex, null)], formulas)
     })
   }
   const ranges: string[] = []
+  // Matched rows go first: an append can insert above rows that sit below a blank one.
   if (updates.length > 0) {
-    await api.send(
-      'sheets',
-      {
-        method: 'POST',
-        url: `${SHEETS}/${encodeURIComponent(sheet.spreadsheetId)}/values:batchUpdate`,
-        json: { valueInputOption: 'USER_ENTERED', data: updates }
-      },
-      parseGoogleJson(z.object({}).passthrough())
-    )
-    ranges.push(...updates.map((update) => update.range))
+    ranges.push(...(await updateRanges(api, sheet, updates)))
   }
   if (additions.length > 0) {
-    ranges.push(await appendRows(api, sheet, tab, cellsForInput(additions, formulas)))
+    const newRows = cellsForInput(additions, formulas)
+    // RAW keeps the keys as text in every column format; an apostrophe could show in a Plain text one.
+    const added = keepsKeyText
+      ? await appendRows(api, sheet, tab, newKeyRows, 'RAW')
+      : await appendRows(api, sheet, tab, newRows)
+    if (keepsKeyText) {
+      if (!added) {
+        throw new GoogleToolError('Google answered in a shape Orca does not understand.')
+      }
+      const { row, column } = splitA1(added)
+      const range = `${quotedTab(tab)}!${columnLetters(column)}${row}`
+      await updateRanges(api, sheet, [{ range, values: newRows }])
+    }
+    ranges.push(added ?? quotedTab(tab))
   }
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
-}
-
-/** The key column by its header (ignoring case), or by letter when no header has that name. */
-function keyColumn(header: string[], key: string, firstColumn: number): number {
-  const byName = header.findIndex((name) => name.toLowerCase() === key.trim().toLowerCase())
-  if (byName !== -1) {
-    return byName
-  }
-  if (/^[A-Za-z]{1,3}$/.test(key.trim())) {
-    const index = columnNumber(key.trim()) - firstColumn
-    if (index >= 0) {
-      return index
-    }
-  }
-  throw new GoogleToolError(
-    `No column "${key}". Use a header from row 1 (${header.filter(Boolean).join(', ') || 'none'}) or a column letter.`
-  )
 }
 
 const sameRow = (row: Cell[], header: string[]) =>

@@ -38,6 +38,8 @@ type NativeChatSessionOptionRowsProps = {
   options: readonly SessionOptionDescriptor[]
   /** A reason already shown above the list, so a row does not repeat it. */
   shownReason: string | null
+  /** Levels on the agent's longest list, when its models are known. */
+  longestLevelCount?: number
   /** Each pending descriptor holds only its own controls. */
   pendingIds: ReadonlySet<string>
   onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
@@ -66,6 +68,9 @@ const isSpeedChip = (descriptor: SessionOptionDescriptor): boolean =>
   !descriptor.action &&
   ((descriptor.kind.type === 'boolean' && descriptor.id === 'fastMode') ||
     speedButtonTiers(descriptor) !== null)
+
+const isFooterChip = (descriptor: SessionOptionDescriptor): boolean =>
+  descriptor.id === 'ultracode' || isSpeedChip(descriptor)
 
 function LevelSegment(props: {
   optionId: string
@@ -165,7 +170,7 @@ function OptionRow(props: {
         disabled={off}
         onPressedChange={onSet}
       >
-        <Zap className="size-3" />
+        <Zap className={cn('size-3', !gone && descriptor.kind.currentValue && 'fill-current')} />
         {say('fast')}
       </Toggle>
     ) : speed && descriptor.kind.type === 'select' ? (
@@ -181,6 +186,19 @@ function OptionRow(props: {
   // Speed always renders as a chip in the effort row's slot.
   if (speedButton) {
     return speedButton
+  }
+  if (descriptor.kind.type === 'boolean' && descriptor.id === 'ultracode') {
+    return (
+      <Toggle
+        variant="chip"
+        size="xs"
+        pressed={!gone && descriptor.kind.currentValue}
+        disabled={off}
+        onPressedChange={onSet}
+      >
+        {say('ultracode')}
+      </Toggle>
+    )
   }
   if (descriptor.kind.type === 'boolean') {
     return (
@@ -265,6 +283,7 @@ function OptionRow(props: {
 export function NativeChatSessionOptionRows({
   options,
   shownReason,
+  longestLevelCount,
   pendingIds,
   onSet,
   onAction,
@@ -317,6 +336,7 @@ export function NativeChatSessionOptionRows({
       gone={gone(descriptor)}
       busy={pendingIds.has(descriptor.id)}
       reason={nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)}
+      longestLevelCount={longestLevelCount}
       part={part}
       onSet={(value) => onSet(descriptor, value)}
     />
@@ -328,7 +348,7 @@ export function NativeChatSessionOptionRows({
       busy={pendingIds.has(descriptor.id)}
       className={cn(chip && 'shrink-0')}
     >
-      <div data-option-id={descriptor.id}>
+      <div data-option-id={descriptor.id} className={cn(chip && 'flex items-center')}>
         <OptionRow
           descriptor={descriptor}
           layout={chip ? 'inline' : layout}
@@ -343,9 +363,9 @@ export function NativeChatSessionOptionRows({
   const effortRows = rows.filter(isEffortLevels)
   // Menu rows other than effort and speed stack below the footer; inline shows every row in it.
   const footerRows =
-    layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isSpeedChip)
+    layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isFooterChip)
   const restRows =
-    layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isSpeedChip(row))
+    layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isFooterChip(row))
   const hasFooter = layout === 'inline' || effortRows.length > 0 || footerRows.length > 0
   const footer = (
     <div
