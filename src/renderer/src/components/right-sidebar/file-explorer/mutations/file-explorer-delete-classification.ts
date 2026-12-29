@@ -5,6 +5,8 @@ import {
   getFileExplorerOperationRoute,
   getFileExplorerOwnerUnresolvedMessage
 } from '@/lib/files/explorer/file-explorer-operation-owner'
+import { readWslMappedDriveShare } from '@/components/wsl-move/wsl-mapped-drive-share-store'
+import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export function needsRemoteDeleteConfirmation(node: TreeNode): boolean {
@@ -14,6 +16,15 @@ export function needsRemoteDeleteConfirmation(node: TreeNode): boolean {
 
 export function isLocalDeleteNode(node: TreeNode): boolean {
   return (node.operationOwner ?? { kind: 'unresolved' as const }).kind === 'local'
+}
+
+/** A local delete inside a WSL distro, which has no Recycle Bin. */
+export function isWslDeleteNode(node: TreeNode, isWindows: boolean): boolean {
+  return (
+    isWindows &&
+    isLocalDeleteNode(node) &&
+    isWslUncPath(readWslMappedDriveShare(node.path) ?? node.path)
+  )
 }
 
 export function getFileDeleteErrorMessage(error: unknown): string | undefined {

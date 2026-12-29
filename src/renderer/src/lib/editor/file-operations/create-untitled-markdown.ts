@@ -1,7 +1,7 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   createRuntimePath,
-  deleteRuntimePath,
+  discardRuntimePath,
   writeRuntimeFile
 } from '../../../runtime/files/mutations/runtime-file-mutation-client'
 import { runtimePathExists } from '../../../runtime/files/metadata/runtime-file-metadata-client'
@@ -123,7 +123,7 @@ export async function createUntitledMarkdownFile(
           assertCurrent()
           // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
           if (!recovered && !options.isCurrentRequest) {
-            await deleteRuntimePath(context, filePath).catch(() => undefined)
+            await discardRuntimePath(context, filePath).catch(() => undefined)
           }
           throw error
         }

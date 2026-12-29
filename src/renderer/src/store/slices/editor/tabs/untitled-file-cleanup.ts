@@ -41,7 +41,7 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
     () => import('@/runtime/files/mutations/runtime-file-mutation-client'),
     { reloadKey: 'untitled-file-cleanup', canRecover: () => false }
   )
-    .then(async ({ deleteRuntimePath, deleteRuntimeRelativePath }) => {
+    .then(async ({ discardRuntimePath, deleteRuntimeRelativePath }) => {
       if (!pairing.isCurrent() || hasRetainedView()) {
         return
       }
@@ -51,7 +51,7 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
       }
       const deletedRemotely = await deleteRuntimeRelativePath(guarded, file.relativePath)
       if (!deletedRemotely && !owningRuntimeEnvironmentId && !hasRetainedView()) {
-        await deleteRuntimePath(guarded, file.filePath)
+        await discardRuntimePath(guarded, file.filePath)
       }
     })
     .catch(() => {})

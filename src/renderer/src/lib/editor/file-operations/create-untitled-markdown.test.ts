@@ -7,7 +7,7 @@ vi.mock('../../../runtime/files/metadata/runtime-file-metadata-client', () => ({
 }))
 vi.mock('../../../runtime/files/mutations/runtime-file-mutation-client', () => ({
   createRuntimePath: async () => {},
-  deleteRuntimePath: async () => {},
+  discardRuntimePath: async () => {},
   writeRuntimeFile: async () => ({ ok: true })
 }))
 

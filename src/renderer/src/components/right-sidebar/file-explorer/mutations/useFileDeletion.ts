@@ -17,6 +17,7 @@ import {
   fileDeleteFailedMessage,
   getFileDeleteErrorMessage,
   isLocalDeleteNode,
+  isWslDeleteNode,
   mixedBatchDeleteDescription,
   needsRemoteDeleteConfirmation
 } from './file-explorer-delete-classification'
@@ -59,7 +60,8 @@ type RunDeleteOptions = {
   started: StartedFileExplorerOp
   /** Undo need not wait for the refresh after the last delete. */
   onRecorded?: () => void
-  skipConfirmation?: boolean
+  /** The batch's one question was answered, or it had nothing to ask about. */
+  skipConfirmation?: 'confirmed' | 'not-needed'
 }
 
 type UseFileDeletionResult = {
@@ -98,7 +100,9 @@ export function useFileDeletion({
               node.operationOwner
             )
             // Remote deletes bypass Trash and may be unrecoverable; batches confirm once up front.
-            if (isRemote && !options.skipConfirmation) {
+            const isWslDelete =
+              options.skipConfirmation !== 'not-needed' && isWslDeleteNode(node, isWindows)
+            if ((isRemote || isWslDelete) && !options.skipConfirmation) {
               const confirmed = await confirmRemoteDelete(confirm, node)
               if (!confirmed) {
                 return false
@@ -142,6 +146,7 @@ export function useFileDeletion({
               name: node.name,
               isRemote,
               isWindows,
+              confirmedPermanent: isWslDelete,
               confirm,
               deletePath: (deleteOptions) =>
                 deleteRuntimePath(fileContext, node.path, node.isDirectory, deleteOptions),
@@ -252,15 +257,20 @@ export function useFileDeletion({
       }
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
-      const hasLocalDelete = roots.some(isLocalDeleteNode)
+      const hasLocalDelete = roots.some(
+        (node) => isLocalDeleteNode(node) && !isWslDeleteNode(node, isWindows)
+      )
+      const needsConfirmation = roots.some(
+        (node) => needsRemoteDeleteConfirmation(node) || isWslDeleteNode(node, isWindows)
+      )
       const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
       void (async () => {
         const deletedRoots = await runBatchDeletion({
           roots,
-          // Local Trash remains prompt-free; only remote roots need confirmation.
-          needsConfirmation: roots.some(needsRemoteDeleteConfirmation),
+          // Local Trash remains prompt-free; only permanent deletes need confirmation.
+          needsConfirmation,
           confirmBatch: () =>
             confirm({
               title: translate('common.delete', 'Delete'),
@@ -297,7 +307,7 @@ export function useFileDeletion({
             runDelete(node, {
               started,
               onRecorded: node === roots.at(-1) ? started.end : undefined,
-              skipConfirmation: true
+              skipConfirmation: needsConfirmation ? 'confirmed' : 'not-needed'
             })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {
