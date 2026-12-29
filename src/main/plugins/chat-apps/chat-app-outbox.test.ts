@@ -711,6 +711,21 @@ it('goes on in the same conversation when its topic is gone', async () => {
   }
 })
 
+it('moves nothing into a chat of two that an older file does not name as one', async () => {
+  const of = {
+    seen: [],
+    chained: [],
+    people: [],
+    groups: ['room'],
+    last: [['dm', { message: 'd1' }]]
+  }
+  writeFileSync(join(folder, 'state.json'), JSON.stringify({ version: 1, accounts: { [ID]: of } }))
+  const { state } = startOrca()
+  await state.ready()
+  expect(state.moved(ID, 'room', 'dm')).toBe(false)
+  expect(state.moved(ID, 'room', 'room:2')).toBe(true)
+})
+
 it('gives up on a post whose group moves without end', async () => {
   const { outbox, state } = startOrca()
   state.isGroup(ID, { id: 'room', kind: 'group' })
@@ -722,5 +737,7 @@ it('gives up on a post whose group moves without end', async () => {
   await expect(outbox.say(ID, `${ID}:room:thread/t1`, 'hello')).resolves.toMatchObject({
     kind: 'never'
   })
-  expect(asked).toHaveLength(5)
+  expect(asked).toHaveLength(21)
+  await outbox.say(ID, `${ID}:room:thread/t1`, 'again')
+  expect(asked).toHaveLength(22)
 })

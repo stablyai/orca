@@ -22,6 +22,8 @@ const MAX_MEMBERS = 10_000
 /** From then on no chat can move any more: nobody would know which ones were there before. */
 const MAX_CHATS = 10_000
 const MAX_LAST = 5_000
+/** Of one group, ever. Only a plugin that is broken needs more. */
+const MAX_MOVES = 20
 /** One of a chat that was deleted meanwhile stays behind. */
 const MAX_PLANS = 1_000
 const MAX_QUESTIONS = 1_000
@@ -64,7 +66,7 @@ const accountSchema = lazyZodSchema(() =>
     /** Who was seen in which chat, with the name used there. */
     members: z.array(z.tuple([z.string(), z.string()])).default([]),
     groups: z.array(z.string()),
-    directs: z.array(z.string()).default([]),
+    directs: z.array(z.string()).optional(),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
     plans: z.array(z.tuple([z.string(), planSchema])).default([]),
     questions: z.array(z.tuple([z.string(), z.literal(true)])).default([]),
@@ -114,7 +116,10 @@ class AccountState {
     this.people = new Map(saved?.people.map((person) => [person.id, person]))
     this.members = new Map(saved?.members)
     this.groups = new Set(saved?.groups)
-    this.directs = new Set(saved?.directs)
+    // An older file only says which chats are groups.
+    this.directs = new Set(
+      saved?.directs ?? saved?.last.map(([chat]) => chat).filter((chat) => !this.groups.has(chat))
+    )
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
     this.questions = new Map(saved?.questions)
@@ -226,7 +231,9 @@ export class ChatAppStateStore {
   moved(account: string, from: string, to: string): boolean {
     const { moved, groups, directs, last } = this.of(account)
     const isNew = !groups.has(to) && !directs.has(to) && groups.size + directs.size < MAX_CHATS
-    if (!isNew || !groups.has(from) || !noteMovedGroup(moved, from, to)) {
+    const home = firstGroupId(moved, from)
+    const isTooOften = moved.filter(([, first]) => first === home).length >= MAX_MOVES
+    if (!isNew || isTooOften || !groups.has(from) || !noteMovedGroup(moved, from, to)) {
       return false
     }
     groups.add(to)
