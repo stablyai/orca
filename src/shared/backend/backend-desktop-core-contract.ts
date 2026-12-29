@@ -1,4 +1,5 @@
 import { CONNECTOR_SOURCES } from '../connectors/external-conversation-link'
+import { APPEARANCE_MENU_KEYS } from '../settings/appearance-menu'
 import { z } from 'zod'
 import { BackendPluginShortcutsSchema } from './backend-service-contract'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
@@ -95,6 +96,10 @@ export const BotLinkResultSchema = lazyZodSchema(() =>
 
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
+    z.object({
+      call: z.literal('toggleAppearance'),
+      args: z.object({ key: z.enum(APPEARANCE_MENU_KEYS) })
+    }),
     z.object({
       call: z.literal('setPluginShortcuts'),
       args: BackendPluginShortcutsSchema

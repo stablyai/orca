@@ -1,4 +1,6 @@
+import { installBackendWindowTelemetry } from './backend-window-telemetry'
 import { syncBackendChats } from './backend-chat'
+import { followHttp1CompatibilityMode } from './native-setting-subscriptions'
 import {
   installBackendBrowserLogin,
   installBackendCertificateHandler
@@ -14,15 +16,8 @@ import { registerLazyMobileHandlers } from '../ipc/register-lazy-mobile-handlers
 import { publishDesktopRelayStatus } from './cloud-startup/main-process-relay-status'
 import { installBackendServerCalls } from '../ipc/runtime-client/backend-server-calls'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import {
-  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
-  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD
-} from '#shared/backend/backend-control-lane'
-import {
-  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL
-} from '#shared/backend/backend-telemetry-ipc-channels'
+import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '#shared/backend/backend-control-lane'
+import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from '#shared/backend/backend-telemetry-ipc-channels'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { installBackendBrowserRows } from '../backend-desktop/backend-browser-rows'
 import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
@@ -95,13 +90,11 @@ import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
 import { abortMainProcessQuit } from './quit/main-process-quit'
 import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
-import { setBackendMainWindowLoadedListener } from './main-window/main-window-controller'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
 import { setMainTelemetryForwarder } from '../telemetry/client'
 import { initializeMainObservabilityAndHangReporting } from './main-observability-hang-reporting'
-import { createBackendProfileTelemetryOwnerSync } from './profile-startup/desktop-profile-instance-lock'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
@@ -139,6 +132,7 @@ export async function initializeBackendOwnedMainProcessReady(
     startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile),
     initializeBrowserClientHostId(profile.profileDirectory)
   ])
+  let stopHttp1Sync: (() => void) | undefined
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
   state.initialProxyApplicationReady = applyElectronProxySettings(
@@ -275,6 +269,11 @@ export async function initializeBackendOwnedMainProcessReady(
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next, updateUi) => {
         nativeSettings.applySettings(next)
+        stopHttp1Sync ??= followHttp1CompatibilityMode(
+          nativeSettings,
+          canonicalUserDataPath,
+          profile.profile.id
+        )
         if (updateUi) {
           nativeUiWrites.applyIncomingUi({ ...nativeSettings.getUI(), ...updateUi })
           snapshot.resolve()
@@ -286,59 +285,7 @@ export async function initializeBackendOwnedMainProcessReady(
       })
     }
   })
-  // Deliver window-loaded once per connected incarnation (including during pending quit before teardown) and retry if the notify rejects.
-  let mainWindowLoaded = false
-  let mainWindowLoadedDisposed = false
-  let currentBackendIncarnation: string | null = null
-  let notifiedLoadedIncarnation: string | null = null
-  let notifyingLoadedIncarnation: string | null = null
-  const profileOwnerSync = createBackendProfileTelemetryOwnerSync((owned) => {
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-        senderId: 0,
-        args: [owned]
-      })
-      .catch(() => {})
-  })
-  const deliverMainWindowLoadedIfReady = (): void => {
-    const incarnation = currentBackendIncarnation
-    if (
-      mainWindowLoadedDisposed ||
-      !mainWindowLoaded ||
-      !incarnation ||
-      notifiedLoadedIncarnation === incarnation ||
-      notifyingLoadedIncarnation === incarnation
-    ) {
-      return
-    }
-    notifyingLoadedIncarnation = incarnation
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-        senderId: 0,
-        args: []
-      })
-      .then(
-        () => {
-          if (notifyingLoadedIncarnation === incarnation) {
-            notifyingLoadedIncarnation = null
-          }
-          if (!mainWindowLoadedDisposed && currentBackendIncarnation === incarnation) {
-            notifiedLoadedIncarnation = incarnation
-          }
-        },
-        () => {
-          if (notifyingLoadedIncarnation === incarnation) {
-            notifyingLoadedIncarnation = null
-          }
-        }
-      )
-  }
-  setBackendMainWindowLoadedListener(() => {
-    mainWindowLoaded = true
-    deliverMainWindowLoadedIfReady()
-  })
+  const windowTelemetry = installBackendWindowTelemetry(backend)
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
   )
@@ -368,9 +315,7 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
-    currentBackendIncarnation = connected ? (incarnation ?? 'connected') : null
-    profileOwnerSync.onConnectionChanged(connected, incarnation)
-    deliverMainWindowLoadedIfReady()
+    windowTelemetry.onConnectionChanged(connected, incarnation)
   }
   const initialConnection = backend.getConnectionState()
   if (initialConnection.connected) {
@@ -432,10 +377,7 @@ export async function initializeBackendOwnedMainProcessReady(
     setDesktopSettingsSnapshotHandler(null)
     mainTrackDisposed = true
     setMainTelemetryForwarder(null)
-    profileOwnerSync.dispose()
-    mainWindowLoadedDisposed = true
-    currentBackendIncarnation = null
-    setBackendMainWindowLoadedListener(null)
+    windowTelemetry.dispose()
     browserRows.dispose()
     backendBrowser.dispose()
     notifications.dispose()
@@ -443,6 +385,7 @@ export async function initializeBackendOwnedMainProcessReady(
     disposePowerSignals()
     disposeFocusAndWslSignals()
     disposeUiChromeBridge()
+    stopHttp1Sync?.()
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()
     disposeSettingsGetSync()
