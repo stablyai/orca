@@ -160,7 +160,7 @@ export function registerLazySecondaryIpcHandlers(
   registerLazyGoogleSetupHandlers()
   registerLazyIpcHandleGroup(SLACK_HAND_OFF_IPC_CHANNELS, async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../slack-hand-off')
-    registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
+    registerSlackHandOffHandlers(() => runtime.parts.bots.getConnectorCloud(), ipc)
   })
   registerLazyIpcHandleGroup(AVATAR_GENERATION_IPC_CHANNELS, async (ipc) => {
     const { registerAvatarGenerationHandlers } =

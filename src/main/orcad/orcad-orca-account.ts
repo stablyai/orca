@@ -46,12 +46,16 @@ export async function installOrcadConnectorHost(
 /** Only the desktop host can start browser sign-in here. */
 export function installOrcadOrcaAccount(
   runtime: {
-    parts: { bots: { records: Pick<BotController, 'list'> } }
-    serveOrcaProfile: (profileId: string) => void
-    getConnectorCloud: () => Pick<
-      ConnectorCloud,
-      'accountChanged' | 'signOutStarted' | 'signOutFinished' | 'signedIn'
-    > | null
+    parts: {
+      bots: {
+        records: Pick<BotController, 'list'>
+        serveOrcaProfile: (profileId: string) => void
+        getConnectorCloud: () => Pick<
+          ConnectorCloud,
+          'accountChanged' | 'signOutStarted' | 'signOutFinished' | 'signedIn'
+        > | null
+      }
+    }
   },
   relay: Pick<OrcadRelay, 'accountChanged' | 'signOutStarted'>,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
@@ -60,7 +64,7 @@ export function installOrcadOrcaAccount(
   profileId = orcadServedProfileId()
 ): OrcaAccountService {
   if (profileId) {
-    runtime.serveOrcaProfile(profileId)
+    runtime.parts.bots.serveOrcaProfile(profileId)
   }
   const account = new OrcaAccountService({
     openBrowser:
@@ -78,19 +82,19 @@ export function installOrcadOrcaAccount(
     hooks: {
       onAuthMutation: () => {
         relay.accountChanged()
-        runtime.getConnectorCloud()?.accountChanged()
+        runtime.parts.bots.getConnectorCloud()?.accountChanged()
         refreshSharedHosts()
         redeclarePairedDesktopAccounts()
         broadcastToAllWindows(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
       },
-      onSignedIn: () => runtime.getConnectorCloud()?.signedIn(),
+      onSignedIn: () => runtime.parts.bots.getConnectorCloud()?.signedIn(),
       onBeforeSignOut: () => {
         relay.signOutStarted()
-        runtime.getConnectorCloud()?.signOutStarted()
+        runtime.parts.bots.getConnectorCloud()?.signOutStarted()
         refreshSharedHosts()
       },
       onAfterSignOut: () => {
-        runtime.getConnectorCloud()?.signOutFinished()
+        runtime.parts.bots.getConnectorCloud()?.signOutFinished()
         refreshSharedHosts()
         redeclarePairedDesktopAccounts()
         broadcastToAllWindows(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)

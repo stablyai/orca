@@ -52,14 +52,14 @@ export function registerSharedBotHostsHandlers(args: {
   backendLifetime?: AbortSignal
 }): SharedBotHosts {
   const { registrar, runtime, store, backendLifetime } = args
-  const getCloud = () => runtime.getConnectorCloud()
+  const getCloud = () => runtime.parts.bots.getConnectorCloud()
   const sharing = () =>
     backendLifetime && isActiveTeamSessionUnreadable() ? null : teamSharingOn()
   const send = (state: SharedBotHostsState): void => {
     if (backendLifetime?.aborted || sharing() === null) {
       return
     }
-    hosts.phones.noteListed(() => runtime.notifySharedBotsChanged())
+    hosts.phones.noteListed(() => runtime.parts.bots.notifySharedBotsChanged())
     broadcastToAllWindows('sharedBotHosts:changed', state)
   }
   setSharedBotAnswerTranslator(translateMain)
@@ -74,7 +74,7 @@ export function registerSharedBotHostsHandlers(args: {
     publish: send,
     retireEnded: retireStateOfEndedSharedHosts
   })
-  const offKey = runtime.onBotShareHostKeyReady(() => {
+  const offKey = runtime.parts.bots.onBotShareHostKeyReady(() => {
     hosts.endHiddenConnections()
     void hosts.ready().then(() => send(hosts.state()))
   })

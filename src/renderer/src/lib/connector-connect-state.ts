@@ -6,11 +6,12 @@ import {
   CONNECTOR_TRIP_CANCELLED as CANCELLED,
   CONNECTOR_TRIP_EXPIRED as EXPIRED,
   connectorTripCalls,
+  teamsLinkMeStart,
   teamsSetupStart,
   waitForConnectorTrip,
   type ConnectorTripCalls
 } from './bot-connector-host-calls'
-import { noteTeamsRefusal } from './bot-teams-state'
+import { nextTeamsQuestion, noteTeamsRefusal } from './bot-teams-state'
 import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
 import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
 import type { BotRef } from './bot-hosts'
@@ -72,7 +73,7 @@ async function settle(
     // Another account's sign-in starts a new count, so an older refusal never speaks for it.
     if (request === trip.latest) {
       if (source === 'teams') {
-        noteTeamsRefusal(hostId, result.error)
+        noteTeamsRefusal(hostId, result.error, trip.question)
       }
       const error = result.error
       setConnectorTrip(trip, error === CANCELLED ? IDLE : { status: 'failed', error })
@@ -130,6 +131,16 @@ export function startTeamsSetup(
   )
 }
 
+/** Starts the sign-in "It's me" in Teams asks for, which links that person to this computer's account. */
+export function startTeamsLinkMe(pressed: string, owner: string): Promise<void> {
+  return startTrip(
+    LOCAL_EXECUTION_HOST_ID,
+    'teams',
+    () => teamsLinkMeStart(LOCAL_EXECUTION_HOST_ID, pressed),
+    { destination: 'regular', owner }
+  )
+}
+
 async function startTrip(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
@@ -141,6 +152,7 @@ async function startTrip(
   cancelPairedConnectorReturn(source, hostId)
   trip.paired = undefined
   trip.owner = options.owner ?? null
+  trip.question = source === 'teams' ? nextTeamsQuestion() : undefined
   setConnectorTrip(trip, { status: 'waiting' })
   const { bot, destination } = options
   let pairedReturn: PairedConnectorReturn | undefined
@@ -398,12 +410,17 @@ export async function redeemTeamsLink(
   return redeemed.ok ? { hostId, link: redeemed.value } : null
 }
 
-/** Ends the trip; the browser tab is left as is, and its return is no longer listened for. */
+/** Ends the trip; the browser tab is left as is, and its return is no longer listened for. With
+ *  `owner`, only a trip that surface started. */
 export function cancelConnectorConnect(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource
+  source: ConnectorConnectSource,
+  owner?: string
 ): void {
   const trip = tripOf(hostId, source)
+  if (owner !== undefined && trip.owner !== owner) {
+    return
+  }
   const waiting = trip.view.status === 'waiting'
   trip.latest++
   setConnectorTrip(trip, IDLE)

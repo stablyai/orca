@@ -322,6 +322,8 @@ export async function botSessionPreamble<
     provider?: string
     /** Connected iMessage bot id on this host, if paired. */
     imessageBotId?: string | null
+    /** Whether Orca Cloud lists Teams for this host's account. */
+    cloudHasTeams?: boolean
     location?: BotSessionPlace
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
@@ -335,7 +337,7 @@ export async function botSessionPreamble<
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
-  const chatApps = botConnectedChatApps(bot, { imessageBotId: session.imessageBotId })
+  const chatApps = botConnectedChatApps(bot, session)
   const cliCommand = botOrcaCliCommand(agent, session.location)
   return readBotPreamble(
     fs,

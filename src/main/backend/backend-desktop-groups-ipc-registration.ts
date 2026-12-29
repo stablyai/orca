@@ -85,7 +85,7 @@ export function registerBackendDesktopGroups({
   })
   registerLazyIpcGroup(registrar, ['slackHandOff:redeem'], async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../ipc/slack-hand-off')
-    registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
+    registerSlackHandOffHandlers(() => runtime.parts.bots.getConnectorCloud(), ipc)
   })
   registerLazyIpcGroup(registrar, ['localhostWorktreeLabels:register'], async (ipc) => {
     const { registerLocalhostWorktreeLabelHandlers } =

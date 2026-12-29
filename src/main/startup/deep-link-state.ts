@@ -1,13 +1,16 @@
 import {
   formatBotAccessRequestDeepLink,
   formatBotDeepLink,
+  formatTeamsItsMeDeepLink,
   parseBotAccessRequestDeepLink,
   parseBotDeepLink,
+  parseTeamsItsMeDeepLink,
   type BotAccessRequestDeepLink,
   type BotDeepLink,
   type BotDeepLinkOutcome,
   type ConnectorLinkDeepLink,
-  type ConnectorLinkSource
+  type ConnectorLinkSource,
+  type TeamsItsMeDeepLink
 } from '../../shared/bot-deep-link'
 import {
   botShareIdFromArguments,
@@ -22,6 +25,7 @@ export type DeepLink =
   | { kind: 'bot'; link: BotDeepLink }
   | { kind: 'connector-link'; link: ConnectorLinkDeepLink }
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
+  | { kind: 'teams-its-me'; link: TeamsItsMeDeepLink }
 
 function deepLinkOf(value: string): DeepLink | null {
   const accessRequest = parseBotAccessRequestDeepLink(value)
@@ -35,6 +39,10 @@ function deepLinkOf(value: string): DeepLink | null {
   const connector = parseConnectorLinkDeepLink(value)
   if (connector) {
     return { kind: 'connector-link', link: connector }
+  }
+  const teamsItsMe = parseTeamsItsMeDeepLink(value)
+  if (teamsItsMe) {
+    return { kind: 'teams-its-me', link: teamsItsMe }
   }
   const botShareId = botShareIdFromArguments([value])
   if (botShareId) {
@@ -53,6 +61,7 @@ export class DeepLinkState {
   // The latest link of each service, so a GitHub link never replaces a Linear one.
   private readonly pendingConnectorLinks = new Map<ConnectorLinkSource, ConnectorLinkDeepLink>()
   private pendingAccessRequest: BotAccessRequestDeepLink | null = null
+  private pendingTeamsItsMe: TeamsItsMeDeepLink | null = null
 
   constructor(now?: () => number) {
     this.skillShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
@@ -80,6 +89,8 @@ export class DeepLinkState {
         this.pendingBotLink = { link: link.link, resolving: false }
       } else if (link.kind === 'access-request') {
         this.pendingAccessRequest = link.link
+      } else if (link.kind === 'teams-its-me') {
+        this.pendingTeamsItsMe = link.link
       } else {
         this.pendingConnectorLinks.set(link.link.source, link.link)
       }
@@ -143,10 +154,17 @@ export class DeepLinkState {
     return link
   }
 
+  consumeTeamsItsMe(): TeamsItsMeDeepLink | null {
+    const link = this.pendingTeamsItsMe
+    this.pendingTeamsItsMe = null
+    return link
+  }
+
   /** Bots off: links that act on the account's bots are dropped. */
   discardConnectorLinks(): void {
     this.pendingConnectorLinks.clear()
     this.pendingAccessRequest = null
+    this.pendingTeamsItsMe = null
     this.botShares.consume()
   }
 
@@ -157,12 +175,14 @@ export class DeepLinkState {
     const connectorLinks = [...this.pendingConnectorLinks.values()]
     this.pendingConnectorLinks.clear()
     const accessRequest = this.consumeAccessRequest()
+    const teamsItsMe = this.consumeTeamsItsMe()
     const botShareId = this.consumeBotShare()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
+      ...(teamsItsMe ? [formatTeamsItsMeDeepLink(teamsItsMe)] : []),
       ...(botShareId ? [`orca://bots/share/${botShareId}`] : [])
     ]
   }

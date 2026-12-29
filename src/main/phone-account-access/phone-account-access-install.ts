@@ -59,13 +59,15 @@ export function createPhoneAccountAccess(
   userDataPath: string,
   linkedAccount: () => string | null
 ): PhoneAccountAccess | null {
-  const cloud = runtime.getConnectorCloud()
+  const cloud = runtime.parts.bots.getConnectorCloud()
   if (!cloud || !authConfig.configured) {
     return null
   }
   const origin = authConfig.config.apiBaseUrl
   const asThisSignIn: SignInCall = async (operation) =>
-    (await runtime.botCloudAuth?.((token) => operation(token))) ?? { status: 'reconnect-required' }
+    (await runtime.parts.bots.botCloudAuth?.((token) => operation(token))) ?? {
+      status: 'reconnect-required'
+    }
   const passes = new PhonePassVerifier({ origin, fetchImpl: cloudSessionFetch })
   return new PhoneAccountAccess({
     cloud,
@@ -75,7 +77,7 @@ export function createPhoneAccountAccess(
       const name = displayText(runtime.parts.host.readMachineName())
       return publicKey && name ? { name, platform: process.platform, publicKey } : null
     },
-    onComputerReady: (listener) => runtime.onBotShareHostKeyReady(listener),
+    onComputerReady: (listener) => runtime.parts.bots.onBotShareHostKeyReady(listener),
     passes,
     teammates: new TeammatePhones({
       passes,

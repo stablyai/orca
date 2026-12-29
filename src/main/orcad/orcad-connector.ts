@@ -26,7 +26,7 @@ export function installOrcadConnector(
   const fence = (): void => {
     sharedHosts?.hosts.stop()
     lifetime.abort()
-    runtime.getConnectorCloud()?.fence()
+    runtime.parts.bots.getConnectorCloud()?.fence()
   }
   return {
     fence,
@@ -45,7 +45,7 @@ export function installOrcadConnector(
         registerCleanup(onSystemResume(host.refreshLinearLogins))
         host.startPhoneAccess()
       }
-      runtime.getConnectorCloud()?.connect()
+      runtime.parts.bots.getConnectorCloud()?.connect()
       sharedHosts?.start(runtime, () => lifetime.signal.aborted)
     }
   }

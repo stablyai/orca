@@ -171,7 +171,9 @@ export const AgentLaunchPicker = memo(
     // Keep the same search input mounted through discovery, even when no agents are installed.
     const [menu, setMenu] = useState<'closed' | 'pending' | 'open'>('closed')
     const open = menu !== 'closed'
-    const setupDisabled = disableSetup || menu === 'pending'
+    // A model picker opened before the agents were known becomes one once they are.
+    const pending = menu === 'pending' && !(usesModelPicker && !getPendingEntries)
+    const setupDisabled = disableSetup || pending
     const pendingEntries = useMemo(
       () => (open ? getPendingEntries?.() : undefined),
       [open, getPendingEntries]
@@ -338,7 +340,7 @@ export const AgentLaunchPicker = memo(
     // Why: with no entries the setup dropdown has nothing to search and renders blank.
     const searchable = setupDisabled || entries.length > 0
     const zeroReady =
-      menu !== 'pending' && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
+      !pending && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
     const settled = model.state === 'settled'
     const tabbed = settled && !setupDisabled && !zeroReady
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
@@ -472,6 +474,7 @@ export const AgentLaunchPicker = memo(
                   variant={variant}
                   modelPicker={usesModelPicker}
                   initialQuery={initialQuery}
+                  onPendingQueryChange={pending ? setInitialQuery : undefined}
                   searchInputRef={setSearchInput}
                   defaultAgent={defaultAgent}
                   onSetDefault={onSetDefault}
