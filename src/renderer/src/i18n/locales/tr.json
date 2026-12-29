@@ -11230,7 +11230,7 @@
           "agentHibernation": {
             "copy": "Boştaki arka plan ajan terminallerini bir süre sonra durdurun. Desteklenen oturumları sürdürmek için yeniden açın. Orca tarafından başlatılan ajanlar başlatma seçeneklerini korur. Diğerleri güncel varsayılanları kullanabilir. Deneyseldir.",
             "description": "Boştaki arka plan ajan terminallerini bir süre sonra durdurun. Desteklenen oturumları sürdürmek için yeniden açın.",
-            "idleMinutesDescription": "Bir arka plan ajanı işini bitirdikten sonraki boşta kalma süresi.",
+            "idleMinutesDescription": "Bir arka plan ajanı tamamlandıktan sonraki boşta kalma süresi.",
             "idleMinutesLabel": "Şu süre sonra uyut",
             "idleMinutesSuffix": "dakika",
             "title": "Boştaki ajanları uyut",
