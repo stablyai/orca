@@ -2,7 +2,7 @@ import {
   CODEX_DISABLE_PLUGINS_ARGS,
   CODEX_FILE_AUTH_STORE_ARGS
 } from '../../../codex-cli/codex-read-only-app-server-args'
-import { isOrcaCodexHome } from '../../configuration/homes/codex-home-path-resolution'
+import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { CODEX_PERMISSION_CONFIG_ROOTS } from '../../../../shared/agent-launch/permissions/agent-permission-args'
 import { parse as parseToml } from 'smol-toml'
@@ -130,7 +130,9 @@ export function codexAppServerArgs(
 ): string[] {
   return [
     ...prefixArgs,
-    ...(onManagedAccount || isOrcaCodexHome(codexHome) ? CODEX_FILE_AUTH_STORE_ARGS : []),
+    ...(onManagedAccount || isPerAccountManagedCodexHome(codexHome)
+      ? CODEX_FILE_AUTH_STORE_ARGS
+      : []),
     ...codexOrcaHooksOffArgs(codexHome),
     ...userArgs,
     ...(readOnly ? CODEX_DISABLE_PLUGINS_ARGS : []),
