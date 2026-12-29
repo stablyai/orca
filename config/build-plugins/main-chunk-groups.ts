@@ -268,6 +268,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           : new Set<string>()
       }
 
+      // Platform-only registrations must keep their dynamic boundary even when only the core imports them.
+      const ipcRows = findModuleBySuffix('/src/main/backend/backend-ipc-rows.ts')
+      const lazyRegistrations = new Set(getModuleInfo(ipcRows)?.dynamicallyImportedIds)
       for (const id of allModuleIds) {
         const info = getModuleInfo(id)
         // Keep non-CLI entries in their own entry files; shared CLI entries stay behind facades.
@@ -275,7 +278,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           continue
         }
         const sharedCount = entryShareCount.get(id) ?? 0
-        if (sharedCount <= 1 && !dynamicReachableIds.has(id)) {
+        if (sharedCount <= 1 && (!dynamicReachableIds.has(id) || lazyRegistrations.has(id))) {
           continue
         }
         // Preserve the per-language dynamic imports in main-i18n.
