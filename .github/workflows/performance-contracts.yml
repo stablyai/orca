@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check native Apple Git and Git without PCRE on macOS
+run-name: Measure graph construction with a shared esbuild module
 on:
   workflow_dispatch:
 
@@ -9,16 +9,21 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check native and unsupported PCRE on ${{ matrix.os }}
+    name: Check exact dependency graphs on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
+          - os: ubuntu-24.04-arm
+            order: head-first
+          - os: ubuntu-24.04
+            order: parent-first
           - os: macos-15
             order: parent-first
-
+          - os: windows-2022
+            order: head-first
     timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
@@ -34,123 +39,266 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 19e405b77538db405aad25e6df697eea8307e59a
+          ref: a038e93f19894bdc51ecd74aae7fe18066cf0187
           fetch-depth: 2
-      - uses: actions/setup-node@v6
+      - uses: ./.github/actions/install-node-dependencies
         with:
+          cache-pnpm-store: 'false'
+          native-runtime: none
           node-version: '24'
-          package-manager-cache: false
-      - uses: actions/checkout@v6
-        with:
-          repository: git/git
-          ref: 03b41523c576f26ad34085378717a0c1b287470f
-          persist-credentials: false
-          path: .tmp/git-source
-          show-progress: false
-      - name: Compile the same Git release as the runner without PCRE support
-        shell: bash
-        working-directory: .tmp/git-source
-        run: |
-          set -euo pipefail
-          make -s -j2 NO_RUST=YesPlease NO_GETTEXT=YesPlease NO_TCLTK=YesPlease NO_CURL=YesPlease USE_LIBPCRE= USE_LIBPCRE2= git
-          ./git version
-      - name: Compare preflight plans, memory and time
+      - name: Match full graphs and measure the main and runtime checks
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 19e405b77538db405aad25e6df697eea8307e59a
-          test "$(git rev-parse HEAD^)" = 41c5ef21955a1a97381960c189a7e5c0801a2ec8
-          export RUNDIR="$RUNNER_TEMP/test-choices"
+          test "$(git rev-parse HEAD)" = a038e93f19894bdc51ecd74aae7fe18066cf0187
+          test "$(git rev-parse HEAD^)" = 5dfade0a79d6fa302647d3d09c4095fc859f8a07
+          export RUNDIR="$RUNNER_TEMP/export-scan"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/plan.mjs" <<'PROBE'
-          import {execFileSync} from 'node:child_process'
-          import {writeFileSync} from 'node:fs'
-          import {join} from 'node:path'
-          const tracked=execFileSync('git',['ls-files','-z','src/main','src/renderer/src','src/shared'],{encoding:'utf8',maxBuffer:32<<20}).split('\0').filter(f=>/\.tsx?$/.test(f))
-          const tests=tracked.filter(f=>f.includes('.test.'))
-          const code=tracked.filter(f=>!f.includes('.test.'))
-          const choose=(paths,n)=> Array.from({length:n},(_,i)=>paths[Math.floor((i+.45)*paths.length/n)])
-          const broad=code.filter(f=>/\/(?:types|index|id|utils|helpers|config|index|shared|state|client|ipc|events|main|store|settings|types\.d|test-utils|session|context)\.tsx?$/.test(f))
-          const extra=code.filter(f=>!broad.includes(f))
-          const wide=[...choose(tests,82),...new Set([...broad,...choose(extra,83)])].slice(0,165)
-          const sample=[...choose(tests,82),...choose(code,83)]
-          const leaf=[code.find(f=>f.endsWith('/worktree/id.ts'))??code[32]]
-          const plans={wide,sample,leaf}
-          console.log(tracked.length,tests.length,code.length,broad.length,leaf[0],wide.length)
-          writeFileSync(join(process.env.RUNDIR,'plans.json'),JSON.stringify(plans))
+          cat > "$RUNDIR/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              part={}
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      role=(p/'comm').read_text().strip()[:19]
+                      part[role]=part.get(role,0)+round(value/1024)
+                      result+=value
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024,part
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample,by_role=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              if by_role.get('esbuild'):
+                  esbuildSeconds+=stamp-lastTime
+                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
+              lastTime=stamp; lastPss=sample
+              if sample>peak:peak=sample;roles=by_role
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.012)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/compare.mjs" <<'PROBE'
-          import {spawnSync,execFileSync} from 'node:child_process'
-          import {readFileSync,appendFileSync} from 'node:fs'
-          import {registerHooks} from 'node:module'
-          import {resolve,join} from 'node:path'
+          cat > "$RUNDIR/graph.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {performance} from 'node:perf_hooks'
+          import {createHash} from 'node:crypto'
+          import {strict as assert} from 'node:assert'
+          const root=process.cwd()
+          const dir=path.resolve('config/scripts/static-analysis/process-boundaries')
+          const mode=process.argv[2]
+          const test=process.argv[3]
+          const d=process.env.RUNDIR
+          const begin=performance.now()
+          const get=name=>import(pathToFileURL(path.join(dir,name+'.mjs')).href)
+          const mod=await get('main-blocking-import-graph')
+          const externally=[],scanned=[]
+          let graph
+          if(test==='runtime'){
+           const {defaultEntryPoints}=await get('check-runtime-electron-ratchet')
+           const files=defaultEntryPoints().map(file=>path.relative(root,path.resolve(root,file)).split(path.sep).join('/'))
+           graph=await mod.collectImportGraph(root,files,{onSource(f){scanned.push(f)},onExternalImport(...items){externally.push(items)}})
+          }else{
+           const {listTrackedFiles,readTrackedSourcesConcurrently}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs')).href)
+           const {isMainBlockingSource,MAIN_BLOCKING_WORKER_ENTRIES}=await get('main-blocking-source-paths')
+           const sources=await readTrackedSourcesConcurrently(root,['src/main','src/shared','src/preload'],isMainBlockingSource)
+           const entries=listTrackedFiles(root,Object.keys(MAIN_BLOCKING_WORKER_ENTRIES))
+           graph=await mod.collectImportGraph(root,[...sources.keys(),...entries],{sources,onSource(f){scanned.push(f)},onExternalImport(...items){externally.push(items)}})
+          }
+          const end=performance.now()
+          const listing=[...graph]
+          const targets=listing.reduce((n,[,v])=>n+v.length,0)
+          console.log('TIME',test,mode,Math.round(end-begin),Math.round(process.memoryUsage().rss/1048576))
+          const inputs=[listing,externally,scanned]
+          const bytes=JSON.stringify(inputs)
+          console.log('GRAPH',test,graph.size,targets,externally.length,scanned.length,createHash('sha256').update(bytes).digest('hex'))
+          if(process.env.RECORD)fs.writeFileSync(path.join(d,test+'-'+mode+'.graph'),bytes)
+          PROBE
+          cat > "$RUNDIR/aliases.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import assert from 'node:assert/strict'
+          const d=process.env.RUNDIR
+          const src=path.resolve('config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs')
+          const {collectImportGraph}=await import(pathToFileURL(src).href)
+          const root=fs.realpathSync(fs.mkdtempSync(path.join(d,'subgraph ö-')))
+          const write=(p,s)=>{fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),s)}
+          try{
+           write('package.json',JSON.stringify({imports:{'#shared/*':'./src/shared/*.ts'}}))
+           const files={
+            'src/shared/hello.ts':"export const hello=1",
+            'src/left/index.ts':"export const a=1",
+            'src/right.ts':"export const a=2",
+            'src/雪.ts':"export default 1",
+            'src/a/module.ts':"export const x=1",
+            'src/b/module.ts':"export const x=2",
+            'src/a/root.ts':"export const left=require('./module'); export const right=require('../b/module')",
+            'src/b/root.ts':"export const left=require('../a/module'); export const right=require('./module')",
+            'src/mixed.ts':"import {a} from './left'; import {a as b} from './right'; export const call=()=>[require('./雪'),a,b,import('./right.js'),import('#shared/hello')]",
+            'src/duplicates.ts':"export const result=[require('./left'),require('./right'),require('./left'),import('./left/index'),import('./right')]",
+            'src/reexports.ts':"export * from './left'; export {a} from './right'; export const fn=()=>import('./雪')",
+            'src/unused.ts':"import {a} from './left'; import {a as b} from './right'; if(false)require('./left'); export const needed=b",
+            'src/flags.ts':"if (false) require('./right'); export const good=require('./left'); if(process.env.TEST)require('./雪')",
+            'src/x.ts':"export const z= [require('electron'),require('node:fs'),require('./right'),require('node:path'),require('./left')]",
+            'src/nested/tsconfig.json':"{}",
+            'src/nested/more.ts':"export {a} from '../right'; export * from '../left'; import '../雪'",
+            'src/main.ts':"import './mixed';import './duplicates';import './a/root';import './b/root';import './reexports';import './unused';import './flags';import './x'; import './nested/more'"
+           }
+           for(const [k,v] of Object.entries(files))write(k,v)
+           const external=[]
+           const out=await collectImportGraph(root,['src/main.ts'],{onExternalImport(...args){external.push(args)}})
+           const graph=Object.fromEntries([...out].sort())
+           assert.deepEqual(graph['src/a/root.ts'],['src/a/module.ts','src/b/module.ts'])
+           assert.deepEqual(graph['src/b/root.ts'],['src/a/module.ts','src/b/module.ts'])
+           assert.deepEqual(graph['src/duplicates.ts'],['src/left/index.ts','src/right.ts','src/left/index.ts','src/left/index.ts','src/right.ts'])
+           assert.deepEqual(graph['src/unused.ts'],['src/right.ts'])
+           assert.deepEqual(graph['src/flags.ts'],['src/left/index.ts','src/雪.ts'])
+           assert.equal(external.some(([f,dep])=>f==='src/x.ts'&&dep==='electron'),true)
+           const obj=JSON.stringify([Object.fromEntries(out),external])
+           fs.writeFileSync(path.join(d,'edges-'+process.argv[2]+'.json'),obj)
+           write('src/bad.ts',"export const ok=require('./right');export const bad=()=>import('./missing-file')")
+           await assert.rejects(collectImportGraph(root,['src/bad.ts']),/missing-file/)
+           console.log('PASS',out.size,'modules',external.length,'externals, distinct and repeated specifiers, same basename across directories, Unicode, conditional imports and unresolved dependency')
+          }finally{fs.rmSync(root,{recursive:true,force:true})}
+          PROBE
+          cat > "$RUNDIR/electron.mjs" <<'PROBE'
+          import {resolve,join,relative,sep} from 'node:path'
+          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
           import {pathToFileURL} from 'node:url'
           import {strict as assert} from 'node:assert'
-          const d=process.env.RUNDIR
-          const url=pathToFileURL(resolve('config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs')).href
-          const git=process.argv[2]
-          const info=execFileSync(git,['--version'],{encoding:'utf8'}).trim()
-          const probe=spawnSync(git,['grep','-P','-l','-e','^','--','package.json'],{encoding:'utf8'})
-          console.log(info,probe.status,probe.stderr.slice(0,176))
-          const unsupported=probe.status!==0
-          assert.equal(unsupported,git!=='/usr/bin/git')
-          if(unsupported)assert.ok(probe.status===128&&/pcre|perl/i.test(probe.stderr))
-          let timings=[]
-          globalThis.runGit=(cmd,args,options)=>{
-           assert.equal(cmd,'git')
-           const flag=args[args.indexOf('-e')-1]
-           const t=performance.now()
-           const result=spawnSync(git,args,options)
-           timings.push({flag,elapsed:performance.now()-t,status:result.status,stdout:result.stdout})
-           return result
+          const dir='config/scripts/static-analysis/process-boundaries/'
+          const {collectElectronImporters}=await import(pathToFileURL(resolve(dir+'check-runtime-electron-ratchet.mjs')).href)
+          const root=mkdtempSync(resolve('out/verify-import-boundary-'))
+          const files={
+           'entry.ts':"import './st';export {ok} from './parent';import './t'; import './unused'; import './native.cjs';import './sub/e'; import './resolve';import './dead'; import './absent';",
+           'st.ts':"export { app } from 'electron'",
+           't.ts':"import type { BrowserWindow } from 'electron'; export type T=BrowserWindow",
+           'unused.ts':"import { BrowserWindow } from 'electron'; export const count = 4",
+           'sub/tsconfig.json':'{}',
+           'sub/e.ts':"export const load=() => import('electron/renderer')",
+           'parent.ts':"export const ok=()=>import('./deep')",
+           'deep.ts':"import { BrowserWindow } from 'electron/main';export function create(){return BrowserWindow}",
+           'native.cjs':"module.exports = require('electron')",
+           'resolve.ts':"export const x = require.resolve('electron')",
+           'dead.ts':"if(false)require('electron')"
           }
-          registerHooks({load(name,c,next){
-           if(name===url||name===url+'?parent'){
-            let src=readFileSync(name===url?new URL(name):join(d,'original.mjs'),'utf8')
-            src=src.replace('spawnSync(', 'globalThis.runGit(')
-            return {shortCircuit:true,format:'module',source:src}
+          try{
+           for(const [file,source] of Object.entries(files)){
+            const p=join(root,file)
+            mkdirSync(resolve(p,'..'),{recursive:true})
+            writeFileSync(p,source)
            }
-           return next(name,c)}})
-          const a=await import(url+'?parent'),b=await import(url)
-          const plans=JSON.parse(readFileSync(join(d,'plans.json')))
-          const note=unsupported?'Unmodified Git source compiled without PCRE. Measured the actual failed invocation and fallback.':'Native Apple Git with PCRE, no simulated failures.'
-          const lines=['### '+info,'',note,'','| Scope | Pairs | Before ms | After ms | First PCRE query ms | Delta ms |','| --- | ---: | ---: | ---: | ---: | ---: |']
-          const med=(v)=>{v=v.slice().sort((a,b)=>a-b);return (v[Math.floor(v.length/2)]+v[Math.floor((v.length-1)/2)])/2}
-          for(const label of ['leaf','sample','wide']){
-           const related=plans[label]
-           const cases=label==='leaf'?8:2
-           let reference
-           const x=[],y=[],extra=[]
-           for(let pair=-1;pair<cases;pair++){
-            for(const which of (pair%2?[b,a]:[a,b])){
-             timings=[]
-             const start=performance.now()
-             const plan=which.selectUnitTests(process.cwd(),{related,colocated:[]})
-             const wall=performance.now()-start
-             assert.equal(plan.error,null)
-             const list=JSON.stringify([plan,timings.at(-1).stdout])
-             assert.equal(reference??=list,list)
-             assert.deepEqual(timings.map(t=>t.flag),which===b?(unsupported?['-P','-E']:['-P']):['-E'])
-             if(which===b)assert.equal(timings[0].status>1,unsupported)
-             if(pair<0)continue
-             if(which===b){y.push(wall);extra.push(timings[0].elapsed)}else x.push(wall)
-            }
-           }
-           const row='| '+[label,cases,...[med(x),med(y),med(extra),med(y)-med(x)].map(n=>n.toFixed(2))].join(' | ')+' |'
-           console.log(row,x.map(Math.round),y.map(Math.round),extra.map(Math.round))
-           lines.push(row)
-          }
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n')
+           const read = async()=> (await collectElectronImporters([join(root,'entry.ts')])).map(f=>relative(root,f).split(sep).join('/'))
+           await assert.rejects(read,/absent|resolve|not found/i)
+           writeFileSync(join(root,'absent.ts'),"export const ok=true")
+           const first=await read()
+           assert.deepEqual(first,['deep.ts','native.cjs','resolve.ts','st.ts','sub/e.ts','unused.ts'])
+           writeFileSync(join(root,'st.ts'),"export const app=0;")
+           writeFileSync(join(root,'t.ts'),"export function app(){return require('electron')}")
+           const second=await read()
+           assert.deepEqual(second,['deep.ts','native.cjs','resolve.ts','sub/e.ts','t.ts','unused.ts'])
+           console.log('PASS scanned source and esbuild fallback',JSON.stringify([first,second]))
+          }finally{rmSync(root,{recursive:true,force:true})}
+          PROBE
+          cat > "$RUNDIR/results.py" <<'PROBE'
+          from pathlib import Path
+          from statistics import mean
+          import os,json
+          data=[json.loads(t)for t in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
+          assert len(data)==16
+          lines=['','### Full check time and process-tree cost','',
+          'Each row is the mean of two runs in reverse order. CI mode disables the local import and source analysis caches. Warm mode shares them across versions. Two CPUs. Peak includes anonymous PSS, swap and shared memory across the sampled processes.','',
+          '| Caches | Check | Revision | Wall s | CPU s | Peak MiB | MiB·s | Writes MiB |','|---|---|---|---:|---:|---:|---:|---:|']
+          for mode in ['ci','warm']:
+           for job in ['runtime','main']:
+            for version in ['before','after']:
+             rows=[x for x in data if x['kind']==version and x['label']==f'{mode}-{job}']
+             assert len(rows)==2
+             values=[mean(x[k] for x in rows) for k in ('wall','cpu','pss','memorySeconds','writes')]
+             lines.append('| %s | %s | %s | %.3f | %.3f | %.1f | %.1f | %.1f |'%(mode,job,version,*values))
+          print(*lines,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as log:print(*lines,sep='\n',file=log)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d="$RUNDIR"
-          f=config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs
-          git show "HEAD^:$f" >"$d/original.mjs"
+          file=config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
+          mkdir -p out
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
-          node "$d/plan.mjs"
-          node "$d/compare.mjs" /usr/bin/git
-          node "$d/compare.mjs" "$PWD/.tmp/git-source/git"
+          if [[ "$PAIR" = head-first ]];then a=after;b=before;else a=before;b=after;fi
+          select_revision(){
+           local rev=HEAD
+           if [[ "$1" = before ]];then rev=HEAD^;fi
+           git restore --source="$rev" --worktree -- "$file"
+          }
+          for version in "$a" "$b";do
+           select_revision "$version"
+           node_modules/.bin/bun "$d/aliases.mjs" "$version"
+           node_modules/.bin/bun "$d/electron.mjs" |tee "$d/electron-$version.log"
+           for mode in runtime main;do
+             RECORD=yes node_modules/.bin/bun "$d/graph.mjs" "$version" "$mode" |tee "$d/graph-$version-$mode.log"
+           done
+          done
+          cmp "$d/edges-before.json" "$d/edges-after.json"
+          cmp "$d/electron-before.log" "$d/electron-after.log"
+          for mode in runtime main;do
+           cmp "$d/$mode-before.graph" "$d/$mode-after.graph"
+           grep '^GRAPH ' "$d/graph-after-$mode.log" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo 'PASS ordered graph, external imports, visited sources, duplicate specifiers, same-name files, unresolved imports and Electron findings' |tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ $RUNNER_OS != Linux ]];then exit 0;fi
+          main=config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs
+          runtime=config/scripts/static-analysis/process-boundaries/check-runtime-electron-ratchet.mjs
+          for mode in ci warm;do
+           if [[ "$mode" = warm ]];then
+            unset CI
+            select_revision "$b"
+            timeout 84s node_modules/.bin/bun "$runtime"
+            BUN_JSC_useFTLJIT=0 timeout 84s node_modules/.bin/bun "$main"
+           fi
+           for version in "$a" "$b" "$b" "$a";do
+            select_revision "$version"
+            timeout 90s python3 "$d/meter.py" "$version" "$mode-runtime" node_modules/.bin/bun "$runtime"
+            BUN_JSC_useFTLJIT=0 timeout 90s python3 "$d/meter.py" "$version" "$mode-main" node_modules/.bin/bun "$main"
+           done
+          done
+          python3 "$d/results.py"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
