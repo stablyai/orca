@@ -6,6 +6,7 @@ import { forgetCreateReviewDraft } from '../../source-control/panel/worktree-ope
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { matchesCreatedGitLabReview } from '../refresh/checks-panel-git-status-snapshot'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function useChecksPanelCreatedReview({
@@ -80,8 +81,6 @@ export function useChecksPanelCreatedReview({
           }
           const refreshedGitLabReview =
             refreshedReview?.provider === 'gitlab' ? refreshedReview : null
-          // Linking the new MR can change the context before its details arrive.
-          const linkedKey = panel.contextKeyForGitLabMR(result.number)
           await fetchGitLabDetails({
             mrNumberOverride: result.number,
             headShaOverride: refreshedGitLabReview?.headSha,
@@ -89,8 +88,11 @@ export function useChecksPanelCreatedReview({
             commitAsCurrent: true,
             isRequestCurrent: () =>
               panel.mountedRef.current &&
-              (panel.panelContextKeyRef.current === panel.panelContextKey ||
-                panel.panelContextKeyRef.current === linkedKey)
+              matchesCreatedGitLabReview(
+                panel.panelContextKey,
+                panel.panelContextKeyRef.current,
+                result.number
+              )
           })
           return
         }

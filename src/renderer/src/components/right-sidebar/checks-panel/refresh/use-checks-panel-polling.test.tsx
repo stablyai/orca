@@ -5,12 +5,14 @@ import { getWorktreeOperationStore } from '../../source-control/panel/worktree-o
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 import { useChecksPanelCreatedReview } from '../review-actions/use-checks-panel-created-review'
 import { checksPanelHostedReviewAsyncResultKey } from './checks-panel-async-result-key'
+import { buildChecksPanelGitStatusContextKey } from './checks-panel-git-status-snapshot'
 import { useChecksPanelPolling } from './use-checks-panel-polling'
 
 const fetchCard = vi.hoisted(() => vi.fn())
 vi.mock('@/store/actions', () => ({
   appStoreActions: {
     fetchHostedReviewForBranch: fetchCard,
+    updateWorktreeMeta: vi.fn(),
     setRightSidebarOpen: vi.fn(),
     setRightSidebarTab: vi.fn()
   }
@@ -41,28 +43,43 @@ function panel(visible = false) {
   const pollIntervalRef = { current: 60_000 }
   const asyncResultKeyRef = { current: '' }
   const { result, rerender } = renderHook(
-    ({ path, isPanelVisible }) => {
-      panelContextKeyRef.current = path
+    ({ path, isPanelVisible, linked }) => {
+      const number = linked ? 8 : 7
+      panelContextKeyRef.current = buildChecksPanelGitStatusContextKey({
+        repoId: 'repo',
+        worktreeId: path,
+        worktreePath: path,
+        branch: 'main',
+        linkedGitLabMR: linked ? number : null,
+        runtimeEnvironmentId: null,
+        repoConnectionId: null,
+        localExecutionScope: 'host',
+        pushTarget: {
+          remoteName: 'origin',
+          branchName: 'main',
+          remoteUrl: linked ? 'https://gitlab.example/team/a.git' : undefined
+        }
+      })
       const project = { host: 'gitlab.example', path }
-      const key = checksPanelHostedReviewAsyncResultKey('repo', 'main', 'gitlab', 7, project)
+      const key = checksPanelHostedReviewAsyncResultKey('repo', 'main', 'gitlab', number, project)
       asyncResultKeyRef.current = key
       const groups = {
         workspace: {
           repo: { id: 'repo', path: '/repo' },
           branch: 'main',
+          activeWorktreeId: path,
           operationStore: getWorktreeOperationStore(null, null, undefined)
         },
         panel: {
           isPanelVisible,
-          panelContextKey: path,
+          panelContextKey: panelContextKeyRef.current,
           panelContextKeyRef,
-          mountedRef: { current: true },
-          contextKeyForGitLabMR: (number: number) => `${path}!${number}`
+          mountedRef: { current: true }
         },
         reviewActions: {},
         review: {
           hostedReviewCacheKey: 'repo',
-          activeGitLabReview: { number: 7, gitlabProject: project }
+          activeGitLabReview: { number, gitlabProject: project }
         },
         activeRead: {
           stateRequestKey: key,
@@ -83,12 +100,14 @@ function panel(visible = false) {
       const created = useChecksPanelCreatedReview({ ...state, polling })
       return { ...polling, created }
     },
-    { initialProps: { path: 'team/a', isPanelVisible: visible } }
+    { initialProps: { path: 'team/a', isPanelVisible: visible, linked: false } }
   )
   return {
     read: result.current.fetchGitLabDetails,
     created: result.current.created,
-    rerender: (path: string, isPanelVisible = false) => rerender({ path, isPanelVisible }),
+    rerender: (path: string, isPanelVisible = false) =>
+      rerender({ path, isPanelVisible, linked: false }),
+    linkCreated: () => rerender({ path: 'team/a', isPanelVisible: false, linked: true }),
     setComments,
     setChecksError,
     setCommentsError,
@@ -136,14 +155,33 @@ it('drops a missing result after switching projects and back without another rea
   expect(setChecksError).not.toHaveBeenCalled()
 })
 
-it('keeps the selected review loading when a previously created MR card arrives', async () => {
+async function creatingReview() {
   const view = panel()
   const card = Promise.withResolvers<null>()
-  fetchCard.mockReturnValueOnce(card.promise)
+  const started = Promise.withResolvers<void>()
+  fetchCard.mockImplementationOnce(() => {
+    started.resolve()
+    return card.promise
+  })
   const created = view.created(
     { provider: 'gitlab', number: 8, url: 'https://gitlab.example/team/a/-/merge_requests/8' },
     true
   )
+  await started.promise
+  return { view, card, created }
+}
+
+it('publishes the created MR after linking it and filling in its push URL', async () => {
+  const { view, card, created } = await creatingReview()
+  view.linkCreated()
+  fetchDetails.mockResolvedValueOnce({ item: {}, comments: [{ body: 'A' }] })
+  card.resolve(null)
+  await created
+  expect(view.setComments).toHaveBeenLastCalledWith([{ body: 'A' }])
+})
+
+it('keeps the selected review loading when a previously created MR card arrives', async () => {
+  const { view, card, created } = await creatingReview()
   view.rerender('team/b')
   const finish = holdDetails('B')
   const selected = view.read()
