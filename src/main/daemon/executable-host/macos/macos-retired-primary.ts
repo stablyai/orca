@@ -12,6 +12,7 @@ import { macDaemonJobLabel } from './macos-daemon-job-label'
 import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemon-job-state'
 import { listRunningMacPrimaryJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import {
+  canInspectMacPrimaries,
   isRetiredMacDaemonEndpointRetired,
   recoverRetiredMacDaemonJob
 } from './macos-retired-daemon-recovery'
@@ -22,12 +23,6 @@ export type RetiredMacPrimary = {
   protocol: number
   suffix: 'primary-ho' | undefined
   owner: DaemonEndpointIdentity
-}
-
-function canInspectMacPrimaries(): boolean {
-  return (
-    process.platform === 'darwin' && process.type === 'browser' && getAppEnvironment().isPackaged()
-  )
 }
 
 function blocksPrimaryLaunch(protocol: number, suffix: RetiredMacPrimary['suffix']): boolean {
