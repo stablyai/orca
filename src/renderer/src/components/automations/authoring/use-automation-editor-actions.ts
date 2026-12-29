@@ -151,9 +151,6 @@ export function useAutomationEditorActions({
 
   const handleProjectChange = useCallback(
     (projectId: string): void => {
-      if (draftRef.current.projectId === projectId) {
-        return
-      }
       setTargetEdited(true)
       if (
         editDestinationControl.recordedProject?.id === projectId &&
@@ -185,17 +182,18 @@ export function useAutomationEditorActions({
           setEditingHostStableKey(target.entry.stableKey)
         }
       }
-      setDraft((current) => ({
-        ...current,
-        projectId,
-        workspaceId: currentDefaultWorktree?.id ?? '',
-        baseBranch: '',
-        // Undefined lets the new project's own setup default apply.
-        setupDecision:
-          editingAutomationId === null && current.projectId !== projectId
-            ? undefined
-            : current.setupDecision
-      }))
+      setDraft((current) =>
+        current.projectId === projectId
+          ? current
+          : {
+              ...current,
+              projectId,
+              workspaceId: currentDefaultWorktree?.id ?? '',
+              baseBranch: '',
+              // Undefined lets the new project's own setup default apply.
+              setupDecision: editingAutomationId === null ? undefined : current.setupDecision
+            }
+      )
       void fetchWorktrees(projectId, worktreeFetchOptions).then(() => {
         const latestWorktrees = selectWorktreesByRepo(useAppStore.getState())[projectId] ?? []
         const latestWorktree = getDefaultWorktree(latestWorktrees)
