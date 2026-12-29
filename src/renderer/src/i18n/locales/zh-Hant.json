@@ -34833,7 +34833,8 @@
         "settingUp": "設定中",
         "reconnectAccount": "重新連線 {{email}}",
         "chooseAccounts": "選擇帳戶…",
-        "accounts": "帳戶"
+        "accounts": "帳戶",
+        "whoNoteOwner": "任何可以向 {{name}} 提問的人，都能讓它讀取和傳送 {{owner}} 的郵件、日曆和檔案。"
       },
       "copied": "已複製。請傳送給你的 Google 管理員。",
       "share": {

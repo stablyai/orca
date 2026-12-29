@@ -34986,7 +34986,8 @@
         "settingUp": "Configuration en cours",
         "reconnectAccount": "Reconnecter {{email}}",
         "chooseAccounts": "Choisir des comptes…",
-        "accounts": "Comptes"
+        "accounts": "Comptes",
+        "whoNoteOwner": "Toute personne autorisée à solliciter {{name}} peut lui faire consulter et envoyer les e-mails, l’agenda et les fichiers de {{owner}}."
       },
       "copied": "Copié. Envoyez-le à votre administrateur Google.",
       "share": {

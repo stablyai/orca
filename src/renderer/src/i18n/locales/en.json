@@ -33059,7 +33059,8 @@
         "settingUp": "Setting up",
         "reconnectAccount": "Reconnect {{email}}",
         "chooseAccounts": "Choose accounts…",
-        "accounts": "Accounts"
+        "accounts": "Accounts",
+        "whoNoteOwner": "Anyone who can ask {{name}} can have it read and send {{owner}}’s email, calendar and files."
       },
       "copied": "Copied. Send it to your Google admin.",
       "share": {

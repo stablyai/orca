@@ -35038,7 +35038,8 @@
         "settingUp": "セットアップ中",
         "reconnectAccount": "{{email}} を再接続",
         "chooseAccounts": "アカウントを選択…",
-        "accounts": "アカウント"
+        "accounts": "アカウント",
+        "whoNoteOwner": "{{name}} に質問できる人は誰でも、{{owner}} さんのメールの閲覧や送信、カレンダーやファイルの利用をボットに頼めます。"
       },
       "copied": "コピーしました。Google 管理者に送信してください。",
       "share": {

@@ -34997,7 +34997,8 @@
         "settingUp": "설정 중",
         "reconnectAccount": "{{email}} 다시 연결",
         "chooseAccounts": "계정 선택…",
-        "accounts": "계정"
+        "accounts": "계정",
+        "whoNoteOwner": "{{name}}에게 요청할 수 있는 사람은 누구나 {{owner}} 님의 메일, 캘린더, 파일을 읽고 보내도록 시킬 수 있습니다."
       },
       "copied": "복사했습니다. Google 관리자에게 보내세요.",
       "share": {

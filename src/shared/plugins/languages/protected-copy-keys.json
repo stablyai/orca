@@ -1037,6 +1037,7 @@
     "bots.google.bot.uses",
     "bots.google.bot.who",
     "bots.google.bot.whoNote",
+    "bots.google.bot.whoNoteOwner",
     "bots.google.choice.calendar",
     "bots.google.choice.calendarDescription",
     "bots.google.choice.files",

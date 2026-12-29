@@ -1,5 +1,6 @@
 // @protected-copy
-import React, { useState } from 'react'
+import { BotConnectorMemberReason } from '@/lib/bots/settings/bot-connector-page'
+import React, { useContext, useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
@@ -54,6 +55,8 @@ export function BotGoogleCard({
   const signIn = useGoogleSignIn(botTarget(bot))
   const setupRun = useGoogleSetupRun(bot)
   const [choosing, setChoosing] = useState(false)
+  const viewOnly = useContext(BotConnectorMemberReason) !== null
+  const ownerName = bot.shareViewer?.ownerName
   if (view.status !== 'ready' || bot.google !== true) {
     return null
   }
@@ -196,14 +199,18 @@ export function BotGoogleCard({
                         <span className="flex items-center gap-1.5 text-muted-foreground">
                           <span className={STATUS_DOT_CLASSES.attention} aria-hidden />
                           {t('bots.google.row.signedOut', 'Signed out by Google')}
-                          {' · '}
-                          <Button
-                            variant="link"
-                            size="inlineText"
-                            onClick={() => reconnect(account)}
-                          >
-                            {t('bots.google.reconnect', 'Reconnect')}
-                          </Button>
+                          {viewOnly ? null : (
+                            <>
+                              {' · '}
+                              <Button
+                                variant="link"
+                                size="inlineText"
+                                onClick={() => reconnect(account)}
+                              >
+                                {t('bots.google.reconnect', 'Reconnect')}
+                              </Button>
+                            </>
+                          )}
                         </span>
                       ) : null}
                     </span>
@@ -211,21 +218,35 @@ export function BotGoogleCard({
                 }
               ]
             : []),
-          {
-            label: t('bots.google.bot.uses', 'What it can use'),
-            value:
-              ready.length > 0
-                ? new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(ready)
-                : t('bots.google.bot.nothingYet', 'Nothing yet. Connect Google first.')
-          },
-          {
-            label: t('bots.google.bot.who', 'Who can use it'),
-            value: t(
-              'bots.google.bot.whoNote',
-              'Anyone who can ask {{name}} can have it read and send your email, calendar and files.',
-              { name: bot.name }
-            )
-          }
+          ...(viewOnly && ready.length === 0
+            ? []
+            : [
+                {
+                  label: t('bots.google.bot.uses', 'What it can use'),
+                  value:
+                    ready.length > 0
+                      ? new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(ready)
+                      : t('bots.google.bot.nothingYet', 'Nothing yet. Connect Google first.')
+                }
+              ]),
+          ...(viewOnly && !ownerName
+            ? []
+            : [
+                {
+                  label: t('bots.google.bot.who', 'Who can use it'),
+                  value: viewOnly
+                    ? t(
+                        'bots.google.bot.whoNoteOwner',
+                        'Anyone who can ask {{name}} can have it read and send {{owner}}’s email, calendar and files.',
+                        { name: bot.name, owner: ownerName }
+                      )
+                    : t(
+                        'bots.google.bot.whoNote',
+                        'Anyone who can ask {{name}} can have it read and send your email, calendar and files.',
+                        { name: bot.name }
+                      )
+                }
+              ])
         ]}
       />
     </BotConnectorRowFrame>

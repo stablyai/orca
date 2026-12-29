@@ -2,7 +2,8 @@
 // posts as in its Slack threads. The picker shows each choice as the Slack post it makes. Right after
 // install the pick applies at once; later, a change waits on whoever set the bot's Slack up approving
 // it in Slack, and the line keeps the old choice until then.
-import React, { useState } from 'react'
+import { BotConnectorMemberReason } from '@/lib/bots/settings/bot-connector-page'
+import React, { useContext, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { Check, ChevronDown, Laptop } from 'lucide-react'
 import { toast } from 'sonner'
@@ -59,6 +60,7 @@ export function BotSlackPostAs({
   // The dialog's pick, shown while it applies.
   const [applying, setApplying] = useState<SlackPostAs | null>(null)
   const [busy, setBusy] = useState(false)
+  const viewOnly = useContext(BotConnectorMemberReason) !== null
   if (!slack.postAs) {
     return null
   }
@@ -158,7 +160,9 @@ export function BotSlackPostAs({
           defaults="When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
           values={{ name: posters[current].name }}
           shouldUnescape
-          components={{ picker: <PickerName /> }}
+          components={{
+            picker: viewOnly ? <span className="text-foreground" /> : <PickerName />
+          }}
         />
         <PopoverContent align="start" className="w-72">
           <div
@@ -177,7 +181,7 @@ export function BotSlackPostAs({
           </div>
         </PopoverContent>
       </Popover>
-      {waiting ? (
+      {waiting && !viewOnly ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <p className="w-full">
             {slack.installerName

@@ -33848,7 +33848,8 @@
         "settingUp": "Kuruluyor",
         "reconnectAccount": "{{email}} hesabını yeniden bağla",
         "chooseAccounts": "Hesapları seç…",
-        "accounts": "Hesaplar"
+        "accounts": "Hesaplar",
+        "whoNoteOwner": "{{name}} botuna istekte bulunabilen herkes, {{owner}} adlı kişinin e-postalarını, takvimini ve dosyalarını bota okutabilir veya bunları bot aracılığıyla gönderebilir."
       },
       "copied": "Kopyalandı. Google yöneticinize gönderin.",
       "share": {

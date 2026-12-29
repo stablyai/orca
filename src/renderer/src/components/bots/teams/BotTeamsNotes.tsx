@@ -1,5 +1,6 @@
 // What a company's page says over its sections: what is left to do, an old name, and teams it can't read.
-import React from 'react'
+import { BotConnectorMemberReason } from '@/lib/bots/settings/bot-connector-page'
+import React, { useContext } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
@@ -57,6 +58,7 @@ export function BotTeamsNotes({
   unreadableTeams: ConnectorBotTeamsCompany['unreadableTeams']
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const viewOnly = useContext(BotConnectorMemberReason) !== null
   const unreadable = useUnreadableTeams(name, unreadableTeams)
   const notes: TeamsNote[] = [
     ...(problem ? [{ key: 'problem', ...problem }] : []),
@@ -88,7 +90,7 @@ export function BotTeamsNotes({
       {notes.map(({ key, text, button }) => (
         <BotConnectorSection key={key}>
           <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{text}</p>
-          {button ? (
+          {button && !viewOnly ? (
             <Button size="xs" variant="outline" className="mt-2" onClick={button.onClick}>
               {button.label}
             </Button>

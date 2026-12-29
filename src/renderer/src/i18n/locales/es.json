@@ -35629,7 +35629,8 @@
         "settingUp": "Configurando",
         "reconnectAccount": "Reconectar {{email}}",
         "chooseAccounts": "Elegir cuentas…",
-        "accounts": "Cuentas"
+        "accounts": "Cuentas",
+        "whoNoteOwner": "Cualquiera que pueda preguntar a {{name}} puede pedirle que lea y envíe el correo, el calendario y los archivos de {{owner}}."
       },
       "copied": "Copiado. Envíalo a tu administrador de Google.",
       "share": {

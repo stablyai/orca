@@ -34855,7 +34855,8 @@
         "settingUp": "Wird eingerichtet",
         "reconnectAccount": "{{email}} erneut verbinden",
         "chooseAccounts": "Konten auswählen…",
-        "accounts": "Konten"
+        "accounts": "Konten",
+        "whoNoteOwner": "Wer {{name}} fragen darf, kann den Bot E-Mails, Kalender und Dateien von {{owner}} lesen und senden lassen."
       },
       "copied": "Kopiert. Sende es an deinen Google-Administrator.",
       "share": {

@@ -33237,7 +33237,8 @@
         "accounts": "账户",
         "chooseAccounts": "选择账户…",
         "reconnectAccount": "重新连接 {{email}}",
-        "settingUp": "正在配置"
+        "settingUp": "正在配置",
+        "whoNoteOwner": "任何可以向 {{name}} 提问的人，都能让它读取和发送 {{owner}} 的邮件、日历和文件"
       },
       "copied": "已复制。请发送给你的 Google 管理员",
       "share": {

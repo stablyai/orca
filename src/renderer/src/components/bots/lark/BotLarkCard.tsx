@@ -1,4 +1,5 @@
-import React, { Suspense, useState } from 'react'
+import { BotConnectorMemberReason } from '@/lib/bots/settings/bot-connector-page'
+import React, { useContext, Suspense, useState } from 'react'
 import { Copy, ExternalLink, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -48,6 +49,7 @@ function LarkCardCallout(p: {
   spaced?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
+  const viewOnly = useContext(BotConnectorMemberReason) !== null
   return (
     <div
       className={`mb-3 ${p.spaced ? 'space-y-2' : 'space-y-1.5'} rounded-lg border border-border bg-card p-3`}
@@ -55,10 +57,10 @@ function LarkCardCallout(p: {
       <div className="flex items-center gap-2">
         <AttentionDot />
         <p className="min-w-0 flex-1 text-xs font-medium text-foreground">{p.title}</p>
-        {p.action}
+        {viewOnly ? null : p.action}
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">{p.detail}</p>
-      {p.children}
+      {viewOnly ? null : p.children}
     </div>
   )
 }
@@ -190,7 +192,10 @@ export function BotLarkCard(p: {
       {t('bots.lark.connection.updateCredentials', 'Update credentials')}
     </Button>
   )
-  const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
+  const viewOnly = useContext(BotConnectorMemberReason) !== null
+  // The code makes whoever sends it the app's owner.
+  const pairingCode =
+    !viewOnly && face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
   // Setting up again replaces every agent's saved credentials, so only the owner may.
   const unreadable = face.kind === 'credentials-unreadable'
   const lead =
