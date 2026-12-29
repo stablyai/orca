@@ -135,7 +135,8 @@ describe('Dispatch mail and the terminal that holds its worker', () => {
       dispatchId: dispatch.id,
       handle: TERMINAL_HANDLE,
       paneKey: PANE_KEY,
-      processIncarnation: runtime.getTerminalProcessIncarnation(TERMINAL_HANDLE) ?? '',
+      processIncarnation:
+        runtime.parts.records.getTerminalProcessIncarnation(TERMINAL_HANDLE) ?? '',
       hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
       worktreeId: WORKTREE_ID,
       setupState: 'not_applicable',

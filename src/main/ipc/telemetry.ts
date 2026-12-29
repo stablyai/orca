@@ -1,6 +1,7 @@
 // Treat renderer payloads as untrusted; track validates event schemas, while consent handlers narrow inputs, cap writes and derive provenance.
 
 import { BrowserWindow, ipcMain } from 'electron'
+import { unifiedSidebarMode } from '../telemetry/unified-sidebar-mode'
 import { consumeConsentMutationToken } from '../telemetry/burst-cap'
 import type { BrowserExtensionsBannerAssignmentReply } from '../../shared/browser/extensions/browser-extensions-banner'
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
@@ -23,7 +24,10 @@ let storeRef: Store | null = null
 let bannerInitializedStore: Store | null = null
 
 const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
+  'sidebar_choice_snapshot',
   'agent_dashboard_enabled',
+  'unified_sidebar_changed',
+  'new_agent_loader_changed',
   'agent_token_usage_daily',
   'native_chat_picker_accepts_daily',
   'browser_extension_installed',
@@ -106,6 +110,7 @@ function deriveOptInVia(store: Store, incomingOptedIn: boolean): OptInVia {
 export function registerTelemetryHandlers(store: Store): void {
   storeRef = store
   bannerInitializedStore = null
+  const viewedThreads = new WeakSet<Electron.WebContents>()
 
   ipcMain.handle('telemetry:countOpen', (event, payload: unknown): void => {
     if (!isTrustedBrowserRenderer(event.sender)) {
@@ -142,10 +147,22 @@ export function registerTelemetryHandlers(store: Store): void {
     if (MAIN_OWNED_TELEMETRY_EVENTS.has(eventName)) {
       return false
     }
-    if (eventName === 'agent_dashboard_active') {
+    const threadsViewed = eventName === 'unified_sidebar_threads_viewed'
+    if (eventName === 'agent_dashboard_active' || threadsViewed) {
       const window = BrowserWindow.fromWebContents(event.sender)
       if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
         return false
+      }
+    }
+    if (threadsViewed) {
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        unifiedSidebarMode(store.getSettings()) !== 'threads'
+      ) {
+        return false
+      }
+      if (viewedThreads.has(event.sender)) {
+        return true
       }
     }
     // Inject cohort only where declared; strict event schemas reject extra fields.
@@ -156,9 +173,13 @@ export function registerTelemetryHandlers(store: Store): void {
     const finalProps = isOnboardingEvent(eventName)
       ? { ...withRepoCohort, ...getOnboardingCohortAtEmit() }
       : withRepoCohort
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: track validates this IPC payload against its event schema before capture.
+    const recorded = track(eventName, finalProps as EventProps<EventName>)
+    if (threadsViewed && recorded) {
+      viewedThreads.add(event.sender)
+    }
     return (
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: track validates this IPC payload against its event schema before capture.
-      track(eventName, finalProps as EventProps<EventName>) ||
+      recorded ||
       (eventName === 'agent_dashboard_active' && hasTrackedAgentDashboardActiveToday(finalProps))
     )
   })

@@ -6,6 +6,7 @@ public class OrcaMobileWebShellModule: Module {
   private var pdfPreview: MobileWebShellPdfPreview?
   private weak var activePreviewController: QLPreviewController?
   private var memoryWarningObserver: NSObjectProtocol?
+  private var launchPictureObservers: [NSObjectProtocol] = []
 
   public func definition() -> ModuleDefinition {
     Name("OrcaMobileWebShell")
@@ -18,12 +19,21 @@ public class OrcaMobileWebShellModule: Module {
       ) { _ in
         MobileWebShellSparePool.shared.didReceiveMemoryWarning()
       }
+      launchPictureObservers = [
+        NotificationCenter.default.addObserver(
+          forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { _ in MobileWebShellLaunchPicture.appWillResignActive() },
+        NotificationCenter.default.addObserver(
+          forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in MobileWebShellLaunchPicture.appDidBecomeActive() }
+      ]
     }
 
     OnDestroy {
       if let memoryWarningObserver {
         NotificationCenter.default.removeObserver(memoryWarningObserver)
       }
+      launchPictureObservers.forEach(NotificationCenter.default.removeObserver)
       DispatchQueue.main.async {
         MobileWebShellSparePool.shared.discardAll()
       }
@@ -36,17 +46,35 @@ public class OrcaMobileWebShellModule: Module {
       }
     }
 
-    AsyncFunction("prepareSpareDocument") { (directory: String, sessionId: String) -> Bool in
-      MobileWebShellSparePool.shared.prepare(directory: directory, sessionId: sessionId)
+    AsyncFunction("prepareSpareDocument") { (directory: String, sessionId: String, pathname: String?) -> Bool in
+      MobileWebShellSparePool.shared.prepare(directory: directory, sessionId: sessionId, pathname: pathname)
     }.runOnQueue(.main)
 
-    AsyncFunction("claimSpareDocument") { (directory: String) -> String? in
-      MobileWebShellSparePool.shared.claim(directory: directory)
+    AsyncFunction("claimSpareDocument") { (directory: String, pathname: String?) -> String? in
+      MobileWebShellSparePool.shared.claim(directory: directory, screen: pathname)
     }.runOnQueue(.main)
 
     AsyncFunction("discardSpareDocument") {
       MobileWebShellSparePool.shared.discardAll()
     }.runOnQueue(.main)
+
+    AsyncFunction("liftLaunchCover") { () -> [String: Double]? in
+      MobileWebShellLaunchCover.shared.lift()
+    }.runOnQueue(.main)
+
+    Function("launchCoverIsPicture") { () -> Bool in
+      MobileWebShellLaunchCover.shared.isPicture
+    }
+
+    Function("keepLaunchPicture") {
+      DispatchQueue.main.async {
+        MobileWebShellLaunchPicture.keep()
+      }
+    }
+
+    Function("rememberLaunchPage") { (note: String?) in
+      try MobileWebShellLaunchPage.remember(note)
+    }
 
     // The generation store's root as a file URL, created and excluded from backups.
     Function("generationStoreDirectory") { (name: String) throws -> String in
@@ -94,6 +122,10 @@ public class OrcaMobileWebShellModule: Module {
 
       Prop("bridgeEnabled") { (view: OrcaMobileWebShellView, value: Bool) in
         view.setBridgeEnabled(value)
+      }
+
+      Prop("appPage") { (view: OrcaMobileWebShellView, value: Bool) in
+        view.setAppPage(value)
       }
 
       Prop("backEdgeSwipe") { (view: OrcaMobileWebShellView, value: Bool) in
