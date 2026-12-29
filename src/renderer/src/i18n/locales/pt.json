@@ -13863,7 +13863,6 @@
             "panel": {
               "content": {
                 "755be805f6": "Nenhum comentário",
-                "751f7c6e5c": "Mostrando os primeiros 100 comentários por origem",
                 "94557d68e2": "Comentários",
                 "3fff651d32": "Adicionar um comentário de PR",
                 "ea9fd5ed6a": "Iniciar conversa...",
@@ -13878,7 +13877,6 @@
                 "d3923d18fe": "Ir para o comentário",
                 "1abb17aac9": "Mais",
                 "74c6885b8a": "Mais ações de comentário",
-                "cbcc4ab3db": "Mostrando as primeiras 100 verificações",
                 "0dca6bfab5": "Abrir detalhes da verificação",
                 "991f50c7e4": "Nenhuma verificação configurada",
                 "checksUnresolvedStripHint": "Estas verificações terminaram sem um veredito de aprovação ou falha.",

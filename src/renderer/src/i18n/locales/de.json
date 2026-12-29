@@ -17709,7 +17709,6 @@
               "loadFailedOnMachine": "Laden von {{machine}} fehlgeschlagen: {{detail}}",
               "content": {
                 "755be805f6": "Keine Kommentare",
-                "751f7c6e5c": "Die ersten 100 Kommentare pro Quelle werden angezeigt",
                 "94557d68e2": "Kommentare",
                 "3fff651d32": "PR-Kommentar hinzufügen",
                 "ea9fd5ed6a": "Unterhaltung starten…",
@@ -17724,7 +17723,6 @@
                 "d3923d18fe": "Zum Kommentar wechseln",
                 "1abb17aac9": "Mehr",
                 "74c6885b8a": "Weitere Kommentaraktionen",
-                "cbcc4ab3db": "Die ersten 100 Checks werden angezeigt",
                 "0dca6bfab5": "Check-Details öffnen",
                 "991f50c7e4": "Keine Checks konfiguriert",
                 "checksUnresolvedStripHint": "Diese Checks wurden ohne Einstufung als erfolgreich oder fehlgeschlagen abgeschlossen.",
