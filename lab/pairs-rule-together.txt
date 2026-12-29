@@ -1,0 +1,25 @@
+PROPOSAL, NOT APPROVED, NOTHING STARTED. One counted run of everything together: the server of #89021 and the app of #91471.
+Written after the runs of pairs-rule-drop.txt were judged. All that is read, how it is read, the proof for each spot, VOID and the self-test are as at the end of that rule.
+
+BUILDS. main = the main that is merged into both PRs just before the build; both = that main with #89021 and #91471. "slow" servers as before: output 40 ms late. 324 = v1.4.324.
+
+PART 1, forced. 12 jobs, 4 for each server, 45 floods a session, two of three with queries, events as before. Sessions in a job, in balanced orders:
+  main     main's app, main's slow server       1 session    540 floods
+  both     the new app, the fixed slow server   3 sessions 1,620 floods
+  newapp   the new app, main's slow server      1 session    540 floods    (people who update the app first)
+  oldapp   v1.4.324, the fixed slow server      1 session    540 floods    (smaller check, criterion b was met)
+SIZE. A fault of 1 in 540 floods is seen in 1,620 floods with 95.0%. In part 2 the app's fault came in 10 of 5,760 floods; there it would be missed in less than 1 of 1,000 runs.
+
+PART 2, natural floods. 24 jobs as before, main and both, 5,760 floods a build.
+
+LIMITS, the same as before.
+  both     0 floods with repeated, missing or changed lines in part 1, 0 with missing or changed lines in part 2; 0 blocks across a picture; 0 gaps; every flood finished; every query at the app exactly once; no query
+           answered twice; answers no worse than main (upper end at most 5 points, 12 jobs); new output shown after every event. Part 2 also: never finished at most 3; lasting wrong at most 3; freezes at
+           most 0.5 in 100 floods more; output time at most 5% more on each server (upper ends).
+  oldapp   0 floods with missing lines, 0 queries lost before the app, 0 blocks across a picture, 0 gaps; answers no worse than main within 5 points. Its repeats are shown and not limited: v1.4.324 repeats by itself.
+  newapp   floods with repeated and with missing lines are shown beside main's. No limit, because main's server makes both by itself.
+  main     at least 20 floods with repeats in part 1, or no verdict.
+Shown without a limit: pictures that the app asked for in 100 floods, main and both, since #91471 may ask up to three times in a row.
+
+KNOWN BEFORE THE RUN. One way to lose lines is left in the app: the server refuses a picture while more than 512 KB waits. If it happens in the run, it is a miss.
+A short trial of every server and pair comes first. It is not counted. Each part is judged once, when all its jobs have ended.

@@ -145,3 +145,7 @@ index 6502f8db8a6..29decea3324 100644
 -    starts = [s for s in (proven(log, k + 1) for k in held if k + 1 not in held) if s is not None]
 +    starts = [s for s in {proven(log, k + 1) for k in held if k + 1 not in held} if s is not None]
 THE COORDINATOR'S DECISION on part 1: merge criterion a is not met, no exception. #89021 does not merge on this run.
+
+PART 2 JUDGED 2026-12-29 05:18 UTC (runs 52436275615 and 52445081948, 24 jobs, 5,760 floods a build): MISSED on one limit, floods with missing lines with the fix 8 (main 17), limit 0. All other limits held:
+never finished 0, lasting wrong 0, freezes 33 against 40, output time -0.7% to +0.8%. Repeats, shown only: 5 with the fix, 558 on main; the 5 are jumps that joined two numbers. In all ten floods
+with a jump the server's record has no gap and no crossing. So merge criterion a is not met in either part.
