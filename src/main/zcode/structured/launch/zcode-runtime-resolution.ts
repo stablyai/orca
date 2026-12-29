@@ -133,8 +133,7 @@ async function discoverWindowsUninstallZcodeDirs(): Promise<string[]> {
   }
   if (!windowsInstallDirCache) {
     windowsInstallDirCache = (async () => {
-      const dirs: string[] = []
-      const seen = new Set<string>()
+      const dirs = new Set<string>()
       const keys = [
         'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
         'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
@@ -151,18 +150,13 @@ async function discoverWindowsUninstallZcodeDirs(): Promise<string[]> {
             continue
           }
           for (const dir of parseWindowsUninstallZcodeDirs(result.stdout)) {
-            const dedupeKey = dir.toLowerCase()
-            if (seen.has(dedupeKey)) {
-              continue
-            }
-            seen.add(dedupeKey)
-            dirs.push(dir)
+            dirs.add(dir)
           }
         } catch {
           // Registry lookup is best-effort for non-default Windows drives.
         }
       }
-      return dirs
+      return [...dirs]
     })()
   }
   return windowsInstallDirCache
