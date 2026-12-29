@@ -23,6 +23,8 @@ export type TerminalCursorContext = {
   /** Read only while the native cursor is hidden; absent means unknown. */
   activeBuffer?: 'normal' | 'alternate'
   cursorInverse?: boolean
+  /** The program asked for focus reports, so it may stop painting its caret while unfocused. */
+  focusReporting?: boolean
 }
 
 export type TerminalComposerDraft = {
@@ -158,6 +160,17 @@ function findCodexFooterIndex(context: TerminalCursorContext): number {
   return -1
 }
 
+// Why: a program that asked for focus reports stops painting its caret while unfocused. Text only right
+// of that cursor may be a suggestion, which a light theme doesn't dim, so it proves nothing.
+function isUnfocusedComposer(context: TerminalCursorContext, cursorOnPromptRow: boolean): boolean {
+  return (
+    context.focusReporting === true &&
+    (!cursorOnPromptRow ||
+      !context.rawAfterCursor.trim() ||
+      Boolean(context.beforeCursor.replace(COMPOSER_PROMPT_PREFIX, '').trim()))
+  )
+}
+
 // Why: Claude's default caret hides the native cursor and parks it at a painted caret cell. That paint
 // drops on focus-out, so it is required only where another program's alternate-screen frame could
 // mimic the box; a complete frame with the cursor inside is always required.
@@ -169,7 +182,9 @@ function isHiddenComposerCaret(
   return (
     closedByFrame &&
     (!cursorOnPromptRow || /^\s*\u276F/.test(context.beforeCursor)) &&
-    (context.activeBuffer === 'normal' || context.cursorInverse === true)
+    (context.activeBuffer === 'normal' ||
+      context.cursorInverse === true ||
+      isUnfocusedComposer(context, cursorOnPromptRow))
   )
 }
 

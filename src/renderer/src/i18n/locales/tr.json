@@ -9426,10 +9426,6 @@
           "openTerminalWarning_one": "Bu projedeki {{count}} açık terminal kapatılacak.",
           "openTerminalWarning_other": "Bu projedeki {{count}} açık terminal kapatılacak."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Kenar çubuğundan gizle",
-          "88d402b71d": "Başlangıç kontrol listesi"
-        },
         "SetupScriptPromptCard": {
           "ff1e819a11": "Kurulum betiği ekle",
           "70715947fb": "Kurulum betiği boş olamaz",
@@ -10698,8 +10694,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Orca'yı paralel ajan çalışması için kullanışlı hale getiren temel iş akışlarını tamamlayın.",
-            "48a9e5ef2d": "Başlarken",
-            "f3b5ffb2a6": "Kontrol listesini gizle"
+            "48a9e5ef2d": "Başlarken"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value1}} kurulum adımından {{value0}} tanesi tamamlandı"
@@ -24428,13 +24423,11 @@
         "percentLabel": "Bağlamın %{{percent}} kadarı kullanıldı",
         "title": "Bağlam",
         "estimated": "Son yanıta göre tahmin edilmiştir.",
-        "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir.",
+        "onDemand": "Gerektikçe, sayılmaz",
         "categories": {
           "systemPrompt": "Sistem istemi",
           "systemTools": "Sistem araçları",
-          "deferredSystemTools": "Sistem araçları (gerektikçe)",
           "mcpTools": "MCP araçları",
-          "deferredMcpTools": "MCP araçları (gerektikçe)",
           "mcpInstructions": "MCP talimatları",
           "customAgents": "Özel ajanlar",
           "memoryFiles": "Bellek dosyaları",
@@ -36813,8 +36806,7 @@
     "orcaFail": "Orca güncellenemedi",
     "prep": "Hazırlanıyor…",
     "ready": "Orca hazır",
-    "readyTitle": "Orca v{{v}} hazır",
-    "restart": "Yeniden başlat"
+    "readyTitle": "Orca v{{v}} hazır"
   },
   "window": {
     "workspaceHeader": {
@@ -37276,6 +37268,8 @@
     "noProject": "Proje yok",
     "command": "Çalıştırılacak komut",
     "commandPlaceholder": "Çalıştırılacak komut (isteğe bağlı)",
+    "openBrowser": "Tarayıcıyı aç",
+    "newFile": "Yeni dosya",
     "disconnected": "{{name}} bağlantısı kesildi.",
     "branchInUse": "Bir çalışma alanında zaten {{branch}} var.",
     "taskPlaceholder": "Bir görev açıklayın, beceriler için /, dosyalar için @",
