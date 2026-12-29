@@ -121,7 +121,10 @@ function useComposerLaunch(
       ((requestedProject || openedInWorkspace) && cardProps.projectOptions.length > 0),
     startsWorkspace: asksForNewWorkspace(modalData),
     resumed: modalData.resumed,
-    defaultToChat: isGenericStartPage(modalData) && composer.projectChips?.ranked.length === 0,
+    // A bare request for a new workspace needs no project either; one without gets its own folder.
+    defaultToChat:
+      isGenericStartPage({ ...modalData, startsWorkspace: undefined }) &&
+      composer.projectChips?.ranked.length === 0,
     startInChat: isGenericStartPage(modalData) && modalData.startInChat === true
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)

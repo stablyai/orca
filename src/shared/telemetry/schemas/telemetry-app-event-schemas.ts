@@ -154,6 +154,7 @@ export const appEventSchemas = {
   unified_sidebar_changed: lazyZodSchema(() =>
     z.object({ previous_mode: unifiedSidebarModeSchema, mode: unifiedSidebarModeSchema }).strict()
   ),
+  new_agent_loader_changed: lazyZodSchema(() => z.object({ enabled: z.boolean() }).strict()),
   unified_sidebar_threads_viewed: lazyZodSchema(() => z.object({}).strict()),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema

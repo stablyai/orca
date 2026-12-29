@@ -1,23 +1,42 @@
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   latestStructuredAgentSessionAssistantMessage,
+  turnEndedAt,
   type StructuredAgentSessionLatestRequest
 } from '#shared/agent-session/requests/structured-agent-session-latest-request'
-import { isStructuredAgentSessionCommandRow } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import {
+  commandTurnsByBody,
+  isStructuredAgentSessionCommandRow
+} from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import { agentSessionCurrentContextBody } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import {
+  readAgentJournalTurn,
+  readAgentJournalTurnOutcome
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
-import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isQuietAssistantRow } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
+import {
+  hasOnlyPlainTextBlocks,
+  isQuietAssistantRow
+} from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import { questionAskedWithoutWaiting } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { withoutCodexAutomationCardBlocks } from '#shared/agent-session/view/messages/codex-automation-cards'
 import {
   extendTaskTeardown,
   type TaskTeardownSuffix
 } from '#shared/agent-session/requests/turn-reply-task-teardown'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import { isJournalSqlNoWorkWakeTurn } from './journal-sql-wake-turn'
 import {
   compareJournalStatusPositions,
   type JournalStatusItem,
   type JournalStatusPosition
 } from './journal-status-items'
+
+/** The older reply a quiet answer still shows, and the turns after it whose newest prose is the quiet marker. */
+export type JournalQuietFallback = {
+  reply: JournalStatusItem
+  quietTurnItemIds: ReadonlySet<string>
+}
 
 /** Completed task teardown can follow an answer without turning it into commentary. */
 function markerFollowsWork(tools: Iterable<JournalStatusItem>): boolean {
@@ -43,13 +62,16 @@ type QuietSqlInput = {
   latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
 }
 
+/** Words the preview can show, and the row they came from. */
+type ShownReply = { text: string; row: JournalStatusItem }
+
 /** What one turn ending in a quiet marker holds. */
 type QuietTurn = {
   /** Its answer ahead of the marker; finding one means the turn was not quiet. */
-  answer?: string
-  newest?: string
+  answer?: ShownReply
+  newest?: ShownReply
   /** Its newest question asked without waiting. */
-  asked?: string
+  asked?: ShownReply
   /** The first row read past the turn. */
   next?: JournalStatusItem
 }
@@ -74,8 +96,8 @@ function readQuietTurn(
 ): QuietTurn {
   const { selects, floor, latestTurnOrdinal } = input
   const scope = marker.item.turnScope
-  let newest: string | undefined
-  let asked: string | undefined
+  let newest: ShownReply | undefined
+  let asked: ShownReply | undefined
   /** False once no earlier prose can be the answer. */
   let open = true
   let nextTurn: JournalStatusItem | undefined
@@ -100,9 +122,10 @@ function readQuietTurn(
     if (quiet) {
       continue
     }
-    newest ??= prose
+    const shown = { text: prose, row: row.value }
+    newest ??= shown
     if (questionAskedWithoutWaiting(item.body) !== undefined) {
-      asked ??= prose
+      asked ??= shown
     }
     if (!open || scope?.kind !== 'turn') {
       continue
@@ -124,7 +147,7 @@ function readQuietTurn(
         })
       )
       if (!blocked) {
-        return { answer: prose }
+        return { answer: shown }
       }
       boundaries = selects({
         kind: 'reply-boundaries',
@@ -158,7 +181,7 @@ function readQuietTurn(
         })
       )
     ) {
-      return { answer: prose }
+      return { answer: shown }
     }
     open = Boolean(boundary)
   }
@@ -170,7 +193,7 @@ function unansweredPreview(
   input: QuietSqlInput,
   marker: JournalStatusItem,
   { newest, asked }: QuietTurn
-): string | undefined {
+): ShownReply | undefined {
   const { selects, floor, bodyOf } = input
   const scope = marker.item.turnScope
   if (newest === undefined || scope?.kind !== 'turn') {
@@ -196,6 +219,7 @@ function unansweredPreview(
 export function resolveQuietSqlAssistant(input: QuietSqlInput): {
   assistant: string
   quietAnswer: boolean
+  quietFallback?: JournalQuietFallback
 } {
   const { selects, floor, commands, bodyOf, latestRequest, latestTurnOrdinal } = input
   let { assistant, assistantRow } = input
@@ -260,24 +284,105 @@ export function resolveQuietSqlAssistant(input: QuietSqlInput): {
     ...(keepAssistant ? {} : { turnItemId: latestTurnOrdinal?.itemId }),
     floor
   })[Symbol.iterator]()
+  let reply: JournalStatusItem | undefined
+  const quietTurnItemIds = new Set<string>()
   let marker = assistantRow
   while (marker) {
+    if (marker.item.turnScope?.kind === 'turn') {
+      quietTurnItemIds.add(marker.item.turnScope.turnItemId)
+    }
     const turn = readQuietTurn(input, marker, rows)
     // Only the newest marker's turn says whether this reply was quiet.
     if (marker === assistantRow) {
       quietAnswer = turn.answer === undefined
     }
     const shown = turn.answer ?? unansweredPreview(input, marker, turn)
-    if (shown !== undefined || !turn.next) {
-      assistant = shown ?? ''
+    if (shown || !turn.next) {
+      assistant = shown?.text ?? ''
+      reply = shown?.row
       break
     }
     const prose = quietProse(input, turn.next.item)
     if (!isQuietAssistantRow(turn.next.item, prose)) {
       assistant = prose
+      reply = turn.next
       break
     }
     marker = turn.next
   }
-  return { assistant: keepAssistant ? assistant : '', quietAnswer }
+  return {
+    assistant: keepAssistant ? assistant : '',
+    quietAnswer,
+    ...(keepAssistant && quietAnswer && reply ? { quietFallback: { reply, quietTurnItemIds } } : {})
+  }
+}
+
+/** A visual, card or other non-text block, which the prose reads leave out. */
+function showsMoreThanProse(item: JournalStatusItem['item']): boolean {
+  return (
+    item.body.kind !== 'message' ||
+    !hasOnlyPlainTextBlocks(item.body.blocks) ||
+    withoutCodexAutomationCardBlocks(item) !== item
+  )
+}
+
+/** When the shown reply's turn ended, if before `statusStartedAt`; undefined unless only successful quiet turns that showed nothing followed it. */
+export function readJournalSqlQuietReplyEndedAt(
+  state: JournalSqlStatusContext,
+  floor: number,
+  fallback: JournalQuietFallback | undefined,
+  statusStartedAt = 0
+): number | undefined {
+  const turnScope = fallback?.reply.item.turnScope
+  if (!fallback || turnScope?.kind !== 'turn') {
+    return undefined
+  }
+  const { reply, quietTurnItemIds } = fallback
+  const after = reply.position
+  const unknownUsers = state.select({ kind: 'users', unknown: true, after, floor })
+  const refusedSend = state.failedItems(floor)[Symbol.iterator]().next().value
+  if (
+    unknownUsers[Symbol.iterator]().next().value ||
+    (refusedSend && compareJournalStatusPositions(refusedSend.position, after) > 0)
+  ) {
+    return undefined
+  }
+  const commands = commandTurnsByBody(agentSessionCurrentContextBody(state.displayed, floor))
+  for (const { item, position } of state.select({ kind: 'turns', root: true, floor })) {
+    const displayed = state.displayed(item.itemId)
+    const turn = readAgentJournalTurn(displayed?.body)
+    if (item.itemId === turnScope.turnItemId) {
+      const endedAt =
+        displayed && turn && turn.state !== 'running' ? turnEndedAt(displayed, turn) : undefined
+      if (endedAt === undefined || endedAt >= statusStartedAt) {
+        return undefined
+      }
+      for (const { item: later, position: laterPosition } of state.select({
+        kind: 'assistant-after-turn',
+        turnItemId: item.itemId,
+        afterOrdinal: position.ordinal,
+        floor
+      })) {
+        // Cards have no turn, so one from the shown reply's own turn is told by its place.
+        if (
+          later.body.kind !== 'message' &&
+          compareJournalStatusPositions(laterPosition, after) < 0
+        ) {
+          continue
+        }
+        if (!isStructuredAgentSessionCommandRow(later, commands) && showsMoreThanProse(later)) {
+          return undefined
+        }
+      }
+      return endedAt
+    }
+    const quiet =
+      quietTurnItemIds.has(item.itemId) &&
+      turn !== null &&
+      readAgentJournalTurnOutcome(turn) === 'success'
+    if (!quiet && !commands.has(item.itemId) && !isJournalSqlNoWorkWakeTurn(state.scope, item)) {
+      return undefined
+    }
+  }
+  return undefined
 }
