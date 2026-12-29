@@ -8,12 +8,16 @@ import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
+import {
+  CLAUDE_STARTUP_MENUS,
+  claudeStartupMenuFooterRows
+} from '../wait/startup-dialog-blocked-signals'
 
 // A live dialog ends on its key footer; quoted dialog text in a reply does not.
 // Codex's startup trust ends `enter continue · esc back`; its mid-session pickers end `enter confirm · esc back`.
 // OMP's setup wizard ends on its default-keybinding row; custom bindings relabel it, so those panes get no card.
 const TRUST_DIALOG_FOOTER_RE =
-  /^(?:enter to confirm \u00b7 esc to (?:cancel|reject|disable|exit|start without it)|space to select \u00b7 esc to reject all|enter(?:\/esc)? (?:continue|confirm) \u00b7 (?:esc (?:quit|skip)|ctrl\+c quit)|(?<escBack>enter continue \u00b7 esc back)|up\/down select \u00b7 enter confirm \u00b7 esc skip \u00b7 ctrl\+c exit setup)$/
+  /^(?:enter(?:\/esc)? (?:continue|confirm) \u00b7 (?:esc (?:quit|skip)|ctrl\+c quit)|(?<escBack>enter continue \u00b7 esc back)|up\/down select \u00b7 enter confirm \u00b7 esc skip \u00b7 ctrl\+c exit setup)$/
 const TRUST_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([
   'agent-trust-workspace',
   'codex-trust-workspace'
@@ -27,15 +31,7 @@ const STARTUP_MENU_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new 
 ])
 // Claude's Ink select: one- or two-space margin, then the cursor or a space, then the label.
 const INK_CHOICE_ROW_RE = /^ {1,2}([\u276f ]) (\S.*?)\s*$/
-// Choice counts verified on Claude 2.1.316-2.1.358; a wrapped label adds a row, so a mismatch is not aimable.
-const CLAUDE_MENU_CHOICE_COUNTS: readonly (readonly [RegExp, number])[] = [
-  [/new mcp server found/, 3],
-  [/detected a custom api key/, 2],
-  [/running in bypass permissions mode/, 2],
-  [/allow external claude\.md file imports/, 2],
-  [/^code mode \(experimental\)/, 2],
-  [/^adding a new directory:/, 2]
-]
+const CODE_MODE_FEEDBACK_NOTE_RE = /^tell us how it goes with \/feedback$/i
 // Claude's multi-select for several new .mcp.json servers (2.1.322): ticked rows, then the submit row.
 const CLAUDE_MCP_SERVERS_HEADING_RE = /^(\d+) new mcp servers found/
 const INK_CHECKBOX_ROW_RE = /^ {2}([\u276f ]) \[([\u2714 ])\] (\S.*?)\s*$/
@@ -52,14 +48,9 @@ const TRUST_DIALOG_CURSOR_RE = /^[\u276f\u203a]/
 function normalizedLines(rows: string[]): string[] {
   const lines = rows.map((line) => line.trim().toLowerCase()).filter(Boolean)
   // Narrow panes wrap the key footer onto two rows; rejoin it so the footer stays lines.at(-1).
-  if (
-    lines.length >= 2 &&
-    !TRUST_DIALOG_FOOTER_RE.test(lines.at(-1)!) &&
-    TRUST_DIALOG_FOOTER_RE.test(`${lines.at(-2)} ${lines.at(-1)}`)
-  ) {
-    return [...lines.slice(0, -2), `${lines.at(-2)} ${lines.at(-1)}`]
-  }
-  return lines
+  return claudeStartupMenuFooterRows(lines) === 2
+    ? [...lines.slice(0, -2), `${lines.at(-2)} ${lines.at(-1)}`]
+    : lines
 }
 
 /** The startup dialog owning the screen, or null when the screen is anything else. */
@@ -74,7 +65,8 @@ function offersChoice(lines: string[], choice: RegExp): boolean {
 }
 
 function dialogReason(lines: string[]): RuntimeTerminalWaitBlockedReason | null {
-  if (!TRUST_DIALOG_FOOTER_RE.test(lines.at(-1) ?? '')) {
+  const footer = lines.at(-1) ?? ''
+  if (claudeStartupMenuFooterRows([footer]) === 0 && !TRUST_DIALOG_FOOTER_RE.test(footer)) {
     return null
   }
   // The live footer is the last line, so the whole grid can be read; a tall dialog's heading sits above the tail window.
@@ -88,29 +80,37 @@ function dialogReason(lines: string[]): RuntimeTerminalWaitBlockedReason | null 
   return reason && STARTUP_MENU_REASONS.has(reason) ? reason : null
 }
 
-/** The last non-blank block below `rule` holding the Ink cursor (skipping wrapped footers and trailing notes). */
-function inkChoiceBlock(rows: string[], rule: number): { start: number; end: number } {
+/** The block of non-blank rows above the key footer (and optional Code Mode feedback note). */
+function inkChoiceBlock(rows: string[]): { start: number; end: number } {
   let end = rows.length - 1
-  while (end > rule) {
-    while (end > rule && !rows[end].trim()) {
-      end -= 1
-    }
-    let start = end
-    while (start > rule && rows[start - 1].trim()) {
-      start -= 1
-    }
-    if (rows.slice(start, end + 1).some((row) => row.includes('\u276f'))) {
-      return { start, end }
-    }
-    end = start - 1
+  while (end >= 0 && !rows[end].trim()) {
+    end -= 1
   }
-  return { start: rule, end: rule }
+  // Skip the verified 1- or 2-row footer and the blank rows above it.
+  end -= claudeStartupMenuFooterRows(rows.filter((row) => row.trim() !== '')) || 1
+  let block = nonBlankBlock(rows, end)
+  const text = rows.slice(Math.max(0, block.start), block.end + 1).map((r) => r.trim())
+  if (CODE_MODE_FEEDBACK_NOTE_RE.test(text.join(' '))) {
+    block = nonBlankBlock(rows, block.start - 1)
+  }
+  return block
+}
+
+function nonBlankBlock(rows: string[], end: number): { start: number; end: number } {
+  while (end >= 0 && !rows[end].trim()) {
+    end -= 1
+  }
+  let start = end
+  while (start > 0 && rows[start - 1].trim()) {
+    start -= 1
+  }
+  return { start, end }
 }
 
 /** The choice rows aimed from the highlighted row; [] when they do not read as the heading's verified menu. */
 function inkMenuChoices(choiceRows: string[], heading: string): NativeChatStartupMenuChoice[] {
   // The dialog's own heading, not leftover text above it, sets how many rows are choices.
-  const expected = CLAUDE_MENU_CHOICE_COUNTS.find(([re]) => re.test(heading.toLowerCase()))?.[1]
+  const expected = CLAUDE_STARTUP_MENUS.find((m) => m.heading.test(heading.toLowerCase()))?.choices
   const matches = choiceRows.map((row) => INK_CHOICE_ROW_RE.exec(row))
   const cursor = matches.findIndex((match) => match?.[1] === '\u276f')
   if (
@@ -179,7 +179,7 @@ function inkMenu(
   if (rule === -1) {
     return null
   }
-  const block = inkChoiceBlock(rows, rule)
+  const block = inkChoiceBlock(rows)
   if (block.start <= rule) {
     return null
   }

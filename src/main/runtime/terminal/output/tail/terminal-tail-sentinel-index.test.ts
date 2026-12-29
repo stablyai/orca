@@ -106,4 +106,12 @@ describe('terminal tail sentinel index carried window', () => {
     }
     expect(tailMayContainBlockedSignal(sim.lines)).toBe(false)
   })
+
+  it('ignores incidental picker wording such as "space to select" in the cheap sentinel', () => {
+    const sim = newSim()
+    feed(sim, 'Press space to select an item\nNo, start without it\n')
+    expect(tailMayContainBlockedSignal(sim.lines)).toBe(false)
+    feed(sim, '       Enable selected\n')
+    expect(tailMayContainBlockedSignal(sim.lines)).toBe(true)
+  })
 })

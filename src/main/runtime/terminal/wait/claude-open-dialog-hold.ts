@@ -1,4 +1,5 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { claudeStartupMenuFooterRows } from './startup-dialog-blocked-signals'
 
 // Why a cap: Esc posts no hook, so with no screen to read a dismissed dialog's row can outlive it;
 // a draft can be misread or Orca's own.
@@ -6,9 +7,7 @@ export const USER_INPUT_HOLD_CAP_MS = 10 * 60_000
 // A dialog is painted at the bottom of the screen; older rows are scrollback.
 const DIALOG_REGION_LINES = 14
 const AGENT_DIALOG_FOOTER_RE = /[Ee]nter to select|Esc to cancel/
-const CLAUDE_DIALOG_FOOTER_RE = new RegExp(
-  String.raw`[Ee]nter to select|[Ee]sc to cancel|[Ee]nter to confirm \u00b7 [Ee]sc to (?:reject|disable|exit|start without it)|[Ss]pace to select \u00b7 [Ee]sc to reject all`
-)
+const CLAUDE_DIALOG_FOOTER_RE = /[Ee]nter to select|[Ee]sc to cancel/
 // The free-text row says "enter to submit"; the end anchor keeps the footer the last painted text.
 const CLAUDE_QUESTION_FOOTER_RE = /[Ee]nter to (?:select|submit)\b.*[Ee]sc to cancel$/
 // Why String.raw: the orcad bundle must stay ASCII, and the formatter unescapes regex literals.
@@ -66,13 +65,17 @@ export function showsClaudeDialog(lines: readonly string[]): boolean {
   return (
     region.some((line) => CLAUDE_DIALOG_FOOTER_RE.test(line)) ||
     CLAUDE_DIALOG_FOOTER_RE.test(joinedFooter(region)) ||
+    claudeStartupMenuFooterRows(region) > 0 ||
     hasCursoredOptionList(region)
   )
 }
 
 /** Only the footer of an open dialog, never older rows or a typed list that look like one. */
 export function endsInClaudeDialog(lines: readonly string[]): boolean {
-  return CLAUDE_DIALOG_FOOTER_RE.test(joinedFooter(dialogRegion(lines)))
+  const region = dialogRegion(lines)
+  return (
+    CLAUDE_DIALOG_FOOTER_RE.test(joinedFooter(region)) || claudeStartupMenuFooterRows(region) > 0
+  )
 }
 
 /** Without a hook, require both the active option list and the question's keyboard footer. */
