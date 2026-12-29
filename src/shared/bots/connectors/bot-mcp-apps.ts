@@ -312,7 +312,7 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
   {
     id: 'fish-voice-agents',
     name: 'Fish Audio',
-    line: 'Manage voice agents and review call metrics',
+    line: 'Build, test, and deploy human-like AI voice agents powered by Fish Audio’s voice models.',
     url: 'https://api.fish.audio/mcp/voice-agents',
     signIn: 'browser',
     category: 'sales'
