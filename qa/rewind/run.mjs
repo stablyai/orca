@@ -327,7 +327,7 @@ if (PHASE === 'fault') {
 // #91079: a backup that is kept names the files in it.
 if (PHASE === 'blist') {
   await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
-  const { createHash } = await import('node:crypto'), H = (f) => createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 12)
+  const fs = await import('node:fs'), { createHash } = await import('node:crypto'), H = (f) => createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 12)
   const check = (name, res, agent, show) => {
     const dir = res.partlyRestored?.backupDir, inside = dir && existsSync(dir) ? readdirSync(dir).sort() : [], list = inside.includes('files.txt') ? readFileSync(join(dir, 'files.txt'), 'utf8') : null, lines = (list ?? '').split('\n').filter(Boolean), blobs = inside.filter((x) => x !== 'files.txt'), wrong = [], paths = Object.keys(agent)
     for (const b of blobs) { const l = lines.find((x) => x.startsWith(b + ': ')), rel = l && paths.find((x) => show(x) === l.slice(b.length + 2)); if (!l) wrong.push(b + ' has no line'); else if (!rel) wrong.push('no such file in the project: ' + l); else if (H(join(dir, b)) !== agent[rel]) wrong.push('other content: ' + l) }
