@@ -1,6 +1,7 @@
 // The shell owns pairing and transport; carry its existing client through the page bridge.
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { BridgeRpcClient } from '../../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
+import { followPageVisibility } from '../../mobile-web-shell/bridge/page-lifecycle/page-foreground-clock'
 import { BRIDGE_PAGE_CLIENT_ID } from '../../mobile-web-shell/bridge/client-state/bridge-page-client-identity'
 import type {
   PageBackConsumer,
@@ -13,11 +14,7 @@ import {
 } from '../../navigation/route-shown'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
-import {
-  RpcClientContext,
-  useOptionalRpcClientContext,
-  type RpcClientContextValue
-} from './rpc-client-context-contract'
+import { RpcClientContext, type RpcClientContextValue } from './rpc-client-context-contract'
 
 // Keep page session routing separate from the shared screen client contract.
 const PageClientCtx = createContext<BridgeRpcClient | null>(null)
@@ -30,6 +27,7 @@ export function RpcClientProvider({
   client: BridgeRpcClient
   children: ReactNode
 }) {
+  useEffect(() => followPageVisibility(document), [])
   const acquiredRef = useRef<Set<string>>(new Set())
 
   const value = useMemo<RpcClientContextValue>(() => {
@@ -135,8 +133,6 @@ export function usePageBridgeClient(): BridgeRpcClient {
   }
   return client
 }
-
-export { useOptionalRpcClientContext }
 
 export function useRpcClientContext(): RpcClientContextValue {
   const value = useContext(RpcClientContext)

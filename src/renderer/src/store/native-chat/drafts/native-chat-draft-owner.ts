@@ -2,6 +2,7 @@ import {
   nativeChatDraftScopeTabId,
   parseDraftPane,
   pendingCreationId,
+  questionAnswerSessionIdOfDraftScope,
   structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
@@ -18,11 +19,14 @@ import type { AppState } from '@/store/types'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
 import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
+const chatSessionIdOfDraftScope = (scopeKey: string): string | null =>
+  structuredAgentSessionIdOfDraftScope(scopeKey) ?? questionAnswerSessionIdOfDraftScope(scopeKey)
+
 function workspaceOfDraftScope(
   state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'>,
   scopeKey: string
 ): string | null {
-  const sessionId = structuredAgentSessionIdOfDraftScope(scopeKey)
+  const sessionId = chatSessionIdOfDraftScope(scopeKey)
   return sessionId !== null
     ? (structuredChatWorkspacesBySessionId(state.unifiedTabsByWorktree, sessionId)[0] ?? null)
     : chatWorkspaceByTabId(state.tabsByWorktree, nativeChatDraftScopeTabId(scopeKey))
@@ -56,7 +60,7 @@ export function resolveNativeChatDraftOwner(
   if (!workspaceId) {
     return undefined
   }
-  const id = structuredAgentSessionIdOfDraftScope(scopeKey)
+  const id = chatSessionIdOfDraftScope(scopeKey)
   const tab = id
     ? structuredChatTabBySessionId(state.unifiedTabsByWorktree, workspaceId, id)
     : undefined

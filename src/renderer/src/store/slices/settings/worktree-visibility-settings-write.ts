@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
@@ -16,7 +17,7 @@ function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   worktreeVisibilityDefaults: WorktreeVisibilityDefaults | undefined
 ) {
-  return callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+  return callRuntimeRpc(
     target,
     'settings.update',
     { worktreeVisibilityDefaults },
@@ -119,7 +120,7 @@ export async function persistVisibilityAwareSettings(args: {
         : currentSettings
     let nextSettings = localSettings
     if (target.environmentId === supportedRuntimeEnvironmentId) {
-      let result: { settings: Partial<GlobalSettings> }
+      let result: RpcResultByMethod['settings.update']
       try {
         result = await writeRuntimeWorktreeVisibilityDefaults(target, worktreeVisibilityDefaults)
       } catch (error) {

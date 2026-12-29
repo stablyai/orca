@@ -177,6 +177,13 @@
   {
     "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
+    "text": "Microsoft Teams",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
+    "kind": "object-property:label",
     "text": "Discord",
     "dynamic": false,
     "count": 1

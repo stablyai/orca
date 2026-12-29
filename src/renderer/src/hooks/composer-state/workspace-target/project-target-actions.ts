@@ -27,6 +27,7 @@ export function useProjectTargetActions(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
+    | 'sparseCheckout'
     | 'targetChangeActions'
   >
 ) {
@@ -35,6 +36,8 @@ export function useProjectTargetActions(
     defaultWorktreeHostId,
     eligibleRepos,
     projectGroups,
+    projectChips,
+    projectPicker,
     projectHostSetups,
     projects,
     repos,
@@ -66,12 +69,8 @@ export function useProjectTargetActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const {
-    setSparseDirectories,
-    setSparseEnabled,
-    setSparseSelectedPresetId,
-    smartSourceSelectionRef
-  } = groups.asyncComposerState
+  const { smartSourceSelectionRef } = groups.asyncComposerState
+  const { reset: resetSparseCheckout } = groups.sparseCheckout
   const { handleRepoChange } = groups.targetChangeActions
 
   const applyProjectGroupSelection = useCallback(
@@ -93,9 +92,7 @@ export function useProjectTargetActions(
         setLinkedWorkItem(null)
         setLinkedTaskSourceContext(null)
       }
-      setSparseEnabled(false)
-      setSparseDirectories('')
-      setSparseSelectedPresetId(null)
+      resetSparseCheckout()
       setBaseBranch(undefined)
       setPushTarget(undefined)
       setBranchNameOverride(undefined)
@@ -117,9 +114,7 @@ export function useProjectTargetActions(
       setLinkedGitLabMR,
       setLinkedWorkItem,
       setLinkedTaskSourceContext,
-      setSparseEnabled,
-      setSparseDirectories,
-      setSparseSelectedPresetId,
+      resetSparseCheckout,
       setBaseBranch,
       setPushTarget,
       setBranchNameOverride,
@@ -195,10 +190,15 @@ export function useProjectTargetActions(
         ? (currentHostId ?? defaultWorktreeHostId)
         : (defaultWorktreeHostId ?? currentHostId)
       const fallbackHostId = userSelectedHostRef.current ? defaultWorktreeHostId : currentHostId
+      const listed = projectChips && projectPicker.listed.some((row) => row.id === projectId)
       const nextResolution = resolveWorkspaceCreationTarget({
-        eligibleRepos,
+        ...(listed
+          ? projectPicker.projectRows
+          : {
+              eligibleRepos,
+              projectHostSetups: getProjectRowHostSetups(projectOptions, projectHostSetups)
+            }),
         projects,
-        projectHostSetups: getProjectRowHostSetups(projectOptions, projectHostSetups),
         projectId: option?.kind === 'project' ? option.projectId : projectId,
         preferredHostId,
         focusedHostScope: workspaceHostScope,
@@ -230,6 +230,8 @@ export function useProjectTargetActions(
       handleRepoChange,
       isProjectGroupTarget,
       projectGroups,
+      projectChips,
+      projectPicker,
       projectHostSetups,
       projectOptions,
       projects,

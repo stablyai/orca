@@ -2,6 +2,7 @@ import { endsSourceBreak } from './html-emphasis-delimiter'
 import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
 import { escapeFenceLikeLines } from './markdown-paragraph-escape'
 import {
+  BARE_MARKER_ATTRIBUTE,
   BLANK_BEFORE_ATTRIBUTE,
   ITEM_BLOCKS_ATTRIBUTE,
   WRAP_INDENT_ATTRIBUTE
@@ -233,8 +234,8 @@ export function directNestedLists(item: Element): Element[] {
 }
 
 // An empty task saves as a bare `- [ ]` rather than leaving trailing whitespace on its line.
-function itemLine(prefix: string, text: string, isTask: boolean): string {
-  return isTask && !text ? prefix.trimEnd() : prefix + text
+function itemLine(prefix: string, text: string, trim: boolean): string {
+  return trim && !text ? prefix.trimEnd() : prefix + text
 }
 
 // Blank separator lines stay empty; every other line after the first takes the indent.
@@ -295,7 +296,8 @@ export function listMarkdown(
       const text = escapeRuleText(marker, itemText, indent)
       // Outside a code block only a wrap break writes a newline, so a one-line item skips the lookup.
       const followingIndent = !blockMarkdown && text.includes('\n') ? wrappedIndent() : continuation
-      const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), isTask)
+      const trim = isTask || item.hasAttribute(BARE_MARKER_ATTRIBUTE)
+      const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), trim)
       const childIndent =
         legacyChildIndent && tag === 'ol' && !blockMarkdown ? `${indent}  ` : continuation
       const nested = directNestedLists(item)

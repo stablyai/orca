@@ -1,7 +1,7 @@
 import type { FileExplorerRow } from './file-tree'
 import type { UploadRow } from './mobile-file-explorer-upload-queue'
 
-/** An upload shown inside the folder it goes to, until the real row replaces it. */
+/** Upload progress shown near the destination until the file appears. */
 export type UploadNode = {
   id: string
   relativePath: string
@@ -30,13 +30,22 @@ export function withUploadRows(
   const merged: FileExplorerRow[] = []
   const placed = new Set<string>()
   for (const row of rows) {
-    merged.push(row)
-    if (
+    const open =
       row.kind === 'directory' &&
       (view === 'search' || view.has(row.folderChain?.[0] ?? row.relativePath))
-    ) {
+    // Place uploads to folded parents above the folder so its children stay together.
+    if (open && row.folderChain) {
       for (const upload of uploads) {
-        if (upload.parent === row.relativePath || row.folderChain?.includes(upload.parent)) {
+        if (upload.parent !== row.relativePath && row.folderChain.includes(upload.parent)) {
+          merged.push({ ...node(upload, row.depth), showDestination: true })
+          placed.add(upload.id)
+        }
+      }
+    }
+    merged.push(row)
+    if (open) {
+      for (const upload of uploads) {
+        if (upload.parent === row.relativePath) {
           merged.push(node(upload, row.depth + 1))
           placed.add(upload.id)
         }

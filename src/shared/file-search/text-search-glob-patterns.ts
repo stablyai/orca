@@ -97,7 +97,7 @@ function rootDotSlashGlob(glob: string): string {
 
 // Why: macOS often stores names decomposed (NFD) while typed globs are composed (NFC), and rg matches
 // glob bytes exactly; a class is left alone because renormalizing would change its members.
-function withUnicodeSpellings(globs: string[]): string[] {
+export function withUnicodeSpellings(globs: string[]): string[] {
   return globs.flatMap((glob) =>
     glob.includes('[') ? [glob] : [...new Set([glob, glob.normalize('NFC'), glob.normalize('NFD')])]
   )

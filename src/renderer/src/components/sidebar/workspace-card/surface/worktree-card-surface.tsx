@@ -14,6 +14,7 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import { useCardThreadRows } from '../../threads/unified/use-card-thread-rows'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
 let contentObserver: ResizeObserver | undefined
@@ -46,7 +47,22 @@ function trackGridTransition(event: React.TransitionEvent<HTMLDivElement>): void
   }
 }
 
-export function WorktreeCardSurface({ card }: { card: WorktreeCardController }): React.JSX.Element {
+type CardSurfaceProps = { card: WorktreeCardController }
+
+export function WorktreeCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  return card.settings?.experimentalUnifiedSidebar === true ? (
+    <UnifiedCardSurface card={card} />
+  ) : (
+    <CardSurface card={card} />
+  )
+}
+
+function UnifiedCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  const threadRows = useCardThreadRows(card)
+  return <CardSurface card={threadRows ? { ...card, threadRows } : card} />
+}
+
+function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
   const {
     worktree,
     selectedWorktrees,
@@ -220,7 +236,10 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       {cardTrigger}
       {lineageChildren ? (
         <div
-          className={cn('relative space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
+          className={cn(
+            'relative space-y-1 has-[>[data-slot=collapsible]]:mt-0',
+            newCardStyle ? 'mt-1.5' : 'mt-3'
+          )}
           data-worktree-lineage-children=""
           style={{
             marginLeft: fullWidthChildMarginLeft,
