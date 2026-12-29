@@ -73,9 +73,10 @@ export function createNativeChatComposerWorkspaceSelector(
     head?: string
   } = {}
   return (state: AppState) => {
+    const pending = creationId ? state.pendingWorktreeCreations[creationId] : undefined
     const pendingOwner = creationId ? pendingChatAccountOwner(state, creationId) : undefined
     const worktreeId = pendingOwner
-      ? pendingOwner.sourceWorktreeId
+      ? pending?.worktreeId
       : (target?.worktreeId ?? selectOwner(state))
     const unified = worktreeId ? workspaceTabs(state.unifiedTabsByWorktree, worktreeId) : undefined
     if (unifiedBucket !== unified) {
@@ -109,6 +110,7 @@ export function createNativeChatComposerWorkspaceSelector(
       worktreeId,
       explicitHost,
       pendingOwner?.hostId,
+      pending?.request,
       unified,
       state.structuredSessionLaunchDirectoryByTabId[tabId],
       ...Object.values(catalog),
@@ -168,15 +170,22 @@ export function createNativeChatComposerWorkspaceSelector(
         repoName !== identity.branchName
           ? repoName
           : row?.displayName
-      presentation = {
-        worktreeId: row?.id,
-        repoId: repo?.id,
-        checkout,
-        kind,
-        path: path ?? undefined,
-        branch: row?.branch,
-        head: row?.head
-      }
+      // The transport uses the source checkout for account ownership only.
+      presentation =
+        pending && !row
+          ? {
+              checkout: pending.request.displayName || pending.request.name,
+              branch: pending.request.branchNameOverride
+            }
+          : {
+              worktreeId: row?.id,
+              repoId: repo?.id,
+              checkout,
+              kind,
+              path: path ?? undefined,
+              branch: row?.branch,
+              head: row?.head
+            }
     }
     const machine = selectMachine(state, context)
     if (presentation.hostId !== context.host || presentation.machine !== machine) {

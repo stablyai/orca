@@ -3,7 +3,6 @@ import { Check, Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-re
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
-import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -88,10 +87,6 @@ export function NativeChatComposerWorkspace({
     toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
   }
   const identityCopy = useClipboardTextCopyFeedback(identityCopyValue ?? '', { onCopyError })
-  const checkoutCopyValue = path
-    ? formatClipboardFilePath(path, hostId ?? 'unresolved')
-    : (checkout ?? '')
-  const checkoutCopy = useClipboardTextCopyFeedback(checkoutCopyValue, { onCopyError })
   const copiedLabel = t('components.native-chat.copyMessage.copied', 'Copied')
   const copyIdentityButton =
     identity && label ? (
@@ -148,38 +143,22 @@ export function NativeChatComposerWorkspace({
       {checkout && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
+            <span
               className={
                 identity
-                  ? 'hidden h-5.5 min-w-0 max-w-56 shrink justify-start @sm:flex'
-                  : 'h-5.5 min-w-0 max-w-56 shrink justify-start'
+                  ? 'hidden h-5.5 min-w-0 max-w-56 items-center gap-1 px-1.5 @sm:flex'
+                  : 'flex h-5.5 min-w-0 max-w-56 items-center gap-1 px-1.5'
               }
-              aria-label={t(
-                'components.native-chat.composerWorkspace.copyIdentity',
-                'Copy {{value0}}',
-                { value0: checkoutCopyValue }
-              )}
-              onClick={() => void checkoutCopy.copyText()}
             >
-              {checkoutCopy.status === 'copied' ? (
-                <Check className="size-3 text-status-success" aria-hidden />
-              ) : (
-                <Folder className="size-3" aria-hidden />
-              )}
+              <Folder className="size-3 shrink-0" aria-hidden />
               <span className={FOOTER_TEXT}>{checkout}</span>
-            </Button>
+            </span>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
-            {path}
+            {path ?? checkout}
           </TooltipContent>
         </Tooltip>
       )}
-      <span role="status" className="sr-only">
-        {checkoutCopy.status === 'copied' && copiedLabel}
-      </span>
       <span role="status" className="sr-only">
         {identityCopy.status === 'copied' && copiedLabel}
       </span>
