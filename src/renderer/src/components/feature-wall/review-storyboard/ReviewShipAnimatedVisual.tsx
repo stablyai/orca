@@ -257,6 +257,7 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
                 type="button"
                 className="ravs-sc-sparkle"
                 data-commit-sparkle
+                inert
                 aria-label={t(
                   'auto.components.feature.wall.ReviewShipAnimatedVisual.d1a7f15876',
                   'Generate commit message with AI'
@@ -314,6 +315,7 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
               type="button"
               className="ravs-pr-gen-btn"
               data-pr-gen-btn
+              inert
               aria-label={t(
                 'auto.components.feature.wall.ReviewShipAnimatedVisual.e4473d438f',
                 'Generate with AI'
@@ -370,7 +372,7 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
                 <span data-pr-body-typed />
               </div>
             </div>
-            <div className="ravs-pr-footer">
+            <div className="ravs-pr-footer" inert>
               <button type="button" className="ravs-pr-btn is-outline">
                 {t('auto.components.feature.wall.ReviewShipAnimatedVisual.62544e0852', 'Cancel')}
               </button>

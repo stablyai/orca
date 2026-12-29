@@ -85,8 +85,7 @@ function TourPage(props: FeatureWallBodyProps & { page: FeatureWallTourPage }): 
   const setupControls = getSetupControls(page, props)
   const stage = (
     <div className={cn('flex w-full items-start justify-center', layout.stageHeight)}>
-      {/* The visuals draw demo buttons that do nothing, so Tab and screen readers skip them. */}
-      <div className={cn('max-w-full', layout.visualClassName)} inert>
+      <div className={cn('max-w-full', layout.visualClassName)}>
         <TourVisual page={page} onboarding={onboarding} reducedMotion={prefersReducedMotion} />
       </div>
     </div>
