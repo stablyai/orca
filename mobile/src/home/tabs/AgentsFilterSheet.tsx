@@ -189,8 +189,8 @@ function AgentsFilterContent({
       />
       <ProjectChoices
         projects={projects}
-        // Two computers can each hold a project of the same name.
-        hosts={hosts.length > 1 && hostFilter === null ? hosts : []}
+        // Two computers can each hold a project of the same name, and one picked earlier stays listed.
+        hosts={new Set(projects.map(({ hostId: id }) => id)).size > 1 ? hosts : []}
         picked={picked}
         onPick={(next) => onViewChange({ ...view, projects: next })}
       />

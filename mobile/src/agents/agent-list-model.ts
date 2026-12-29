@@ -106,9 +106,10 @@ function groupRows(
   return [...groups.values()]
 }
 
-// Two projects can share a name; a folder workspace's id names no project, so its group's name stands in.
+// Two projects can share a name; a folder workspace's id names no project, so its server and group's name stand in.
 function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
-  return `${hostId}:${splitWorktreeId(entry.worktreeId)?.repoId ?? entry.repo}`
+  const repoId = splitWorktreeId(entry.worktreeId)?.repoId
+  return `${hostId}:${repoId ?? `${entry.executionHost?.id ?? ''}:${entry.repo}`}`
 }
 
 // Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
