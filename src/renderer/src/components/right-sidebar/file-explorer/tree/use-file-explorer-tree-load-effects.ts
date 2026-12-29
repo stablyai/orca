@@ -85,9 +85,8 @@ export function useFileExplorerTreeLoadEffects({
   const lastWorkspaceKeyRef = useRef<string | null>(null)
   useEffect(
     () => () => {
-      lastWorkspaceOwnerKeyRef.current = null
+      // Activity disconnects effects while hidden. Relist on reveal, but retain the selection's workspace.
       lastOwnerKeyRef.current = null
-      lastWorkspaceKeyRef.current = null
     },
     []
   )
