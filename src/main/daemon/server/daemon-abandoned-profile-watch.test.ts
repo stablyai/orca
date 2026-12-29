@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   DaemonAbandonedProfileWatch,
@@ -86,7 +86,7 @@ it('checks the deleted headless profile when its socket is still published', asy
   startWatch({
     tokenPath: () => join(profile, 'daemon', 'daemon.token'),
     endpointLost: () => false,
-    headlessTestProfile: profile,
+    headlessTestProfile: `  ${profile}${sep}daemon${sep}..  `,
     isFolderMissing: async (checked) => checked === profile
   })
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
