@@ -1,3 +1,4 @@
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
@@ -25,26 +26,21 @@ import { isSshTargetBrowsingRouted } from './desktop-browser-bridge-unrouted-syn
 const ATTACH_TIMEOUT_MS = 15_000
 type Connections = Pick<SshConnectionManager, 'getState'> | null
 
-export function bridgeCandidate(environmentId: string, targetId: string, connections: Connections) {
-  const target = getSshTargetRegistryStore()?.getTarget(targetId)
-  if (
-    !target ||
-    getManagedOrcadFenceEnvironmentId(target) !== environmentId ||
-    isTeamBrowserUseBlocked() ||
-    !isRemoteCliControlAllowed(target) ||
-    isDesktopBrowserBridgeHostStopped(targetId) ||
-    connections?.getState(targetId)?.status !== 'connected' ||
-    isRuntimeEnvironmentManuallyDisconnected(environmentId) ||
-    !isSshTargetBrowsingRouted(targetId)
-  ) {
-    return
-  }
-  return {
-    environmentId,
-    targetId,
-    hostLabel: target.label,
-    canDisallow: !isRuntimeOwnedSshTarget(target)
-  }
+export function isBridgeCandidate(
+  environmentId: string,
+  target: SshTarget | undefined,
+  connections: Connections
+): boolean {
+  return (
+    !!target &&
+    getManagedOrcadFenceEnvironmentId(target) === environmentId &&
+    !isTeamBrowserUseBlocked() &&
+    isRemoteCliControlAllowed(target) &&
+    !isDesktopBrowserBridgeHostStopped(target.id) &&
+    connections?.getState(target.id)?.status === 'connected' &&
+    !isRuntimeEnvironmentManuallyDisconnected(environmentId) &&
+    isSshTargetBrowsingRouted(target.id)
+  )
 }
 
 export async function listDesktopBrowserBridgeCandidates(
@@ -52,10 +48,13 @@ export async function listDesktopBrowserBridgeCandidates(
   connections: Connections
 ) {
   const candidates = []
+  if (isTeamBrowserUseBlocked()) {
+    return []
+  }
   // Recipes also claim managed servers, even when hidden from SSH settings.
   for (const target of getSshTargetRegistryStore()?.getOrcadRuntimeClaims().listTargets() ?? []) {
     const environmentId = getManagedOrcadFenceEnvironmentId(target)
-    if (!environmentId || !bridgeCandidate(environmentId, target.id, connections)) {
+    if (!environmentId || !isBridgeCandidate(environmentId, target, connections)) {
       continue
     }
     try {
@@ -66,10 +65,12 @@ export async function listDesktopBrowserBridgeCandidates(
     } catch {
       continue
     }
-    const current = bridgeCandidate(environmentId, target.id, connections)
-    if (current) {
-      candidates.push(current)
-    }
+    candidates.push({
+      environmentId,
+      targetId: target.id,
+      hostLabel: target.label,
+      canDisallow: !isRuntimeOwnedSshTarget(target)
+    })
   }
   return candidates
 }
@@ -100,7 +101,9 @@ export async function attachDesktopBrowserBridge(
   ])
   if (guard) {
     guard.signal.throwIfAborted()
-    guard.check(getOrcadSshDeployment(environment)?.sshTargetId)
+    guard.check(
+      environment.id === environmentId ? getOrcadSshDeployment(environment)?.sshTargetId : undefined
+    )
   }
   const connection = getPreferredPairedRuntimeConnection(environment)
   return subscribePreparedRemoteRuntimeTransport(

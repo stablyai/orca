@@ -11,6 +11,7 @@ import {
   areActiveTeamCapabilitiesKnown,
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { getSshTargetRegistryStore } from '../ssh/targets/ssh-target-registry'
 import { connectionManager, persistedStore } from '../ssh/application/ssh-application-context'
 import {
   copyDesktopBrowserBridgeStops,
@@ -19,7 +20,7 @@ import {
 } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import {
   attachDesktopBrowserBridge,
-  bridgeCandidate,
+  isBridgeCandidate,
   listDesktopBrowserBridgeCandidates,
   supportsBridge
 } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-sockets'
@@ -31,12 +32,16 @@ import {
 export function createHostedBridge(root: string, control: BackendPortRpc) {
   let installed = false
   let active = false
-  const sockets = new Map<string, { targetId: string; retire(): void }>()
+  const sockets = new Map<string, { targetId?: string; retire(): void }>()
   function eligible(environmentId: string, targetId: string) {
     return (
       active &&
       areActiveTeamCapabilitiesKnown() &&
-      bridgeCandidate(environmentId, targetId, connectionManager)
+      isBridgeCandidate(
+        environmentId,
+        getSshTargetRegistryStore()?.getTarget(targetId),
+        connectionManager
+      )
     )
   }
   function retireAll() {
@@ -59,7 +64,7 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
       return
     }
     for (const [id, socket] of sockets) {
-      if (!eligible(id, socket.targetId)) {
+      if (socket.targetId && !eligible(id, socket.targetId)) {
         socket.retire()
       }
     }
@@ -137,13 +142,15 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     signal: AbortSignal,
     retire: () => void
   ) {
-    const targetId = await candidate(environmentId)
-    signal.throwIfAborted()
-    if (sockets.has(environmentId) || !eligible(environmentId, targetId)) {
+    if (sockets.has(environmentId)) {
       throw new Error('Browser bridge host unavailable')
     }
-    sockets.set(environmentId, { targetId, retire })
+    // A reset must also cancel an open still reading the pairing.
+    sockets.set(environmentId, { retire })
     signal.addEventListener('abort', () => sockets.delete(environmentId), { once: true })
+    const targetId = await candidate(environmentId)
+    signal.throwIfAborted()
+    sockets.set(environmentId, { targetId, retire })
     return attachDesktopBrowserBridge(root, environmentId, callbacks, {
       signal,
       check(current) {
