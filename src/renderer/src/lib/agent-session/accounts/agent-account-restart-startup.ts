@@ -29,7 +29,10 @@ import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import {
+  resolveResumeLaunchRecipe,
+  UnknownResumeCopyError
+} from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
@@ -148,17 +151,26 @@ export function resolveAgentAccountRestartResumeStartup(
     args.startupCwd !== undefined
       ? (args.startupCwd ?? undefined)
       : state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd
-  const startupPlan = buildAgentResumeStartupPlan({
-    agent,
-    providerSession,
-    cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(
+  let recipe
+  try {
+    recipe = resolveResumeLaunchRecipe(
       launchConfig,
       agent,
       providerSession,
       // Why null: this client's proxy and CA paths are wrong on a paired server.
       clientRunsWorkspace(state, args.worktreeId) ? state.settings : null
-    ),
+    )
+  } catch (error) {
+    if (!(error instanceof UnknownResumeCopyError)) {
+      throw error
+    }
+    return null
+  }
+  const startupPlan = buildAgentResumeStartupPlan({
+    agent,
+    providerSession,
+    cmdOverrides: state.settings?.agentCmdOverrides ?? {},
+    ...recipe,
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,

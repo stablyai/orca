@@ -10,6 +10,8 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { resolveAgentAccountRestartResumeStartup } from '../accounts/agent-account-restart-startup'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
 
 const initialAppStoreState = useAppStore.getState()
@@ -156,5 +158,62 @@ describe('stale sleeping records whose conversation is claimed by a live pane', 
 
     captureAllSleepingAgentSessions('periodic')
     expect(recordOfPane()).toBeUndefined()
+  })
+})
+
+describe('restoring a workspace with a deleted copy', () => {
+  afterEach(() => {
+    useAppStore.setState(initialAppStoreState, true)
+    vi.unstubAllGlobals()
+  })
+  function seed() {
+    vi.stubGlobal('window', {
+      api: {},
+      setTimeout,
+      clearTimeout,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {}
+    })
+    const now = Date.now()
+    const missing = staleRecord({
+      capturedAt: now,
+      updatedAt: now,
+      launchConfig: { agentCopy: 'claude.gone', agentArgs: '', agentEnv: {} }
+    })
+    const other = staleRecord({
+      capturedAt: now + 1,
+      updatedAt: now + 1,
+      tabId: 'tab-2',
+      paneKey: makePaneKey('tab-2', LEAF_ID),
+      providerSession: { key: 'session_id', id: 'sess-2' }
+    })
+    useAppStore.setState({
+      settings: { ...getDefaultSettings('/tmp'), agentCopies: [] },
+      tabsByWorktree: { 'wt-1': [] },
+      sleepingAgentSessionsByPaneKey: { [missing.paneKey]: missing, [other.paneKey]: other }
+    })
+  }
+  it('wakes the other conversation and keeps the unavailable record', () => {
+    seed()
+    expect(resumeSleepingAgentSessionsForWorktree('wt-1', { suppressNavigation: true })).toBe(1)
+    const state = useAppStore.getState()
+    expect(state.sleepingAgentSessionsByPaneKey[PANE_KEY]?.launchConfig?.agentCopy).toBe(
+      'claude.gone'
+    )
+    expect(
+      Object.values(state.pendingStartupByTabId).map((start) => start.resumeProviderSession?.id)
+    ).toEqual(['sess-2'])
+  })
+  it('excludes only the deleted copy from an account switch', () => {
+    seed()
+    const restart = (tabId: string) =>
+      resolveAgentAccountRestartResumeStartup('claude', {
+        worktreeId: 'wt-1',
+        tabId,
+        leafId: LEAF_ID
+      })
+    expect(restart('tab-1')).toBeNull()
+    expect(restart('tab-2')?.resumeProviderSession?.id).toBe('sess-2')
   })
 })
