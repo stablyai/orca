@@ -235,10 +235,20 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
             (terminalUnsubsRef.current.has(tab.terminal) ||
               subscribingHandlesRef.current.has(tab.terminal))
           ) {
-            if (!samePick || !previous.confirmingReturn) {
+            const confirmingReturn = samePick && previous.confirmingReturn
+            if (!confirmingReturn) {
               tabSwitchSeqRef.current += 1
             }
             subscribeToTerminal(tab.terminal, { intent: 'user' })
+            // A chat painted from the phone's copy is already shown, but the host never heard it was opened.
+            if (!confirmingReturn && !tab.isActive) {
+              pendingSelectionRef.current = {
+                kind: 'terminal',
+                handle: tab.terminal,
+                tabId: tab.id
+              }
+              activateTab(tab.id, options)
+            }
             return
           }
           switchTab(tab.terminal, options)
