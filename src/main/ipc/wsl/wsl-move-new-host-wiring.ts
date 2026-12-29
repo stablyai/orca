@@ -1,3 +1,4 @@
+import { flushWslMoveWindows } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores'
 /** Production ports for a replaced distro: the moved distros to check at startup, and the Move to a new host. */
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
@@ -29,7 +30,6 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
-  flushWslMoveWindows,
   isWslMoveWindowWriteHeld,
   lockWslMoveWindows,
   reloadWslMoveWindowsNow,

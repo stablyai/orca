@@ -23,7 +23,6 @@ import {
   holdWslMoveWindowWritesForCommit,
   isWslMoveWindowWriteHeld,
   lockWslMoveWindowsForCommit,
-  setWslMoveWindowFlush,
   setWslMoveReloadableWindows,
   setWslMoveReloadLanding,
   settleWslMoveWindowWriteHoldForCommit,
@@ -35,7 +34,10 @@ import {
   resetWslMoveDesktopRewriteStoresForTests
 } from './wsl-move-desktop-rewrite-stores'
 import { registerWslMoveLocalAutomationsStore } from './wsl-move-local-automations-rewrite'
-import { registerWslMoveMainRewriteStores } from './wsl-move-main-rewrite-stores'
+import {
+  setWslMoveWindowFlush,
+  registerWslMoveMainRewriteStores
+} from './wsl-move-main-rewrite-stores'
 
 vi.mock('electron', async () => ({
   ipcMain: new (await import('node:events')).EventEmitter()

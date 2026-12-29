@@ -26,10 +26,17 @@ import {
   wslMoveSessionGlobalsPatch
 } from '../terminal-state/wsl-move-session-rewrite'
 import { rewriteWslMoveUiRouting } from './wsl-move-ui-routing-rewrite'
-import {
-  flushWslMoveWindows,
-  holdWslMoveWindowWrites
-} from '../quiescence/wsl-move-window-write-hold'
+import { holdWslMoveWindowWrites } from '../quiescence/wsl-move-window-write-hold'
+
+let flushBeforeReload: (() => Promise<void>) | undefined
+
+export function setWslMoveWindowFlush(flush?: () => Promise<void>): void {
+  flushBeforeReload = flush
+}
+
+export function flushWslMoveWindows(): Promise<void> | undefined {
+  return flushBeforeReload?.()
+}
 
 export type WslMoveMainRewriteProfile = Pick<
   Store,

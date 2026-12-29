@@ -5,7 +5,7 @@ import { WSL_MOVE_CALLS } from '#shared/backend/backend-wsl-ipc-channels'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import { connectWslMoveHost } from '../ipc/wsl/wsl-move-host-wiring'
 import { wslMoveReloadableWindow } from '../ipc/wsl/wsl-move-reloadable-window'
-import { setWslMoveWindowFlush } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { setWslMoveWindowFlush } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores'
 import { ensureWslMoveStartupRegistered } from '../persistence/moving-wsl-projects/startup/wsl-move-registration'
 import { runGatedWslMoveDesktopRewritePass } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
 import { resolveBackendSenderWindow } from './backend-core-ipc-host'
@@ -29,8 +29,8 @@ export function registerBackendWslMoves(
   const { registrar, windowSenders } = coreIpcHost
   const handlers = new Map<string, IpcHandleListener>()
   const browser = backendWslMoveBrowserCookies(userDataPath, callHost)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Move ports only use the lifecycle and WebContents methods provided by the relay.
   const windowByKey = (key: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Move ports only use the lifecycle and WebContents methods provided by the relay.
     directory.byKey(key) as ReturnType<WslMoveWindows['mainWindow']>
   const mainWindow = () => windowByKey(MAIN_WINDOW_KEY)
   const send = (channel: string, ...args: unknown[]) =>
