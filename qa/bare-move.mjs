@@ -1,5 +1,6 @@
 // #90836: two saved states that blocked a move for good: the folder around a bare store, and a folder project that was a Git project with a worktree. Real moves through the dialog; then with a terminal running in the skipped folder
 import { spawnSync } from 'node:child_process'
+import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
@@ -36,6 +37,11 @@ async function chatShown(path, name) {
   let r = await read(); if (!r.answered) { how = 'moved list'; c = await js(`const t=document.querySelector('[data-testid=wsl-moved-toggle]');if(t&&!document.querySelector('[data-testid=wsl-moved-project]')){t.click();await zz(1000)}const e=[...document.querySelectorAll('[data-testid=wsl-moved-chat]')].find(e=>e.innerText.includes('chat-'+A.n));if(!e)return 'not in the moved list';e.click();await zz(6000);return 'clicked'`, { n: name }); r = await read() }
   await q.shot('chat-' + name); return { how, c, ...r }
 }
+/** where the closed-over saved state on Windows still names the folder: table, key and a piece of the value */
+function savedFor(tag, folder) {
+  const o = []; for (const f of q.stateFiles(tag).filter((f) => /\.(db|sqlite)$/.test(f))) try { const db = new DatabaseSync(f, { readOnly: true }); for (const { name } of db.prepare("select name from sqlite_master where type='table'").all()) for (const row of db.prepare(`select * from "${name}"`).iterate()) for (const [k, v] of Object.entries(row)) { if (typeof v !== 'string') continue; const t = v.replace(/\\+/g, '/'), at = t.search(new RegExp(`/${tag}/${folder}(?![\\w/-])`)); if (at >= 0) o.push(`${name}.${k} ${Object.values(row).filter((x) => typeof x === 'string' && x.length < 90)[0] ?? ''}: ${t.slice(Math.max(0, at - 60), at + 90)}`) } db.close() } catch (e) { o.push(String(e).slice(0, 100)) }
+  return [...new Set(o)].slice(0, 25)
+}
 const logsOf = (tag) => readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}-`)).flatMap((f) => readFileSync(join(q.out, f), 'utf8').split('\n')).filter((l) => /workspace_not_found|pause_failed|wsl.?move/i.test(l)).slice(-25)
 const halt = async () => { log('distro ended, so no terminal is left: ' + await q.stopDistro(D)); if (q.running().split(',').includes(D)) setup('the distro does not stop'); q.hold(D) }
 
@@ -46,25 +52,29 @@ const one = (kind, live) => async () => {
   const skipped = kind === 'bare' ? 'app' : 'app-old', other = kind === 'bare' ? 'app/feature' : 'app', names = { [skipped]: `${w}-skipped`, [other]: `${w}-other`, ok: `${w}-ok` }
   app(); q.hold(D); linuxAgent(); log(q.buildAgent()); log(q.guest(D, 'guest-mv.sh', w, 'app', 'ok')); if (kind === 'folder') log(bash(`cd ~/${w}/app && git worktree add -q -b old ../app-old && git worktree list`))
   await step('start app', () => q.startApp(w, off)); await step('settings', q.basics); await js(`await g().updateSettings({worktreeVisibilityDefaults:{external:'show'}});return 1`)
-  const r = await add(U(w, 'app')); await add(U(w, 'ok')); await fill(U(w, 'ok'), names.ok); await fill(U(w, skipped), names[skipped])
+  const r = await add(U(w, 'app')); await add(U(w, 'ok')); await fill(U(w, 'ok'), names.ok); const oldId = await fill(U(w, skipped), names[skipped])
+  log('comment and unsaved text in the skipped folder ' + J(await js(`await g().updateWorktreeMeta(A.id,{comment:'NOTE-'+A.n});const f=(g().openFiles||[]).find(f=>f.worktreeId===A.id);if(!f)return 'NO FILE TAB';g().setEditorDraft(f.id,'DRAFT-'+A.n);g().markFileDirty(f.id,true);await zz(12000);return [f.filePath,g().editorDrafts[f.id]]`, { id: oldId, n: names[skipped] })))
+  if (live) { await openIt(U(w, skipped)); await js(`const t=(g().tabsByWorktree[A.id]||[])[0];g().setActiveTab?.(t.id);await zz(4000);const e=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);e?.focus();return !!e`, { id: oldId }); await q.type('sleep 600'); const k = await q.win(); await k.press('Enter', 13); k.close(); await sleep(2000) }
   // `app` becomes a bare store with a .git file and one worktree; the folder's own files stay
-  const convert = () => log('bare layout ' + bash(`cd ~/${w}/app && mv .git .bare && git --git-dir=.bare config core.bare true && printf 'gitdir: ./.bare\\n' > .git && git worktree add -q -b feature feature && git worktree list && ls -A && cat .git`))
+  const convert = () => log('bare layout ' + bash(`cd ~/${w}/app && git clone -q --bare . store.git && rm -rf .git && printf 'gitdir: ./store.git\\n' > .git && git worktree add -q -b feature feature && git worktree list && ls -A && cat .git`))
   const toFolder = async () => log('folder project now ' + J(await js(`const r=await g().updateRepo(A.id,{kind:'folder'});await zz(3000);await g().fetchWorktrees(A.id).catch(()=>{});await zz(3000);const x=g().repos.find(r=>r.id===A.id);return {r,kind:x?.kind,wt:(g().worktreesByRepo[A.id]||[]).map(w=>w.path)}`, { id: r.id })))
   if (kind === 'folder') { await fill(U(w, other), names[other]); await toFolder() }
   if (live) { if (kind === 'bare') convert() } else { await sleep(5000); log(await q.quitApp()); await q.killApp().catch(() => ''); await halt(); if (kind === 'bare') convert(); await step('start again', () => q.startApp(w, off)); await sleep(8000) }
   const listed = await js(`await g().fetchWorktrees(A.id).catch(()=>{});await zz(4000);const x=g().repos.find(r=>r.id===A.id);return {kind:x?.kind||'git',wt:(g().worktreesByRepo[A.id]||[]).map(w=>w.path)}`, { id: r.id }); log('LISTED ' + J(listed)); if (listed.wt.some((p) => p.replace(/\\/g, '/').endsWith(`/${w}/${skipped}`))) setup('the skipped folder is still listed')
   if (kind === 'folder' && listed.kind !== 'folder') setup('not a folder project'); if (kind === 'bare') await fill(U(w, other), names[other])
   await step('add host', () => q.addHost(D), 500); await q.leaveSettings(); await sleep(5000)
-  const texts = Object.values(names).flatMap((n) => [`MARK-${n}`, `chat-${n}`]), tabs0 = await tabsNow(), kept0 = kept(w, texts), sums0 = q.guest(D, 'guest-sum.sh', w), shells = () => bash(`for p in /proc/[0-9]*; do [ "$(readlink $p/cwd)" = "/home/u/${w}/${skipped}" ] && cat $p/comm; done; true`).split('\n').filter((x) => /sh$/.test(x)).length, ran = shells()
+  const texts = [`NOTE-${names[skipped]}`, `DRAFT-${names[skipped]}`, ...Object.values(names).flatMap((n) => [`MARK-${n}`, `chat-${n}`])], tabs0 = await tabsNow(), kept0 = kept(w, texts), sums0 = q.guest(D, 'guest-sum.sh', w), shells = () => bash(`for p in /proc/[0-9]*; do [ "$(readlink $p/cwd)" = "/home/u/${w}/${skipped}" ] && cat $p/comm; done; true`).split('\n').filter((x) => /sh$/.test(x)).length, ran = shells(), jobs = () => bash(`for p in $(pgrep -x sleep); do [ "$(readlink /proc/$p/cwd)" = "/home/u/${w}/${skipped}" ] && echo $p; done; true`).split('\n').filter(Boolean), job = jobs()
+  log('saved under the old id before the move ' + J(savedFor(w, skipped), 4000)); if (live && !job.length) setup('no command runs in the skipped folder')
   log('BEFORE tabs ' + J(tabs0, 3000)); log('BEFORE kept ' + J(kept0)); log('BEFORE files ' + sums0); log(`shells in the skipped folder: ${ran}`); if (live ? !ran : ran) setup(`shells in the skipped folder: ${ran}`)
-  await show('before the move'); const d = await openDialog(D); if (!d) setup('no dialog'); await q.shot(`${w}-dialog`); const res = await start(); await q.shot(`${w}-result`); await sleep(6000)
+  await show('before the move'); const d = await openDialog(D); if (!d) setup('no dialog'); if (kind === 'folder' && !savedFor(w, skipped).length) log('NOTE the old worktree id is no longer saved'); await q.shot(`${w}-dialog`); const m0 = Date.now(), res = await start(), took = Date.now() - m0 - 8000; await q.shot(`${w}-result`); await sleep(6000)
   log('APP LOG\n' + logsOf(w).join('\n').slice(0, 5000)); const s = await state(), host = s?.repos?.find?.(([p]) => p === L(w, 'app') || p.replace(/\\/g, '/').endsWith(`/${w}/app`)); log('AFTER ' + J(s, 4000))
   const movedNow = !!host && host[1] !== 'local', reason = /workspace_not_found/.test(logsOf(w).join('\n')) ? 'workspace_not_found' : 'reason not in the log'
-  verdict(`${T}: the move is ${refuse ? 'refused' : 'done'}`, host ? movedNow === !refuse : null, { moved: movedNow, host, reason, shown: res.shown })
-  if (live) verdict(`${T}: the terminal still runs`, shells() >= ran, { before: ran, after: shells() })
+  verdict(`${T}: the move is ${refuse ? 'refused' : 'done'}`, host ? movedNow === !refuse : null, { moved: movedNow, host, tookMs: took, reason, shown: res.shown })
+  if (live) verdict(`${T}: the command in the terminal still runs, same process`, job.every((p) => jobs().includes(p)), { before: job, after: jobs() })
   await js(`[...document.querySelectorAll('[role=dialog] button')].find(b=>/^(Done|Close|Cancel)$/.test(b.innerText.trim()))?.click();return 1`); await q.leaveSettings(); await sleep(8000)
   const at = movedNow ? L : U, tabs1 = await tabsNow(); log('AFTER tabs ' + J(tabs1, 3000)); const lost = Object.entries(tabs0).flatMap(([k, v]) => v.filter((t) => !(tabs1[k] ?? []).includes(t)).map((t) => `${k} ${t}`)); verdict(`${T}: every tab is still in the window`, !lost.length, lost)
   for (const [folder, n] of [[other, names[other]], ['ok', names.ok]]) { const l = await look(at(w, folder)), all = J(l, 9000); verdict(`${T}: ${folder}: file text and terminal text are shown`, /base/.test(J(l.text)) && all.includes(`MARK-${n}`), { text: l.text, term: l.term }); const c = await chatShown(at(w, folder), n); verdict(`${T}: ${folder}: the chat opens with its text`, c.asked && c.answered && !c.cantFind, c) }
+  log('saved under the old id after the move, Windows side ' + J(savedFor(w, skipped), 4000)); log('files in the distro that name it ' + bash(`cd ~ && grep -rlaF --exclude-dir=node_modules --exclude=.bash_history --exclude-dir=${w} -e 'NOTE-${names[skipped]}' -e 'DRAFT-${names[skipped]}' . 2>/dev/null | head -20`)); log('shown for it in the window ' + J(await js(`return {tabs:Object.entries(g().unifiedTabsByWorktree).filter(([k,v])=>v?.length&&k.replace(/\\\\/g,'/').endsWith(A.e)).map(([k,v])=>[k,v.map(t=>t.label)]),drafts:Object.values(g().editorDrafts||{}).filter(d=>String(d).includes('DRAFT-')),movedList:[...document.querySelectorAll('[data-testid=wsl-moved-project]')].map(e=>e.innerText)}`, { e: `/${w}/${skipped}` }), 3000))
   await sleep(5000); const kept1 = kept(w, texts), sums1 = q.guest(D, 'guest-sum.sh', w); log('AFTER kept ' + J(kept1)); const gone = texts.filter((t) => kept0[t].windows + kept0[t].distro > 0 && kept1[t].windows + kept1[t].distro === 0); verdict(`${T}: no saved text is gone from disk, also of the skipped folder`, !gone.length, gone.length ? gone : kept1); verdict(`${T}: the project files are unchanged`, sums0 === sums1, sums0 === sums1 ? '' : sums1)
 }
 let BUILD = 'pr'
