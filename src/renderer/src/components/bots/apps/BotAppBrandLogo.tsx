@@ -86,6 +86,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
   'fish-voice-agents': { logo: fishAudioLogo },
+  fishvoiceagents: { logo: fishAudioLogo },
   intercom: { logo: intercomLogo, whiteMark: true },
   playwright: { logo: playwrightLogo }
 }
