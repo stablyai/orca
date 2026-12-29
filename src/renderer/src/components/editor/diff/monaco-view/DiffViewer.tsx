@@ -426,6 +426,8 @@ export default function DiffViewer({
           editor={modifiedEditor}
           onSave={onSave}
           getFileText={() => contents.fileText(modifiedEditor.getValue())}
+          fileId={modelOwnerKey}
+          viewId={viewStateId}
         />
       )}
       {toastNode}
