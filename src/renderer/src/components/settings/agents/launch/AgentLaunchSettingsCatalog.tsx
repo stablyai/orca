@@ -313,7 +313,6 @@ export function AgentLaunchSettingsCatalog({
     const isDetected = listedInstalled && detectedIds?.has(agent.id) === true
     return {
       ...cliRowProps(agent, isDetected),
-      chatOnly: listedInstalled && !isDetected,
       opensAs: local
         ? buildAgentOpensAs({
             agent: agent.id,

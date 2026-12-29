@@ -38,6 +38,7 @@ import type { AgentOpensAs } from '../../../../lib/agent-session/launch/native-c
 import { useAgentCatalogRowExpansion } from './agent-catalog-row-expansion'
 import { AgentOpensAsControl } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { AgentRowDetailsToggle } from './AgentRowDetailsToggle'
+import { DshSetupHelp } from './DshSetupHelp'
 import { acpChatCommandIgnoringTerminal } from '../../../../../../shared/agent-launch/catalog/acp-chat-command-display'
 
 const OPENS_AS_PLACEHOLDER: AgentOpensAs = { value: 'chat', cliMissing: false, onChange: () => {} }
@@ -50,7 +51,6 @@ export type AgentCatalogRowProps = {
   defaultArgs: string
   defaultEnv: Record<string, string>
   isDetected: boolean
-  chatOnly?: boolean
   isEnabled: boolean
   cmdOverride: string | undefined
   argsOverride: string
@@ -92,7 +92,6 @@ export function AgentCatalogRow({
   defaultArgs,
   defaultEnv,
   isDetected,
-  chatOnly,
   isEnabled,
   cmdOverride,
   argsOverride,
@@ -124,51 +123,35 @@ export function AgentCatalogRow({
   const chatCommand =
     opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
   const command = chatCommand ?? [cmdOverride || defaultCmd, launchArgs].filter(Boolean).join(' ')
+  const chatCommandNote = chatCommand
+    ? t(
+        'settings.agents.chatCommandTerminalOnly',
+        'Command only affects {{agent}} in the CLI. Chats start {{agent}} with {{command}}.',
+        { agent: label, command: chatCommand }
+      )
+    : undefined
   const dshSetup = agentId === 'dsh' && !isDetected
-  const dimmed = !isDetected && !opensAs?.cliMissing
-  let commandNote =
-    chatCommand && !dshSetup
-      ? t(
-          'settings.agents.chatCommandTerminalOnly',
-          'Command only affects {{agent}} in the CLI. Chats start {{agent}} with {{command}}.',
-          { agent: label, command: chatCommand }
-        )
-      : undefined
-  if (dshSetup && cmdOpen) {
-    const cli = t(
-      'settings.agents.dshCliSetup',
-      'CLI needs dsh on PATH plus dsh-tui or dst on the selected host (local, WSL or remote). To register dsh in DeepSeek Harness Desktop, choose Manage dsh Command… → Install or Repair. After moving the app, choose Install from its new location. Command only affects CLI. Refresh after setup.'
-    )
-    const chat = chatOnly
-      ? ''
-      : t(
-          'settings.agents.dshChatSetup',
-          'Chat needs dsh. A Windows shortcut alone may not register it.'
-        )
-    commandNote = chat ? `${chat} ${cli}` : cli
-  }
+  const dimClass = !isDetected && !opensAs?.cliMissing && 'opacity-70'
+  const commandProps = { defaultCmd, cmdOverride, onSaveOverride, undoField: `${agentId}:command` }
   const commandInput = (
     <AgentCommandOverrideInput
       key={cmdOverride ?? defaultCmd}
-      defaultCmd={defaultCmd}
-      cmdOverride={cmdOverride}
-      onSaveOverride={onSaveOverride}
-      undoField={`${agentId}:command`}
+      {...commandProps}
       disabled={isDetected && chatCommand !== undefined}
-      note={commandNote}
+      note={chatCommandNote}
     />
   )
   return (
     <div
       ref={rowRef}
       data-agent-opens-as={opensAs ? '' : undefined}
-      className={cn('@container/agent-row py-3', dimmed && !dshSetup && 'opacity-70')}
+      className={cn('@container/agent-row py-3', !dshSetup && dimClass)}
     >
       {/* Clicking the row's empty space expands it; its controls and the name button handle their own clicks. */}
       <div
         className={cn(
           '-mx-2 flex cursor-pointer flex-wrap items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-accent',
-          dimmed && dshSetup && 'opacity-70'
+          dshSetup && dimClass
         )}
         onClick={(event) => {
           const target = event.target
@@ -342,7 +325,7 @@ export function AgentCatalogRow({
             />
           )}
           {!isDetected && launchChoiceEditor?.(permissionRef)}
-          {dshSetup && commandInput}
+          {dshSetup && <DshSetupHelp command={commandProps} />}
           {!isDetected && !dshSetup && (
             <div>
               {commandInput}
