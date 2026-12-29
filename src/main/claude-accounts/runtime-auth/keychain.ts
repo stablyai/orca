@@ -64,7 +64,7 @@ async function readKeychainAliasInOneProcess(
   let missing = false
   let triedAlias = false
   const result = execSecurityCommand(
-    ['-i'],
+    'interactive-read',
     ({ stdin, stderr }) => {
       if (!stdin || !stderr) {
         throw new Error('Could not open macOS Keychain command streams.')

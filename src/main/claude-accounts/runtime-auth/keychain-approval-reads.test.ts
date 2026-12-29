@@ -164,6 +164,28 @@ it('keeps a successful large write when verification is denied', async () => {
 
 const fresh = JSON.stringify({ claudeAiOauth: { accessToken: 'new' } })
 
+it('ends pending Keychain reads on exit but lets a login write finish', async () => {
+  const before = process.listeners('exit')
+  const { prompts, items } = fakeKeychain('/exit-read')
+  const read = pollKeychain('/exit-read')
+  const batch = pollKeychain('/exit-link', true)
+  await vi.advanceTimersByTimeAsync(0)
+  const write = writeActiveClaudeKeychainCredentials('/exit-write', fresh)
+  await vi.advanceTimersByTimeAsync(0)
+  for (const listener of process.listeners('exit')) {
+    if (!before.includes(listener)) {
+      listener(0)
+    }
+  }
+  items.set(claudeKeychainService('/exit-write'), fresh)
+  prompts[0].answer(null, fresh)
+  prompts[1].answer(null, fresh)
+  prompts[2].answer(null, '')
+  await Promise.all([read, batch, write])
+  expect(prompts.map((prompt) => prompt.killed)).toEqual([true, true, false])
+  expect(process.listeners('exit')).toEqual(before)
+})
+
 it('restores the other spelling after a successful create and denied verification', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-rollback-'))
   const folder = (name: string) => ({ configDir: join(root, name), readPath: join(root, name) })
