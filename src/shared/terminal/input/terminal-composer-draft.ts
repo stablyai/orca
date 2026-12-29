@@ -25,6 +25,8 @@ export type TerminalCursorContext = {
   cursorInverse?: boolean
   /** The program asked for focus reports, so it may stop painting its caret while unfocused. */
   focusReporting?: boolean
+  /** The program splits its screen into side-by-side panes; the rows here are the cursor's pane alone. */
+  splitScreen?: boolean
 }
 
 export type TerminalComposerDraft = {

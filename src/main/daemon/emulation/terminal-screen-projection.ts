@@ -27,7 +27,7 @@ type TerminalProjectionEmulator = Pick<
 function projectComposer(
   emulator: TerminalProjectionEmulator,
   options?: TerminalGridReadOptions
-): { region: TerminalComposerDraft | null; typed: string | undefined } {
+): { region: TerminalComposerDraft | null; typed: string | undefined; sharesRows: boolean } {
   const context = emulator.getCursorLineContext(undefined, options)
   const region = detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
@@ -35,7 +35,7 @@ function projectComposer(
   const typed =
     region &&
     (readMiniMaxCodeComposerDraft(context) ?? readTerminalComposerTypedText(context) ?? region.text)
-  return { region, typed: typed || undefined }
+  return { region, typed: typed || undefined, sharesRows: context?.splitScreen === true }
 }
 
 export function projectTerminalRows(
@@ -76,8 +76,8 @@ export function projectTerminalTailLines(
   emulator: TerminalProjectionEmulator,
   limit: number
 ): { lines: string[]; tailRows: RuntimeTerminalRowMetadata[]; draft?: string } {
-  const { region, typed } = projectComposer(emulator)
-  const range = region ? emulator.getVisibleBufferRange() : null
+  const { region, typed, sharesRows } = projectComposer(emulator)
+  const range = region && !sharesRows ? emulator.getVisibleBufferRange() : null
   const visibleCount =
     range && range.endExclusive === range.totalLength ? range.endExclusive - range.start : 0
   // At the bottom the viewport is already the tail's suffix. Include it all before filtering blanks.
@@ -101,8 +101,9 @@ export function projectTerminalVisibleLines(
   composerDraft?: string
 } {
   const visible = emulator.getVisibleRows(options)
-  const { region, typed } = projectComposer(emulator, options)
-  if (region) {
+  const { region, typed, sharesRows } = projectComposer(emulator, options)
+  // Why not beside another pane: a blanked row would take that pane's text with it.
+  if (region && !sharesRows) {
     blankComposerRows(visible, region)
   }
   return {
