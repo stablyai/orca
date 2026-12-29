@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { parse } from 'jsonc-parser'
 import {
   isProductTypeScriptPath,
-  listTrackedFiles,
+  listWorkingTreeFiles,
   readTrackedSources,
   readTrackedSourcesMatching,
   runEntryRatchet
@@ -138,7 +138,7 @@ export function liveGateReferences(text) {
 }
 
 function collectMissingCommentDocs(root) {
-  const docs = new Set(listTrackedFiles(root, ['docs']))
+  const docs = new Set(listWorkingTreeFiles(root, ['docs']))
   const sources = readTrackedSourcesMatching(root, ['src'], ['docs/'], isProductTypeScriptPath)
   return [...sources].flatMap(([rel, text]) =>
     [...extractCommentDocReferences(text)]
@@ -148,7 +148,7 @@ function collectMissingCommentDocs(root) {
 }
 
 export function collectUnresolvedPathLiterals(root = process.cwd()) {
-  const resolves = createPathResolver(listTrackedFiles(root, ['src']))
+  const resolves = createPathResolver(listWorkingTreeFiles(root, ['src']))
   const entries = collectMissingCommentDocs(root)
   for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
     const text = rel === GATE_MANIFEST ? liveGateReferences(source) : source
