@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           PY=$(command -v python3 || command -v python); cd ~/w; N='${{ matrix.runner }}-${{ matrix.n }}'
-          CLEAN=1 PASSES=16 MINUTES=45 $PY run.py 1 0 "clean-$N.json" base,same,fix,lines,options,lazy,parser
+          CLEAN=1 GCT=1 PASSES=16 MINUTES=45 $PY run.py 1 0 "clean-$N.json" base,same,fix,lines,options,lazy,parser
           GCT=1 PASSES=18 MINUTES=45 $PY run.py 1 0 "shift-$N.json" base,same,baseLess,fix,fixMore
       - if: always()
         uses: actions/upload-artifact@v7

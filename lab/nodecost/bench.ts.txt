@@ -73,7 +73,7 @@ void (async () => {
       s.on('data', async (d) => {
         const out: Record<string, any[]> = {}, win: [string, number, number][] = []; gcs.length = 0
         for (const [name, run] of Object.entries(ops)) {
-          if (process.env.CLEAN) { if (name === 'parse seq') g.gc(); g.gc({ type: 'minor' }); await new Promise((r) => setImmediate(r)) }
+          if (process.env.CLEAN) { if (/seq|wide|logs/.test(name)) g.gc(); g.gc({ type: 'minor' }); await new Promise((r) => setImmediate(r)) }
           const c0 = process.cpuUsage(), t0 = performance.now()
           run()
           const c = process.cpuUsage(c0)
