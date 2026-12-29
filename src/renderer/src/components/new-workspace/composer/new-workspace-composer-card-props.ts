@@ -47,6 +47,7 @@ export type ComposerPageSections = {
   nameRow: React.RefObject<HTMLDivElement | null>
   box: React.RefObject<HTMLDivElement | null>
   projectSection: React.ReactNode
+  runTargetSection: React.ReactNode
   nameSection: React.ReactNode
   memberBranchesSection: React.ReactNode
   advancedSection: React.ReactNode

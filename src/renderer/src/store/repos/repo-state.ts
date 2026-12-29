@@ -196,7 +196,8 @@ export type RepoSlice = {
   folderWorkspaceCatalogByHost: Partial<Record<ExecutionHostId, HostCatalogIdentity>>
   /** Local projects a WSL host now owns: never in `repos`/`folderWorkspaces`, read-only, chats only. */
   wslMovedProjects: readonly WslMovedProject[]
-  fetchWslMovedProjects: () => Promise<void>
+  /** `beforeSessionRead`: startup's own call, which must not wait for startup to finish. */
+  fetchWslMovedProjects: (options?: { beforeSessionRead?: boolean }) => Promise<void>
   /** Startup only: a stopped WSL host's saved project list, before its live catalog is asked for. */
   seedReposFromHostCatalogSnapshots: () => Promise<void>
   folderWorkspacePathStatuses: Record<string, FolderWorkspacePathStatusCacheEntry>
