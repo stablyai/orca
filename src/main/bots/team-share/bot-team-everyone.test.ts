@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
-import { BOT_MAX_SHARES, type BotShare } from '#shared/bots/sharing/bot-team-shares'
+import {
+  BOT_MAX_SHARES,
+  type BotAccountShare,
+  type BotShare
+} from '#shared/bots/sharing/bot-team-shares'
 import { answerBotShare, resolveBotShareInvite } from '../sharing/bot-team-share-deliveries'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { BotShareRoles } from './bot-share-roles'
@@ -25,7 +29,7 @@ const MAYA = member('maya', 'owner')
 const listOf = (...members: unknown[]) => ({ status: 200, body: { members } })
 const NOT_ON_IT = { status: 403, body: { error: 'not_a_member' } }
 const DOWN = { status: 503, body: null }
-const byHand = (name: string): BotShare => ({
+const byHand = (name: string): BotAccountShare => ({
   kind: 'account',
   shareId: `hand-${name}`,
   accountId: `acct-${name}`,
@@ -47,12 +51,19 @@ afterEach(() => {
 })
 
 function rig(shares: BotShare[] = [], bots = 1) {
-  const state = {
+  const state: {
+    bots: Bot[]
+    answer: { status: number; body: unknown }
+    account: string | null
+    team: typeof SEEN & { teamName: string }
+    asked: number
+    beforeAnswer: () => Promise<void>
+  } = {
     bots: Array.from({ length: bots }, (_, index) =>
       makeTestBot({ id: index === 0 ? 'scout' : `bot-${index}`, shares: index === 0 ? shares : [] })
     ),
-    answer: listOf(MAYA) as { status: number; body: unknown },
-    account: 'acct-maya' as string | null,
+    answer: listOf(MAYA),
+    account: 'acct-maya',
     team: { ...SEEN, teamName: 'Acme' },
     asked: 0,
     beforeAnswer: async () => {}
@@ -341,7 +352,14 @@ describe('Everyone on the team', () => {
     r.later()
     r.state.beforeAnswer = async () => {
       const kim = { botId: 'scout', shareId: 'hand-kim', accountId: 'acct-kim' }
-      await resolveBotShareInvite(host.records, { ...kim, email: invite.email } as never)
+      await resolveBotShareInvite(host.records, {
+        ...kim,
+        kind: 'share_resolved',
+        deliveryId: 'resolved-kim',
+        expiresAt: clock + HOUR,
+        conversation: { source: 'orca', externalId: kim.shareId },
+        email: invite.email
+      })
       // The team's role from the first moment.
       expect(host.access('kim')).toBe('member')
       await answerBotShare(host.records, { ...kim, answer: 'declined' }, clock)
@@ -357,7 +375,7 @@ describe('Everyone on the team', () => {
   })
 
   it('gives access by hand back when the switch goes off, without a new answer', async () => {
-    const r = rig([{ ...byHand('zoe'), acceptedAt: 5 } as BotShare])
+    const r = rig([{ ...byHand('zoe'), acceptedAt: 5 }])
     const host = r.start()
     const before = r.state.bots[0]!.shares
     r.state.answer = listOf(MAYA, member('zoe'))
