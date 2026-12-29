@@ -253,6 +253,16 @@ export function installAppLifetimeIpcEvents(): () => void {
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
+  const activityWindow = window.api.activityWindow
+  if (activityWindow) {
+    unsubs.push(
+      activityWindow.onAgentOpened((target) => {
+        void import('@/components/activity/thread-list/activity-thread-actions')
+          .then(({ openActivityAgent }) => openActivityAgent(target))
+          .catch((error: unknown) => console.error('[activity] agent open failed', error))
+      })
+    )
+  }
   const disposeMobileDriverHydration = registerMobileDriverIpcBridge(
     unsubs,
     isRuntimeEnvironmentActive

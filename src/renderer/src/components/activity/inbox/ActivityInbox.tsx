@@ -23,6 +23,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useTranslate } from '@/i18n/use-translate'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { subscribeToBotCatalog } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeenVersion, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import { VIRTUALIZED_LIST_MIN_ROWS, VirtualizedList } from '@/components/ui/virtualized-list'
@@ -84,8 +85,11 @@ export default function ActivityInbox({
 }): React.JSX.Element {
   const t = useTranslate()
   const { storeData, allThreads } = useAllAgentPaneThreads({ inbox: true })
-  const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
   const botsEnabled = useAppStore(selectBotsEnabled)
+  const allBots = useSyncExternalStore(
+    botsEnabled ? subscribeToBotCatalog : subscribeToBotChanges,
+    readBots
+  )
   const bots = botsEnabled ? allBots : NO_BOTS
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)

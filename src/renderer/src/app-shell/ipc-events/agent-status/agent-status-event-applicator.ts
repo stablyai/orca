@@ -1,4 +1,5 @@
 import type * as AgentStatusBridge from '@/hooks/ipc-events/agent-status/agent-status-bridge-types'
+import { workspaceSessionReadyGate } from '@/hooks/ipc-events/agent-status/agent-status-bridge-types'
 import { isWslHookRelayConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { AgentHookAttributionDiagnostics } from '../../../../../shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
 import { pickHostTurnEnd } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -43,6 +44,7 @@ export function createAgentStatusEventApplicator(
   options?: AgentStatusBridge.AgentStatusApplyOptions
 ) => AgentStatusBridge.AgentStatusApplyResult {
   const {
+    isReady = workspaceSessionReadyGate,
     pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
     enqueuePendingAgentStatus,
@@ -54,7 +56,7 @@ export function createAgentStatusEventApplicator(
     options?: AgentStatusBridge.AgentStatusApplyOptions
   ): AgentStatusBridge.AgentStatusApplyResult => {
     const store = options?.batch?.transaction.getState() ?? useAppStore.getState()
-    if (!store.workspaceSessionReady) {
+    if (!isReady(store)) {
       return 'dropped'
     }
     const authorityRestartId =

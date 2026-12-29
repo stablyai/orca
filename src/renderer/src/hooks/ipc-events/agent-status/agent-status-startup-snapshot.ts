@@ -130,7 +130,7 @@ export function loadMigrationUnsupportedSnapshotIfCurrent(isCurrent: () => boole
     .getMigrationUnsupportedSnapshot?.()
     .then((entries) => {
       const store = useAppStore.getState()
-      if (!isCurrent() || !store.workspaceSessionReady) {
+      if (!isCurrent()) {
         return
       }
       const index = createAgentStatusPaneRoutingIndex(store)

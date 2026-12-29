@@ -1,3 +1,4 @@
+import { ACTIVITY_WINDOW_KEY } from '#shared/window-ownership/window-claim-types'
 import type { RemoteLayoutSnapshot } from '#shared/remote-runtime/session-graph/remote-layout-snapshot'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type {
@@ -99,10 +100,12 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
     return this.workspaceLayoutStream.subscribeForWindow({
       windowKey,
       shareOf: (key) =>
-        this.deps.window.windowOwnership.shareOf(
-          windowKey,
-          this.deps.catalog.resolveWorkspaceIdentity(key)
-        ),
+        windowKey === ACTIVITY_WINDOW_KEY
+          ? { kind: 'all' }
+          : this.deps.window.windowOwnership.shareOf(
+              windowKey,
+              this.deps.catalog.resolveWorkspaceIdentity(key)
+            ),
       wanted,
       onEvent: listener
     })

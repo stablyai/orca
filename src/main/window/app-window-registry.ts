@@ -3,12 +3,12 @@ import { BrowserWindow, type WebContents } from 'electron'
 
 export type FullAppWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
 export type CompanionAppWindowKind = 'dashboard' | 'space'
-export type AppWindowKind = FullAppWindowKind | CompanionAppWindowKind
+export type AppWindowKind = FullAppWindowKind | 'activity' | CompanionAppWindowKind
 
-export type SingletonAppWindowKind = 'main' | 'dashboard' | 'space'
+export type SingletonAppWindowKind = 'main' | 'activity' | 'dashboard' | 'space'
 
-// Full windows run the whole app renderer; companion windows get only their kind's channel allowlist.
-export type AppWindowTrust = 'full' | 'companion'
+// Full windows run the whole app renderer; activity runs it but owns nothing; companion windows get only their kind's channel allowlist.
+export type AppWindowTrust = 'full' | 'activity' | 'companion'
 
 // 'window-list': the shared window list restores it; 'own': its module keeps its bounds; 'none': not restored.
 export type AppWindowRestore = 'window-list' | 'own' | 'none'
@@ -33,6 +33,7 @@ const TRUST_BY_KIND: Record<AppWindowKind, AppWindowTrust> = {
   project: 'full',
   bot: 'full',
   tab: 'full',
+  activity: 'activity',
   dashboard: 'companion',
   space: 'companion'
 }
@@ -52,7 +53,12 @@ export function isFullAppWindowKind(kind: unknown): kind is FullAppWindowKind {
 }
 
 // Singletons key by kind so the key stays stable across launches without persistence.
-const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set(['main', 'dashboard', 'space'])
+const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set([
+  'main',
+  'activity',
+  'dashboard',
+  'space'
+])
 
 export function isSingletonAppWindowKind(kind: AppWindowKind): kind is SingletonAppWindowKind {
   return SINGLETON_KINDS.has(kind)
@@ -208,6 +214,16 @@ export function fullAppWindows(): AppWindowEntry[] {
   const entries: AppWindowEntry[] = []
   for (const entry of entriesByWebContentsId.values()) {
     if (entry.trust === 'full' && isLive(entry)) {
+      entries.push(entry)
+    }
+  }
+  return entries
+}
+
+export function appRendererWindows(): AppWindowEntry[] {
+  const entries: AppWindowEntry[] = []
+  for (const entry of entriesByWebContentsId.values()) {
+    if (entry.trust !== 'companion' && isLive(entry)) {
       entries.push(entry)
     }
   }

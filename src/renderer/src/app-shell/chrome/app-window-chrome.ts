@@ -22,6 +22,17 @@ export const supportsLinuxTilingWindowMode = canUseLinuxTilingWindowMode(windowC
 export const WINDOW_CONTROLS_WIDTH = resolveWindowControlsWidth(windowChrome)
 export const WINDOW_CONTROLS_HEIGHT = hasCustomTitleBar ? '36px' : '0px'
 
+// A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
+export function resolveTrailingWindowControlsWidth(
+  nativeControls: { active: boolean; trailing: number },
+  tilingWindowMode: boolean
+): string {
+  if (nativeControls.active) {
+    return `${nativeControls.trailing}px`
+  }
+  return tilingWindowMode ? '46px' : WINDOW_CONTROLS_WIDTH
+}
+
 // Only macOS desktop windows need left-side traffic-light clearance.
 export const hasMacTrafficLights = isMac && !isPairedWebClientWindow()
 export const MAC_TRAFFIC_LIGHTS_WIDTH = hasMacTrafficLights ? '80px' : '0px'

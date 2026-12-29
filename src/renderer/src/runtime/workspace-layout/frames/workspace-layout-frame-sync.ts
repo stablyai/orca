@@ -355,12 +355,17 @@ export function openWorkspaceLayoutFrameSync(
 
 let startupFrames: WorkspaceLayoutFrameSync | null = null
 
+export function openAppStoreLayoutFrames(
+  source: LayoutFrameSource = LOCAL_LAYOUT_FRAMES
+): WorkspaceLayoutFrameSync {
+  const frames = openWorkspaceLayoutFrameSync(useAppStore, source)
+  terminalFrames.provideLayoutFrameTerminalPanes(frames)
+  return frames
+}
+
 /** After restore: the window's one layout stream shows the frames' workspaces from now on. */
 export function showStartupLayoutFrames(): void {
   // Kept for the document's life: a local stream ends only with main, and a re-run boot reuses it.
-  if (!startupFrames) {
-    startupFrames = openWorkspaceLayoutFrameSync(useAppStore)
-    terminalFrames.provideLayoutFrameTerminalPanes(startupFrames)
-  }
+  startupFrames ??= openAppStoreLayoutFrames()
   startupFrames.start()
 }

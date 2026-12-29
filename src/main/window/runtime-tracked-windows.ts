@@ -5,6 +5,7 @@ import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindi
 import { focusExistingMainWindow } from './activation/focus-existing-window'
 import {
   appWindowByKey,
+  appRendererWindows,
   fullAppWindows,
   onAppWindowsChanged,
   windowOfSender
@@ -178,7 +179,7 @@ export function createElectronRuntimeNotifierWindows(
       trackedWindows.sendToDeliveryWindow(window, channel, payload),
     sendToAllFull: (channel, payload) => {
       let sent = 0
-      for (const entry of fullAppWindows()) {
+      for (const entry of appRendererWindows()) {
         if (trackedWindows.sendToDeliveryWindow(entry.window, channel, payload)) {
           sent += 1
         }

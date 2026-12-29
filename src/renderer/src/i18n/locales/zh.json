@@ -30317,7 +30317,8 @@
       "importGhosttyConfig": "导入 Ghostty 配置",
       "importKittyConfig": "导入 Kitty 配置",
       "pickAppIcon": "选择应用程序图标",
-      "appIconImage": "应用程序图标图片"
+      "appIconImage": "应用程序图标图片",
+      "activityTitle": "Orca 活动"
     },
     "pet": {
       "openOrca": "打开 Orca",
@@ -36557,6 +36558,9 @@
     }
   },
   "activityInbox": {
+    "openWindow": "在独立窗口中打开活动",
+    "openAgentFailed": "无法打开此智能体",
+    "windowLoading": "正在从你的窗口加载智能体…",
     "accessRequest": "{{name}} 请求访问权限",
     "accessContext": "访问请求 · {{source}}",
     "caughtUp": "已全部处理",

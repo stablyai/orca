@@ -125,6 +125,10 @@ export function sendAgentStatusToFullWindows(
       // Ignore disposed renderers during teardown.
     }
   }
+  appWindowOfKind('activity')?.webContents.send(
+    'agentStatus:set',
+    observeOnlyEvent ?? { ...statusEvent, observeOnly: true }
+  )
 }
 
 /** Process-scoped agent hook listeners: survive main-window close while other full windows remain open. */

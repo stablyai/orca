@@ -53,6 +53,9 @@ export function tagAgentStatusSnapshotForSender(
   if (!senderWindow) {
     return entries
   }
+  if (senderWindow.trust === 'activity') {
+    return entries.map((entry) => ({ ...entry, observeOnly: true as const }))
+  }
   return entries.map((enriched) => {
     if (!enriched.worktreeId) {
       return enriched

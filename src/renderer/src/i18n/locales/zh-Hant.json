@@ -30371,6 +30371,7 @@
       "importKittyConfig": "匯入 Kitty 設定",
       "pickAppIcon": "選擇應用程式圖示",
       "appIconImage": "應用程式圖示圖片",
+      "activityTitle": "Orca 活動",
       "cookieFiles": "Cookie 檔案",
       "dashboardTitle": "Orca 代理程式儀表板",
       "images": "圖片",
@@ -36570,6 +36571,9 @@
     }
   },
   "activityInbox": {
+    "openWindow": "在獨立視窗中開啟活動",
+    "openAgentFailed": "無法開啟此代理程式",
+    "windowLoading": "正在從你的視窗載入代理程式…",
     "accessRequest": "{{name}} 要求存取權限",
     "accessContext": "存取要求 · {{source}}",
     "caughtUp": "都已處理完畢",

@@ -4,6 +4,10 @@ import { registerAgentStatusListeners } from './agent-status-listeners'
 import { useAppStore } from '@/store/index'
 import { createAgentStatusPaneRoutingIndex } from '@/hooks/ipc-events/agent-status/agent-status-pane-routing-index'
 import { createAgentStatusEventApplicator } from './agent-status-event-applicator'
+import {
+  workspaceSessionReadyGate,
+  type AgentStatusReadyGate
+} from '@/hooks/ipc-events/agent-status/agent-status-bridge-types'
 import type {
   AgentStatusApplyResult,
   AgentStatusBatchContext,
@@ -27,9 +31,13 @@ const LIVE_AGENT_STATUS_BURST_WINDOW_MS = 33
 export type AgentStatusIpcBridge = {
   disposeAsyncState: () => void
   unsubscribeStore: () => void
+  recheckReady: () => void
 }
 
-export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatusIpcBridge {
+export function registerAgentStatusIpcBridge(
+  unsubs: (() => void)[],
+  isReady: AgentStatusReadyGate = workspaceSessionReadyGate
+): AgentStatusIpcBridge {
   const pendingAgentStatusEvents: PendingAgentStatusEvent[] = []
   const transientClearWatermarkByConnectionId = new Map<string, number>()
   let disposed = false
@@ -107,9 +115,11 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
   const missedPanes = createMissedAgentPanes(
     pendingAgentStatusEvents,
     liveAgentStatusBurstQueue,
-    applyAgentStatusBatch
+    applyAgentStatusBatch,
+    isReady
   )
   const applyAgentStatus = createAgentStatusEventApplicator({
+    isReady,
     pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
     enqueuePendingAgentStatus,
@@ -122,8 +132,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
   let pendingReconnectPrune = false
   let livePaneKeysDuringReconnectPull: Set<string> | null = null
   const requestAgentStatusSnapshotIfReady = (): void => {
-    const store = useAppStore.getState()
-    if (!store.workspaceSessionReady) {
+    if (!isReady(useAppStore.getState())) {
       if (snapshotRequestedForReadyWindow) {
         startupSnapshot.reset()
       }
@@ -154,8 +163,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
         if (livePaneKeysDuringReconnectPull === liveDuringPull) {
           livePaneKeysDuringReconnectPull = null
         }
-        const current = useAppStore.getState()
-        if (!current.workspaceSessionReady) {
+        if (!isReady(useAppStore.getState())) {
           return
         }
         applyAgentStatusBatch(entries.map((data) => ({ data, replay: true })))
@@ -169,7 +177,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
         }
         startupSnapshot.settle()
         loadMigrationUnsupportedSnapshotIfCurrent(
-          () => !disposed && requestId === snapshotRequestId
+          () => !disposed && requestId === snapshotRequestId && isReady(useAppStore.getState())
         )
       })
       .catch((err) => {
@@ -311,6 +319,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
       }
       liveAgentStatusBurstQueue.length = 0
     },
-    unsubscribeStore: unsubscribeAgentStatusStore
+    unsubscribeStore: unsubscribeAgentStatusStore,
+    recheckReady: requestAgentStatusSnapshotIfReady
   }
 }

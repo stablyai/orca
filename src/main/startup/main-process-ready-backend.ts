@@ -10,6 +10,7 @@ import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
+  registerLazyActivityWindowHandlers,
   registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
@@ -214,6 +215,10 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
+  )
+  registerLazyActivityWindowHandlers(
+    () => Promise.resolve(nativeSettings),
+    () => state.core.keybindings?.getOverrides()
   )
   registerLazyPetWindowHandlers(() => Promise.resolve(nativeSettings))
   terminalForwarder.register()

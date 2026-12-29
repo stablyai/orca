@@ -30271,7 +30271,8 @@
       "importGhosttyConfig": "Ghostty yapılandırmasını içe aktar",
       "importKittyConfig": "Kitty yapılandırmasını içe aktar",
       "pickAppIcon": "Uygulama simgesini seç",
-      "appIconImage": "Uygulama simgesi görseli"
+      "appIconImage": "Uygulama simgesi görseli",
+      "activityTitle": "Orca Etkinliği"
     },
     "pet": {
       "openOrca": "Orca'yı aç",
@@ -36550,6 +36551,9 @@
     "reviewSiblings": "Projenin diğer repository’leri de Windows yollarında yeniden açılır: {{paths}}."
   },
   "activityInbox": {
+    "openWindow": "Etkinliği ayrı bir pencerede aç",
+    "openAgentFailed": "Bu ajan açılamadı",
+    "windowLoading": "Pencerelerinizdeki ajanlar yükleniyor…",
     "accessRequest": "{{name}} erişim istedi",
     "accessContext": "Erişim isteği · {{source}}",
     "caughtUp": "Her şey güncel",

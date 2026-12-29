@@ -31,7 +31,7 @@ export type BackendDocumentAdmission = {
     role: BackendDocumentRole
     webContentsId: number
     windowKey: string
-    trust: 'full' | 'companion'
+    trust: 'full' | 'activity' | 'companion'
   }
 }
 export type BackendDocumentBinding = BackendDocumentAdmission['document'] & {

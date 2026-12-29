@@ -1,26 +1,24 @@
 import { MAIN_WINDOW_KEY } from './window-claims'
 
-export type PreloadWindowKind =
-  | 'main'
-  | 'project'
-  | 'bot'
-  | 'workspace'
-  | 'tab'
-  | 'dashboard'
-  | 'space'
-
-const WINDOW_KEY_PREFIX = '--orca-window-key='
-const WINDOW_KIND_PREFIX = '--orca-window-kind='
-
-const VALID_WINDOW_KINDS: ReadonlySet<string> = new Set<PreloadWindowKind>([
+const PRELOAD_WINDOW_KINDS = [
   'main',
   'project',
   'bot',
   'workspace',
   'tab',
+  'activity',
   'dashboard',
   'space'
-])
+] as const
+
+export type PreloadWindowKind = (typeof PRELOAD_WINDOW_KINDS)[number]
+
+export function isPreloadWindowKind(value: unknown): value is PreloadWindowKind {
+  return PRELOAD_WINDOW_KINDS.some((kind) => kind === value)
+}
+
+const WINDOW_KEY_PREFIX = '--orca-window-key='
+const WINDOW_KIND_PREFIX = '--orca-window-kind='
 
 export function formatWindowKeyArgument(windowKey: string): string {
   return `${WINDOW_KEY_PREFIX}${windowKey}`
@@ -46,9 +44,8 @@ export function readWindowKindArgument(argv: readonly string[]): PreloadWindowKi
   for (const argument of argv) {
     if (argument.startsWith(WINDOW_KIND_PREFIX)) {
       const value = argument.slice(WINDOW_KIND_PREFIX.length).trim()
-      if (VALID_WINDOW_KINDS.has(value)) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated against VALID_WINDOW_KINDS.
-        return value as PreloadWindowKind
+      if (isPreloadWindowKind(value)) {
+        return value
       }
     }
   }

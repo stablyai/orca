@@ -1,5 +1,6 @@
 import { worktreeSenderWindow } from './backend-worktree-visibility'
-import { windowOfSender } from '../../window/app-window-registry'
+import { senderIs, windowOfSender } from '../../window/app-window-registry'
+import { ACTIVITY_WINDOW_KEY } from '#shared/window-ownership/window-claim-types'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import {
@@ -148,7 +149,11 @@ export function createBackendRuntimeForwarder(
           const sender = event.sender
           const { subscriptionId } = args
           const windowKey =
-            args.method === 'layout.subscribe' ? worktreeSenderWindow(sender).windowKey : undefined
+            args.method !== 'layout.subscribe'
+              ? undefined
+              : senderIs(sender, 'activity')
+                ? ACTIVITY_WINDOW_KEY
+                : worktreeSenderWindow(sender).windowKey
           const senderSubscriptions = senders.subscriptionsFor(sender)
           const connectionId = senders.connectionIdFor(sender)
           const streamKey = `${connectionId}:${subscriptionId}`

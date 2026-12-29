@@ -19,6 +19,7 @@ import { useLauncherIntro } from '../unified-intro/launcher-intro'
 import { UnifiedNewButton } from './UnifiedNewButton'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { appStoreActions } from '@/store/actions'
+import { ActivityWindowOpenButton } from '@/components/activity/window/ActivityWindowOpenButton'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -218,7 +219,9 @@ export function SidebarHeaderActions({
         )}
       </div>
       {createInSearchRow && !inboxShowing ? <UnifiedNewButton inHeading /> : null}
-      {inboxShowing ? null : (
+      {inboxShowing ? (
+        <ActivityWindowOpenButton />
+      ) : (
         <>
           {createInSearchRow || hideAddProject || agentsViewActive ? null : (
             <div className={cn('flex shrink-0 items-center', reveal)}>

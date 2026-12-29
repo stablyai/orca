@@ -81,7 +81,10 @@ export class BackendDocumentPeers {
       ...admission.data.document,
       incarnation: this.incarnation
     }
-    if (this.peers.has(binding.id) || (binding.role === 'main') !== (binding.trust === 'full')) {
+    if (
+      this.peers.has(binding.id) ||
+      (binding.role === 'main') === (binding.trust === 'companion')
+    ) {
       port.close()
       return false
     }

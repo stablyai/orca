@@ -12,6 +12,7 @@ type MainOwnedUIState =
   | '_explorerDisplayRootMigrated'
   | 'trayMinimizeNoticeShown'
   | 'dashboardPopoutBounds'
+  | 'activityWindowBounds'
   | 'petWindowAnchor'
   | 'windowFullScreen'
   | '_expandedWorktreeCardPropertiesDefaulted'

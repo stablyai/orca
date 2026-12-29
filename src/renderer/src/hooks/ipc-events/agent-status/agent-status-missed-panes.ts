@@ -11,10 +11,12 @@ import {
 } from '@/store/slices/agent-status/projection/agent-status-projection-state'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
-import type {
-  AgentStatusApplyResult,
-  AgentStatusBatchEvent,
-  PendingAgentStatusEvent
+import {
+  workspaceSessionReadyGate,
+  type AgentStatusApplyResult,
+  type AgentStatusBatchEvent,
+  type AgentStatusReadyGate,
+  type PendingAgentStatusEvent
 } from './agent-status-bridge-types'
 import {
   createAgentStatusPaneRoutingIndex,
@@ -30,7 +32,8 @@ const isStateEvent = (data: AgentStatusIpcPayload): boolean =>
 export function createMissedAgentPanes(
   pending: readonly PendingAgentStatusEvent[],
   burst: readonly AgentStatusIpcPayload[],
-  applyBatch: (events: readonly AgentStatusBatchEvent[]) => AgentStatusApplyResult[]
+  applyBatch: (events: readonly AgentStatusBatchEvent[]) => AgentStatusApplyResult[],
+  isReady: AgentStatusReadyGate = workspaceSessionReadyGate
 ) {
   /** Pane key to the restart id its dropped event carried, which the hook server sends only once. */
   const missed = new Map<string, string | undefined>()
@@ -172,7 +175,7 @@ export function createMissedAgentPanes(
 
   const readDuePanes = async (): Promise<void> => {
     const state = useAppStore.getState()
-    const asked = !changed && state.workspaceSessionReady ? takeDuePanes(state) : []
+    const asked = !changed && isReady(state) ? takeDuePanes(state) : []
     if (asked.length === 0) {
       run()
       return
@@ -183,7 +186,7 @@ export function createMissedAgentPanes(
       const rows = await window.api.agentStatus.getSnapshot(
         asked.flatMap((paneKey) => [paneKey, resolveAgentPaneAuthorityKey(paneKey)])
       )
-      if (current === generation && useAppStore.getState().workspaceSessionReady) {
+      if (current === generation && isReady(useAppStore.getState())) {
         applyReply(asked, rows)
         run()
       }

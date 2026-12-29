@@ -2,6 +2,7 @@ import { ipcMain, Notification, type BrowserWindow } from 'electron'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { translateMain } from '../../i18n/main-i18n'
 import { canHideToSystemTray } from '../../tray/system-tray'
+import { appWindowOfKind, fullAppWindows } from '../app-window-registry'
 import { cancelPendingTrayClose, requestTrayClose } from './pending-tray-close'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import {
@@ -127,6 +128,9 @@ export function installMainWindowCloseLifecycle(args: {
 
   const hideWindowToTray = (): void => {
     mainWindow.hide()
+    if (fullAppWindows().every(({ window }) => window === mainWindow || !window.isVisible())) {
+      appWindowOfKind('activity')?.close()
+    }
     // Persist the one-time tray notice so later minimize actions stay quiet.
     if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
       try {

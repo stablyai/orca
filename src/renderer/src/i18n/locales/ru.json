@@ -31503,7 +31503,8 @@
       "importGhosttyConfig": "Импортировать конфигурацию Ghostty",
       "importKittyConfig": "Импортировать конфигурацию Kitty",
       "pickAppIcon": "Выберите значок приложения",
-      "appIconImage": "Изображение значка приложения"
+      "appIconImage": "Изображение значка приложения",
+      "activityTitle": "Активность Orca"
     },
     "pet": {
       "openOrca": "Открыть Orca",
@@ -37861,6 +37862,9 @@
     }
   },
   "activityInbox": {
+    "openWindow": "Открыть Активность в отдельном окне",
+    "openAgentFailed": "Не удалось открыть этого агента",
+    "windowLoading": "Загружаем агентов из ваших окон…",
     "accessRequest": "{{name}} запрашивает доступ",
     "accessContext": "Запрос доступа · {{source}}",
     "caughtUp": "Всё просмотрено",

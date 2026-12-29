@@ -8,6 +8,7 @@ import {
 import type { WindowSplitSelection } from './window-split-selection'
 
 export const MAIN_WINDOW_KEY = 'main'
+export const ACTIVITY_WINDOW_KEY = 'activity'
 export const WINDOW_OWNERSHIP_PAYLOAD_VERSION = 1 as const
 
 export type ClaimKind = 'project' | 'workspace' | 'group' | 'bot'

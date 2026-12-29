@@ -27,6 +27,8 @@ import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import type { AppState } from '@/store/types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
+import type { ActivityAgentTarget } from '#shared/window-ownership/activity-agent-target'
+import { isActivityWindow } from '@/lib/workspace/ownership/window-ownership-client'
 
 // Use the scope filter’s focused-host fallback; local would misroute hostless runtime-owned workspaces.
 function getActivityThreadExecutionHostId(
@@ -83,6 +85,96 @@ function reportMissingThreadWorkspace(worktreeId: string, executionHostId: Execu
   )
 }
 
+function activityAgentTarget(thread: AgentPaneThread): ActivityAgentTarget {
+  return {
+    worktreeId: thread.worktree.id,
+    executionHostId: getActivityThreadExecutionHostId(
+      thread,
+      getSettingsFocusedExecutionHostId(useAppStore.getState().settings)
+    ),
+    tabId: thread.tab.id,
+    paneKey: thread.paneKey
+  }
+}
+
+export function openActivityAgent({
+  worktreeId,
+  executionHostId,
+  tabId,
+  paneKey
+}: ActivityAgentTarget): ExecutionHostId | undefined {
+  // A chat still opening from an earlier row must not take focus from this one, even one already shown.
+  cancelPendingChatOpen()
+  cancelPendingBotThreadOpen()
+  const isFloatingTerminal = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  const chatSessionId = chatPaneKeySessionId(paneKey)
+  // Activate before probing residency: cold SSH tabs are revived/seeded here; probing first made remote row clicks no-ops (#16731).
+  if (!isFloatingTerminal) {
+    const outcome = activateAndRevealWorkspaceWithOutcome(worktreeId, {
+      executionHostId,
+      revealInSidebar: false,
+      clearSidebarFilters: false,
+      // A chat row's surface is its chat: a terminal seeded into an empty workspace would supersede its open.
+      ...(chatSessionId ? { providesInitialSurface: true } : {})
+    })
+    if ('refused' in outcome) {
+      if (outcome.refused.reason === 'workspace-missing') {
+        reportMissingThreadWorkspace(worktreeId, executionHostId)
+      }
+      return
+    }
+  }
+  if (
+    activateStructuredAgentSessionTab({
+      worktreeId,
+      tabId,
+      sessionId: chatSessionId ?? undefined,
+      target: chatSessionId
+        ? (structuredAgentSessionTargetForHost(executionHostId) ?? undefined)
+        : undefined,
+      flashPane: true
+    })
+  ) {
+    if (isFloatingTerminal) {
+      revealFloatingWorkspacePanel(useAppStore.getState())
+      return
+    }
+    const owner = useAppStore.getState().activeWorkspaceExecutionHostId
+    if (owner !== executionHostId) {
+      return
+    }
+    return owner
+  }
+  // Read post-activation: the tab this thread points at may have only just been revived.
+  const activated = useAppStore.getState()
+  const liveTabs = activated.tabsByWorktree[worktreeId] ?? []
+  if (!liveTabs.some((tab) => tab.id === tabId)) {
+    // A chat with no tab here (a bot's background run, a closed chat) opens as its history row does.
+    if (chatSessionId && !isFloatingTerminal) {
+      // Opening a tabless chat is rare; its opener stays out of the sidebar's startup code.
+      openAiVaultSessionLazily({
+        structuredSession: { workspaceId: worktreeId, sessionId: chatSessionId },
+        executionHostId
+      }).catch((error: unknown) => {
+        console.error('[activity] tabless chat open failed', error)
+      })
+    }
+    // Retained threads may outlive their tab; keep the workspace activated without focusing an unrelated sibling.
+    return
+  }
+  // Floating tabs have no catalog workspace; reveal their panel without changing the main workspace.
+  if (isFloatingTerminal) {
+    revealFloatingWorkspacePanel(activated)
+  }
+  activated.setActiveTabType('terminal', worktreeId)
+  const parsed = parsePaneKey(paneKey)
+  activateTabAndFocusPane(tabId, parsed && parsed.tabId === tabId ? parsed.leafId : null, {
+    flashFocusedPane: true,
+    scrollToBottomIfOutputSinceLastView: true
+  })
+  return undefined
+}
+
 export function createActivityThreadActions({
   getMarkAllReadThreads,
   acknowledgeAgents,
@@ -120,82 +212,24 @@ export function createActivityThreadActions({
   const markThreadUnread = (thread: AgentPaneThread): void => markThreadsUnread([thread])
 
   const selectThread = (thread: AgentPaneThread): ExecutionHostId | undefined => {
-    // A chat still opening from an earlier row must not take focus from this one, even one already shown.
-    cancelPendingChatOpen()
-    cancelPendingBotThreadOpen()
     setSelectedPaneKey?.(thread.paneKey)
-    const isFloatingTerminal = thread.worktree.id === FLOATING_TERMINAL_WORKTREE_ID
-    const executionHostId = getActivityThreadExecutionHostId(
-      thread,
-      getSettingsFocusedExecutionHostId(useAppStore.getState().settings)
-    )
-    const chatSessionId = chatPaneKeySessionId(thread.paneKey)
-    // Activate before probing residency: cold SSH tabs are revived/seeded here; probing first made remote row clicks no-ops (#16731).
-    if (!isFloatingTerminal) {
-      const outcome = activateAndRevealWorkspaceWithOutcome(thread.worktree.id, {
-        executionHostId,
-        revealInSidebar: false,
-        clearSidebarFilters: false,
-        // A chat row's surface is its chat: a terminal seeded into an empty workspace would supersede its open.
-        ...(chatSessionId ? { providesInitialSurface: true } : {})
-      })
-      if ('refused' in outcome) {
-        if (outcome.refused.reason === 'workspace-missing') {
-          reportMissingThreadWorkspace(thread.worktree.id, executionHostId)
-        }
-        return
-      }
-    }
-    if (
-      activateStructuredAgentSessionTab({
-        worktreeId: thread.worktree.id,
-        tabId: thread.tab.id,
-        sessionId: chatSessionId ?? undefined,
-        target: chatSessionId
-          ? (structuredAgentSessionTargetForHost(executionHostId) ?? undefined)
-          : undefined,
-        flashPane: true
-      })
-    ) {
-      if (isFloatingTerminal) {
-        revealFloatingWorkspacePanel(useAppStore.getState())
-        return
-      }
-      const owner = useAppStore.getState().activeWorkspaceExecutionHostId
-      if (owner !== executionHostId) {
-        return
-      }
-      return owner
-    }
-    // Read post-activation: the tab this thread points at may have only just been revived.
-    const activated = useAppStore.getState()
-    const liveTabs = activated.tabsByWorktree[thread.worktree.id] ?? []
-    if (!liveTabs.some((tab) => tab.id === thread.tab.id)) {
-      // A chat with no tab here (a bot's background run, a closed chat) opens as its history row does.
-      if (chatSessionId && !isFloatingTerminal) {
-        // Opening a tabless chat is rare; its opener stays out of the sidebar's startup code.
-        openAiVaultSessionLazily({
-          structuredSession: { workspaceId: thread.worktree.id, sessionId: chatSessionId },
-          executionHostId
-        }).catch((error: unknown) => {
-          console.error('[activity] tabless chat open failed', error)
+    const target = activityAgentTarget(thread)
+    const activityWindow = window.api.activityWindow
+    if (isActivityWindow() && activityWindow) {
+      void activityWindow
+        .openAgent(target)
+        .catch((error: unknown) => {
+          console.error('[activity] could not open the agent in its window', error)
+          return false
         })
-      }
-      // Retained threads may outlive their tab; keep the workspace activated without focusing an unrelated sibling.
-      return
+        .then((opened) => {
+          if (!opened) {
+            toast.error(translate('activityInbox.openAgentFailed', 'Could not open this agent'))
+          }
+        })
+      return undefined
     }
-    // Floating tabs have no catalog workspace; reveal their panel without changing the main workspace.
-    if (isFloatingTerminal) {
-      revealFloatingWorkspacePanel(activated)
-    }
-    activated.setActiveTabType('terminal', thread.worktree.id)
-    const parsed = parsePaneKey(thread.paneKey)
-    activateTabAndFocusPane(
-      thread.tab.id,
-      parsed && parsed.tabId === thread.tab.id ? parsed.leafId : null,
-      { flashFocusedPane: true, scrollToBottomIfOutputSinceLastView: true }
-    )
-    return undefined
+    return openActivityAgent(target)
   }
 
   const jumpToWorkspace = (thread: AgentPaneThread): void => {

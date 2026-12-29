@@ -201,6 +201,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'windowMaximized',
   'windowFullScreen',
   'dashboardPopoutBounds',
+  'activityWindowBounds',
   'starNagBaselineAgents',
   'starNagAppVersion',
   'starNagNextThreshold',

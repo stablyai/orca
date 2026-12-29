@@ -1,5 +1,6 @@
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
+import type { AppState } from '@/store/types'
 import type { createMissedAgentPanes } from './agent-status-missed-panes'
 import type { AgentStatusPaneRoutingIndex } from './agent-status-pane-routing-index'
 
@@ -38,7 +39,13 @@ export type AgentStatusApplyOptions = {
   batch?: AgentStatusBatchContext
 }
 
+export type AgentStatusReadyGate = (state: AppState) => boolean
+
+export const workspaceSessionReadyGate: AgentStatusReadyGate = (state) =>
+  state.workspaceSessionReady
+
 export type AgentStatusEventApplicatorArgs = {
+  isReady?: AgentStatusReadyGate
   pendingAgentStatusEvents: PendingAgentStatusEvent[]
   transientClearWatermarkByConnectionId: Map<string, number>
   enqueuePendingAgentStatus: (data: AgentStatusIpcPayload, options?: { replay?: boolean }) => void
