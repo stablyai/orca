@@ -8,6 +8,7 @@ import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/ma
 import { subscribeChromiumAccessibility } from '@/lib/markdown/chromium-accessibility-state'
 import {
   highlightMarkdownCodeSpans,
+  MAX_DOM_SPAN_HIGHLIGHT_LENGTH,
   normalizeMarkdownHighlightLanguage,
   supportsMarkdownCodeCssHighlights
 } from '@/lib/markdown/markdown-code-highlight'
@@ -39,12 +40,13 @@ function highlightBlocks(
 ): Decoration[] {
   let remaining = maxHighlightedCode
   return blocks.flatMap((block) => {
-    if (block.node.content.size > remaining) {
+    const size = block.node.content.size
+    if (size > MAX_DOM_SPAN_HIGHLIGHT_LENGTH || size > remaining) {
       return []
     }
     const decorations = highlightBlock(block, defaultLanguage)
     if (decorations.length > 0) {
-      remaining -= block.node.content.size
+      remaining -= size
     }
     return decorations
   })
@@ -194,9 +196,6 @@ function resolveCodeBlockContentElement(nodeDom: Node | null): HTMLElement | nul
   )
 }
 
-// Cap the ProseMirror inline-decoration fallback when CSS.highlights is unavailable.
-const FALLBACK_MAX_HIGHLIGHTED_CODE = 8_192
-
 /** Recreates the highlight view when accessibility switches between CSS.highlights and span decorations. */
 function restartWhenAccessibilityChanges(
   key: PluginKey<DecorationSet>,
@@ -225,10 +224,6 @@ function createRichMarkdownHighlightPlugin({
 }: HighlightOptions & { name: string }): Plugin<DecorationSet> {
   const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
   let initializedWithHighlights = false
-  const fallbackOptions: HighlightOptions = {
-    ...options,
-    maxHighlightedCode: Math.min(options.maxHighlightedCode, FALLBACK_MAX_HIGHLIGHTED_CODE)
-  }
   return new Plugin<DecorationSet>({
     key,
     state: {
@@ -237,13 +232,13 @@ function createRichMarkdownHighlightPlugin({
           return DecorationSet.empty
         }
         initializedWithHighlights = isPierreHighlightsReady()
-        return createDecorations(doc, name, fallbackOptions)
+        return createDecorations(doc, name, options)
       },
       apply: (transaction, decorationSet) => {
         if (supportsMarkdownCodeCssHighlights()) {
           return DecorationSet.empty
         }
-        return updateDecorations(transaction, decorationSet, name, fallbackOptions, key)
+        return updateDecorations(transaction, decorationSet, name, options, key)
       }
     },
     view: restartWhenAccessibilityChanges(key, (editorView) => {

@@ -113,5 +113,7 @@ export function ensureAppWindowChromeIpcInstalled(): void {
   })
 
   ipcMain.removeHandler?.('ui:isAccessibilitySupportEnabled')
-  ipcMain.handle('ui:isAccessibilitySupportEnabled', () => app.isAccessibilitySupportEnabled())
+  ipcMain.handle('ui:isAccessibilitySupportEnabled', () =>
+    app.getAccessibilitySupportFeatures().includes('webContents')
+  )
 }
