@@ -46,6 +46,8 @@ export type ConnectionLogEntry = {
   /** Which kind of relay origin closed (edge, GCE cell, front door, director); never a URL. */
   relayOriginKind?: RelayOriginKind
   relayCredentialRejected?: boolean
+  /** How far a direct socket got before it closed; absent once it was authenticated. */
+  closedDuring?: 'dial' | 'handshake'
   // Identical repeats fold into one entry: ts is the last sighting, firstTs the first.
   repeatCount?: number
   firstTs?: number
@@ -57,5 +59,5 @@ export type ConnectionLogEmitter = (
   level: ConnectionLogLevel,
   message: string,
   detail?: string,
-  evidence?: Pick<ConnectionLogEntry, 'code' | 'path'>
+  evidence?: Pick<ConnectionLogEntry, 'code' | 'path' | 'closedDuring'>
 ) => void

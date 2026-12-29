@@ -25,7 +25,7 @@ type SocketCloseControllerOptions = {
   emitWarning: (
     message: string,
     detail: string,
-    evidence?: Pick<ConnectionLogEntry, 'code' | 'path'>
+    evidence?: Pick<ConnectionLogEntry, 'code' | 'path' | 'closedDuring'>
   ) => void
 }
 
@@ -96,7 +96,7 @@ export class RpcClientSocketCloseController {
     this.options.emitWarning(
       'WebSocket closed',
       `${closeCode == null ? 'Close code unavailable' : `Close code ${closeCode}`}${session.dialFailure ? ` (${session.dialFailure})` : ''}; ${scheduleReconnect && !immediateResumeRedial ? 'reconnect scheduled' : 're-dialing immediately'}`,
-      { code: 'socket-closed' }
+      { code: 'socket-closed', closedDuring: session.closedDuring }
     )
     this.options.connectionState.publish('reconnecting')
     if (immediateResumeRedial) {

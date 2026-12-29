@@ -183,7 +183,10 @@ function diagnoseFailure(
     )
   }
 
-  if (/handshake-timeout|handshake timeout/i.test(evidence)) {
+  if (
+    failure?.closedDuring === 'handshake' ||
+    /handshake-timeout|handshake timeout/i.test(evidence)
+  ) {
     return makeDiagnosis(
       t(
         'diagnostics.analysis.handshakeTimeout',
@@ -205,6 +208,19 @@ function diagnoseFailure(
       t(
         'diagnostics.analysis.relayPendingNextStep',
         'Keep this page open while the next recovery event is recorded.'
+      )
+    )
+  }
+
+  if (failure?.closedDuring === 'dial') {
+    return makeDiagnosis(
+      t(
+        'diagnostics.analysis.dialFailed',
+        'The phone could not open a connection to the saved endpoint.'
+      ),
+      t(
+        'diagnostics.analysis.dialFailedNextStep',
+        'Check the local/VPN network, and confirm that Orca is running on the desktop and its address has not changed.'
       )
     )
   }
@@ -278,12 +294,18 @@ function isResumeBoundary(entry: ConnectionLogEntry): boolean {
 }
 
 function diagnosticEvidence(entry: ConnectionLogEntry): string {
+  // A closed socket's detail can quote a proxy's "401 Unauthorized", which is not the desktop's answer.
+  if (entry.code === 'socket-closed') {
+    return ''
+  }
   return `${entry.code ?? ''} ${entry.message} ${entry.detail ?? ''}`
 }
 
 function isDiagnosticFailure(entry: ConnectionLogEntry): boolean {
-  // A closed socket's detail can quote a proxy's "401 Unauthorized", which is not the desktop's answer.
-  if (entry.code === 'native-render-failed' || entry.code === 'socket-closed') {
+  if (entry.closedDuring) {
+    return true
+  }
+  if (entry.code === 'native-render-failed') {
     return false
   }
   return /suspended-dial|relay director resolve failed \((?:401|503)\)|liveness-timeout|liveness timeout|connection health check failed|relay-dial-failed|relay dial failed|relay-session-failed|active relay session failed|authentication-rejected|unauthorized|pairing may be revoked|connect-timeout|websocket connect timeout|handshake-timeout|handshake timeout/i.test(
