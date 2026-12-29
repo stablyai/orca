@@ -4,7 +4,6 @@
 #include <stddef.h>
 #include <link.h>
 #include <stdio.h>
-#include <stdlib.h>
 typedef void *E; typedef void *V; typedef void *I;
 extern int napi_get_cb_info(E, I, size_t *, V *, V *, void **);
 extern int napi_get_value_string_utf8(E, V, char *, size_t, size_t *);
@@ -22,7 +21,9 @@ static int first(struct dl_phdr_info *i, size_t s, void *d) { *(size_t *)d = i->
 static size_t at(int line) {
   FILE *f = fopen("/tmp/orca-mem/sqlite", "r"); char s[64] = ""; if (!f) return 0;
   for (int i = 0; i <= line; i++) if (!fgets(s, sizeof s, f)) s[0] = 0;
-  fclose(f); size_t to = strtoull(s, 0, 16), base = 0; dl_iterate_phdr(first, &base); return to ? base + to : 0;
+  fclose(f); size_t to = 0, base = 0; // by hand: strtoull would need a newer glibc than the host's
+  for (char *c = s; *c > ' '; c++) to = to * 16 + (*c <= '9' ? *c - '0' : *c - 'a' + 10);
+  dl_iterate_phdr(first, &base); return to ? base + to : 0;
 }
 static V sqlite(E e, I i) { size_t f = at(0); return num(e, f ? (double)((long long (*)(void))f)() : -1); }
 // SQLite counts its memory only when told to before it is first used (sqlite3Config.bMemstat, its first field).

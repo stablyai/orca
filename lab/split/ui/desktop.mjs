@@ -15,6 +15,7 @@ import {
   hostUp,
   sshWorks,
   hostState,
+  slots,
   log,
   rpc,
   policy,
@@ -164,6 +165,20 @@ if (process.env.PLAN === 'install') {
   await quit()
   process.exit(process.exitCode ?? 0)
 }
+// The first install is always the Node server; the Bun one is put beside it and starts at the next connect.
+if (MEMORY && bunMode)
+  await looked(
+    'switch to the Bun server',
+    async () => {
+      await until('the Bun server beside it', () => / bun/.test(slots('h1')), 300000, 2000)
+      await sleep(8000)
+      await ui.disconnect('h1')
+      await connect({})
+      const { server } = hostState('h1')
+      must(server === 'bun', `the server runs on ${server}`)
+    },
+    fatal
+  )
 if (MEMORY) mem.watch(hostState('h1').serverPid)
 const row = (name) => ui.openWorkspace(name)
 await looked('connected, nothing open, 60 s', () => sleep(60000))

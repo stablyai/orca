@@ -13,6 +13,10 @@ const STAGES = {
 let n = 0
 export function setup() {
   hx('h1', `mkdir -p ${DIR}; cp /opt/lab/* ${DIR}/; chmod -R 777 ${DIR}`, root)
+  hx(
+    'h1',
+    `/opt/labnode/node -e 'require("${DIR}/mem.node").info("/tmp/try.xml")' && grep -q '<system' /tmp/try.xml`
+  )
 }
 /** Every 2 s: private memory and processor time, so a hand-back and what it waited for can be seen. */
 export function watch(pid) {
@@ -42,6 +46,7 @@ async function ask(what, name) {
   )
   // The workers look once a second; Bun's allocator returns pages a little later.
   await sleep(4000)
+  if (!bunMode) hx('h1', `test -s ${DIR}/${id}.${pid}.0.xml`)
   hx(
     'h1',
     `cat /proc/${pid}/smaps > ${DIR}/${id}.after.smaps; echo '${id} ${what} ${pid} ${name}' >> ${DIR}/asked`,
@@ -55,7 +60,7 @@ export async function stage(step, notes) {
   if (process.env.STOP !== name) return
   for (const what of ['trim', 'gc', 'trim', ...(bunMode ? [] : ['snapshot'])]) await ask(what, name)
   notes.stopped = name
-  hx('h1', `cd ${DIR} && ls -la && tar -czf /tmp/mem.tgz .`, root)
+  hx('h1', `cd ${DIR} && ls -la && { tar -czf /tmp/mem.tgz . || [ $? = 1 ]; }`, root)
   spawnSync('docker', ['cp', 'h1:/tmp/mem.tgz', `${OUT}/mem.tgz`])
   log('stopped at', name)
   await quit()
