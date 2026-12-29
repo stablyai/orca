@@ -290,7 +290,10 @@ export function useMobileTasksGithubReplyMergeActions<
           workspaceId: item.source.workspaceId,
           updates: { stateId: state.id }
         })
-        linearIssueUpdate.interpret(reply)
+        const updated = linearIssueUpdate.interpret(reply)
+        if (updated.ok === false) {
+          throw new Error(updated.error)
+        }
         const nextState = {
           name: state.name,
           type: state.type,
@@ -311,16 +314,16 @@ export function useMobileTasksGithubReplyMergeActions<
           if (options.closeDetail !== false) {
             return null
           }
-          return createLinearTask({
-            ...current.source,
-            state: nextState
-          }) as Extract<TaskItem, { provider: 'linear' }>
+          return {
+            ...createLinearTask({ ...current.source, state: nextState }),
+            statusBeforeEdit: item.updatedAt ? item.status : undefined
+          }
         })
         refreshList(undefined, 'linear')
       } catch (err) {
         triggerError()
         setError(
-          err instanceof Error
+          err instanceof Error && err.message
             ? err.message
             : translate(
                 'tasks.itemActions.updateLinearIssueFailed',
