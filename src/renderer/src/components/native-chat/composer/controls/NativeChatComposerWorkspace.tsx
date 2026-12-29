@@ -1,15 +1,27 @@
 import { useMemo } from 'react'
-import { Check, Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
+import { Check, FilePenLine, Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import { useRepoById } from '@/store/repos/use-repository-catalog'
+import { useWorktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
+import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
+import { getRepoSshConnection } from '@/lib/workspace/catalog/repo-ssh-connection'
+import { isMacAppDataPath } from '@/app-shell/platform/passive-macos-app-data-access'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
-import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  useRuntimeHostConfirmedConnected,
+  useRuntimeHostStatusSelector
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { getUncommittedChangesLabel } from '@/components/workspace-cleanup/candidate-list/workspace-cleanup-candidate-labels'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -54,6 +66,7 @@ export function NativeChatComposerWorkspace({
     worktreeId: rowWorktreeId,
     repoId,
     hostId,
+    kind,
     machine,
     checkout,
     path,
@@ -206,12 +219,86 @@ export function NativeChatComposerWorkspace({
           ) : (
             copyIdentityButton
           )}
+          {!creationId && identity?.kind === 'branch' && kind !== 'folder' && (
+            <UncommittedChangesHint
+              worktreeId={rowWorktreeId}
+              host={parsedHost}
+              path={path}
+              head={head}
+            />
+          )}
         </div>
       )}
       <span className="ml-auto flex min-w-0 shrink items-center empty:hidden">
         <NativeChatAntigravityAuthChip textClassName={FOOTER_TEXT} />
       </span>
     </div>
+  )
+}
+
+type WorkspaceGitCopy = {
+  worktreeId: string | undefined
+  host: ReturnType<typeof parseExecutionHostId>
+  path: string | undefined
+  head: string | undefined
+}
+
+function UncommittedChangesHint(copy: WorkspaceGitCopy): React.JSX.Element | null {
+  const t = useTranslate()
+  if (!useWorkspaceHasUncommittedChanges(copy)) {
+    return null
+  }
+  const label = getUncommittedChangesLabel(t)
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span role="img" aria-label={label} className="shrink-0 px-0.5">
+          <FilePenLine className="size-3 text-[color:var(--git-decoration-modified)]" aria-hidden />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function useWorkspaceHasUncommittedChanges({
+  worktreeId,
+  host,
+  path,
+  head
+}: WorkspaceGitCopy): boolean {
+  const live = useAppStateViewActive()
+  const activeId = useAppStoreFieldsWhen(
+    live && !!worktreeId && !!host && !!path && !!head && !isMacAppDataPath(path),
+    ['workspaceSessionReady', 'activeWorktreeId'],
+    (state) =>
+      state.workspaceSessionReady && state.activeWorktreeId === worktreeId
+        ? state.activeWorktreeId
+        : null,
+    null
+  )
+  const activeHostId = useWorktreeGitCopyHostId(activeId)
+  const repo = useRepoById(activeId ? getRepoIdFromWorktreeId(activeId) : null)
+  const sshConnection = repo ? getRepoSshConnection(repo) : null
+  const ssh = useRepoSshGate(repo ?? {})
+  const environmentId = host?.kind === 'runtime' ? host.environmentId : sshConnection?.environmentId
+  const runtimeConnected = useRuntimeHostConfirmedConnected(environmentId ?? null)
+  const slot =
+    host?.id === activeHostId &&
+    repo &&
+    (!environmentId || runtimeConnected) &&
+    (!ssh.connectionId || ssh.status === 'connected')
+      ? activeId
+      : null
+  const owner = useAppStoreEntry('gitStatusHostByWorktree', slot)
+  const statusHead = useAppStoreEntry('gitStatusHeadByWorktree', slot)
+  const readError = useAppStoreEntry('gitStatusReadErrorByWorktree', slot)
+  const huge = useAppStoreEntry('gitStatusHugeByWorktree', slot)
+  const dirty = useAppStoreEntry('gitStatusByWorktree', slot, (entries) => !!entries?.length)
+  return (
+    !!slot && owner === host?.id && statusHead === head && readError === undefined && !huge && dirty
   )
 }
 
