@@ -27,7 +27,7 @@ import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
-import type { RemovedBrowserHistory } from '@/store/slices/browser/browser-slice-contract'
+import type { RemovedBrowserHistory } from '#shared/workspace-session/browser-history-edit'
 import {
   listBrowserHistoryRecents,
   type BrowserAddressBarSuggestion

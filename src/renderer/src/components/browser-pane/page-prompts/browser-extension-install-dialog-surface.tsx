@@ -281,7 +281,9 @@ export function BrowserExtensionInstallDialogSurface({
       <DialogContent
         surface="security"
         size="form"
-        className="max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] sm:max-w-md"
+        // Opens by itself with its action focused, so it must never sit behind a z-80 close question.
+        className="z-[80] max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] sm:max-w-md"
+        overlayClassName="z-[80]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           confirmRef.current?.focus()
