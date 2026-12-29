@@ -11,7 +11,7 @@ import {
   rowsBesideStreamedText
 } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { NativeChatMessageList } from '../NativeChatMessageList'
-import { NativeChatHostClockProvider } from '../conversation/turns/native-chat-host-clock-context'
+import { NativeChatHostClockOffsetContext } from '../conversation/turns/native-chat-host-clock-context'
 import { NativeChatSideChatForkPointContext } from '../messages/actions/native-chat-fork-context'
 import { NativeChatSlackPeopleContext } from '../native-chat-markdown-mentions'
 import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
@@ -84,6 +84,7 @@ export function NativeChatSubagentTranscripts({
   find,
   transport,
   workflowAgents,
+  hostClockOffsetMs = 0,
   ...props
 }: React.ComponentProps<typeof NativeChatMessageList> & {
   /** The chat's status pane key, which also names it to the sidebar's subagent rows. */
@@ -93,6 +94,8 @@ export function NativeChatSubagentTranscripts({
   transport?: NativeChatStructuredComposerTransport
   /** Absent where the chat's host runs no workflows of its own (a terminal chat). */
   workflowAgents?: NativeChatWorkflowAgentSource
+  /** Client minus host clock, for the rows' running times; a workflow agent's bring their own. */
+  hostClockOffsetMs?: number
 }): React.JSX.Element {
   const mcpAppChat = useNativeChatMcpAppChat(
     transport,
@@ -202,7 +205,7 @@ export function NativeChatSubagentTranscripts({
         <NativeChatSlackPeopleContext value={slackPeople}>
           {/* A sheet opened over an open image viewer takes the focus the viewer gives up. */}
           <NativeChatGalleryCoveredFocusContext value={sheetView}>
-            <NativeChatHostClockProvider paneKey={paneKey}>
+            <NativeChatHostClockOffsetContext value={hostClockOffsetMs}>
               <NativeChatMessageList
                 {...props}
                 session={mainSession}
@@ -210,7 +213,7 @@ export function NativeChatSubagentTranscripts({
                 isVisible={isVisible && shown === null}
                 subagentView={main}
               />
-            </NativeChatHostClockProvider>
+            </NativeChatHostClockOffsetContext>
           </NativeChatGalleryCoveredFocusContext>
         </NativeChatSlackPeopleContext>
       </div>
@@ -235,7 +238,7 @@ export function NativeChatSubagentTranscripts({
                     runtimeContext={props.runtimeContext}
                   />
                 ) : (
-                  <NativeChatHostClockProvider key={openId} paneKey={paneKey}>
+                  <NativeChatHostClockOffsetContext key={openId} value={hostClockOffsetMs}>
                     <NativeChatMessageList
                       session={props.session}
                       journalItems={props.journalItems}
@@ -249,7 +252,7 @@ export function NativeChatSubagentTranscripts({
                       structuredAttachments={props.structuredAttachments}
                       runtimeContext={props.runtimeContext}
                     />
-                  </NativeChatHostClockProvider>
+                  </NativeChatHostClockOffsetContext>
                 )}
               </NativeChatWaitingAgentMailRowsContext>
             </NativeChatInSubagentSheet>

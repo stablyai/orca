@@ -38,8 +38,6 @@ export function NativeChatBackgroundTaskRun({
   const failed = dotState === 'failed'
   const working = dotState === 'working'
   const opens = row.kind === 'command' && showsCommand
-  // A finished command's outcome sentence waits with its log; a failure keeps it as the row's reason.
-  const settledSentence = opens && !failed && exitCode === null ? row.sentence : null
   // The row names what ran; the `cd … &&` and env setup stay in the tooltip and the open details.
   const name =
     row.kind === 'command' && nativeChatLooksLikeCommand(row.label)
@@ -57,8 +55,12 @@ export function NativeChatBackgroundTaskRun({
       : failed
         ? t('components.native-chat.eventRow.failed', 'Failed')
         : dotState === 'done'
-          ? null
+          ? opens
+            ? null
+            : exitWords
           : row.stateWords
+  // A finished command's outcome waits with its log; a failure keeps its reason on the row.
+  const settledOutcome = opens && !failed && !badExit ? (exitWords ?? row.sentence) : null
   const facts = [row.tokens, row.duration].filter(Boolean).join(' · ')
   return (
     <div className="min-w-0 font-sans text-sm leading-relaxed text-chat-foreground-faint">
@@ -79,8 +81,9 @@ export function NativeChatBackgroundTaskRun({
           opens ? (
             <NativeChatBackgroundCommandDetails
               block={block}
+              label={row.label}
               output={commandOutput}
-              sentence={settledSentence}
+              sentence={settledOutcome}
               outputFile={row.output}
               failed={failed}
             />
@@ -103,8 +106,8 @@ export function NativeChatBackgroundTaskRun({
             {stateWords}
           </span>
         )}
-        {/* A narrow pane drops the time; the state is the news. */}
-        {working && block.startedAt !== undefined ? (
+        {/* A narrow pane drops the time; the details dialog reads its task once, so it can't count. */}
+        {working && showsCommand && block.startedAt !== undefined ? (
           <span className="hidden shrink-0 tabular-nums @xs/event-row:inline">
             <SubagentElapsed startedAt={block.startedAt} settledAt={null} counting />
           </span>
@@ -121,7 +124,7 @@ export function NativeChatBackgroundTaskRun({
         ) : null}
       </NativeChatEventRow>
       {/* A sentence that only says how the command exited repeats the exit code beside it. */}
-      {row.sentence === null || exitCode !== null || settledSentence !== null ? null : (
+      {row.sentence === null || exitCode !== null || settledOutcome !== null ? null : (
         <p className={cn('text-xs [overflow-wrap:anywhere]', failed && 'text-destructive')}>
           {row.sentence}
         </p>

@@ -24,7 +24,6 @@ import {
 } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { pairedHostClientCapabilities } from '@/runtime/rpc/targets/paired-host-client-capabilities'
 import { NativeChatBackgroundTasksStatus } from './NativeChatBackgroundTasksStatus'
-import { NativeChatHostClockOffsetContext } from '../../conversation/turns/native-chat-host-clock-context'
 import { workerDockOpenerPane } from './dock/worker-dock-focus-return'
 import { structuredReadOwnerKey } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
@@ -266,18 +265,16 @@ export function NativeChatStructuredSessionStatus(props: {
         }
       />
       {shownDetails ? (
-        <NativeChatHostClockOffsetContext value={childRowContext?.hostClockOffsetMs ?? 0}>
-          <Suspense fallback={null}>
-            <WorkerDockProviderDetailsDialog
-              row={shownDetails.row}
-              opener={shownDetails.opener}
-              openerPane={shownDetails.pane}
-              sessionId={props.sessionId}
-              target={target}
-              onClose={() => setProviderDetails(null)}
-            />
-          </Suspense>
-        </NativeChatHostClockOffsetContext>
+        <Suspense fallback={null}>
+          <WorkerDockProviderDetailsDialog
+            row={shownDetails.row}
+            opener={shownDetails.opener}
+            openerPane={shownDetails.pane}
+            sessionId={props.sessionId}
+            target={target}
+            onClose={() => setProviderDetails(null)}
+          />
+        </Suspense>
       ) : null}
       {failure ? (
         <WorkerDockFailureStrip

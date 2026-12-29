@@ -34,12 +34,15 @@ export function NativeChatBackgroundCommandOutput({
 /** What a background command ran and what it reported. Mounted only while its row is open. */
 export function NativeChatBackgroundCommandDetails({
   block,
+  label,
   output,
   sentence,
   outputFile,
   failed
 }: {
   block: NativeChatBackgroundTaskBlock
+  /** The task's name, shown when its launch call is not loaded. */
+  label: string
   output: string | null
   sentence: string | null
   outputFile: string | null
@@ -54,7 +57,7 @@ export function NativeChatBackgroundCommandDetails({
     <>
       <div className="flex items-start gap-1">
         {command === null ? (
-          <p className="min-w-0 flex-1">{block.label}</p>
+          <p className="min-w-0 flex-1">{label}</p>
         ) : (
           <>
             <pre
