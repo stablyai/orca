@@ -245,6 +245,7 @@ export function useGitLabReviewActions(
         return
       }
       setResolvingThreadId(threadId)
+      const ownsResult = claimDetailsOwner()
       try {
         const res = await gitLabApiFor(repoSelector).resolveMRDiscussion({
           ...repoSelector,
@@ -254,7 +255,7 @@ export function useGitLabReviewActions(
           projectRef: item.projectRef
         })
         if (res.ok) {
-          if (mountedRef.current) {
+          if (ownsResult()) {
             setDetails((current) =>
               current
                 ? {
@@ -267,20 +268,20 @@ export function useGitLabReviewActions(
             )
             useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
           }
-        } else if (mountedRef.current) {
+        } else if (ownsResult()) {
           toast.error(codeHostErrorText(res))
         }
       } catch (error) {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           showGitLabMutationError(error)
         }
       } finally {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           setResolvingThreadId(null)
         }
       }
     },
-    [item, repoSelector, mountedRef, setDetails, setResolvingThreadId]
+    [claimDetailsOwner, item, repoSelector, setDetails, setResolvingThreadId]
   )
 
   return {
