@@ -69,11 +69,6 @@ export type ChatRenameVars = {
   supportsExpectedName: boolean
 }
 
-type ChatRenameResult = {
-  name: string | null
-  applied: boolean
-}
-
 export function captureChatRenameBaseline(
   client: RpcClient | null,
   sessionId: string
@@ -127,7 +122,7 @@ function sessionTabsListHasChatTitle(result: unknown, sessionId: string, title: 
 }
 
 async function sendChatRename(client: RpcClient, vars: ChatRenameVars): Promise<void> {
-  await callAgentSession<ChatRenameResult>(client, 'agentSession.rename', {
+  await callAgentSession(client, 'agentSession.rename', {
     sessionId: vars.sessionId,
     name: vars.name
   })
@@ -138,7 +133,7 @@ async function confirmChatRename(client: RpcClient, vars: ChatRenameVars): Promi
     const hasBaseline = vars.expectedName !== undefined
     const expectedName = hasBaseline ? vars.expectedName : vars.name
     const expectedNameSource = hasBaseline ? vars.expectedNameSource : 'user'
-    const result = await callAgentSession<ChatRenameResult>(client, 'agentSession.rename', {
+    const result = await callAgentSession(client, 'agentSession.rename', {
       sessionId: vars.sessionId,
       name: vars.name,
       expectedName,
