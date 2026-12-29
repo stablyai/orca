@@ -28,7 +28,7 @@ const DISPATCH_FIELDS = [
   'stop_retry_at',
   'stop_last_error',
   'task_settled_here',
-  'settlement_answered',
+  'settlement_state',
   'created_at',
   'updated_at',
   'creator_orca_session_id',

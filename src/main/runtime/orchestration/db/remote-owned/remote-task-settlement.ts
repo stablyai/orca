@@ -1,6 +1,7 @@
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { REMOTE_RUN_LINK_LINK_COLUMNS } from '../remote-row-column-lists'
 import type { RemoteRunLinkRow } from './remote-run-links'
+import { SETTLEMENT_ANSWERED } from './remote-settlement-state'
 
 /** A Task settled here for the server to settle too, with the link it goes over. */
 export type OwedRemoteTaskSettlement = RemoteRunLinkRow & {
@@ -33,7 +34,7 @@ export function readOwedRemoteTaskSettlements(
          AND task.status IN ('completed', 'failed')
        LEFT JOIN remote_placements placement ON placement.task_id = record.task_id
          AND placement.dispatch_id = record.dispatch_id AND placement.state = 'accepted'
-       WHERE record.environment_id = ? AND record.rowid > ? AND record.settlement_answered = 0
+       WHERE record.environment_id = ? AND record.rowid > ? AND record.settlement_state < ${SETTLEMENT_ANSWERED}
          AND record.status NOT IN ('pending', 'dispatched', 'completed')
          AND (record.worker_state IS NULL OR record.worker_state IN ('failed', 'stopped', 'abandoned'))
        ORDER BY record.rowid LIMIT ?`

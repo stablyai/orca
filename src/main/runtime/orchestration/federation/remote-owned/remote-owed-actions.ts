@@ -6,6 +6,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   deferRemoteDispatchStop,
   listOwedRemoteStops,
+  markRemoteSettlementsSent,
   recordRemoteSettlementAnswered,
   remoteResendRetryAt,
   remoteStopKey,
@@ -238,8 +239,12 @@ export async function sendOwedRemoteTaskSettlements(
   ) {
     return after
   }
-  await mapWithConcurrency(batch, RESEND_CONCURRENCY, (owed) =>
-    sendOwedRemoteTaskSettlement(runtime, db, owed).catch(() => undefined)
+  // Before the calls: the server's echo can come home ahead of its answer.
+  const sent = markRemoteSettlementsSent(db, batch)
+  await mapWithConcurrency(
+    batch.filter((owed) => sent.has(owed.dispatch_id)),
+    RESEND_CONCURRENCY,
+    (owed) => sendOwedRemoteTaskSettlement(runtime, db, owed).catch(() => undefined)
   )
   return batch.length < TASK_SETTLE_BATCH ? 0 : (batch.at(-1)?.position ?? 0)
 }
