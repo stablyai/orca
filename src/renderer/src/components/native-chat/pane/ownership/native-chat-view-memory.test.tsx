@@ -11,6 +11,10 @@ import {
   useNativeChatViewState,
   writeNativeChatViewMemory
 } from './native-chat-view-memory'
+import {
+  readNativeChatQuestionForm,
+  writeNativeChatQuestionForm
+} from '../../prompts/use-native-chat-question-form'
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
 
@@ -31,6 +35,18 @@ beforeEach(() => setTabs([TAB.tabId]))
 afterEach(() => {
   cleanup()
   releaseNativeChatViewTabs([TAB.tabId])
+  sessionStorage.clear()
+})
+
+it('restores a typed answer only for the same pending question and conversation', () => {
+  const tab = { ...TAB, conversation: 'chat-1' }
+  const form = { index: 0, selections: [[-1]], otherText: ['Unsent answer'] }
+  writeNativeChatQuestionForm(tab, 'question:1', form)
+  expect(readNativeChatQuestionForm(tab, 'question:1')).toEqual(form)
+  expect(readNativeChatQuestionForm(tab, 'question:2')).toBeUndefined()
+  expect(
+    readNativeChatQuestionForm({ ...tab, conversation: 'chat-2' }, 'question:1')
+  ).toBeUndefined()
 })
 
 it('a request from a closed tab never touches the same tab id opened again', () => {
