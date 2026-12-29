@@ -38,3 +38,4 @@ TRIAL 2 of part 1 (run 52618357323, not counted): both window jobs clean on both
   terminal: the app then pauses the desktop's keyboard by design, and the test did not press "Take back". It does now. The pause after an own reconnect was still not measured; the counter stopped when the terminal was off the
   screen. Corrected. No limit moved. TRIAL 3 is the same again.
 PART 2 on Windows: Orca's own Node does not start in WSL 1, so the Linux host there needs WSL 2.
+TRIAL 3 (run 52622415385, not counted): CLEAN by judge.py --trial, every case proven, 0 lines wrong with main and with both in 60 rounds each. The counted run starts with the same driver, unchanged.

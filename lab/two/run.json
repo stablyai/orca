@@ -1,5 +1,5 @@
 {
- "name": "two-trial3",
+ "name": "two-counted",
  "appRun": 52560112864,
  "serverRun": 52560112890,
  "jobs": [
@@ -9,5 +9,5 @@
   { "server": "bun", "second": "phone" }
  ],
  "arms": { "main": { "app": "main", "server": "main" }, "both": { "app": "both", "server": "both" } },
- "size": { "control": 1, "still": 2, "natural": 2, "resize": 2, "leave": 2 }
+ "size": { "control": 3, "still": 10, "natural": 10, "resize": 6, "leave": 6 }
 }
