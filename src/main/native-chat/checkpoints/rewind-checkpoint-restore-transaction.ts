@@ -106,10 +106,16 @@ export async function executeRewindCheckpointRestore(input: {
       if (outcome.failed === 0) {
         await backup.cleanup()
       } else {
-        partlyRestored = {
-          folder: rewindCheckpointPathOffLetter(row.cwd, row.cwd, folderTarget),
-          backupDir: rewindCheckpointPathOffLetter(backup.backupDir, row.cwd, folderTarget)
-        }
+        const showPath = (hostPath: string) =>
+          rewindCheckpointPathOffLetter(hostPath, row.cwd, folderTarget)
+        partlyRestored = { folder: showPath(row.cwd), backupDir: showPath(backup.backupDir) }
+        await backup.writeFileList(showPath).catch((listError: unknown) =>
+          logger.warn('could not list the files in the kept backup', {
+            scope: 'rewind-checkpoint-rollback',
+            sessionId: input.sessionId,
+            error: listError
+          })
+        )
         // Keep the raw backup directory on disk as the only copy of the user's pre-rewind files.
         logger.warn('failed to roll back workspace after rewind failure; raw backup kept', {
           scope: 'rewind-checkpoint-rollback',

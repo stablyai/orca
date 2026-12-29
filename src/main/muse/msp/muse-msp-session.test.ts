@@ -572,6 +572,18 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
             }))
           })
         ).rejects.toThrow(/total size/i)
+
+        const mislabeledPath = join(imgDir, 'mislabeled.png')
+        writeFileSync(
+          mislabeledPath,
+          Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01])
+        )
+        const mislabeledParts = await buildMspTurnInputParts({
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'image-ref', path: mislabeledPath }]
+        })
+        expect(mislabeledParts[0]).toMatchObject({ type: 'image', mediaType: 'image/jpeg' })
       } finally {
         rmSync(imgDir, { recursive: true, force: true })
       }
