@@ -152,7 +152,8 @@ export function DeleteWorktreeChangesSummary({
   const ignoredFailure =
     localFilesState?.status === 'unsupported'
       ? t('components.workspace.delete.localOnlyFiles.unavailable', 'Local-only files not checked')
-      : atRiskLocalFiles && atRiskLocalFiles.count === 0 && !atRiskLocalFiles.complete
+      : atRiskLocalFiles?.complete === false &&
+          atRiskLocalFiles.count === (atRiskLocalFiles.repositories?.length ?? 0)
         ? t(
             'components.workspace.delete.localOnlyFiles.unchecked',
             'Local-only files could not be fully checked'
