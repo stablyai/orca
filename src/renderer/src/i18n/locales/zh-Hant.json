@@ -25312,6 +25312,11 @@
       },
       "workerDock": {
         "commandOutputPending": "尚無輸出。",
+        "commandUnavailable": "無法取得指令",
+        "copyFailed": "無法複製",
+        "loadingCommand": "正在載入指令",
+        "output": "輸出",
+        "preview": "預覽",
         "notNow": "稍後再說",
         "retry": "重試",
         "dismiss": "關閉",
@@ -26493,7 +26498,8 @@
         "localOnlyNotice": "相容性設定僅適用於這台電腦。{{host}} 保有自己的設定。"
       },
       "repositoryHooks": {
-        "availableEnvVars": "可用的環境變數"
+        "availableEnvVars": "可用的環境變數",
+        "saveFailed": "{{name}} 的掛鉤設定可能沒有儲存成功。請檢查設定，然後再試一次。"
       },
       "workspaceCleanup": {
         "folderCluster": {
@@ -29436,6 +29442,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "正在等待本機代理程式 CLI 更新完成"
+    },
     "installOnQuit": {
       "title": "更新已可安裝",
       "summary": "結束 Orca。安裝完成後再重新開啟。",
@@ -37321,6 +37330,42 @@
     "noMatchesHelp": "請嘗試減少關鍵字，或貼上連結。",
     "showClosedIssues": "顯示已關閉的議題",
     "showClosedPullRequests": "顯示已合併與已關閉",
-    "noTypedSources": "尚無議題或 PR"
+    "noTypedSources": "尚無議題或 PR",
+    "hostUpdate": {
+      "updateAndSend": "更新並傳送",
+      "updateAndStart": "更新並開始",
+      "retry": "重試更新",
+      "gettingReady": "準備中",
+      "restarting": "重新啟動中",
+      "updating": "更新中",
+      "updatingProgress": "更新中 {{percent}}%",
+      "stepDownload": "在 {{host}} 上開啟 {{url}}",
+      "stepInstall": "安裝 Orca，覆蓋舊版本",
+      "stepOpen": "重新開啟 Orca",
+      "hostRestarting": "正在重新啟動 {{host}} 上的 Orca",
+      "hostUpdating": "正在更新 {{host}} 上的 Orca",
+      "checking": "正在檢查 {{host}} 是否有更新…",
+      "checkFailed": "無法檢查 {{host}} 是否有更新",
+      "failed": "無法更新 {{host}} 上的 Orca",
+      "chat": "會在 {{host}} 的終端機中開啟",
+      "tooOld": "{{host}} 上的 Orca 版本過舊",
+      "dontSend": "不傳送",
+      "sendsAfter": "請留在此頁，{{host}} 恢復連線後就會傳送",
+      "review": "更新…",
+      "firstDisconnects_other": "可能會中斷 {{host}} 上 {{count}} 個終端機的連線",
+      "first": "會先更新 {{host}} 上的 Orca",
+      "updateForChat": "更新以使用聊天介面",
+      "update": "更新",
+      "byHand": "手動更新",
+      "details": "詳細資訊",
+      "showSteps": "顯示步驟",
+      "title": "更新 {{host}} 上的 Orca",
+      "disconnects_other": "該主機上的 Orca 會重新啟動，{{count}} 個已開啟的終端機可能會短暫中斷連線。",
+      "updateAnyway": "仍要更新",
+      "copyFailed": "無法複製步驟。",
+      "copied": "已複製",
+      "copySteps": "複製步驟",
+      "notSent": "{{host}} 上的 Orca 已更新，但你的任務沒有傳送。請檢查任務下方的選項，然後再傳送。"
+    }
   }
 }
