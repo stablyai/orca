@@ -92,7 +92,7 @@ export class AgentMailPart implements AgentMail {
 
   /** A paired computer handed back replies to asks: the asking chats' cards read them again. */
   notifyPeerMailReturned(): void {
-    this.deps.window.notifier?.peerMailReturned?.()
+    this.deps.window.notifier?.peerMailReturned()
     this.deps.events.emitClientEvent({ type: 'peerMailReturned' })
   }
 
@@ -223,7 +223,7 @@ export class AgentMailPart implements AgentMail {
       // Changes sent while the reload held notifications were dropped; the kept window needs the whole set.
       this.deps.resume().resendSleepingMailWorktrees()
       // The caller resumes the kept window's sender only after this returns.
-      queueMicrotask(() => this.deps.window.notifier?.ownerMessagesChanged?.())
+      queueMicrotask(() => this.deps.window.notifier?.ownerMessagesChanged())
     }
   }
 

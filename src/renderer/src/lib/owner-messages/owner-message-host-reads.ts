@@ -105,7 +105,11 @@ export function createOwnerMessageHostReads(options: {
         stopNotices: () => {}
       }
       reads.set(host.hostId, read)
-      const stopChanges = onOwnerMessagesChanged(() => readHost(read), host.hostId)
+      // A read already under way may predate the change: its answer is dropped and read again.
+      const stopChanges = onOwnerMessagesChanged(() => {
+        read.stale = read.reading
+        readHost(read)
+      }, host.hostId)
       const stopCameBack = onBotHostCameBack((cameBackId) => {
         if (cameBackId === host.hostId) {
           readHost(read)
