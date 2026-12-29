@@ -20,6 +20,12 @@ export const CHECKPOINT_INDEX_CONFIG = [
   'core.ignorestat=false'
 ] as const
 
+/**
+ * For `git status`: with the cache, it warns about a folder it can't open only once. Not for
+ * `git add`, which never uses the cache but would drop it from the index of a changed submodule.
+ */
+export const NO_UNTRACKED_CACHE = ['-c', 'core.untrackedCache=false'] as const
+
 export const CHECKPOINT_IDENTITY_ENV: NodeJS.ProcessEnv = CHECKPOINT_IDENTITY_GIT_ENV
 
 export type CheckpointGitTarget = {

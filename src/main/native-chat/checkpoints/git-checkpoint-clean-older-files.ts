@@ -5,7 +5,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { checkOutCheckpointFiles } from './git-checkpoint-blobs'
 import { runCheckpointGit } from './git-checkpoint-env'
-import { hashDiskAsGitBlob } from './git-checkpoint-file-identity'
+import { hashDiskAsGitBlob, isUnreadableLinkError } from './git-checkpoint-file-identity'
 import { forEachFile } from './git-checkpoint-file-slices'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 import type { SeededRestoreContext } from './git-checkpoint-restore-context'
@@ -108,10 +108,14 @@ export function createOlderFilesFinder(input: {
         const stats = await lstat(resolved.hostPath)
         return [{ baseDir, relPath, hostPath: resolved.hostPath, stats }]
       } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          throw error
+        // Only regular checkpoint files are compared, and any committed link in a distro ends up here.
+        if (
+          isDefinitiveAbsence(error) ||
+          (!onUnreadableName && isUnreadableLinkError(error, resolved.hostPath))
+        ) {
+          return []
         }
-        return []
+        throw error
       }
     })
     return stated.flat()
