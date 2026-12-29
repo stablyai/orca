@@ -15,6 +15,10 @@ type ChatHostOwner = Pick<
 > & {
   readonly chatWorkerEvents: ChatWorkerRuntimeEvents
   readonly selectedCodexHomeForChat: SelectedCodexHomeForChat
+  readonly resolveLaunchDirectory: (
+    workspaceId: string,
+    options: { wake: boolean }
+  ) => Promise<string | undefined>
 }
 
 /** Installs the structured chat host, or joins the one already installed. */
@@ -30,6 +34,7 @@ export async function startStructuredChatHost(
       ...storageDeps(deps),
       ...accountDeps(owner),
       ...sessionEventDeps(deps, owner),
+      resolveLaunchDirectory: owner.resolveLaunchDirectory,
       structuredAgentCatalogDependencies: () => agentModelCatalogDeps(deps, owner),
       botStructuredSessionHostDeps: (requireStore, wire) =>
         botChatHostDeps(deps, requireStore, wire),

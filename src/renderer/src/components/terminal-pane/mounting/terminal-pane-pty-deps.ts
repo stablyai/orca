@@ -12,11 +12,19 @@ export function createTerminalPanePtyDeps(args: {
   deps: UseTerminalPaneLifecycleDeps
   refs: TerminalPaneLifecycleRefs
   startupCwd: string
+  useWorkspaceDefaultCwd: boolean
   mountFollowsTerminalPark: boolean
   restoredPtyIdByLeafId: Record<string, string>
   deferredSplitHandoffs: Map<number, DeferredSplitPaneHandoffHandle>
 }): PtyConnectionDeps {
-  const { deps, refs, startupCwd, mountFollowsTerminalPark, deferredSplitHandoffs } = args
+  const {
+    deps,
+    refs,
+    startupCwd,
+    useWorkspaceDefaultCwd,
+    mountFollowsTerminalPark,
+    deferredSplitHandoffs
+  } = args
   // Concrete binding consumes deferred lookup and input ownership; both layout bind variants must settle the split fence.
   const settleDeferredSplitOnBind = (paneId: number, ptyId: string | null): void => {
     if (!ptyId) {
@@ -33,6 +41,7 @@ export function createTerminalPanePtyDeps(args: {
     tabId: deps.tabId,
     worktreeId: deps.worktreeId,
     cwd: startupCwd,
+    ...(useWorkspaceDefaultCwd ? { useWorkspaceDefaultCwd: true } : {}),
     startup: deps.startup,
     mountFollowsTerminalPark,
     invalidateRetainedInlineScrollback: (leafId) => {

@@ -21,7 +21,7 @@ import {
   launchHostProvesAgentInFront,
   nameLocalTypedLineShell
 } from './agent-launch-typed-line-shell'
-import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
+import { resolveTerminalLaunchCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { withAntigravityAgentViewOnStart } from '../../../antigravity/orca-home/antigravity-cli-settings'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
@@ -95,7 +95,7 @@ export async function resolveAgentTerminalCreateOptions(
               workspace.connectionId
             )
         : undefined,
-    cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
+    cwd: resolveTerminalLaunchCwd(workspace, opts.cwd),
     workspacePath: workspace.path
   })
   if (shellRefusal) {
@@ -197,7 +197,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
       opts.env?.PATH
     ),
     prompt: opts.startupPrompt ?? '',
-    cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
+    cwd: resolveTerminalLaunchCwd(workspace, opts.cwd),
     hostIdentity: host.hostIdentity,
     signal: opts.signal
   }

@@ -329,6 +329,7 @@ export type IpcPtyTransportOptions = {
   /** Renderer-local observation before admission; never controls dispatch. */
   onDrivingInputAttempt?: (ptyId: string | null) => void
   cwd?: string
+  useWorkspaceDefaultCwd?: boolean
   /** Retain bounded user input until the pane's first PTY connection binds. */
   bufferInputUntilConnect?: boolean
   /** A new pane with no old screen: typing before its first remote terminal exists goes to it. */

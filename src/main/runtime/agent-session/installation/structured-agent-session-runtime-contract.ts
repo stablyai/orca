@@ -45,6 +45,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Key id this host's claims are minted under. */
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Configured local worktree start directory, when one applies. */
+  resolveLaunchDirectory?: (
+    workspaceId: string,
+    options: { wake: boolean }
+  ) => Promise<string | undefined>
   createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null

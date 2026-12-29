@@ -44,6 +44,20 @@ export function resolveTerminalStartupCwd(
   return resolvedCwd
 }
 
+export function resolveTerminalLaunchCwd(
+  workspace: { path: string; defaultStartCwd?: string },
+  requestedCwd?: string | null,
+  missingDirFallback?: TerminalStartupCwdMissingDirFallback
+): string {
+  return (
+    resolveTerminalStartupCwd(
+      workspace.path,
+      requestedCwd?.trim() ? requestedCwd : workspace.defaultStartCwd,
+      missingDirFallback
+    ) ?? workspace.path
+  )
+}
+
 export function resolveTerminalStartupCwdForWorkspace(args: {
   workspaceId?: string
   requestedCwd?: string | null

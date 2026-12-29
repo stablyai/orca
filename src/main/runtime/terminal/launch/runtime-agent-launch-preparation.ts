@@ -1,4 +1,4 @@
-import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
+import { resolveTerminalLaunchCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveStartupCwdWithFallback } from '../../../pty/host-env/spawn-startup-target'
@@ -71,7 +71,7 @@ export class RuntimeAgentLaunchPreparation {
     if (workspace.connectionId || (!launch.command && !requested?.command)) {
       return
     }
-    let startupCwd = resolveTerminalStartupCwd(workspace.path, cwd) ?? workspace.path
+    let startupCwd = resolveTerminalLaunchCwd(workspace, cwd)
     let unknownStartupCwd = false
     let wslRuledOut = process.platform !== 'win32'
     if (process.platform === 'win32') {
@@ -108,7 +108,7 @@ export class RuntimeAgentLaunchPreparation {
               worktreeId: workspace.id,
               cwd,
               resolveStartupCwd: (_, path, fallback) =>
-                resolveTerminalStartupCwd(workspace.path, path, fallback)
+                resolveTerminalLaunchCwd(workspace, path, fallback)
             },
             pty
           )

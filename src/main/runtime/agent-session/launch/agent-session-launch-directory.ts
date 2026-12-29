@@ -48,6 +48,11 @@ export type AgentSessionLaunchDirectoryDeps = {
   store: Pick<AgentSessionRecordStore, 'pinLaunchDirectory'>
   /** Absolute path of a workspace on this host, by the workspace's current directory policy. */
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Optional configured launch directory inside a local worktree. */
+  resolveLaunchDirectory?: (
+    workspaceId: string,
+    options: { wake: boolean }
+  ) => Promise<string | undefined>
 }
 
 /** Resume a pinned folder (a floating chat's, or the sub-folder an adopted conversation ran in) and
@@ -55,7 +60,8 @@ export type AgentSessionLaunchDirectoryDeps = {
  * records are repaired on launch. */
 export async function resolveAgentSessionLaunchDirectory(
   deps: AgentSessionLaunchDirectoryDeps,
-  record: AgentSessionRecord
+  record: AgentSessionRecord,
+  options: { wake?: boolean } = {}
 ): Promise<string> {
   const pinned = record.launchDirectory
   const { workspaceId, executionHostId } = record.location
@@ -77,13 +83,21 @@ export async function resolveAgentSessionLaunchDirectory(
   if (movedFolder !== null) {
     return movedFolder
   }
-  const resolved = await deps.resolveWorkspacePath(workspaceId).catch((error) => {
-    // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.
-    throw isWorkspaceSelectorNotFound(error) &&
-      getStructuredAgentSessionHost()?.deps.isWorkspaceGone?.(workspaceId, executionHostId) === true
-      ? agentSessionLaunchFolderMissing(workspaceId)
-      : error
-  })
+  const preferred = deps.resolveLaunchDirectory
+    ? await deps
+        .resolveLaunchDirectory(workspaceId, { wake: options.wake === true })
+        .catch(() => undefined)
+    : undefined
+  const resolved =
+    preferred ??
+    (await deps.resolveWorkspacePath(workspaceId).catch((error) => {
+      // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.
+      throw isWorkspaceSelectorNotFound(error) &&
+        getStructuredAgentSessionHost()?.deps.isWorkspaceGone?.(workspaceId, executionHostId) ===
+          true
+        ? agentSessionLaunchFolderMissing(workspaceId)
+        : error
+    }))
   await assertLaunchFolderOnline(record, resolved)
   const shouldPin =
     record.launchDirectory === undefined &&

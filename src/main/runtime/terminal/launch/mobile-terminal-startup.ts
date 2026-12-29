@@ -17,6 +17,7 @@ import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
 import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { resolveTerminalLaunchCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import {
   resolveWslHostAgentLaunchInputs,
   resolveWslHostAgentResumeInputs
@@ -129,7 +130,7 @@ export class RuntimeMobileTerminalCommands {
         : localAgentHostPlatform(launchRuntime.platform, launchRuntime.pty.shellOverride),
       shell: agentLaunchQuotingShell(launchRuntime),
       isRemote: Boolean(workspace.connectionId),
-      launchCwd: workspace.path,
+      launchCwd: resolveTerminalLaunchCwd(workspace),
       ...(record.claudeResumeFolder && {
         claudeResumeFolder: record.claudeResumeFolder,
         typedLineShell: nameLocalTypedLineShell({

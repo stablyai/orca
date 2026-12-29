@@ -6,6 +6,7 @@ import {
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
+import { resolveTerminalLaunchCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { randomUUID } from 'node:crypto'
 import type { TerminalSplitOptions, PtyTerminalSplits } from './pty-terminal-splits'
@@ -109,7 +110,7 @@ export class TerminalSplits {
       // A window-owned RPC split starts in the tab's startup directory.
       await this.launches.checkFreshStart(
         workspace,
-        tab?.startupCwd ?? workspace.path,
+        resolveTerminalLaunchCwd(workspace, tab?.startupCwd),
         leaf.tabId,
         {
           command: opts.command,

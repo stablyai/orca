@@ -63,6 +63,10 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   teammateHomeBots: StructuredHostDeps['teammateHomeBots']
   claimKeyId: StructuredHostDeps['claimKeyId']
   requireStore: () => RuntimeStore & FirstWorkRenameStore & NamingStore
+  resolveLaunchDirectory?: (
+    workspaceId: string,
+    options: { wake: boolean }
+  ) => Promise<string | undefined>
   resolveRuntimeFileTarget: PrWatchSourcesRuntime['resolveRuntimeFileTarget']
   getCommitMessageAgentEnvironmentResolvers: NamingRuntime['getAgentEnvResolvers']
   openedDb: () => OrchestrationDb | null
@@ -157,6 +161,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       teammateHomeBots: context.teammateHomeBots,
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
+      ...(context.resolveLaunchDirectory
+        ? { resolveLaunchDirectory: context.resolveLaunchDirectory }
+        : {}),
       logger,
       ...context.structuredAgentCatalogDependencies(),
       ...context.botStructuredSessionHostDeps(

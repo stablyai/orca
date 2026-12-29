@@ -102,6 +102,8 @@ export function prepareTerminalPaneMount(
   )
   refs.queuedInitialCwdRef.current = initialCwdResolution.queuedInitialCwd
   const startupCwd = initialCwdResolution.startupCwd
+  const useWorkspaceDefaultCwd =
+    deps.useWorkspaceDefaultCwd === true && initialCwdResolution.queuedInitialCwd === null
   const terminalHomePath = resolveTerminalHomePathFromEnv(deps.startup?.env)
   const wslDistro = getConnectionId(deps.worktreeId)
     ? null
@@ -209,6 +211,7 @@ export function prepareTerminalPaneMount(
     deps,
     refs,
     startupCwd,
+    useWorkspaceDefaultCwd,
     mountFollowsTerminalPark,
     restoredPtyIdByLeafId: deps.initialLayoutRef.current.ptyIdsByLeafId ?? {},
     deferredSplitHandoffs

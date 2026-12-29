@@ -1,4 +1,4 @@
-import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
+import { resolveTerminalLaunchCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import { RuntimeAgentSessionCreation } from '../../session-construction/agent-session/runtime-agent-session-creation'
 import { RuntimeAgentSessionResumption } from '../../session-construction/agent-session/runtime-agent-session-resumption'
 import { AgentTerminalLaunches } from './agent-terminal-launches'
@@ -45,7 +45,7 @@ export function createAgentLaunchControls(
     getRuntimeId: () => host.runtimeId,
     getLocalProvider: () => host.getLocalProvider(),
     resolveLaunchScope,
-    resolveStartupCwd: (workspace, cwd) => resolveTerminalStartupCwd(workspace.path, cwd),
+    resolveStartupCwd: (workspace, cwd) => resolveTerminalLaunchCwd(workspace, cwd),
     createTerminal,
     reconcileTerminalCreate: (...args) => remoteTerminalCreates.reconcile(...args)
   })

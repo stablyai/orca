@@ -4,6 +4,7 @@ import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { randomUUID } from 'node:crypto'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveTerminalLaunchCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import { spawnInAdmittedPane } from './runtime-pane-admission'
 import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
@@ -141,11 +142,12 @@ export class MainPaneSplits {
         )
         launch.workspace = workspace
         const cwd = opts.cwd ?? (await this.inheritedSplitCwd(source, opts.inheritCwd))
-        await this.starts.launches.checkFreshStart(workspace, cwd || workspace.path, source.tabId, {
+        const launchCwd = resolveTerminalLaunchCwd(workspace, cwd)
+        await this.starts.launches.checkFreshStart(workspace, launchCwd, source.tabId, {
           command: opts.command
         })
         return {
-          cwd: cwd || workspace.path,
+          cwd: launchCwd,
           env: this.starts.inputs.splitEnv(workspace, opts.env),
           worktreeId: source.worktreeId,
           connectionId: workspace.connectionId,

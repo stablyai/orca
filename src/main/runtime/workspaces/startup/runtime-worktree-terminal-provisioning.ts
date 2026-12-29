@@ -273,7 +273,8 @@ export async function provisionWorktreeTerminals(
         host.expectAgentTab?.(args.worktreeId)
       }
       const setupTerminal = await host.createTerminal(args.worktreeSelector, {
-        ...(args.setup.cwd ? { cwd: args.setup.cwd } : {}),
+        // Setup keeps the worktree root even when terminals default to a subdirectory.
+        cwd: args.setup.cwd ?? args.worktreePath,
         title: host.getSetupTerminalTitle?.() ?? 'Setup',
         command,
         env,

@@ -25,6 +25,7 @@ import {
 } from '../../../pty/host-env/codex-restart-runtime'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PreparedCodexResumeHome } from '../../../pty/host-env/codex-resume'
+import { resolveWorktreeStartDirectoryForId } from '../../../workspace-hooks/worktree-start-directory'
 
 async function replacePty(
   ctx: ReturnType<typeof createPtyIpcSpawnState>,
@@ -66,7 +67,16 @@ export async function runPtyIpcSpawn(
   deferredStartupPromise?: Promise<void>,
   mayAttach?: (id: string) => boolean
 ) {
-  const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
+  let args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
+  if (args.useWorkspaceDefaultCwd === true) {
+    const defaultStartCwd = await resolveWorktreeStartDirectoryForId(deps.store, args.worktreeId, {
+      connectionId: args.connectionId,
+      wake: args.wslPassiveRestore !== true
+    })
+    if (defaultStartCwd) {
+      args = { ...args, cwd: defaultStartCwd }
+    }
+  }
   const ctx = createPtyIpcSpawnState(deps, args)
   ctx.deferredStartupPromise = deferredStartupPromise
   const validateAttach = (ptyId: string | undefined): void => {

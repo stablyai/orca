@@ -62,6 +62,7 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
       tabId={terminalTabId}
       worktreeId={worktreeId}
       cwd={startupCwd ?? worktreePath}
+      useWorkspaceDefaultCwd={startupCwd === undefined}
       isActive={isActive || activityTerminalPortal?.active === true}
       // Retain TerminalPane outside reparented group subtrees to preserve TUI state; visibility still throttles hidden rendering.
       isVisible={isVisible || activityTerminalPortal !== null}

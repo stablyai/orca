@@ -6,6 +6,7 @@ import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { ownerSurfacing } from './terminal-presentation'
+import { resolveTerminalLaunchCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
@@ -61,7 +62,13 @@ export async function createDesktopTerminal(
       undefined,
       { readOnly: true }
     )
-    await launches.checkFreshStart(workspace, opts.cwd || workspace.path, undefined, opts, opts)
+    await launches.checkFreshStart(
+      workspace,
+      resolveTerminalLaunchCwd(workspace, opts.cwd),
+      undefined,
+      opts,
+      opts
+    )
   }
   const response = await request({
     ...(worktreeId ? { worktreeId } : {}),

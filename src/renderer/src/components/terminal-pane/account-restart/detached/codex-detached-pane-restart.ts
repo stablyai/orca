@@ -206,6 +206,7 @@ async function executeDetachedCodexPaneRestart(
     cols: 80,
     rows: 24,
     ...(cwd ? { cwd } : {}),
+    ...(tab.startupCwd === undefined ? { useWorkspaceDefaultCwd: true } : {}),
     ...startup,
     env: { ...startup.env, ...buildPaneIdentityEnv(state, worktreeId, tab.id, leafId) },
     worktreeId,

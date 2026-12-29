@@ -8,6 +8,8 @@ export type TerminalPaneProps = {
   tabId: string
   worktreeId: string
   cwd?: string
+  /** `cwd` is the workspace default, so main may use `orca.yaml` `worktree.startDir`. */
+  useWorkspaceDefaultCwd?: boolean
   isActive: boolean
   isVisible?: boolean
   isWorktreeActive?: boolean

@@ -8,6 +8,7 @@ import {
   type StructuredAgentLaunchEnvSettings
 } from '../../agent-session/environment/structured-agent-launch-env'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
+import { resolveWorktreeStartDirectoryForId } from '../../../workspace-hooks/worktree-start-directory'
 import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
 import { ensureStructuredAgentModelCatalogOwner } from '../../agent-session/model-catalog/structured-agent-model-catalog-wiring'
 import type { RuntimeAutomationTarget } from '../../integrations/automations/runtime-automation-target'
@@ -191,11 +192,31 @@ export class StructuredChatHostPart implements StructuredChatHost {
       structuredAccountHomes: this.structuredAccountHomes,
       selectedCodexHomeForChat: this.selectedCodexHomeForChat,
       chatWorkerEvents: this.chatWorkerEvents,
-      structuredAgentLaunchEnv: (agent, settings) => this.structuredAgentLaunchEnv(agent, settings)
+      structuredAgentLaunchEnv: (agent, settings) => this.structuredAgentLaunchEnv(agent, settings),
+      resolveLaunchDirectory: (workspaceId, options) => this.launchDirectoryOf(workspaceId, options)
     }
   }
 
   private async worktreePathOf(selector: string): Promise<string> {
     return (await this.deps.commands().resolveRuntimeFileTarget(selector)).worktree.path
+  }
+
+  private async launchDirectoryOf(
+    workspaceId: string,
+    options: { wake: boolean }
+  ): Promise<string | undefined> {
+    try {
+      const target = await this.deps.commands().resolveRuntimeFileTarget(`id:${workspaceId}`)
+      if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+        return undefined
+      }
+      return await resolveWorktreeStartDirectoryForId(
+        this.deps.host.requireStore(),
+        target.worktree.id,
+        { hostId: target.executionHostId, wake: options.wake }
+      )
+    } catch {
+      return undefined
+    }
   }
 }

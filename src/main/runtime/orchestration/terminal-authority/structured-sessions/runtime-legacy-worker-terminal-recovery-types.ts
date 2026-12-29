@@ -31,6 +31,8 @@ export type LegacyWorkerRecoveryResolution = {
 export type TerminalWorkspaceLaunchScope = {
   id: string
   path: string
+  /** Local worktree default from `orca.yaml`; absent leaves `path` as the start directory. */
+  defaultStartCwd?: string
   connectionId: string | null
   repo: Repo | null
   folderWorkspace: FolderWorkspace | null

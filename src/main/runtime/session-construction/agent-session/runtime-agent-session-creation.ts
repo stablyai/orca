@@ -33,7 +33,7 @@ export type RuntimeAgentSessionCreationHost = {
     options: { wslUserAct?: boolean }
   ): Promise<TerminalWorkspaceLaunchScope>
   resolveStartupCwd(
-    workspace: Pick<TerminalWorkspaceLaunchScope, 'path'>,
+    workspace: Pick<TerminalWorkspaceLaunchScope, 'path' | 'defaultStartCwd'>,
     requestedCwd?: string | null
   ): string | undefined
   createTerminal(selector: string, options: TerminalCreateOptions): Promise<RuntimeTerminalCreate>

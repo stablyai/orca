@@ -84,7 +84,9 @@ export async function spawnIpcPty(
         promptDelivery: transportOptions.agentPromptDelivery,
         agentArgs: transportOptions.agentArgsOverride,
         launchPreferences: transportOptions.agentLaunchPreferences,
-        startupCwd: transportOptions.cwd,
+        ...(transportOptions.useWorkspaceDefaultCwd === true
+          ? {}
+          : { startupCwd: transportOptions.cwd }),
         ...(transportOptions.trustWorktreeId
           ? { trustWorktreeId: transportOptions.trustWorktreeId }
           : {}),
@@ -106,6 +108,7 @@ export async function spawnIpcPty(
   }
   const {
     cwd,
+    useWorkspaceDefaultCwd,
     env,
     envToDelete,
     command,
@@ -147,6 +150,7 @@ export async function spawnIpcPty(
     cols: connectOptions.cols ?? 80,
     rows: connectOptions.rows ?? 24,
     cwd,
+    ...(useWorkspaceDefaultCwd ? { useWorkspaceDefaultCwd: true } : {}),
     env: connectOptions.env ?? env,
     ...((connectOptions.envToDelete ?? envToDelete)
       ? { envToDelete: connectOptions.envToDelete ?? envToDelete }

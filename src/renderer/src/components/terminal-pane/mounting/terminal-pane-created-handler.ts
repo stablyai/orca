@@ -202,7 +202,9 @@ export function createTerminalPaneCreatedHandler(
       (effectiveSpawnHints.cwd || effectiveSpawnHints.cwdPromise)
         ? { freshSplit: true }
         : {}),
-      ...(effectiveSpawnHints?.cwd ? { cwd: effectiveSpawnHints.cwd } : {}),
+      ...(effectiveSpawnHints?.cwd
+        ? { cwd: effectiveSpawnHints.cwd, useWorkspaceDefaultCwd: false }
+        : {}),
       ...(effectiveSpawnHints?.cwdPromise ? { cwdPromise: effectiveSpawnHints.cwdPromise } : {}),
       ...(effectiveSpawnHints?.placement
         ? {

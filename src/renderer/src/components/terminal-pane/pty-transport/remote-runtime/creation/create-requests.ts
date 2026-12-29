@@ -133,7 +133,9 @@ export function createAgentSessionRequest(
     {
       ...terminalOptions,
       ...answers.trustOptions,
-      ...(live.trustWorktreeId && live.cwd ? { startupCwd: live.cwd } : {}),
+      ...(live.trustWorktreeId && live.cwd && live.useWorkspaceDefaultCwd !== true
+        ? { startupCwd: live.cwd }
+        : {}),
       worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
       agent,
       ...(composed

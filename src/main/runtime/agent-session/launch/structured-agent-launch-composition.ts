@@ -31,6 +31,10 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  resolveLaunchDirectory?: (
+    workspaceId: string,
+    options: { wake: boolean }
+  ) => Promise<string | undefined>
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
@@ -177,7 +181,9 @@ async function composedPart<L>(
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
-  const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
+  const launchDirectory = once(() =>
+    resolveAgentSessionLaunchDirectory(sources, record, { wake: !read })
+  )
   // The launch after one refused its daemon front gets its tools at the app's own address.
   const mayFront = !read && !relayFront.takeProviderRelayFrontRefused(record.sessionId)
   const pin = (front: string | null) =>
@@ -336,6 +342,7 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveLaunchDirectory ? { resolveLaunchDirectory: deps.resolveLaunchDirectory } : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,

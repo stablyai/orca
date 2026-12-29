@@ -57,6 +57,7 @@ export type PtyApi = PtyPaneAttachApi &
       rows: number
       cell?: PtyCellSize
       cwd?: string
+      useWorkspaceDefaultCwd?: boolean
       env?: Record<string, string>
       envToDelete?: string[]
       command?: string

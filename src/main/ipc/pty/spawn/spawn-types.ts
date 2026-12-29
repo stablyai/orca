@@ -31,6 +31,8 @@ export type PtySpawnIpcArgs = {
   rows: number
   cell?: PtyCellSize
   cwd?: string
+  /** The cwd is the workspace default, so main may replace it with `worktree.startDir`. */
+  useWorkspaceDefaultCwd?: boolean
   env?: Record<string, string>
   envToDelete?: string[]
   command?: string

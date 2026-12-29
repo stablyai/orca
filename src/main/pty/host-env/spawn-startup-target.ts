@@ -6,7 +6,7 @@ import {
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type { StartupCwdFallback } from '../../../shared/shell/launch/startup-cwd-fallback'
 import {
-  resolveTerminalStartupCwd,
+  resolveTerminalLaunchCwd,
   type TerminalStartupCwdMissingDirFallback
 } from '../../../shared/shell/launch/terminal-startup-cwd'
 import type { TerminalWorkspaceLaunchScope } from '../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
@@ -129,7 +129,7 @@ export async function resolvePtySpawnStartupTarget(
           _id: string | undefined,
           cwd: string | undefined,
           fallback?: TerminalStartupCwdMissingDirFallback
-        ) => resolveTerminalStartupCwd(workspace.path, cwd, fallback)
+        ) => resolveTerminalLaunchCwd(workspace, cwd, fallback)
       }
     : args
   const isRemoteConnection = Boolean(

@@ -21,6 +21,8 @@ export type PtyConnectionDeps = {
   tabId: string
   worktreeId: string
   cwd?: string
+  /** Main may replace `cwd` with the workspace's configured `worktree.startDir`. */
+  useWorkspaceDefaultCwd?: boolean
   /** Delays a fresh split's spawn without delaying its renderer pane. */
   cwdPromise?: Promise<string>
   launchInputAttempt?: TerminalLaunchInputAttemptOwner

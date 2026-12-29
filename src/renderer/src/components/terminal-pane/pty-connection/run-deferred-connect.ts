@@ -163,7 +163,9 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
               return
             }
             session.deps.cwd = cwd
+            session.deps.useWorkspaceDefaultCwd = false
             session.transportOptions.cwd = cwd
+            session.transportOptions.useWorkspaceDefaultCwd = false
             cwdPromiseSettled = true
             session.runDeferredConnect()
           },

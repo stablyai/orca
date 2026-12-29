@@ -7,7 +7,7 @@ import { resolveTerminalPresentation } from './terminal-presentation'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { inCallerTabGroup } from './caller-pane-placement'
 import { heldTerminalCreate } from '../../session-tabs/person/teammate-workspace-surfaces'
-import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
+import { resolveTerminalLaunchCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import {
   allocateTerminalPaneIdentity,
   materializedStablePaneReply
@@ -78,7 +78,7 @@ export class TerminalCreation {
       const saved = this.host.getWorkspaceSession(list)
       const launchOpts = inCallerTabGroup(saved, list, heldTerminalCreate({ id: list }, agentOpts))
       const launchStart = this.starts.launchRecords.startNow()
-      let cwd = resolveTerminalStartupCwd(workspace.path, launchOpts.cwd) ?? workspace.path
+      let cwd = resolveTerminalLaunchCwd(workspace, launchOpts.cwd)
       // The window's latest published active group is where its reveal places the tab.
       const groupId =
         launchOpts.targetGroupId ??

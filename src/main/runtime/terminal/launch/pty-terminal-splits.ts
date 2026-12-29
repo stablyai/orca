@@ -1,4 +1,5 @@
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { resolveTerminalLaunchCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { randomUUID } from 'node:crypto'
 import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
@@ -92,7 +93,8 @@ export class PtyTerminalSplits {
       createdWorktree,
       { wslUserAct: opts.wslUserAct === true }
     )
-    await this.starts.launches.checkFreshStart(workspace, workspace.path, parentTabId, {
+    const defaultCwd = resolveTerminalLaunchCwd(workspace)
+    await this.starts.launches.checkFreshStart(workspace, defaultCwd, parentTabId, {
       command: opts.command
     })
     const sourceAuthority = this.starts.splitSources.resolve(
@@ -115,7 +117,7 @@ export class PtyTerminalSplits {
         tabId: parentTabId,
         leafId
       }),
-      cwd: workspace.path,
+      cwd: defaultCwd,
       command: opts.command,
       commandDelivery: 'provider',
       env: this.starts.inputs.splitEnv(workspace, opts.env),

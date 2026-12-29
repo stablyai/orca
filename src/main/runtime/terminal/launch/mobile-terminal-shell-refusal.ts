@@ -10,6 +10,7 @@ import { isWslAvailableAsync } from '../../../wsl/discovery/wsl-availability'
 import { homedir } from 'node:os'
 import { isFloatingWorkspaceSelector } from '#shared/workspace/identity/floating-workspace-worktree'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { resolveTerminalLaunchCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
 function mobileTerminalShellRefusal(
@@ -24,7 +25,7 @@ function mobileTerminalShellRefusal(
     platform: process.platform,
     // Why the launch scope: a folder workspace's runtime comes from its project, not a repo id.
     projectRuntime: store ? resolveLocalLaunchScopeRuntime(store, workspace) : undefined,
-    cwd: cwd ?? workspace.path,
+    cwd: resolveTerminalLaunchCwd(workspace, cwd),
     workspacePath: workspace.path
   })
 }

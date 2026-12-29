@@ -34,6 +34,8 @@ export type OrcaWorktreeDefaults = {
   sharedDirectories?: string[]
   // Copy untracked files matching these relative paths/patterns (e.g. .env.local) into new worktrees.
   include?: string[]
+  // Default working directory for terminals and agents launched in this worktree.
+  startDir?: string
 }
 
 export type OrcaDefaultTabTemplate = {

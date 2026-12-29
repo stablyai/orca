@@ -50,8 +50,16 @@ export function useTerminalPaneLifecycleStage({
   | 'expandActions'
   | 'detachActions'
 >) {
-  const { cwd, isActive, isActiveRef, isRendererVisible, isVisibleRef, tabId, worktreeId } =
-    tabSurface
+  const {
+    cwd,
+    useWorkspaceDefaultCwd,
+    isActive,
+    isActiveRef,
+    isRendererVisible,
+    isVisibleRef,
+    tabId,
+    worktreeId
+  } = tabSurface
   const {
     containerRef,
     managerRef,
@@ -114,6 +122,7 @@ export function useTerminalPaneLifecycleStage({
     tabId,
     worktreeId,
     cwd,
+    useWorkspaceDefaultCwd,
     startup,
     issueCommandSplit,
     consumeTabIssueCommandSplit,

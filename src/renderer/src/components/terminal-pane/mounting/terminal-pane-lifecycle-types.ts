@@ -32,6 +32,7 @@ export type UseTerminalPaneLifecycleDeps = {
   tabId: string
   worktreeId: string
   cwd?: string
+  useWorkspaceDefaultCwd?: boolean
   startup?: TerminalPaneStartup | null
   /** Split pane runs the repo's issue-automation command with the issue number interpolated. */
   issueCommandSplit?: TerminalPaneIssueCommandSplit | null

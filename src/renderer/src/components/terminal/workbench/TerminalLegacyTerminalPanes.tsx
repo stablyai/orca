@@ -92,6 +92,7 @@ export function TerminalLegacyTerminalPanes({
                     tabId={tab.id}
                     worktreeId={workspace.id}
                     cwd={tab.startupCwd ?? workspace.path}
+                    useWorkspaceDefaultCwd={tab.startupCwd === undefined}
                     isActive={isActiveTerminalTab || activityTerminalPortal?.active === true}
                     isVisible={isActiveTerminalTab || isActivityPortalTab}
                     isWorktreeActive={isVisible || isActivityPortalTab}

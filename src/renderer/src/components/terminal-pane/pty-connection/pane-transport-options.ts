@@ -163,6 +163,7 @@ export function buildPaneTransportOptions(
     terminalKittyKeyboardProtocol:
       session.pane.terminal.options.vtExtensions?.kittyKeyboard === true,
     cwd: session.deps.cwd,
+    ...(session.deps.useWorkspaceDefaultCwd ? { useWorkspaceDefaultCwd: true } : {}),
     ...(holdsInput
       ? {
           bufferInputUntilConnect: true,

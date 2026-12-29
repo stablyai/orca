@@ -4,7 +4,7 @@ import {
   insertOwnedTabAfterDesktopAnchor
 } from './mobile-terminal-owned-pane-identity'
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
-import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
+import { resolveTerminalLaunchCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
 import { mintServePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { randomUUID } from 'node:crypto'
@@ -60,7 +60,7 @@ export class OwnedMobileTerminals {
     const workspace = await this.host.resolveLaunchScope(`id:${home}`, undefined, {
       wslUserAct: opts.wslUserAct === true
     })
-    const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd)
+    const cwd = resolveTerminalLaunchCwd(workspace, opts.cwd)
     // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals
     // still call pty.spawn. A teammate's id names their own workspace on any host (a new session).
     const stableSessionId =

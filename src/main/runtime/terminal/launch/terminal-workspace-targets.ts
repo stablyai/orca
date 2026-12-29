@@ -1,5 +1,9 @@
 import { homedir } from 'node:os'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getSshTargetIdForExecutionHost,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { ephemeralSetupTerminalSelectorId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
@@ -7,19 +11,25 @@ import { isFloatingWorkspaceSelector } from '#shared/workspace/identity/floating
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '#shared/worktree/types'
 import { resolveFloatingTerminalCwd } from '../../../workspaces/paths/floating-workspace-directory'
+import { resolveWorktreeStartDirectoryForId } from '../../../workspace-hooks/worktree-start-directory'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { launchTargetGitSelector } from '../../workspaces/catalog/launch-target-git-selector'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { ScopedWorktreeReads } from '../../workspaces/catalog/scoped-worktree-row-resolution'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
-import { resolveWorktreeLaunchHost } from '../../workspaces/catalog/worktree-launch-host-repo'
+import { resolveWorktreeHostRouting } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { RuntimeWorkspaceSelection } from '../../workspaces/runtime-workspace-selection'
 import { resolveCreatedWorktreeTerminalTarget } from './runtime-created-worktree-terminal-target'
 import { triggerWorktreeLaunchPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
 import type { ResolvedTerminalWorkspaceLaunchTarget } from './terminal-workspace-launch-target'
 
-type LaunchOptions = { wslUserAct?: boolean; readOnly?: boolean }
+type LaunchOptions = {
+  wslUserAct?: boolean
+  readOnly?: boolean
+  /** Launch scopes resolve `worktree.startDir`; metadata lookups skip the file read. */
+  resolveStartDir?: boolean
+}
 
 export type TerminalWorkspaceTargetSources = {
   getStore(): RuntimeStore | null
@@ -53,7 +63,13 @@ export class TerminalWorkspaceTargets {
     resolvedFolder?: FolderWorkspace
   ): Promise<TerminalWorkspaceLaunchScope> {
     return (
-      await this.targetOf(selector, createdWorktree, options, resolvedWorktree, resolvedFolder)
+      await this.targetOf(
+        selector,
+        createdWorktree,
+        { ...options, resolveStartDir: true },
+        resolvedWorktree,
+        resolvedFolder
+      )
     ).scope
   }
 
@@ -124,24 +140,42 @@ export class TerminalWorkspaceTargets {
     return this.worktreeTarget(worktree, options)
   }
 
-  private worktreeTarget(
+  private async worktreeTarget(
     worktree: ResolvedWorktree,
     options: LaunchOptions
-  ): ResolvedTerminalWorkspaceLaunchTarget {
+  ): Promise<ResolvedTerminalWorkspaceLaunchTarget> {
     const store = this.sources.getStore()
     // Repo ids are host-blind; resolve the worktree owner or refuse as unresolved rather than spawn locally with a remote cwd (#11163).
-    const host = resolveWorktreeLaunchHost(store?.getRepos() ?? [], worktree)
-    if (host.kind === 'ambiguous') {
+    const routing = resolveWorktreeHostRouting(store?.getRepos() ?? [], worktree)
+    if (routing.kind === 'ambiguous') {
       throw new Error('worktree_execution_host_unresolved')
     }
-    // Metadata only (display name, hook settings); the routing decision is `host.connectionId`.
-    const repo = host.repo ?? store?.getRepo(worktree.repoId) ?? null
+    const hostId = routing.kind === 'resolved' ? routing.hostId : LOCAL_EXECUTION_HOST_ID
+    const connectionId =
+      routing.kind === 'resolved' ? getSshTargetIdForExecutionHost(routing.hostId) : null
+    // Metadata only (display name, hook settings); `hostId` is the routing decision.
+    const repo =
+      (routing.kind === 'resolved' ? routing.repo : null) ?? store?.getRepo(worktree.repoId) ?? null
     triggerWorktreeLaunchPushTargetMaterialization(worktree, repo, store, options)
+    const taskFolderRoot = worktree.taskFolderRoot
+    const defaultStartCwd =
+      !options.resolveStartDir ||
+      options.readOnly ||
+      hostId !== LOCAL_EXECUTION_HOST_ID ||
+      connectionId !== null ||
+      (taskFolderRoot && taskFolderRoot !== worktree.path)
+        ? undefined
+        : await resolveWorktreeStartDirectoryForId(store, worktree.id, {
+            connectionId,
+            hostId,
+            wake: options.wslUserAct === true
+          })
     return {
       scope: {
         id: worktree.id,
-        path: worktree.taskFolderRoot ?? worktree.path,
-        connectionId: host.connectionId,
+        path: taskFolderRoot ?? worktree.path,
+        ...(defaultStartCwd ? { defaultStartCwd } : {}),
+        connectionId,
         repo,
         folderWorkspace: null
       },

@@ -34,6 +34,28 @@ export const ORCA_VM_RECIPE_ID_RULE =
 // Bound work requested by one repository file.
 const MAX_SHARED_DIRECTORIES = 100
 
+/** A worktree-relative directory; reject absolute, traversal and `.git` targets. */
+export function normalizeOrcaWorktreeStartDir(value: unknown): string | undefined {
+  const raw = asTrimmedString(value)
+  if (!raw) {
+    return undefined
+  }
+  const normalized = raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+  const segments = normalized.split('/')
+  if (
+    !normalized ||
+    normalized.startsWith('/') ||
+    /^[a-zA-Z]:/.test(normalized) ||
+    segments.includes('..') ||
+    segments.includes('.') ||
+    segments.includes('') ||
+    segments.some((segment) => segment.toLowerCase() === '.git')
+  ) {
+    return undefined
+  }
+  return normalized
+}
+
 /** Normalize safe repo-relative paths. Reject internal ./ rather than collapsing it: Git reports the collapsed path,
  * so stored comparisons would miss and symlinks would appear permanently untracked. */
 function normalizeSharedDirectories(value: unknown): string[] {
@@ -239,6 +261,9 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
     ? normalizeSharedDirectories(worktreeRecord.sharedDirectories)
     : []
   const worktreeInclude = worktreeRecord ? normalizeSharedDirectories(worktreeRecord.include) : []
+  const startDir = worktreeRecord
+    ? normalizeOrcaWorktreeStartDir(worktreeRecord.startDir)
+    : undefined
 
   if (
     !setup &&
@@ -253,7 +278,8 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
     environmentRecipes.length === 0 &&
     environmentRecipeDiagnostics.length === 0 &&
     sharedDirectories.length === 0 &&
-    worktreeInclude.length === 0
+    worktreeInclude.length === 0 &&
+    !startDir
   ) {
     return null
   }
@@ -272,11 +298,12 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
     ...(secrets.length > 0 ? { secrets } : {}),
     ...(environmentRecipes.length > 0 ? { environmentRecipes } : {}),
     ...(environmentRecipeDiagnostics.length > 0 ? { environmentRecipeDiagnostics } : {}),
-    ...(sharedDirectories.length > 0 || worktreeInclude.length > 0
+    ...(sharedDirectories.length > 0 || worktreeInclude.length > 0 || startDir
       ? {
           worktree: {
             ...(sharedDirectories.length > 0 ? { sharedDirectories } : {}),
-            ...(worktreeInclude.length > 0 ? { include: worktreeInclude } : {})
+            ...(worktreeInclude.length > 0 ? { include: worktreeInclude } : {}),
+            ...(startDir ? { startDir } : {})
           }
         }
       : {})

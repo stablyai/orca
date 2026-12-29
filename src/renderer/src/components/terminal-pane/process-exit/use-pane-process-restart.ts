@@ -35,7 +35,7 @@ export function usePaneProcessRestart({
   | 'startupActions'
   | 'ptyBindings'
 >) {
-  const { cwd, isActiveRef, isVisibleRef, tabId, worktreeId } = tabSurface
+  const { cwd, useWorkspaceDefaultCwd, isActiveRef, isVisibleRef, tabId, worktreeId } = tabSurface
   const {
     managerRef,
     paneKittyKeyboardModesRef,
@@ -97,6 +97,7 @@ export function usePaneProcessRestart({
           tabId,
           worktreeId,
           cwd,
+          useWorkspaceDefaultCwd,
           startup,
           releaseResumeInPlace,
           ...(replacesPtyId ? { replacesPtyId } : {}),
@@ -180,7 +181,8 @@ export function usePaneProcessRestart({
       updateTabPtyId,
       updateTabTitle,
       worktreeId,
-      setTerminalErrorsByPaneId
+      setTerminalErrorsByPaneId,
+      useWorkspaceDefaultCwd
     ]
   )
   return { handleRestartPane }
