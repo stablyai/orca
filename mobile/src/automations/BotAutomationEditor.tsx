@@ -43,7 +43,9 @@ import {
 import {
   forgetBotAutomationText,
   keepBotAutomationText,
-  keptBotAutomationText
+  keptBotAutomationText,
+  runningBotAutomationSave,
+  startBotAutomationSave
 } from './bot-automation-kept-text'
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
@@ -114,13 +116,16 @@ export function BotAutomationEditor(props: {
       return
     }
     let active = true
-    void Promise.all([
-      automationShowRead.request(client, {
-        id: automationId,
-        ...(expectedOwner ? { expectedOwner } : {})
-      }),
-      loadDurableDraftFields(textKey)
-    ])
+    void runningBotAutomationSave(textKey)
+      .then(() =>
+        Promise.all([
+          automationShowRead.request(client, {
+            id: automationId,
+            ...(expectedOwner ? { expectedOwner } : {})
+          }),
+          loadDurableDraftFields(textKey)
+        ])
+      )
       .then(([reply]) => {
         if (active) {
           const { automation } = automationShowRead.interpret(reply)
@@ -207,6 +212,7 @@ export function BotAutomationEditor(props: {
     }
     const updates = botAutomationUpdates(saved, draft, Date.now())
     setBusy(true)
+    const saveEnded = startBotAutomationSave(textKey)
     try {
       const { automation } = automationUpdateWrite.interpret(
         await automationUpdateWrite.request(
@@ -227,6 +233,7 @@ export function BotAutomationEditor(props: {
     } catch (failure) {
       setError(automationErrorMessage(failure, translate))
     } finally {
+      saveEnded()
       setBusy(false)
     }
   }

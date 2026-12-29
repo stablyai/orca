@@ -34,3 +34,27 @@ export function forgetBotAutomationText(key: string, sent?: TypedText) {
     updateDurableDraftField(key, field, (text) => (sent && text !== sent[field] ? text : ''))
   }
 }
+
+const saves = new Map<string, Promise<void>>()
+
+/** A form reopened while a save runs loads after it, so it never holds text already saved. */
+export const runningBotAutomationSave = (key: string) => saves.get(key) ?? Promise.resolve()
+
+// A reply that never comes must not keep the form loading; a request ends after 30 s.
+const SAVE_WAIT_MS = 35_000
+
+/** Marks a save as running until the returned function is called. */
+export function startBotAutomationSave(key: string): () => void {
+  let release = () => {}
+  const running = new Promise<void>((resolve) => (release = resolve))
+  const end = () => {
+    clearTimeout(limit)
+    if (saves.get(key) === running) {
+      saves.delete(key)
+    }
+    release()
+  }
+  const limit = setTimeout(end, SAVE_WAIT_MS)
+  saves.set(key, running)
+  return end
+}
