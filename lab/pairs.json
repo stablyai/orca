@@ -1,5 +1,5 @@
 {
- "name": "trial5-forced",
+ "name": "trial6-forced",
  "forced": true,
  "modes": [
   "node-ab",
@@ -11,8 +11,8 @@
  ],
  "atOnce": 3,
  "floods": 9,
- "appRun": 52400536649,
- "serverRun": 52400536585,
+ "appRun": 52423472756,
+ "serverRun": 52423472751,
  "arms": {
   "main": {
    "app": "main",
@@ -29,6 +29,10 @@
   "oldserver": {
    "app": "main",
    "server": "324"
+  },
+  "oldmain": {
+   "app": "324",
+   "server": "mainslow"
   }
  },
  "orders": [
@@ -36,13 +40,8 @@
    "main",
    "fix",
    "oldapp",
-   "oldserver"
-  ],
-  [
-   "fix",
-   "main",
    "oldserver",
-   "oldapp"
+   "oldmain"
   ]
  ]
 }

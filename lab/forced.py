@@ -1,18 +1,20 @@
-"""Judges the forced case of pairs-rule-drop.txt: python3 -I forced.py <dir with the jobs> [--trial]"""
+"""Judges the forced case of pairs-rule-drop.txt: python3 -I forced.py <dir with the jobs> [--trial]
+Artifacts <run>-forced-<server>-<part> hold four pairs a job, <run>-forcedold-<server>-<part> the extra jobs for the old app."""
 import collections, glob, json, math, os, statistics as st, sys
 DIR, TRIAL = sys.argv[1], '--trial' in sys.argv
-ARMS, FIXED = ('main', 'fix', 'oldapp', 'oldserver'), ('fix', 'oldapp')
+ARMS, FIXED = ('main', 'fix', 'oldapp', 'oldserver', 'oldmain'), ('fix', 'oldapp')
+SETS = {'forced': {'main', 'fix', 'oldapp', 'oldserver'}, 'forcedold': {'main', 'oldapp', 'oldmain'}}
 t = collections.Counter()
 seen = collections.Counter()
 events = collections.defaultdict(list)
 asks, back = (collections.defaultdict(lambda: collections.defaultdict(list)) for _ in range(2))
 worse = {}
 for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
-    jobs = sorted(glob.glob(f'{DIR}/*forced-{mode}-*'))
-    assert TRIAL or len(jobs) == 4, f'{mode}: {len(jobs)} jobs'
-    for job in jobs:
+    jobs = [(k, j) for k in SETS for j in sorted(glob.glob(f'{DIR}/*{k}-{mode}-*'))]
+    assert TRIAL or [sum(k == x for k, j in jobs) for x in SETS] == [4, 4], f'{mode}: {len(jobs)} jobs'
+    for kind, job in jobs:
         ds = sorted(glob.glob(job + '/[0-9]-*'))
-        assert sorted(d.rsplit('-', 1)[1] for d in ds) == sorted(ARMS), f'void: {job}'
+        assert sorted(d.rsplit('-', 1)[1] for d in ds) == sorted(ARMS if TRIAL and len(ds) == 5 else SETS[kind]), f'void: {job}'
         for d in ds:
             arm = d.rsplit('-', 1)[1]
             r = json.load(open(d + '/results.json'))['results']
@@ -58,7 +60,7 @@ for a in ARMS:
     for i, kind in enumerate(('ESC[5n', 'ESC[c')):
         c = collections.Counter()
         for job in asks:
-            for q, g in zip(asks[job][a], back[job][a]):
+            for q, g in zip(asks[job].get(a, []), back[job].get(a, [])):
                 want, got, sent, held = 6 - i, q[i], q[i + 2], q[i + 4]
                 c['asked'] += want; c['answered'] += g[i]
                 c['lost before the app'] += max(0, want - got); c['reached the app twice'] += max(0, got - want)
@@ -71,12 +73,13 @@ for a in ARMS:
         t[a, 'too many answers'] += c['answered twice by the app'] + max(0, c['answered'] - c['asked'])
         print('QUERIES', a, kind, dict(c))
 share = lambda job, a: sum(map(sum, back[job][a])) / (11 * len(back[job][a]))
-for a in FIXED:
-    d = [share(job, 'main') - share(job, a) for job in back]
+for a in ('fix', 'oldapp', 'oldmain'):
+    d = [share(job, 'main') - share(job, a) for job in back if a in back[job]]
+    if len(d) < 2: continue
     m, df = st.mean(d), len(d) - 1
     x = 1.644854 + (1.644854**3 + 1.644854) / (4 * df)
     worse[a] = m + x * st.stdev(d) / math.sqrt(len(d))
-    print(f'{a}: share of queries without an answer, against main in the same job: {m:+.1%}, upper end {worse[a]:+.1%}')
+    print(f'{a}: share of queries without an answer, against main in the same {len(d)} jobs: {m:+.1%}, upper end {worse[a]:+.1%}')
 for a in ARMS:
     for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'): print(a, mode, {k[2]: v for k, v in t.items() if k[:2] == (a, mode) and len(k) == 3})
     print(a, {k[1]: v for k, v in t.items() if k[0] == a and len(k) == 2}, {e: f'{sum(v)}/{len(v)}' for (x, e), v in events.items() if x == a})
