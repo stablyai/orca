@@ -188,6 +188,17 @@ class ControlJumps {
   }
 }
 
+function indexOfControl(value: string, from: number): number {
+  let index = from
+  for (; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code < 0x20 || (code >= 0x7f && code < 0xa0)) {
+      break
+    }
+  }
+  return index
+}
+
 function controlJumpsFor(value: string): ControlJumps | null {
   return OTHER_CONTROL_RE.test(value) ? null : new ControlJumps(value)
 }
@@ -208,21 +219,18 @@ export function normalizeTerminalChunk(
   // Single pass without closure allocation: plain text avoids `parts`, ANSI chunks avoid a pre-scan.
   let jumps = controlJumpsFor(combined)
   for (let index = 0; index < len; index += 1) {
+    const stop = jumps === null ? indexOfControl(combined, index) : jumps.next(index)
     if (jumps !== null) {
-      const stop = jumps.next(index)
       cursorJumped = cursorJumped && !jumps.hasNewlineBetween(index, stop)
-      if (stop === len) {
-        break
-      }
-      index = stop
-      if (jumps.isTooDense(index)) {
+      if (jumps.isTooDense(stop)) {
         jumps = null
       }
     }
-    const code = combined.charCodeAt(index)
-    if (code >= 0x20 && code < 0x7f) {
-      continue
+    if (stop === len) {
+      break
     }
+    index = stop
+    const code = combined.charCodeAt(index)
     if (code === 0x1b) {
       if (index > textStart) {
         if (parts === null) {
