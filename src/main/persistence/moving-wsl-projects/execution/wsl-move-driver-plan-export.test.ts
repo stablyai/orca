@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -18,11 +18,23 @@ import {
   type TerminalScrollbackSnapshotStorage,
   writeTerminalScrollbackSnapshotSync
 } from '../../../pty/scrollback/terminal-scrollback-snapshots'
+import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
+import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
+import {
+  encodeLogBatch,
+  encodeLogHeader
+} from '../../../daemon/history/storage/terminal-history-log'
+import { newTerminalHistoryMeta } from '../../../daemon/history/storage/terminal-history-metadata'
+import {
+  listWslMoveSleptSessionPanes,
+  readWslMoveSleptScrollbackFromHistory
+} from '../terminal-state/wsl-move-slept-scrollback'
 import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
 import type { WslMoveDriveWorkspaces } from '../manifest-scope/wsl-move-drive-workspaces'
 import { exportWslMoveManifest } from '../manifest-scope/wsl-move-manifest-export'
 import type { WslMoveDriverDeps, WslMoveHost } from './wsl-move-driver-ports'
-import { exportPlannedWslMove, exportRequestOf } from './wsl-move-driver-plan-export'
+import { exportRequestOf } from './wsl-move-driver-plan-export'
+import { exportWslMoveWithReadableHistory } from './wsl-move-driver-unreadable-history'
 
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const root = (id: string) => `\\\\wsl.localhost\\Ubuntu\\home\\dev\\${id}`
@@ -31,7 +43,8 @@ const root = (id: string) => `\\\\wsl.localhost\\Ubuntu\\home\\dev\\${id}`
 function setup(
   ids: string[],
   folderIds: string[] = [],
-  storage?: TerminalScrollbackSnapshotStorage
+  storage?: TerminalScrollbackSnapshotStorage,
+  historyDir?: string
 ) {
   const state: PersistedState = getDefaultPersistedState('/home/dev')
   state.repos = ids.map((id) => ({
@@ -112,8 +125,20 @@ function setup(
     request: Partial<WslMoveRequest> = {},
     driveWorkspaces: WslMoveDriveWorkspaces = new Map()
   ) =>
-    exportPlannedWslMove(
+    exportWslMoveWithReadableHistory(
       {
+        quiesce: { wait: async () => {} },
+        ...(historyDir
+          ? {
+              sleptScrollback: async (_live, distro, _migrationId, workspaceIds) =>
+                readWslMoveSleptScrollbackFromHistory(
+                  new HistoryReader(historyDir),
+                  listWslMoveSleptSessionPanes(state.workspaceSession, workspaceIds),
+                  distro,
+                  join(historyDir, 'spool')
+                )
+            }
+          : {}),
         exportManifest,
         crossProjectRows: () => ({
           automations: state.automations,
@@ -450,6 +475,76 @@ describe('a planned move whose saved state can not all be exported', () => {
       manifest.payload.dormantState?.terminalScrollbackSnapshots?.map((entry) => entry.byteLength)
     expect(historyBytes(checked.exported)).toEqual([3])
     expect(historyBytes(sent)).toEqual([9])
+  })
+
+  it('leaves out only the project with a damaged terminal history, and leaves its file alone', async () => {
+    const historyDir = mkdtempSync(join(tmpdir(), 'wsl-move-history-'))
+    onTestFinished(() => rmSync(historyDir, { recursive: true, force: true }))
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { state, run } = setup(['a', 'b'], ['notes'], undefined, historyDir)
+    const log = Buffer.concat([
+      encodeLogHeader(0),
+      encodeLogBatch(1, [{ kind: 'output', data: 'work' }])
+    ])
+    const cutOff = log.subarray(0, -2)
+    const logOf = (id: string) =>
+      join(historyDir, getHistorySessionDirName(`${id}-pty`), 'output.log')
+    for (const [id, workspaceId, leafId] of [
+      ['a', `a::${root('a')}`, LEAF],
+      ['b', `b::${root('b')}`, LEAF.replace(/^1+/, '22222222')],
+      ['notes', 'folder:notes', LEAF.replace(/^1+/, '33333333')]
+    ]) {
+      const dir = join(historyDir, getHistorySessionDirName(`${id}-pty`))
+      mkdirSync(dir)
+      writeFileSync(
+        join(dir, 'meta.json'),
+        JSON.stringify(newTerminalHistoryMeta({ cwd: '/home/dev', cols: 80, rows: 24 }, null))
+      )
+      writeFileSync(logOf(id), id === 'b' ? cutOff : log)
+      state.workspaceSession.tabsByWorktree[workspaceId] = [
+        {
+          id: `${id}-1`,
+          ptyId: null,
+          worktreeId: workspaceId,
+          title: `${id} tab`,
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 0
+        }
+      ]
+      state.workspaceSession.terminalLayoutsByTabId[`${id}-1`] = {
+        root: { type: 'leaf', leafId },
+        activeLeafId: leafId,
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [leafId]: `${id}-pty` }
+      }
+    }
+    const result = await run()
+    expect(result).toMatchObject({
+      plan: {
+        repoIds: ['a'],
+        folderWorkspaceIds: ['notes'],
+        refused: [
+          {
+            kind: 'repo',
+            id: 'b',
+            reason: 'saved-state-blocked',
+            details: [
+              'saved terminal history Orca could not fully read for the tab b-1: close this tab, or open it if it is asleep, then check again'
+            ]
+          }
+        ]
+      },
+      exported: { blockers: [], manifest: { source: { scopeRepoIds: ['a'] } } }
+    })
+    expect(JSON.stringify(result)).not.toContain('b-pty')
+    expect(readFileSync(logOf('b')).equals(cutOff)).toBe(true)
+    expect(await run({}, { repoIds: ['a', 'b'] })).toMatchObject({
+      outcome: 'refused',
+      code: 'wsl_move_export_incomplete',
+      exportReason: 'history_unreadable'
+    })
   })
 
   it('refuses the whole move over its terminal history limit', async () => {
