@@ -29,7 +29,7 @@ export type BotItemViewRead = {
   events: BotItemEvent[]
   /** False while the item shows from its list row and its Activity is still being read. */
   eventsRead: boolean
-  /** True once this view's own read has landed; a reopened item paints first from an older read. */
+  /** True when this read attempt has landed. Reopens and retries may still show an older read. */
   refreshed: boolean
   /** Older events wait behind Show earlier. */
   hasEarlier: boolean
@@ -103,7 +103,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   const [earlierFailed, setEarlierFailed] = useState(false)
   const [deleted, setDeleted] = useState(false)
   const [forbidden, setForbidden] = useState(false)
-  const [refreshed, setRefreshed] = useState(false)
+  const [refreshedAttempt, setRefreshedAttempt] = useState<number | null>(null)
   const [attempt, setAttempt] = useState(0)
   // The activity and its cursors belong to the UID. Only the owner-specific read starts over.
   const [ownerId, setOwnerId] = useState(id)
@@ -113,7 +113,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     setEarlierFailed(false)
     setDeleted(false)
     setForbidden(false)
-    setRefreshed(false)
+    setRefreshedAttempt(null)
     if (loaded) {
       const { description, doneMeans, closeNote } = loaded.item
       const item = listed
@@ -196,7 +196,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
           setForbidden(false)
           // Why: a change during this read is read next; until then this read may be stale.
           if (!scheduler.isAgainQueued()) {
-            setRefreshed(true)
+            setRefreshedAttempt(attempt)
           }
         }
       } catch (error) {
@@ -315,7 +315,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     item: loaded?.item ?? null,
     events: loaded?.events ?? [],
     eventsRead: loaded?.eventsRead ?? false,
-    refreshed,
+    refreshed: refreshedAttempt === attempt,
     hasEarlier: Boolean(loaded?.earlierCursor),
     earlierFailed: earlierFailed && !deleted,
     failed: (failed || forbidden) && !deleted,

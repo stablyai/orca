@@ -41,6 +41,7 @@ export function useBotItemCommentsForDetail({
     null
   )
   const consumedAnswer = useRef<string | null>(null)
+  const needsReconnectRead = useRef(false)
   const draftEmpty = useBotItemCommentDraftEmpty(botItemCommentDraftScope(viewBot, item.uid))
   const answerPosted = useLatestHandler((eventId: string, pendingId: string) => {
     if (onReturnAfterAnswer) {
@@ -71,9 +72,18 @@ export function useBotItemCommentsForDetail({
       consumedAnswer.current = answerReceipt.eventId
       return
     }
-    // A disconnect, a read retry or another pending comment can settle without a new receipt.
+    // An old read can confirm the answer while offline and miss a newer question on the host.
+    if (offline) {
+      needsReconnectRead.current = true
+      return
+    }
+    if (needsReconnectRead.current) {
+      needsReconnectRead.current = false
+      view.retry()
+      return
+    }
     if (
-      offline ||
+      !view.refreshed ||
       view.failed ||
       !view.eventsRead ||
       botItemRefreshCursor(item, view.events) ||
