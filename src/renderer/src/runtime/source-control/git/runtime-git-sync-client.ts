@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
@@ -9,14 +10,12 @@ import type {
   RebaseFromBaseResult,
   GitPullResult
 } from '../../../../../shared/git/status/git-status-types'
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../shared/git/commands/git-write-rpc-timeout'
 import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-rebase-source'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { GitCommitOutcome } from '../../../../../shared/host-copy/host-copy'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 function expectedRunIdentityParams(request: GitAbortOperationRequest) {
@@ -118,7 +117,7 @@ export async function fetchRuntimeGit(
       ...(forSync ? { forSync } : {}),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -171,7 +170,7 @@ export async function pullRuntimeGit(
       ...(afterFetch ? { afterFetch } : {}),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -195,7 +194,7 @@ export async function fastForwardRuntimeGit(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -245,7 +244,7 @@ export async function pushRuntimeGit(
       ...(args.pushTarget !== undefined ? { pushTarget: args.pushTarget } : {}),
       ...(args.forceWithLease !== undefined ? { forceWithLease: args.forceWithLease } : {})
     },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -265,7 +264,7 @@ export async function commitRuntimeGit(
     target,
     'git.commit',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), message },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -284,10 +283,10 @@ export async function completeRuntimeGitMerge(
       target,
       'git.completeMerge',
       { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
-      { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+      { timeoutMs: 30_000 }
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_246)) {
       return {
         success: false,
         error: translate(

@@ -53,7 +53,7 @@ export type CappableRelay = {
     readonly onlyWaiting: boolean
     readonly unread: boolean
     readonly finished: boolean
-    detachedJobs: () => Promise<ProviderDetachedJobs>
+    detachedJobs: (wanted: () => boolean) => Promise<ProviderDetachedJobs>
   }
   stoppedBy: ProviderRelayStop
   close: () => Promise<unknown>
@@ -79,6 +79,8 @@ export class ProviderRelayDetachedCap {
   private readonly detachedAt = new Map<CappableRelay, number>()
   /** Detached relays the cap counts: work unknown, or idle with unread output. */
   private readonly counted = new Set<CappableRelay>()
+  /** Relays whose left jobs are being read, by the detach time asked about. */
+  private readonly asking = new Map<CappableRelay, number>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private dueAt: number | null = null
 
@@ -106,7 +108,8 @@ export class ProviderRelayDetachedCap {
 
   /** The idle stop found it idle but for unread output. */
   idleUnread(relay: CappableRelay): void {
-    if (this.detachedAt.has(relay) && !this.counted.has(relay)) {
+    const at = this.detachedAt.get(relay)
+    if (at !== undefined && !this.counted.has(relay) && this.asking.get(relay) !== at) {
       this.count(relay)
     }
   }
@@ -195,9 +198,15 @@ export class ProviderRelayDetachedCap {
   }
 
   private async stopUnlessJobRuns(relay: CappableRelay, at: number): Promise<void> {
-    const jobs = await relay.idleStopPolicy.detachedJobs()
-    // Attached, ended or detached afresh meanwhile, or busy again.
-    if (this.detachedAt.get(relay) !== at || !cappable(relay)) {
+    // False once attached (or still attaching), ended or detached afresh meanwhile, or busy again.
+    const due = (): boolean =>
+      this.detachedAt.get(relay) === at && relay.attachedClientId === null && cappable(relay)
+    this.asking.set(relay, at)
+    const jobs = await relay.idleStopPolicy.detachedJobs(due)
+    if (this.asking.get(relay) === at) {
+      this.asking.delete(relay)
+    }
+    if (!due()) {
       return
     }
     if (jobs !== 'none') {

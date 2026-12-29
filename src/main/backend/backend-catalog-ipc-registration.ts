@@ -104,7 +104,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     void hostSend(null, channel, args)
     return hasLiveDesktopRenderer() ? 1 : 0
   })
-  runtime.workspaceChanges.setDesktopSink({
+  runtime.parts.events.workspaceChanges.setDesktopSink({
     reposChanged: () => void hostSend(null, 'repos:changed', []),
     worktreesChanged(repoId, renamed, opts) {
       if (opts?.invalidateGitScans !== false) {
@@ -119,7 +119,7 @@ export function registerBackendCatalogIpcHandlers(options: {
       void hostSend(null, 'workspaceCleanup:codexHistorySizeChanged', [])
   })
   setWorktreeCatalogRemoteClientNotifier({
-    workspaceChanges: runtime.workspaceChanges,
+    workspaceChanges: runtime.parts.events.workspaceChanges,
     projects: runtime.parts.projects
   })
   const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)
@@ -135,7 +135,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     (channels, load) => registerLazyBackendIpcGroup(registrar, channels, load),
     async () => ({
       resolveSenderWindow: resolveBackendSenderWindow,
-      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
+      ownerOf: (workspace) => runtime.parts.window.windowOwnership.ownerOf(workspace),
       sendToSenderWindow(sender, channel, payload) {
         if (!sender.isDestroyed()) {
           sender.send(channel, payload)
@@ -154,7 +154,7 @@ export function registerBackendCatalogIpcHandlers(options: {
   )
   const disposeWorkspaceCleanup = registerWorkspaceCleanupHandlers(
     store,
-    () => runtime.getExistingOrchestrationDb(),
+    () => runtime.parts.orchestration.getExistingOrchestrationDb(),
     runtime,
     registrar
   )
@@ -186,7 +186,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     setWslStoppedWorktreeRescanNotifier(null)
     installFirstWorkAttemptNotifier(() => {})
     setWorktreeCatalogRemoteClientNotifier(null)
-    runtime.workspaceChanges.setDesktopSink(null)
+    runtime.parts.events.workspaceChanges.setDesktopSink(null)
     setFullWindowBroadcaster(null)
     setFullWindowLiveChecker(null)
     setFullWindowVisibilityChecker(null)

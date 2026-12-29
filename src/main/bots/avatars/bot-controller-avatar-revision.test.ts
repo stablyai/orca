@@ -60,6 +60,7 @@ describe('BotController', () => {
       leaveBotGroups: vi.fn(async () => {}),
       botsRoot: () => botsRootFolder(),
       slackIconsRoot: () => join(testState.dir, 'bot-slack-icons'),
+      shareRolesFile: () => join(testState.dir, 'bot-share-roles.json'),
       filesystem: localBotHomeFilesystem,
       forgetBot: vi.fn()
     })

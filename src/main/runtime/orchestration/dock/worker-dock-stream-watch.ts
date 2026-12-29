@@ -1,4 +1,4 @@
-import type { WorkerDockSnapshot } from '../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 import { sessionCrewChanges } from '../crew/crew-changes'
 import type { WorkerDockElsewhereActivitySource } from './worker-dock-elsewhere-activity'
 import type { WorkerDockElsewhereRead } from './worker-dock-elsewhere'

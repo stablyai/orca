@@ -56,7 +56,7 @@ export type StructuredLaunchAdmission =
  *  caller closes before create. */
 export type StructuredLaunchResumeAdmission = {
   providerSessionId: string
-  closingPaneKeys?: readonly string[]
+  closingPaneKeys?: string[]
 }
 
 export type ResumeWritersAnswer = 'checked' | 'legacy' | 'unknown'
@@ -97,11 +97,7 @@ export async function askHostCreateSupport(
   const rpcOptions = signal ? { signal, abortableLocal: true } : undefined
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const support = await callStructuredAgentSession<{
-        supported: boolean
-        reason?: string
-        seedOptions?: unknown
-      }>(
+      const support = await callStructuredAgentSession(
         target,
         'agentSession.createSupport',
         { worktree, agent, ...(asksWriters ? { resumeFrom } : {}) },

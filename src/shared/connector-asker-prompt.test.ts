@@ -52,3 +52,70 @@ it('labels quoted context with sender name, isolates it in quoted spans, and hid
     }).blocks
   ).toEqual([{ type: 'text', text: 'Can you check this?' }])
 })
+
+it('names people in Teams with the id the cloud tags them by', () => {
+  const [ada, bo] = ['1', '2'].map((digit) => `${digit.repeat(8)}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`)
+  const { text } = connectorAskerPrompt('teams', {
+    userId: ada!,
+    name: 'Ada',
+    role: 'owner',
+    place: { kind: 'channel', id: '19:design' },
+    text: 'Tell Bo.',
+    context: [{ kind: 'earlier', userId: bo!, name: 'Bo', text: 'Done?' }, { kind: 'more' }]
+  })
+  expect(text).toContain(`from Ada (<@${ada}>) (your owner)]`)
+  expect(text).toContain(`from Bo (<@${bo}>) `)
+  expect(text).toContain('older messages are not available]')
+})
+
+it('names a Discord channel, thread or DM as orca discord read takes it', () => {
+  const cases: [string, string][] = [
+    [
+      'discord:710000000000000001:710000000000000002::710000000000000101',
+      'discord:710000000000000001:710000000000000002'
+    ],
+    [
+      'discord:710000000000000001:710000000000000002:710000000000000009:710000000000000101',
+      'discord:710000000000000001:710000000000000002:710000000000000009'
+    ],
+    [
+      'discord:discord.com:710000000000000002::710000000000000101',
+      'discord:discord.com:710000000000000002'
+    ]
+  ]
+  for (const [messageRef, expectedRef] of cases) {
+    const prompt = connectorAskerPrompt('discord', {
+      userId: '710000000000000050',
+      name: 'Sam',
+      role: 'owner',
+      place: { kind: 'channel', id: 'general' },
+      text: 'What was said earlier?',
+      messageRef,
+      context: [{ kind: 'more' }]
+    }).text
+    expect(prompt).toContain(`[Orca: Discord · ${expectedRef} (channel) · from `)
+    expect(prompt).toContain(
+      `[Orca: more was posted in this thread than fits here; read the rest with \`orca discord read ${expectedRef}\`]`
+    )
+  }
+})
+
+it('ends a Telegram writer with their real account id, which no name can pose as', () => {
+  const lineFor = (person: Pick<ConnectorAsker, 'userId' | 'name' | 'app'>) =>
+    connectorAskerPrompt('telegram', {
+      ...person,
+      role: 'member',
+      place: { kind: 'direct_message', id: '@scout_bot' },
+      text: 'File it',
+      context: []
+    }).text.split('\n')[0]
+
+  expect(lineFor({ userId: '5551234567', name: 'Maya (999)' })).toContain(
+    'from Maya 999 (5551234567), who has access'
+  )
+  expect(lineFor({ userId: '5551234567', name: '🌸' })).toContain('from (5551234567), who')
+  expect(lineFor({ userId: '-100777', name: 'News' })).toContain('from News, who')
+  expect(lineFor({ userId: '700007', name: 'Pip', app: true })).toContain(
+    'from Pip (700007), another app'
+  )
+})

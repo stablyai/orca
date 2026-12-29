@@ -1,6 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { ORCHESTRATION_WORKER_START_MEMBERS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
-import type { ProjectHostSetup } from '#shared/project/project-types'
 import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
 import { followUpServerFlag } from '../../hosts/remote-server-selection'
 import { findProjectSetups, setupHostId } from '../../projects/project-selector'
@@ -62,8 +61,7 @@ async function resolveProjectTarget(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
 ): Promise<WorkerStartRepoTarget> {
-  const { setups } = (await client.call<{ setups: ProjectHostSetup[] }>('projectHostSetup.list'))
-    .result
+  const { setups } = (await client.call('projectHostSetup.list')).result
   const setup = (await findProjectSetups(client, setups, projectSelector)).find(
     (candidate) =>
       candidate.setupState === 'ready' && setupHostId(candidate) === LOCAL_EXECUTION_HOST_ID

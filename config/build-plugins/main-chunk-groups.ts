@@ -24,7 +24,7 @@ import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
   MAIN_LAZY_DOMAIN_RULES,
-  type ModuleInfoLookup,
+  type MainChunkModule,
   normalizeModulePath,
   PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
@@ -57,7 +57,7 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation.
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell.
 export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
@@ -92,13 +92,22 @@ export function createMainChunkGrouping(): MainChunkGrouping {
     name: 'orca-main-chunk-groups',
     buildEnd() {
       chunkNameByModuleId.clear()
-      const getModuleInfo: ModuleInfoLookup = (id) => this.getModuleInfo(id)
       const allModuleIds = [...this.getModuleIds()]
-
+      const modules = new Map<string, MainChunkModule>()
+      const getModuleInfo = (id: string): MainChunkModule | null =>
+        modules.get(id) ?? this.getModuleInfo(id)
+      const dynamicRoots: string[] = []
       const entryIdByName = new Map<string, string>()
+      // Reuse edges across traversals without retaining Rolldown's source text.
       for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (!info?.isEntry) {
+        const info = this.getModuleInfo(id)
+        if (!info) {
+          continue
+        }
+        const { isEntry, importedIds, dynamicallyImportedIds, importers } = info
+        modules.set(id, { isEntry, importedIds, dynamicallyImportedIds, importers })
+        dynamicRoots.push(...dynamicallyImportedIds)
+        if (!isEntry) {
           continue
         }
         const resolvedId = resolve(id)
@@ -130,13 +139,6 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           if (!daemon) {
             nonDaemonIds.add(id)
           }
-        }
-      }
-      const dynamicRoots: string[] = []
-      for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (info) {
-          dynamicRoots.push(...info.dynamicallyImportedIds)
         }
       }
       const dynamicReachableIds = collectReachableModules(dynamicRoots, getModuleInfo, true)

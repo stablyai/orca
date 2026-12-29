@@ -139,7 +139,7 @@ export async function launchAutomationTerminalAgent(
           throw new Error('The target workspace is no longer available.')
         }
         let promptRodeLaunchCommand = false
-        const launched = await runtime.launchAgentTerminal(
+        const launched = await runtime.parts.launches.launchAgentTerminal(
           `id:${worktreeId}`,
           {
             agent,
@@ -218,12 +218,3 @@ function runTargetOf(
     terminalPtyId: terminal.ptyId ?? null
   }
 }
-
-export type RunOwnHandleRuntime = Pick<
-  OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'getPtyLivenessVerdict'
->
-
-/** Reject reused pane handles whose PTY no longer belongs to this run, or has exited. */
-import { runOwnHandle } from '../terminal-retention/runtime-run-terminal-retention'
-export { runOwnHandle }

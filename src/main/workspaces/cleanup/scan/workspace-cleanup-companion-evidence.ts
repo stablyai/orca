@@ -92,7 +92,7 @@ export function createCleanupRepoReads(
     pathKeys
   }: ReturnType<typeof listCompanionCheckouts>[number]): Promise<CleanupCompanion> => {
     const registered = member.repoId
-      ? store.getRepoForHost?.(member.repoId, LOCAL_EXECUTION_HOST_ID)
+      ? store.getRepoForHost(member.repoId, LOCAL_EXECUTION_HOST_ID)
       : undefined
     const repo = registered ?? {
       id: member.sourcePath,

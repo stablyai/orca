@@ -3,22 +3,22 @@
  * waiting for its host, with the phase it reached, a reason code and duration and size buckets.
  * Every raw code is narrowed onto the schema's enums here; nothing a user or host named leaves.
  */
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   WSL_MOVE_LEFT_OUT_REASON_VALUES,
   WSL_MOVE_REFUSAL_VALUES
-} from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
   WslMoveRefusal,
   WslMoveRefusedProject,
   WslMoveRefusalCode,
   WslMoveResult
-} from '../../shared/wsl-move/wsl-move-driver-types'
-import { errorMessage } from '../../shared/errors/error-message'
-import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslMoveCutoverPhase, WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
-import { wslMoveErrorCode } from '../../shared/wsl-move/wsl-move-error-code'
+import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 
 type Props = EventProps<'wsl_move'>
@@ -84,9 +84,23 @@ function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
 }
 
 /** Why a `pause_failed` move could not pause; nothing for any other refusal. */
-export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'pause_reason'> {
+export function wslMovePauseReasonProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'pause_reason' | 'missing_workspace_reason'> {
   return refusal.code === 'wsl_move_pause_failed'
-    ? { pause_reason: refusal.pauseReason ?? 'other' }
+    ? {
+        pause_reason: refusal.pauseReason ?? 'other',
+        ...(refusal.missingWorkspaceReason
+          ? { missing_workspace_reason: refusal.missingWorkspaceReason }
+          : {})
+      }
+    : {}
+}
+
+/** Why a `host_unavailable` host could not be set up or reached; nothing for any other refusal. */
+export function wslMoveHostFailureProps(refusal: WslMoveRefusal): Pick<Props, 'host_failure'> {
+  return refusal.code === 'wsl_move_host_unavailable'
+    ? { host_failure: refusal.hostFailure ?? 'other' }
     : {}
 }
 
@@ -132,6 +146,7 @@ export function wslMoveOutcomeProps(
           ? wslMoveResetReason(result.detail)
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
+        ...wslMoveHostFailureProps(result),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }

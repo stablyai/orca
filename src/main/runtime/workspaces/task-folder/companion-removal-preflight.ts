@@ -9,10 +9,16 @@ import {
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
-import { assertRemovableSubmodules } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import {
+  WorktreeStatusRefusal,
+  assertRemovableSubmodules
+} from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty } from './task-folder-git'
+
+/** Another repository of the workspace holds work this delete may not discard. */
+export class CompanionChangesRefusal extends Error {}
 
 async function pathExists(file: string): Promise<boolean> {
   try {
@@ -71,6 +77,8 @@ export async function assertCompanionMembersCleanForRemoval(args: {
   anchorCheckoutPath: string
   force?: boolean
   discardSubmoduleWork?: boolean
+  /** A phone always forces, but its delete sheet never lists these repositories' changes. */
+  checkForcedChanges?: boolean
 }): Promise<void> {
   // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
   assertTaskFolderMembersOnlineForRemoval(args.members)
@@ -87,16 +95,22 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     try {
       await assertCompanionSubmodulesSafe(member, args)
     } catch (error) {
-      if (error instanceof Error && error.message === SUBMODULE_REMOVAL_REFUSAL) {
-        throw new Error(`${member.displayName}: ${SUBMODULE_REMOVAL_REFUSAL}`, { cause: error })
+      if (
+        error instanceof WorktreeStatusRefusal ||
+        (error instanceof Error && error.message === SUBMODULE_REMOVAL_REFUSAL)
+      ) {
+        throw new Error(`${member.displayName}: ${error.message}`, { cause: error })
       }
       throw error
     }
-    if (args.force) {
+    if (args.force && !args.checkForcedChanges) {
       continue
     }
     if (!(await pathExists(member.checkoutPath))) {
-      unreadableMembers.push(member.displayName)
+      // A forced delete of a missing checkout loses nothing.
+      if (!args.force) {
+        unreadableMembers.push(member.displayName)
+      }
       continue
     }
     try {
@@ -110,12 +124,12 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     }
   }
   if (dirtyMembers.length > 0) {
-    throw new Error(
+    throw new CompanionChangesRefusal(
       `Companion repositories have uncommitted changes: ${dirtyMembers.join(', ')}. Commit or stash changes, or force-remove the workspace.`
     )
   }
   if (unreadableMembers.length > 0) {
-    throw new Error(
+    throw new CompanionChangesRefusal(
       `Could not verify git status for companion repositories: ${unreadableMembers.join(', ')}. Check repository health or force-remove the workspace.`
     )
   }
