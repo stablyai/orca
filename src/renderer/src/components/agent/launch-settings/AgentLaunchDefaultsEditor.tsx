@@ -1,14 +1,10 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../ui/button'
-import { Input } from '../../ui/input'
+import { applyEnvironmentDraft } from './agent-default-env-draft'
+import { AgentEnvironmentRows } from './AgentEnvironmentRows'
 import { Textarea } from '../../ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { useResetUndo } from '@/lib/notifications/reset-undo'
-import {
-  parseAgentDefaultEnvDraft,
-  stringifyAgentDefaultEnvDraft,
-  type AgentDefaultEnvDraftInvalidReason
-} from './agent-default-env-draft'
 import {
   useAgentLaunchFieldWrite,
   useSaveLaunchFieldBeforeWindowClose
@@ -249,123 +245,17 @@ export function AgentDefaultEnvInput({
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
   undoField: string
 }): React.JSX.Element {
-  const t = useTranslate()
-  const defaultEnvText = stringifyAgentDefaultEnvDraft(defaultEnv)
-  const draftSeed = stringifyAgentDefaultEnvDraft(envOverride)
-  const [draft, setDraft] = useState<string | null>(null)
-  const envDraft = draft ?? draftSeed
-  const { pending, settled, write } = useAgentLaunchFieldWrite()
-  const [envDraftError, setEnvDraftError] = useState<AgentDefaultEnvDraftInvalidReason | null>(null)
-  const envDraftErrorId = useId()
-  const commitEnv = (): void => {
-    if (pending || draft === null) {
-      return
-    }
-    if (envDraft === draftSeed) {
-      setDraft(null)
-      return
-    }
-    const parsedDraft = parseAgentDefaultEnvDraft(envDraft)
-    setEnvDraftError(parsedDraft.invalidReason)
-    if (!parsedDraft.invalidReason) {
-      setDraft(envDraft)
-      write(
-        stringifyAgentDefaultEnvDraft(parsedDraft.env),
-        () => onSaveEnv(parsedDraft.env),
-        () => setDraft((current) => (current === envDraft ? null : current))
-      )
-    }
-  }
-
-  useSaveLaunchFieldBeforeWindowClose(envDraft, commitEnv, settled)
-
-  const environmentLabel = t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')
-  const offerUndo = useResetUndo({
-    field: undoField,
-    label: environmentLabel,
-    atDefault: envDraft === defaultEnvText
-  })
-
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">{environmentLabel}</span>
-      <div className="flex items-center gap-2">
-        <Input
-          aria-label={environmentLabel}
-          value={envDraft}
-          readOnly={pending}
-          onChange={(event) => {
-            setDraft(event.target.value)
-            if (envDraftError) {
-              setEnvDraftError(null)
-            }
-          }}
-          onBlur={commitEnv}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              commitEnv()
-              event.currentTarget.blur()
-            }
-            if (event.key === 'Escape') {
-              if (envDraft !== draftSeed) {
-                event.preventDefault()
-              }
-              setDraft(null)
-              setEnvDraftError(null)
-            }
-          }}
-          placeholder={
-            defaultEnvText ||
-            t('auto.components.settings.AgentsPane.2d133152fa', 'No default environment')
-          }
-          spellCheck={false}
-          aria-invalid={envDraftError ? true : undefined}
-          aria-describedby={envDraftError ? envDraftErrorId : undefined}
-          variant="code"
-          className="h-7 flex-1"
-        />
-        {(draftSeed !== defaultEnvText || envDraft !== defaultEnvText) && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              setDraft(envDraft)
-              write(
-                defaultEnvText,
-                () => onSaveEnv(defaultEnv),
-                () => {
-                  setDraft((current) => (current === envDraft ? null : current))
-                  setEnvDraftError(null)
-                  // Text that never parsed was never saved, so Undo goes back to the saved environment.
-                  const parsed = parseAgentDefaultEnvDraft(envDraft)
-                  const previous = parsed.invalidReason ? envOverride : parsed.env
-                  const previousText = stringifyAgentDefaultEnvDraft(previous)
-                  if (previousText !== defaultEnvText) {
-                    offerUndo(() => write(previousText, () => onSaveEnv(previous)))
-                  }
-                }
-              )
-            }}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
-        )}
-      </div>
-      {envDraftError && (
-        <p id={envDraftErrorId} className="mt-1 text-[11px] text-destructive">
-          {envDraftError === 'too-large'
-            ? t(
-                'auto.components.settings.AgentsPane.3f1bdf3cb4',
-                'Environment text is too large to parse safely.'
-              )
-            : t(
-                'settings.agents.environmentUnclosedQuote',
-                'Close the quote to save the environment.'
-              )}
-        </p>
-      )}
-    </div>
+    <AgentEnvironmentRows
+      names={Object.keys(envOverride)}
+      values={envOverride}
+      save={(draft) => onSaveEnv(applyEnvironmentDraft(envOverride, draft))}
+      remove={(name) => {
+        const next = { ...envOverride }
+        delete next[name]
+        return onSaveEnv(next)
+      }}
+      reset={{ defaultEnv, undoField, onSaveEnv }}
+    />
   )
 }
