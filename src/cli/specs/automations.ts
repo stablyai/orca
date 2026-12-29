@@ -98,7 +98,8 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'orca automations create --name "Stall investigator" --bot ranger --trigger "*/30 * * * *" --agent codex --model gpt-6.1-terra --effort high --results-to channel:C0123ABCD --prompt "Investigate stalls"',
       'orca automations create --name "Deploy pings" --bot ranger --prompt "Answer the deploy question" --on "slack.mentioned in=C0123ABCD contains=deploy"'
     ],
-    repeatableFlags: ['on']
+    repeatableFlags: ['on'],
+    preserveMissingValueFlags: ['trigger', 'schedule']
   },
   {
     path: ['automations', 'watch-pr'],
@@ -160,6 +161,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['once', ...AUTOMATION_STATE_SWITCHES],
     positionalArgs: ['id'],
     repeatableFlags: ['on'],
+    preserveMissingValueFlags: ['trigger', 'schedule'],
     notes: [
       "--on replaces the bot automation's events; --on none removes them. --trigger none removes the schedule, leaving its events.",
       '--runs-in and --results-to change where a bot automation runs and where its results go, as on create; the automation keeps its id and run history.',
