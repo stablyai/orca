@@ -2629,6 +2629,8 @@ function Send-OrcaDrag($From, $To) {
     $endY = [int]$To.y
     [void][OrcaDesktopWin32]::SetCursorPos($startX, $startY)
     [OrcaDesktopWin32]::mouse_event($MouseEvents.LeftDown, 0, 0, 0, [UIntPtr]::Zero)
+    # Apps that sample input once per frame must see the press before the pointer moves.
+    Start-Sleep -Milliseconds 50
     for ($step = 1; $step -le 12; $step++) {
         $x = [int][Math]::Round($startX + (($endX - $startX) * $step / 12))
         $y = [int][Math]::Round($startY + (($endY - $startY) * $step / 12))
