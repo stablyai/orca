@@ -21,9 +21,10 @@ const AGENT_RESTART_READ_MS = 2_000
 const AGENT_RESTART_SETTLE_MS = 60_000
 // Longer than the host's own waits: 15 s on its window, then its in-place restart.
 const AGENT_RESTART_REQUEST_TIMEOUT_MS = 30_000
-/** Each terminal's newest restart attempt, outliving navigation: only it may launch or hold its history prompt, and
- *  any later choice in that terminal withdraws that prompt if unsent. Another terminal's choice leaves it. */
-const newestAttemptByTerminal = new Map<string, { withdrawHistory?: () => void }>()
+/** Each chat's newest restart attempt, by pane (kept across an in-place restart's new terminal), outliving
+ *  navigation: only it may launch or hold its history prompt, and any later choice in that chat withdraws that prompt
+ *  if unsent. Another chat's choice leaves it. */
+const newestAttemptByChat = new Map<string, { withdrawHistory?: () => void }>()
 /** Each session's transcript the watchdog reported, so a session a successor replaced can still be resumed by path. */
 const transcriptPathBySession = new Map<string, string>()
 
@@ -116,12 +117,12 @@ export function useMobileNativeChatAgentRestart(args: {
     (mode: PaneAgentRestartMode, history?: MobileNativeChatAgentRestartHistory) => {
       const operation = ++operationRef.current
       const attempt: { withdrawHistory?: () => void } = {}
-      if (terminal) {
-        newestAttemptByTerminal.get(terminal)?.withdrawHistory?.()
-        newestAttemptByTerminal.set(terminal, attempt)
+      const chat = pane ?? terminal
+      if (chat) {
+        newestAttemptByChat.get(chat)?.withdrawHistory?.()
+        newestAttemptByChat.set(chat, attempt)
       }
-      const isCurrent = (): boolean =>
-        !!terminal && newestAttemptByTerminal.get(terminal) === attempt
+      const isCurrent = (): boolean => !!chat && newestAttemptByChat.get(chat) === attempt
       const report = (next: MobileNativeChatAgentRestartPhase): void => {
         if (operationRef.current === operation) {
           setPhase(next)
@@ -190,7 +191,7 @@ export function useMobileNativeChatAgentRestart(args: {
           : run()
       ).catch(() => report(failed('failed')))
     },
-    [client, terminal, agent, sessionId, phase]
+    [client, terminal, pane, agent, sessionId, phase]
   )
   useEffect(() => {
     if (phase.kind !== 'restarting') {

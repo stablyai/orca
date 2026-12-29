@@ -105,9 +105,12 @@ export function useMobileNativeChatAgentPresence(args: {
       reads.seenRunning ||= running
       // The host's watchdog saw the exit itself: no second read needed, and its code names the cause.
       const hostSawExit = chatAgent !== null && chatAgent.phase !== 'running'
+      // A watchdog still on running owns the verdict: a shell in front may be a suspended (Ctrl+Z) agent.
       const agentGone =
         hostSawExit ||
-        (!running && reads.goneReads >= (reads.seenRunning ? 1 : UNSEEN_AGENT_GONE_READS))
+        (chatAgent === null &&
+          !running &&
+          reads.goneReads >= (reads.seenRunning ? 1 : UNSEEN_AGENT_GONE_READS))
       setWatchdog(chatAgent)
       setPresence((current) =>
         nextNativeChatAgentPresence(current, {
