@@ -86,8 +86,7 @@ input in the editor's own CSS pixels: `[{"click":[200,150]},{"drag":[[200,150],[
 painted before the next; it needs the window hidden or minimized. A shot never changes your file:
 `--act` runs on a copy in a temporary folder workspace that is removed afterwards (`--in-place`
 acts on the file itself and keeps its tab open), and a shot without acts closes the tab it
-opened. A project the shot added for the file's folder is removed too, unless something else is
-open in it. Edits only mark the tab dirty, as typing does: to write them to disk, end an `--in-place`
+opened. Edits only mark the tab dirty, as typing does: to write them to disk, end an `--in-place`
 `--act` with `{"key":"s","modifiers":["meta"]}` (`"control"` on Linux and Windows). Before each `key` Orca focuses the editor's guest, so a canvas keeps getting keys. It exits 1 and lists `errors` when the editor threw, was blocked by its
 content policy, or never asked for its document within 5s; the PNG is written anyway. The theme
 and size are put back. Default file `.orca/shots/<plugin-key>-<editor>.png`.
