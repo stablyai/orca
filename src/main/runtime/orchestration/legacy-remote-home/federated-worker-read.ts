@@ -7,6 +7,7 @@ import type { FederatedDispatchRow } from '../db/orchestration-records'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { readLegacyFederatedTerminal } from './worker-legacy-federated-read'
 import type { resolvePinnedFederatedServer } from './pinned-federated-server'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 export async function readFederatedWorkerOutput(args: {
   runtime: OrcaRuntimeService
@@ -71,7 +72,7 @@ export async function readFederatedWorkerOutput(args: {
       remoteRuntimeEpoch: remote.runtimeEpoch
     }
   } catch (error) {
-    if (!(error instanceof OrchestrationError) || error.code !== 'method_not_found') {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_162)) {
       throw error
     }
     const legacy = await readLegacy(args)

@@ -364,32 +364,26 @@ const CARD_SLIDE_TRANSITION =
   'transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 90ms ease-out'
 const CARD_FADE_TRANSITION = 'opacity 90ms ease-out'
 
-/** Popper parks what it has yet to place at -200%. */
-const unplaced = (element: HTMLElement): boolean =>
-  Boolean(
-    element
-      .closest<HTMLElement>('[data-radix-popper-content-wrapper]')
-      ?.style.transform.includes('-200%')
-  )
-
-/** False while the menu itself has no place yet: a card put beside it now would fly in from there. */
 function syncSetupCardPosition(
   card: HTMLDivElement | null,
   root: HTMLDivElement | null,
   anchor: HTMLDivElement | null,
   wasVisible: RefObject<boolean>,
   animate: boolean
-): boolean {
+): void {
   const setupEl = card?.querySelector<HTMLElement>('[data-agent-model-setup]')
   if (!card || !root || !anchor || !setupEl || setupEl.childElementCount === 0) {
     wasVisible.current = false
-    return true
+    return
   }
   const rootRect = root.getBoundingClientRect()
   const originTop = card.parentElement?.getBoundingClientRect().top ?? rootRect.top
-  if (unplaced(root) || unplaced(card)) {
+  // Popper parks both above the window, and can place the card before the menu has settled.
+  const settled = rootRect.bottom > 0 && (originTop >= 0 || rootRect.top < 0)
+  card.style.opacity = settled ? '' : '0'
+  if (!settled) {
     wasVisible.current = false
-    return false
+    return
   }
   const rowRect = anchor.getBoundingClientRect()
   const listRect = root.querySelector('[cmdk-list]')?.getBoundingClientRect()
@@ -406,7 +400,6 @@ function syncSetupCardPosition(
   card.style.transition = shouldSlide ? CARD_SLIDE_TRANSITION : CARD_FADE_TRANSITION
   card.style.transform = `translate3d(0, ${y}px, 0)`
   wasVisible.current = true
-  return true
 }
 
 /** Places the setup beside the anchor row in a popover, or stacked under the list when narrow. */
@@ -437,14 +430,17 @@ export function AgentModelPickerSetupDock({
       wasVisible.current = false
       return
     }
-    let frame = 0
-    const place = (animate: boolean): void => {
-      if (!syncSetupCardPosition(card, rootRef.current, anchorRef.current, wasVisible, animate)) {
-        frame = requestAnimationFrame(() => place(false))
-      }
-    }
+    const place = (animate: boolean): void =>
+      syncSetupCardPosition(card, rootRef.current, anchorRef.current, wasVisible, animate)
     place(true)
-    return () => cancelAnimationFrame(frame)
+    const wrapper = card.closest('[data-radix-popper-content-wrapper]')
+    if (!wrapper) {
+      return
+    }
+    // The card is placed against its popper, so it follows each move of it, however late.
+    const moved = new MutationObserver(() => place(false))
+    moved.observe(wrapper, { attributes: true, attributeFilter: ['style'] })
+    return () => moved.disconnect()
   }, [beside, card, rootRef, anchorRef, anchorKey, children])
   useEffect(() => {
     if (!beside) {

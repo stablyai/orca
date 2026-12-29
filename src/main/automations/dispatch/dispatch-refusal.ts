@@ -1,9 +1,5 @@
 // Skip coalescing requires a fixed, byte-identical sentence for each refusal reason.
 import { wslSetVersion2Command } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
@@ -17,7 +13,7 @@ import { isOrcadFencedAutomation } from '../ownership/orcad-fenced-automation'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
-import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import { automationRunPlace, runsOnThisComputer } from './automation-run-place'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure,
@@ -64,18 +60,8 @@ export async function describeStoppedWslDistroRefusal(
   store: Store,
   target: Extract<AutomationRunTargetResult, { ok: true }>
 ): Promise<AutomationRunFailure | null> {
-  if (!runsOnThisComputer(target)) {
-    return null
-  }
-  let wslDistro: string | undefined
-  try {
-    // A bot target has no project runtime; its folder path alone names a UNC distro.
-    wslDistro =
-      'repo' in target ? getLocalProjectWorktreeGitOptions(store, target.repo).wslDistro : undefined
-  } catch {
-    // A runtime needing repair fails its own dispatch; the path alone still names a UNC distro.
-  }
-  const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
+  const place = automationRunPlace(store, target)
+  const blocked = place && (await blockedWslDistroForPath(place.path, place.wslDistro))
   if (blocked?.state === 'offline') {
     return wslBridgeOfflineFailure(blocked)
   }
@@ -95,11 +81,6 @@ function wslBridgeOfflineFailure(at: {
   return driveProject
     ? automationRunFailure('wslBridgeOfflineDriveWorkspace', { distro })
     : automationRunFailure('wslBridgeOffline', { distro, command: wslSetVersion2Command(distro) })
-}
-
-/** A Windows SSH host can have the same share path as a project of this computer. */
-function runsOnThisComputer(target: Extract<AutomationRunTargetResult, { ok: true }>): boolean {
-  return !('repo' in target) || getRepoExecutionHostId(target.repo) === LOCAL_EXECUTION_HOST_ID
 }
 
 /** Run now may start a stopped distro, but nothing opens an offline bridge project. */
