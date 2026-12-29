@@ -50,6 +50,9 @@ const FULL_LENGTH_KEY = new RegExp(
 )
 // A URL's query and sign-in part (user:pass@) often carry its key, as MCP addresses do.
 const URL_QUERY = /\b([a-z][a-z0-9+.-]*:\/\/)(?:[^\s/@"'`<>]+@)?([^\s?#"'`<>]*)\?[^\s#"'`<>]*/gi
+// Embedded URL credentials (`scheme://user:pass@host` or `scheme://:token@host`), excluding username-only links.
+const URL_CREDENTIALS =
+  /\b[a-z][a-z0-9+.-]*:\/\/[^/\s@"'`<>?#:]*:[^/\s@"'`<>?#]+@[^\s"'`<>/?#]+/i
 const KEY_BLOCK_START = /-----BEGIN [A-Z0-9 ]+-----/
 const KEY_BLOCK_END = /-----END [A-Z0-9 ]+-----/
 
@@ -359,8 +362,13 @@ export function scanBotText(text: string): BotTextFlag[] {
   keyBlockLines(lines).forEach((block, index) => {
     const raw = lines[index]
     const line = index + 1
-    // Narrower than what import leaves out: only key shapes, key blocks and keys in a URL query.
-    if (block !== null || hasKeyShape(raw) || hasSecretQueryParam(raw)) {
+    // Narrower than what import leaves out: only key shapes, key blocks, URL credentials and keys in a URL query.
+    if (
+      block !== null ||
+      hasKeyShape(raw) ||
+      URL_CREDENTIALS.test(raw) ||
+      hasSecretQueryParam(raw)
+    ) {
       flags.push({ kind: 'secret', line })
     }
     const words = commandWords(raw)

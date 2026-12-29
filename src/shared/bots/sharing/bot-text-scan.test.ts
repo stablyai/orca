@@ -186,6 +186,31 @@ describe('flags on bot text', () => {
     }
   })
 
+  it('flags URLs with embedded credentials and leaves username-only URLs alone', () => {
+    const pass = ['my', 'secret', 'pass'].join('_')
+    for (const line of [
+      `MCP at https://alice:${pass}@mcp.example.com/sse`,
+      `Connect to postgres://admin:${pass}@db.example.com:5432/prod`,
+      `Cache at redis://:${pass}@redis.example.com:6379`,
+      `Configure \`https://user:${pass}@api.example.com/mcp\` before sharing.`,
+      `{"url":"https://user:${pass}@api.example.com/mcp"}`,
+      `See [MCP](https://user:${pass}@api.example.com/mcp).`
+    ]) {
+      expect(kindsOn(line), line).toEqual([['secret', 2]])
+    }
+    for (const line of [
+      'Clone ssh://git@github.com/org/repo.git',
+      'Use https://alice@example.com/mcp',
+      'Placeholder https://user:@example.com/mcp',
+      'Contact mailto:alice@example.com',
+      'Repo git@github.com:org/repo.git',
+      'Profile https://example.com/users/alice:bob@example.com',
+      'Filter https://example.com/?email=alice:bob@example.com'
+    ]) {
+      expect(kindsOn(line), line).toEqual([])
+    }
+  })
+
   it('still flags wrapped URLs whose secret query parameter has a value', () => {
     for (const line of [
       'Configure `https://api.example.com/mcp?api_key=abc123` before sharing.',
