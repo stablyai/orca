@@ -75,6 +75,7 @@ export class BotTeamEveryone {
     const people = on?.people ?? (read?.kind === 'team' ? read.people : null)
     const leftOut = people && offeredTeamShares(shares, { ...NO_ENTRY, ...team, people }).leftOut
     const readable = shareRoles.readable()
+    const offering = shareRoles.offeringTeam(botId)?.people
     return {
       orgId,
       ownerId,
@@ -91,6 +92,14 @@ export class BotTeamEveryone {
               : undefined
           return role ? [[share.shareId, role]] : []
         })
+      ),
+      askAgain: shares.flatMap((share) =>
+        share.kind === 'account' &&
+        share.declinedAt !== undefined &&
+        isTeamShareId(share.shareId) &&
+        offering?.some(({ accountId }) => accountId === share.accountId)
+          ? [share.shareId]
+          : []
       )
     }
   }

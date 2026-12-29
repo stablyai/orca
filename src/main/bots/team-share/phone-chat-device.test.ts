@@ -95,6 +95,7 @@ async function accept(
   await acceptBotShare(
     {
       bots: { list: () => [{ id: TEAMMATE.botId, ...SHARED }] },
+      accessOf: () => 'full',
       // The pass is checked in phone-stays-connected.test.ts; here it always counts.
       mintOffer: ({ signedInPhone, ...ask }) =>
         mintBotShareOffer(

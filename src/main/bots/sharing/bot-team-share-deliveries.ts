@@ -20,6 +20,7 @@ import {
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { botSharedWithAccount } from '../team-share/bot-share-access'
+import type { BotShareRoles } from '../team-share/bot-share-roles'
 
 type ShareResolved = Extract<ConnectorDelivery, { kind: 'share_resolved' }>
 type SharedBotsEditor = {
@@ -114,6 +115,8 @@ export async function markReachedBotShares(
 
 export type BotShareAcceptDeps = {
   bots: { list: () => readonly Pick<Bot, 'id' | 'shares'>[] }
+  /** A share through the team may give nothing now: the team is paused, or they left it. */
+  accessOf: BotShareRoles['accessOf']
   mintOffer: BotShareOfferMint
   /** Ends the account's devices on the bot, as removing its share does. */
   revokeDevices: (botId: string, accountId: string) => Promise<boolean>
@@ -140,17 +143,22 @@ export async function putBotShareOffer(
   return sent?.ok ? { ok: true } : { ok: false, error: sent?.error ?? 'offer_not_sent' }
 }
 
-/** Answers the accept with an offer sealed to the device; false once the share isn't that account's. */
+/** Answers the accept with an offer sealed to the device; false once the share isn't that account's,
+ *  or gives them nothing now. */
 export async function acceptBotShare(
   deps: BotShareAcceptDeps,
   delivery: ShareAccept
 ): Promise<boolean> {
-  const currentShare = () =>
-    botAccountShare(
-      deps.bots.list().find((entry) => entry.id === delivery.botId)?.shares,
-      delivery.shareId,
-      delivery.accountId
-    )
+  const currentShare = () => {
+    const access = deps.accessOf(delivery)
+    return access === 'full' || access === 'member'
+      ? botAccountShare(
+          deps.bots.list().find((entry) => entry.id === delivery.botId)?.shares,
+          delivery.shareId,
+          delivery.accountId
+        )
+      : null
+  }
   const share = currentShare()
   if (!share) {
     return false

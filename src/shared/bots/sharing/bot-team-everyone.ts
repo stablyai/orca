@@ -15,4 +15,6 @@ export type BotTeamEveryoneView = {
   paused: boolean
   /** The team role of everybody on the team who has the bot, however they got it, by share. */
   roles: Record<string, TeamRole>
+  /** The shares of the team that were declined and can be asked again now. */
+  askAgain: string[]
 }
