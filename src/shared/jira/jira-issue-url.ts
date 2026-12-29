@@ -1,4 +1,4 @@
-import { LINK_FIELD_BREAK } from '../text/link-in-text'
+import { firstLinkField } from '../text/link-in-text'
 import type { JiraIssue, JiraSite } from './jira-types'
 
 export type ParsedJiraIssueUrl = {
@@ -14,13 +14,9 @@ export function isJiraCloudHostname(hostname: string): boolean {
 }
 
 export function parseJiraIssueUrl(value: string): ParsedJiraIssueUrl | null {
-  const trimmed = value.trim()
-  if (LINK_FIELD_BREAK.test(trimmed)) {
-    return null
-  }
   let url: URL
   try {
-    url = new URL(trimmed)
+    url = new URL(firstLinkField(value))
   } catch {
     return null
   }

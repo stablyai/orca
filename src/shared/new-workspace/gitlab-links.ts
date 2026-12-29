@@ -1,4 +1,4 @@
-import { LINK_FIELD_BREAK } from '../text/link-in-text'
+import { firstLinkField } from '../text/link-in-text'
 import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 
 // Use /-/ as the GitLab signal across self-hosted instances and nested groups. Both /issues and modern /work_items name issues;
@@ -22,7 +22,7 @@ export type ProjectSlug = {
 /** Accept bare, #issue, !MR numbers or any-host GitLab issue/work_items/merge_requests URLs. */
 export function parseGitLabIssueOrMRNumber(input: string): number | null {
   const trimmed = input.trim()
-  if (!trimmed || LINK_FIELD_BREAK.test(trimmed)) {
+  if (!trimmed) {
     return null
   }
 
@@ -34,7 +34,7 @@ export function parseGitLabIssueOrMRNumber(input: string): number | null {
 
   let url: URL
   try {
-    url = new URL(trimmed)
+    url = new URL(firstLinkField(trimmed))
   } catch {
     return null
   }
@@ -57,13 +57,13 @@ export function parseGitLabIssueOrMRLink(input: string): {
   type: 'issue' | 'mr'
 } | null {
   const trimmed = input.trim()
-  if (!trimmed || LINK_FIELD_BREAK.test(trimmed)) {
+  if (!trimmed) {
     return null
   }
 
   let url: URL
   try {
-    url = new URL(trimmed)
+    url = new URL(firstLinkField(trimmed))
   } catch {
     return null
   }

@@ -1,7 +1,11 @@
 import { splitAtProseUrlTerminators } from './prose-url-boundary'
 
 // URL removes these characters, joining an issue number to a number in the next cell or row.
-export const LINK_FIELD_BREAK = /[\t\r\n]/
+const LINK_FIELD_BREAK = /[\t\r\n]/
+
+export function firstLinkField(input: string): string {
+  return input.trimStart().split(LINK_FIELD_BREAK, 1)[0].trimEnd()
+}
 
 // Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation and bold or italic marks out.
 const HTTP_URL_IN_TEXT_RE =
@@ -12,7 +16,7 @@ export function findLinkInText<Link>(
   input: string,
   parse: (value: string) => Link | null
 ): Link | null {
-  const direct = parse(input.trimStart().split(LINK_FIELD_BREAK, 1)[0])
+  const direct = parse(firstLinkField(input))
   if (direct) {
     return direct
   }

@@ -1,4 +1,4 @@
-import { LINK_FIELD_BREAK } from '../text/link-in-text'
+import { firstLinkField } from '../text/link-in-text'
 import type { LinearIssue } from './issue-types'
 import type { LinearConnectionStatus, LinearWorkspace } from './workspace-types'
 
@@ -56,7 +56,7 @@ function isLinearHost(host: string): boolean {
 
 export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | null {
   const trimmed = input.trim()
-  if (!trimmed || LINK_FIELD_BREAK.test(trimmed)) {
+  if (!trimmed) {
     return null
   }
 
@@ -65,7 +65,7 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
   }
 
   try {
-    const parsed = new URL(trimmed)
+    const parsed = new URL(firstLinkField(trimmed))
     // Require web protocols: hostname-only checks accept file://linear.app and persist unsafe links.
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return null
@@ -96,12 +96,8 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
 }
 
 export function parseLinearIssueUrlIntent(input: string): LinearIssueUrlIntent | null {
-  const trimmed = input.trim()
-  if (LINK_FIELD_BREAK.test(trimmed)) {
-    return null
-  }
   try {
-    const url = new URL(trimmed)
+    const url = new URL(firstLinkField(input))
     const pathMatch = /^\/([^/]+)\/issue\/([^/]+)(?:\/[^/]+)?\/?$/.exec(url.pathname)
     if (
       (url.protocol !== 'https:' && url.protocol !== 'http:') ||

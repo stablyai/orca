@@ -31,8 +31,14 @@ it.each([
 it('keeps a number from the next spreadsheet cell out of a GitHub pull request', () => {
   const row = 'https://github.com/acme/app/pull/42\t2'
   expect(findGitHubIssueOrPRLinkInText(row)?.number).toBe(42)
-  expect(parseGitHubIssueOrPRLink(row)).toBeNull()
-  expect(parseGitHubIssueOrPRNumber(row)).toBeNull()
+  expect(parseGitHubIssueOrPRLink(row)?.number).toBe(42)
+  expect(parseGitHubIssueOrPRNumber(row)).toBe(42)
+  expect(parseGitHubIssueOrPRNumber('42\t2')).toBeNull()
+})
+
+it('keeps the number of a pull request tab link followed by another cell', () => {
+  const row = 'https://github.com/acme/app/pull/42/files\tFix login'
+  expect(parseGitHubIssueOrPRLink(row)?.number).toBe(42)
 })
 
 it('keeps a scheme-less issue link separate from a number on the next line', () => {

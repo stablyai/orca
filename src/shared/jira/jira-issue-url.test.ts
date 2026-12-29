@@ -5,7 +5,7 @@ import { isResolvedJiraIssueMatch, parseJiraIssueUrl } from './jira-issue-url'
 describe('parseJiraIssueUrl', () => {
   const cloud = 'https://acme.atlassian.net'
   it('does not append a second cell to the issue key', () => {
-    expect(parseJiraIssueUrl(`${cloud}/browse/ENG-8\t45`)).toBeNull()
+    expect(parseJiraIssueUrl(`${cloud}/browse/ENG-8\t45`)?.issueKey).toBe('ENG-8')
   })
 
   it.each([
