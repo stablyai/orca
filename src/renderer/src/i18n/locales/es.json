@@ -4882,7 +4882,8 @@
         "a26a48252e": "Propiedades de visualización",
         "5d2d835467": "Orden",
         "5659da12fc": "Agrupación",
-        "9c57663908": "Vista",
+        "9c57663908": "Ver",
+        "viewNoun": "Vista",
         "af377b13b1": "Vista {{value0}}",
         "d47248df4d": "Modo de vista de Linear",
         "f397d513e3": "Atrás",
@@ -36657,6 +36658,26 @@
         "entries": "Ya no responde. Quedan dos entradas que solo un administrador de {{company}} puede eliminar.",
         "entriesUnnamed": "Ya no responde. Quedan dos entradas que solo un administrador de tu empresa puede eliminar.",
         "message": "El asistente {{name}} ya no se usa en Microsoft Teams.\nElimínalo en el centro de administración de Teams, en Administrar aplicaciones, y elimina su identidad en Microsoft Entra: {{link}}"
+      },
+      "itsMe": {
+        "title": "Conecta tu cuenta de Microsoft",
+        "why": "para que tus asistentes te reconozcan en Teams",
+        "which": "Inicia sesión con la cuenta que usas en Teams en la empresa donde pulsaste «It’s me». Se vinculará a tu cuenta de Orca.",
+        "again": "Cada «It’s me» sirve una vez y durante diez minutos. Vuelve a pulsarlo en Teams.",
+        "goBack": "Vuelve a Teams y pregunta de nuevo.",
+        "done": "Tu cuenta de Microsoft está conectada"
+      },
+      "update": {
+        "button": "Actualizar en Teams",
+        "old": "Teams todavía muestra el nombre o la imagen antiguos de {{name}}.",
+        "title": "Actualizar {{name}} en Teams",
+        "how": "Teams todavía muestra el nombre y la imagen antiguos. Tu administrador de Teams los actualiza con este archivo.",
+        "message": "Actualiza el asistente {{name}} en el centro de administración de Teams: ábrelo en Administrar aplicaciones, elige Cargar archivo y selecciona el archivo adjunto.",
+        "addAgain": "Después de la actualización, quita a {{name}} de cada equipo y vuelve a añadirlo. Si no, puede dejar de ver los mensajes anteriores de los hilos."
+      },
+      "unreadable": {
+        "team": "{{name}} no puede leer los mensajes anteriores en {{team}}. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo.",
+        "unnamed": "{{name}} no puede leer los mensajes anteriores en un equipo. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo."
       }
     }
   },
