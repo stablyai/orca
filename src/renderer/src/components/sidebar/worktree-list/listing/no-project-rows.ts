@@ -191,6 +191,7 @@ export function mergeNoProjectRows(args: {
   homes: readonly FolderWorkspace[]
   collapsedGroups: ReadonlySet<string>
   hostOptions: readonly HostSectionOption[]
+  forceCollapseHosts?: boolean
 }): HostSectionRow[] {
   const { rows, homes, collapsedGroups, hostOptions } = args
   if (homes.length === 0) {
@@ -240,7 +241,7 @@ export function mergeNoProjectRows(args: {
     const { id, ...host } =
       hostOptions[rank(hostId)] ?? getFallbackHost(hostId, getLocalExecutionHostLabel())
     const key = `host:${id}`
-    const collapsed = collapsedGroups.has(key)
+    const collapsed = args.forceCollapseHosts || collapsedGroups.has(key)
     appendHost({
       ...host,
       type: 'host-header',
@@ -248,7 +249,7 @@ export function mergeNoProjectRows(args: {
       hostId: id,
       collapsed,
       count: 0,
-      ...(collapsed ? { collapsedHeaderKeys: [] } : {})
+      ...(collapsed && !args.forceCollapseHosts ? { collapsedHeaderKeys: [] } : {})
     })
   }
   let next = 0

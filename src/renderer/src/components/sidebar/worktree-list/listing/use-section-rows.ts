@@ -278,7 +278,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     rowPlan.getProjectIconRepo,
     rows
   ])
-  const headerHostOptions: readonly ExecutionHostRegistryEntry[] = hostOptions
+  const headerHostOptions: readonly ExecutionHostRegistryEntry[] = orderedHostOptions
   return {
     occurrencePlan: rowPlan.occurrencePlan,
     hostOptions: headerHostOptions,
@@ -287,6 +287,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     sectionRows,
     allRepoIds,
     placeholderRepoIds,
+    hostDragActive,
     handleReorderHostSections,
     setHostDragActive
   }

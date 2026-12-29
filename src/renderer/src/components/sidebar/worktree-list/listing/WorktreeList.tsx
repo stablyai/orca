@@ -187,6 +187,7 @@ const WorktreeList = React.memo(function WorktreeList({
     folderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
     collapsedGroups: effectiveCollapsedGroups,
     hostOptions: rowModel.hostOptions,
+    forceCollapseHosts: rowModel.hostDragActive,
     hidePoppedOut: filterState.hidePoppedOutWorkspaces,
     hideWorkspacesFromOtherDevices: filterState.hideWorkspacesFromOtherDevices,
     projectWindowScope

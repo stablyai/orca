@@ -299,6 +299,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       sectionRows,
       allRepoIds,
       placeholderRepoIds: planned.placeholderRepoIds,
+      hostDragActive,
       handleReorderHostSections,
       setHostDragActive
     }
