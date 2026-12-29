@@ -53,11 +53,7 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
     clearTimeout(retry.current)
     async function attempt(failures: number): Promise<void> {
       try {
-        const { tidyUp } = await callBotRpc<{ tidyUp: BotTidyUpView }>(
-          { hostId },
-          'bots.tidyUp.get',
-          { botId }
-        )
+        const { tidyUp } = await callBotRpc({ hostId }, 'bots.tidyUp.get', { botId })
         if (read === reads.current) {
           setView(tidyUp)
         }
@@ -98,11 +94,10 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
       const stillShown = (): boolean =>
         shown.current.hostId === hostId && shown.current.botId === botId
       try {
-        const { undone, tidyUp } = await callBotRpc<{ undone: boolean; tidyUp: BotTidyUpView }>(
-          { hostId },
-          'bots.tidyUp.undo',
-          { botId, rowId }
-        )
+        const { undone, tidyUp } = await callBotRpc({ hostId }, 'bots.tidyUp.undo', {
+          botId,
+          rowId
+        })
         if (!stillShown()) {
           return
         }

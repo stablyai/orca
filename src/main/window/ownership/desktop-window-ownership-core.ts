@@ -12,7 +12,7 @@ import type {
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { SecondaryAppWindowKind } from '../window-list/window-list-types'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
@@ -71,7 +71,7 @@ export function createInProcessDesktopWindowOwnershipCore(
   deps: InProcessDesktopWindowOwnershipCoreDeps
 ): DesktopWindowOwnershipCore {
   const { runtime, movePtyToOwnerKey } = deps
-  const ownership = runtime.windowOwnership
+  const ownership = runtime.parts.window.windowOwnership
   return {
     ownerOf: (ws) => ownership.ownerOf(ws),
     ownerOfTab: (ws, tabId) => ownership.groups.ownerOfTab(ws, tabId),

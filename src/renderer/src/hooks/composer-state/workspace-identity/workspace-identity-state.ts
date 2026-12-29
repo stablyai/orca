@@ -11,7 +11,10 @@ import {
   isBlockingJiraUrlIntent
 } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useComposerBaseBranch } from '../workspace-start-point/parent-branch-start-point'
+import { isListedParentWorkspace } from '../composer-choices'
 
 export function useWorkspaceIdentityState(
   groups: Pick<
@@ -19,8 +22,12 @@ export function useWorkspaceIdentityState(
     'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const { initialBaseBranchStartPoint, initialParentWorktreeId, initialLinkedWorkItem } =
-    groups.composerTargetStore
+  const {
+    initialBaseBranchStartPoint,
+    initialChoices,
+    initialParentWorktreeId,
+    initialLinkedWorkItem
+  } = groups.composerTargetStore
   const { initialLinearBranchName, linkedWorkItem, linkedWorkItemSeedIdentity, name } =
     groups.sourceContextState
 
@@ -59,45 +66,79 @@ export function useWorkspaceIdentityState(
 
   const { baseBranch, setBaseBranch, parentBranchPrefill } = useComposerBaseBranch(groups)
   // Branch-as-name selections get source pills; checkout-base picks must not hide the typed name.
-  const [baseBranchNamesWorkspace, setBaseBranchNamesWorkspace] = useState(
+  const [baseBranchNamesWorkspace, updateBaseBranchNamesWorkspace] = useState(
     !initialBaseBranchStartPoint
   )
 
-  const [compareBaseRef, setCompareBaseRef] = useState<string | undefined>()
+  const [compareBaseRef, setCompareBaseRef] = useState<string | undefined>(
+    initialChoices?.compareBaseRef
+  )
 
   const [branchNameOverride, updateBranchNameOverride] = useState<string | undefined>(
-    initialLinearBranchName
+    initialChoices ? initialChoices.branchNameOverride : initialLinearBranchName
   )
-  const [branchIntent, setBranchIntent] = useState<CreateWorktreeArgs['branchIntent']>()
+  const [branchIntent, setBranchIntent] = useState<CreateWorktreeArgs['branchIntent']>(
+    initialChoices?.branchIntent
+  )
   const setBranchNameOverride = useCallback((value: SetStateAction<string | undefined>) => {
     setBranchIntent(undefined)
     updateBranchNameOverride(value)
   }, [])
 
-  const [parentWorktreeId, setParentWorktreeId] = useState<string | null>(
+  const [chosenParentWorktreeId, setParentWorktreeId] = useState<string | null>(
     initialParentWorktreeId ?? null
   )
+  const isParentListed = useAppStoreFieldsWhen(
+    initialChoices !== undefined &&
+      chosenParentWorktreeId !== null &&
+      chosenParentWorktreeId === initialParentWorktreeId,
+    ['worktreesByRepo'],
+    (state) =>
+      chosenParentWorktreeId !== null &&
+      isListedParentWorkspace(selectWorktreesByRepo(state), chosenParentWorktreeId),
+    true
+  )
+  const parentWorktreeId = isParentListed ? chosenParentWorktreeId : null
 
   const [branchNameOverridePreservesNameEdits, setBranchNameOverridePreservesNameEdits] = useState(
-    Boolean(initialLinearBranchName)
+    initialChoices
+      ? initialChoices.branchNameOverridePreservesNameEdits === true
+      : Boolean(initialLinearBranchName)
   )
 
   const [smartNameMode, setSmartNameMode] = useState<SmartNameMode>('smart')
+  // The name field starts over in its own mode, so a restored branch says it was picked from that list.
+  const [restoredBranchName, setRestoredBranchName] = useState(initialChoices?.namesBranch === true)
+  const setBaseBranchNamesWorkspace = useCallback((value: boolean) => {
+    setRestoredBranchName(false)
+    updateBaseBranchNamesWorkspace(value)
+  }, [])
+  const [initialBaseBranch] = useState(baseBranch)
+  const branchListNamesBranch =
+    smartNameMode === 'branches' || (restoredBranchName && baseBranch === initialBaseBranch)
 
   // Why: a pasted Jira URL is not a workspace name yet — block create until it resolves to an issue.
   const sourceIntentBlocksCreate = !linkedWorkItem && isBlockingJiraUrlIntent(smartNameMode, name)
 
-  const [reuseEligibleBranch, setReuseEligibleBranch] = useState<string | null>(null)
+  const [reuseEligibleBranch, setReuseEligibleBranch] = useState<string | null>(
+    initialChoices?.reuseEligibleBranch ?? null
+  )
 
-  const [reuseSelectedBranch, setReuseSelectedBranch] = useState(false)
+  const [reuseSelectedBranch, setReuseSelectedBranch] = useState(
+    initialChoices?.reuseSelectedBranch === true
+  )
 
-  const [pushTarget, setPushTarget] = useState<GitPushTarget | undefined>(undefined)
+  const [pushTarget, setPushTarget] = useState<GitPushTarget | undefined>(
+    initialChoices?.pushTarget
+  )
 
   // Show invalidated checkout-source labels inline so repo-switch resets remain visible.
   const [startFromResetHint, setStartFromResetHint] = useState<string | null>(null)
 
   // Warn when fork PRs disable maintainer edits, before a rejected push surprises the user.
-  const [forkPushWarning, setForkPushWarning] = useState<string | null>(null)
+  const [forkPushWarning, setForkPushWarning] = useState<string | null>(
+    initialChoices?.forkPushWarning ?? null
+  )
 
   return {
     linkedIssue,
@@ -120,11 +161,13 @@ export function useWorkspaceIdentityState(
     setBranchIntent,
     setBranchNameOverride,
     parentWorktreeId,
+    chosenParentWorktreeId,
     setParentWorktreeId,
     branchNameOverridePreservesNameEdits,
     setBranchNameOverridePreservesNameEdits,
     smartNameMode,
     setSmartNameMode,
+    branchListNamesBranch,
     sourceIntentBlocksCreate,
     reuseEligibleBranch,
     setReuseEligibleBranch,

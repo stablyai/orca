@@ -77,7 +77,8 @@ export function startAndEnd(
   start: EventTime,
   end: EventTime | null,
   minutes: number | null,
-  timeZone: string
+  timeZone: string,
+  endTimeZone = timeZone
 ): { start: object; end: object } {
   if (start.kind === 'day') {
     if (minutes !== null) {
@@ -102,7 +103,7 @@ export function startAndEnd(
   }
   return {
     start: { dateTime: new Date(start.ms).toISOString(), timeZone },
-    end: { dateTime: new Date(endMs).toISOString(), timeZone }
+    end: { dateTime: new Date(endMs).toISOString(), timeZone: endTimeZone }
   }
 }
 

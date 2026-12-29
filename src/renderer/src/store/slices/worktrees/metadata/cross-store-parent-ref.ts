@@ -1,6 +1,5 @@
 import type { AppState } from '../../../types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { CrossStoreParentRef } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
@@ -51,7 +50,7 @@ export async function buildCrossStoreParentRef(
   childTarget: RuntimeClientTarget,
   parent: Worktree
 ): Promise<CrossStoreParentRef> {
-  const childStatus = await callRuntimeRpc<RuntimeStatus>(childTarget, 'status.get')
+  const childStatus = await callRuntimeRpc(childTarget, 'status.get')
   assertCrossStoreLineageSupported(
     childStatus.capabilities,
     childTarget.kind === 'environment'
