@@ -50,7 +50,8 @@ import type {
 
 const NOT_PENDING: ReadonlySet<string> = new Set()
 
-const SETUP_ENTER_KEEP_SELECTOR = 'input, textarea, [aria-haspopup="menu"], [role^="menuitem"]'
+const SETUP_ENTER_KEEP_SELECTOR =
+  'input, textarea, button:not([role="switch"]), [aria-haspopup="menu"], [role^="menuitem"]'
 
 /** Enter closes the picker from setup controls (sliders, switches, panel), except nested menus/inputs. */
 export function handleModelPickerSetupEnter(event: KeyboardEvent, onDone: () => void): void {
@@ -363,25 +364,33 @@ const CARD_SLIDE_TRANSITION =
   'transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 90ms ease-out'
 const CARD_FADE_TRANSITION = 'opacity 90ms ease-out'
 
+/** Popper parks what it has yet to place at -200%. */
+const unplaced = (element: HTMLElement): boolean =>
+  Boolean(
+    element
+      .closest<HTMLElement>('[data-radix-popper-content-wrapper]')
+      ?.style.transform.includes('-200%')
+  )
+
+/** False while the menu itself has no place yet: a card put beside it now would fly in from there. */
 function syncSetupCardPosition(
   card: HTMLDivElement | null,
   root: HTMLDivElement | null,
   anchor: HTMLDivElement | null,
   wasVisible: RefObject<boolean>,
   animate: boolean
-): void {
-  if (!card || !root || !anchor) {
+): boolean {
+  const setupEl = card?.querySelector<HTMLElement>('[data-agent-model-setup]')
+  if (!card || !root || !anchor || !setupEl || setupEl.childElementCount === 0) {
     wasVisible.current = false
-    return
-  }
-  const setupEl = card.querySelector<HTMLElement>('[data-agent-model-setup]')
-  if (!setupEl || setupEl.childElementCount === 0) {
-    wasVisible.current = false
-    return
+    return true
   }
   const rootRect = root.getBoundingClientRect()
-  const parentRect = card.parentElement?.getBoundingClientRect()
-  const originTop = parentRect && parentRect.top > -100 ? parentRect.top : rootRect.top
+  const originTop = card.parentElement?.getBoundingClientRect().top ?? rootRect.top
+  if (unplaced(root) || unplaced(card)) {
+    wasVisible.current = false
+    return false
+  }
   const rowRect = anchor.getBoundingClientRect()
   const listRect = root.querySelector('[cmdk-list]')?.getBoundingClientRect()
   const rowTop = listRect
@@ -397,6 +406,7 @@ function syncSetupCardPosition(
   card.style.transition = shouldSlide ? CARD_SLIDE_TRANSITION : CARD_FADE_TRANSITION
   card.style.transform = `translate3d(0, ${y}px, 0)`
   wasVisible.current = true
+  return true
 }
 
 /** Places the setup beside the anchor row in a popover, or stacked under the list when narrow. */
@@ -419,23 +429,23 @@ export function AgentModelPickerSetupDock({
   onClose: () => void
   children: ReactNode
 }): React.JSX.Element | null {
-  const cardRef = useRef<HTMLDivElement>(null)
+  // Its popover mounts it a commit late, so placing it waits for the element itself.
+  const [card, setCard] = useState<HTMLDivElement | null>(null)
   const wasVisible = useRef(false)
-  const setCardNode = (node: HTMLDivElement | null): void => {
-    cardRef.current = node
-    if (node && beside) {
-      syncSetupCardPosition(node, rootRef.current, anchorRef.current, wasVisible, false)
-    } else if (!node) {
-      wasVisible.current = false
-    }
-  }
   useLayoutEffect(() => {
-    if (!beside) {
+    if (!beside || !card) {
       wasVisible.current = false
       return
     }
-    syncSetupCardPosition(cardRef.current, rootRef.current, anchorRef.current, wasVisible, true)
-  }, [beside, rootRef, anchorRef, anchorKey, children])
+    let frame = 0
+    const place = (animate: boolean): void => {
+      if (!syncSetupCardPosition(card, rootRef.current, anchorRef.current, wasVisible, animate)) {
+        frame = requestAnimationFrame(() => place(false))
+      }
+    }
+    place(true)
+    return () => cancelAnimationFrame(frame)
+  }, [beside, card, rootRef, anchorRef, anchorKey, children])
   useEffect(() => {
     if (!beside) {
       return
@@ -444,11 +454,12 @@ export function AgentModelPickerSetupDock({
     if (!list) {
       return
     }
-    const onScroll = (): void =>
-      syncSetupCardPosition(cardRef.current, rootRef.current, anchorRef.current, wasVisible, false)
+    const onScroll = (): void => {
+      syncSetupCardPosition(card, rootRef.current, anchorRef.current, wasVisible, false)
+    }
     list.addEventListener('scroll', onScroll, { passive: true })
     return () => list.removeEventListener('scroll', onScroll)
-  }, [beside, rootRef, anchorRef])
+  }, [beside, card, rootRef, anchorRef])
   if (beside) {
     return (
       <Popover open>
@@ -473,7 +484,7 @@ export function AgentModelPickerSetupDock({
           }}
         >
           <div
-            ref={setCardNode}
+            ref={setCard}
             data-agent-model-setup-card=""
             className={cn(
               'pointer-events-auto w-52 overflow-hidden will-change-transform has-[[data-agent-model-setup]:empty]:pointer-events-none has-[[data-agent-model-setup]:empty]:opacity-0',
