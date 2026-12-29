@@ -15,10 +15,12 @@ const GH_API_HTTP_STATUS = /(?:^gh: HTTP |\(HTTP )(\d{3})\)?$/m
 
 type AsyncMergeResponse = {
   status?: unknown
+  message?: unknown
   details?: {
     message?: unknown
     uuid?: unknown
   }
+  errors?: unknown
 }
 
 type AsyncMergeResult =
@@ -59,6 +61,26 @@ function classifyPollError(error: unknown): 'transient' | 'rate-limited' | 'othe
   return 'other'
 }
 
+// REST 4xx refusals carry GitHub's reason in `errors` or top-level `message`, not `details`.
+function restErrorMessage(response: AsyncMergeResponse): string | null {
+  if (Array.isArray(response.errors)) {
+    for (const entry of response.errors) {
+      const text =
+        typeof entry === 'string'
+          ? entry
+          : entry && typeof entry === 'object' && 'message' in entry
+            ? entry.message
+            : null
+      if (typeof text === 'string' && text.trim()) {
+        return text.trim()
+      }
+    }
+  }
+  return typeof response.message === 'string' && response.message.trim()
+    ? response.message.trim()
+    : null
+}
+
 function classifyResult(response: AsyncMergeResponse): AsyncMergeResult {
   if (response.status === 'merged') {
     return { kind: 'success', queued: false }
@@ -72,7 +94,7 @@ function classifyResult(response: AsyncMergeResponse): AsyncMergeResult {
   const message =
     typeof response.details?.message === 'string'
       ? response.details.message
-      : 'GitHub could not merge this stack.'
+      : (restErrorMessage(response) ?? 'GitHub could not merge this stack.')
   return { kind: 'failure', message }
 }
 
