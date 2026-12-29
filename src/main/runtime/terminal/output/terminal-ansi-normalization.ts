@@ -144,6 +144,17 @@ function pendingControls(cursorJumped: boolean, carriageReturn: boolean, tail: s
   return `${cursorJumped ? PENDING_CURSOR_JUMP : ''}${carriageReturn ? '\r' : ''}${tail}`
 }
 
+// Every control the normalizer acts on except ESC, CR, LF, tab and backspace.
+// oxlint-disable-next-line no-control-regex -- terminal output is full of control chars
+const OTHER_CONTROL_RE = /[\x00-\x07\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f-\x9f]/
+const DENSITY_SAMPLE_STOPS = 64
+const MIN_CHARS_PER_STOP = 12
+
+function indexOfOrEnd(value: string, search: string, from: number): number {
+  const index = value.indexOf(search, from)
+  return index === -1 ? value.length : index
+}
+
 export function normalizeTerminalChunk(
   chunk: string,
   pendingAnsi: string = ''
@@ -158,7 +169,39 @@ export function normalizeTerminalChunk(
   let textStart = 0
 
   // Single pass without closure allocation: plain text avoids `parts`, ANSI chunks avoid a pre-scan.
+  // Native search jumps over text between controls; reading it per code unit dominated plain output.
+  let jumps = !OTHER_CONTROL_RE.test(combined)
+  let stops = 0
+  let nextEscape = -1
+  let nextReturn = -1
+  let nextNewline = -1
   for (let index = 0; index < len; index += 1) {
+    if (jumps) {
+      if (nextEscape < index) {
+        nextEscape = indexOfOrEnd(combined, '\x1b', index)
+      }
+      if (nextReturn < index) {
+        nextReturn = indexOfOrEnd(combined, '\r', index)
+      }
+      const stop = Math.min(nextEscape, nextReturn)
+      if (cursorJumped) {
+        if (nextNewline < index) {
+          nextNewline = indexOfOrEnd(combined, '\n', index)
+        }
+        if (nextNewline < stop) {
+          cursorJumped = false
+        }
+      }
+      if (stop === len) {
+        break
+      }
+      index = stop
+      stops += 1
+      // Searching costs more than reading when nearly everything is a control.
+      if (stops === DENSITY_SAMPLE_STOPS && index < stops * MIN_CHARS_PER_STOP) {
+        jumps = false
+      }
+    }
     const code = combined.charCodeAt(index)
     if (code >= 0x20 && code < 0x7f) {
       continue
