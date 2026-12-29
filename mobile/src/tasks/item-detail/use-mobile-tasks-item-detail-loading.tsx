@@ -5,7 +5,7 @@ import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError
 } from '../../../../src/shared/github/work-items/work-item-target'
-import type { ItemDetailMetadataEffectsModel } from './use-mobile-tasks-item-detail-metadata-effects'
+import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
 import { createJiraTask, createLinearTask } from './mobile-tasks-item-mapping'
 import {
@@ -31,7 +31,7 @@ import {
 } from './mobile-task-item-detail-operations'
 
 export type ItemDetailLoadingInput = Pick<
-  ItemDetailMetadataEffectsModel,
+  ListAndDetailEffectsModel,
   | 'actionItem'
   | 'invalidateTaskStreams'
   | 'detailRequestItem'
