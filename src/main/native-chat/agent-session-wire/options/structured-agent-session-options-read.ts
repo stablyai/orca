@@ -190,14 +190,16 @@ export async function readStructuredAgentSessionOptions(
         ? { reportedPermissionMode: options.current.reportedPermissionMode }
         : { reportedPermissionMode: undefined })
     },
-    rewind:
+    rewind: rewindAfterMove(
       phase === 'prepared' || phase === 'provider-succeeded'
         ? { supported: false, reason: 'outcome-unknown' }
-        : rewindAfterMove(
-            adapter.rewindSupport?.(sessionId, agent),
-            record?.movedFrom?.through,
-            session.journal.physicalCursor().epoch
-          ),
+        : (adapter.rewindSupport?.(sessionId, agent) ?? {
+            supported: false,
+            reason: 'unsupported'
+          }),
+      record?.movedFrom?.through,
+      session.journal.physicalCursor().epoch
+    ),
     ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
       ...contextFloor,
       afterFence: record?.providerContextBoundary?.afterFence
@@ -207,12 +209,9 @@ export async function readStructuredAgentSessionOptions(
 }
 
 function rewindAfterMove(
-  support: AgentSessionRewindSupport | undefined,
+  support: AgentSessionRewindSupport,
   through: AgentJournalCursor | undefined,
   epoch: string
 ): AgentSessionRewindSupport {
-  if (support?.supported && through?.epoch === epoch) {
-    return { ...support, inheritedThrough: through.sequence }
-  }
-  return support ?? { supported: false, reason: 'unsupported' }
+  return through?.epoch === epoch ? { ...support, inheritedThrough: through.sequence } : support
 }
