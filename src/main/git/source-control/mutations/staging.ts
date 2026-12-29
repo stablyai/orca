@@ -7,6 +7,7 @@ import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { withoutVanishedPaths } from './vanished-stage-paths'
 import {
+  findPathsBehindLinkedFolders,
   isBeyondSymlinkRefusal,
   pathsBehindLinkedFolders,
   stageDeletionsBehindLinks
@@ -113,10 +114,14 @@ export function resolveConflict(
         await stageFile(worktreePath, filePath, executionOptions)
         return
       }
+      // Plain rm deletes through a linked folder. Git reports no file behind a symlink, but follows a junction.
+      const keepWorktree =
+        record.split(' ')[6] === '000000' ||
+        (await findPathsBehindLinkedFolders(worktreePath, [filePath], executionOptions)).size > 0
       invalidateGitReadCaches()
       try {
         await gitExecFileAsync(
-          ['rm', '--force', '--quiet', '--', pathspec],
+          ['rm', '--force', '--quiet', ...(keepWorktree ? ['--cached'] : []), '--', pathspec],
           gitOptionsForWorktree(worktreePath, executionOptions)
         )
       } finally {
