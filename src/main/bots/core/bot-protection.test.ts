@@ -274,7 +274,10 @@ describe('protected bots', () => {
     )
     flushToDisk.mockRejectedValue(new Error('disk full'))
 
-    await expect(bots.setProtected('bot-1', false)).rejects.toThrow('disk full')
+    // Unconfirmed even for a known failure: another save may have written the clear before the undo.
+    await expect(bots.setProtected('bot-1', false)).rejects.toThrow(
+      /\(disk full\).*check it again after Orca restarts/
+    )
 
     expect(records[0]?.protected).toBe(true)
     await expect(bots.delete({ botId: 'bot-1' })).rejects.toThrow('is protected from deletion')
