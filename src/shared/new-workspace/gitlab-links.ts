@@ -1,4 +1,4 @@
-import { firstLinkField } from '../text/link-in-text'
+import { soleLinkField } from '../text/link-in-text'
 import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 
 // Use /-/ as the GitLab signal across self-hosted instances and nested groups. Both /issues and modern /work_items name issues;
@@ -34,7 +34,7 @@ export function parseGitLabIssueOrMRNumber(input: string): number | null {
 
   let url: URL
   try {
-    url = new URL(firstLinkField(trimmed))
+    url = new URL(soleLinkField(trimmed))
   } catch {
     return null
   }
@@ -63,7 +63,7 @@ export function parseGitLabIssueOrMRLink(input: string): {
 
   let url: URL
   try {
-    url = new URL(firstLinkField(trimmed))
+    url = new URL(soleLinkField(trimmed))
   } catch {
     return null
   }

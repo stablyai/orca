@@ -7,6 +7,13 @@ export function firstLinkField(input: string): string {
   return input.trimStart().split(LINK_FIELD_BREAK, 1)[0].trimEnd()
 }
 
+// A later cell or line with its own link means the first link is not the whole input.
+export function soleLinkField(input: string): string {
+  const text = input.trim()
+  const field = firstLinkField(text)
+  return /https?:\/\//i.test(text.slice(field.length)) ? text : field
+}
+
 // Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation and bold or italic marks out.
 const HTTP_URL_IN_TEXT_RE =
   /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}*_]/gi
