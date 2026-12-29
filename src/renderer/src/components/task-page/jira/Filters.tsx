@@ -236,6 +236,9 @@ export function TaskPageJiraFilters({
                     }
                     e.preventDefault()
                     const trimmed = jiraSearchInput.trim()
+                    if (!jiraHasWorkspace && jiraSavedFiltersLoading) {
+                      void clearJiraSavedFilterSelection().catch(() => {})
+                    }
                     setJiraSearchInput(trimmed)
                     setAppliedJiraSearch(trimmed)
                     setTaskResumeState({
