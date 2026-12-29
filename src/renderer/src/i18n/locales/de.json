@@ -19448,9 +19448,6 @@
             "33dca8bbbe": "Eine kurze Tour durch Orca, Arbeitsablauf für Arbeitsablauf.",
             "3567e147c8": "Orca kennenlernen"
           },
-          "FeatureWallPreview": {
-            "a666384798": "Außerdem in diesem Arbeitsablauf"
-          },
           "FeatureWallRail": {
             "69ea857689": "Abgeschlossen",
             "7593d15f94": "Arbeitsabläufe"
@@ -31326,44 +31323,6 @@
         "name": "Mit KI ausliefern",
         "description": "Commit- und PR-Entwürfe von KI vorbereiten lassen."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Parallele Orchestrierung von Arbeitsbereichen"
-      },
-      "tile02": {
-        "title": "Terminal auf Ghostty-Niveau"
-      },
-      "tile03": {
-        "title": "GitHub & Linear, nativ integriert"
-      },
-      "tile04": {
-        "title": "Unterstützte CLI-Agenten"
-      },
-      "tile05": {
-        "title": "Integrierter Browser + Designmodus"
-      },
-      "tile06": {
-        "title": "Entfernte Arbeitsbereiche"
-      },
-      "tile07": {
-        "title": "Monaco-Editor, per Drag-and-drop zum Agenten"
-      },
-      "tile08": {
-        "title": "Inline-Review, zurück an den Agenten"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Für die Tastatur gemacht"
-      },
-      "tile11": {
-        "title": "Nutzung & Ratenlimits im Blick"
-      },
-      "tile12": {
-        "title": "PDFs, Bilder, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -35571,14 +35530,10 @@
       }
     },
     "workIntro": {
-      "title": "Worker-Agenten und Aufgabenverfolgung sind jetzt optional",
-      "body": "Deine Bots können die Arbeit auch selbst erledigen und Aufgaben sowie Fragen nur im Chat behalten.",
-      "openSettings": "Einstellungen öffnen",
-      "keep": "Unverändert lassen",
-      "exampleRequest": "Login-Fehler beheben",
-      "exampleTask": "Ursache finden und beheben",
-      "exampleWorker": "Login-Problem beheben",
-      "exampleQuestion": "Node 18 entfernen?"
+      "eyebrow": "Neu bei Bots",
+      "title": "Worker-Agenten sind für Bots jetzt optional",
+      "body": "Deine Bots können die Codearbeit selbst erledigen. Auch die Aufgabenverfolgung ist optional.",
+      "openSettings": "Einstellungen öffnen"
     },
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",

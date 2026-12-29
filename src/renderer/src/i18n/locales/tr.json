@@ -19432,9 +19432,6 @@
             "33dca8bbbe": "Orca'nın iş akışlarını tek tek gösteren kısa bir tur.",
             "3567e147c8": "Orca'yı tanıyın"
           },
-          "FeatureWallPreview": {
-            "a666384798": "Bu iş akışında ayrıca"
-          },
           "FeatureWallRail": {
             "69ea857689": "Tamamlandı",
             "7593d15f94": "İş Akışları"
@@ -31196,44 +31193,6 @@
         "name": "Yapay zekâyla yayınla",
         "description": "Yapay zekânın sizin için commit ve PR taslakları hazırlamasını sağlayın."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Paralel çalışma alanı orkestrasyonu"
-      },
-      "tile02": {
-        "title": "Ghostty düzeyinde terminal"
-      },
-      "tile03": {
-        "title": "GitHub ve Linear, yerleşik entegrasyon"
-      },
-      "tile04": {
-        "title": "Desteklenen CLI ajanları"
-      },
-      "tile05": {
-        "title": "Yerleşik tarayıcı + Tasarım Modu"
-      },
-      "tile06": {
-        "title": "Uzak çalışma alanları"
-      },
-      "tile07": {
-        "title": "Monaco düzenleyici, ajana sürükle"
-      },
-      "tile08": {
-        "title": "Satır içi inceleme, ajana geri iletim"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Klavye odaklı"
-      },
-      "tile11": {
-        "title": "Kullanım ve hız sınırı takibi"
-      },
-      "tile12": {
-        "title": "PDF'ler, görseller, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -35441,14 +35400,10 @@
       }
     },
     "workIntro": {
-      "title": "İşçi ajanlar ve görev takibi artık isteğe bağlı",
-      "body": "Botlarınız işi kendileri de yapabilir ve görevlerle soruları yalnızca sohbette tutabilir.",
-      "openSettings": "Ayarları aç",
-      "keep": "Olduğu gibi bırak",
-      "exampleRequest": "Giriş hatasını düzelt",
-      "exampleTask": "Nedeni bul ve düzelt",
-      "exampleWorker": "Giriş düzeltmesi",
-      "exampleQuestion": "Node 18 kaldırılsın mı?"
+      "eyebrow": "Botlar’da yeni",
+      "title": "Botların işçi ajanları artık isteğe bağlı",
+      "body": "Botlarınız kod işini kendileri yapabilir. Görev takibi de isteğe bağlı.",
+      "openSettings": "Ayarları aç"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",

@@ -19223,9 +19223,6 @@
             "33dca8bbbe": "Une brève visite d'Orca, workflow par workflow.",
             "3567e147c8": "Découvrez Orca"
           },
-          "FeatureWallPreview": {
-            "a666384798": "Aussi dans ce workflow"
-          },
           "FeatureWallRail": {
             "69ea857689": "Terminé",
             "7593d15f94": "Workflows"
@@ -31975,44 +31972,6 @@
         "name": "Livrer avec l’IA",
         "description": "Laissez l’IA préparer vos brouillons de commits et de PR."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Orchestration d’espaces de travail en parallèle"
-      },
-      "tile02": {
-        "title": "Terminal de niveau Ghostty"
-      },
-      "tile03": {
-        "title": "GitHub et Linear, en natif"
-      },
-      "tile04": {
-        "title": "Agents CLI pris en charge"
-      },
-      "tile05": {
-        "title": "Navigateur intégré + Mode conception"
-      },
-      "tile06": {
-        "title": "Espaces de travail distants"
-      },
-      "tile07": {
-        "title": "Éditeur Monaco, glisser vers l’agent"
-      },
-      "tile08": {
-        "title": "Revue dans le code, retour à l’agent"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Pensé pour le clavier"
-      },
-      "tile11": {
-        "title": "Suivi de l’utilisation et des limites de débit"
-      },
-      "tile12": {
-        "title": "PDF, images, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -36344,14 +36303,10 @@
       }
     },
     "workIntro": {
-      "title": "Les agents workers et le suivi des tâches sont désormais facultatifs",
-      "body": "Vos bots peuvent aussi faire le travail eux-mêmes et ne garder les tâches et les questions que dans le chat.",
-      "openSettings": "Ouvrir les paramètres",
-      "keep": "Conserver tel quel",
-      "exampleRequest": "Corriger le bug de connexion",
-      "exampleTask": "Trouver et corriger la cause",
-      "exampleWorker": "Correction de la connexion",
-      "exampleQuestion": "Supprimer Node 18 ?"
+      "eyebrow": "Nouveau dans Bots",
+      "title": "Les agents workers des bots sont désormais facultatifs",
+      "body": "Vos bots peuvent s’occuper eux-mêmes du code. Le suivi des tâches est aussi facultatif.",
+      "openSettings": "Ouvrir les paramètres"
     },
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
