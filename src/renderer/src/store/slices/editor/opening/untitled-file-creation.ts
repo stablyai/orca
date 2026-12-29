@@ -1,3 +1,4 @@
+import { workspaceMemberReason } from '@/lib/bots/bot-member-limit'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -43,7 +44,7 @@ export async function createUntitledFileInActiveWorkspace(
     return createUntitledFloatingFile(get, target.groupId, create, failureMessage)
   }
   const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : undefined
-  if (!worktreeId || !worktree) {
+  if (!worktreeId || !worktree || workspaceMemberReason(state, worktreeId)) {
     return false
   }
   try {

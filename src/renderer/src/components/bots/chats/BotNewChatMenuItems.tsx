@@ -35,7 +35,7 @@ export function BotNewChatMenuItems({
   const { startSideChat } = useBotNewChatLaunch(bot, workspaceId)
 
   const entries = offers.agents
-  const isTeammate = offers.workspaceTabs === 'teammate'
+  const isTeammate = offers.workspaceTabs !== 'all'
   const loading = !isTeammate && model?.state === 'loading'
   const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
   if (loading) {

@@ -30,7 +30,9 @@ import { BotTeamsCard } from '@/components/bots/teams/BotTeamsCard'
 import { BotWebhooksCard } from '@/components/bots/webhooks/BotWebhooksCard'
 import { BotCloudSignInNotice } from '@/components/bots/connectors/BotCloudSignInNotice'
 import { BotConnectorsHostNotice } from '@/components/bots/connectors/BotConnectorsHostNotice'
+import { botMemberReason } from '@/lib/bots/bot-member-limit'
 import {
+  BotConnectorMemberReason,
   BotConnectorPageShown,
   BotConnectorRowKey,
   botConnectorRowKey,
@@ -194,6 +196,8 @@ export function BotConnectorsSection({
   readOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const memberReason = botMemberReason(bot)
+  const canAdd = !readOnly && memberReason === null
   const webhooks = useWebhooksConnector(bot)
   const inventory = useBotConnectorInventory(bot, 'apps')
   const entries = inventory.entries.filter(
@@ -227,20 +231,22 @@ export function BotConnectorsSection({
       trigger={(open) =>
         entries.length === 0 && !inventory.loading ? (
           <section className="flex flex-col gap-0.5">
-            <BotConnectorsHostNotice bot={bot} />
-            <NoConnectors bot={bot} onAdd={readOnly ? null : open} />
+            {memberReason ? null : <BotConnectorsHostNotice bot={bot} />}
+            <NoConnectors bot={bot} onAdd={canAdd ? open : null} />
           </section>
         ) : (
           <section className="flex flex-col gap-0.5" onKeyDown={onKeyDown}>
             <BotConnectorList
               title={t('settings.bots.connectors', 'Connectors')}
-              onAdd={readOnly ? null : open}
+              onAdd={canAdd ? open : null}
               page={page}
               notices={
-                <>
-                  <BotCloudSignInNotice bot={bot} webhooks={webhooks === 'added'} />
-                  <BotConnectorsHostNotice bot={bot} />
-                </>
+                memberReason ? null : (
+                  <>
+                    <BotCloudSignInNotice bot={bot} webhooks={webhooks === 'added'} />
+                    <BotConnectorsHostNotice bot={bot} />
+                  </>
+                )
               }
             >
               {entries.length === 0 ? (
@@ -249,7 +255,9 @@ export function BotConnectorsSection({
                   className="my-4 justify-center"
                 />
               ) : null}
-              <BotConnectorPageShown.Provider value={page}>{rows}</BotConnectorPageShown.Provider>
+              <BotConnectorMemberReason.Provider value={memberReason}>
+                <BotConnectorPageShown.Provider value={page}>{rows}</BotConnectorPageShown.Provider>
+              </BotConnectorMemberReason.Provider>
             </BotConnectorList>
           </section>
         )

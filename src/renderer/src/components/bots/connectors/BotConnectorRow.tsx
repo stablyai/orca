@@ -8,6 +8,7 @@ import { useWhoCanAskRequests } from '../access/use-bot-who-can-ask'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 import {
+  BotConnectorMemberReason,
   BotConnectorPageSections,
   BotConnectorPageShown,
   BotConnectorRowKey,
@@ -39,7 +40,9 @@ export {
  * page in place of the list; elsewhere the row folds open in place, a chevron ending its header
  * after the ⋯ menu when there are `actions` (connectors).
  */
-export function BotConnectorRowFrame(props: BotConnectorRowFrameProps): React.JSX.Element {
+export function BotConnectorRowFrame(allProps: BotConnectorRowFrameProps): React.JSX.Element {
+  const viewOnly = useContext(BotConnectorMemberReason) !== null
+  const props = viewOnly ? { ...allProps, fix: null, trailing: null, actions: undefined } : allProps
   const rowKey = useContext(BotConnectorRowKey)
   const page = useContext(BotConnectorPageShown)
   return rowKey !== null && page !== undefined ? (

@@ -18,6 +18,7 @@ import { showClientCreationActionError } from '@/lib/workspace/creation/surface-
 import { openTabBarEntry } from '../../tab-bar/create-entry/tab-create-entry-action'
 import type { TabCreateEntryArgs } from '../../tab-bar/create-entry/tab-create-entry-action'
 import { translate } from '@/i18n/i18n'
+import { workspaceMemberReason } from '@/lib/bots/bot-member-limit'
 import { getActiveWorktreeRuntimeEnvironmentId } from '../workbench/terminal-workspace-model'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
@@ -34,7 +35,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
   } = controller
   const handleNewTab = useCallback(
     (shellOverride?: string) => {
-      if (!activeWorktreeId) {
+      if (!activeWorktreeId || workspaceMemberReason(useAppStore.getState(), activeWorktreeId)) {
         return
       }
       const targetGroupId =

@@ -11,7 +11,7 @@ export type FileExplorerOperationOwner =
       kind: 'runtime'
       environmentId: string
       executionHostId: ExecutionHostId
-      /** An agent's folder shared with this account: read here, changed only by its owner. */
+      /** A Member's view of a shared bot's computer: read here, changed only by its Admins. */
       readOnly?: true
     }
   | { kind: 'unresolved' }

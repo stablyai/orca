@@ -10,6 +10,8 @@ export type TabBarCreateEntryProps = {
   groupId: string
   menuOpen: boolean
   menuOptions?: readonly TabCreateMenuOption[]
+  /** Finds what exists and creates nothing: no pages and no new files. */
+  opensOnly?: boolean
   onDidOpenEntry?: () => void
   /** Legacy agent-only callback for callers that do not project surfaces. */
   onLaunchAgent?: (agent: TabAgentLaunchOption['agent']) => void

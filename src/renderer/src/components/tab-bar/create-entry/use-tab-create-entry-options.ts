@@ -9,12 +9,19 @@ import { getTabEntryOptions } from './tab-create-entry-classifier'
 import type { TabEntryLocalPlatform } from './tab-create-entry-path-validation'
 import { useListedDomainParserReady } from './tab-create-entry-url-classification'
 
+const OPENS_EXISTING: ReadonlySet<TabEntryOption['classification']['kind']> = new Set([
+  'empty',
+  'existing-file',
+  'blocked'
+])
+
 type TabSearchResults = Parameters<typeof dropFileEntriesCoveredByTabResults>[1]
 
 export function useTabCreateEntryOptions(args: {
   allowAbsolutePaths: boolean
   fileList: RuntimeFileListState
   hasMatchingMenuOptions: boolean
+  opensOnly?: boolean
   localPlatform: TabEntryLocalPlatform | undefined
   query: string
   searchEngine: SearchEngine
@@ -27,6 +34,7 @@ export function useTabCreateEntryOptions(args: {
     fileList,
     hasMatchingMenuOptions,
     localPlatform,
+    opensOnly = false,
     query,
     searchEngine,
     tabResults,
@@ -48,6 +56,9 @@ export function useTabCreateEntryOptions(args: {
           tabResults,
           worktreePath
         )
+        if (opensOnly) {
+          return entryOptions.filter(({ classification: { kind } }) => OPENS_EXISTING.has(kind))
+        }
         // Why: a matched create-menu action should win over a generic new-file fallback.
         return hasMatchingMenuOptions
           ? entryOptions.filter((option) => option.classification.kind !== 'new-file')
@@ -59,6 +70,7 @@ export function useTabCreateEntryOptions(args: {
       hasMatchingMenuOptions,
       listedDomainParserReady,
       localPlatform,
+      opensOnly,
       query,
       searchEngine,
       tabResults,

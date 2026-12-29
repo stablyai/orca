@@ -159,16 +159,17 @@ function botAgentWithoutChat(
  *  shared agent's chats run on its owner's computer, so it offers the agents its owner's menu does
  *  (`ownerAgents`, its own alone until that answers). A teammate's terminals, pages and files open
  *  in their own workspace on that computer, and its simulator streams to their own tab, so
- *  `'teammate'` offers the owner's tabs except agent settings (this computer's). */
+ *  `'teammate'` offers the owner's tabs except agent settings (this computer's); a team Member starts
+ *  chats alone (`'none'`). */
 export type BotHomeOffers = {
   agents: BotNewChatAgent[]
   /** What typing an agent's name finds: every agent, as in the workspace + menu's search. */
   searchAgents: BotNewChatAgent[]
-  workspaceTabs: 'all' | 'teammate'
+  workspaceTabs: 'all' | 'teammate' | 'none'
 }
 
 export function botHomeOffers(
-  bot: Pick<Bot, 'agent'>,
+  bot: Pick<Bot, 'agent' | 'shareViewer'>,
   model: BotAgentMenuModel,
   shared: { ownerAgents: readonly BotNewChatAgent[] | null } | null
 ): BotHomeOffers {
@@ -180,7 +181,8 @@ export function botHomeOffers(
     }
   }
   const agents = hostBotSideChatAgents(bot, shared.ownerAgents)
-  return { agents, searchAgents: agents, workspaceTabs: 'teammate' }
+  const workspaceTabs = bot.shareViewer?.role === 'member' ? 'none' : 'teammate'
+  return { agents, searchAgents: agents, workspaceTabs }
 }
 
 /** A bot's side chats on a host whose + menu answered from another client (a teammate's Orca, a
