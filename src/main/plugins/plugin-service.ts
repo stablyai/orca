@@ -25,6 +25,7 @@ import {
 } from './runtime/plugin-service-host-call'
 import { LazyPluginPanelBridge } from './panels/lazy-plugin-panel-bridge'
 import { LazyPluginPanelController } from './panels/lazy-plugin-panel-controller'
+import { pluginNeedsResidentWorker } from './workers/worker-admission/plugin-resident-worker'
 import { LazyPluginWorkerController } from './workers/lazy-plugin-worker-controller'
 import { PluginServiceHousekeeping } from './development/plugin-service-housekeeping'
 import {
@@ -320,6 +321,15 @@ export class PluginService {
   async deactivatePlugin(pluginKey: string): Promise<void> {
     await this.workerController.deactivate(pluginKey)
     this.notifyChanged(false)
+  }
+
+  async restartPlugin(pluginKey: string): Promise<void> {
+    await this.deactivatePlugin(pluginKey)
+    const plugin = this.findApprovedPlugin(pluginKey)
+    if (plugin && pluginNeedsResidentWorker(plugin.manifest)) {
+      // Why not awaited: a worker that never becomes ready would hold the restart; ensure records its error.
+      void this.workerController.ensure(plugin).catch(() => undefined)
+    }
   }
 
   /** Reconcile consent/enablement without rereading files or starting workers. */
