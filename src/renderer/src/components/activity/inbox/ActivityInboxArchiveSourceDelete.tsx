@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -85,7 +85,9 @@ export function ActivityInboxArchiveSourceDelete({
   const [sources, setSources] = useState<readonly OwnerMessageArchiveSource[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<OwnerMessageArchiveSource | null>(null)
+  const opening = useRef(0)
   const onOpenChange = (open: boolean): void => {
+    const current = ++opening.current
     setConfirm(null)
     setSources(null)
     setFailed(false)
@@ -98,10 +100,16 @@ export function ActivityInboxArchiveSourceDelete({
       undefined,
       { background: true }
     ).then(
-      (answer) => setSources(answer.sources),
+      (answer) => {
+        if (current === opening.current) {
+          setSources(answer.sources)
+        }
+      },
       (error: unknown) => {
         console.warn('Failed to read the archive sources:', error)
-        setFailed(true)
+        if (current === opening.current) {
+          setFailed(true)
+        }
       }
     )
   }
