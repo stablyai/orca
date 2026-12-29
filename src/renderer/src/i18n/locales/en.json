@@ -652,6 +652,10 @@
     },
     "request": {
       "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs.",
+      "pairedServerWorkspaceCreate": "This workspace runs on a paired server. Use that server's browser tabs, or pass --on-this-device to open the page on this computer's network.",
+      "wslHostNotRunning": "This workspace's WSL host is not running. Open the workspace in Orca to start it.",
+      "notOnThisDevice": "This workspace cannot open a tab on this device. Leave out --on-this-device to use its own browser setting.",
+      "noWorkspaceForWslFolder": "Orca lists no workspace that contains {{folder}}. Pass --worktree to name one.",
       "floatingWorkspaceDisabled": "Floating Workspace is disabled on this desktop."
     },
     "newTab": {
@@ -3601,6 +3605,16 @@
           "projects": "projects",
           "archive": "archive"
         }
+      },
+      "newAgentLoader": {
+        "title": "New agent loader",
+        "description": "Show moving dots instead of a spinning ring while an agent works.",
+        "kw": {
+          "loader": "loader",
+          "spinner": "spinner",
+          "animation": "animation",
+          "working": "working"
+        }
       }
     },
     "recoverServer": {
@@ -5431,7 +5445,6 @@
         "9b11cd233f": "Closed MR !{{value0}}",
         "60c13320c4": "Inline comment added",
         "ffdd9a78e1": "MR diff refs are unavailable for inline comments.",
-        "00d0d25825": "File, line, and comment are required.",
         "ceaf7c30c7": "Reviewer id is unavailable for this GitLab user.",
         "f7cb495a12": "Retried {{value0}}",
         "98718490e4": "MR title is required.",
@@ -7317,38 +7330,10 @@
             "unreachable": "This terminal is still running on the host under an older version of Orca. Reconnecting to it…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+click to open, or ⇧⌘+click for default app",
-            "fileMacActions": "Click for actions, ⌘+click to open, or ⇧⌘+click for default app",
-            "fileOther": "Ctrl+click to open, or Shift+Ctrl+click for default app",
-            "fileOtherActions": "Click for actions, Ctrl+click to open, or Shift+Ctrl+click for default app",
-            "handleMac": "⌘+click to switch terminal",
-            "handleMacActions": "Click for actions or ⌘+click to switch terminal",
-            "handleOther": "Ctrl+click to switch terminal",
-            "handleOtherActions": "Click for actions or Ctrl+click to switch terminal",
-            "orcaFileMac": "⌘+click to open in Orca",
-            "orcaFileMacActions": "Click for actions or ⌘+click to open in Orca",
-            "orcaFileOther": "Ctrl+click to open in Orca",
-            "orcaFileOtherActions": "Click for actions or Ctrl+click to open in Orca",
-            "urlInvertOrcaMac": "⌘+click to open, or ⇧⌘+click to open in Orca",
-            "urlInvertOrcaMacActions": "Click for actions, ⌘+click to open, or ⇧⌘+click to open in Orca",
-            "urlInvertOrcaOther": "Ctrl+click to open, or Shift+Ctrl+click to open in Orca",
-            "urlInvertOrcaOtherActions": "Click for actions, Ctrl+click to open, or Shift+Ctrl+click to open in Orca",
             "urlOrcaOnlyMac": "⇧⌘+click to open in Orca",
             "urlOrcaOnlyOther": "Shift+Ctrl+click to open in Orca",
-            "urlSystemMac": "⌘+click to open, or ⇧⌘+click for system browser",
-            "urlSystemMacActions": "Click for actions, ⌘+click to open, or ⇧⌘+click for system browser",
             "urlSystemOnlyMac": "⇧⌘+click for system browser",
-            "urlSystemOnlyOther": "Shift+Ctrl+click for system browser",
-            "urlSystemOther": "Ctrl+click to open, or Shift+Ctrl+click for system browser",
-            "urlSystemOtherActions": "Click for actions, Ctrl+click to open, or Shift+Ctrl+click for system browser",
-            "worktreeFinderMac": "⌘+click to switch workspace, or ⇧⌘+click to open in Finder",
-            "worktreeFinderMacActions": "Click for actions, ⌘+click to switch workspace, or ⇧⌘+click to open in Finder",
-            "worktreeFolderOther": "Ctrl+click to switch workspace, or Shift+Ctrl+click to open folder",
-            "worktreeFolderOtherActions": "Click for actions, Ctrl+click to switch workspace, or Shift+Ctrl+click to open folder",
-            "worktreeMac": "⌘+click to switch workspace",
-            "worktreeMacActions": "Click for actions or ⌘+click to switch workspace",
-            "worktreeOther": "Ctrl+click to switch workspace",
-            "worktreeOtherActions": "Click for actions or Ctrl+click to switch workspace"
+            "urlSystemOnlyOther": "Shift+Ctrl+click for system browser"
           },
           "pasteErrors": {
             "imagePasteFailed": "Image paste failed: {{detail}}",
@@ -24813,7 +24798,9 @@
         "toggleBaselineUnknown": "Current value is unknown; use the Toggle action instead.",
         "afterStartOnly": "This option is only available after the session starts.",
         "valueRequired": "This option requires a value.",
-        "toggleValueKnown": "This option has a known value; choose On or Off instead."
+        "toggleValueKnown": "This option has a known value; choose On or Off instead.",
+        "unsentTerminalText": "The terminal has unsent text that this would erase. Send or clear it, then change effort.",
+        "unreadableTerminalInput": "Changing effort here could erase unsent text in the terminal. Change it in the terminal instead."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Describe the goal after /goal.",
@@ -29775,7 +29762,8 @@
       "title": "Before these projects can move",
       "inProjects": "In {{names}}",
       "skipOne": "Skip {{name}}",
-      "skipMany": "Skip {{n}} projects"
+      "skipMany": "Skip {{n}} projects",
+      "usableUntilRestart": "You can use these projects until Orca restarts. Once this work has ended, choose Move again."
     },
     "repair": {
       "action": "Repair",
@@ -29910,7 +29898,15 @@
       "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again.",
       "windowNotPaused": "Nothing was moved, because Orca could not pause its window “{{window}}”. Try again. If this keeps happening, close that window first.",
       "distroReplaced": "{{distro}} was replaced, restored or imported again since Orca last used it, so nothing was moved. To go on with it as it is now, choose Move to host on the {{distro}} host in Settings.",
-      "distroUnverified": "Orca couldn't check with Windows whether {{distro}} is still the same distro, so nothing was moved. Try again."
+      "distroUnverified": "Orca couldn't check with Windows whether {{distro}} is still the same distro, so nothing was moved. Try again.",
+      "tooLargeRunHistory": "The automation run history of these projects is too large to move in one step ({{size}}, limit {{limit}}).",
+      "tooLargeProjects_one": "The saved state of this project is too large to move in one step ({{size}}, limit {{limit}}).",
+      "tooLargeProjects_other": "The saved state of these {{count}} projects is too large to move in one step ({{size}}, limit {{limit}}).",
+      "tooLargeMostlyRunHistory": "Most of it is automation run history.",
+      "tooLargeRunHistoryStep": "Move fewer projects at a time, or delete automations you no longer need: their run history goes with them.",
+      "tooLargeDetailsStep": "Most of it is workspace details, such as notes and review comments. Move fewer projects at a time, or delete workspaces you no longer need first.",
+      "tooLargeTabsStep": "Move fewer projects at a time, or close unused tabs and clear old terminal history first.",
+      "tooLargeStep": "Move fewer projects at a time."
     },
     "step": {
       "preparing": "Preparing",
@@ -37104,7 +37100,29 @@
     "showMore": "Show more",
     "moreInHistory": "{{count}} more in Session History",
     "limited": "Limited",
-    "unconfirmed": "Unconfirmed"
+    "unconfirmed": "Unconfirmed",
+    "snooze": {
+      "until": "Snooze until",
+      "time": "Time",
+      "pickLater": "Pick a later time",
+      "untilTime": "Snooze until {{time}}",
+      "action": "Snooze thread",
+      "menu": "Snooze",
+      "pick": "Pick a time…",
+      "forHours_one": "{{count}} hour",
+      "forHours_other": "{{count}} hours",
+      "tomorrow": "Tomorrow",
+      "nextWeek": "Next week",
+      "now": "now",
+      "inMinutes": "in {{minutes}}m",
+      "inHours": "in {{hours}}h",
+      "inDays": "in {{days}}d",
+      "wake": "Wake thread",
+      "woke": "Woke",
+      "section": "Snoozed",
+      "wokeFrom": "Woke from snooze",
+      "quarterHour": "15 minutes"
+    }
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",
