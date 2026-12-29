@@ -37,7 +37,7 @@ export function withHostCloudClient<T>(
   context: RpcContext,
   run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   const cloud = context.runtime.getConnectorCloud()
   // Every window and phone hears of a change made through this host's cloud, not only who asked.
   const telling: Pick<ConnectorCloud, 'call'> | null = cloud && {
@@ -138,7 +138,7 @@ export const BOT_SLACK_METHODS = [
       const cloud = context.runtime.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
       const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
-      const affected = context.runtime.bots
+      const affected = context.runtime.parts.bots.records
         .list()
         .map((bot) => ({ botId: bot.id, expected: botSlackApps(bot), pending: bot.slackPending }))
         .filter(
@@ -186,7 +186,7 @@ export const BOT_SLACK_METHODS = [
     handler: async ({ botId, teamId }, context): Promise<RpcResultByMethod['bots.slack.state']> => {
       const cloud = context.runtime.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
-      const before = context.runtime.bots.list().find((bot) => bot.id === botId)
+      const before = context.runtime.parts.bots.records.list().find((bot) => bot.id === botId)
       const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
       await recordAddedSlack(
         context.runtime,
@@ -275,7 +275,7 @@ export const BOT_SLACK_METHODS = [
       const cloud = context.runtime.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
       const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
-      const bot = context.runtime.bots.list().find((saved) => saved.id === botId)
+      const bot = context.runtime.parts.bots.records.list().find((saved) => saved.id === botId)
       const expected = bot ? botSlackApps(bot) : []
       const removed = await withHostCloudClient(context, async (client) => {
         if (teamId !== undefined && cloud?.cloudFeatures()?.has('slack.teams') !== true) {

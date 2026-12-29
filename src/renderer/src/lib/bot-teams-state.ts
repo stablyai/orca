@@ -27,6 +27,7 @@ export type TeamsOffer =
   | { status: 'failed'; error: string }
 
 const LOADING: BotTeamsView = { status: 'loading' }
+const OFF: BotTeamsView = { status: 'off' }
 // Making the app takes Orca minutes at most; an admin may answer hours later.
 const MAKING_MS = 10 * 60_000
 const WAIT_MS = 24 * 60 * 60_000
@@ -45,15 +46,47 @@ const PASSING_ERRORS: ReadonlySet<string> = new Set([
   'unanswered'
 ])
 
+const OFFERED: TeamsOffer = { status: 'on' }
+const REFUSED: TeamsOffer = { status: 'off' }
+// Every Teams question counts, so of two answers on one computer the later question's stands.
+let questions = 0
+const answered = new Map<ExecutionHostId, number>()
+
+/** Opens or closes the gate, unless a question later than `question` was answered already. */
+function noteAnswer(hostId: ExecutionHostId, question: number, view: TeamsOffer): void {
+  if ((answered.get(hostId) ?? 0) > question) {
+    return
+  }
+  answered.set(hostId, question)
+  // Also when nothing changes: it ends an older question about the offer that is still out.
+  offer.learn(hostId, view)
+}
+
+/** Asks, and lets the answer open or close the gate, unless another account signed in while it was out. */
+export async function askOfTeams<T>(
+  hostId: ExecutionHostId,
+  ask: () => Promise<BotSlackResult<T>>
+): Promise<BotSlackResult<T>> {
+  const question = ++questions
+  const account = hostConnectorAccount(hostId)
+  const result = await ask()
+  if (account !== hostConnectorAccount(hostId)) {
+    return result
+  }
+  if (result.ok || isOff(result.error)) {
+    noteAnswer(hostId, question, result.ok ? OFFERED : REFUSED)
+  }
+  return result
+}
+
 const offer = createConnectorHostState<TeamsOffer>({
   loading: { status: 'loading' },
-  ask: async (hostId) => {
-    const result = await botTeamsCalls(hostId).offered()
-    return result.ok
-      ? { status: 'on' }
-      : isOff(result.error)
-        ? { status: 'off' }
-        : { status: 'failed', error: result.error }
+  ask: async (hostId): Promise<TeamsOffer> => {
+    const result = await askOfTeams(hostId, () => botTeamsCalls(hostId).offered())
+    // A yes or a no is in the gate by now.
+    return result.ok || isOff(result.error)
+      ? offer.read(hostId)
+      : { status: 'failed', error: result.error }
   },
   setupOf: (view) => (view.status === 'failed' ? 'unfinished' : 'done'),
   shape: () => null,
@@ -63,26 +96,17 @@ const offer = createConnectorHostState<TeamsOffer>({
 /** A refusal for the account closes the gate for the whole computer, whichever call it came from. */
 export function noteTeamsRefusal(hostId: ExecutionHostId, error: string): void {
   if (isOff(error)) {
-    offer.learn(hostId, { status: 'off' })
+    noteAnswer(hostId, ++questions, REFUSED)
   }
-}
-
-/** Asks, and lets a refusal close the gate, unless another account signed in while it was out. */
-export async function askOfTeams<T>(
-  hostId: ExecutionHostId,
-  ask: () => Promise<BotSlackResult<T>>
-): Promise<BotSlackResult<T>> {
-  const account = hostConnectorAccount(hostId)
-  const result = await ask()
-  if (!result.ok && account === hostConnectorAccount(hostId)) {
-    noteTeamsRefusal(hostId, result.error)
-  }
-  return result
 }
 
 /** The one gate for offering Teams on a computer; `shown` false only follows it. */
 export const useTeamsOffer = (hostId: ExecutionHostId, shown = true): TeamsOffer =>
   offer.useView(hostId, shown)
+
+/** The same, for a link that came in: kept, or asked now. */
+export const readTeamsOffer = (hostId: ExecutionHostId): Promise<TeamsOffer> =>
+  offer.readOnShow(hostId)
 
 async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
   // A teammate can't ask for the owner's account; the owner's computer refuses with the same code.
@@ -99,7 +123,10 @@ async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
   if (result.ok) {
     return { status: 'ready', companies: result.value.companies }
   }
-  return isOff(result.error) ? { status: 'off' } : { status: 'failed', error: result.error }
+  // Still on: an older refusal, which nothing is kept of.
+  return isOff(result.error) && offer.read(hostId).status !== 'on'
+    ? { status: 'off' }
+    : { status: 'failed', error: result.error }
 }
 
 type TeamsState = ReturnType<typeof createConnectorHostState<BotTeamsView>>
@@ -170,7 +197,9 @@ export function useBotTeams(bot: BotRef | null, shown = true): BotTeamsView {
       void state.readOnShow(hostId)
     }
   }, [state, hostId, shown])
-  return view
+  // A refusal another bot got closes the gate for this one's kept answer too.
+  const gate = useSyncExternalStore(offer.subscribe, () => offer.read(hostId))
+  return bot && gate.status === 'off' ? OFF : view
 }
 
 /** Looks again until a company's state changes, while `looking`; `step`: a new one starts a new wait.

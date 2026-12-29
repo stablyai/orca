@@ -1072,6 +1072,12 @@
       }
     },
     "bots": {
+      "useWorkers": "워커 에이전트 사용",
+      "useWorkersDescription": "봇이 다른 에이전트에게 코딩 작업을 맡겨 여러 작업을 동시에 진행합니다. 끄면 봇이 직접 처리합니다.",
+      "trackTasks": "작업 및 질문 추적",
+      "defaultSaveFailed": "봇에 이 설정을 저장하지 못했습니다.",
+      "trackTasksDescription": "봇이 작업과 질문을 ‘확인 필요’와 ‘진행 중’에 표시합니다. 끄면 채팅에만 표시됩니다.",
+      "onlyForBot": "{{name}}에만 적용",
       "permissionDefaultTooltipTeamDisabled": "팀에서 ‘{{configured}}’ 모드를 꺼 두어 봇이 ‘{{mode}}’ 모드로 시작합니다.",
       "fileChangedOnDisk": "디스크에서 {{file}} 파일이 변경되었습니다.",
       "pictureCurrent": "현재 사진",
@@ -4789,6 +4795,7 @@
         "5d2d835467": "정렬 순서",
         "5659da12fc": "그룹화",
         "9c57663908": "보기",
+        "viewNoun": "뷰",
         "af377b13b1": "{{value0}} 보기",
         "d47248df4d": "Linear 보기 모드",
         "f397d513e3": "뒤로",
@@ -23885,6 +23892,7 @@
         "questionNotSent": "{{agent}}이(가) 질문을 받지 못했습니다",
         "questionNotSentDetail": "질문은 이 채팅에 그대로 남아 있습니다. /btw를 다시 보내 다시 시도하세요.",
         "questionUnconfirmed": "{{agent}}이(가) 사이드 채팅이 질문을 받았는지 확인하지 못했습니다",
+        "pendingSwitch": "사이드 채팅에서는 {{target}}을(를) 사용합니다. 원래 에이전트로 돌아가거나 일반 메시지를 먼저 보내 에이전트를 변경하세요.",
         "questionUnconfirmedDetail": "다시 질문하기 전에 사이드 채팅을 확인하세요. 질문은 이 채팅에 그대로 남아 있습니다."
       },
       "urlRequest": {
@@ -24949,6 +24957,7 @@
         "equalizeSplitsDescription": "창을 분할하거나 닫을 때 행 또는 열의 공간을 균등하게 공유합니다.",
         "balance": "균형",
         "equalizeSplitsFailed": "터미널 분할 균등화를 끌 수 없습니다.",
+        "equalizeSplitsNoticeBody": "창을 분할하거나 닫으면 Orca가 해당 행 또는 열 전체의 공간을 균등하게 나눕니다.",
         "equalizeSplitsNotice": "이제 터미널 분할이 공간을 균등하게 공유합니다.",
         "turnOff": "끄기",
         "copyTrimsGutterDescription": "선택한 모든 줄에 공통된 앞쪽 공백만 제거합니다.",
@@ -28672,7 +28681,6 @@
       "noWsl": "이 호스트에서는 WSL을 사용할 수 없습니다.",
       "order": "Claude, Codex 또는 Antigravity에 저장된 계정이 두 개 이상이면 드래그해 우선순위를 설정할 수 있습니다. 일시 중지된 계정으로도 수동 전환할 수 있습니다.",
       "pending": "먼저 현재 로그인을 완료하거나 취소하세요.",
-      "reapply": "계정 다시 적용",
       "refresh": "Claude 및 Codex 사용량 새로고침",
       "restart": "대상 세션이 새 계정으로 다시 시작되며 진행 중인 작업이 중단됩니다.",
       "restartAgy": "작업 중인 세션은 작업을 중지하고 다시 시작합니다. 저장된 채팅이 없는 세션은 새 채팅을 시작합니다.",
@@ -35679,6 +35687,16 @@
         "expired": "이 로그인은 만료되었습니다. Orca에서 다시 시작하세요."
       }
     },
+    "workIntro": {
+      "title": "이제 워커 에이전트 사용과 작업 추적을 선택할 수 있습니다",
+      "body": "봇이 직접 작업을 처리하고 작업과 질문을 채팅에만 남길 수도 있습니다.",
+      "openSettings": "설정 열기",
+      "keep": "그대로 유지",
+      "exampleRequest": "로그인 버그 수정해 줘",
+      "exampleTask": "원인을 찾아 수정하기",
+      "exampleWorker": "로그인 오류 수정",
+      "exampleQuestion": "Node 18 지원을 중단할까요?"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
       "unshared": "이 에이전트는 더 이상 공유되지 않습니다."
@@ -36000,6 +36018,26 @@
         "entries": "더 이상 답하지 않습니다. {{company}} 관리자만 삭제할 수 있는 항목이 두 개 남아 있습니다.",
         "entriesUnnamed": "더 이상 답하지 않습니다. 회사 관리자만 삭제할 수 있는 항목이 두 개 남아 있습니다.",
         "message": "어시스턴트 {{name}}은(는) 이제 Microsoft Teams에서 사용하지 않습니다.\nTeams 관리 센터의 앱 관리에서 삭제하고 Microsoft Entra의 ID도 삭제해 주세요: {{link}}"
+      },
+      "itsMe": {
+        "title": "Microsoft 계정 연결",
+        "why": "어시스턴트가 Teams에서 나를 알아볼 수 있도록",
+        "which": "“It’s me”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
+        "again": "“It’s me”는 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
+        "goBack": "Teams로 돌아가 다시 요청하세요.",
+        "done": "Microsoft 계정이 연결되었습니다"
+      },
+      "update": {
+        "button": "Teams에서 업데이트",
+        "old": "Teams에 아직 {{name}}의 이전 이름이나 사진이 표시됩니다.",
+        "title": "Teams에서 {{name}} 업데이트",
+        "how": "Teams에 아직 이전 이름과 사진이 표시됩니다. Teams 관리자가 이 파일로 업데이트합니다.",
+        "message": "Teams 관리 센터에서 어시스턴트 {{name}}을(를) 업데이트해 주세요. 앱 관리에서 열고 파일 업로드를 선택한 다음 첨부된 파일을 고르세요.",
+        "addAgain": "업데이트한 뒤 각 팀에서 {{name}}을(를) 제거하고 다시 추가하세요. 그러지 않으면 스레드의 이전 메시지를 보지 못할 수 있습니다."
+      },
+      "unreadable": {
+        "team": "{{name}}이(가) {{team}}의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다.",
+        "unnamed": "{{name}}이(가) 한 팀의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다."
       }
     }
   },
@@ -36166,6 +36204,7 @@
     }
   },
   "languages": {
+    "orcaOfficial": "Orca 공식",
     "search": "언어 검색",
     "searchPlaceholder": "언어 검색",
     "pluginsDisabled": "커뮤니티 번역을 사용하려면 플러그인을 켜야 합니다.",

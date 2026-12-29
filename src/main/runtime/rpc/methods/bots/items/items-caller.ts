@@ -11,6 +11,7 @@ import type { BotItemSource } from '../../../../../bots/items/bot-items-schema'
 import { createCanonicalOrcaSessionResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { isBotOwnChat } from '../../../../../bots/chats/bot-own-chat'
@@ -34,9 +35,10 @@ export type BotItemWriter = {
 
 type CallerRuntime = Pick<
   OrcaRuntimeService,
-  'bots' | 'lookAround' | 'botItems' | 'listAutomationRuns' | 'showAutomation'
+  'lookAround' | 'botItems' | 'listAutomationRuns' | 'showAutomation'
 > & {
   parts: {
+    bots: Pick<RuntimeBotsPart, 'records'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
       'getOrchestrationDb' | 'getExistingOrchestrationDb'
@@ -95,7 +97,7 @@ export function itemsReader(
 ): Bot {
   const { runtime } = context
   if (params.botId) {
-    const named = runtime.bots.list().find((bot) => bot.id === params.botId)
+    const named = runtime.parts.bots.records.list().find((bot) => bot.id === params.botId)
     if (!named) {
       throw new InvalidArgumentError('bot_not_found')
     }
@@ -115,7 +117,7 @@ export function itemsWriter(
 ): BotItemWriter {
   const runtime: CallerRuntime = context.runtime
   const sessionId = claimedSession(callerSessionId, context)
-  if (!sessionId || !runtime.bots.enabled()) {
+  if (!sessionId || !runtime.parts.bots.records.enabled()) {
     throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
   }
   const store = readAgentSessionRecordStore()
@@ -127,7 +129,7 @@ export function itemsWriter(
   if (background) {
     throw new BotItemError('invalid_argument', BACKGROUND_READ_ONLY)
   }
-  const bot = botOfSession(runtime.bots, sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   if (!bot || !store || !record || !isOrcaSessionId(sessionId)) {
     throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
   }

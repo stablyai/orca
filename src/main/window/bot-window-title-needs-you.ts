@@ -17,12 +17,14 @@ export type BotWindowTitleNeedsYouRuntime = Pick<
   OrcaRuntimeService,
   'onBotsWritten' | 'onClientEvent'
 > & {
-  readonly bots: {
-    enabled(): boolean
-    list(): readonly { readonly id: string; readonly folderWorkspaceId: string }[]
-  }
   readonly botItems: Pick<OrcaRuntimeService['botItems'], 'needsYouCounts'>
   readonly parts: {
+    readonly bots: {
+      readonly records: {
+        enabled(): boolean
+        list(): readonly { readonly id: string; readonly folderWorkspaceId: string }[]
+      }
+    }
     readonly window: {
       readonly windowOwnership: Pick<
         RuntimeWindowPart['windowOwnership'],
@@ -59,12 +61,12 @@ export function installBotWindowTitleNeedsYouSync(
   const syncCounts = (counts: Readonly<Record<string, number>>): void => {
     lastCounts = counts
     const homes = claimedHomes()
-    if (!runtime.bots.enabled() || homes.size === 0) {
+    if (!runtime.parts.bots.records.enabled() || homes.size === 0) {
       clearAll()
       return
     }
     const activeKeys = new Set<string>()
-    for (const bot of runtime.bots.list()) {
+    for (const bot of runtime.parts.bots.records.list()) {
       const home = workspaceIdentityOf(
         LOCAL_EXECUTION_HOST_ID,
         folderWorkspaceKey(bot.folderWorkspaceId)
@@ -91,8 +93,8 @@ export function installBotWindowTitleNeedsYouSync(
     if (
       seeded ||
       claimedHomes().size === 0 ||
-      !runtime.bots.enabled() ||
-      runtime.bots.list().length === 0
+      !runtime.parts.bots.records.enabled() ||
+      runtime.parts.bots.records.list().length === 0
     ) {
       return
     }
@@ -109,7 +111,7 @@ export function installBotWindowTitleNeedsYouSync(
 
   const syncOnOwnershipChanged = (): void => {
     const homes = claimedHomes()
-    if (!runtime.bots.enabled() || homes.size === 0) {
+    if (!runtime.parts.bots.records.enabled() || homes.size === 0) {
       clearAll()
       return
     }
@@ -123,7 +125,7 @@ export function installBotWindowTitleNeedsYouSync(
 
   const unsubscribeBotsWritten = runtime.onBotsWritten(() => {
     const liveBotKeys = new Set(
-      runtime.bots.list().map((bot) => `${BOT_NEEDS_YOU_PREFIX}${bot.id}`)
+      runtime.parts.bots.records.list().map((bot) => `${BOT_NEEDS_YOU_PREFIX}${bot.id}`)
     )
     for (const staleKey of trackedKeys) {
       if (!liveBotKeys.has(staleKey)) {
@@ -143,7 +145,7 @@ export function installBotWindowTitleNeedsYouSync(
       } else if (
         event.type === 'settingsChanged' &&
         event.keys.includes('botsEnabled') &&
-        !runtime.bots.enabled()
+        !runtime.parts.bots.records.enabled()
       ) {
         clearAll()
       }

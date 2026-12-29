@@ -2,7 +2,8 @@
 import { createElement, isValidElement, type ComponentProps, type ReactNode } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { toast } from 'sonner'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { loadQuickStartupPlan } from '@/hooks/composer-state/submission/load-quick-startup-plan'
 import { useAppStore } from '@/store'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitHubPrStartPoint } from '#shared/worktree/types'
@@ -71,6 +72,11 @@ function clickReopen(): void {
 }
 
 const requests = () => Object.values(store().pendingWorktreeCreations).map(({ request }) => request)
+
+// Fake time doesn't wait for a real import, so load it before the first create.
+beforeAll(async () => {
+  await loadQuickStartupPlan()
+})
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
