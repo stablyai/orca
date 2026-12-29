@@ -61,6 +61,7 @@ export type BuildMobileNextStepBarArgs = {
   provider?: 'github' | 'gitlab'
   pr: PRInfo | null
   prDetails: GitHubWorkItemDetails | null
+  checks: readonly PRCheckDetail[]
   /** No review exists and Create is blocked; say why instead of hiding the bar (e.g. GitLab sign-in). */
   createBlocked: boolean
   /** The agent the AI buttons launch; null names it "AI". */
@@ -152,14 +153,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
         loading: busy.agentLaunch,
         reason: {
           lead: t('sourceControl.nextStep.cantMergeYet', 'Can’t merge yet:'),
-          text:
-            step.failedChecks === 1
-              ? t('sourceControl.nextStep.checksFailing_one', '{{count}} check failing', {
-                  count: step.failedChecks
-                })
-              : t('sourceControl.nextStep.checksFailing_other', '{{count}} checks failing', {
-                  count: step.failedChecks
-                })
+          text: fixChecksReason(step, args)
         },
         onPress: handlers.fixChecks
       })
@@ -260,6 +254,23 @@ function mergeButton(args: BuildMobileNextStepBarArgs, ready: boolean): MobileNe
     reason: !ready && merge.hint ? { text: merge.hint } : null,
     onPress: () => args.handlers.merge(method)
   })
+}
+
+// Fix and rerun also take cancelled checks, but those did not fail.
+function fixChecksReason(
+  step: Extract<SourceControlNextStep, { kind: 'fix_checks' }>,
+  { checks, t }: BuildMobileNextStepBarArgs
+): string {
+  const cancelled = summarizeProviderChecks(checks).cancelled ?? 0
+  const failed = step.failedChecks - cancelled
+  if (failed === 0) {
+    return `${cancelled} ${t('pullRequest.checkStatus.cancelled', 'Cancelled')}`
+  }
+  return failed === 1
+    ? t('sourceControl.nextStep.checksFailing_one', '{{count}} check failing', { count: failed })
+    : t('sourceControl.nextStep.checksFailing_other', '{{count}} checks failing', {
+        count: failed
+      })
 }
 
 function waitingReason(
