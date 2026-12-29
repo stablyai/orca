@@ -308,6 +308,11 @@ export class HistoryManager {
     return this.disabledSessions.size
   }
 
+  /** Its files are damaged and not replaced yet. */
+  keepsDamagedFiles(sessionId: string): boolean {
+    return this.writers.get(sessionId)?.keepsDamagedFiles === true
+  }
+
   hasWriter(sessionId: string): boolean {
     return this.writers.has(sessionId)
   }

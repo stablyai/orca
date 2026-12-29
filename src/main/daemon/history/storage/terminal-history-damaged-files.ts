@@ -44,12 +44,24 @@ export async function copyDamagedTerminalHistoryAside(
 }
 
 async function folderBytes(dir: string): Promise<number> {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => [])
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(
+    (error: unknown) => {
+      if (isFileMissing(error)) {
+        return []
+      }
+      throw error
+    }
+  )
   const sizes = await Promise.all(
     entries.map((entry) =>
       stat(join(entry.parentPath, entry.name)).then(
         ({ size }) => size,
-        () => 0
+        (error: unknown) => {
+          if (isFileMissing(error)) {
+            return 0
+          }
+          throw error
+        }
       )
     )
   )

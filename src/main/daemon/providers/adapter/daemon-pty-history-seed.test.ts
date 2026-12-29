@@ -217,22 +217,26 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     }
     const files = join(historyPath, getHistorySessionDirName('pane'))
     await adapter.spawn({ ...pane, isNewSession: true })
+    // More rows than the daemon keeps itself.
+    shells[0].emit(Array.from({ length: 3000 }, (_, i) => `ROW-${i}-\r\n`).join(''))
     await printAndSleep('FIRST-OUTPUT')
     writeFileSync(join(files, 'checkpoint.json'), '{"bad')
 
     await adapter.spawn(pane)
     const replaced = await printAndSleep('SECOND-OUTPUT')
-    expect(replaced).toMatch(/FIRST-OUTPUT.*SECOND-OUTPUT/)
+    expect(replaced).toMatch(/ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
     expect(replaced).toContain('"hasUnreadableRecovery":false')
 
     // The checkpoint stays readable here, and the save that would replace it fails at its last step.
     appendFileSync(join(files, 'output.log'), Buffer.alloc(64, 7))
     failingRename.endsWith = 'checkpoint.json'
     await adapter.spawn(pane)
-    expect(await printAndSleep('LOST-OUTPUT')).toMatch(/FIRST-OUTPUT.*SECOND-OUTPUT/)
+    expect(await printAndSleep('LOST-OUTPUT')).toMatch(/ROW-0-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
 
     failingRename.endsWith = null
     await adapter.spawn(pane)
-    expect(await printAndSleep('THIRD-OUTPUT')).toMatch(/FIRST-OUTPUT.*SECOND-OUTPUT.*THIRD-OUTPUT/)
+    expect(await printAndSleep('THIRD-OUTPUT')).toMatch(
+      /ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT.*THIRD-OUTPUT/
+    )
   })
 })

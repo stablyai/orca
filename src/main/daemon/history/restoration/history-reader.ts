@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
+import { isFileMissing } from '#shared/errors/errno-code'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { decodeTerminalHistoryLog, LOG_HEADER_BYTES } from '../storage/terminal-history-log'
@@ -261,11 +262,12 @@ export class HistoryReader {
         return { restoreInfo: null, readFailed: false }
       }
     } catch {
-      const exists = await access(logPath).then(
-        () => true,
-        () => false
-      )
-      return { restoreInfo: null, readFailed: exists, ...(exists ? { couldNotRead: true } : {}) }
+      const failure: unknown = await access(logPath).catch((error: unknown) => error)
+      return {
+        restoreInfo: null,
+        readFailed: failure === undefined,
+        ...(isFileMissing(failure) ? {} : { couldNotRead: true })
+      }
     }
     const release = await coldRestoreReplaySemaphore.acquire(0)
     try {

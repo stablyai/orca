@@ -1,6 +1,7 @@
 import type { DaemonPtySessions } from './daemon-pty-sessions'
 import type { HistoryRecoveryContext } from './daemon-pty-adapter-options'
 import type { CheckpointNeeds } from '../checkpointing/daemon-checkpoint-needs'
+import { sleptScreenOf } from '../checkpointing/daemon-slept-screen-fold'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import {
   ColdRestorePayloadCache,
@@ -54,12 +55,13 @@ export class DaemonPtyColdRestores {
         historyRecovery.damaged &&
         recoveryFreeze &&
         // A save without the old screen would replace the old text with new output only.
-        result.historySeeded === true
+        result.historySeeded === true &&
+        cached.kind === 'cold'
       ) {
         // Without this the new shell's output would never be saved.
         this.parts.historyManager.replaceDamagedSession(sessionId, recoveryFreeze, size)
         if (this.parts.historyManager.hasWriter(sessionId)) {
-          this.parts.needs.live.add(sessionId)
+          this.parts.needs.sleptScreens.set(sessionId, sleptScreenOf(cached.payload))
           // Saved even if the shell stays silent: only the window still has the old screen.
           markMemorySeededForCheckpoint(
             sessionId,
