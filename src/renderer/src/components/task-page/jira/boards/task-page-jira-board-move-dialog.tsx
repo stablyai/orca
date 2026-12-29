@@ -59,7 +59,7 @@ export function JiraBoardMoveDialog({
         }
       }}
     >
-      <DialogContent>
+      <DialogContent busy={pending}>
         <DialogHeader>
           <DialogTitle>
             {t('jira.board.moveTitle', 'Move {{key}} to {{column}}', {

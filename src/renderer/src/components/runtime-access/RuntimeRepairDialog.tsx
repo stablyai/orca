@@ -45,7 +45,7 @@ export function RuntimeRepairDialog({
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent className="sm:max-w-md" busy={busy} onCloseAutoFocus={onCloseAutoFocus}>
         {/* Unmount form content on close so reopening starts with an empty link. */}
         <RuntimeRepairForm
           environmentId={environmentId}

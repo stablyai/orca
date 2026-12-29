@@ -103,7 +103,7 @@ export function ClearNotesDialog({
         }
       }}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" busy={isClearing}>
         <DialogHeader>
           <DialogTitle>
             {t('auto.components.editor.CombinedDiffViewer.948a5fd6c8', 'Clear Notes')}
