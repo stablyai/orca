@@ -4,6 +4,7 @@ import {
   Eye,
   EyeOff,
   FolderInput,
+  FolderOpen,
   FolderTree,
   Shapes,
   SlidersHorizontal,
@@ -17,6 +18,8 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
+import { getOpenInFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRepositoryIconSectionId } from '@/components/settings/repository/repository-settings-targets'
@@ -36,6 +39,7 @@ import { getProjectGroupMoveTargetHosts } from '@/store/project-groups/project-g
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
 import { ProjectGroupMoveTargetName } from './ProjectGroupMoveTargetName'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
+import { openRepoFolderInFileManager, resolveRepoFolderOpenTarget } from './repo-header-open-folder'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import {
   RepoHeaderWindowMenuItems,
@@ -87,6 +91,7 @@ export function RepoHeaderProjectActionsMenuContent({
   const t = useTranslate()
   const moveChoices = getProjectGroupMoveTargets(projectGroups, repo)
   const moveChoiceHosts = getProjectGroupMoveTargetHosts(projectGroups, moveChoices, repo)
+  const folderOpenTarget = resolveRepoFolderOpenTarget(repo, hostRepos)
   return (
     <DropdownMenuContent
       align={align}
@@ -111,6 +116,14 @@ export function RepoHeaderProjectActionsMenuContent({
       >
         <Shapes className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.e82d3589a1', 'Change Project Icon')}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={folderOpenTarget.blocked}
+        onSelect={() => void openRepoFolderInFileManager(repo, hostRepos)}
+      >
+        <FolderOpen className="size-3.5" />
+        {getOpenInFileManagerLabel(t)}
+        {folderOpenTarget.blocked ? <LocalOnlyMenuHint /> : null}
       </DropdownMenuItem>
       {isGitRepoKind(repo) ? (
         <DropdownMenuItem onSelect={() => actions.onOpenWorktreeVisibility(repo)}>

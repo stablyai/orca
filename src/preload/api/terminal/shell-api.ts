@@ -20,6 +20,7 @@ export type ShellApi = {
     path: string,
     ownerHostId: ExecutionHostId
   ) => Promise<ShellOpenLocalPathResult>
+  openDirectory: (path: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenLocalPathResult>
   openInExternalEditor: (
     request: ShellOpenExternalEditorRequest
   ) => Promise<ShellOpenExternalEditorResult>

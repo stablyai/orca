@@ -86,3 +86,22 @@ export const someGroupsOnAnotherHost = moveToGroupFixture(
     index === 0 ? { ...group, executionHostId: 'runtime:studio' } : group
   )
 )
+
+export const remoteProjectActions = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="h-[420px] bg-background p-4 text-foreground">
+      <DropdownMenu defaultOpen>
+        <DropdownMenuTrigger data-fixture-trigger>orca-remote</DropdownMenuTrigger>
+        <RepoHeaderProjectActionsMenuContent
+          repo={{ ...repo, id: 'orca-remote', executionHostId: 'runtime:studio' }}
+          label="orca-remote"
+          projectGroups={[]}
+          actions={actions}
+          resolvedWindowEntries={null}
+          align="start"
+        />
+      </DropdownMenu>
+    </div>
+  )
+})

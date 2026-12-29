@@ -2,17 +2,22 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as AsarTransparentFs from '../../filesystem/asar-transparent-fs'
 import type * as BackgroundDistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 
-const { launch, openPath, reveal, running, runProcess } = vi.hoisted(() => ({
-  launch: vi.fn(async (_spec: { spawnArgs: string[] }) => {}),
-  openPath: vi.fn(async (_path: string) => ''),
-  reveal: vi.fn(),
-  running: vi.fn<() => Promise<boolean>>(),
-  runProcess: vi.fn<(run: { args: string[] }) => Promise<{ code: number; stdout: string }>>()
-}))
+const { inspectLinkedFile, launch, openPath, reveal, running, runProcess, statWithoutArchiveLock } =
+  vi.hoisted(() => ({
+    inspectLinkedFile: vi.fn(async () => 'open'),
+    launch: vi.fn(async (_spec: { spawnArgs: string[] }) => {}),
+    openPath: vi.fn(async (_path: string) => ''),
+    reveal: vi.fn(),
+    running: vi.fn<() => Promise<boolean>>(),
+    runProcess: vi.fn<(run: { args: string[] }) => Promise<{ code: number; stdout: string }>>(),
+    statWithoutArchiveLock: vi.fn<
+      () => Promise<{ isFile: () => boolean; isDirectory: () => boolean }>
+    >(async () => ({ isFile: () => true, isDirectory: () => false }))
+  }))
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn() },
-  shell: { showItemInFolder: reveal, openExternal: vi.fn() },
+  shell: { showItemInFolder: reveal, openExternal: vi.fn(), openPath },
   BrowserWindow: { fromWebContents: vi.fn() },
   app: { getPath: () => 'C:\\Users\\me\\AppData\\Roaming\\Orca' }
 }))
@@ -34,10 +39,10 @@ vi.mock('../../external-editors/external-editor-launch', async (importOriginal) 
   ...(await importOriginal<object>()),
   launchExternalEditor: launch
 }))
-vi.mock('./linked-file-inspection', () => ({ inspectLinkedFile: vi.fn(async () => 'open') }))
+vi.mock('./linked-file-inspection', () => ({ inspectLinkedFile }))
 vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => ({
   ...(await importOriginal<typeof AsarTransparentFs>()),
-  statWithoutArchiveLock: vi.fn(async () => ({ isFile: () => true, isDirectory: () => false }))
+  statWithoutArchiveLock
 }))
 
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -55,6 +60,8 @@ const realPlatform = process.platform
 
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
+  inspectLinkedFile.mockResolvedValue('open')
+  statWithoutArchiveLock.mockResolvedValue({ isFile: () => true, isDirectory: () => false })
   running.mockResolvedValue(true)
   runProcess.mockResolvedValue({ code: 0, stdout: 'D:\\App\\a.md\n' })
   const ipc: IpcHandleRegistrar = {
@@ -134,4 +141,36 @@ it('opens an extensionless WSL file as a file in VS Code', async () => {
     '--goto',
     '/mnt/d/App/Makefile'
   ])
+})
+
+it('opens a WSL project directory directly via shell.openPath using its Windows drive path', async () => {
+  statWithoutArchiveLock.mockResolvedValue({ isFile: () => false, isDirectory: () => true })
+  runProcess.mockResolvedValue({ code: 0, stdout: 'D:\\App\n' })
+  await expect(invoke('shell:openDirectory', '/mnt/d/App', 'runtime:wsl-ubuntu')).resolves.toEqual({
+    ok: true
+  })
+  expect(openPath).toHaveBeenCalledWith('D:\\App')
+  expect(reveal).not.toHaveBeenCalled()
+})
+
+it('refuses shell:openDirectory for non-directory files and remote hosts', async () => {
+  await expect(invoke('shell:openDirectory', 'C:\\App\\file.txt', 'local')).resolves.toEqual({
+    ok: false,
+    reason: 'not-found'
+  })
+  await expect(invoke('shell:openDirectory', '/srv/app', 'ssh:box')).resolves.toEqual({
+    ok: false,
+    reason: 'remote-runtime-unsupported'
+  })
+  expect(openPath).not.toHaveBeenCalled()
+})
+
+it('reveals launchable bundle directories instead of executing them in shell:openDirectory', async () => {
+  statWithoutArchiveLock.mockResolvedValue({ isFile: () => false, isDirectory: () => true })
+  inspectLinkedFile.mockResolvedValue('reveal')
+  await expect(invoke('shell:openDirectory', 'C:\\Apps\\Demo.app', 'local')).resolves.toEqual({
+    ok: true
+  })
+  expect(reveal).toHaveBeenCalledWith('C:\\Apps\\Demo.app')
+  expect(openPath).not.toHaveBeenCalled()
 })
