@@ -1,4 +1,5 @@
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
+import { REVIEW_START_POINT_REPLY_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { GitPushTarget, Worktree } from '../../../../../../shared/worktree/types'
@@ -18,7 +19,7 @@ export async function resolveGitHubReviewPushTarget(
             target,
             'worktree.resolvePrBase',
             { repo: repoId, prNumber },
-            { timeoutMs: 30_000 }
+            { timeoutMs: 30_000, responseTimeoutMs: REVIEW_START_POINT_REPLY_TIMEOUT_MS }
           )
     if ('error' in result) {
       console.warn(`Failed to resolve push target for PR #${prNumber}: ${result.error}`)
@@ -47,7 +48,7 @@ export async function resolveGitLabReviewPushTarget(
             target,
             'worktree.resolveMrBase',
             { repo: repoId, mrIid },
-            { timeoutMs: 30_000 }
+            { timeoutMs: 30_000, responseTimeoutMs: REVIEW_START_POINT_REPLY_TIMEOUT_MS }
           )
     if ('error' in result) {
       console.warn(`Failed to resolve push target for MR !${mrIid}: ${result.error}`)
