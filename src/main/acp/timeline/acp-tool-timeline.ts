@@ -1,4 +1,5 @@
 import type { AcpItemOwnership } from './acp-item-ownership'
+import { acpProviderTurnJoin } from '../turns/acp-compaction-turn'
 import { z } from 'zod'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -146,17 +147,18 @@ export class AcpToolTimeline {
 
   join(toolCallId: string): ProviderTimelineJoin {
     const turn = this.turn(toolCallId)
-    return { ...(turn === undefined ? {} : { turn }), scopeItems: [`tool:${toolCallId}`] }
+    return { ...acpProviderTurnJoin(turn), scopeItems: [`tool:${toolCallId}`] }
   }
 
   translate(
     raw: ToolCallUpdate,
     dialect: AcpDialect,
     join: ProviderTimelineJoin,
-    at?: number
+    at?: number,
+    ownerTurn?: string
   ): ProviderTimelineEvent[] {
     join = { ...join, ...this.join(raw.toolCallId), ...(join.turn ? { turn: join.turn } : {}) }
-    const turn = join.turn
+    const turn = join.turn ?? ownerTurn
     // Thread-scoped calls have no owning turn to end them, so they keep context until completion.
     const retain =
       turn === undefined

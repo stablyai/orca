@@ -111,7 +111,7 @@ export class AcpPromptTurns {
         compaction: {
           reply: '',
           notices: new AcpProvisionalFailureNotices(this.dialect),
-          followUp: Boolean(this.dialect.compactContinues && command.instructions)
+          followUp: this.dialect.compactContinues && command.instructions ? 'waiting' : undefined
         }
       }
       return {
@@ -153,7 +153,8 @@ export class AcpPromptTurns {
   /** What a compaction's frame renders instead of itself; undefined for any other frame. */
   absorb(
     prompt: AcpPromptTurn | undefined,
-    input: Parameters<AcpProvisionalFailureNotices['resolve']>[0]
+    input: Parameters<AcpProvisionalFailureNotices['resolve']>[0],
+    emitQuote: (entry: PendingAcpFailureNotice) => void
   ): ProviderTimelineEvent[] | undefined {
     if (!prompt?.compaction) {
       return acpOwnCompaction(input.update, this.dialect, input.join)
@@ -189,6 +190,12 @@ export class AcpPromptTurns {
           return []
         }
         compaction.noticeOrder = undefined
+        if (compaction.followUp) {
+          compaction.followUp = 'responding'
+          emitQuote(entry)
+          notices.observeEmitted(prompt.turn, entry.standard.update, true)
+          return []
+        }
         const appended = this.appendCompactionNoticeText(prompt, entry)
         notices.observeEmitted(prompt.turn, entry.standard.update, appended)
         return []
@@ -220,6 +227,7 @@ export class AcpPromptTurns {
     const leadingWhitespace =
       update?.sessionUpdate === 'agent_message_chunk' &&
       update.content.type === 'text' &&
+      !compaction.followUp &&
       !compaction.reply
     if (update && !leadingWhitespace && !mapped?.failure && !mapped?.failureDetail) {
       notices.observeEmitted(prompt.turn, update, true)

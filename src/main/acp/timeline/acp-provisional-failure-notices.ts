@@ -28,7 +28,7 @@ function chunkMessageId(update: SessionUpdate | undefined): string | undefined {
 }
 
 /** True only for new model output, never tool status updates, wakeups, or blank text chunks. */
-function isModelOutputUpdate(update: SessionUpdate | undefined): boolean {
+export function isModelOutputUpdate(update: SessionUpdate | undefined): boolean {
   if (!update) {
     return false
   }
