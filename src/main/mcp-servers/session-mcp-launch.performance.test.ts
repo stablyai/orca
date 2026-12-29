@@ -10,9 +10,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { botToolCredentialsPath, useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
-import { botToolsPath } from '../bots/bot-tools-path'
-import { changeBotToolEntries } from '../bots/bot-tools-file'
+import {
+  botToolCredentialsPath,
+  useBotToolCredentialsRoot
+} from '../bots/tools/bot-tool-credentials'
+import { botToolsPath } from '../bots/tools/bot-tools-path'
+import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
 import { removeMcpServer, setMcpServerAgentEnabled } from './mcp-host-list'
 import {
   sessionHostMcpChanges,
@@ -66,7 +69,6 @@ const tempDir = (prefix: string): string => {
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'the-token' }) }
 
 beforeEach(() => {
-  process.env.ORCA_MCP_SERVERS = '1'
   useBotToolCredentialsRoot(tempDir('mcp-credentials-'))
   setSecretStore({
     isEncryptionAvailable: () => true,
@@ -76,7 +78,6 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  delete process.env.ORCA_MCP_SERVERS
   useBotToolCredentialsRoot(null)
   _resetSecretStoreForTests()
   for (const dir of dirs.splice(0)) {

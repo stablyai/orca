@@ -1,3 +1,40 @@
+import type {
+  BrowserJavaScriptDialogAnswer,
+  BrowserJavaScriptDialogPrompt
+} from '../../../../../shared/browser/prompts/browser-javascript-dialog'
+
+export type FakeScreencastStream = {
+  pageId: string
+  params: unknown
+  viewportWidth: number | undefined
+  unsubscribeCount: number
+  sentBinary: Uint8Array<ArrayBufferLike>[]
+  emitReady: (extra?: { frameAck?: true; binaryControl?: true }) => void
+  emitFrame: (bytes: Uint8Array<ArrayBufferLike>) => void
+  emitViewportUpdated: (viewport?: {
+    viewportWidth?: number
+    viewportHeight?: number
+    deviceScaleFactor?: number
+    mobile?: boolean
+    requestId?: number
+  }) => void
+  emitViewportUpdateFailed: (message: string, requestId?: number) => void
+  emitEnd: () => void
+  emitStreamError: (message: string) => void
+  emitMalformedSuccess: () => void
+  emitResponseFailure: (code: string, message: string) => void
+  emitTransportError: (code: string, message: string) => void
+  emitClose: () => void
+  emitDialog: (dialogType: string, message: string) => void
+  emitDialogClosed: () => void
+}
+
+export type DialogAsk = {
+  dialog: BrowserJavaScriptDialogPrompt
+  signal: AbortSignal
+  answer: (answer: BrowserJavaScriptDialogAnswer | null) => void
+}
+
 export type Gate = {
   wait: Promise<void>
   release: () => void

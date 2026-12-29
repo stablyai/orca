@@ -1,17 +1,19 @@
 import React, { useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SidebarActivityBadge, useSidebarActivitySummary } from './sidebar-activity-badge'
 import { activityThreadStatusId } from '@/components/activity/threads/activity-thread-presentation'
+import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasActivityThreadWorkspace } from '@/components/activity/thread-list/activity-thread-actions'
 import { useActivityThreadActionBindings } from '@/components/activity/thread-list/use-activity-thread-action-bindings'
-import { ActivityThreadListPane } from '@/components/activity/thread-list/activity-thread-list-pane'
+import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
+import { SidebarActivityList } from './sidebar-activity-list-preload'
 import { useAgentPaneThreads } from '@/components/activity/threads/use-agent-pane-threads'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
-import '@/components/activity/thread-list/activity-thread-controls'
 import { ActivityThreadOptionsMenu } from '@/components/activity/thread-list/activity-thread-options-menu'
 import type {
   ActivityGroupBy,
@@ -22,10 +24,11 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 /** Select threads by revealing their existing panes; threads whose panes are gone remain listed but inert. */
 export type SidebarAgentsListProps = {
-  active?: boolean
+  active: boolean
   readFilter: ThreadReadFilter
   setReadFilter: (filter: ThreadReadFilter) => void
   groupBy: ActivityGroupBy
@@ -39,13 +42,13 @@ export type SidebarAgentsListProps = {
 }
 
 export default function SidebarAgentsList({
-  active = true,
+  active,
   badgeTarget,
   badgeTooltipTarget,
   ...listProps
-}: SidebarAgentsListProps): React.JSX.Element | null {
-  useTranslation()
-  const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
+}: SidebarAgentsListProps & { visible: boolean }): React.JSX.Element | null {
+  useUiLanguageRevision()
+  const showChildAgents = useAppStoreKey('agentsShowChildAgents')
   const selectedPaneKey = useAppStore((s) =>
     active && s.activeWorktreeId ? getFocusedAgentPaneKeyForWorktree(s, s.activeWorktreeId) : null
   )
@@ -66,7 +69,7 @@ export default function SidebarAgentsList({
       continue
     }
     const status = activityThreadStatusId(thread)
-    if (status === 'waiting' || status === 'blocked') {
+    if (agentListStatusNeedsYou(status)) {
       counts.attention += 1
     } else if (status === 'working' || status === 'monitoring') {
       counts.working += 1
@@ -76,11 +79,13 @@ export default function SidebarAgentsList({
   const summary = useSidebarActivitySummary(counts)
   const badge = (
     <>
-      {badgeTarget ? createPortal(<SidebarActivityBadge summary={summary} />, badgeTarget) : null}
+      {badgeTarget
+        ? createPortal(<SidebarActivityBadge summary={summary} counts={counts} />, badgeTarget)
+        : null}
       {badgeTooltipTarget && summary ? createPortal(summary, badgeTooltipTarget) : null}
     </>
   )
-  if (!active) {
+  if (!active || (!listProps.visible && !SidebarActivityList.isLoaded())) {
     return badge
   }
 
@@ -93,6 +98,7 @@ export default function SidebarAgentsList({
 }
 
 function SidebarAgentsListBody({
+  visible,
   readFilter,
   setReadFilter,
   groupBy,
@@ -103,17 +109,16 @@ function SidebarAgentsListBody({
   scrollTopRef,
   threads
 }: Omit<SidebarAgentsListProps, 'active' | 'badgeTarget' | 'badgeTooltipTarget'> & {
+  visible: boolean
   threads: ReturnType<typeof useAgentPaneThreads>
 }): React.JSX.Element {
   const t = useTranslate()
-  // Subscribe here because the translated search row mounts conditionally.
-  useTranslation()
-  const compactMode = useAppStore((s) => s.agentsCompactMode)
-  const setCompactMode = useAppStore((s) => s.setAgentsCompactMode)
-  const showSearch = useAppStore((s) => s.agentsShowSearch)
-  const setShowSearch = useAppStore((s) => s.setAgentsShowSearch)
-  const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
-  const setShowChildAgents = useAppStore((s) => s.setAgentsShowChildAgents)
+  const compactMode = useAppStoreKey('agentsCompactMode')
+  const setCompactMode = appStoreActions.setAgentsCompactMode
+  const showSearch = useAppStoreKey('agentsShowSearch')
+  const setShowSearch = appStoreActions.setAgentsShowSearch
+  const showChildAgents = useAppStoreKey('agentsShowChildAgents')
+  const setShowChildAgents = appStoreActions.setAgentsShowChildAgents
   const activityFilterInputRef = useRef<HTMLInputElement | null>(null)
 
   const handleShowSearchChange = useCallback(
@@ -133,6 +138,7 @@ function SidebarAgentsListBody({
     storeData,
     effectiveSelectedPaneKey,
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     visibleThreadGroups
   } = threads
@@ -147,9 +153,12 @@ function SidebarAgentsListBody({
     markAllThreadsRead,
     hasUnreadThreads,
     hasCompletedThreads,
+    clearThread,
+    clearThreads,
     handleClearCompleted
   } = useActivityThreadActionBindings({
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     acknowledgeAgents: storeData.acknowledgeAgents,
     unacknowledgeAgents: storeData.unacknowledgeAgents
@@ -199,7 +208,9 @@ function SidebarAgentsListBody({
           />
         </div>
       ) : null}
-      <ActivityThreadListPane
+      <SidebarActivityList.WithFallback
+        recoveryEnabled={visible}
+        fallback={visible ? <LoadingMarker /> : null}
         activityFilterInputRef={activityFilterInputRef}
         query={query}
         onQueryChange={setQuery}
@@ -224,6 +235,8 @@ function SidebarAgentsListBody({
         onMarkThreadUnread={markThreadUnread}
         onMarkThreadsRead={markThreadsRead}
         onMarkThreadsUnread={markThreadsUnread}
+        onClearThread={clearThread}
+        onClearThreads={clearThreads}
         canJumpToWorkspace={canJumpToWorkspace}
         allowMarkUnreadWhenSelected
         showJumpAction={false}

@@ -42,9 +42,9 @@ export const SESSION_FIELD_OWNERS = {
   activeGroupIdByWorktree: 'view',
   activeConnectionIdsAtShutdown: 'carried',
   remoteSessionIdsByTabId: 'carried',
-  desktopRelayOwnerByTabId: 'carried',
-  desktopRelayAdoptionVersion: 'carried',
   lastVisitedAtByWorktreeId: 'view',
+  // Stamped by the host on its teammates' partition; no window writes it.
+  tabListChangedAtByWorktree: 'carried',
   defaultTerminalTabsAppliedByWorktreeId: 'layout',
   sleepingAgentSessionsByPaneKey: 'layout',
   terminalPtyIncarnationsByPaneKey: 'layout',
@@ -88,9 +88,15 @@ export type DesktopLayoutView = Pick<WorkspaceSessionState, ViewSessionField> & 
   editorDrafts: Record<string, Record<string, EditorDraft>>
 }
 
-export type EditorDraft = Pick<PersistedOpenFile, 'dirtyDraftContent' | 'lastKnownDiskSignature'>
+export const EDITOR_DRAFT_FIELDS = [
+  'dirtyDraftContent',
+  'lastKnownDiskSignature',
+  'strandedDrafts',
+  'fromProjectMove',
+  'workspaceMissing'
+] as const
 
-export const EDITOR_DRAFT_FIELDS = ['dirtyDraftContent', 'lastKnownDiskSignature'] as const
+export type EditorDraft = Pick<PersistedOpenFile, (typeof EDITOR_DRAFT_FIELDS)[number]>
 
 export const BROWSER_TAB_LAYOUT_FIELDS = [
   'id',
@@ -98,7 +104,8 @@ export const BROWSER_TAB_LAYOUT_FIELDS = [
   'sessionProfileId',
   'sessionPartition',
   'pageIds',
-  'createdAt'
+  'createdAt',
+  'clientHost'
 ] as const satisfies readonly (keyof BrowserWorkspace)[]
 
 /** Fields the workspace holds once for all its records. */
@@ -144,4 +151,18 @@ export type CarriedSessionFields = Pick<WorkspaceSessionState, CarriedSessionFie
   unplacedSleepingRecords: Record<string, SleepingAgentSessionRecord>
   unplacedIncarnations: Record<string, string>
   unplacedClosedTabs: ClosedTerminalTabTombstonesByTabId
+}
+
+/** Whether main owns the field's records on the main-owned layout path (a layout or legacy field). */
+export function isLayoutSessionField(field: string): boolean {
+  const owners: Readonly<Record<string, SessionFieldOwner>> = SESSION_FIELD_OWNERS
+  const owner = Object.hasOwn(owners, field) ? owners[field] : undefined
+  return owner === 'layout' || owner === 'legacy'
+}
+
+/** The save minus its layout fields: on the main-owned path a window's copy of them is never read. */
+export function withoutLayoutSessionFields<T extends object>(save: T): T {
+  const kept = Object.entries(save).filter(([field]) => !isLayoutSessionField(field))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the save minus some of its own fields.
+  return Object.fromEntries(kept) as T
 }

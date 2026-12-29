@@ -1,5 +1,6 @@
 import { ownRetainedString } from '../text/own-retained-string'
-import { boundedUtf8Prefix } from './bounded-utf8-prefix'
+import { clampUtf8TextPrefix } from '../text/utf8-byte-limits'
+import { withoutTerminalEscapePrefix } from './terminal-escape-prefix'
 
 export const NDJSON_MAX_LINE_BYTES = 16 * 1024 * 1024
 
@@ -86,10 +87,14 @@ export function createIncrementalNdjsonFramer(
     if (remainingBytes <= 0 || segment.length === 0) {
       return
     }
-    const prefix =
-      segmentBytes <= remainingBytes ? segment : boundedUtf8Prefix(segment, remainingBytes)
-    prefixSegments.push(prefix)
-    prefixBytes += prefix === segment ? segmentBytes : Buffer.byteLength(prefix, 'utf8')
+    if (segmentBytes <= remainingBytes) {
+      prefixSegments.push(segment)
+      prefixBytes += segmentBytes
+      return
+    }
+    // Once a segment is cut, stop: later chunks would splice past the cut text.
+    prefixSegments.push(clampUtf8TextPrefix(segment, remainingBytes))
+    prefixBytes = REJECTED_LINE_PREFIX_MAX_BYTES
   }
 
   const queuePausedCompleteInput = (complete: string, source: string): void => {
@@ -104,7 +109,7 @@ export function createIncrementalNdjsonFramer(
         maxLineBytes: maxQueuedCompleteInputBytes,
         observedBytes: pausedCompleteInputBytes + completeBytes,
         droppedCompleteRecords: true,
-        prefix: ownRetainedString(boundedUtf8Prefix(complete, REJECTED_LINE_PREFIX_MAX_BYTES))
+        prefix: ownRetainedString(clampUtf8TextPrefix(complete, REJECTED_LINE_PREFIX_MAX_BYTES))
       })
       return
     }
@@ -125,7 +130,7 @@ export function createIncrementalNdjsonFramer(
         kind: 'line-too-long',
         maxLineBytes: maxPendingInputBytes,
         observedBytes: suffixBytes,
-        prefix: ownRetainedString(boundedUtf8Prefix(suffix, REJECTED_LINE_PREFIX_MAX_BYTES))
+        prefix: ownRetainedString(clampUtf8TextPrefix(suffix, REJECTED_LINE_PREFIX_MAX_BYTES))
       })
       return
     }
@@ -189,9 +194,10 @@ export function createIncrementalNdjsonFramer(
           const line = lineSegments.length === 1 ? lineSegments[0] : lineSegments.join('')
           clearLine()
           if (!/^\s*$/.test(line) && (options.acceptLine?.(line) ?? true)) {
+            const text = withoutTerminalEscapePrefix(line)
             let parsed: unknown
             try {
-              parsed = JSON.parse(line)
+              parsed = JSON.parse(text)
             } catch (error) {
               onRejected({
                 kind: 'invalid-json',
@@ -200,7 +206,7 @@ export function createIncrementalNdjsonFramer(
               })
               continue
             }
-            onRecord(parsed, line)
+            onRecord(parsed, text)
           }
         }
       }
@@ -212,13 +218,36 @@ export function createIncrementalNdjsonFramer(
     }
   }
 
+  const resume = (): void => {
+    if (options.shouldPause?.() || (pendingInput === null && pausedCompleteInputBytes === 0)) {
+      return
+    }
+    const input = pendingInput
+    pendingInput = null
+    if (pausedCompleteInput.length > 0) {
+      const queued = pausedCompleteInput
+      pausedCompleteInput = []
+      pausedCompleteInputBytes = 0
+      process(queued.join(''))
+    }
+    if (input !== null) {
+      if (options.shouldPause?.()) {
+        // Keep the suffix behind records newly queued by a consumer that pauses again.
+        const queuedSuffix = pendingInput
+        pendingInput = null
+        const suffix = `${queuedSuffix ?? ''}${input}`
+        retainPendingSuffix(suffix, suffix)
+      } else {
+        process(input)
+      }
+    }
+  }
+
   return {
     feed(chunk): void {
-      if (pausedCompleteInputBytes > 0 && !options.shouldPause?.()) {
-        const queued = pausedCompleteInput
-        pausedCompleteInput = []
-        pausedCompleteInputBytes = 0
-        process(queued.join(''))
+      const hadQueuedRecords = pausedCompleteInputBytes > 0
+      if (hadQueuedRecords) {
+        resume()
       }
       const endedPausedSuffix = discardingPausedSuffix
       // The dropped tail follows the queued records; only new bytes can finish it.
@@ -238,36 +267,13 @@ export function createIncrementalNdjsonFramer(
         retainPausedInput(pendingInput + chunk)
         return
       }
-      if ((pausedCompleteInputBytes > 0 || endedPausedSuffix) && options.shouldPause?.()) {
+      if ((hadQueuedRecords || endedPausedSuffix) && options.shouldPause?.()) {
         retainPausedInput(chunk)
         return
       }
       process(chunk)
     },
-    resume(): void {
-      if (options.shouldPause?.() || (pendingInput === null && pausedCompleteInputBytes === 0)) {
-        return
-      }
-      const input = pendingInput
-      pendingInput = null
-      if (pausedCompleteInput.length > 0) {
-        const queued = pausedCompleteInput
-        pausedCompleteInput = []
-        pausedCompleteInputBytes = 0
-        process(queued.join(''))
-      }
-      if (input !== null) {
-        if (options.shouldPause?.()) {
-          // Keep the suffix behind records newly queued by a consumer that pauses again.
-          const queuedSuffix = pendingInput
-          pendingInput = null
-          const suffix = `${queuedSuffix ?? ''}${input}`
-          retainPendingSuffix(suffix, suffix)
-        } else {
-          process(input)
-        }
-      }
-    },
+    resume,
     takeTail(): string {
       const tail =
         discardingOversizedLine || discardingPausedSuffix

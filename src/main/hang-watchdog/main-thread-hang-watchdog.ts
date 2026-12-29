@@ -9,6 +9,11 @@ import { getTraceFilePath, resolveObservabilityConsent } from '../observability'
 import { nativeHangCaptureDirectory } from './native-hang-capture-store'
 import { recordRecoveredMainThreadStall } from './recovered-stall-trace'
 import {
+  ensureMainBlockingCallSlot,
+  retireMainBlockingCallSlot
+} from '../diagnostics/main-blocking-call-slot'
+import { annotateMainThreadSyncFs } from '../diagnostics/main-sync-fs-annotation'
+import {
   HANG_WATCHDOG_CHECK_INTERVAL_MS,
   HANG_WATCHDOG_HEARTBEAT_INTERVAL_MS,
   HANG_WATCHDOG_STALL_MS,
@@ -65,14 +70,23 @@ export function installMainThreadHangWatchdog(options: {
       HANG_WATCHDOG_CHECK_INTERVAL_MS
     )
   }
+  // Before the spawn: the worker inherits the slot, and sync fs calls start naming themselves in it.
+  ensureMainBlockingCallSlot()
+  annotateMainThreadSyncFs()
   let worker: Worker
   try {
     worker = spawnWorkerThread(workerPath, {
       name: 'orca-main-thread-hang-watchdog',
-      workerData
+      workerData,
+      resourceLimits: {
+        maxYoungGenerationSizeMb: 2,
+        maxOldGenerationSizeMb: 32,
+        codeRangeSizeMb: 16
+      }
     })
   } catch (error) {
     console.error('[hang-watchdog] failed to start watchdog worker:', error)
+    retireMainBlockingCallSlot()
     return null
   }
   let stopped = false
@@ -129,6 +143,7 @@ export function installMainThreadHangWatchdog(options: {
   })
   worker.once('exit', () => {
     stopped = true
+    retireMainBlockingCallSlot()
     app.off('will-quit', stop)
     removePowerListeners()
     clearInterval(heartbeatTimer)

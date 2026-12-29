@@ -15,26 +15,38 @@ type Props = {
 // Use getSnapshotBeforeUpdate to capture nested scroll boxes before DOM changes, then restore deepest first.
 export class MobileNativeChatScrollRootsBoundary extends Component<Props> {
   getSnapshotBeforeUpdate(previous: Props): null {
-    if (Platform.OS === 'web' && previous.rowKeys.scope === this.props.rowKeys.scope) {
+    if (
+      Platform.OS === 'web' &&
+      previous.rowKeys.scope === this.props.rowKeys.scope &&
+      this.props.roots?.hasRoots()
+    ) {
       const moved = new Set(
         Array.from(previous.runPlacements ?? []).flatMap(([owner, row]) =>
           this.props.runPlacements?.get(owner) !== row ? [owner] : []
         )
       )
-      this.props.roots?.capture(moved, previous.layoutKey !== this.props.layoutKey)
+      this.props.roots.capture(moved, previous.layoutKey !== this.props.layoutKey)
     }
     return null
   }
 
   componentDidMount(): void {
-    this.props.roots?.restoreAll()
+    if (this.props.roots?.hasRoots()) {
+      this.props.roots.restoreAll()
+    }
   }
 
   componentDidUpdate(previous: Props): void {
+    const { roots } = this.props
+    if (!roots) {
+      return
+    }
     try {
-      this.props.roots?.restoreAll(previous.layoutKey !== this.props.layoutKey, false)
+      if (roots.hasRoots()) {
+        roots.restoreAll(previous.layoutKey !== this.props.layoutKey, false)
+      }
     } finally {
-      this.props.roots?.releaseHold()
+      roots.releaseHold()
     }
   }
 

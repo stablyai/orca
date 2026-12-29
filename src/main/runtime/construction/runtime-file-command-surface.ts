@@ -9,6 +9,7 @@ import type {
   RuntimeTerminalArtifactsSurface,
   RuntimeTerminalPathResolverSurface
 } from '../files/lazy-runtime-file-transfer-commands'
+import type { RuntimeFileCommands } from '../files/runtime-file-commands'
 import type { RuntimeFileWatchesSurface } from '../files/watch/lazy-runtime-file-watches'
 
 export type RuntimeFileCommandSurface = RuntimeFileSearchSurface &
@@ -29,22 +30,16 @@ export type RuntimeFileCommandSurface = RuntimeFileSearchSurface &
 
 export function installRuntimeFileCommandSurface(
   target: RuntimeFileCommandSurface,
-  fileSearch: RuntimeFileSearchSurface,
-  terminalArtifacts: RuntimeTerminalArtifactsSurface,
-  fileAccess: RuntimeFileAccessSurface,
-  fileReads: RuntimeFileReadsSurface,
-  fileMutations: RuntimeFileMutationsSurface,
-  stagedFileSaveCommands: RuntimeStagedFileSavesSurface,
-  fileWatches: Pick<RuntimeFileWatchesSurface, 'readFileExplorerDir' | 'watchFileExplorer'>,
-  terminalPaths: RuntimeTerminalPathResolverSurface
+  files: RuntimeFileCommands
 ): void {
+  const { search, terminalArtifacts, access, reads, mutations, watches, terminalPaths } = files
   Object.assign(target, {
-    listMobileFiles: fileSearch.listMobileFiles.bind(fileSearch),
-    searchMobileFilePaths: fileSearch.searchMobileFilePaths.bind(fileSearch),
-    searchQuickOpenFilePaths: fileSearch.searchQuickOpenFilePaths.bind(fileSearch),
-    openMobileFile: fileAccess.openMobileFile.bind(fileAccess),
-    openMobileDiff: fileAccess.openMobileDiff.bind(fileAccess),
-    readMobileFile: fileReads.readMobileFile.bind(fileReads),
+    listMobileFiles: search.listMobileFiles.bind(search),
+    searchMobileFilePaths: search.searchMobileFilePaths.bind(search),
+    searchQuickOpenFilePaths: search.searchQuickOpenFilePaths.bind(search),
+    openMobileFile: access.openMobileFile.bind(access),
+    openMobileDiff: access.openMobileDiff.bind(access),
+    readMobileFile: reads.readMobileFile.bind(reads),
     resolveTerminalPath: terminalPaths.resolveTerminalPath.bind(terminalPaths),
     readTerminalArtifactFile: terminalArtifacts.readTerminalArtifactFile.bind(terminalArtifacts),
     readTerminalArtifactPreview:
@@ -54,34 +49,32 @@ export function installRuntimeFileCommandSurface(
     writeTerminalArtifactFile: terminalArtifacts.writeTerminalArtifactFile.bind(terminalArtifacts),
     revokeTerminalFileGrantsForClient:
       terminalArtifacts.revokeTerminalFileGrantsForClient.bind(terminalArtifacts),
-    readFileExplorerDir: fileWatches.readFileExplorerDir.bind(fileWatches),
-    watchFileExplorer: fileWatches.watchFileExplorer.bind(fileWatches),
-    readFileExplorerPreview: fileReads.readFileExplorerPreview.bind(fileReads),
-    readChatImagePreview: fileReads.readChatImagePreview.bind(fileReads),
-    readFileExplorerChunk: fileReads.readFileExplorerChunk.bind(fileReads),
-    readHostFileChunk: fileReads.readHostFileChunk.bind(fileReads),
-    readDocPreviewFile: fileReads.readDocPreviewFile.bind(fileReads),
-    readDocPreviewChunk: fileReads.readDocPreviewChunk.bind(fileReads),
-    writeFileExplorerFile: fileMutations.writeFileExplorerFile.bind(fileMutations),
-    formatFileExplorerText: fileMutations.formatFileExplorerText.bind(fileMutations),
-    writeFileExplorerFileBase64: fileMutations.writeFileExplorerFileBase64.bind(fileMutations),
-    writeFileExplorerFileBase64Chunk:
-      fileMutations.writeFileExplorerFileBase64Chunk.bind(fileMutations),
-    createFileExplorerFile: fileMutations.createFileExplorerFile.bind(fileMutations),
-    createFileExplorerDir: fileMutations.createFileExplorerDir.bind(fileMutations),
-    createFileExplorerDirNoClobber:
-      fileMutations.createFileExplorerDirNoClobber.bind(fileMutations),
-    commitFileExplorerUpload: fileMutations.commitFileExplorerUpload.bind(fileMutations),
-    replaceFileExplorerFileWithUpload:
-      fileMutations.replaceFileExplorerFileWithUpload.bind(fileMutations),
-    renameFileExplorerPath: fileMutations.renameFileExplorerPath.bind(fileMutations),
-    copyFileExplorerPath: fileMutations.copyFileExplorerPath.bind(fileMutations),
-    deleteFileExplorerPath: fileMutations.deleteFileExplorerPath.bind(fileMutations),
-    searchRuntimeFiles: fileSearch.searchRuntimeFiles.bind(fileSearch),
-    listRuntimeFiles: fileSearch.listRuntimeFiles.bind(fileSearch),
-    listRuntimeMarkdownDocuments: fileAccess.listRuntimeMarkdownDocuments.bind(fileAccess),
-    pathsExistRuntimeFiles: fileAccess.pathsExistRuntimeFiles.bind(fileAccess),
-    statRuntimeFile: fileAccess.statRuntimeFile.bind(fileAccess),
-    stagedFileSaves: stagedFileSaveCommands
+    readFileExplorerDir: watches.readFileExplorerDir.bind(watches),
+    watchFileExplorer: watches.watchFileExplorer.bind(watches),
+    readFileExplorerPreview: reads.readFileExplorerPreview.bind(reads),
+    readChatImagePreview: reads.readChatImagePreview.bind(reads),
+    readFileExplorerChunk: reads.readFileExplorerChunk.bind(reads),
+    readHostFileChunk: reads.readHostFileChunk.bind(reads),
+    readDocPreviewFile: reads.readDocPreviewFile.bind(reads),
+    readDocPreviewChunk: reads.readDocPreviewChunk.bind(reads),
+    writeFileExplorerFile: mutations.writeFileExplorerFile.bind(mutations),
+    formatFileExplorerText: mutations.formatFileExplorerText.bind(mutations),
+    writeFileExplorerFileBase64: mutations.writeFileExplorerFileBase64.bind(mutations),
+    writeFileExplorerFileBase64Chunk: mutations.writeFileExplorerFileBase64Chunk.bind(mutations),
+    createFileExplorerFile: mutations.createFileExplorerFile.bind(mutations),
+    createFileExplorerDir: mutations.createFileExplorerDir.bind(mutations),
+    createFileExplorerDirNoClobber: mutations.createFileExplorerDirNoClobber.bind(mutations),
+    commitFileExplorerUpload: mutations.commitFileExplorerUpload.bind(mutations),
+    replaceFileExplorerFileWithUpload: mutations.replaceFileExplorerFileWithUpload.bind(mutations),
+    renameFileExplorerPath: mutations.renameFileExplorerPath.bind(mutations),
+    copyFileExplorerPath: mutations.copyFileExplorerPath.bind(mutations),
+    deleteFileExplorerPath: mutations.deleteFileExplorerPath.bind(mutations),
+    searchRuntimeFiles: search.searchRuntimeFiles.bind(search),
+    listRuntimeFiles: search.listRuntimeFiles.bind(search),
+    listRuntimeMarkdownDocuments: access.listRuntimeMarkdownDocuments.bind(access),
+    pathsExistRuntimeFiles: access.pathsExistRuntimeFiles.bind(access),
+    hostPathsExistRuntimeFiles: access.hostPathsExistRuntimeFiles.bind(access),
+    statRuntimeFile: access.statRuntimeFile.bind(access),
+    stagedFileSaves: files.stagedSaves
   } satisfies RuntimeFileCommandSurface)
 }

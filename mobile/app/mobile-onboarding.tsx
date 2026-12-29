@@ -11,7 +11,7 @@ import {
 } from '../src/onboarding/MobileOnboardingPage'
 import { parseMobileOnboardingSteps } from '../src/onboarding/mobile-onboarding-plan'
 import { PUSH_CURVE, PUSH_SLIDE_MS } from '../src/navigation/push-motion'
-import { useReducedMotionEnabled } from '../src/platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../src/platform/accessibility/use-reduced-motion'
 import { mobileOnboardingStylesSheet } from '../src/onboarding/mobile-onboarding-styles'
 import {
   saveDefaultSessionView,
@@ -56,7 +56,7 @@ function MobileOnboardingFlow({
   const [error, setError] = useState<string | null>(null)
   const choiceInFlightRef = useRef(false)
   const slideProgress = useRef(new Animated.Value(0)).current
-  const reducedMotionEnabled = useReducedMotionEnabled()
+  const reducedMotionEnabled = useReduceMotion()
 
   // Block Android hardware Back too; stack gesture settings alone cannot require every onboarding choice.
   useFocusEffect(

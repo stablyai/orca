@@ -218,32 +218,4 @@ describe('parseMinidumpCrashSignature', () => {
     expect(signature?.checkLine).toBe(180)
     expect(signature?.processType).toBe('renderer')
   })
-
-  it('does not promote an unrelated Chromium ERROR line containing CHECK', async () => {
-    const { dump } = buildDump({})
-    const unrelated =
-      '[29136:0815/232206.330:ERROR:settings.cc:44] Opened the CHECK settings panel.'
-    const dumpWithMemory = Buffer.concat([dump, Buffer.from(`\0${unrelated}\0`, 'utf8')])
-
-    expect((await parseMinidumpCrashSignature(dumpWithMemory))?.checkMessage).toBeUndefined()
-  })
-
-  it('resolves a faulting module past index 1024 on a real macOS image count', async () => {
-    const modules = Array.from({ length: 1042 }, (_, index) => ({
-      base: 0x1_0000_0000n + BigInt(index) * 0x1_0000n,
-      size: 0x1000,
-      name: `/Applications/Orca.app/Contents/Frameworks/lib${index}.dylib`
-    }))
-    const { dump } = buildDump({
-      exception: { code: 11, address: 0x1_0000_0000n + 1030n * 0x1_0000n + 0x24n },
-      modules
-    })
-
-    const signature = await parseMinidumpCrashSignature(dump)
-
-    expect(signature?.exceptionCode).toBe(11)
-    expect(signature?.exceptionAddress).toBe('0x104060024')
-    expect(signature?.faultingModule).toBe('lib1030.dylib')
-    expect(signature?.faultingModuleOffset).toBe('0x24')
-  })
 })

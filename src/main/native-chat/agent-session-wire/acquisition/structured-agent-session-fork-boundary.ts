@@ -11,12 +11,20 @@ type Checkpoint = NonNullable<
   Parameters<NonNullable<StructuredAgentSessionAdapter['copyConversation']>>[0]['checkpoint']
 >
 
+function messageAnchor(
+  identity: ReturnType<ReturnType<typeof savedRewindKeys>['nativeIdentity']> | undefined
+): { sessionId: string; uuid: string } | undefined {
+  return identity?.provider === 'claude' || identity?.provider === 'zcode'
+    ? { sessionId: identity.sessionId, uuid: identity.uuid }
+    : undefined
+}
+
 /** Fork admission follows the retained containing root, independently of rewind eligibility. */
 export function structuredAgentSessionForkBoundary(
   snapshot: AgentJournalSnapshot,
   record: AgentSessionRecord,
   throughItemId: string,
-  capability: 'checkpoint' | 'tip' = 'checkpoint'
+  capability: 'checkpoint' | 'tip' | 'portable' = 'checkpoint'
 ): { checkpoint: Checkpoint; latest: boolean; nextItemId: string | null; retained: string } | null {
   const { items } = agentSessionCurrentContextRows(snapshot.items, snapshot.submissions)
   const index = items.findIndex((item) => item.itemId === throughItemId)
@@ -49,26 +57,24 @@ export function structuredAgentSessionForkBoundary(
   const nextIdentity = next && keys.nativeIdentity(nextTurn?.userItemId ?? next.itemId)
   const identity = keys.nativeIdentity(selected.itemId)
   const opener = turn?.userItemId ? keys.nativeIdentity(turn.userItemId) : undefined
-  const head = record.providerHandleChain.at(-1)
+  // A portable fork never reads the agent's conversation, so its session may move on.
+  const head = capability === 'portable' ? undefined : record.providerHandleChain.at(-1)
   const settled = Boolean(
     next ||
     (turn && (turn.state === 'completed' || turn.state === 'interrupted')) ||
     record.lease.deathEvidence
   )
+  const rootMessage = messageAnchor(opener)
+  const throughMessage = messageAnchor(identity)
+  const beforeMessage = messageAnchor(nextIdentity)
   const checkpoint: Checkpoint = {
     selectedItemId: keys.providerKey(selected.itemId),
     settled,
     ...(turn ? { turnId: turn.providerTurnId ?? turn.turnId } : {}),
     ...(identity?.provider === 'codex' ? { turnId: identity.turnId } : {}),
-    ...(opener?.provider === 'claude'
-      ? { rootMessage: { sessionId: opener.sessionId, uuid: opener.uuid } }
-      : {}),
-    ...(identity?.provider === 'claude'
-      ? { throughMessage: { sessionId: identity.sessionId, uuid: identity.uuid } }
-      : {}),
-    ...(nextIdentity?.provider === 'claude'
-      ? { beforeMessage: { sessionId: nextIdentity.sessionId, uuid: nextIdentity.uuid } }
-      : {})
+    ...(rootMessage ? { rootMessage } : {}),
+    ...(throughMessage ? { throughMessage } : {}),
+    ...(beforeMessage ? { beforeMessage } : {})
   }
   return {
     checkpoint,

@@ -1,82 +1,55 @@
-import { disposeGitGraphHistory } from '../../git-graph/git-graph-tab-controllers'
-import { dropRenamedBufferLineEnding } from '../identity/editor-model-rename-handoff'
+import { dropRenamedBufferLineEnding } from '@/lib/editor/monaco/editor-model-rename-handoff'
+import { registerEditorViewStateOwnerResolver } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { StoreApi } from 'zustand'
 import type { editor } from 'monaco-editor'
+import {
+  liveViewOwnerKey,
+  releaseClosedFileViews,
+  releaseClosedTabViews,
+  type ViewStateStore
+} from './editor-view-state-owners'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import {
+  closedEditorTabOwnerKey as ownerKey,
+  createFencedMonacoRegistry,
   disposeClosedEditorModels,
   disposeClosedCheckDetailsReadingCache,
   keptClosedEditorTabs,
   type ClosedEditorTab
 } from './closed-editor-tab-disposal'
+import { disposeRegisteredGitGraphHistory } from '../../git-graph/git-graph-disposer-registry'
+import { hasDiffViewerModelPaths } from '../../diff/monaco-view/diff-monaco-model-disposal'
+import { createRetainedEditorModelTracker } from './closed-editor-tab-retained-models'
+import { toEditorModelUriWith as editUri } from '@/lib/editor/monaco/editor-model-uri-core'
 import {
-  hasDiffViewerModelPaths,
-  type MonacoModelRegistry,
-  type DisposableMonacoModel
-} from '../../diff/monaco-view/diff-monaco-model-disposal'
-import { toEditorModelUri } from '../identity/editor-model-uri'
-import { createEditorModelOwnerKeyCache } from '../identity/editor-model-owner-key-cache'
+  createEditorModelOwnerKeyCache,
+  ownerInputsEqual
+} from '../identity/editor-model-owner-key-cache'
 import type { EditorBufferViewIndex } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { EditorBufferKeptRecords } from '@/store/slices/editor/buffers/editor-buffer-kept'
 import type { EditorBufferRouteState } from '@/store/slices/editor/buffers/editor-buffer-identity-cache'
 
-type EditorStore = Pick<
-  StoreApi<
-    EditorBufferRouteState &
-      Partial<EditorBufferViewIndex> & {
-        openFiles: OpenFile[]
-        editorBufferKept?: EditorBufferKeptRecords
-      }
-  >,
-  'getState' | 'subscribe'
->
-type RetainedModel = {
-  files: Map<string, ClosedEditorTab>
-  detach: { dispose(): void }
-  dispose: { dispose(): void }
-}
-
-function ownerKey(file: ClosedEditorTab): string {
-  return JSON.stringify([file.id, file.mode, file.filePath, file.modelOwnerKey])
-}
+type EditorStoreState = EditorBufferRouteState &
+  Partial<EditorBufferViewIndex> &
+  ViewStateStore & {
+    editorBufferKept?: EditorBufferKeptRecords
+  }
+type EditorStore = Pick<StoreApi<EditorStoreState>, 'getState' | 'subscribe'>
 
 export function attachClosedEditorTabCleanup(
   store: EditorStore,
-  bridge = editorModelRegistry
+  bridge = editorModelRegistry,
+  bootstrapClosedTabs?: readonly ClosedEditorTab[]
 ): () => void {
   let registry = bridge.get()
   let previousState = store.getState()
-  let previousFiles = previousState.openFiles
   const pendingFiles = new Map<string, ClosedEditorTab>()
   const candidateModels = new Set<editor.ITextModel>()
-  const retainedModels = new Map<editor.ITextModel, RetainedModel>()
   let active = true
   let scheduled = false
   let generation = 0
-  const { ownerKeyOf, ownerKeyReaderFor, ownerInputsEqual } =
-    createEditorModelOwnerKeyCache(previousState)
-
-  const releaseRetainedModel = (model: editor.ITextModel): void => {
-    const retained = retainedModels.get(model)
-    if (!retained) {
-      return
-    }
-    retainedModels.delete(model)
-    retained.detach.dispose()
-    retained.dispose.dispose()
-    retained.files.clear()
-  }
-
-  const clearPending = (): void => {
-    generation += 1
-    scheduled = false
-    pendingFiles.clear()
-    candidateModels.clear()
-    for (const model of retainedModels.keys()) {
-      releaseRetainedModel(model)
-    }
-  }
+  let ownerKeyOf = createEditorModelOwnerKeyCache()
 
   const schedule = (): void => {
     if (!active || scheduled) {
@@ -93,25 +66,20 @@ export function attachClosedEditorTabCleanup(
     })
   }
 
-  const retainAttachedModel = (candidate: DisposableMonacoModel, file: ClosedEditorTab): void => {
-    if (!registry) {
-      return
-    }
-    // Re-resolve the model’s actual URI; diff models are not file: URIs.
-    const model = registry.editor.getModel(registry.Uri.parse(candidate.uri.toString()))
-    if (!model || model !== candidate) {
-      return
-    }
-    let retained = retainedModels.get(model)
-    if (!retained) {
-      retained = {
-        files: new Map(),
-        detach: model.onDidChangeAttached(schedule),
-        dispose: model.onWillDispose(() => releaseRetainedModel(model))
-      }
-      retainedModels.set(model, retained)
-    }
-    retained.files.set(ownerKey(file), file)
+  const {
+    retainedModels,
+    release: releaseRetainedModel,
+    retain: retainAttachedModel,
+    retainDiffTab,
+    clear: clearRetainedModels
+  } = createRetainedEditorModelTracker(ownerKey, schedule, () => registry)
+
+  const clearPending = (): void => {
+    generation += 1
+    scheduled = false
+    pendingFiles.clear()
+    candidateModels.clear()
+    clearRetainedModels()
   }
 
   const flush = (): void => {
@@ -146,12 +114,12 @@ export function attachClosedEditorTabCleanup(
           openFiles
             .filter((openFile) => openFile.mode === 'edit')
             .map((openFile) =>
-              toEditorModelUri(openFile.filePath, ownerKeyOf(openFile, currentState))
+              editUri(currentRegistry.Uri, openFile.filePath, ownerKeyOf(openFile, currentState))
             )
         )
       }
       return file.mode === 'edit'
-        ? openEditUris.has(toEditorModelUri(file.filePath, file.modelOwnerKey))
+        ? openEditUris.has(editUri(currentRegistry.Uri, file.filePath, file.modelOwnerKey))
         : openIds.has(file.id)
     }
     const disposeCaptured = (
@@ -161,41 +129,28 @@ export function attachClosedEditorTabCleanup(
       if (!currentRegistry) {
         return
       }
-      const fencedRegistry: MonacoModelRegistry = {
-        Uri: currentRegistry.Uri,
-        editor: {
-          getModel(uri) {
-            if (!currentRegistry.Uri.isUri(uri)) {
-              return null
-            }
-            const model = currentRegistry.editor.getModel(uri)
-            return model && models.has(model) ? model : null
-          },
-          getModels: () =>
-            [...models].filter((model) => currentRegistry.editor.getModel(model.uri) === model)
-        }
-      }
       disposeClosedEditorModels(
-        fencedRegistry,
+        createFencedMonacoRegistry(currentRegistry, models),
         files,
         retainAttachedModel,
         (file) => active && generation === flushGeneration && !stillOwned(file)
       )
     }
 
-    const kept = keptClosedEditorTabs(pendingFiles, store.getState().editorBufferKept, (uri) =>
-      currentRegistry.editor.getModel(currentRegistry.Uri.parse(uri))
+    const kept = keptClosedEditorTabs(
+      pendingFiles,
+      store.getState().editorBufferKept,
+      currentRegistry.Uri,
+      (uri) => currentRegistry.editor.getModel(currentRegistry.Uri.parse(uri)),
+      candidateModels
     )
     const files = [...pendingFiles.values()].filter((file) => !stillOwned(file) && !kept.has(file))
     const models = new Set(candidateModels)
     pendingFiles.clear()
     candidateModels.clear()
-    // Kept dirty records retain their models until record release.
-    for (const [file, model] of kept) {
+    for (const [file, keptModels] of kept) {
       pendingFiles.set(ownerKey(file), file)
-      if (model) {
-        candidateModels.add(model)
-      }
+      keptModels.forEach((model) => candidateModels.add(model))
     }
     disposeCaptured(files, models)
     if (active && generation !== flushGeneration) {
@@ -220,80 +175,113 @@ export function attachClosedEditorTabCleanup(
         continue
       }
       const closedFiles = [...retained.files.values()].filter((file) => !stillOwned(file))
-      if (closedFiles.length === 0) {
+      if (closedFiles.length === 0 && !retained.canReleaseDiffTab?.(store.getState())) {
         releaseRetainedModel(model)
       } else if (!model.isAttachedToEditor()) {
         releaseRetainedModel(model)
-        disposeCaptured(closedFiles, new Set([model]))
+        if (closedFiles.length) {
+          disposeCaptured(closedFiles, new Set([model]))
+        } else if (!model.canUndo() && !model.canRedo()) {
+          model.dispose()
+        }
       }
     }
   }
 
-  const unsubscribe = store.subscribe(() => {
-    const currentState = store.getState()
-    const openFiles = currentState.openFiles
-    const previous = previousFiles
-    const closedState = previousState
-    previousFiles = openFiles
-    previousState = currentState
-    if (
-      openFiles === previous &&
-      // Detach/rejoin can change model ownership without replacing openFiles.
-      currentState.editorBufferKept === closedState.editorBufferKept &&
-      ownerInputsEqual(currentState, closedState)
-    ) {
-      return
+  const captureDiffModels = (hasDiffOwner: boolean): void => {
+    if (hasDiffOwner && registry) {
+      registry.editor.getModels().forEach((model) => candidateModels.add(model))
     }
-    const priorOwnerOf = ownerKeyReaderFor(closedState)
-    const liveFiles = new Map(openFiles.map((file) => [file.id, file]))
-    let removed = false
-    let removedDiffOwner = false
-    for (const file of previous) {
-      const liveFile = liveFiles.get(file.id)
-      if (
-        !liveFile ||
-        liveFile.mode !== file.mode ||
-        liveFile.filePath !== file.filePath ||
-        (file.mode === 'edit' && ownerKeyOf(liveFile, currentState) !== priorOwnerOf(file))
-      ) {
-        const descriptor = {
-          id: file.id,
-          mode: file.mode,
-          filePath: file.filePath,
-          modelOwnerKey: priorOwnerOf(file)
-        }
-        if (file.mode === 'git-graph') {
-          disposeGitGraphHistory(file.id)
-        }
-        if (!liveFile) {
-          dropRenamedBufferLineEnding(file.id)
-        }
-        pendingFiles.set(ownerKey(descriptor), descriptor)
-        removed = true
-        if (file.mode === 'edit' && registry) {
-          const model = registry.editor.getModel(
-            registry.Uri.parse(toEditorModelUri(file.filePath, descriptor.modelOwnerKey))
-          )
-          if (model) {
-            candidateModels.add(model)
-          }
-        }
-        // Edit tabs that showed Changes mode own diff models too.
-        if (file.mode === 'diff' || (file.mode === 'edit' && hasDiffViewerModelPaths(file.id))) {
-          removedDiffOwner = true
-        }
-      }
+  }
+
+  const enqueueClosedDescriptor = (
+    descriptor: ClosedEditorTab,
+    liveFiles: ReadonlyMap<string, OpenFile>
+  ): boolean => {
+    const liveFile = liveFiles.get(descriptor.id)
+    if (descriptor.mode === 'git-graph' && liveFile?.mode !== 'git-graph') {
+      disposeRegisteredGitGraphHistory(descriptor.id)
     }
-    if (removedDiffOwner && registry) {
-      for (const model of registry.editor.getModels()) {
+    if (!liveFile) {
+      dropRenamedBufferLineEnding(descriptor.id)
+      releaseClosedFileViews(descriptor.id)
+    }
+    pendingFiles.set(ownerKey(descriptor), descriptor)
+    if (descriptor.mode === 'edit' && registry) {
+      const model = registry.editor.getModel(
+        registry.Uri.parse(editUri(registry.Uri, descriptor.filePath, descriptor.modelOwnerKey))
+      )
+      if (model) {
         candidateModels.add(model)
       }
     }
+    if (descriptor.mode === 'edit' && hasDiffViewerModelPaths(descriptor.id)) {
+      const diffDesc: ClosedEditorTab = {
+        id: descriptor.id,
+        mode: 'diff',
+        filePath: descriptor.filePath
+      }
+      pendingFiles.set(ownerKey(diffDesc), diffDesc)
+      return true
+    }
+    return descriptor.mode === 'diff'
+  }
+
+  const handleStateChange = (currentState: EditorStoreState): void => {
+    const openFiles = currentState.openFiles
+    const closedState = previousState
+    const priorOwnerOf = ownerKeyOf
     const keptChanged = currentState.editorBufferKept !== closedState.editorBufferKept
+    const sameOwners = ownerInputsEqual(currentState, closedState)
+    if (!sameOwners) {
+      ownerKeyOf = createEditorModelOwnerKeyCache()
+    }
+    const currentOwnerOf = ownerKeyOf
+    previousState = currentState
+    releaseClosedTabViews(closedState.unifiedTabsByWorktree, currentState, retainDiffTab)
+    if (openFiles === closedState.openFiles && !keptChanged && sameOwners) {
+      return
+    }
+    const liveFiles = new Map(openFiles.map((file) => [file.id, file]))
+    let removed = false
+    let removedDiffOwner = false
+    for (const file of closedState.openFiles) {
+      const liveFile = liveFiles.get(file.id)
+      if (
+        liveFile &&
+        liveFile.mode === file.mode &&
+        liveFile.filePath === file.filePath &&
+        (file.mode !== 'edit' ||
+          currentOwnerOf(liveFile, currentState) === priorOwnerOf(file, closedState))
+      ) {
+        continue
+      }
+      removed = true
+      const desc = {
+        id: file.id,
+        mode: file.mode,
+        filePath: file.filePath,
+        modelOwnerKey: priorOwnerOf(file, closedState)
+      }
+      removedDiffOwner = enqueueClosedDescriptor(desc, liveFiles) || removedDiffOwner
+    }
+    captureDiffModels(removedDiffOwner)
     if (removed || retainedModels.size > 0 || (keptChanged && pendingFiles.size > 0)) {
       schedule()
     }
-  })
+  }
+
+  const unregisterOwnerResolver = registerEditorViewStateOwnerResolver((owner) =>
+    liveViewOwnerKey(store.getState(), owner)
+  )
+  const unsubscribe = store.subscribe(() => handleStateChange(store.getState()))
+  if (bootstrapClosedTabs?.length) {
+    const liveFiles = new Map(store.getState().openFiles.map((file) => [file.id, file]))
+    captureDiffModels(
+      bootstrapClosedTabs.reduce((f, d) => enqueueClosedDescriptor(d, liveFiles) || f, false)
+    )
+    schedule()
+  }
   const unsubscribeRegistry = bridge.subscribe(() => {
     // Registry notifications invalidate callbacks, not custody of captured models.
     generation += 1
@@ -305,6 +293,7 @@ export function attachClosedEditorTabCleanup(
   })
   return () => {
     active = false
+    unregisterOwnerResolver()
     unsubscribe()
     unsubscribeRegistry()
     clearPending()

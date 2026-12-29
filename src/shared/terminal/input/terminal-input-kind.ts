@@ -8,6 +8,15 @@
  */
 export type TerminalInputKind = 'driving' | 'orchestration' | 'launch' | 'query-reply'
 
+export function isTerminalInputKind(value: unknown): value is TerminalInputKind {
+  return (
+    value === 'driving' ||
+    value === 'orchestration' ||
+    value === 'launch' ||
+    value === 'query-reply'
+  )
+}
+
 export function isDrivingInputKind(inputKind: TerminalInputKind): boolean {
   return inputKind === 'driving' || inputKind === 'orchestration'
 }

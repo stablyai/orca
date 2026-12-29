@@ -6,6 +6,7 @@ import {
   isValidBrowserAnnotationViewportBridgeToken,
   type BrowserAnnotationViewportBridgeMarker
 } from '../../browser/annotations/browser-annotation-viewport-bridge'
+import { GRAB_BUDGET } from '../../browser/element-grab/browser-grab-types'
 
 const finite = lazyZodSchema(() => z.number().finite())
 
@@ -39,7 +40,7 @@ export const GrabViewportBridge = lazyZodSchema(() =>
       isValidBrowserAnnotationViewportBridgeMarkers,
       { message: 'Invalid annotation markers' }
     ),
-    selectionId: z.string().max(80).optional(),
+    selectionId: z.string().max(GRAB_BUDGET.capturedAtMaxLength).optional(),
     token: z.custom<string>(isValidBrowserAnnotationViewportBridgeToken, {
       message: 'Invalid annotation bridge token'
     })
@@ -53,5 +54,11 @@ export const GrabPickedPresent = lazyZodSchema(() =>
   BrowserTarget.extend({
     selectionId: z.string().min(1).max(200),
     interactive: z.boolean().optional()
+  })
+)
+
+export const GrabNavigate = lazyZodSchema(() =>
+  BrowserTarget.extend({
+    direction: z.enum(['up', 'down', 'left', 'right'])
   })
 )

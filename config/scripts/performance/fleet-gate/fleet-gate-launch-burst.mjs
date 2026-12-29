@@ -131,7 +131,7 @@ export async function createChatBurst(page, count, offset, prompt) {
             .call({ method: 'agentSession.create', params })
             .catch((error) => ({ ok: false, error: String(error?.message ?? error) }))
           return reply.ok && reply.result?.ok !== false
-            ? { sessionId }
+            ? { sessionId, worktreeId: worktree.id }
             : {
                 refusal: JSON.stringify(reply.error ?? reply.result?.refusal ?? reply).slice(0, 200)
               }
@@ -140,6 +140,7 @@ export async function createChatBurst(page, count, offset, prompt) {
       return {
         requested: worktrees.length,
         sessionIds: replies.filter((reply) => reply.sessionId).map((reply) => reply.sessionId),
+        sessions: replies.filter((reply) => reply.sessionId),
         refused: replies.filter((reply) => reply.refusal).map((reply) => reply.refusal)
       }
     },
@@ -194,11 +195,13 @@ export function countOwnershipRefusals(stderrText, userDataDir) {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory() && depth < 3) {
         visit(full, depth + 1)
-      } else if (entry.isFile() && /\.(log|ndjson|jsonl)$/.test(entry.name)) {
-        if (fs.statSync(full).size < 64 * 1024 * 1024) {
-          const text = fs.readFileSync(full, 'utf8')
-          count += (text.match(new RegExp(OWNERSHIP_REFUSAL.source, 'gi')) ?? []).length
-        }
+      } else if (
+        entry.isFile() &&
+        /\.(log|ndjson|jsonl)$/.test(entry.name) &&
+        fs.statSync(full).size < 64 * 1024 * 1024
+      ) {
+        const text = fs.readFileSync(full, 'utf8')
+        count += (text.match(new RegExp(OWNERSHIP_REFUSAL.source, 'gi')) ?? []).length
       }
     }
   }

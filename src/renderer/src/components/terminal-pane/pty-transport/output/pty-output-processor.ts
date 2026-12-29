@@ -2,6 +2,7 @@ import {
   extractAllOscTitles,
   extractAllOscTitleEntries
 } from '../../../../../../shared/agent-status/title/osc-title-extraction'
+import { extractOpenOscTitleTail } from '../../../../../../shared/agent-status/title/osc-title-scan-tail'
 import {
   createAgentStatusOscProcessor,
   type ProgramActivityChange
@@ -40,7 +41,6 @@ export type PtyOutputProcessorOptions = Pick<
 export type ProcessPtyOutputOptions = {
   replayingBufferedData?: boolean
   suppressAttentionEvents?: boolean
-  clearBeforeReplay?: boolean
   pendingEscapeTailAnsi?: string
   kittyKeyboardFlags?: number
   snapshotSeq?: number
@@ -66,6 +66,8 @@ export function createPtyOutputProcessor({
   let processAgentStatusChunk = createAgentStatusOscProcessor()
   let scanProgramStatus = createProgramStatusSideEffectScanner()
   let partialEscapeTail = ''
+  // Unterminated OSC title prefix from earlier chunks, so titles split across chunks are still read.
+  let titleScanTail = ''
   const titleObserver = createPtyOutputTitleObserver({
     onTitleChange,
     onAgentBecameIdle,
@@ -106,16 +108,21 @@ export function createPtyOutputProcessor({
     suppressAttentionEvents: boolean,
     programActivity: readonly ProgramActivityChange[]
   ): void {
-    const scannedForTitles = Boolean(onTitleChange && data.includes('\x1b]'))
+    const carriedLength = titleScanTail.length
+    const titleInput = carriedLength > 0 ? `${titleScanTail}${data}` : data
+    const scannedForTitles = Boolean(onTitleChange && titleInput.includes('\x1b]'))
+    // A bare trailing ESC is already held back by the agent status processor.
+    titleScanTail = scannedForTitles ? extractOpenOscTitleTail(titleInput) : ''
     // Why offsets only with activity: ordinary chunks keep the cheaper title-only scan.
     const titleEntries =
-      scannedForTitles && programActivity.length > 0 ? extractAllOscTitleEntries(data) : null
+      scannedForTitles && programActivity.length > 0 ? extractAllOscTitleEntries(titleInput) : null
     const titles = titleEntries
       ? titleEntries.map((entry) => entry.title)
       : scannedForTitles
-        ? extractAllOscTitles(data)
+        ? extractAllOscTitles(titleInput)
         : []
-    const titleEnds = titleEntries?.map((entry) => entry.end)
+    // Activity offsets index `data`, so shift title ends past the carried prefix.
+    const titleEnds = titleEntries?.map((entry) => entry.end - carriedLength)
     const ignoredCursorNativeTitle = removeSuppressedCursorNativeTitles(
       titles,
       sideEffects.isDrained() ? titleObserver.getLastEmittedTitle() : null,
@@ -194,7 +201,6 @@ export function createPtyOutputProcessor({
     const programStatus = scanProgramStatus(data)
     if (options.replayingBufferedData && callbacks.onReplayData) {
       const replayMeta = {
-        ...(options.clearBeforeReplay === false ? { clearBeforeReplay: false } : {}),
         ...(options.pendingEscapeTailAnsi
           ? { pendingEscapeTailAnsi: options.pendingEscapeTailAnsi }
           : {}),
@@ -223,8 +229,15 @@ export function createPtyOutputProcessor({
     } else {
       callbacks.onData?.(data)
     }
+    if (options.replayingBufferedData) {
+      titleScanTail = ''
+    }
     // Why only activity: the execution host owns OSC 7501 rows, their lifetime and hook precedence.
     enqueueSideEffects(data, processed.payloads, suppressAttentionEvents, programStatus.activity)
+    if (onTitleChange && options.pendingEscapeTailAnsi) {
+      // The snapshot's pending escape is the stream state the next live chunk continues.
+      titleScanTail = extractOpenOscTitleTail(options.pendingEscapeTailAnsi)
+    }
   }
 
   return {
@@ -236,17 +249,17 @@ export function createPtyOutputProcessor({
       scanProgramStatus = createProgramStatusSideEffectScanner()
       bellDetector.reset()
       partialEscapeTail = ''
+      titleScanTail = ''
     },
     pausePendingSideEffects: () => {
       sideEffects.pause()
       titleObserver.clearStaleTitleTimer()
     },
-    clearStaleTitleTimer: titleObserver.clearStaleTitleTimer,
     flushPendingSideEffects: sideEffects.flush,
-    resetBellDetector: () => bellDetector.reset(),
     resetAgentStatusCarry: () => {
       processAgentStatusChunk = createAgentStatusOscProcessor()
       scanProgramStatus = createProgramStatusSideEffectScanner()
+      titleScanTail = ''
     },
     getPendingEscapeTailAnsi: () => partialEscapeTail,
     disposePendingSideEffectGauge: sideEffects.disposeGauge

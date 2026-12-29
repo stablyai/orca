@@ -1,7 +1,6 @@
-import { MountedTerminalWorktrees } from './split-group-mount'
+import { MountedTerminalWorktrees } from '@/store/terminals/mounting/split-group-mount'
 import { useEffect, useRef } from 'react'
 import { useTerminalParkingWorkspaceChanges } from '../../terminal-pane/parking/use-terminal-parking-workspace-changes'
-import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
 import { useAppStore } from '../../../store/index'
 import {
   TERMINAL_HIDDEN_WORKTREE_RETENTION_TTL_MS,
@@ -12,19 +11,29 @@ import {
 } from '../../terminal-pane/parking/retention/terminal-hidden-worktree-retention'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { selectEvictionExemptTerminalTabIds } from '../../terminal-pane/parking/retention/terminal-eviction-exempt-tabs'
+import { OrdinaryParkCaptureEpisodes } from '../../terminal-pane/parking/capture/ordinary-park-capture-episodes'
 import { captureParkedTerminalBuffers } from '../../terminal-pane/parking/capture/parked-terminal-buffer-capture'
-import { warnTerminalLifecycleAnomaly } from '../../terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
+import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
+import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 import { recordTerminalWorktreeParkingDebugVerdicts } from '../../terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
 import { getTerminalWorktreeColdParkRecheckDelayMs } from '../../terminal-pane/parking/retention/terminal-cold-park-recheck-deadlines'
 import { haveSameIdSet } from '../workbench/terminal-workspace-model'
-import { collectTerminalParkingPassCandidates } from './terminal-parking-pass-candidates'
+import {
+  collectTerminalParkingPassCandidates,
+  scheduleColdParkRecheckTimer
+} from './terminal-parking-pass-candidates'
+import type { TerminalColdActivationController } from './terminal-cold-activation'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
-export function useTerminalParkingPass(controller: TerminalParkingFoundation): void {
+export function useTerminalParkingPass(
+  controller: TerminalParkingFoundation &
+    Partial<Pick<TerminalColdActivationController, 'mountedWorktreeMembershipRevision'>>
+): void {
   const {
     activeView,
     activityTerminalPortals,
     backgroundMountRevision,
+    mountedWorktreeMembershipRevision = 0,
     parkedCaptureDoneRef,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
@@ -51,6 +60,8 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
   const previousController = useRef<TerminalParkingFoundation | null>(null)
   const forcedParking = useRef<ReadonlySet<string>>(new Set())
   const exemptionByWorktree = useRef(new Map<string, ReadonlySet<string>>())
+  const ordinaryCapturesRef = useRef<OrdinaryParkCaptureEpisodes>(undefined!)
+  ordinaryCapturesRef.current ??= new OrdinaryParkCaptureEpisodes(invalidateTerminalParkingInputs)
   useEffect(() => {
     const previous = previousController.current
     previousController.current = controller
@@ -153,20 +164,22 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
     const repos = useAppStore.getState().repos
     // Capture before unmount while xterm still owns client scrollback; paired-parking capability
     // does not guarantee host buffer retention. Force-parks capture below under their eviction exemption.
-    // Why localOnly: the ordinary park is the every-hide cadence; its bytes stay off the upload.
+    ordinaryCapturesRef.current.retain(pass.nextParkedTerminalWorktreeIds)
     for (const worktreeId of changedParkedIds) {
       if (!pass.nextParkedTerminalWorktreeIds.has(worktreeId) || capturedParked.has(worktreeId)) {
         continue
       }
-      if (
-        captureParkedTerminalBuffers({
-          worktreeId,
-          tabIds: (tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id),
-          repos,
-          localOnly: true
-        })
-      ) {
+      const coverage = ordinaryCapturesRef.current.advance({
+        key: worktreeId,
+        worktreeId,
+        tabIds: (tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id),
+        repos
+      })
+      if (coverage === 'complete') {
         capturedParked.add(worktreeId)
+      } else if (coverage === 'pending' && !previousParked.has(worktreeId)) {
+        // Settling invalidates this workspace, and that pass commits the park.
+        pass.nextParkedTerminalWorktreeIds.delete(worktreeId)
       }
     }
     for (const id of exemptionByWorktree.current.keys()) {
@@ -206,8 +219,7 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
           captureParkedTerminalBuffers({
             worktreeId,
             tabIds: evictableTabIds,
-            repos,
-            localOnly: false
+            repos
           })
         ) {
           capturedParked.add(worktreeId)
@@ -271,12 +283,7 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
           : {})
       })
       if (delayMs !== null && delayMs > 0) {
-        const worktreeId = candidate.worktreeId
-        const timer = window.setTimeout(() => {
-          pass.parkingTimers.delete(worktreeId)
-          invalidateTerminalParkingInputs(worktreeId)
-        }, delayMs)
-        pass.parkingTimers.set(worktreeId, timer)
+        scheduleColdParkRecheckTimer(pass.parkingTimers, candidate.worktreeId, delayMs)
       }
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- `controller` is rebuilt every render; the pass reads only the listed values and stable refs.
@@ -286,6 +293,7 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
     activeView,
     activityTerminalPortals,
     backgroundMountRevision,
+    mountedWorktreeMembershipRevision,
     parkedCaptureDoneRef,
     pendingStartupByTabId,
     pairedRuntimeParkingEnvironmentIds,

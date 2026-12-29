@@ -52,14 +52,15 @@ export function useHostOfflineBanner({
   // connecting and the banner waits until the host is judged unreachable.
   const show =
     hasData &&
-    state !== 'connected' &&
+    // An outage the screen is sure of doesn't wait.
+    (state !== 'connected' || (outage && connState !== 'connected')) &&
     state !== 'auth-failed' &&
     (lastConnectedAt !== null || outage)
   if (!show) {
     return null
   }
-  // A nudge redials now instead of waiting out the reconnect backoff.
-  const retry = forceReconnect ?? (client ? () => client.notifyForeground('focus') : null)
+  // An app-resume nudge redials now and restarts the reconnect backoff.
+  const retry = forceReconnect ?? (client ? () => client.notifyForeground('app-resume') : null)
   const readThisDocument = asOf !== null && asOf >= mountedAt
   return {
     offline: outage || state === 'disconnected',

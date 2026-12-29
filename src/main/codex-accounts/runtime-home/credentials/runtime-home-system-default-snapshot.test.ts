@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { createSettings } from '../runtime-home-settings-test-fixtures'
@@ -13,6 +21,7 @@ import {
   getRuntimeCodexHomePath,
   getSharedRuntimeAuthProvenancePath,
   getSystemCodexAuthPath,
+  setRealHomeRoutableForTest,
   setupRuntimeHomeTest,
   teardownRuntimeHomeTest,
   testState
@@ -94,38 +103,6 @@ describe('CodexRuntimeHomeService', () => {
     expect(readFileSync(join(homeX2, 'auth.json'), 'utf-8')).toBe(authX)
   })
 
-  it('removes runtime auth when deselecting with a missing system-default snapshot', async () => {
-    const runtimeAuthPath = getRuntimeCodexAuthPath()
-    const managedAuth = createCodexAuthJson('user@example.com', 'acct-1', 'managed')
-    writeFileSync(runtimeAuthPath, managedAuth, 'utf-8')
-    const managedHomePath = createManagedAuth(testState.userDataDir, 'account-1', managedAuth)
-    const settings = createSettings({
-      codexManagedAccounts: [
-        {
-          id: 'account-1',
-          email: 'user@example.com',
-          managedHomePath,
-          providerAccountId: 'acct-1',
-          workspaceLabel: null,
-          workspaceAccountId: 'acct-1',
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
-      ],
-      activeCodexManagedAccountId: 'account-1'
-    })
-    const store = createStore(settings)
-
-    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
-    const service = new CodexRuntimeHomeService(asStore(store))
-
-    settings.activeCodexManagedAccountId = null
-    service.syncForCurrentSelection()
-
-    expect(existsSync(runtimeAuthPath)).toBe(false)
-  })
-
   it('repairs a corrupt system-default snapshot from the live ~/.codex auth on deselect', async () => {
     const runtimeAuthPath = getRuntimeCodexAuthPath()
     writeFileSync(getSystemCodexAuthPath(), '{"account":"system"}\n', 'utf-8')
@@ -170,56 +147,6 @@ describe('CodexRuntimeHomeService', () => {
     })
   })
 
-  it('clears an unknown active account id and removes untrusted runtime auth', async () => {
-    const runtimeAuthPath = getRuntimeCodexAuthPath()
-    writeFileSync(runtimeAuthPath, '{"account":"stale-managed"}\n', 'utf-8')
-    const settings = createSettings({
-      activeCodexManagedAccountId: 'missing-account'
-    })
-    const store = createStore(settings)
-
-    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
-    new CodexRuntimeHomeService(asStore(store))
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ activeCodexManagedAccountId: null })
-    )
-    expect(existsSync(runtimeAuthPath)).toBe(false)
-  })
-
-  it('reads back verified same-account refreshes on first sync after restart', async () => {
-    const runtimeAuthPath = getRuntimeCodexAuthPath()
-    const originalAuth = createCodexAuthJson('user@example.com', 'acct-1', 'original', 1_000)
-    const refreshedAuth = createCodexAuthJson('user@example.com', 'acct-1', 'refreshed', 2_000)
-    writeFileSync(runtimeAuthPath, refreshedAuth, 'utf-8')
-    const managedHomePath = createManagedAuth(testState.userDataDir, 'account-1', originalAuth)
-    const managedAuthPath = join(managedHomePath, 'auth.json')
-    const store = createStore(
-      createSettings({
-        codexManagedAccounts: [
-          {
-            id: 'account-1',
-            email: 'user@example.com',
-            managedHomePath,
-            providerAccountId: 'acct-1',
-            workspaceLabel: null,
-            workspaceAccountId: 'acct-1',
-            createdAt: 1,
-            updatedAt: 1,
-            lastAuthenticatedAt: 1
-          }
-        ],
-        activeCodexManagedAccountId: 'account-1'
-      })
-    )
-
-    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
-    new CodexRuntimeHomeService(asStore(store))
-
-    expect(readFileSync(managedAuthPath, 'utf-8')).toBe(refreshedAuth)
-    expect(readFileSync(runtimeAuthPath, 'utf-8')).toBe(refreshedAuth)
-  })
-
   it('restores system default when stale Codex credentials are rejected on deselect', async () => {
     const runtimeAuthPath = getRuntimeCodexAuthPath()
     writeFileSync(getSystemCodexAuthPath(), '{"account":"system-old"}\n', 'utf-8')
@@ -258,80 +185,61 @@ describe('CodexRuntimeHomeService', () => {
     expect(readFileSync(runtimeAuthPath, 'utf-8')).toBe('{"account":"system-old"}\n')
   })
 
-  it('keeps external Codex logout when deselecting managed account', async () => {
-    const runtimeAuthPath = getRuntimeCodexAuthPath()
-    writeFileSync(runtimeAuthPath, '{"account":"system-old"}\n', 'utf-8')
-    const managedHomePath = createManagedAuth(
-      testState.userDataDir,
-      'account-1',
-      '{"account":"managed"}\n'
-    )
-    const settings = createSettings({
-      codexManagedAccounts: [
-        {
-          id: 'account-1',
-          email: 'user@example.com',
-          managedHomePath,
-          providerAccountId: null,
-          workspaceLabel: null,
-          workspaceAccountId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
-      ],
-      activeCodexManagedAccountId: 'account-1'
-    })
-    const store = createStore(settings)
-
+  it('writes the provenance record once when signed-out syncs repeat', async () => {
+    setRealHomeRoutableForTest(false)
+    const store = createStore(createSettings())
     const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
     const service = new CodexRuntimeHomeService(asStore(store))
 
-    rmSync(runtimeAuthPath, { force: true })
-    settings.activeCodexManagedAccountId = null
+    const provenancePath = getSharedRuntimeAuthProvenancePath()
+    const initialIno = statSync(provenancePath, { bigint: true }).ino
+    expect(JSON.parse(readFileSync(provenancePath, 'utf-8'))).toEqual({
+      owner: 'system-default',
+      authJson: null
+    })
+
+    service.syncForCurrentSelection()
     service.syncForCurrentSelection()
 
-    expect(existsSync(runtimeAuthPath)).toBe(false)
+    expect(statSync(provenancePath, { bigint: true }).ino).toBe(initialIno)
+    expect(JSON.parse(readFileSync(provenancePath, 'utf-8'))).toEqual({
+      owner: 'system-default',
+      authJson: null
+    })
   })
 
-  it('captures a fresh system-default snapshot when re-entering managed mode', async () => {
-    const runtimeAuthPath = getRuntimeCodexAuthPath()
-    writeFileSync(getSystemCodexAuthPath(), '{"account":"system-1"}\n', 'utf-8')
-    const managedHomePath = createManagedAuth(
-      testState.userDataDir,
-      'account-1',
-      '{"account":"managed"}\n'
-    )
-    const settings = createSettings({
-      codexManagedAccounts: [
-        {
-          id: 'account-1',
-          email: 'user@example.com',
-          managedHomePath,
-          providerAccountId: null,
-          workspaceLabel: null,
-          workspaceAccountId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
-      ],
-      activeCodexManagedAccountId: 'account-1'
+  it('keeps a login change cut off after the pending record fenced from the wrong account', async () => {
+    const authA = createCodexAuthJson('a@example.com', 'acct-a', 'refresh-a')
+    const authB = createCodexAuthJson('b@example.com', 'acct-b', 'refresh-b')
+    const { SharedCodexHomeLayout } = await import('../shared-codex-home-layout')
+    const { SharedRuntimeAuthProvenance } = await import('./shared-runtime-auth-provenance')
+    const { SharedRuntimeAuthFile } = await import('./shared-runtime-auth-file')
+    const layout = new SharedCodexHomeLayout()
+    const provenance = new SharedRuntimeAuthProvenance(layout)
+    const runtimeAuth = new SharedRuntimeAuthFile(layout, provenance)
+
+    expect(runtimeAuth.write(authA, { owner: 'system-default' })).toBe(true)
+    provenance.persist({
+      owner: 'pending',
+      next: { owner: 'managed', accountId: 'account-b' },
+      runtimeAuthJson: authB
     })
-    const store = createStore(settings)
 
-    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
-    const service = new CodexRuntimeHomeService(asStore(store))
+    expect(JSON.parse(readFileSync(getSharedRuntimeAuthProvenancePath(), 'utf-8'))).toEqual({
+      owner: 'pending',
+      next: { owner: 'managed', accountId: 'account-b' },
+      runtimeAuthJson: authB
+    })
+    expect(provenance.resolveStatus()).toEqual({ kind: 'fenced' })
 
-    settings.activeCodexManagedAccountId = null
-    service.syncForCurrentSelection()
-    writeFileSync(getSystemCodexAuthPath(), '{"account":"system-2"}\n', 'utf-8')
-
-    settings.activeCodexManagedAccountId = 'account-1'
-    service.syncForCurrentSelection()
-    settings.activeCodexManagedAccountId = null
-    service.syncForCurrentSelection()
-
-    expect(readFileSync(runtimeAuthPath, 'utf-8')).toBe('{"account":"system-2"}\n')
+    writeFileSync(getRuntimeCodexAuthPath(), authB, 'utf-8')
+    expect(provenance.resolveStatus()).toEqual({
+      kind: 'committed',
+      provenance: { owner: 'managed', accountId: 'account-b' }
+    })
+    expect(JSON.parse(readFileSync(getSharedRuntimeAuthProvenancePath(), 'utf-8'))).toEqual({
+      owner: 'managed',
+      accountId: 'account-b'
+    })
   })
 })

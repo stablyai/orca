@@ -1,24 +1,43 @@
+import { cn } from '@/lib/class-names'
 import { useMemo } from 'react'
-import { projectionBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { createPortal } from 'react-dom'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatDockedTaskList } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-state'
+import { useNativeChatComposerTasksSlot } from '../../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatTaskList } from './NativeChatTaskList'
 
 export function NativeChatDockedTaskList({
-  messages
+  messages,
+  turnKeys,
+  inline = false
 }: {
+  /** Rows as of their last change other than a streaming reply's text, so the list holds while
+   *  a reply streams. */
   messages: readonly NativeChatMessage[]
+  /** Each row's turn, by index into `messages`. */
+  turnKeys: readonly (string | undefined)[]
+  /** Keep inline (subagent sheets, standalone fixtures) rather than portaling into the tray stack. */
+  inline?: boolean
 }): React.JSX.Element | null {
-  // Task lists come from tool calls, never reply text, so the list holds while a reply streams.
-  const structure = projectionBesideStreamedText(messages)
-  const list = useMemo(() => nativeChatDockedTaskList(structure), [structure])
+  const list = useMemo(() => nativeChatDockedTaskList(messages, turnKeys), [messages, turnKeys])
+  const traySlot = useNativeChatComposerTasksSlot()
   if (!list) {
     return null
   }
+  if (!inline && traySlot.hosted) {
+    return traySlot.slot
+      ? createPortal(<NativeChatTaskList list={list} presentation="composer" />, traySlot.slot)
+      : null
+  }
   return (
-    // Under the worker chip, which sits on the transcript's end, the list keeps the dock's 8px gap.
-    <div className="shrink-0 px-3 pb-2 sm:px-4 [:is([data-native-chat-worker-dock],[data-native-chat-worker-chip-slot]):has([data-native-chat-background-tasks])+&]:pt-2">
-      <div className="mx-auto w-full max-w-(--chat-content-max-width)">
+    // In a subagent's view the open list shares a short pane with the transcript, so it scrolls.
+    <div className={cn('shrink-0 px-3 pb-2 sm:px-4', inline && 'flex max-h-1/3 flex-col')}>
+      <div
+        className={cn(
+          'mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-muted/30',
+          inline ? 'scrollbar-sleek min-h-0 overflow-y-auto' : 'overflow-hidden'
+        )}
+      >
         <NativeChatTaskList list={list} presentation="composer" />
       </div>
     </div>

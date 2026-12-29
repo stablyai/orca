@@ -4,7 +4,12 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { getMainHttpClient } from '../../network/http-client'
 import type { ManagedRuntime, ManagedRuntimePin } from '../../node-runtime/managed-runtime-release'
 import { followLatestRelease } from '../../node-runtime/managed-runtime-latest-release'
@@ -49,24 +54,40 @@ const channelSettingsSchema = lazyZodSchema(() =>
   })
 )
 
+type ClaudeUpdateChannel = 'latest' | 'stable'
+const channelReads = new Map<string, Promise<ClaudeUpdateChannel>>()
+const pinChannels = new WeakMap<ManagedRuntimePin, ClaudeUpdateChannel>()
+
+export const claudePinChannel = (pin: ManagedRuntimePin) => pinChannels.get(pin)
+
 /** Claude's own `autoUpdatesChannel`; managed settings win over the user's, and Claude defaults to latest. */
-export async function claudeUpdateChannel(
+export function claudeUpdateChannel(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
-): Promise<'latest' | 'stable'> {
+): Promise<ClaudeUpdateChannel> {
   const configDir = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
   const files = [join(configDir, 'settings.json'), claudeManagedSettingsFile(env, platform)]
-  const channels = await Promise.all(
+  const key = JSON.stringify(files)
+  const pending = channelReads.get(key)
+  if (pending) {
+    return pending
+  }
+  // Keep raw reads shared until settlement even when their release lookup is cancelled.
+  const read = Promise.all(
     files.map(async (path) => {
       try {
-        return channelSettingsSchema.safeParse(JSON.parse(await readFile(path, 'utf8'))).data
-          ?.autoUpdatesChannel
+        return channelSettingsSchema.safeParse(
+          JSON.parse(withoutByteOrderMark(await readFile(path, 'utf8')))
+        ).data?.autoUpdatesChannel
       } catch {
         return undefined
       }
     })
   )
-  return channels.findLast((channel) => channel !== undefined) ?? 'latest'
+    .then((channels) => channels.findLast((channel) => channel !== undefined) ?? 'latest')
+    .finally(() => channelReads.delete(key))
+  channelReads.set(key, read)
+  return read
 }
 
 async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin | null> {
@@ -74,8 +95,10 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   if (!platform) {
     return null
   }
+  const channel = await waitForPromiseWithSignal(claudeUpdateChannel(), signal)
+  throwIfSignalAborted(signal)
   const { fetch } = getMainHttpClient()
-  const versionResponse = await fetch(`${RELEASES}/${await claudeUpdateChannel()}`, { signal })
+  const versionResponse = await fetch(`${RELEASES}/${channel}`, { signal })
   if (!versionResponse.ok) {
     throw new Error(`Claude release lookup failed (${versionResponse.status})`)
   }
@@ -91,7 +114,7 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   if (manifest.version !== version || !build) {
     return null
   }
-  return {
+  const pin: ManagedRuntimePin = {
     version,
     url: `${RELEASES}/${version}/${platform}/${build.binary}`,
     archiveSha256: build.checksum,
@@ -99,6 +122,8 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
     format: 'file',
     members: [{ path: build.binary, sha256: build.checksum, bytes: build.size }]
   }
+  pinChannels.set(pin, channel)
+  return pin
 }
 
 async function validateClaudeRelease(

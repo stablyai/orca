@@ -13,11 +13,17 @@ import {
 const ascending = (values: Set<number>): number[] => [...values].sort((left, right) => left - right)
 const DTSTART = Date.parse('2027-01-01T00:00:00Z')
 
-function runsBetween(schedule: string, from: string, to: string, timezone?: string): string[] {
+function runsBetween(
+  schedule: string,
+  from: string,
+  to: string,
+  timezone?: string,
+  dtstart = DTSTART
+): string[] {
   const runs: string[] = []
   let after = Date.parse(from)
   for (;;) {
-    after = nextAutomationOccurrenceAfter(schedule, DTSTART, after, timezone)
+    after = nextAutomationOccurrenceAfter(schedule, dtstart, after, timezone)
     if (after > Date.parse(to)) {
       return runs
     }
@@ -48,10 +54,6 @@ describe('cron numbers in JavaScript notation (#49684)', () => {
       expect(isValidAutomationSchedule(schedule)).toBe(false)
     }
   )
-
-  it('accepts decimal and named cron numbers as new input', () => {
-    expect(isValidAutomationCronSchedule('05 9 1-15/2 JAN-mar MON-fri')).toBe(true)
-  })
 
   it('still runs a persisted hexadecimal minute at its old value', () => {
     expect(isRunnableAutomationSchedule('0x10 * * * *')).toBe(true)
@@ -112,27 +114,103 @@ describe.skipIf(process.platform === 'win32')('cron occurrence local-time contro
   })
 })
 
-// The automation's own zone takes the Intl path, which runs on every platform.
-describe('cron fixed times across DST in a named zone', () => {
-  const zone = 'America/New_York'
+describe('cron minute steps with a fixed hour across DST (#59253)', () => {
+  const dtstart = Date.parse('2026-01-01T00:00:00Z')
+  const newYork = 'America/New_York'
+  const berlin = 'Europe/Berlin'
+  const newYorkSpring = ['2026-03-07T12:00:00-05:00', '2026-03-09T12:00:00-04:00'] as const
+  const newYorkFall = ['2026-10-31T12:00:00-04:00', '2026-11-02T12:00:00-05:00'] as const
+  const berlinSpring = ['2026-03-28T12:00:00+01:00', '2026-03-30T12:00:00+02:00'] as const
+  const berlinFall = ['2026-10-24T12:00:00+02:00', '2026-10-26T12:00:00+01:00'] as const
 
-  it('fires a skipped time once and a repeated time once, as the RRULE preset does', () => {
-    const springForward = ['2027-03-13T12:00:00-05:00', '2027-03-15T12:00:00-04:00'] as const
-    const fallBack = ['2027-11-06T12:00:00-04:00', '2027-11-08T12:00:00-05:00'] as const
+  const nySpringGapRuns = [
+    '2026-03-08T07:00:00.000Z',
+    '2026-03-08T07:30:00.000Z',
+    '2026-03-09T06:00:00.000Z',
+    '2026-03-09T06:30:00.000Z'
+  ]
+  const nyFallRuns = [
+    '2026-11-01T05:00:00.000Z',
+    '2026-11-01T05:30:00.000Z',
+    '2026-11-02T06:00:00.000Z',
+    '2026-11-02T06:30:00.000Z'
+  ]
 
-    expect(runsBetween('30 2 * * *', ...springForward, zone)).toEqual([
-      '2027-03-14T07:30:00.000Z',
-      '2027-03-15T06:30:00.000Z'
-    ])
-    expect(runsBetween('FREQ=DAILY;BYHOUR=2;BYMINUTE=30', ...springForward, zone)).toEqual(
-      runsBetween('30 2 * * *', ...springForward, zone)
-    )
-    expect(runsBetween('30 1 * * *', ...fallBack, zone)).toEqual([
-      '2027-11-07T05:30:00.000Z',
-      '2027-11-08T06:30:00.000Z'
-    ])
-    expect(runsBetween('FREQ=DAILY;BYHOUR=1;BYMINUTE=30', ...fallBack, zone)).toEqual(
-      runsBetween('30 1 * * *', ...fallBack, zone)
-    )
+  it.each([
+    ['*/30 2 * * *', newYork, newYorkSpring, nySpringGapRuns],
+    ['0-59/30 2 * * *', newYork, newYorkSpring, nySpringGapRuns],
+    ['0,30 2 * * *', newYork, newYorkSpring, nySpringGapRuns],
+    [
+      '30 2 * * *',
+      newYork,
+      newYorkSpring,
+      ['2026-03-08T07:30:00.000Z', '2026-03-09T06:30:00.000Z']
+    ],
+    ['*/30 1 * * *', newYork, newYorkFall, nyFallRuns],
+    ['0-59/30 1 * * *', newYork, newYorkFall, nyFallRuns],
+    ['0,30 1 * * *', newYork, newYorkFall, nyFallRuns],
+    ['30 1 * * *', newYork, newYorkFall, ['2026-11-01T05:30:00.000Z', '2026-11-02T06:30:00.000Z']],
+    [
+      '*/30 2 * * *',
+      berlin,
+      berlinSpring,
+      [
+        '2026-03-29T01:00:00.000Z',
+        '2026-03-29T01:30:00.000Z',
+        '2026-03-30T00:00:00.000Z',
+        '2026-03-30T00:30:00.000Z'
+      ]
+    ],
+    [
+      '*/30 2 * * *',
+      berlin,
+      berlinFall,
+      [
+        '2026-10-25T00:00:00.000Z',
+        '2026-10-25T00:30:00.000Z',
+        '2026-10-26T01:00:00.000Z',
+        '2026-10-26T01:30:00.000Z'
+      ]
+    ]
+  ])('%s in %s fires each wall time once, like the list form', (schedule, zone, window, runs) => {
+    expect(runsBetween(schedule, window[0], window[1], zone, dtstart)).toEqual(runs)
+  })
+
+  it.each(['*/30 23 * * *', '0,30 23 * * *'])(
+    '%s keeps both runs that the Nuuk gap moves past midnight',
+    (schedule) => {
+      expect(
+        runsBetween(
+          schedule,
+          '2026-03-28T12:00:00Z',
+          '2026-03-30T12:00:00Z',
+          'America/Nuuk',
+          dtstart
+        )
+      ).toEqual([
+        '2026-03-29T01:00:00.000Z',
+        '2026-03-29T01:30:00.000Z',
+        '2026-03-30T00:00:00.000Z',
+        '2026-03-30T00:30:00.000Z'
+      ])
+    }
+  )
+
+  it('keeps interval schedules on real elapsed time through the same transitions', () => {
+    expect(
+      runsBetween('*/15 * * * *', '2026-11-01T05:40:00Z', '2026-11-01T06:20:00Z', newYork, dtstart)
+    ).toEqual(['2026-11-01T05:45:00.000Z', '2026-11-01T06:00:00.000Z', '2026-11-01T06:15:00.000Z'])
+    expect(
+      runsBetween(
+        '*/15 0-6 * * *',
+        '2026-11-01T05:40:00Z',
+        '2026-11-01T06:20:00Z',
+        newYork,
+        dtstart
+      )
+    ).toEqual(['2026-11-01T05:45:00.000Z', '2026-11-01T06:00:00.000Z', '2026-11-01T06:15:00.000Z'])
+    expect(
+      runsBetween('0 */2 * * *', '2026-10-24T23:00:00Z', '2026-10-25T03:00:00Z', berlin, dtstart)
+    ).toEqual(['2026-10-25T00:00:00.000Z', '2026-10-25T01:00:00.000Z', '2026-10-25T03:00:00.000Z'])
   })
 })

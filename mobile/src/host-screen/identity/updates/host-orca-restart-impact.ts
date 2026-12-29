@@ -48,3 +48,21 @@ export function restartImpactShown(
     next.impact.terminalPtyIds.length <= shown.impact.terminalPtyIds.length
   )
 }
+
+/** Identity of one followed update: compared by reference, never read. */
+export type RestartImpactOwner = Record<string, never>
+
+// Restart-impact reads per followed update, the sheet's and Restart's recheck in one sequence.
+const impactReads = new WeakMap<RestartImpactOwner, number>()
+
+/** Numbers a restart-impact read for this update's owner. */
+export function startImpactRead(owner: RestartImpactOwner): number {
+  const readNumber = (impactReads.get(owner) ?? 0) + 1
+  impactReads.set(owner, readNumber)
+  return readNumber
+}
+
+/** Whether no read for this owner started after this one. */
+export function newestImpactRead(owner: RestartImpactOwner, readNumber: number): boolean {
+  return impactReads.get(owner) === readNumber
+}

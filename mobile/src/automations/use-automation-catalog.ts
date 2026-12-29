@@ -1,5 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { translate } from '../i18n/mobile-i18n'
+import { triggerError } from '../platform/haptics/haptics'
 import {
   useCallback,
   useEffect,
@@ -20,7 +20,12 @@ import { hostQueryKey, type HostQueryTarget } from '../query/host-query-key'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import { readViewBase } from '../query/host-read-client'
 import { automationListRead } from './automation-operations'
-import { automationOutcomeUnknownMessage, automationErrorMessage } from './automation-error'
+import {
+  automationErrorMessage,
+  automationOutcomeUnknownMessage,
+  automationUpdateRefusal
+} from './automation-error'
+import { useRowsWithPausedBots } from './use-paused-automation-bots'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 type AutomationCatalog = {
@@ -33,7 +38,7 @@ type AutomationCatalog = {
 const NO_INPUT = {}
 // The paired desktop's list carries its SSH-owned automations too.
 const PAIRED_TARGET: HostQueryTarget = { exec: 'local' }
-// Server automation events are not relayed to phones yet (D16), so a visible server list polls.
+// Server automation events are not relayed to phones yet, so a visible server list polls.
 const SERVER_POLL_MS = 15_000
 
 async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatalog> {
@@ -64,6 +69,9 @@ const serverAutomationCatalogQuery = defineHostQuery<typeof NO_INPUT, Automation
   signal: undefined
 })
 
+const OUTCOME_UNKNOWN = 'outcome-unknown'
+type ActionWarning = { failure: unknown } | typeof OUTCOME_UNKNOWN
+
 export function useAutomationCatalog(
   hostId: string,
   client: RpcClient | null,
@@ -90,7 +98,9 @@ export function useAutomationCatalog(
     NO_INPUT,
     { refetchInterval: server ? SERVER_POLL_MS : false }
   )
-  const [actionError, setActionError] = useState<string | null>(null)
+  const rows = useRowsWithPausedBots(hostId, client, catalog.data?.rows ?? NO_ROWS, executionHost)
+  // What went wrong, kept untranslated so its line follows a language change and its kind is read from the failure.
+  const [actionWarning, setActionWarningState] = useState<ActionWarning | null>(null)
   const [busy, setBusy] = useState(false)
   const [connected, setConnected] = useState(client?.getState() === 'connected')
   const latestClient = useRef(client)
@@ -99,9 +109,9 @@ export function useAutomationCatalog(
   }, [client])
   const epoch = useRef(0)
   const warningAuthority = useRef(0)
-  const setActionWarning = useCallback((value: SetStateAction<string | null>) => {
+  const setActionWarning = useCallback((value: ActionWarning | null) => {
     warningAuthority.current++
-    setActionError(value)
+    setActionWarningState(value)
   }, [])
   const locked = useRef(false)
   const mounted = useRef(false)
@@ -182,15 +192,15 @@ export function useAutomationCatalog(
       if (current()) {
         accept(value)
       } else if (mounted.current) {
-        setActionWarning(automationOutcomeUnknownMessage(translate))
+        setActionWarning(OUTCOME_UNKNOWN)
       }
     } catch (failure) {
       if (mounted.current) {
-        setActionWarning(
-          current()
-            ? automationErrorMessage(failure, translate)
-            : automationOutcomeUnknownMessage(translate)
-        )
+        // An unknown outcome may have landed, so only a known failure buzzes.
+        if (current()) {
+          triggerError()
+        }
+        setActionWarning(current() ? { failure } : OUTCOME_UNKNOWN)
       }
     } finally {
       locked.current = false
@@ -202,16 +212,29 @@ export function useAutomationCatalog(
     }
   }
   // Reads while disconnected fail fast; the screen already says it is offline.
-  const readError =
-    catalog.error && !isHostNotConnectedError(catalog.error)
-      ? automationErrorMessage(catalog.error, t)
-      : null
+  const readFailure =
+    catalog.error && !isHostNotConnectedError(catalog.error) ? catalog.error : null
+  const readError = readFailure ? automationErrorMessage(readFailure, t) : null
+  const actionError =
+    actionWarning === null
+      ? null
+      : actionWarning === OUTCOME_UNKNOWN
+        ? automationOutcomeUnknownMessage(t)
+        : automationErrorMessage(actionWarning.failure, t)
+  const shownFailure =
+    actionWarning === null
+      ? readFailure
+      : actionWarning === OUTCOME_UNKNOWN
+        ? null
+        : actionWarning.failure
   return {
-    rows: catalog.data?.rows ?? NO_ROWS,
+    rows,
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,
     error: actionError ?? readError,
+    /** The shown error is a computer too old for phone automations. */
+    hostOutdated: automationUpdateRefusal(shownFailure) === 'host',
     setError: setActionWarning,
     busy,
     connected,
@@ -233,14 +256,15 @@ export function useAutomationCatalog(
 const NO_ROWS: MobileAutomationRow[] = []
 const NO_CAPABILITIES: readonly string[] = []
 
-/** Opens the automation a link asked for once a list holds it; a fresh read without it drops the ask. */
+/** Opens the automation a link asked for once a list holds it; true once a fresh read lacks it. */
 export function useStartOnAutomation(
   catalog: Pick<ReturnType<typeof useAutomationCatalog>, 'loaded' | 'rows' | 'revision'>,
   automationId: string | undefined,
   open: (row: MobileAutomationRow) => void
-): void {
+): boolean {
   // A cached list from an earlier visit may predate the automation, so only a newer read settles it.
   const ask = useRef(automationId ? { id: automationId, after: catalog.revision } : null)
+  const [missing, setMissing] = useState(false)
   useEffect(() => {
     const pending = ask.current
     if (!pending || !catalog.loaded) {
@@ -251,7 +275,10 @@ export function useStartOnAutomation(
       ask.current = null
       if (found) {
         open(found)
+      } else {
+        setMissing(true)
       }
     }
   })
+  return missing
 }

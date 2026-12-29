@@ -1,7 +1,7 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -21,7 +21,7 @@ export function NativeChatInlineVisualsSetting({
   const t = useTranslate()
   const enabled = settings.nativeChatInlineVisuals !== false
   const entry = getChatInlineVisualsSearchEntry()
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   // Skip the whole group, not just its row, so a filtered-out row leaves no empty slot.
   if (!forceVisible && !matchesSettingsSearch(query, [entry])) {
     return null

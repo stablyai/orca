@@ -1,5 +1,6 @@
 import type { PluginErrorCode } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginPanelCaller } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginLinkClick } from '../../../../shared/plugins/view/plugin-view-protocol'
 
 /**
  * What one admitted call carries to its side effect. `assertActive` throws once the plugin was
@@ -14,6 +15,8 @@ export type PluginHostCallScope = {
   pluginName?: string
   /** The open panel or editor that made the call; absent for workers. */
   panel?: PluginPanelCaller
+  /** Modifier keys of the Link or Markdown link click that made the call, if one did. */
+  click?: PluginLinkClick
   /** Writes to the plugin's log (`orca plugin logs`). */
   log?: (line: string) => void
   /** Aborts when the worker that made the call cancels it or exits. */

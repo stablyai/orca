@@ -1,4 +1,3 @@
-import { Loader2, Plus, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
@@ -8,40 +7,55 @@ import {
   systemDefaultCandidates
 } from '../scope/system-default-lanes'
 import { Button } from '../../../ui/button'
-import { ButtonGroup } from '../../../ui/button-group'
-import { Label } from '../../../ui/label'
 import { ClaudeIcon } from '../../../status-bar/accounts/provider-icons'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { ClaudeOAuthUsageSetting } from './claude-oauth-usage-setting'
-import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
-import { claudeAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
-import {
-  canOfferClaudeSignInLink,
-  ClaudeSignInLinkMenu,
-  withCopiedClaudeLink
-} from './claude-sign-in-link-menu'
-import { signInClaudeAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { HostAccountSignInPrompt } from '../sign-in/HostAccountSignInPrompt'
-import {
-  accountAdditionShownInPrompt,
-  cancelAccountAddition,
-  trackAccountAddition
-} from '../sign-in/account-add-cancel-target'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { AccountProvider, useAccountFilter } from '../account-provider'
+import { AccountRosterStatus } from '../account-roster-status'
+import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
-import { getClaudeAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
+import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
+import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { SavedAccountList } from '../provider-account-list'
+import { orderedAccountList } from '../accounts-pane-order'
+import { getClaudeSystemDefaultAuthWarning } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
   t: Translate = translate,
   intlLocale?: string
 ): React.JSX.Element {
+  return <ClaudeAccounts key="claude-accounts" model={model} t={t} intlLocale={intlLocale} />
+}
+
+function ClaudeAccounts({
+  model,
+  t,
+  intlLocale
+}: {
+  model: AccountsPaneSectionModel
+  t: Translate
+  intlLocale?: string
+}) {
+  const name = 'Claude'
+  const { query, match } = useAccountFilter(name)
+  const summary = managedProviderSummary(model, 'claude', t)
+  const searchText = (account: AccountsPaneSectionModel['visibleClaudeAccounts'][number]) => {
+    const runtimeView = getProviderAccountRuntime(account)
+    const plan = getObservedAccountPlan(model.claudeAccountUsage, account.id, runtimeView)
+    return [
+      account.email,
+      account.displayName,
+      getClaudeAccountOrganizationLabel(account, t),
+      plan,
+      getClaudeAccountRuntimeLabel(account, accountRuntime.label)
+    ]
+      .filter(Boolean)
+      .join(' ')
+  }
   const {
     accountRuntime,
     accountRuntimeSentenceLabel,
@@ -50,12 +64,9 @@ export function renderClaudeAccountsSection(
     claudeAccounts,
     claudeAction,
     isRemoteAccountScope,
-    recordFeatureInteraction,
-    remoteAccountScopeNotice,
     runClaudeAccountAction,
     settings,
     accountOwner,
-    systemClaudeActive,
     updateSettings,
     visibleClaudeAccounts,
     wslCapabilitiesLoading
@@ -78,6 +89,15 @@ export function renderClaudeAccountsSection(
   // System default belongs to the host home, never a WSL distro.
   const systemDefaultEmail =
     accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
+  const systemDefaultAuthWarning = summary.systemActive
+    ? getClaudeSystemDefaultAuthWarning({
+        runtime: accountRuntime.runtime,
+        systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
+        reading: summary.systemUsage
+      })
+    : null
+  const systemClaudeNeedsSignIn =
+    !skipsWslLanes && !shownLaneBlocked && systemDefaultAuthWarning !== null
   // Warn only with copy evidence; saving one’s own login as an account is normal.
   const systemDefaultIsSaved =
     !!systemDefaultEmail &&
@@ -86,153 +106,164 @@ export function renderClaudeAccountsSection(
     claudeAccounts.accounts.some(
       (account) => account.email.toLowerCase() === systemDefaultEmail.toLowerCase()
     )
-  const addDisabled = claudeAction !== 'idle' || wslCapabilitiesLoading || accountRuntimeUnavailable
-  // Remote additions must run login on the account owner rather than this device.
-  const addClaudeAccount = (copyLink: boolean): Promise<void> =>
-    runClaudeAccountAction('adding', () =>
-      trackAccountAddition('claude', accountOwner, () =>
-        accountOwner.kind === 'environment'
-          ? signInClaudeAccountOnHost(accountOwner)
-          : withCopiedClaudeLink(
-              copyLink,
-              window.api.claudeAccounts.add({
-                runtime: accountRuntime.runtime,
-                wslDistro: accountRuntime.wslDistro,
-                copyLink
-              })
-            )
-      )
-    )
+  const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+  const showSystem = match(systemLabel, systemDefaultEmail)
   return (
-    <div key="claude-accounts" id="accounts-claude" className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <ClaudeIcon size={16} />
-            {t('auto.components.settings.AccountsPane.26ef4b55be', 'Claude')}
-          </span>
-        }
-        description={t(
-          'auto.components.settings.AccountsPane.72b36ea174',
-          'Optional. Orca can use your normal Claude login; add accounts only if you want quick switching without moving chat sessions.'
+    <AccountProvider
+      id="accounts-claude"
+      name={name}
+      count={summary.count}
+      current={summary.current}
+      limits={systemClaudeNeedsSignIn ? null : summary.limits}
+      matches={showSystem}
+      matchedCount={
+        query
+          ? visibleClaudeAccounts.filter((account) => match(searchText(account))).length
+          : undefined
+      }
+      title={
+        <span className="flex items-center gap-2">
+          <ClaudeIcon size={16} />
+          {t('auto.components.settings.AccountsPane.26ef4b55be', 'Claude')}
+        </span>
+      }
+    >
+      <div
+        data-settings-search-title={t(
+          'auto.components.settings.AccountsPane.89b9a151c3',
+          'Claude accounts'
         )}
+        className="@container"
       >
-        <SearchableSetting
-          title={t('auto.components.settings.AccountsPane.89b9a151c3', 'Claude accounts')}
-          description={t(
-            'accounts.claude.profileSwitching',
-            'Switching applies to the next Claude you start in any tab.'
-          )}
-          keywords={['claude', 'account', 'rate limit', 'status bar', 'quota']}
-          className="space-y-3 py-3"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <Label>{t('auto.components.settings.AccountsPane.94d351af4a', 'Accounts')}</Label>
-              <p className="text-xs text-muted-foreground">
-                {isRemoteAccountScope
-                  ? t(
-                      'accounts.remoteScopeAccountsAddHere',
-                      'Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.',
-                      { value0: accountRuntimeSentenceLabel }
-                    )
-                  : t(
-                      'auto.components.settings.AccountsPane.c0a52abfc5',
-                      'Showing accounts for {{value0}}. New accounts are added there.',
-                      { value0: accountRuntimeSentenceLabel }
-                    )}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <ButtonGroup>
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onClick={() => void addClaudeAccount(false)}
-                  disabled={addDisabled}
-                  className="gap-1.5"
-                >
-                  {claudeAction === 'adding' ? (
-                    <Loader2 className="size-3 animate-spin" />
-                  ) : (
-                    <Plus className="size-3" />
-                  )}
-                  {t('auto.components.settings.AccountsPane.7e9977b560', 'Add account')}
-                </Button>
-                {!isRemoteAccountScope && canOfferClaudeSignInLink(accountRuntime.runtime) ? (
-                  <ClaudeSignInLinkMenu
-                    variant="outline"
-                    disabled={addDisabled}
-                    onCopyLink={() => void addClaudeAccount(true)}
-                  />
-                ) : null}
-              </ButtonGroup>
-              {/* Follow the running addition; hide Cancel only when its server prompt already offers it. */}
-              {claudeAction === 'adding' &&
-              !accountAdditionShownInPrompt('claude', accountOwner) ? (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() =>
-                    void cancelAccountAddition('claude', () =>
-                      window.api.claudeAccounts.cancelPendingLogin()
-                    )
-                  }
-                  className="gap-1.5 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-3" />
-                  {t('auto.components.settings.AccountsPane.dbb9626ed1', 'Cancel')}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          {remoteAccountScopeNotice}
-          {isRemoteAccountScope ? (
-            <HostAccountSignInPrompt
-              owner={accountOwner}
-              provider="claude"
-              hostLabel={accountRuntimeSentenceLabel}
-            />
-          ) : null}
-
-          <div className="space-y-2">
-            <AccountCard
-              title={
-                systemDefaultEmail
-                  ? t('accounts.claude.systemDefaultNamed', 'System default: {{value0}}', {
-                      value0: systemDefaultEmail
-                    })
-                  : t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
-              }
-              active={systemClaudeActive}
-              detail={
-                <span className="truncate">
-                  {skipsWslLanes || shownLaneBlocked
+        {!summary.loaded ? (
+          <AccountRosterStatus model={model} />
+        ) : (
+          <>
+            <SavedAccountList
+              {...orderedAccountList(
+                model.accountOrder,
+                'claude',
+                claudeAccounts.accounts,
+                visibleClaudeAccounts,
+                claudeAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading
+              )}
+              resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
+              t={t}
+              getSearchText={searchText}
+              emptyState={
+                <AccountCardPlaceholder>
+                  {isRemoteAccountScope
                     ? t(
-                        'accounts.selection.claudeWslLanesNotReset',
-                        "WSL Claude accounts can't be reset from here yet."
+                        'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
+                        '{{value0}} uses its default Claude login. Add accounts on that server.',
+                        { value0: accountRuntimeSentenceLabel }
                       )
                     : t(
-                        'auto.components.settings.AccountsPane.e05d0ff737',
-                        'Use your current {{value0}} Claude login.',
+                        'auto.components.settings.AccountsPane.3fe7862418',
+                        '{{value0}} uses its default Claude login until you add an account here.',
                         { value0: accountRuntimeSentenceLabel }
                       )}
-                </span>
+                </AccountCardPlaceholder>
               }
-              onSelect={() =>
-                void runClaudeAccountAction('select:system', () =>
-                  selectClaudeProviderAccount(accountOwner, {
-                    accountId: null,
-                    runtime: accountRuntime.runtime,
-                    wslDistro: accountRuntime.wslDistro
-                  })
-                )
-              }
-              selectDisabled={
-                claudeAction !== 'idle' || accountRuntimeUnavailable || shownLaneBlocked
+              renderAccount={(account, handle) =>
+                renderClaudeAccountRow(account, model, t, intlLocale, handle)
               }
             />
-            {systemDefaultIsSaved ? (
+            {showSystem && (
+              <AccountCard
+                label={joinAccountDetails([
+                  'Claude',
+                  systemLabel,
+                  systemDefaultEmail,
+                  accountRuntime.label
+                ])}
+                selecting={claudeAction === 'select:system'}
+                info={
+                  !systemClaudeNeedsSignIn &&
+                  summary.systemUsage && <AccountUsageDetails limits={summary.systemUsage} />
+                }
+                usage={
+                  !systemClaudeNeedsSignIn ? (
+                    <AccountUsageSummary limits={summary.systemUsage} />
+                  ) : undefined
+                }
+                title={
+                  systemDefaultEmail
+                    ? t('accounts.claude.systemDefaultNamed', 'System default: {{value0}}', {
+                        value0: systemDefaultEmail
+                      })
+                    : t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+                }
+                active={summary.systemActive}
+                attention={
+                  systemClaudeNeedsSignIn &&
+                  t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
+                }
+                detail={
+                  <>
+                    <span className="truncate">
+                      {shownLaneBlocked
+                        ? t(
+                            'accounts.selection.claudeWslLanesNotReset',
+                            "WSL Claude accounts can't be reset from here yet."
+                          )
+                        : skipsWslLanes
+                          ? t(
+                              'accounts.selection.claudeSwitchesHostOnly',
+                              'Switches the host only. WSL keeps its current Claude account.'
+                            )
+                          : systemClaudeNeedsSignIn
+                            ? systemDefaultAuthWarning === 'missing'
+                              ? t(
+                                  'accounts.claude.systemDefaultMissingSignIn',
+                                  'No Claude sign-in was found for {{value0}}.',
+                                  { value0: accountRuntimeSentenceLabel }
+                                )
+                              : t(
+                                  'accounts.claude.systemDefaultExpiredSignIn',
+                                  'The Claude login for {{value0}} needs a fresh sign-in.',
+                                  { value0: accountRuntimeSentenceLabel }
+                                )
+                            : t(
+                                'auto.components.settings.AccountsPane.e05d0ff737',
+                                'Use the Claude login on {{value0}}.',
+                                { value0: accountRuntimeSentenceLabel }
+                              )}
+                    </span>
+                    {systemClaudeNeedsSignIn && (
+                      <span className="block">
+                        {t(
+                          'accounts.claude.systemDefaultSignInHelp',
+                          'Run claude auth login in a new terminal on {{value0}}, then refresh usage.',
+                          { value0: accountRuntimeSentenceLabel }
+                        )}
+                      </span>
+                    )}
+                  </>
+                }
+                onSelect={
+                  // Reapplying this login cannot sign it in.
+                  systemClaudeNeedsSignIn
+                    ? undefined
+                    : () =>
+                        void runClaudeAccountAction('select:system', () =>
+                          selectClaudeProviderAccount(accountOwner, {
+                            accountId: null,
+                            runtime: accountRuntime.runtime,
+                            wslDistro: accountRuntime.wslDistro
+                          })
+                        )
+                }
+                selectDisabled={
+                  model.claudeAccountsLoaded === false ||
+                  claudeAction !== 'idle' ||
+                  accountRuntimeUnavailable ||
+                  shownLaneBlocked ||
+                  wslCapabilitiesLoading
+                }
+              />
+            )}
+            {showSystem && systemDefaultIsSaved ? (
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
                   {t(
@@ -250,61 +281,9 @@ export function renderClaudeAccountsSection(
                 </Button>
               </div>
             ) : null}
-            <SavedAccountList
-              accounts={visibleClaudeAccounts}
-              resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
-              t={t}
-              getSearchText={(account) => {
-                const runtimeView = getProviderAccountRuntime(account)
-                const plan = getObservedAccountPlan(
-                  model.claudeAccountPlans,
-                  account.id,
-                  runtimeView
-                )
-                return [
-                  account.email,
-                  account.displayName,
-                  getClaudeAccountOrganizationLabel(account, t),
-                  plan,
-                  getClaudeAccountRuntimeLabel(account, accountRuntime.label)
-                ]
-                  .filter(Boolean)
-                  .join(' ')
-              }}
-              emptyState={
-                <AccountCardPlaceholder>
-                  {isRemoteAccountScope
-                    ? t(
-                        'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
-                        'No managed Claude accounts on {{value0}}. It uses its system default Claude login; add accounts on that server.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )
-                    : t(
-                        'auto.components.settings.AccountsPane.3fe7862418',
-                        "No managed Claude accounts for {{value0}}. Orca will use that environment's system default Claude login until you add one here.",
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
-                </AccountCardPlaceholder>
-              }
-              renderAccount={(account) => renderClaudeAccountRow(account, model, t, intlLocale)}
-            />
-          </div>
-        </SearchableSetting>
-        {isRemoteAccountScope ? null : (
-          <ClaudeOAuthUsageSetting
-            settings={settings}
-            updateSettings={updateSettings}
-            recordFeatureInteraction={recordFeatureInteraction}
-          />
+          </>
         )}
-        {isRemoteAccountScope ? null : (
-          <RunningSessionSwitchSetting
-            copy={claudeAccountSwitchCopy(t)}
-            value={settings.claudeAccountSwitchRunningSessions}
-            onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
-          />
-        )}
-      </SettingsGroup>
-    </div>
+      </div>
+    </AccountProvider>
   )
 }

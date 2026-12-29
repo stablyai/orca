@@ -1,11 +1,11 @@
 import { View, Text, ActivityIndicator, type StyleProp, type ViewStyle } from 'react-native'
-import { spacing, typography, type MobilePalette } from '../../theme/mobile-theme'
+import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 import {
-  clampUsedPercent,
   getDisplayedUsagePercentage,
+  getUsageHealthTone,
   type UsagePercentageDisplay
 } from '../../../../src/shared/agent-usage/display/usage-percentage-display'
 import { useUsagePercentageDisplay } from './usage-percentage-display-preference'
@@ -19,15 +19,13 @@ export function usageBarFill(
   display: UsagePercentageDisplay,
   colors: MobilePalette
 ): { shown: number | null; color: string } {
-  // Why: round then clamp so bar width, color, and label share one value (desktop parity).
-  const used = usedPercent == null ? null : clampUsedPercent(usedPercent)
-  // Why: same consumption bands as desktop barColor (green <60, amber <80, red ≥80).
+  const tone = unavailable || usedPercent == null ? null : getUsageHealthTone(usedPercent)
   const color =
-    unavailable || used == null
+    tone == null
       ? colors.textMuted
-      : used >= 80
+      : tone === 'urgent'
         ? colors.statusRed
-        : used >= 60
+        : tone === 'warning'
           ? colors.statusAmber
           : colors.statusGreen
   // Colour follows consumption either way, so a nearly empty remainder stays red (desktop parity).
@@ -123,10 +121,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xs
   },
   usageBarStack: {
-    gap: 2
+    gap: spacing.xxs
   },
   usageBarBody: {
-    gap: 2
+    gap: spacing.xxs
   },
   usageBarBodyBeside: {
     flex: 1
@@ -137,7 +135,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xs
   },
   usageLabel: {
-    fontSize: typography.metaSize,
+    ...type.meta,
     color: colors.textMuted,
     minWidth: 22
   },
@@ -154,7 +152,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: 3
   },
   usageValue: {
-    fontSize: typography.metaSize,
+    ...type.meta,
     color: colors.textSecondary,
     minWidth: 36,
     textAlign: 'right'
@@ -163,7 +161,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     width: 36
   },
   usageResetText: {
-    fontSize: typography.metaSize,
+    ...type.meta,
     color: colors.textMuted
   }
 }))

@@ -13,6 +13,8 @@ export type OrchestrationWorkerServer = {
   peerFingerprint: string
   homePeerFingerprint?: string
   pairingRevision?: number
+  /** The host of an agent shared with this computer, reached over its share as a paired server. */
+  sharedHost?: true
 }
 
 /** Callers that already proved the contract, or that pin the pairing generation they resolved against. */
@@ -21,6 +23,9 @@ export type OrchestrationEnvironmentCallOptions = {
   prepareGuard?: RuntimeRequestGuard
   contractVerified?: boolean
   expectedEnvironmentPairingRevision?: number
+  /** Probe a server for a read without making it an active status/connection owner. */
+  observeOnly?: true
+  signal?: AbortSignal
   /** Only send if this host already has a ready connection; never wake an idle or disconnected server. */
   readyOnly?: boolean
 }
@@ -30,13 +35,15 @@ export type OrchestrationEnvironmentSendOptions = {
   prepareGuard?: RuntimeRequestGuard
   /** Send only to this host incarnation; any other answers runtime_environment_changed before sending. */
   expectedRuntimeId?: string
+  observeOnly?: true
+  signal?: AbortSignal
   /** Only send if this host already has a ready connection; never wake an idle or disconnected server. */
   readyOnly?: boolean
 }
 
 export type OrchestrationEnvironmentTransport = {
   resolve(selector: string): OrchestrationWorkerServer | Promise<OrchestrationWorkerServer>
-  /** Every server paired to this host, by id and name. */
+  /** Every server paired to this host, and every shared agent's host, by id and name. */
   list?(): Promise<readonly { environmentId: string; name: string }[]>
   /** False once the server is removed from this host, so its relays stop instead of retrying forever. */
   hasEnvironment?(environmentId: string): boolean | Promise<boolean>
@@ -51,6 +58,11 @@ export type OrchestrationEnvironmentTransport = {
   ): Promise<RuntimeRpcResponse<unknown>>
   /** Fires when a server's status turns verified, so backed-off relays retry at once. */
   onEnvironmentVerified?(listener: (environmentId: string) => void): () => void
+  /** Fires each time a connection to a server becomes ready, so work that only goes out on a ready
+   *  connection starts then. */
+  onEnvironmentReady?(listener: (environmentId: string) => void): () => void
+  /** Fires when a paired server is removed, so cached verification state is released immediately. */
+  onEnvironmentRemoved?(listener: (environmentId: string) => void): () => void
 }
 
 export function fingerprintOrchestrationPeer(publicKeyB64: string): string {
@@ -59,9 +71,18 @@ export function fingerprintOrchestrationPeer(publicKeyB64: string): string {
 
 /** How a home names a paired runtime and itself; the runtime derives the same pair from its own
  *  pairing key and from the home's credential when it authenticates the home's socket. */
-export function pairedOrchestrationPeers(hostPublicKeyB64: string, deviceToken: string) {
+export function pairedOrchestrationPeers(
+  hostPublicKeyB64: string,
+  deviceToken: string,
+  { share = false }: { share?: boolean } = {}
+) {
+  const host = fingerprintOrchestrationPeer(hostPublicKeyB64)
+  const homePeerFingerprint = fingerprintAuthenticatedPairingCredential(deviceToken)
   return {
-    peerFingerprint: fingerprintOrchestrationPeer(hostPublicKeyB64),
-    homePeerFingerprint: fingerprintAuthenticatedPairingCredential(deviceToken)
+    // A share is a pairing of its own: two agents shared from one computer are two servers here.
+    peerFingerprint: share
+      ? createHash('sha256').update(`${host}\0${homePeerFingerprint}`).digest('base64url')
+      : host,
+    homePeerFingerprint
   }
 }

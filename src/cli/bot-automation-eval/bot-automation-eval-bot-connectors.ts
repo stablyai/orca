@@ -1,8 +1,11 @@
 // `orca bot connectors`, `orca bot reply --react` and `--leave-thread` on the stand-in host: each service's row read
 // from the scenario (is gh signed in, does `orca linear` have a key), as bots-connectors.ts builds it.
-import { botConnectorServices, type BotConnectorsView } from '../../shared/bots/bot-connectors-view'
+import {
+  botConnectorServices,
+  type BotConnectorsView
+} from '../../shared/bots/connectors/bot-connectors-view'
 import type { EvalHostState } from './bot-automation-eval-host'
-import { workspaces } from './bot-automation-eval-connector'
+import { capabilities, workspaces } from './bot-automation-eval-connector'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
 import { LEAVE_THREAD_REFUSALS } from '../../shared/connectors/connector-leave-thread-copy'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -18,10 +21,14 @@ export function serveBotConnectors(
       const bot = state.bots[0]!
       const view: BotConnectorsView = {
         bot: bot.name,
-        services: botConnectorServices(bot, {
-          gh: state.github?.signedOut ? 'signed-out' : 'signed-in',
-          linear: !state.linearSignedOut
-        }),
+        services: botConnectorServices(
+          bot,
+          {
+            gh: state.github?.signedOut ? 'signed-out' : 'signed-in',
+            linear: !state.linearSignedOut
+          },
+          capabilities(state)
+        ),
         workspaces: workspaces(state)
       }
       return view

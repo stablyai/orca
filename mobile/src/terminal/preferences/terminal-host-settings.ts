@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
 import { settingsField, settingsMember } from '../../settings/mobile-settings-projection'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../src/shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../src/shared/terminal/input/terminal-word-separator'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { TerminalHostSettings } from '../webview/terminal-webview-messages'
 
 // Desktop allows 50 000 rows; a phone WebView holds one buffer per open terminal, so it keeps at most 10 000.
@@ -20,6 +17,7 @@ const readTerminalHostSettings: RpcCompatibleReader<
   const field = (key: string): unknown =>
     settings == null ? undefined : settingsField(settings, key)
   const wordSeparator = field('terminalWordSeparator')
+  const scrollOnUserInput = field('terminalScrollOnUserInput')
   return {
     compatible: true,
     variant: 'terminal-host-settings',
@@ -30,7 +28,8 @@ const readTerminalHostSettings: RpcCompatibleReader<
         MOBILE_TERMINAL_SCROLLBACK_ROWS_MAX
       ),
       wordSeparator:
-        typeof wordSeparator === 'string' ? wordSeparator : TERMINAL_DEFAULT_WORD_SEPARATOR
+        typeof wordSeparator === 'string' ? wordSeparator : TERMINAL_DEFAULT_WORD_SEPARATOR,
+      scrollOnUserInput: typeof scrollOnUserInput === 'boolean' ? scrollOnUserInput : true
     },
     salvage: { droppedPaths: [], droppedCount: 0 }
   }
@@ -45,40 +44,3 @@ export const terminalHostSettingsRead = bindDeferredRpcOperation(
     read: readTerminalHostSettings
   })
 )
-
-// Read once per connection, like the copy-gutter setting: the phone has no settings stream.
-export function useTerminalHostSettings(
-  client: RpcClient | null,
-  connState: ConnectionState
-): TerminalHostSettings | undefined {
-  const [hostSettings, setHostSettings] = useState<TerminalHostSettings>()
-
-  useEffect(() => {
-    if (!client || connState !== 'connected') {
-      return
-    }
-    let stale = false
-    void terminalHostSettingsRead
-      .request(client)
-      .then((response) => {
-        const read = terminalHostSettingsRead.interpret(response)
-        if (stale || !read.accepted) {
-          return
-        }
-        setHostSettings((current) =>
-          current?.scrollbackRows === read.value.scrollbackRows &&
-          current.wordSeparator === read.value.wordSeparator
-            ? current
-            : read.value
-        )
-      })
-      .catch(() => {
-        // Keep the current settings when the host is unreachable.
-      })
-    return () => {
-      stale = true
-    }
-  }, [client, connState])
-
-  return hostSettings
-}

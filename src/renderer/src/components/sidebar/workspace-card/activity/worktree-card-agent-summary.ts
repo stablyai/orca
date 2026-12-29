@@ -1,5 +1,6 @@
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
+import { SUMMARY_STATE_ORDER } from '@/lib/agent-status/presentation/agent-summary-state-order'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
 import { translate } from '@/i18n/i18n'
@@ -9,22 +10,6 @@ export type SummaryAgentGroup = {
   state: AgentDotState
   agents: DashboardAgentRowData[]
 }
-
-export const SUMMARY_STATE_ORDER: readonly AgentDotState[] = [
-  'waiting',
-  'blocked',
-  // Failures outrank live work, but pending questions come first.
-  'failed',
-  'working',
-  'monitoring',
-  'unconfirmed',
-  // A user stop is neither new work nor clean completion.
-  'interrupted',
-  'done',
-  // A held but silent pane ranks above idle and below every reporting state.
-  'unverifiable',
-  'idle'
-]
 
 export function formatSummaryStateLabel(state: AgentDotState, t: Translate = translate): string {
   switch (state) {
@@ -217,24 +202,31 @@ export function buildSummaryAgentGroups(agents: DashboardAgentRowData[]): Summar
   })
 }
 
-export function summarizeAgents(
-  agents: DashboardAgentRowData[],
+export function summarizeAgentStates(
+  dotStates: readonly AgentDotState[],
   subjectLabel: string,
   t: Translate = translate
 ): string {
   const counts = new Map<AgentDotState, number>()
-  for (const agent of agents) {
-    const dotState = getAgentDotState(agent)
+  for (const dotState of dotStates) {
     counts.set(dotState, (counts.get(dotState) ?? 0) + 1)
   }
   const states = SUMMARY_STATE_ORDER.filter((state) => (counts.get(state) ?? 0) > 0)
   if (states.length === 1) {
-    return formatAllAgentsInState(states[0], agents.length, t)
+    return formatAllAgentsInState(states[0], dotStates.length, t)
   }
   return t('sidebar.agentSummary.mixedStates', '{{subject}}: {{states}}', {
     subject: subjectLabel,
     states: states.map((state) => formatStateCount(state, counts.get(state) ?? 0, t)).join(', ')
   })
+}
+
+export function summarizeAgents(
+  agents: readonly DashboardAgentRowData[],
+  subjectLabel: string,
+  t: Translate = translate
+): string {
+  return summarizeAgentStates(agents.map(getAgentDotState), subjectLabel, t)
 }
 
 export function summarizeAgentIdentities(

@@ -53,8 +53,11 @@ export function resumeAgentChildWork(
   if (!aliases) {
     return rejectAgentChildWorkAdmission('invalid')
   }
+  // A removed record's bindings only fence its own late evidence; they cannot own a later run.
   const collisions = resolveAgentChildWorkAliasRecords(store, aliases).filter(
-    (binding) => binding.childWorkId !== child.childWorkId
+    (binding) =>
+      binding.childWorkId !== child.childWorkId &&
+      findAgentChildWork(store, binding.childWorkId) !== null
   )
   if (collisions.length > 0) {
     return rejectAgentChildWorkAdmission('ambiguous')
@@ -76,7 +79,10 @@ export function resumeAgentChildWork(
       previousInvocations,
       settledAt: agentChildWorkSettledAt(request)
     },
-    child
+    // A new Claude spawn may choose another model. A wake under the same call keeps it.
+    child.provider === 'claude' && nextFence.invocationId !== child.invocation.invocationId
+      ? { ...child, model: undefined }
+      : child
   )
   const retainedFences = [nextFence, ...previousInvocations.map((entry) => entry.fence)]
   const removeAliases = agentChildWorkAliasesForChild(store, child.childWorkId)

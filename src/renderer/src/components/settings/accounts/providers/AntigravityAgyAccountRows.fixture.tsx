@@ -1,8 +1,12 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
+import { AntigravityAccountSignIn } from './AntigravityAccountSignIn'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { AntigravityAgyAccountRows } from './AntigravityAgyAccountRows'
+import {
+  AntigravityAgyAccountRows,
+  type AntigravityAccountError
+} from './AntigravityAgyAccountRows'
 
 const saved = {
   id: 'saved',
@@ -28,6 +32,7 @@ function signInControls(
   return {
     ownFlow: false,
     alert: null,
+    verification: null,
     pending: false,
     signInDisabled: false,
     url: null,
@@ -36,7 +41,9 @@ function signInControls(
     copyLabel: 'Copy sign-in link',
     start: () => {},
     addAccount: () => {},
+    startForAccount: () => {},
     cancel: () => {},
+    dismissError: () => {},
     send: () => {},
     ...overrides
   } as unknown as AntigravityChatSignInControls
@@ -45,7 +52,7 @@ function signInControls(
 function rows(
   state: AntigravityAccountState | null,
   options: {
-    error?: string | null
+    error?: string | AntigravityAccountError | null
     windowsHost?: boolean
     signIn?: AntigravityChatSignInControls
   } = {}
@@ -53,12 +60,24 @@ function rows(
   return (
     <div className="bg-background p-6">
       <SettingsGroup title="Antigravity">
+        {options.signIn && <AntigravityAccountSignIn signIn={options.signIn} busy={false} />}
         <AntigravityAgyAccountRows
           state={state}
-          error={options.error ?? null}
+          error={
+            typeof options.error === 'string'
+              ? { message: options.error, accountId: null }
+              : (options.error ?? null)
+          }
           busy={false}
           windowsHost={options.windowsHost ?? false}
           run={() => {}}
+          rename={{
+            editingId: null,
+            pendingIds: new Set(),
+            start: () => {},
+            save: () => {},
+            cancel: () => {}
+          }}
           {...(options.signIn ? { signIn: options.signIn } : {})}
         />
       </SettingsGroup>
@@ -141,6 +160,29 @@ export const selectedAccountActive = defineFixture({
     rows(
       {
         accounts: [saved, personal],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        currentAccount: loggedIn(saved)
+      },
+      { signIn: signInControls() }
+    )
+})
+
+export const namedAccounts = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [
+          { ...saved, displayName: 'Work Pro' },
+          { ...personal, displayName: 'Personal Backup' },
+          {
+            ...saved,
+            id: 'sandbox',
+            email: 'sandbox@example.com',
+            subject: 'sandbox'
+          }
+        ],
         activeAccountId: saved.id,
         selectedAccountId: saved.id,
         currentAccount: loggedIn(saved)
@@ -245,5 +287,133 @@ export const narrowWindow = defineFixture({
         currentAccount: loggedIn(saved)
       },
       { signIn: signInControls() }
+    )
+})
+
+const expiredAt = Date.UTC(2026, 10, 20, 6)
+
+export const expiredLoginWithAdc = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [],
+        activeAccountId: null,
+        selectedAccountId: null,
+        agyAdcAuth: true,
+        currentAccount: {
+          email: null,
+          subject: null,
+          authMethod: 'consumer',
+          identityKnown: false,
+          expiredAt,
+          cannotRefresh: true
+        }
+      },
+      { signIn: signInControls() }
+    )
+})
+
+export const expiredLogin = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [],
+        activeAccountId: null,
+        selectedAccountId: null,
+        currentAccount: { ...loggedIn(personal), expiredAt, cannotRefresh: true }
+      },
+      { signIn: signInControls() }
+    )
+})
+
+export const saveFailedOnCurrentLogin = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved],
+        activeAccountId: null,
+        selectedAccountId: null,
+        currentAccount: loggedIn(personal)
+      },
+      {
+        signIn: signInControls(),
+        error: 'Could not reach Google to identify the Antigravity account; nothing was saved.'
+      }
+    )
+})
+
+export const adcWithSavedAccount = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        agyAdcAuth: true,
+        currentAccount: loggedIn(saved)
+      },
+      { signIn: signInControls() }
+    )
+})
+
+export const savedLoginExpired = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved, personal],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        currentAccount: { ...loggedIn(saved), expiredAt, cannotRefresh: true }
+      },
+      { signIn: signInControls() }
+    )
+})
+
+export const verificationRequired = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved, personal],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        currentAccount: loggedIn(saved)
+      },
+      {
+        signIn: signInControls({
+          verification: {
+            kind: 'verify',
+            href: 'https://accounts.google.com/v3/signin/continue?plt=example&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1&flowName=GlifWebSignIn&authuser',
+            host: 'accounts.google.com'
+          }
+        })
+      }
+    )
+})
+
+export const verificationRequiredHelp = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        currentAccount: loggedIn(saved)
+      },
+      {
+        signIn: signInControls({
+          verification: {
+            kind: 'help',
+            href: 'https://support.google.com/accounts/answer/15437069',
+            host: 'support.google.com'
+          }
+        })
+      }
     )
 })

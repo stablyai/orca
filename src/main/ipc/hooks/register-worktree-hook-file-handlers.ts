@@ -1,25 +1,24 @@
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   getRepoDialableSshTargetId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { joinWorktreeRelativePath } from '../../runtime/files/paths/runtime-relative-paths'
+import { joinWorktreeRelativePath } from '../../filesystem/runtime-relative-paths'
 import {
   readIssueCommandUnlessWslStopped,
   writeIssueCommandUnlessWslStopped
 } from '../../workspace-hooks/issue-command-file'
-import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
-import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
+import { resolveRepoForExecutionHost } from '../../workspaces/removal/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 /** Route private command overrides to the owning host without changing shared hook settings. */
 export function registerWorktreeHookFileHandlers(
-  context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  context: Pick<WorktreeIpcContext, 'store'>,
+  ipc: IpcHandleRegistrar,
+  broadcastWhenWslDistroRunning?: (distro: string, key: string) => void
 ): void {
   const { store } = context
 
@@ -55,7 +54,7 @@ export function registerWorktreeHookFileHandlers(
       })
       if (result.refusedWslDistro) {
         // The Settings editor re-reads on this signal instead of staying read-only (#35778's pattern).
-        broadcastWhenWslDistroRunning(result.refusedWslDistro, `issue-command:${repo.id}`)
+        broadcastWhenWslDistroRunning?.(result.refusedWslDistro, `issue-command:${repo.id}`)
       }
       return result
     }

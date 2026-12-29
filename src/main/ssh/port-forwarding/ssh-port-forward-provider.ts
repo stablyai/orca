@@ -1,4 +1,4 @@
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../connection/ssh-connection'
 
 export type PortForwardCloseReason =
@@ -27,6 +27,8 @@ export type StartedPortForward<TConnection extends PortForwardConnection = SshCo
   dispose: () => void
   /** False when this connection no longer owns the forwarded transport. */
   isLive?: (conn: TConnection) => boolean
+  /** Settles once a move to another login is over; the forward is not live meanwhile. */
+  replacing?: () => Promise<void> | undefined
   /** Forwards run by an out-of-process client, whose channel answers reach only its stderr. */
   lastChannelOpenFailure?: () => ForwardChannelOpenFailure | null
 }

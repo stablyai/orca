@@ -1,9 +1,12 @@
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import {
   pluginInstalledImageUrl,
   type PluginHostImage,
   type PluginHostImages
-} from '../../../shared/plugins/images/plugin-image-url'
+} from '#shared/plugins/images/plugin-image-url'
+
+type HostScreenshot = NonNullable<PluginHostImages['screenshots']>[number]
 
 /** A format 2 manifest's images as the renderer loads them, given how each slot maps to a URL. */
 export function pluginManifestHostImages(
@@ -25,8 +28,12 @@ export function pluginManifestHostImages(
       ? [
           {
             ...host,
-            ...(shot.caption ? { caption: shot.caption } : {}),
-            ...(shot.theme ? { theme: shot.theme } : {})
+            ...(shot.caption
+              ? ({ caption: shot.caption } satisfies AddedReplyField<HostScreenshot, 'caption'>)
+              : {}),
+            ...(shot.theme
+              ? ({ theme: shot.theme } satisfies AddedReplyField<HostScreenshot, 'theme'>)
+              : {})
           }
         ]
       : []
@@ -35,9 +42,11 @@ export function pluginManifestHostImages(
     return undefined
   }
   return {
-    ...(icon ? { icon } : {}),
-    ...(cover ? { cover } : {}),
-    ...(screenshots.length ? { screenshots } : {})
+    ...(icon ? ({ icon } satisfies AddedReplyField<PluginHostImages, 'icon'>) : {}),
+    ...(cover ? ({ cover } satisfies AddedReplyField<PluginHostImages, 'cover'>) : {}),
+    ...(screenshots.length
+      ? ({ screenshots } satisfies AddedReplyField<PluginHostImages, 'screenshots'>)
+      : {})
   }
 }
 

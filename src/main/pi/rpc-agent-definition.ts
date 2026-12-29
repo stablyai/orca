@@ -7,7 +7,9 @@ export const PI_RPC_AGENT: DirectoryAccountAgentDefinition = {
   // Every launch passes --append-system-prompt, and Pi builds its system prompt from it at each start.
   instructionsEachStart: true,
   capabilities: {
-    rewind: false,
+    rewind: true,
+    portableRewind: true,
+    fork: 'portable',
     compact: true,
     compactInstructions: true,
     threadGoal: false,

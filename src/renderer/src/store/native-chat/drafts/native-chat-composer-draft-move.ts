@@ -1,0 +1,292 @@
+import {
+  appendToNativeChatComposerDraft,
+  readNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
+import {
+  parseDraftPane,
+  pendingCreationId
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { pendingLaunchReceipts } from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
+import { preparePendingLaunchDraftMove } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
+import {
+  terminalLeafMovePaneKeys,
+  type TerminalLeafMoveRequest
+} from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import {
+  hydrateNativeChatComposerDrafts,
+  installMovedPaneDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { persistNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  pendingPaneDraftRecoveries,
+  previousPaneDrafts,
+  rememberPaneDraftMove,
+  preparePaneDraftMove
+} from '@/store/native-chat/drafts/native-chat-pane-draft-moves'
+import {
+  deferredRemovals,
+  hasLocalChange,
+  isNativeChatMemoryOnlyDraft,
+  installNativeChatDraftRecord,
+  load,
+  notifyScope,
+  reconcileRestoredImageChecks,
+  records,
+  resolveNativeChatComposerDraftOwner,
+  type NativeChatDraftPosition
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import type {
+  CopiedPaneDraft,
+  NativeChatComposerDraft,
+  NativeChatComposerDraftOwner
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import {
+  moveNativeChatPendingAttachments,
+  nativeChatPendingAttachmentSnapshot
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import {
+  clearNativeChatReplyTarget,
+  readNativeChatReplyTarget,
+  setNativeChatReplyTarget
+} from '@/store/native-chat/replies/native-chat-reply-target'
+import { moveDictationDraft } from '@/store/slices/dictation/dictation-composer-registry'
+import { nativeChatPastedTextOperations } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
+import {
+  hasNativeChatStagedFiles,
+  moveNativeChatStagedFiles,
+  reconcileNativeChatStagedDraft
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+
+function hasDraftOrAttachments(scope: string): boolean {
+  return (
+    records.has(scope) ||
+    hasNativeChatStagedFiles(scope) ||
+    nativeChatPendingAttachmentSnapshot(scope).length > 0
+  )
+}
+
+// A restarted process cannot claim the previous terminal's draft automatically.
+function previousPaneDraft(to: string) {
+  if (!previousPaneDrafts.size) {
+    return
+  }
+  const pane = parseDraftPane(to)
+  const owner = resolveNativeChatComposerDraftOwner(to)
+  if (!pane || !owner?.panePtyId) {
+    return
+  }
+  let found:
+    | {
+        move: TerminalLeafMoveRequest
+        draft: NativeChatComposerDraft
+        copyOnly: boolean
+      }
+    | undefined
+  for (const [from, saved] of previousPaneDrafts) {
+    const source = parseDraftPane(from)
+    if (source?.leafId !== pane.leafId || source.tabId === pane.tabId) {
+      continue
+    }
+    const draft = records.get(from)
+    const live = resolveNativeChatComposerDraftOwner(from)
+    if (
+      !draft ||
+      draft.savedAt !== saved.sourceAt ||
+      hasLocalChange(from) ||
+      (saved.worktreeId && saved.worktreeId !== owner.workspaceId) ||
+      (saved.executionHostId && saved.executionHostId !== owner.executionHostId) ||
+      [draft.owner, live].some(
+        (route) =>
+          route &&
+          (route.workspaceId !== owner.workspaceId ||
+            route.executionHostId !== owner.executionHostId)
+      )
+    ) {
+      continue
+    }
+    if (found || live?.panePtyId) {
+      return
+    }
+    const move = {
+      worktreeId: owner.workspaceId,
+      sourceTabId: source.tabId,
+      targetTabId: pane.tabId,
+      leafId: pane.leafId,
+      ptyId: owner.panePtyId
+    }
+    const copyOnly =
+      !saved.worktreeId ||
+      !saved.executionHostId ||
+      hasLocalChange(to) ||
+      hasDraftOrAttachments(to) ||
+      !!readNativeChatReplyTarget(to)
+    found = { move, draft, copyOnly }
+  }
+  return found
+}
+
+/** The user can copy unassigned input locally, but it must never bind to a host or a process. */
+export function previousPaneDraftAction(to: string) {
+  const held = previousPaneDraft(to)
+  if (!held) {
+    return
+  }
+  const current = () => {
+    const next = previousPaneDraft(to)
+    return (
+      next?.draft === held.draft &&
+      next.move.ptyId === held.move.ptyId &&
+      next.copyOnly === held.copyOnly &&
+      next.move.worktreeId === held.move.worktreeId
+    )
+  }
+  if (held.copyOnly) {
+    const { text, images, pastedTextFiles } = held.draft
+    if (!text && !images.length) {
+      return
+    }
+    return {
+      kind: 'copy' as const,
+      read: () =>
+        current()
+          ? [
+              text,
+              ...images.map((image) => image.path || image.unavailableName),
+              ...Object.values(pastedTextFiles ?? {})
+            ]
+              .filter(Boolean)
+              .join('\n')
+          : undefined
+    }
+  }
+  return {
+    kind: 'restore' as const,
+    restore: () => {
+      if (!current()) {
+        return false
+      }
+      moveNativeChatPaneDraft(held.move)
+      return true
+    }
+  }
+}
+
+/** An ordinary shell can move during startup. Any saved draft follows once the read finishes. */
+export function canMoveNativeChatPaneDraft(scope: string, showingChat: boolean): boolean {
+  return (
+    (load.hydrated && !load.gaveUp) ||
+    (!showingChat && !hasDraftOrAttachments(scope) && !readNativeChatReplyTarget(scope))
+  )
+}
+
+/** A renderer can go away after main commits but before the frame or command reply arrives. */
+export function trackPaneDraftMove(
+  from: string,
+  worktreeId: string,
+  ptyId?: string,
+  host?: string
+): ReturnType<typeof preparePaneDraftMove> {
+  if (!ptyId || (load.hydrated && !load.gaveUp && !records.has(from))) {
+    return
+  }
+  return preparePaneDraftMove(from, worktreeId, ptyId, undefined, host)
+}
+
+function movePendingInput(from: string, to: string): void {
+  moveNativeChatStagedFiles(from, to)
+  if (nativeChatPendingAttachmentSnapshot(from).length) {
+    moveNativeChatPendingAttachments(from, to)
+  }
+  moveDictationDraft(from, to)
+  for (const operation of nativeChatPastedTextOperations.values()) {
+    if (operation.scopeKey === from) {
+      operation.scopeKey = to
+    }
+  }
+}
+
+export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest, host?: string): void {
+  const { from, to } = terminalLeafMovePaneKeys(move)
+  if (from === to) {
+    return
+  }
+  const awaitingDraft = !load.hydrated || load.gaveUp
+  const draft = records.get(from)
+  let previous: CopiedPaneDraft | undefined
+  if (awaitingDraft || draft) {
+    const targetHost = host ?? resolveNativeChatComposerDraftOwner(to)?.executionHostId
+    preparePaneDraftMove(from, move.worktreeId, move.ptyId, to, targetHost)
+    previous = rememberPaneDraftMove(from, to)
+  }
+  if (awaitingDraft) {
+    if (!load.editedBeforeLoad.has(from)) {
+      pendingPaneDraftRecoveries().set(from, {
+        worktreeId: move.worktreeId,
+        ptyId: move.ptyId ?? undefined,
+        executionHostId: host ?? resolveNativeChatComposerDraftOwner(to)?.executionHostId
+      })
+    }
+    void hydrateNativeChatComposerDrafts()
+  }
+  const reply = readNativeChatReplyTarget(from)
+  if (reply) {
+    setNativeChatReplyTarget(to, reply)
+    clearNativeChatReplyTarget(from, reply.id)
+  }
+  movePendingInput(from, to)
+  if (!draft) {
+    return
+  }
+  // Partial early appends replay over the unread source when the load lands.
+  installNativeChatDraftRecord(from)
+  reconcileRestoredImageChecks(from, [])
+  if (load.hydrated || load.editedBeforeLoad.has(from)) {
+    installMovedPaneDraft(from, to, draft, previous)
+    persistNativeChatComposerDraft(to, 'immediate')
+  }
+  notifyScope(from)
+}
+
+/** Transfer the live draft synchronously; storage acknowledgement only governs source cleanup. */
+export function moveNativeChatComposerDraft(
+  sourceScope: string,
+  destinationScope: string,
+  owner?: NativeChatComposerDraftOwner,
+  position?: (draft: NativeChatComposerDraft) => NativeChatDraftPosition
+): void {
+  if (sourceScope === destinationScope) {
+    return
+  }
+  const source = readNativeChatComposerDraft(sourceScope)
+  const nonempty = source.text !== '' || source.images.length > 0 || source.targetSelection
+  const launch = nonempty && pendingCreationId(sourceScope)
+  if (launch) {
+    owner ??= resolveNativeChatComposerDraftOwner(destinationScope) ?? source.owner
+  }
+  const checkpoint = launch && preparePendingLaunchDraftMove(sourceScope, destinationScope, owner)
+  movePendingInput(sourceScope, destinationScope)
+  if (nonempty) {
+    const durable = appendToNativeChatComposerDraft(
+      destinationScope,
+      checkpoint
+        ? { ...source, owner, launchSource: sourceScope, transferId: checkpoint.transferId }
+        : source,
+      owner,
+      position
+    )
+    const destination = records.get(destinationScope)
+    const waitForStorage = checkpoint
+      ? !isNativeChatMemoryOnlyDraft(sourceScope) &&
+        (hasLocalChange(destinationScope) || load.appendsBeforeLoad.has(destinationScope))
+      : !durable
+    if (destination && waitForStorage) {
+      deferredRemovals.set(sourceScope, { destinationScope, savedAt: destination.savedAt })
+      if (checkpoint) {
+        pendingLaunchReceipts.set(destinationScope, checkpoint.transferId)
+      }
+    }
+  }
+  reconcileNativeChatStagedDraft(destinationScope, records.get(destinationScope))
+  deleteNativeChatComposerDraft(sourceScope)
+}

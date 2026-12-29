@@ -14,7 +14,11 @@ import { getSourceControlDirectoryActionPaths } from './directory-action-paths'
 import { SourceControlTreeDirectoryRow } from './tree-directory-rows'
 import { SubmodulePlaceholderRow } from './submodule-placeholder-row'
 import { UncommittedEntryRow } from './uncommitted-entry-row'
-import { VirtualizedList } from '../../../ui/virtualized-list'
+import { SourceControlFileList } from './file-list'
+
+const getTreeRowKey = (node: RenderableSourceControlNode): string => node.key
+const getListRowKey = (row: RenderableSubmoduleListItem): string =>
+  row.type === 'submodule-placeholder' ? row.key : getSubmoduleExpansionKey(row.entry)
 
 export function SourceControlSectionFileList({
   sourceControlViewMode,
@@ -43,7 +47,8 @@ export function SourceControlSectionFileList({
   handleResolveConflict,
   handleUnstage,
   requestDiscardEntry,
-  diffCommentCountByPath
+  getDiffCommentCount,
+  workingTreeAbsentPaths
 }: {
   sourceControlViewMode: SourceControlViewMode
   treeRows: RenderableSourceControlNode[]
@@ -71,13 +76,16 @@ export function SourceControlSectionFileList({
   handleResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void
-  diffCommentCountByPath: Map<string, number>
+  getDiffCommentCount: (path: string) => number
+  workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
   return sourceControlViewMode === 'tree' ? (
-    <VirtualizedList
+    <SourceControlFileList
+      worktreeId={currentWorktreeId}
+      connectionId={activeConnectionId}
       rows={treeRows}
       scrollElement={fileListScrollElement}
-      getRowKey={(node) => node.key}
+      getRowKey={getTreeRowKey}
       renderRow={(node) => {
         if (node.type === 'submodule-placeholder') {
           return (
@@ -98,7 +106,7 @@ export function SourceControlSectionFileList({
               hideBulkActions={Boolean(normalizedFilter)}
               isExecutingBulk={isExecutingBulk}
               isCollapsed={collapsedTreeDirs.has(node.key)}
-              onToggle={() => toggleTreeDir(node.key)}
+              onToggleDirectory={toggleTreeDir}
               onRequestDiscardPaths={requestDiscardPaths}
               onStagePaths={handleStageAllPaths}
               onUnstagePaths={handleUnstagePaths}
@@ -124,13 +132,13 @@ export function SourceControlSectionFileList({
             onSelect={handleSelect}
             onContextMenu={handleContextMenu}
             onRevealInExplorer={revealInExplorer}
-            connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}
             onUnstage={handleUnstage}
             onDiscard={requestDiscardEntry}
-            commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
+            commentCount={getDiffCommentCount(node.entry.path)}
+            workingFileAbsent={workingTreeAbsentPaths.has(node.entry.path)}
             showPathHint={false}
             submoduleExpansion={submoduleExpansion}
           />
@@ -138,12 +146,12 @@ export function SourceControlSectionFileList({
       }}
     />
   ) : (
-    <VirtualizedList
+    <SourceControlFileList
+      worktreeId={currentWorktreeId}
+      connectionId={activeConnectionId}
       rows={listRows}
       scrollElement={fileListScrollElement}
-      getRowKey={(row) =>
-        row.type === 'submodule-placeholder' ? row.key : `${row.entry.area}::${row.entry.path}`
-      }
+      getRowKey={getListRowKey}
       renderRow={(row) => {
         if (row.type === 'submodule-placeholder') {
           return (
@@ -156,7 +164,7 @@ export function SourceControlSectionFileList({
           )
         }
         const entry = row.entry
-        const key = `${entry.area}::${entry.path}`
+        const key = getListRowKey(row)
         const submoduleExpansion = isExpandableSubmoduleEntry(entry)
           ? {
               isExpanded: expandedSubmoduleKeys.has(getSubmoduleExpansionKey(entry)),
@@ -176,13 +184,13 @@ export function SourceControlSectionFileList({
             onSelect={handleSelect}
             onContextMenu={handleContextMenu}
             onRevealInExplorer={revealInExplorer}
-            connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}
             onUnstage={handleUnstage}
             onDiscard={requestDiscardEntry}
-            commentCount={diffCommentCountByPath.get(entry.path) ?? 0}
+            commentCount={getDiffCommentCount(entry.path)}
+            workingFileAbsent={workingTreeAbsentPaths.has(entry.path)}
             submoduleExpansion={submoduleExpansion}
           />
         )

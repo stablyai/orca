@@ -6,25 +6,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
+import * as admin from './repo-worktree-admin-fingerprint'
 
-const { listRepoWorktreesForDetectedScan, createLocalAdminFingerprintVerifier } = vi.hoisted(
-  () => ({
-    listRepoWorktreesForDetectedScan: vi.fn(),
-    createLocalAdminFingerprintVerifier: vi.fn()
-  })
-)
-
+const listRepoWorktreesForDetectedScan = vi.hoisted(() => vi.fn())
 vi.mock('../../../workspaces/catalog/repo-worktrees', () => ({
   listRepoWorktreesForDetectedScan
-}))
-vi.mock('./repo-worktree-admin-fingerprint', () => ({
-  createLocalAdminFingerprintVerifier
 }))
 
 import {
   invalidateDetectedWorktreeScanCache,
   listDetectedGitWorktrees
-} from '../../../ipc/worktrees/listing/detected-worktree-scan-cache'
+} from '../../../workspaces/catalog/detected-worktree-scan-cache'
+import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
+import { setWorktreeAdminWatchCoveragePredicate } from './worktree-scan-admin-budget'
 
 function makeWorktrees(count: number, repoTag: string, commitSeq: number): GitWorktreeInfo[] {
   const head = String(commitSeq).padStart(40, '0')
@@ -52,10 +46,13 @@ describe('adaptive worktree scan TTL performance contract', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(0)
+    // An earlier OrcaRuntime in this worker may leave its route resolver installed, which skips the scans.
+    setWorktreeCatalogRouteResolver(null)
     listRepoWorktreesForDetectedScan.mockReset()
-    createLocalAdminFingerprintVerifier.mockReset()
   })
   afterEach(() => {
+    setWorktreeAdminWatchCoveragePredicate(null)
+    vi.restoreAllMocks()
     vi.useRealTimers()
   })
 
@@ -85,7 +82,7 @@ describe('adaptive worktree scan TTL performance contract', () => {
     let giantProbes = 0
     let fingerprintSeq = 0
 
-    createLocalAdminFingerprintVerifier.mockImplementation((repo: Repo) => ({
+    vi.spyOn(admin, 'createLocalAdminFingerprintVerifier').mockImplementation((repo) => ({
       ceilingMs: 5 * 60_000,
       probe: async () => {
         if (repo.id === giantRepo.id) {

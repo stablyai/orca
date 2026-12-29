@@ -6,6 +6,11 @@ import {
   type AgentMessageSource
 } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { agentMessageSenderCanOpen } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import {
+  botItemMailOwner,
+  isBotItemMailSource,
+  resolveBotItemOwnerName
+} from '../../../../../../src/shared/bots/items/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { stylesSheet } from './mobile-agent-message-card-styles'
@@ -14,6 +19,8 @@ import {
   useMobileAgentMessageName
 } from './mobile-agent-message-context'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 // Queued names sit in a caption line, too short for a 44pt target.
@@ -30,22 +37,50 @@ export function MobileAgentMessageSenders({
   bare?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const meta = [styles.meta, chatMetaType(useNativeChatFontScale())]
   const open = useContext(MobileAgentMessageOpenContext)
   const t = useMobileTranslation()
+  if (isBotItemMailSource(from)) {
+    const itemOwnerName = resolveBotItemOwnerName(botItemMailOwner(from))
+    return (
+      <View pointerEvents="box-none" style={[styles.senders, queued && styles.queuedSenders]}>
+        {itemOwnerName ? (
+          <>
+            <Text style={[meta, queued && styles.queuedLead]}>
+              {t('bots.items.chat.forBotLead', 'For')}
+            </Text>
+            <Text
+              numberOfLines={queued ? 1 : undefined}
+              style={queued ? [meta, styles.queuedMeta] : styles.name}
+            >
+              {itemOwnerName}
+            </Text>
+          </>
+        ) : (
+          <Text
+            numberOfLines={queued ? 1 : undefined}
+            style={queued ? [meta, styles.queuedMeta] : styles.name}
+          >
+            {t('bots.items.chat.itemUpdate', 'Item update')}
+          </Text>
+        )}
+      </View>
+    )
+  }
   const { shown, more } = agentMessageSendersShown(from)
   const occurrences = new Map<string, number>()
   const unnamed = t('session.agentMessageAttribution.unnamedSender', 'an agent')
   return (
     <View pointerEvents="box-none" style={[styles.senders, queued && styles.queuedSenders]}>
       {queued && !bare ? (
-        <Text style={[styles.meta, styles.queuedLead]}>
+        <Text style={[meta, styles.queuedLead]}>
           {t('session.agentMessageAttribution.fromSender', 'From')}
         </Text>
       ) : null}
       {shown.length === 0 ? (
         <Text
           numberOfLines={queued ? 1 : undefined}
-          style={queued ? [styles.meta, styles.queuedMeta] : styles.name}
+          style={queued ? [meta, styles.queuedMeta] : styles.name}
         >
           {unnamed}
         </Text>
@@ -59,12 +94,12 @@ export function MobileAgentMessageSenders({
             <SenderName sender={sender} from={from} open={open} queued={queued} unnamed={unnamed} />
             {/* Outside the name, so truncating a long name keeps "A…, B". */}
             {queued && index < shown.length - 1 ? (
-              <Text style={[styles.meta, styles.queuedMeta, styles.queuedComma]}>,</Text>
+              <Text style={[meta, styles.queuedMeta, styles.queuedComma]}>,</Text>
             ) : null}
           </Fragment>
         )
       })}
-      {more > 0 ? <Text style={[styles.meta, queued && styles.queuedMeta]}>+{more}</Text> : null}
+      {more > 0 ? <Text style={[meta, queued && styles.queuedMeta]}>+{more}</Text> : null}
     </View>
   )
 }
@@ -84,6 +119,7 @@ function SenderName({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const meta = [styles.meta, chatMetaType(useNativeChatFontScale())]
   const name = useMobileAgentMessageName(sender) ?? unnamed
   const canOpen = open !== undefined && agentMessageSenderCanOpen(sender)
   return (
@@ -102,9 +138,7 @@ function SenderName({
       <Text
         numberOfLines={queued ? 1 : undefined}
         style={
-          queued
-            ? [styles.meta, styles.queuedMeta, canOpen && styles.queuedOpenableName]
-            : styles.name
+          queued ? [meta, styles.queuedMeta, canOpen && styles.queuedOpenableName] : styles.name
         }
       >
         {name}

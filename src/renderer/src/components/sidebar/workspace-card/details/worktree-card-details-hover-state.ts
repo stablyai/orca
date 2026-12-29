@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { afterHoverRest } from '@/lib/hover-prefetch-rest'
 
 type WorktreeCardDetailMenu = 'issue' | 'review' | 'link-actions'
 
@@ -10,9 +11,6 @@ export function useWorktreeCardDetailsHoverControl() {
   const openMenuRef = useRef<WorktreeCardDetailMenu | null>(null)
   const pendingHoverCloseRef = useRef(false)
   const holdOpenUntilRefocusRef = useRef(false)
-  // Counted: one card can hold several reference peeks; details stay shut while any is open.
-  const openReferencePeeksRef = useRef(0)
-  const [referencePeekOpen, setReferencePeekOpenState] = useState(false)
 
   const setOpenMenu = useCallback((menu: WorktreeCardDetailMenu | null) => {
     openMenuRef.current = menu
@@ -27,7 +25,7 @@ export function useWorktreeCardDetailsHoverControl() {
   }, [setOpenMenu])
 
   const handleHoverOpenChange = useCallback((next: boolean) => {
-    if (next && (contextMenuOpenRef.current || openReferencePeeksRef.current > 0)) {
+    if (next && contextMenuOpenRef.current) {
       return
     }
     // Why: portaled detail menus sit outside HoverCardContent — keep the card
@@ -82,11 +80,6 @@ export function useWorktreeCardDetailsHoverControl() {
     [setOpenMenu]
   )
 
-  const handleReferencePeekOpenChange = useCallback((next: boolean) => {
-    openReferencePeeksRef.current = Math.max(0, openReferencePeeksRef.current + (next ? 1 : -1))
-    setReferencePeekOpenState(openReferencePeeksRef.current > 0)
-  }, [])
-
   const holdOpenUntilRefocus = useCallback(() => {
     if (holdOpenUntilRefocusRef.current) {
       return
@@ -101,7 +94,21 @@ export function useWorktreeCardDetailsHoverControl() {
     )
   }, [])
 
+  const [pointerRested, setPointerRested] = useState(false)
+  const cancelRestRef = useRef<(() => void) | undefined>(undefined)
+  const trackPointer = useCallback((inside: boolean) => {
+    cancelRestRef.current?.()
+    cancelRestRef.current = inside ? afterHoverRest(() => setPointerRested(true)) : undefined
+    if (!inside) {
+      setPointerRested(false)
+    }
+  }, [])
+  useEffect(() => () => cancelRestRef.current?.(), [])
+
   return {
+    /** The card is open or likely about to be, so its details should load. */
+    detailsWanted: open || Boolean(openMenu) || pointerRested,
+    trackPointer,
     hoverOpen: open || Boolean(openMenu),
     contextMenuOpen,
     setContextMenuOpen,
@@ -110,8 +117,6 @@ export function useWorktreeCardDetailsHoverControl() {
     handleIssueMenuOpenChange: (next: boolean) => setDetailMenuOpen('issue', next),
     handleReviewMenuOpenChange: (next: boolean) => setDetailMenuOpen('review', next),
     handleLinkActionsOpenChange: (next: boolean) => setDetailMenuOpen('link-actions', next),
-    referencePeekOpen,
-    handleReferencePeekOpenChange,
     holdOpenUntilRefocus,
     closeHover
   }

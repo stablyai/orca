@@ -1,27 +1,22 @@
+import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
+  formatFieldPairs,
   printOrchestrationReceipt,
   printOrchestrationResult,
   renderOrchestrationArgv
 } from '../agent-view'
-import { WORKER_SHOW_VIEW } from './worker-agent-views'
-import type { WorkerShowResult } from './worker-view-results'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../../arguments/flags'
+import { modelWaitText, WORKER_SHOW_VIEW, workerProgressText } from './worker-agent-views'
+import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import type {
-  OrchestrationWorkerReadResult,
-  OrchestrationWorkerReadSource
-} from '../../../shared/orchestration/workers/orchestration-worker-output'
-import { formatWorkerRead, type LegacyWorkerReadResult } from './worker-output'
+import type { OrchestrationWorkerReadSource } from '../../../shared/orchestration/workers/orchestration-worker-output'
+import { formatWorkerRead } from './worker-output'
 
 export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHandler> = {
   'orchestration worker-show': async ({ flags, client, json }) => {
-    const result = await client.call<WorkerShowResult>('orchestration.workerShow', {
+    const result = await client.call('orchestration.workerShow', {
       dispatch: getRequiredStringFlag(flags, 'dispatch')
     })
     if (!flags.has('full')) {
@@ -32,18 +27,21 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       const lines = [
         `${value.dispatch?.id ?? 'unknown'} task=${value.dispatch?.taskId ?? 'unknown'} [${value.worker.state}] stage=${value.worker.stage}`
       ]
+      const settings = workerSettings(value.worker.startOptions)
+      if (settings) {
+        lines.push(formatFieldPairs({ settings }))
+      }
       if (value.dispatch?.followUpOf) {
         lines.push(`Follow-up of: dispatch:${value.dispatch.followUpOf}`)
       }
-      if (value.dispatch?.progressNote) {
-        lines.push(
-          `Progress: ${value.dispatch.progressNote}${value.dispatch.progressUpdatedAt ? ` (at ${value.dispatch.progressUpdatedAt})` : ''}`
-        )
+      const progress = workerProgressText(value)
+      if (progress) {
+        lines.push(`Progress: ${progress}`)
       }
-      // This Orca's record of a worker on a server that did not answer.
+      // With `asOf`, this Orca's record; without it, the server answered.
       if (value.server) {
         lines.push(
-          `Server: ${value.server.name} (record as of ${value.server.asOf})`,
+          `Server: ${value.server.name}${value.server.asOf ? ` (record as of ${value.server.asOf})` : ''}`,
           ...(value.observation?.reason ? [`Note: ${value.observation.reason}`] : []),
           ...(value.lastReport ? [`Last report: ${value.lastReport}`] : [])
         )
@@ -54,6 +52,10 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
           `Agent liveness: ${value.projection.liveness.verdict}`,
           `Next action: ${renderOrchestrationArgv(value.projection.nextAction.argv) ?? 'none'}`
         )
+        const stalled = modelWaitText(value.projection)
+        if (stalled) {
+          lines.push(`Model wait: ${stalled}`)
+        }
         // `input` is a question the worker asked that awaits an answer, as worker-list shows.
         if (value.projection.attention) {
           lines.push(`Attention: ${value.projection.attention.categories.join(',') || 'none'}`)
@@ -78,27 +80,24 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
   },
 
   'orchestration worker-read': async ({ flags, client, json }) => {
-    const cursorFlag = getOptionalStringFlag(flags, 'cursor')
+    const cursorFlag = getPresentStringFlag(flags, 'cursor')
     const cursor =
       cursorFlag !== undefined && /^\d+$/.test(cursorFlag)
         ? Number.parseInt(cursorFlag, 10)
         : cursorFlag
-    const source = getOptionalStringFlag(flags, 'source')
-    if (source && !['auto', 'transcript', 'terminal'].includes(source)) {
+    const source = getPresentStringFlag(flags, 'source')
+    if (source !== undefined && !['auto', 'transcript', 'terminal'].includes(source)) {
       throw new RuntimeClientError(
         'invalid_argument',
         '--source must be auto, transcript, or terminal'
       )
     }
-    const result = await client.call<OrchestrationWorkerReadResult | LegacyWorkerReadResult>(
-      'orchestration.workerRead',
-      {
-        dispatch: getRequiredStringFlag(flags, 'dispatch'),
-        cursor,
-        limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
-        source: source as OrchestrationWorkerReadSource | undefined
-      }
-    )
+    const result = await client.call('orchestration.workerRead', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch'),
+      cursor,
+      limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
+      source: source as OrchestrationWorkerReadSource | undefined
+    })
     printOrchestrationReceipt(result, { flags, json }, formatWorkerRead)
   }
 }

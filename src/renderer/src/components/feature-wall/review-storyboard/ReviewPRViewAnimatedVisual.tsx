@@ -63,10 +63,15 @@ const SIDEBAR_TABS: readonly {
 ]
 
 function SidebarTabs(props: { active: SidebarTabId; interactiveChecks?: boolean }): JSX.Element {
+  const t = useTranslate()
   const checksShortcutLabel = useShortcutLabel('sidebar.checks.toggle')
   const checksTooltip = isUnassignedShortcutLabel(checksShortcutLabel)
-    ? 'Checks'
-    : `Checks (${checksShortcutLabel})`
+    ? t('auto.components.feature.wall.ReviewPRViewAnimatedVisual.ab2901bce6', 'Checks')
+    : t(
+        'auto.components.feature.wall.reviewStoryboard.checksTooltipWithShortcut',
+        'Checks ({{shortcut}})',
+        { shortcut: checksShortcutLabel }
+      )
 
   return (
     <div className="ravpr-tabs">
@@ -170,7 +175,7 @@ export function ReviewPRViewAnimatedVisual(props: { reducedMotion: boolean }): J
                 'Add local diagnostics error tracking'
               )}
             </div>
-            <button className="ravpr-merge" data-merge-btn type="button">
+            <button className="ravpr-merge" data-merge-btn type="button" tabIndex={-1} aria-hidden>
               <GitBranch className="size-3" />
               {t(
                 'auto.components.feature.wall.ReviewPRViewAnimatedVisual.2f37142229',

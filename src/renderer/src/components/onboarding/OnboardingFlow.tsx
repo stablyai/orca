@@ -7,7 +7,7 @@ import {
   getScreenSubmitModifierLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import { AgentStep } from './AgentStep'
 import { ThemeStep } from './ThemeStep'
@@ -17,13 +17,19 @@ import { WindowsTerminalStep } from './WindowsTerminalStep'
 import { useOnboardingFlow } from './use-onboarding-flow'
 import { OnboardingSkipConfirmationDialog } from './OnboardingSkipConfirmationDialog'
 import { OnboardingFooter } from './OnboardingFooter'
-import { shouldRequestOnboardingSkipConfirmation } from './onboarding-dismiss-target'
+import {
+  isDialogOpenOverOnboarding,
+  shouldRequestOnboardingSkipConfirmation
+} from './onboarding-dismiss-target'
 import logo from '../../../../../resources/logo.svg'
 import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades'
 import { AgentSurfaceStep } from './AgentSurfaceStep'
-import { stepCopy, stepTooltipLabels } from './onboarding-step-copy'
+import { OnboardingLanguageLoading } from './OnboardingLanguageLoading'
+import { stepCopy } from './onboarding-step-copy'
+import { OnboardingStepper } from './OnboardingStepper'
 
 type OnboardingFlowProps = {
   onboarding: OnboardingState
@@ -39,6 +45,9 @@ export default function OnboardingFlow({
   const stepFades = useScrollEdgeFades<HTMLDivElement>()
   const continueShortcutModifierLabel = getScreenSubmitModifierLabel()
   const { currentStep, stepIndex, busyLabel } = flow
+  const { canNavigate, waitingForSettings } = flow
+  const noChatAgentDetected =
+    !flow.isDetectingAgents && flow.chatDetected !== null && flow.chatDetected.length === 0
   const copy =
     currentStep.id === 'agent' && flow.agentSurface === 'chat'
       ? stepCopy.agent_chat
@@ -53,18 +62,22 @@ export default function OnboardingFlow({
   const languageOffer = useOnboardingLanguageOffer(onboarding.lastCompletedStep)
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
   const [skipConfirmOpen, setSkipConfirmOpen] = useState(false)
+  if (waitingForSettings && (skipConfirmOpen || languagePickerOpen)) {
+    setSkipConfirmOpen(false)
+    setLanguagePickerOpen(false)
+  }
   const skipConfirmAdvancedViaRef = useRef<'button' | 'keyboard'>('button')
   const { next: flowNext, dismissOnboarding: flowDismissOnboarding } = flow
 
   const requestSkipConfirmation = useCallback(
     (advancedVia: 'button' | 'keyboard') => {
-      if (busyLabel || skipConfirmOpen || languagePickerOpen) {
+      if (!canNavigate() || busyLabel || skipConfirmOpen || languagePickerOpen) {
         return
       }
       skipConfirmAdvancedViaRef.current = advancedVia
       setSkipConfirmOpen(true)
     },
-    [busyLabel, skipConfirmOpen, languagePickerOpen]
+    [busyLabel, canNavigate, skipConfirmOpen, languagePickerOpen]
   )
 
   const confirmSkipOnboarding = useCallback(() => {
@@ -76,7 +89,7 @@ export default function OnboardingFlow({
   // Depend on stable callbacks/step ID so the changing flow object cannot churn the key listener.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (languagePickerOpen || skipConfirmOpen) {
+      if (!canNavigate() || languagePickerOpen || skipConfirmOpen || isDialogOpenOverOnboarding()) {
         return
       }
       // Do not submit while typing in clone URL or another editable field.
@@ -92,11 +105,17 @@ export default function OnboardingFlow({
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [flowNext, languagePickerOpen, skipConfirmOpen])
+  }, [canNavigate, flowNext, languagePickerOpen, skipConfirmOpen])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || skipConfirmOpen || languagePickerOpen) {
+      if (
+        event.key !== 'Escape' ||
+        isImeOwnedKeyboardEvent(event) ||
+        skipConfirmOpen ||
+        languagePickerOpen ||
+        isDialogOpenOverOnboarding()
+      ) {
         return
       }
       event.preventDefault()
@@ -105,6 +124,10 @@ export default function OnboardingFlow({
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [requestSkipConfirmation, skipConfirmOpen, languagePickerOpen])
+
+  if (waitingForSettings) {
+    return <OnboardingLanguageLoading />
+  }
 
   return (
     <TooltipProvider skipDelayDuration={0}>
@@ -134,7 +157,7 @@ export default function OnboardingFlow({
             'max-w-[1100px]'
           )}
         >
-          <div className="relative flex h-full min-h-0 flex-col px-6 pb-6 pt-8 sm:px-8 sm:pb-8 sm:pt-9">
+          <div className="relative flex h-full min-h-0 flex-col px-6 pb-6 pt-8 sm:px-8 sm:pb-8 sm:pt-9 [@media(max-height:620px)]:py-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 text-base font-semibold tracking-tight">
                 <img
@@ -152,60 +175,26 @@ export default function OnboardingFlow({
               />
             </div>
 
-            <div className="mt-10 flex items-center gap-2 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none">
-              {flow.progressSteps.map(({ step, index: realStepIndex }, progressIdx) => {
-                const isActive = realStepIndex === stepIndex
-                const isDone = realStepIndex < stepIndex
-                const stepTooltipLabel = stepTooltipLabels[step.id].value
-                return (
-                  <Tooltip key={step.id}>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        className={cn(
-                          // Expand the invisible hit area while keeping the stepper bars 4px tall.
-                          'relative h-1 rounded-full outline-none transition-all duration-300 before:absolute before:-inset-y-2 before:-inset-x-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card',
-                          isActive
-                            ? 'w-10 bg-foreground'
-                            : isDone
-                              ? 'w-6 bg-muted-foreground/70 hover:bg-foreground/80'
-                              : 'w-6 bg-muted-foreground/25 hover:bg-muted-foreground/45'
-                        )}
-                        aria-label={t(
-                          'auto.components.onboarding.OnboardingFlow.adaa0aa627',
-                          'Go to onboarding step {{value0}}: {{value1}}',
-                          { value0: progressIdx + 1, value1: stepTooltipLabel }
-                        )}
-                        aria-current={isActive ? 'step' : undefined}
-                        onClick={() => flow.jumpToStep(realStepIndex)}
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent side="top" sideOffset={8} style={{ zIndex: 110 }}>
-                      {stepTooltipLabel}
-                    </TooltipContent>
-                  </Tooltip>
-                )
-              })}
-              <span className="ml-3 text-xs font-medium text-muted-foreground">
-                {t(
-                  'auto.components.onboarding.OnboardingFlow.stepOfTotal',
-                  '{{current}} of {{total}}',
-                  { current: flow.progressStepIndex + 1, total: flow.progressSteps.length }
-                )}
-              </span>
+            <div className="mt-10 flex items-center gap-2 [@media(max-height:620px)]:mt-3 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none">
+              <OnboardingStepper
+                progressSteps={flow.progressSteps}
+                stepIndex={stepIndex}
+                progressStepIndex={flow.progressStepIndex}
+                onJump={flow.jumpToStep}
+              />
             </div>
 
-            <div className="mt-8 shrink-0">
+            <div className="mt-8 shrink-0 [@media(max-height:620px)]:mt-3">
               {stepIndex === 0 && (
                 <div className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
                   {t('auto.components.onboarding.OnboardingFlow.1b5e182e9f', 'Welcome to Orca')}
                 </div>
               )}
-              <h1 className="text-[34px] font-semibold leading-[1.15] tracking-tight text-foreground">
+              <h1 className="text-[34px] font-semibold leading-[1.15] tracking-tight text-foreground [@media(max-height:620px)]:text-xl">
                 {copy.title}
               </h1>
               {copy.subtitle ? (
-                <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
+                <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground [@media(max-height:620px)]:mt-1 [@media(max-height:620px)]:text-[13px]">
                   {copy.subtitle}
                 </p>
               ) : null}
@@ -214,22 +203,18 @@ export default function OnboardingFlow({
             <div
               ref={stepFades.ref}
               className={cn(
-                'min-h-0 flex-1 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                'min-h-0 flex-1 [@media(max-height:620px)]:mt-4 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
                 // Agent permissions stay outside the capped grid scroll; other steps use the outer scroller.
                 currentStep.id === 'agent'
                   ? 'mt-10 flex flex-col overflow-hidden'
-                  : cn('scrollbar-sleek overflow-y-auto pr-1', 'mt-10', stepFades.className)
+                  : cn('scrollbar-sleek mt-10 overflow-y-auto pr-1', stepFades.className)
               )}
             >
               {currentStep.id === 'agent_surface' && (
                 <AgentSurfaceStep
                   agentSurface={flow.agentSurface}
                   onSelect={flow.setAgentSurface}
-                  noChatAgentDetected={
-                    !flow.isDetectingAgents &&
-                    flow.chatDetected !== null &&
-                    flow.chatDetected.length === 0
-                  }
+                  noChatAgentDetected={noChatAgentDetected}
                 />
               )}
               {currentStep.id === 'agent' && (

@@ -19,8 +19,14 @@ export type AgentSessionTurnCompletion = {
   completedAt: number
   /** The request settled while a prompt waits on the user. Absent otherwise, and from older hosts. */
   awaitingUser?: true
+  /** When `awaitingUser` is set, every pending prompt is a question, none an approval. Older hosts omit it. */
+  asksOnlyQuestions?: true
   /** Why a failed request failed, typed, so its alert can say so. Absent from older hosts. */
   failure?: AgentSessionFailureFact
+  /** Bounded reply preview from this commit. A paired desktop's status stream can lag behind. */
+  lastAssistantMessage?: string
+  /** The turn has no reply to announce, so its alert must not fall back to the session preview. */
+  withoutAssistantMessage?: true
   /** The turn's last words were a bot's quiet marker: it finished with nothing to tell anyone. */
   quiet?: true
 }
@@ -34,6 +40,8 @@ export type AgentSessionPromptAttention = {
   promptId: string
   /** Execution host's clock at journal commit. */
   raisedAt: number
+  /** Every prompt pending at this commit is a question, none an approval. Older hosts omit it. */
+  asksOnlyQuestions?: true
 }
 
 /** Live edges only, no snapshots/replay: drop missed completions/prompts and baseline on reconnect so no durable queue can strand. */

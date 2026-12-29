@@ -268,7 +268,7 @@ export function QuickCommandEditorForm({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   form: { paddingBottom: spacing.sm },
-  pressed: { backgroundColor: colors.borderSubtle },
+  pressed: { backgroundColor: colors.translucentFill },
   toggleGroup: { flexDirection: 'row', gap: spacing.sm },
   toggleItem: {
     flex: 1,

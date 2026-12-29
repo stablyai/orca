@@ -1,8 +1,8 @@
 /** Use process-local launch state; after restart, ordinary pane attachment handles recovery. */
 
-import type { AgentLaunchPaneVerdict } from '../../shared/agent-launch/contracts/agent-launch-pane-verdict'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
-import type { TerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { AgentLaunchPaneVerdict } from '#shared/agent-launch/contracts/agent-launch-pane-verdict'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalSurfaceCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 
 const PROCEED: AgentLaunchPaneVerdict = { kind: 'proceed' }
 
@@ -31,6 +31,7 @@ export type RunningAgentLaunchPane = {
   agentBound(): void
   finish(verdict: AgentLaunchPaneVerdict): void
   closedByUser(): boolean
+  ownsPane(): boolean
 }
 
 /** Register before tab publication so immediately mounted panes wait for the launch. */
@@ -70,7 +71,8 @@ export function trackRunningAgentLaunchPane(pane: AgentLaunchPane): RunningAgent
       settle(verdict)
       resolve(verdict)
     },
-    closedByUser: () => running.closedByUser
+    closedByUser: () => running.closedByUser,
+    ownsPane: () => runningLaunchesByPane.get(key) === running
   }
 }
 
@@ -97,6 +99,17 @@ function runningLaunchesIn(
   return launchesIn(runningLaunchesByPane, worktreeId, target)
 }
 
+// A retry can reserve the same pane before it has a process ID.
+export function captureAgentLaunchPaneOwner(pane: AgentLaunchPane): () => boolean {
+  const key = paneKeyOf(pane)
+  const owner = () => runningLaunchesByPane.get(key)?.pane ?? failedLaunchesByPane.get(key)?.pane
+  const previous = owner()
+  return () => {
+    const current = owner()
+    return !current || current === previous
+  }
+}
+
 export function markAgentLaunchesClosedByUser(
   worktreeId: string,
   target: TerminalSurfaceCloseTarget
@@ -121,12 +134,15 @@ export function listFailedAgentLaunchWorktreeIds(): string[] {
   return [...failedLaunchesByPane.values()].map((failed) => failed.pane.worktreeId)
 }
 
-/** Only the owning launch may spawn into a reserved pane. */
-export function isAgentLaunchRunningIn(
+/** Only the owning launch may spawn into a reserved pane, and after it fails only a Restart may. */
+export function isAgentLaunchHoldingPane(
   worktreeId: string,
   target: TerminalSurfaceCloseTarget
 ): boolean {
-  return runningLaunchesIn(worktreeId, target).length > 0
+  return (
+    runningLaunchesIn(worktreeId, target).length > 0 ||
+    launchesIn(failedLaunchesByPane, worktreeId, target).length > 0
+  )
 }
 
 /** Live processes and persisted bindings both qualify for adoption. */

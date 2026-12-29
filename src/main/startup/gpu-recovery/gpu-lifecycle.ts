@@ -1,5 +1,7 @@
 import { app, type BrowserWindow } from 'electron'
-import { relaunchApp } from '../quit/app-relaunch'
+import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
+import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
+import { relaunchAppIfPossible } from '../quit/app-relaunch'
 import { destroySystemTray } from '../../tray/system-tray'
 import { applyGpuFallbackCommandLineSwitches } from './gpu-fallback-switches'
 import {
@@ -12,7 +14,10 @@ import {
   handleGpuFallbackRecoveredLaunch,
   promptForGpuFallbackRecoveredLaunch
 } from '../../crash-reporting/recovery/gpu-fallback-recovered-launch'
-import { promptForGpuFallbackRestart } from '../../crash-reporting/recovery/gpu-fallback-restart-prompt'
+import {
+  promptForGpuFallbackRestart,
+  restartWithoutAnimationOffloadOptions
+} from '../../crash-reporting/recovery/gpu-fallback-restart-prompt'
 import { engageGpuFallbackAfterCrashBurst } from '../../crash-reporting/recovery/gpu-fallback-engagement'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -24,7 +29,12 @@ import {
   waitForInstallDirAclVerdict
 } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import { mainProcessState as state, gpuFallbackEnvironment } from '../main-process-state'
+import { pauseAnimationOffloadForGpuCrashBurst } from '../animation-offload/animation-offload'
+import { mainWindow } from '../../window/app-window-registry'
+import { noteGpuInfoUpdate } from '../../diagnostics/gpu-process-activity'
 import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
+import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
+import { isWindowReadyForRecoveredPrompt } from './gpu-fallback-recovered-launch-gate'
 
 export type LazyGpuCrashDiagnosticsRecorder = Pick<GpuCrashDiagnosticsRecorder, 'warm' | 'record'>
 
@@ -131,11 +141,35 @@ export function maybeApplyGpuFallbackForThisLaunch(): void {
   })
 }
 
+// Crash-burst restarts keep a tighter save cap so Chromium is less likely to abort before relaunch.
+const GPU_CRASH_RESTART_FLUSH_DEADLINE_MS = 1_000
+
+async function relaunchAndExitForGpuFallback(
+  data: CrashReportBreadcrumbData,
+  flushDeadlineMs?: number
+): Promise<void> {
+  state.isQuitting = true
+  relaunchAppIfPossible('gpu-fallback', data)
+  try {
+    await flushStartedBrowserSessionCookiesBeforeExit(flushDeadlineMs)
+  } catch {
+    // Best-effort final save must not prevent the GPU recovery exit.
+  } finally {
+    destroySystemTray()
+    app.exit(0)
+  }
+}
+
 export async function presentGpuFallbackRecoveredLaunchPrompt(
   window: BrowserWindow
 ): Promise<void> {
   const marker = state.activeGpuFallbackMarker
-  if (!marker || marker.userConfirmed || window.isDestroyed() || state.isQuitting) {
+  if (
+    !marker ||
+    marker.userConfirmed ||
+    state.isQuitting ||
+    !isWindowReadyForRecoveredPrompt(window)
+  ) {
     return
   }
   // One prompt per process; failures leave the disk marker unconfirmed for next launch.
@@ -166,15 +200,11 @@ export async function presentGpuFallbackRecoveredLaunchPrompt(
       recordDurableCrashBreadcrumb('gpu_fallback_safe_graphics_kept', {
         crashesInWindow: marker.crashesInWindow
       }),
-    restartWithHardware: () => {
-      state.isQuitting = true
-      relaunchApp('gpu-fallback', {
+    restartWithHardware: () =>
+      relaunchAndExitForGpuFallback({
         mode: 'hardware-retry',
         crashesInWindow: marker.crashesInWindow
       })
-      destroySystemTray()
-      app.exit(0)
-    }
   })
 }
 
@@ -232,6 +262,19 @@ export async function handleGpuChildCrash(
   if (!(await installDirAclClearsGpuFallback(userDataPath, result.crashesInWindow))) {
     return
   }
+  // Try without the experiment first; another burst then falls back to software rendering.
+  const offloadPaused = await pauseAnimationOffloadForGpuCrashBurst()
+  const clearMarker = (): void => clearGpuFallbackMarker(userDataPath)
+  if (offloadPaused) {
+    // The ACL wait may have written one, which would turn off hardware acceleration right away.
+    clearMarker()
+  }
+  const persistMarker = (
+    { engagedAt, crashesInWindow }: { engagedAt: number; crashesInWindow: number },
+    userConfirmed: boolean
+  ): boolean =>
+    offloadPaused ||
+    persistGpuFallbackMarker(userDataPath, { engagedAt, crashesInWindow, userConfirmed })
   // Recheck after verdict wait so a quit begun meanwhile cannot trigger a modal/relaunch.
   if (state.isQuitting) {
     return
@@ -244,42 +287,32 @@ export async function handleGpuChildCrash(
         recordCrashBreadcrumb('gpu_fallback_engaged', {
           reason: engagement.reason,
           exitCode: engagement.exitCode,
-          crashesInWindow: engagement.crashesInWindow
-        }),
-      persistMarker: (engagement) =>
-        persistGpuFallbackMarker(userDataPath, {
-          engagedAt: engagement.engagedAt,
           crashesInWindow: engagement.crashesInWindow,
-          userConfirmed: false
+          animationOffloadPaused: offloadPaused
         }),
-      confirmMarker: (engagement) => {
-        persistGpuFallbackMarker(userDataPath, {
-          engagedAt: engagement.engagedAt,
-          crashesInWindow: engagement.crashesInWindow,
-          userConfirmed: true
-        })
+      persistMarker: (engagement) => persistMarker(engagement, false),
+      confirmMarker: (engagement) => void persistMarker(engagement, true),
+      clearMarker,
+      promptForRestart: () => {
+        const targetWindow = mainWindow()
+        return promptForGpuFallbackRestart(
+          isWindowShownAndVisible(targetWindow) ? targetWindow : undefined,
+          offloadPaused ? restartWithoutAnimationOffloadOptions() : undefined
+        )
       },
-      clearMarker: () => clearGpuFallbackMarker(userDataPath),
-      promptForRestart: () =>
-        promptForGpuFallbackRestart(
-          state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : undefined
-        ),
       onPromptFailed: (error) =>
         console.warn('[gpu-fallback] failed to show restart prompt:', error),
       onRestartDeferred: () =>
         recordDurableCrashBreadcrumb('gpu_fallback_restart_deferred', fallbackData),
-      restartIntoSafeGraphics: () => {
-        state.isQuitting = true
-        relaunchApp('gpu-fallback', fallbackData)
-        destroySystemTray()
-        app.exit(0)
-      }
+      restartIntoSafeGraphics: () =>
+        relaunchAndExitForGpuFallback(fallbackData, GPU_CRASH_RESTART_FLUSH_DEADLINE_MS)
     }
   )
 }
 
 export function registerGpuLifecycleHandlers(): void {
   app.on('gpu-info-update', () => {
+    noteGpuInfoUpdate()
     state.gpuFeatureStatus = app.getGPUFeatureStatus()
     state.gpuCrashDiagnostics?.warm()
     if (app.isReady()) {

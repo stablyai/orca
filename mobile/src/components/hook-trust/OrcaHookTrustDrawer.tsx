@@ -1,10 +1,12 @@
+import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 
 export type OrcaHookTrustPrompt = {
@@ -16,6 +18,10 @@ export type OrcaHookTrustPrompt = {
   previouslyApproved: boolean
   /** Same-id repos on several hosts: approvals stay per version and Always trust can't cover them. */
   versionOnly: boolean
+  /** It differs from the version this delete was approved with. */
+  changed?: boolean
+  /** A folder owner's archive runs in the folder every workspace shares; null when the host can't name it. */
+  sharedFolder?: string | null
   /** The workspace exists but its create skipped this branch's setup, which differs from what was approved. */
   review?: 'created-branch'
 }
@@ -32,6 +38,8 @@ type Props = {
   onAlwaysTrust: () => void
   onDontRun: () => void
   onClose: () => void
+  /** True as soon as a close starts, before its animation. */
+  onDismissChange?: (dismissing: boolean) => void
 }
 
 // Prompt before untrusted repo-owned orca.yaml setup or archive runs; caller retains async persistence and the action.
@@ -45,7 +53,8 @@ export function OrcaHookTrustDrawer({
   onRunOnce,
   onAlwaysTrust,
   onDontRun,
-  onClose
+  onClose,
+  onDismissChange
 }: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -54,9 +63,19 @@ export function OrcaHookTrustDrawer({
   // Repo-wide trust is ignored for a repo id on several hosts, so only per-version approval is offered.
   const repoWideTrust = allowAlwaysTrust && prompt?.versionOnly !== true
   return (
-    <BottomDrawer visible={visible && prompt != null} onClose={onClose} zIndex={zIndex}>
+    <BottomDrawer
+      visible={visible && prompt != null}
+      onClose={onClose}
+      onDismissChange={onDismissChange}
+      zIndex={zIndex}
+      // A changed script is read from its top, not from where the last one was scrolled to.
+      scrollResetKey={prompt?.contentHash}
+    >
       {prompt && copy ? (
         <View>
+          {visible && prompt.changed ? (
+            <ChangedScriptAnnouncement key={prompt.contentHash} title={copy.title} />
+          ) : null}
           <View style={styles.trustHeader}>
             <Text style={styles.title}>{copy.title}</Text>
             <Text style={styles.subtitle}>{copy.description}</Text>
@@ -77,7 +96,7 @@ export function OrcaHookTrustDrawer({
             </Text>
           ) : null}
 
-          <View style={styles.trustActionGroup}>
+          <View style={[styles.trustActionGroup, busy && styles.trustActionsBusy]}>
             {repoWideTrust ? (
               <>
                 <Pressable
@@ -140,12 +159,29 @@ export function OrcaHookTrustDrawer({
   )
 }
 
+// The live region is for shells that can't speak. Keyed by the script, so the same title is heard again.
+function ChangedScriptAnnouncement({ title }: { title: string }) {
+  const announce = useAccessibilityAnnouncer()
+  const [unspoken, setUnspoken] = useState('')
+  useEffect(() => {
+    void announce(title).then((spoken) => setUnspoken(spoken ? '' : title))
+  }, [announce, title])
+  return (
+    <View
+      style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
+      accessibilityLiveRegion="polite"
+    >
+      <Text>{unspoken}</Text>
+    </View>
+  )
+}
+
 function hookTrustCopy(
   t: Translate,
   prompt: OrcaHookTrustPrompt
 ): { title: string; description: string; scriptLabel: string } {
   const repoName = { repoName: prompt.repoName }
-  const changed = prompt.versionOnly && prompt.previouslyApproved
+  const changed = prompt.changed || (prompt.versionOnly && prompt.previouslyApproved)
   if (prompt.review === 'created-branch') {
     return {
       title: t(
@@ -172,10 +208,7 @@ function hookTrustCopy(
             'Run archive script from {{repoName}}?',
             repoName
           ),
-      description: t(
-        'components.setupHookTrustDrawer.archiveDescription',
-        "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository."
-      ),
+      description: archiveDescription(t, prompt.sharedFolder),
       scriptLabel: changed
         ? t('components.setupHookTrustDrawer.newArchiveScriptLabel', 'New archive script')
         : t('components.setupHookTrustDrawer.archiveScriptLabel', 'Archive script')
@@ -217,6 +250,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   trustHeader: {
     paddingHorizontal: spacing.xs,
     marginBottom: spacing.md
+  },
+  trustActionsBusy: {
+    opacity: feedback.disabledOpacity
   },
   trustScriptBox: {
     backgroundColor: colors.sheetGroup,
@@ -270,3 +306,22 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginHorizontal: spacing.md
   }
 }))
+
+function archiveDescription(t: Translate, sharedFolder: string | null | undefined): string {
+  if (sharedFolder === undefined) {
+    return t(
+      'components.setupHookTrustDrawer.archiveDescription',
+      "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository."
+    )
+  }
+  return sharedFolder === null
+    ? t(
+        'components.setupHookTrustDrawer.archiveSharedFolderUnnamedDescription',
+        "Every workspace in this project shares one folder. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project."
+      )
+    : t(
+        'components.setupHookTrustDrawer.archiveSharedFolderDescription',
+        "Every workspace in this project shares the folder {{folder}}. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project.",
+        { folder: sharedFolder }
+      )
+}

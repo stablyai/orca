@@ -1,4 +1,4 @@
-import { isAppOutsideForeground } from '../connection/socket-deadline-clock'
+import { isAppInBackground, isAppOutsideForeground } from '../connection/socket-deadline-clock'
 import type { ForegroundNudgeReason } from '../connection/connection-state'
 import { NETWORK_FOLLOW_UP_STALE_DIAL_AGE_MS } from './rpc-stale-dial'
 
@@ -9,9 +9,12 @@ const DORMANT_TAILNET_RETRY_MS = 5 * 60_000
 const DORMANT_TAILNET_MIN_RETRY_MS = 120_000
 const NETWORK_HINT_QUIET_MS = 30_000
 const NETWORK_FIRST_RETRY_DELAY_MS = 2_000
+// First drop right after foreground return is usually an OS-killed background socket; redial without backoff.
+const DIRECT_RESUME_IMMEDIATE_REDIAL_WINDOW_MS = 5_000
 
 type ReconnectScheduleOptions = {
   tailnetEndpoint: boolean
+  previouslyConnected?: boolean
   openConnection: () => void
   rejectConnectWaiters: (reason: string) => void
   emitLog: (message: string, detail: string) => void
@@ -19,15 +22,19 @@ type ReconnectScheduleOptions = {
 
 export class RpcClientReconnectSchedule {
   private attempt = 0
-  private connectedOnce = false
+  private connectedOnce: boolean
   private timer: ReturnType<typeof setTimeout> | null = null
-  private lastNetworkHintAt: number | null = null
+  private networkBurstStartedAt: number | null = null
   private networkFollowUpUsed = false
   private networkFollowUpTimer: ReturnType<typeof setTimeout> | null = null
+  private networkTrailingTimer: ReturnType<typeof setTimeout> | null = null
   private expeditedDial: 'first-network-hint' | 'other' | null = null
   private lastDormantResumeAt: number | null = null
+  private lastAppResumeAt: number | null = null
 
-  constructor(private readonly options: ReconnectScheduleOptions) {}
+  constructor(private readonly options: ReconnectScheduleOptions) {
+    this.connectedOnce = options.previouslyConnected === true
+  }
 
   getAttempt(): number {
     return this.attempt
@@ -36,20 +43,46 @@ export class RpcClientReconnectSchedule {
   authenticated(): void {
     this.attempt = 0
     this.connectedOnce = true
-    this.lastNetworkHintAt = null
+    this.lastAppResumeAt = null
+    this.networkBurstStartedAt = null
+    this.networkFollowUpUsed = false
     this.expeditedDial = null
-    this.clearNetworkFollowUp()
+    this.clearNetworkTimers()
+  }
+
+  noteConnectedAppResume(): void {
+    this.lastAppResumeAt = Date.now()
+  }
+
+  clearConnectedAppResume(): void {
+    this.lastAppResumeAt = null
+  }
+
+  consumeImmediateResumeRedial(): boolean {
+    if (
+      isAppOutsideForeground() ||
+      this.lastAppResumeAt === null ||
+      this.attempt > 0 ||
+      Date.now() - this.lastAppResumeAt > DIRECT_RESUME_IMMEDIATE_REDIAL_WINDOW_MS
+    ) {
+      return false
+    }
+    this.lastAppResumeAt = null
+    return true
   }
 
   schedule(): void {
+    // Pause background reconnects without burning retry attempts or spinning timers; app-resume redials immediately.
+    if (isAppInBackground()) {
+      this.clearBackoff()
+      return
+    }
     const retryDelay = RECONNECT_DELAYS[Math.min(this.attempt, RECONNECT_DELAYS.length - 1)]!
     const exhausted = this.attempt >= RPC_RECONNECT_ATTEMPT_LIMIT
     const expeditedDial = this.expeditedDial
     this.expeditedDial = null
-    // Extra attention hints should not push an offline host through the regular backoff ladder.
-    if (expeditedDial === null) {
-      this.attempt = Math.min(this.attempt + 1, RPC_RECONNECT_ATTEMPT_LIMIT)
-    }
+    // Every failed dial advances the ladder so periodic network hints cannot starve cold Tailnet dormancy.
+    this.attempt = Math.min(this.attempt + 1, RPC_RECONNECT_ATTEMPT_LIMIT)
     const dormant = this.isDormant()
     const retrySoon = expeditedDial === 'first-network-hint' && !dormant
     const slow = (exhausted || dormant) && !retrySoon
@@ -97,21 +130,34 @@ export class RpcClientReconnectSchedule {
     return dialAgeMs >= DORMANT_TAILNET_MIN_RETRY_MS
   }
 
-  retryAfterNetworkHint(retry: (followUp: boolean) => void): void {
+  retryAfterNetworkHint(retry: (followUp: boolean) => void, waitingInBackoff = false): void {
+    if (isAppInBackground()) {
+      return
+    }
     const now = Date.now()
-    const previous = this.lastNetworkHintAt
-    this.lastNetworkHintAt = now
-    if (previous === null || now < previous || now - previous >= NETWORK_HINT_QUIET_MS) {
-      this.clearNetworkFollowUp()
-      this.networkFollowUpUsed = false
-      retry(false)
+    const burstStart = this.networkBurstStartedAt
+    if (burstStart === null || now < burstStart || now - burstStart >= NETWORK_HINT_QUIET_MS) {
+      this.startNetworkBurst(now, retry)
     } else if (!this.networkFollowUpUsed && !this.isDormant()) {
-      // An early hint can arrive before the new path works. Give the burst one follow-up.
+      // Allow one follow-up for a second hint in the burst, shifting any pending follow-up to 4s after it.
       this.networkFollowUpUsed = true
-      this.networkFollowUpTimer = setTimeout(() => {
-        this.networkFollowUpTimer = null
-        retry(true)
-      }, NETWORK_FOLLOW_UP_STALE_DIAL_AGE_MS)
+      this.armNetworkFollowUp(retry)
+    } else if (
+      waitingInBackoff &&
+      this.networkFollowUpTimer === null &&
+      this.networkTrailingTimer === null &&
+      !this.isDormant()
+    ) {
+      // Hold at most one trailing retry at the fixed burst boundary so a later Tailscale toggle is not locked out.
+      this.networkTrailingTimer = setTimeout(
+        () => {
+          this.networkTrailingTimer = null
+          if (!isAppInBackground() && !this.isDormant()) {
+            this.startNetworkBurst(Date.now(), retry)
+          }
+        },
+        Math.max(0, NETWORK_HINT_QUIET_MS - (now - burstStart))
+      )
     }
   }
 
@@ -119,6 +165,11 @@ export class RpcClientReconnectSchedule {
     // A network callback can start the dial before resume. Cold Tailnet hosts still need to reach dormancy.
     if (this.connectedOnce || (!this.options.tailnetEndpoint && fromBackoff)) {
       this.attempt = 0
+    }
+    if (!this.isDormant()) {
+      this.networkBurstStartedAt = null
+      this.networkFollowUpUsed = false
+      this.clearNetworkTimers()
     }
   }
 
@@ -133,8 +184,32 @@ export class RpcClientReconnectSchedule {
   }
 
   cancel(): void {
+    this.networkBurstStartedAt = null
     this.clearBackoff()
-    this.clearNetworkFollowUp()
+    this.clearNetworkTimers()
+  }
+
+  private startNetworkBurst(now: number, retry: (followUp: boolean) => void): void {
+    this.networkBurstStartedAt = now
+    this.clearNetworkTimers()
+    this.networkFollowUpUsed = false
+    retry(false)
+    // A single deduplicated network-change hint still gets one 4s follow-up if the new path is not ready yet.
+    if (this.networkBurstStartedAt === now && !isAppInBackground() && !this.isDormant()) {
+      this.armNetworkFollowUp(retry)
+    }
+  }
+
+  private armNetworkFollowUp(retry: (followUp: boolean) => void): void {
+    if (this.networkFollowUpTimer) {
+      clearTimeout(this.networkFollowUpTimer)
+    }
+    this.networkFollowUpTimer = setTimeout(() => {
+      this.networkFollowUpTimer = null
+      if (!isAppInBackground() && !this.isDormant()) {
+        retry(true)
+      }
+    }, NETWORK_FOLLOW_UP_STALE_DIAL_AGE_MS)
   }
 
   private clearBackoff(): void {
@@ -147,6 +222,10 @@ export class RpcClientReconnectSchedule {
   private armBackoff(delayMs: number): void {
     this.timer = setTimeout(() => {
       this.timer = null
+      if (isAppInBackground()) {
+        // Stay parked without spinning a background timer until app-resume calls redialNow().
+        return
+      }
       // Leave a quiet period for WireGuard to release packets staged for an offline peer.
       if (this.isDormant() && isAppOutsideForeground()) {
         this.armBackoff(delayMs)
@@ -156,10 +235,14 @@ export class RpcClientReconnectSchedule {
     }, delayMs)
   }
 
-  private clearNetworkFollowUp(): void {
+  private clearNetworkTimers(): void {
     if (this.networkFollowUpTimer) {
       clearTimeout(this.networkFollowUpTimer)
       this.networkFollowUpTimer = null
+    }
+    if (this.networkTrailingTimer) {
+      clearTimeout(this.networkTrailingTimer)
+      this.networkTrailingTimer = null
     }
   }
 }

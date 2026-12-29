@@ -1,3 +1,5 @@
+import { isPersonWorkspaceKey } from '../workspace/identity/person-workspace-key'
+import { ownedEditorFileId } from './workspace-session-pane-ownership'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 
 export type WorkspaceSessionRecord = Record<string, unknown>
@@ -56,7 +58,7 @@ export function extendWorktreeIdByTabId(
 
 /** Resolve <tabId>:<leafId> through one index shared by host splitting and stranded-partition adoption. */
 export function worktreeIdForPaneKey(
-  worktreeIdByTabId: Map<string, string>,
+  worktreeIdByTabId: ReadonlyMap<string, string>,
   paneKey: string
 ): string | undefined {
   const separator = paneKey.lastIndexOf(':')
@@ -69,7 +71,17 @@ export function buildWorktreeIdByFileId(
   const byFile = new Map<string, string>()
   for (const files of Object.values(state.openFilesByWorktree ?? {})) {
     for (const file of files) {
-      byFile.set(file.filePath, file.worktreeId)
+      byFile.set(
+        ownedEditorFileId(file.filePath, file.worktreeId, file.runtimeEnvironmentId),
+        file.worktreeId
+      )
+      // Runtime-hosted files use owned IDs; a person workspace never displaces an owner's bare path.
+      if (
+        !file.runtimeEnvironmentId?.trim() &&
+        (!byFile.has(file.filePath) || !isPersonWorkspaceKey(file.worktreeId))
+      ) {
+        byFile.set(file.filePath, file.worktreeId)
+      }
     }
   }
   return byFile

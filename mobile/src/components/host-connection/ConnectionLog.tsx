@@ -78,6 +78,7 @@ export function ConnectionLog({ entries, title, fillAvailableHeight = false }: P
               <View style={styles.rowText}>
                 <Text style={[styles.message, { color: levelColors[entry.level] }]}>
                   {entry.message}
+                  {entry.repeatCount ? ` ×${entry.repeatCount}` : ''}
                 </Text>
                 {entry.detail && (
                   <Text style={styles.detail} numberOfLines={2}>

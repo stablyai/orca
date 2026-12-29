@@ -32,7 +32,7 @@ export function useSourceControlPanelFoundation() {
     commitScopeFiles,
     collapsedTreeDirs,
     commitError,
-    commitMessage,
+    commitErrorDraft,
     conflictOperation,
     entries,
     filterQuery,
@@ -50,7 +50,6 @@ export function useSourceControlPanelFoundation() {
     sourceControlRef,
     sourceControlViewMode,
     updateRepo,
-    updateSettings,
     worktreeMap,
     worktreePath
   } = panelState
@@ -97,10 +96,9 @@ export function useSourceControlPanelFoundation() {
     unresolvedConflicts: listing.unresolvedConflicts,
     stagedEntries: listing.grouped.staged,
     worktreePath,
-    commitMessage,
+    commitMessage: commitErrorDraft,
     commitError,
     pushRecoveryPrompt: listing.pushRecovery?.prompt ?? null,
-    updateSettings,
     updateSettingsOrThrow,
     updateRepo,
     openSettingsTarget,

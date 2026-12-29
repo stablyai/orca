@@ -7,6 +7,7 @@ import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { watchClaudePermissionHookSettings } from '../../agent-hooks/installation/claude-permission-hook-reconcile'
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
@@ -51,9 +52,11 @@ export function startOrcadManagedAgentHooks(
       setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
     }
   })
+  const stopPermissionHookWatch = watchClaudePermissionHookSettings(store, () => stopping)
   registerCleanup(() => {
     stopping = true
     removeSettingsListener()
+    stopPermissionHookWatch()
   })
   const getSettings = () => store.getSettings()
   const shouldHydrateShellPath = getAppEnvironment().isPackaged()
@@ -71,7 +74,7 @@ export function startOrcadManagedAgentHooks(
       shouldHydrateShellPath
     })
   )
-  // Grok's, Cursor's and Droid's own MCP files follow this host's list; off with its switch.
+  // Grok's, Cursor's and Droid's own MCP files follow this host's list.
   void published.promise.then(() => registerCleanup(startMcpAgentFileSync()))
   try {
     refreshInstalledOpenCodeStatusPlugins(getSettings())

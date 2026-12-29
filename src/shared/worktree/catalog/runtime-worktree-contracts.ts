@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionBotRequest } from '../../agent-session/requests/structured-agent-session-bot-request'
 import type { DictationTerm } from '../../speech/dictation/dictation-dictionary'
 import type { SmartTier } from '../../sidebar-list/sorting/sort-stamps'
 import type {
@@ -16,24 +17,16 @@ import type { AgentChildWorkView } from '../../agent-status/child-work/agent-sta
 import type { AgentSubagentSnapshot } from '../../agent-status/contracts/agent-status-subagent-snapshot'
 import type { RuntimeTerminalInteractiveWait } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { BaseRefSearchResult, Repo } from '../../repository/repo-types'
-import type { CreateWorktreeResult, RemoveWorktreeResult } from '../create-types'
+import type { RemoveWorktreeResult } from '../create-types'
 import type {
   CrossStoreWorkspaceLineage,
   WorkspaceLineageEdge,
   WorkspaceLineage,
-  WorktreeLineage,
-  WorktreeLineageWarning
+  WorktreeLineage
 } from '../lineage-types'
 import type { RuntimeListingHostScope } from '../../execution-host/runtime-listing-host-scope'
 import type { GitWorktreeInfo, Worktree } from '../types'
-import type { WorkspaceStatusWarning } from '../../workspace/status/workspace-status-warning'
 import type { WorktreeStatus } from '../row-display/worktree-status-rollup'
-
-export type RuntimeWorktreeSetResult = {
-  worktree: RuntimeWorktreeRecord
-  /** Older hosts omit warnings; metadata writes still succeed. */
-  warnings?: WorkspaceStatusWarning[]
-}
 
 export type RuntimeWorktreeAgentRow = {
   paneKey: string
@@ -42,6 +35,8 @@ export type RuntimeWorktreeAgentRow = {
   /** The host's Orca id for this agent's conversation (a chat's /clear root); old hosts omit it. */
   orcaSessionId?: string
   parentPaneKey: string | null
+  /** Nesting from a past assignment: this row's news is still yours, and the parent's title stands. */
+  restoredParent?: true
   state: AgentStatusState
   workingMode?: AgentWorkingMode
   agentType: AgentType | null
@@ -74,8 +69,10 @@ export type RuntimeWorktreeAgentRow = {
   hasLivePty?: true
   /** The program's own OSC 7501 report; never decides `state`. Optional: old hosts never send it. */
   programStatus?: ProgramStatusFacet
-  /** How the desktop Agents list shows this agent. Omitted with no desktop window, by old hosts, and for a turn newer than the window's last verdicts. */
+  /** How the Agents list shows this agent (from the desktop window, or the owner's host marks when headless). Omitted by old hosts and for a turn newer than a window's last verdicts. */
   activity?: AgentListVerdict
+  /** A bot chat's newest request from a person or automation; null when only Orca has written to it. Old hosts omit it. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
 }
 
 export type RuntimeWorktreePsSummary = {
@@ -114,6 +111,7 @@ export type RuntimeWorktreePsSummary = {
   sortedByStamps?: true
   createdAt?: number
   creatorProvenance?: Worktree['creatorProvenance']
+  botOwner?: Worktree['botOwner']
   linkedIssue: number | null
   /** The cached PR the desktop's PR lanes read, else a linked number with state UNCACHED_LINKED_PR_STATE. Old hosts omit title/url/checks. */
   linkedPR: {
@@ -144,6 +142,7 @@ export type RuntimeWorktreePsSummary = {
   /** The desktop sidebar dot, including failed/interrupted/unconfirmed; older hosts omit it. */
   sidebarStatus?: WorktreeStatus
   agents: RuntimeWorktreeAgentRow[]
+  emptyChatAgentTypes?: AgentType[]
   /** See `Worktree.removing`; sent only to clients that advertise background removal. */
   removing?: true
   /** The owning host committed removal intent before publishing this row. */
@@ -181,6 +180,7 @@ export type RuntimeSpeechModelSummary = {
   provider: 'local' | 'openai'
   sizeBytes: number | null
   recommended: boolean
+  restoring?: true
   status: 'ready' | 'not-downloaded' | 'downloading' | 'extracting' | 'error'
   progress: number | null
 }
@@ -222,20 +222,11 @@ export type RuntimeWorktreeRecord = Worktree & {
   git: GitWorktreeInfo
 }
 
-export type RuntimeWorktreeCreateResult = {
-  worktree: RuntimeWorktreeRecord
-  lineage: WorktreeLineage | null
-  workspaceLineage?: WorkspaceLineage | null
-  crossStoreLineage?: CrossStoreWorkspaceLineage | null
-  warnings: WorktreeLineageWarning[]
-  warning?: string
-  startupTerminal?: CreateWorktreeResult['startupTerminal']
-  agentTerminalHandle?: string
-}
-
 export type RuntimeWorktreeRemoveResult = RemoveWorktreeResult & {
   removed: boolean
   warning?: string
+  /** Replied on acceptance because the caller runs inside the target; Orca stops it next, then deletes. */
+  stopsCaller?: true
 }
 
 export type RuntimeWorktreePsResult = {

@@ -3,6 +3,8 @@ import { publishTerminalProviderCapabilityChange } from './terminal-provider-cap
 const goneSessionPtyIds = new Set<string>()
 // A bound PTY is live under its id, so a late gone answer for it is stale.
 const boundSessionPtyIds = new Set<string>()
+// A rebind can retire an id while its old probe is still in flight.
+const pendingProbeByPtyId = new Map<string, symbol>()
 let goneProbeGeneration = 0
 
 /** Startup only: restored ids the provider says no longer exist. Never awaited before reconnect; unknown ids keep today's mounted path. */
@@ -11,33 +13,52 @@ export async function probeTerminalProviderGoneSessions(
   resolveGone: ((ids: string[]) => Promise<string[]>) | undefined = window.api.pty.getGoneSessionIds
 ): Promise<void> {
   const generation = goneProbeGeneration
-  const candidates = ptyIds.filter((id) => id.length > 0 && !boundSessionPtyIds.has(id))
+  const candidates = ptyIds.filter(
+    (id) => id.length > 0 && !boundSessionPtyIds.has(id) && !pendingProbeByPtyId.has(id)
+  )
   if (!resolveGone || candidates.length === 0) {
     return
   }
-  const sizeBefore = goneSessionPtyIds.size
-  const changedPtyIds = new Set<string>()
+  const probe = Symbol()
+  for (const id of candidates) {
+    pendingProbeByPtyId.set(id, probe)
+  }
   for (let offset = 0; offset < candidates.length; offset += 512) {
-    const gone = await resolveGone(candidates.slice(offset, offset + 512)).catch(() => [])
+    const batch = candidates.slice(offset, offset + 512)
+    let gone: ReadonlySet<string>
+    try {
+      gone = new Set(await resolveGone(batch))
+    } catch {
+      gone = new Set()
+    }
     if (generation !== goneProbeGeneration) {
       return
     }
-    for (const id of gone.filter((goneId) => !boundSessionPtyIds.has(goneId))) {
-      if (!goneSessionPtyIds.has(id)) {
-        changedPtyIds.add(id)
+    const changedPtyIds = new Set<string>()
+    for (const id of batch) {
+      if (pendingProbeByPtyId.get(id) !== probe) {
+        continue
       }
-      goneSessionPtyIds.add(id)
+      pendingProbeByPtyId.delete(id)
+      changedPtyIds.add(id)
+      if (gone.has(id)) {
+        goneSessionPtyIds.add(id)
+      }
     }
-  }
-  if (goneSessionPtyIds.size !== sizeBefore) {
+    // Even an inconclusive answer releases sleeping panes waiting for this batch.
     publishTerminalProviderCapabilityChange(changedPtyIds)
   }
+}
+
+export function terminalProviderSessionProbePending(ptyId: string): boolean {
+  return pendingProbeByPtyId.has(ptyId)
 }
 
 /** Spawn or attach proves the session lives under this id, so a pane revived after a gone answer gets ordinary watchers again. */
 export function markTerminalProviderSessionBound(ptyId: string): void {
   boundSessionPtyIds.add(ptyId)
-  if (goneSessionPtyIds.delete(ptyId)) {
+  const probing = pendingProbeByPtyId.delete(ptyId)
+  if (goneSessionPtyIds.delete(ptyId) || probing) {
     publishTerminalProviderCapabilityChange([ptyId])
   }
 }
@@ -57,11 +78,12 @@ export function pruneTerminalProviderGoneSessions(live: ReadonlySet<string>): vo
   }
 }
 
-/** Returns whether any gone answer was dropped, so the caller can publish one change. */
+/** Returns whether any gone answer or pending probe was dropped, so the caller can publish one change. */
 export function clearTerminalProviderGoneSessions(): boolean {
-  const hadGone = goneSessionPtyIds.size > 0
+  const changed = goneSessionPtyIds.size > 0 || pendingProbeByPtyId.size > 0
+  pendingProbeByPtyId.clear()
   goneSessionPtyIds.clear()
   boundSessionPtyIds.clear()
   goneProbeGeneration += 1
-  return hadGone
+  return changed
 }

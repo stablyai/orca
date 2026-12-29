@@ -75,6 +75,8 @@ export type CrossStoreParentRef = {
   installationId: string
   workspaceKey: WorkspaceKey
   instanceId: string
+  /** Set when the parent on its own store is a bot home or sits beneath one. */
+  botOwned?: true
 }
 
 /** Owned by the child's store; maintenance acts on it only through the child. */

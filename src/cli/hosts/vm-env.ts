@@ -28,6 +28,8 @@ function formatEnvironmentDoctorResult(result: EnvironmentDoctorResult): string 
     counts[check.status] += 1
   }
   const lines = [`path: ${result.worktreePath}`, ...formatEnvironmentDoctorChecks(result.checks)]
-  lines.push(`${counts.pass} passed, ${counts.warn} warnings, ${counts.fail} failed`)
+  lines.push(
+    `${counts.pass} passed, ${counts.warn} ${counts.warn === 1 ? 'warning' : 'warnings'}, ${counts.fail} failed`
+  )
   return lines.join('\n')
 }

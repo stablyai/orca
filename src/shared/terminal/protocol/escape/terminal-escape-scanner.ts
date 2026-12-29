@@ -1,10 +1,16 @@
+import {
+  classifyTerminalEscapeIntroducer,
+  findTerminalEscapeSequenceEnd
+} from './terminal-escape-introducer'
+
 const ESC = '\x1b'
 // Longest unfinished escape carried into the next read; anything longer is noise, not a split.
 const MAX_CARRIED_ESCAPE_CHARS = 512
 
 /* oxlint-disable no-control-regex -- these match terminal escape sequences, which start with ESC */
-const CSI_RE = /^\x1b\[([?>=<]?)([0-9;]*)([ -/]*[@-~])/
-const UNFINISHED_CSI_RE = /^\x1b\[[?>=<]?[0-9;]*[ -/]*$/
+const NON_CSI_RE = /\x1b(?!\[)/
+const CSI_RE = /^\x1b\[([?>=<]?)([0-9:;]*)([ -/]*[@-~])/
+const UNFINISHED_CSI_RE = /^\x1b\[[?>=<]?[0-9:;]*[ -/]*$/
 // Terminal control strings (titles, graphics, queries) never paint their payload text.
 const STRING_RE = /^\x1b[\]PX^_][\s\S]*?(?:\x07|\x1b\\)/
 const STRING_START_RE = /^\x1b[\]PX^_]/
@@ -17,11 +23,21 @@ type TerminalEscapeObserver = {
 
 /** Incremental painted-text/CSI reader; terminal string payloads are never painted text. */
 export function createTerminalEscapeScanner(observer: TerminalEscapeObserver): {
+  canSkipTextAndCsi: (data: string) => boolean
   observe: (data: string) => void
 } {
   let carry = ''
   let stringPending = false
   return {
+    // An observer ignoring text and CSI must still track strings and split escapes.
+    canSkipTextAndCsi(data: string): boolean {
+      return (
+        !carry &&
+        !stringPending &&
+        (!data.includes(ESC) ||
+          (!NON_CSI_RE.test(data) && !UNFINISHED_CSI_RE.test(data.slice(data.lastIndexOf(ESC)))))
+      )
+    },
     observe(data: string): void {
       const input = carry + data
       carry = ''
@@ -59,6 +75,17 @@ export function createTerminalEscapeScanner(observer: TerminalEscapeObserver): {
         if (isUnfinishedEscape(rest)) {
           carry = rest
           break
+        }
+        if (classifyTerminalEscapeIntroducer(rest.charCodeAt(1)) === 'intermediate') {
+          const end = findTerminalEscapeSequenceEnd(input, escapeAt, 'intermediate')
+          if (end === -1) {
+            if (rest.length <= MAX_CARRIED_ESCAPE_CHARS) {
+              carry = rest
+            }
+            break
+          }
+          index = end + 1
+          continue
         }
         index = escapeAt + 2
       }

@@ -10,6 +10,15 @@ import {
   type HostClaudeProfileRefresh
 } from './host-claude-profile-refresh'
 import { FirstHostLaunchEnvGate } from './first-host-launch-env-gate'
+import { scopeHostAccountLaunchEnv } from './structured-agent-launch-env'
+
+function catalogAccountEnvKey(launchEnv: HostAccountLaunchEnv | null, agent: string): string {
+  return JSON.stringify(
+    Object.entries(
+      scopeHostAccountLaunchEnv(agent, hostAccountLaunchEnvFor(launchEnv, agent))
+    ).sort()
+  )
+}
 
 /** The account env a desktop pushes to a host without account services of its own (a WSL host). */
 export class HostAccountLaunchEnvState {
@@ -59,8 +68,7 @@ export class HostAccountLaunchEnvState {
       agentModelCatalogStore.expireLaunchScopes(
         (agent) =>
           previous?.wslDistro !== this.hostLaunchEnv?.wslDistro ||
-          JSON.stringify(Object.entries(hostAccountLaunchEnvFor(previous, agent)).sort()) !==
-            JSON.stringify(Object.entries(this.hostLaunchEnvFor(agent)).sort())
+          catalogAccountEnvKey(previous, agent) !== catalogAccountEnvKey(this.hostLaunchEnv, agent)
       )
       retireAtRestCommandContext()
     }
@@ -91,8 +99,8 @@ export class HostAccountLaunchEnvState {
         agentModelCatalogStore.expireLaunchScopes(
           (agent) =>
             previous?.wslDistro !== this.hostLaunchEnv?.wslDistro ||
-            JSON.stringify(Object.entries(hostAccountLaunchEnvFor(previous, agent)).sort()) !==
-              JSON.stringify(Object.entries(this.hostLaunchEnvFor(agent)).sort())
+            catalogAccountEnvKey(previous, agent) !==
+              catalogAccountEnvKey(this.hostLaunchEnv, agent)
         )
         retireAtRestCommandContext()
       }

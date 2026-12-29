@@ -27,6 +27,8 @@ type Props = {
   accessory?: ReactNode
   /** The active tab's own menu, e.g. the PR tab's; replaces the default refresh/open items. */
   menuGroups?: ActionSheetAction[][] | null
+  /** The active tab is a grouped page: the bar takes its grey. */
+  grouped?: boolean
 }
 
 export function MobileSourceControlHeader({
@@ -41,7 +43,8 @@ export function MobileSourceControlHeader({
   onOpenPrWeb,
   prNumber = null,
   accessory,
-  menuGroups = null
+  menuGroups = null,
+  grouped = false
 }: Props) {
   const t = useMobileTranslation()
   // Here, not in the panel, so the hint's timers re-render only the bar.
@@ -85,6 +88,7 @@ export function MobileSourceControlHeader({
   return (
     <>
       <NavBar
+        grouped={grouped}
         // Dock dismissal and route Back have distinct semantics.
         leading={
           backInPlace ? (

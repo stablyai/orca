@@ -1,7 +1,7 @@
 export { workerDockSession } from './worker-dock-source'
 import { workerDockSession } from './worker-dock-source'
 export { acknowledgeWorkerDock } from './worker-dock-acknowledgment'
-export { readWorkerDockReasons, readWorkerDockResult } from './worker-dock-result'
+export { readWorkerDockResult } from './worker-dock-result'
 import { readWorkerDockSnapshot } from './worker-dock-read-snapshot'
 import { epoch, launchOptions } from './worker-dock-row-values'
 import {
@@ -173,7 +173,7 @@ function readWorkerDockOnce(
                 ? WORKER_DOCK_FAILURE_MS
                 : undefined
           if (window !== undefined) {
-            const expires = (identity.changedAt ?? 0) + window
+            const expires = (live?.exitedAt ?? identity.changedAt ?? 0) + window
             if (expires <= now) {
               hasUnverifiedWorkers ||= unverified
               omitted.push(identity.dispatchId)
@@ -204,7 +204,7 @@ function readWorkerDockOnce(
         ? db.db
             .prepare(`SELECT f.dispatch_id, f.source, f.changed_at, f.report_id, f.reason,
       w.start_options, w.created_at, w.last_error, w.state,
-      EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS remote, d.last_failure, d.progress_note, COALESCE(t.task_title, t.spec) AS title, t.display_name
+      EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS remote, d.last_failure, d.progress_note, d.progress_updated_at, COALESCE(t.task_title, t.spec) AS title, t.display_name
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
       CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id`)
@@ -220,6 +220,8 @@ function readWorkerDockOnce(
       const launch = launchOptions(row.start_options)
       const agent = workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
+      const live = row.state === 'ready' ? activity?.get(identity.dispatchId) : undefined
+      const paneKey = live?.paneKey
       return WorkerDockEntry.parse({
         ...identity,
         source,
@@ -228,14 +230,18 @@ function readWorkerDockOnce(
         ...(agent ? { agent } : {}),
         model: workerLaunchModel(launch.launch),
         changedAt: identity.changedAt,
-        startedAt: epoch(row.created_at),
+        startedAt: live?.startedAt ?? epoch(row.created_at),
         reason: row.reason ?? null,
         ...(active && typeof row.progress_note === 'string' && row.progress_note
-          ? { progressNote: row.progress_note }
+          ? {
+              progressNote: row.progress_note,
+              progressUpdatedAt: epoch(row.progress_updated_at) ?? undefined
+            }
           : {}),
         resultId: row.report_id ?? null,
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
-        ownerActionsAvailable: row.remote !== 1
+        ownerActionsAvailable: row.remote !== 1,
+        ...(paneKey ? { paneKey } : {})
       })
     })
     if (workers.length < selected.length) {

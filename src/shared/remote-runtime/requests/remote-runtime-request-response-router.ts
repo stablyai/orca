@@ -1,12 +1,13 @@
 import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
 import type { RemoteRuntimeHandshakeState } from '../remote-runtime-client-handshake'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import { isKeepaliveFrame, parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
 import {
-  isKeepaliveFrame,
-  RuntimeRpcEnvelopeSchema,
-  type RuntimeRpcResponse
-} from '../rpc/runtime-rpc-envelope'
-import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
+  parseRemoteRuntimeReplyText,
+  remoteRuntimeReadyError,
+  unparsedRemoteRuntimeFrameError
+} from './remote-runtime-request-frames'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import {
   acceptSealedReady,
@@ -71,17 +72,11 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   }
 
   private handleReadyFrame(frame: RemoteRuntimeSealedFrame): void {
-    const readyFrame = acceptSealedReady(this.options.handshake, frame)
-    if (readyFrame !== 'accepted') {
-      this.options.finishError(
-        new RemoteRuntimeClientError(
-          'invalid_runtime_response',
-          readyFrame === 'invalid'
-            ? 'Remote Orca runtime returned an invalid E2EE handshake frame.'
-            : 'Remote Orca runtime returned an unexpected E2EE handshake frame.',
-          { pairingStage: 'host-identity' }
-        )
-      )
+    const error = remoteRuntimeReadyError(acceptSealedReady(this.options.handshake, frame), {
+      pairingStage: 'host-identity'
+    })
+    if (error) {
+      this.options.finishError(error)
       return
     }
     this.state = 'awaiting_authenticated'
@@ -140,27 +135,28 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   private handleRpcFrame(plaintext: string): void {
     let raw: unknown
     try {
-      raw = parseRemoteRuntimeJsonText(plaintext)
-    } catch {
-      this.invalidResponse('Remote Orca runtime returned an invalid response frame.')
+      raw = parseRemoteRuntimeReplyText(plaintext)
+    } catch (error) {
+      this.options.finishError(unparsedRemoteRuntimeFrameError(error, { pairingStage: 'runtime' }))
       return
     }
     if (isKeepaliveFrame(raw)) {
       this.options.refreshTimeout()
       return
     }
-    const parsed = RuntimeRpcEnvelopeSchema.safeParse(raw)
-    if (!parsed.success || '_keepalive' in parsed.data) {
+    const parsed = parseRuntimeRpcEnvelope(raw)
+    if (!parsed || '_keepalive' in parsed) {
       this.invalidResponse('Remote Orca runtime returned an invalid response frame.')
       return
     }
-    if (parsed.data.id !== this.awaitingRequestId) {
+    if (parsed.id !== this.awaitingRequestId) {
       this.invalidResponse('Remote Orca runtime returned a mismatched response id.')
       return
     }
     if (this.awaitingStatus && this.options.validateStatus) {
       try {
-        this.options.validateStatus(parsed.data as RuntimeRpcResponse<RuntimeStatus>)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the RPC envelope is validated; status payload validation runs inside validateStatus.
+        this.options.validateStatus(parsed as RuntimeRpcResponse<RuntimeStatus>)
       } catch (error) {
         this.options.finishError(
           error instanceof Error
@@ -172,10 +168,14 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
       this.awaitingStatus = false
       this.awaitingRequestId = this.options.requestId
       this.options.refreshTimeout()
-      this.options.sendRequestedRpc(parsed.data.ok ? parsed.data.result : undefined)
+      if (parsed.ok) {
+        this.options.handshake.observeStatusResult?.(parsed.result)
+      }
+      this.options.sendRequestedRpc(parsed.ok ? parsed.result : undefined)
       return
     }
-    this.options.finishResponse(parsed.data as RuntimeRpcResponse<TResult>)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the RPC envelope is validated; TResult is the caller's contract.
+    this.options.finishResponse(parsed as RuntimeRpcResponse<TResult>)
   }
 
   private invalidResponse(message: string): void {

@@ -1,13 +1,17 @@
 import type { BrowserHostFenceReason } from './browser-host-lease-fence'
 import { fenceBrowserHostLease } from './browser-host-lease-fencing'
-import type { BrowserHostLeaseState, BrowserHostRouteState } from './browser-host-lease-records'
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseState,
+  type BrowserHostRouteState
+} from './browser-host-lease-records'
 import type {
   BrowserHostPagePlacementRegistry,
   BrowserPageRetirement
 } from '../reconciliation/browser-host-page-placement'
 
 type BrowserHostLeaseFenceDependencies = {
-  leasesByClientId: Map<string, BrowserHostLeaseState>
+  leasesByKey: Map<string, BrowserHostLeaseState>
   pagePlacements: Pick<BrowserHostPagePlacementRegistry, 'fenceClientHostPlacements'>
   retireInitializations?(state: BrowserHostLeaseState): void
   clearReconnect(state: BrowserHostLeaseState): void
@@ -22,7 +26,7 @@ export function dispatchBrowserHostLeaseFence(
   dependencies: BrowserHostLeaseFenceDependencies
 ): void {
   dependencies.clearReconnect(state)
-  if (dependencies.leasesByClientId.get(state.lease.browserHostClientId)?.token !== state.token) {
+  if (dependencies.leasesByKey.get(browserHostLeaseKey(state.lease))?.token !== state.token) {
     return
   }
   dependencies.retireInitializations?.(state)
@@ -31,7 +35,7 @@ export function dispatchBrowserHostLeaseFence(
     browserHostClientId: state.lease.browserHostClientId,
     browserHostGeneration: state.lease.browserHostGeneration
   })
-  fenceBrowserHostLease(state, reason, dependencies.leasesByClientId, (route, routeReason) =>
+  fenceBrowserHostLease(state, reason, dependencies.leasesByKey, (route, routeReason) =>
     dependencies.fenceRoute(route, routeReason)
   )
   // Fenced clients cannot finish retirement; release placement/capacity here to avoid stranding it.

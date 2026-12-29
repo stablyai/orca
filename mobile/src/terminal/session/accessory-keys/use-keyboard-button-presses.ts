@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 /**
  * The phone bar's held keys are <button>s on the page. A keyboard press sends at keydown and repeats
@@ -25,26 +25,30 @@ export function useKeyboardButtonPresses() {
   const end = useCallback((id: string) => {
     pressesRef.current.delete(id)
   }, [])
-  return {
-    end,
-    start: (id: string) => {
-      tokenRef.current += 1
-      pressesRef.current.set(id, tokenRef.current)
-    },
-    isActive: (id: string) => pressesRef.current.has(id),
-    /** Keeps the press until Space's trailing click, dispatched right after its keyup, has landed. */
-    release: (id: string) => {
-      const token = pressesRef.current.get(id)
-      if (token === undefined) {
-        return
-      }
-      const timer = setTimeout(() => {
-        timersRef.current.delete(timer)
-        if (pressesRef.current.get(id) === token) {
-          pressesRef.current.delete(id)
+  // Stable too, so a hook holding it can hand out stable callbacks.
+  return useMemo(
+    () => ({
+      end,
+      start: (id: string) => {
+        tokenRef.current += 1
+        pressesRef.current.set(id, tokenRef.current)
+      },
+      isActive: (id: string) => pressesRef.current.has(id),
+      /** Keeps the press until Space's trailing click, dispatched right after its keyup, has landed. */
+      release: (id: string) => {
+        const token = pressesRef.current.get(id)
+        if (token === undefined) {
+          return
         }
-      }, 0)
-      timersRef.current.add(timer)
-    }
-  }
+        const timer = setTimeout(() => {
+          timersRef.current.delete(timer)
+          if (pressesRef.current.get(id) === token) {
+            pressesRef.current.delete(id)
+          }
+        }, 0)
+        timersRef.current.add(timer)
+      }
+    }),
+    [end]
+  )
 }

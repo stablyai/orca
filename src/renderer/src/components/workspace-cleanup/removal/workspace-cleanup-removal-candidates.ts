@@ -1,7 +1,32 @@
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { resolveWorkspaceCleanupRemovalHostId } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import type { WorkspaceCleanupAgentStopRequest } from './agent-consent/use-workspace-cleanup-agent-stop-gate'
+import type { WorkspaceCleanupRemovalProgress } from './settlement/workspace-cleanup-background-removal'
+
+export type WorkspaceCleanupRemovalController = {
+  confirming: boolean
+  confirmCandidates: WorkspaceCleanupCandidate[]
+  removalProgress: WorkspaceCleanupRemovalProgress | null
+  removalInFlight: boolean
+  deletionPhaseByIdentity: Record<string, 'queued' | 'deleting'>
+  /** Synchronous guard; state alone lags a second confirm click. */
+  removalInFlightRef: { current: boolean }
+  /** Keyed by host-qualified identity so a failure marks only the confirmed host's row. */
+  rowFailures: Record<string, WorkspaceCleanupFailure>
+  resetRowFailures: () => void
+  resetForReopen: () => void
+  openConfirmRemove: (candidates: readonly WorkspaceCleanupCandidate[]) => void
+  confirmRemove: (candidates?: readonly WorkspaceCleanupCandidate[]) => void
+  confirmUnverifiedRemoval: (candidate: WorkspaceCleanupCandidate) => void
+  cancelConfirmRemove: () => void
+  backToList: () => void
+  agentStopRequest: WorkspaceCleanupAgentStopRequest | null
+  confirmStopAgents: (candidates?: readonly WorkspaceCleanupCandidate[]) => void
+  cancelStopAgents: () => void
+}
 
 type DeletionFlagState = Pick<WorktreeDeleteState, 'isDeleting' | 'executionHostId'>
 

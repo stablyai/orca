@@ -1,3 +1,4 @@
+// @protected-copy: a plugin replacing Orca's own viewer.
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'

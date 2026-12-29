@@ -3,8 +3,8 @@ import {
   BrowserClientHostPageCommand,
   type BrowserClientHostCommandEvent,
   type BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   assertBrowserHostCommandResultAuthority,
   assertBrowserHostCommandOrder,
@@ -20,7 +20,8 @@ import {
   recordBrowserHostCommandOrder,
   resolveBrowserHostCommandCacheLimits,
   resolveBrowserHostOutstandingCommandLimits,
-  snapshotBrowserHostPageCommand
+  snapshotBrowserHostPageCommand,
+  toWireBrowserHostCommand
 } from './browser-host-command-state'
 import { replayOutstandingBrowserHostCommands } from './browser-host-command-replay'
 import {
@@ -104,7 +105,7 @@ export class BrowserHostCommandLedger {
     if (this.outstandingCommands >= this.maxOutstandingCommands) {
       throw new Error('browser_host_command_capacity')
     }
-    const command = BrowserClientHostPageCommand.parse(input.command)
+    const command = BrowserClientHostPageCommand.parse(toWireBrowserHostCommand(input.command))
     const admission = this.selectPage(input)
     const { page } = admission
     if (page.outstanding >= this.maxOutstandingCommandsPerPage) {

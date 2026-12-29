@@ -9,7 +9,8 @@ import {
 import { randomUUID } from 'node:crypto'
 import type {
   Automation,
-  AutomationCreateInput
+  AutomationCreateInput,
+  SentAutomation
 } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -33,6 +34,7 @@ import {
   normalizeAutomationSetupDecisionForWorkspaceMode
 } from './automation-context-migration'
 import { firstAutomationRunAt } from './automation-schedule-operations'
+import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import { botAndTriggerFields } from './automation-bot-trigger-fields'
 import { refuseManagedOrcadHost } from '../../automations/ownership/orcad-fenced-automation'
 import {
@@ -42,12 +44,18 @@ import {
   type AutomationStorageAuthority
 } from './automation-owner-projection'
 
+import type { AutomationRunsDelta } from '../loading-store/automation-state/automation-runs-change-tracker'
+
 export type AutomationDefinitionOperations = {
   state: PersistedState
   storageAuthority: AutomationStorageAuthority
   flush: () => void
   recordCreated: () => void
-  recordAutomationRunsMutation?: (runs: readonly AutomationRun[]) => void
+  recordAutomationRunsDelta?: (
+    delta: AutomationRunsDelta | null,
+    previousRuns: readonly AutomationRun[] | undefined,
+    nextRuns: readonly AutomationRun[]
+  ) => void
 }
 
 export function listAutomations(state: PersistedState): Automation[] {
@@ -133,7 +141,7 @@ export function createAutomation(
     ),
     reuseSession: input.workspaceMode === 'existing' ? (input.reuseSession ?? false) : false,
     timezone: input.timezone,
-    rrule: input.rrule,
+    rrule: canonicalAutomationSchedule(input.rrule),
     dtstart: input.dtstart,
     enabled: input.enabled ?? true,
     nextRunAt: firstAutomationRunAt(input, operations.storageAuthority, now),
@@ -141,7 +149,7 @@ export function createAutomation(
     missedRunGraceMinutes: input.missedRunGraceMinutes ?? 720,
     createdAt: now,
     updatedAt: now
-  }
+  } satisfies SentAutomation
   applyAutomationSetupTrust(automation, input)
   assertAutomationExtraAgentArgs(automation)
   settleAutomationTriggers(automation)

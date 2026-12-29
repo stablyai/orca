@@ -4,6 +4,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BROWSER_CLIENT_FILE_CHANNEL_PROTOCOL_VERSION } from './browser-client-file-channel-protocol'
 
 export const BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY = 'page-initialization-commit-v1'
+export const BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY = 'page-initialization-lazy-v1'
 
 export const BrowserClientHostGeneration = lazyZodSchema(() =>
   z.number().int().min(1).max(0xffff_ffff)

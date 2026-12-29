@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   getCustomView,
@@ -11,11 +10,11 @@ import {
   normalizeCustomViewModel,
   normalizeWorkspaceSelection
 } from './ipc-args'
-import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
-import type { LinearCustomViewModel } from '../../../shared/linear/project-types'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
+import type { LinearCustomViewModel } from '#shared/linear/project-types'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
-export function registerLinearCustomViewHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerLinearCustomViewHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'linear:listCustomViews',
     async (

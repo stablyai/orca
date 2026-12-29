@@ -41,6 +41,7 @@ export type SourceControlPrimaryActionTitleIntent =
   | 'push_linked_review'
   | 'linked_review_target_unavailable'
   | 'force_push_with_lease'
+  | 'force_push_replaces'
   | 'sync_counts'
   | 'pull_count'
   | 'push_count'
@@ -70,10 +71,14 @@ export type SourceControlCommitAreaPrimaryActionDecision = Omit<
     SourceControlPrimaryActionDecision['labelIntent'],
     'create_pr_intent' | 'create_pr'
   >
-  // nothing_to_commit needs suppressPullAfterRebase, which only the desktop panel sets.
+  // nothing_to_commit and force_push_replaces need inputs only the desktop panel sets.
   titleIntent: Exclude<
     SourceControlPrimaryActionTitleIntent,
-    'prepare_review' | 'create_review' | 'checking_review_creation' | 'nothing_to_commit'
+    | 'prepare_review'
+    | 'create_review'
+    | 'checking_review_creation'
+    | 'nothing_to_commit'
+    | 'force_push_replaces'
   >
 }
 
@@ -98,4 +103,8 @@ export type SourceControlPrimaryActionDecisionInputs = {
   isHostedReviewCreationLoading?: boolean
   // Orca rebased this branch: hide Pull/Sync faces; never promotes a force path.
   suppressPullAfterRebase?: boolean
+  // Desktop only: whitespace-twin divergence where Sync stops; Force Push only after Orca's own rebase.
+  divergedTwinsNextStep?: DivergedTwinsNextStep
 }
+
+export type DivergedTwinsNextStep = 'pull' | 'force_push'

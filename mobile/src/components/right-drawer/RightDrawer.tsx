@@ -15,7 +15,7 @@ import {
   bottomDrawerTravel
 } from '../bottom-drawer/bottom-drawer-drag-motion'
 import { hideDrawer, showDrawer, useDrawerDrag } from '../bottom-drawer/use-bottom-drawer-drag'
-import { useDrawerReducedMotion } from '../bottom-drawer/bottom-drawer-constants'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 
 type Props = {
@@ -68,7 +68,7 @@ function MountedRightDrawer({
   const styles = useThemedStyles(stylesSheet)
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
-  const reducedMotion = useDrawerReducedMotion()
+  const reducedMotion = useReduceMotion()
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const { width: screenWidth } = useSafeAreaFrame()
   const insets = useSafeAreaInsets()
@@ -100,14 +100,18 @@ function MountedRightDrawer({
   )
 
   const drag = useDrawerDrag({ ...motion, extent, screenExtent: screenWidth, onDismiss: onClose })
-  const scrollGesture = Gesture.Native()
+  const scrollGesture = useMemo(() => Gesture.Native(), [])
   // Positive horizontal swipe dismisses; activeOffset leaves vertical ScrollView gestures intact.
-  const panGesture = Gesture.Pan()
-    .activeOffsetX([-8, 8])
-    .simultaneousWithExternalGesture(scrollGesture)
-    .onBegin(() => drag.begin())
-    .onUpdate((e) => drag.follow(e.translationX))
-    .onEnd((e) => drag.release(e.velocityX))
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-8, 8])
+        .simultaneousWithExternalGesture(scrollGesture)
+        .onBegin(() => drag.begin())
+        .onUpdate((e) => drag.follow(e.translationX))
+        .onEnd((e) => drag.release(e.velocityX)),
+    [drag, scrollGesture]
+  )
 
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
   const drawerStyle = useAnimatedStyle(() => {

@@ -1,3 +1,5 @@
+import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
+
 /** One wake-driven frame burst tracks pane moves for all hosts; an idle app schedules no frames. Trust Chromium rAF throttling, not macOS’s potentially stale hidden state; isolate host errors and always settle. */
 
 /** Re-reads one host's container rect and repositions its overlay. */
@@ -117,21 +119,6 @@ function wakeOnLayoutMutation(records: MutationRecord[]): void {
   }
 }
 
-function watchDevicePixelRatio(): () => void {
-  if (typeof matchMedia !== 'function') {
-    return () => {}
-  }
-  let query: MediaQueryList | null = null
-  const onChange = (): void => {
-    query?.removeEventListener('change', onChange)
-    query = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
-    query.addEventListener('change', onChange)
-    wakeBrowserClientPagePositionSync()
-  }
-  onChange()
-  return () => query?.removeEventListener('change', onChange)
-}
-
 function startWakeSources(): () => void {
   const wake = wakeBrowserClientPagePositionSync
   const options = { capture: true, passive: true }
@@ -148,7 +135,7 @@ function startWakeSources(): () => void {
     attributes: true,
     characterData: true
   })
-  const stopDevicePixelRatio = watchDevicePixelRatio()
+  const stopDevicePixelRatio = watchDevicePixelRatio(wake)
   // Unchanged rects write nothing, so this requests no frame; a corrected host's style write wakes the burst.
   const recheck = setInterval(() => {
     if (frame === null) {

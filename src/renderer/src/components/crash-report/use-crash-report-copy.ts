@@ -26,7 +26,7 @@ function showCopyFailure(description?: string): void {
 export function useCrashReportCopy(
   report: CrashReportRecord | null,
   notes: string
-): (submissionFailure?: CrashReportCopySubmissionFailure) => Promise<void> {
+): (submissionFailure?: CrashReportCopySubmissionFailure) => Promise<boolean> {
   const reportId = report?.id ?? null
   const notesRef = useRef({ reportId, value: notes })
   // Toasts outlive their render; track current notes under the report they belong to.
@@ -38,7 +38,7 @@ export function useCrashReportCopy(
   const reportNotes = notesRef.current
 
   return useCallback(
-    async (submissionFailure?: CrashReportCopySubmissionFailure): Promise<void> => {
+    async (submissionFailure?: CrashReportCopySubmissionFailure): Promise<boolean> => {
       try {
         const result = await window.api.crashReports.copyLatestDiagnostics({
           ...(report ? { reportId: report.id } : {}),
@@ -47,19 +47,23 @@ export function useCrashReportCopy(
         })
         if (!result.ok) {
           showCopyFailure(result.error)
-          return
+          return false
         }
         toast.dismiss(CRASH_REPORT_COPY_FAILURE_TOAST_ID)
-        toast.success(
-          translate(
-            'auto.components.crash.report.CrashReportDialog.8b8473c544',
-            'Crash report copied.'
+        if (submissionFailure) {
+          toast.success(
+            translate(
+              'auto.components.crash.report.CrashReportDialog.8b8473c544',
+              'Crash report copied.'
+            )
           )
-        )
+        }
+        return true
       } catch (error) {
         console.error('Failed to copy crash report details:', error)
         // Sonner dismisses clicked action toasts; replace with a sticky recovery action without raw IPC details.
         showCopyFailure()
+        return false
       }
     },
     [report, reportNotes]

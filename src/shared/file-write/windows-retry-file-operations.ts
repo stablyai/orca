@@ -1,5 +1,5 @@
 import { copyFileSync, renameSync, rmSync } from 'node:fs'
-import { rename } from 'node:fs/promises'
+import { copyFile, readFile, rename } from 'node:fs/promises'
 import { setTimeout } from 'node:timers/promises'
 
 // Windows AV/CLI file handles transiently cause EPERM/EACCES/EBUSY during replacement. Bound retries (~750ms by default) cover typical scans without hiding persistent permission errors (#1507).
@@ -8,7 +8,8 @@ const DEFAULT_ATTEMPTS = 6
 export function renameFileWithWindowsRetry(
   source: string,
   target: string,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean = () => true,
+  attempts = DEFAULT_ATTEMPTS
 ): boolean {
   for (let attempt = 1; ; attempt++) {
     if (!isCurrent()) {
@@ -18,7 +19,7 @@ export function renameFileWithWindowsRetry(
       renameSync(source, target)
       return true
     } catch (error) {
-      if (!shouldRetryFileOperation(error, attempt)) {
+      if (!shouldRetryFileOperation(error, attempt, attempts)) {
         throw error
       }
       sleepSync(attempt * 50)
@@ -26,20 +27,66 @@ export function renameFileWithWindowsRetry(
   }
 }
 
+// A synchronous writer may invalidate the payload during backoff, but never between check and rename.
+export async function retryWindowsRenameWithBackoff(tryRename: () => boolean): Promise<boolean> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return tryRename()
+    } catch (error) {
+      if (!shouldRetryFileOperation(error, attempt)) {
+        throw error
+      }
+      await setTimeout(attempt * 50)
+    }
+  }
+}
+
 export async function renameFileWithWindowsRetryAsync(
   source: string,
   target: string,
-  isCurrent: () => boolean = () => true,
+  isCurrent: () => boolean | Promise<boolean> = () => true,
   { attempts = DEFAULT_ATTEMPTS, signal }: { attempts?: number; signal?: AbortSignal } = {}
 ): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
     signal?.throwIfAborted()
-    if (!isCurrent()) {
+    if (!(await isCurrent())) {
       return false
     }
     try {
       await rename(source, target)
       return true
+    } catch (error) {
+      if (!shouldRetryFileOperation(error, attempt, attempts)) {
+        throw error
+      }
+      await setTimeout(attempt * 50, undefined, { signal })
+    }
+  }
+}
+
+export async function readTextFileWithWindowsRetryAsync(path: string): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await readFile(path, 'utf8')
+    } catch (error) {
+      if (!shouldRetryFileOperation(error, attempt)) {
+        throw error
+      }
+      await setTimeout(attempt * 50)
+    }
+  }
+}
+
+export async function copyFileWithWindowsRetryAsync(
+  source: string,
+  target: string,
+  { attempts = DEFAULT_ATTEMPTS, signal }: { attempts?: number; signal?: AbortSignal } = {}
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    signal?.throwIfAborted()
+    try {
+      await copyFile(source, target)
+      return
     } catch (error) {
       if (!shouldRetryFileOperation(error, attempt, attempts)) {
         throw error

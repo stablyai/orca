@@ -2,9 +2,11 @@ import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-p
 import {
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore
 } from 'react'
 import {
@@ -16,11 +18,19 @@ import {
   newestShownAsyncQuestionRow,
   scanPendingAsks
 } from '../../../../../shared/native-chat/input/native-chat-ask'
+import {
+  takeNewAsyncQuestions,
+  type SeenAsyncQuestions
+} from '../../../../../shared/native-chat/input/questions/native-chat-new-async-questions'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { nativeChatPromptDismissals as dismissals } from './native-chat-prompt-dismissals'
+import { nativeChatPromptDismissals as dismissals } from '@/store/native-chat/prompts/native-chat-prompt-dismissals'
 import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../shared/agent-session/view/structured-agent-session-async-questions'
 import type { StructuredAgentSessionAsyncQuestionSkip } from './use-structured-agent-session-async-question-skip'
 import { projectionBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { heldSteerQueuedCards } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+
+const NO_ANNOUNCEMENT = { id: 0, text: '' }
+const NO_HELD_STEERS: ReturnType<typeof heldSteerQueuedCards> = []
 
 // Skips a released view left behind, by tab, so closing the tab sweeps them; a rewind leaves old scopes, so few are kept.
 const KEPT_ASYNC_SCOPES_PER_TAB = 8
@@ -97,6 +107,14 @@ export function useNativeChatAsyncQuestions({
   // Asks are tool calls and answers are sends, so a streamed reply's text revision keeps the scan.
   const structure = projectionBesideStreamedText(messages)
   const scan = useMemo(() => (settled ? scanPendingAsks(structure) : null), [structure, settled])
+  const seen = useRef<SeenAsyncQuestions | null>(null)
+  const [announcement, setAnnouncement] = useState(NO_ANNOUNCEMENT)
+  // A steer the host still holds stands for its queue card: it holds the questions it quotes, one
+  // shown from the host's waiting state included, and its answer stays queued until handed off.
+  const heldSteers = useMemo(() => {
+    const held = heldSteerQueuedCards(structure)
+    return held.length > 0 ? held : NO_HELD_STEERS
+  }, [structure])
   const skippedThrough = skip?.skippedThrough
   const awaiting = skip?.awaiting
   const contributors = useMemo(
@@ -111,26 +129,45 @@ export function useNativeChatAsyncQuestions({
       ),
     [scan, awaiting, settled, structure, skippedThrough]
   )
-  const prompt = useMemo(
-    () => aggregateAsyncQuestions(contributors, sourceScope, hidden, queuedTexts),
-    [contributors, sourceScope, hidden, queuedTexts]
+  const promptForQueue = useCallback(
+    (texts?: readonly string[]) =>
+      aggregateAsyncQuestions(
+        contributors,
+        sourceScope,
+        hidden,
+        heldSteers.length ? [...(texts ?? []), ...heldSteers.map((card) => card.text)] : texts
+      ),
+    [contributors, sourceScope, hidden, heldSteers]
   )
+  const prompt = useMemo(() => promptForQueue(queuedTexts), [promptForQueue, queuedTexts])
+  useEffect(() => {
+    const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors, structure) : ''
+    if (text || (scan && !prompt)) {
+      setAnnouncement((current) => (text ? { id: current.id + 1, text } : NO_ANNOUNCEMENT))
+    }
+  }, [scan, structure, sourceKey, prompt])
   const save = skip?.save
-  const dismiss = useCallback(() => {
-    if (active.current !== owner) {
-      return
-    }
-    const ids = prompt?.occurrenceIds ?? []
-    dismissals.hideAsync(scopeKey, ids)
-    const newest = newestShownAsyncQuestionRow(contributors, sourceScope, prompt)
-    // A Skip the host did not save shows its card again, as the status still waits on it.
-    if (save && newest) {
-      void save(newest).catch(() => dismissals.forgetAsync(scopeKey, ids))
-    }
-  }, [owner, scopeKey, prompt, contributors, sourceScope, save])
+  const dismiss = useCallback(
+    (shown = prompt) => {
+      if (active.current !== owner) {
+        return
+      }
+      const ids = shown?.occurrenceIds ?? []
+      dismissals.hideAsync(scopeKey, ids)
+      const newest = newestShownAsyncQuestionRow(contributors, sourceScope, shown)
+      // A Skip the host did not save shows its card again, as the status still waits on it.
+      if (save && newest) {
+        void save(newest).catch(() => dismissals.forgetAsync(scopeKey, ids))
+      }
+    },
+    [owner, scopeKey, prompt, contributors, sourceScope, save]
+  )
   return {
     prompt,
+    promptForQueue,
+    announcement,
     answerPending: scan?.answerPending === true,
+    heldSteers,
     blocking: scan?.blocking ?? null,
     dismiss,
     ownerKey: JSON.stringify([scopeKey, viewKey])

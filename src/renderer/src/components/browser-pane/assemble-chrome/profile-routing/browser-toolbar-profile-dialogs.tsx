@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -36,6 +37,12 @@ export function BrowserToolbarProfileDialogs({
   onCancelNewProfile
 }: BrowserToolbarProfileDialogsProps): React.JSX.Element {
   const t = useTranslate()
+  const [attempted, setAttempted] = useSubmitAttempt(newProfileDialogOpen)
+  const nameError = useFieldError(attempted && !newProfileName.trim())
+  const profileNameLabel = t(
+    'auto.components.browser.pane.BrowserToolbarMenu.64f448fb6e',
+    'Profile name'
+  )
   return (
     <>
       <Dialog
@@ -59,7 +66,7 @@ export function BrowserToolbarProfileDialogs({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => onPendingSwitchChange(false)}>
+            <Button variant="ghost" size="sm" onClick={() => onPendingSwitchChange(false)}>
               {t('auto.components.browser.pane.BrowserToolbarMenu.429ef481f9', 'Cancel')}
             </Button>
             <Button size="sm" onClick={onConfirmSwitch}>
@@ -82,29 +89,28 @@ export function BrowserToolbarProfileDialogs({
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              onCreateProfile()
+              setAttempted(true)
+              if (newProfileName.trim() && !isCreatingProfile) {
+                onCreateProfile()
+              }
             }}
           >
             <Input
+              aria-label={profileNameLabel}
+              {...nameError.props}
               value={newProfileName}
               onChange={(e) => onNewProfileNameChange(e.target.value)}
-              placeholder={t(
-                'auto.components.browser.pane.BrowserToolbarMenu.64f448fb6e',
-                'Profile name'
-              )}
+              placeholder={profileNameLabel}
               autoFocus
               maxLength={50}
               className="mb-3"
             />
+            {nameError.hint}
             <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={onCancelNewProfile}>
+              <Button type="button" variant="ghost" size="sm" onClick={onCancelNewProfile}>
                 {t('auto.components.browser.pane.BrowserToolbarMenu.429ef481f9', 'Cancel')}
               </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!newProfileName.trim() || isCreatingProfile}
-              >
+              <Button type="submit" size="sm" disabled={isCreatingProfile}>
                 {isCreatingProfile
                   ? t('auto.components.browser.pane.BrowserToolbarMenu.bf648471c5', 'Creating…')
                   : t('auto.components.browser.pane.BrowserToolbarMenu.569bce8eb1', 'Create')}

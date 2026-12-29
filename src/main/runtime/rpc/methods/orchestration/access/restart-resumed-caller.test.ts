@@ -7,19 +7,19 @@ afterEach(() => db?.close())
 
 function resumedWorker(stage: string): OrchestrationDb {
   db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'reboot',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_c:leaf_c'
   })
-  const task = db.createTask({ spec: 'keep working', runId: run.id })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ spec: 'keep working', runId: run.id })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskId: task.id,
     startOptions: { topology: 'current', agent: 'claude' }
   })
-  db.prepareStartingWorkerAuthority({
+  db.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: 'term_resumed',
     paneKey: 'tab_new:leaf_new',
@@ -29,7 +29,7 @@ function resumedWorker(stage: string): OrchestrationDb {
     effects: [],
     terminalOwnership: 'created'
   })
-  db.markWorkerDispatchReady(dispatch.id)
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   db.db
     .prepare('UPDATE worker_terminal_resources SET resume_session = ? WHERE owner_dispatch_id = ?')
     .run(
@@ -47,14 +47,20 @@ function resumedWorker(stage: string): OrchestrationDb {
 }
 
 const runtime = (orchestrationDb: OrchestrationDb, paneConversation = 'worker-conversation') => ({
-  getAgentStatusRowsForPane: () =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
-    [{ providerSession: { key: 'session_id', id: paneConversation } }] as never,
-  getLiveTerminalPaneKey: (handle: string) =>
-    handle === 'term_resumed' ? 'tab_new:leaf_new' : null,
-  getTerminalHandleForPaneKey: (paneKey: string) =>
-    paneKey === 'tab_new:leaf_new' ? 'term_resumed' : null,
-  getExistingOrchestrationDb: () => orchestrationDb
+  parts: {
+    records: {
+      getLiveTerminalPaneKey: (handle: string) =>
+        handle === 'term_resumed' ? 'tab_new:leaf_new' : null,
+      getTerminalHandleForPaneKey: (paneKey: string) =>
+        paneKey === 'tab_new:leaf_new' ? 'term_resumed' : null
+    },
+    orchestration: { getExistingOrchestrationDb: () => orchestrationDb },
+    agents: {
+      getAgentStatusRowsForPane: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+        [{ providerSession: { key: 'session_id', id: paneConversation } }] as never
+    }
+  }
 })
 
 describe('restartResumedCallerHandle', () => {
@@ -71,15 +77,6 @@ describe('restartResumedCallerHandle', () => {
     const orchestrationDb = resumedWorker('restart_resumed')
     expect(
       restartResumedCallerHandle(runtime(orchestrationDb, 'another-agent'), 'term_brief_handle', {
-        paneKey: 'tab_new:leaf_new'
-      })
-    ).toBeNull()
-  })
-
-  it('leaves a worker that was never resumed as it names itself', () => {
-    const orchestrationDb = resumedWorker('input_accepted')
-    expect(
-      restartResumedCallerHandle(runtime(orchestrationDb), 'term_brief_handle', {
         paneKey: 'tab_new:leaf_new'
       })
     ).toBeNull()

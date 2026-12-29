@@ -15,6 +15,12 @@ export type LayoutLeafNormalization = {
   leafIdByInputLeafId: Map<string, string>
 }
 
+const normalizedSnapshots = new WeakSet<TerminalLayoutSnapshot>()
+
+export function isNormalizedTerminalLayoutSnapshot(snapshot: TerminalLayoutSnapshot): boolean {
+  return normalizedSnapshots.has(snapshot)
+}
+
 export function collectLayoutLeafCounts(
   node: TerminalPaneLayoutNode,
   counts = new Map<string, number>()
@@ -112,6 +118,7 @@ export function normalizeTerminalLayoutSnapshotForPersistence(
 ): LayoutLeafNormalization {
   const inputRoot = snapshot.root
   if (!inputRoot) {
+    normalizedSnapshots.add(snapshot)
     return { snapshot, changed: false, leafIdByInputLeafId: new Map() }
   }
   let changed = false
@@ -199,6 +206,7 @@ export function normalizeTerminalLayoutSnapshotForPersistence(
     expandedLeafId !== snapshot.expandedLeafId ||
     chatLeafId !== (snapshot.chatLeafId ?? null)
   if (!changed && !recordsChanged && !metadataChanged) {
+    normalizedSnapshots.add(snapshot)
     return { snapshot, changed: false, leafIdByInputLeafId }
   }
   const {
@@ -209,18 +217,20 @@ export function normalizeTerminalLayoutSnapshotForPersistence(
     chatLeafId: _oldChatLeafId,
     ...snapshotWithoutLeafRecords
   } = snapshot
+  const normalizedSnapshot: TerminalLayoutSnapshot = {
+    ...snapshotWithoutLeafRecords,
+    root,
+    activeLeafId,
+    expandedLeafId,
+    ...(chatLeafId ? { chatLeafId } : {}),
+    ...(ptyIdsByLeafId ? { ptyIdsByLeafId } : {}),
+    ...(buffersByLeafId ? { buffersByLeafId } : {}),
+    ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
+    ...(titlesByLeafId ? { titlesByLeafId } : {})
+  }
+  normalizedSnapshots.add(normalizedSnapshot)
   return {
-    snapshot: {
-      ...snapshotWithoutLeafRecords,
-      root,
-      activeLeafId,
-      expandedLeafId,
-      ...(chatLeafId ? { chatLeafId } : {}),
-      ...(ptyIdsByLeafId ? { ptyIdsByLeafId } : {}),
-      ...(buffersByLeafId ? { buffersByLeafId } : {}),
-      ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
-      ...(titlesByLeafId ? { titlesByLeafId } : {})
-    },
+    snapshot: normalizedSnapshot,
     changed: true,
     leafIdByInputLeafId
   }

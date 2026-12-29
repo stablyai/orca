@@ -2,8 +2,8 @@ import React, { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import {
   getWorkspaceFileDragRejectionMessage,
-  readWorkspaceFileDragPaths,
-  WORKSPACE_FILE_PATH_MIME
+  hasWorkspaceFileDragType,
+  readWorkspaceFileDragPaths
 } from '@/lib/files/drop/workspace-file-drag'
 
 const DRAG_EXPAND_DELAY_MS = 500
@@ -15,7 +15,7 @@ type UseFileExplorerRowDragParams = {
   isExpanded: boolean
   onDragTargetChange: (dir: string | null) => void
   onDragExpandDir: (dirPath: string) => void
-  onNativeDragTargetChange: (dir: string | null) => void
+  onNativeDragTargetChange: React.Dispatch<React.SetStateAction<string | null>>
   onNativeDragExpandDir: (dirPath: string) => void
   onMoveDrop: (sourcePath: string, destDir: string) => void
 }
@@ -41,7 +41,7 @@ export function useFileExplorerRowDrag({
 }: UseFileExplorerRowDragParams): RowDragHandlers {
   const expandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dragCounterRef = useRef(0)
-  const nativeDragCounterRef = useRef(0)
+  const nativeDragTargetRef = useRef<EventTarget | null>(null)
   const nativeExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const clearExpandTimer = useCallback(() => {
@@ -62,6 +62,7 @@ export function useFileExplorerRowDrag({
     (node: HTMLButtonElement | null): void => {
       // Detach invalidates row-owned expand timers even if dragleave never fires.
       if (node === null) {
+        nativeDragTargetRef.current = null
         clearExpandTimer()
         clearNativeExpandTimer()
       }
@@ -71,7 +72,7 @@ export function useFileExplorerRowDrag({
 
   // OS file dragover and drop are taken by the explorer root's owner before rows see them.
   const handleDragOver = useCallback((e: React.DragEvent) => {
-    if (!e.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)) {
+    if (!hasWorkspaceFileDragType(e.dataTransfer)) {
       return
     }
     e.preventDefault()
@@ -80,7 +81,7 @@ export function useFileExplorerRowDrag({
 
   const handleDragEnter = useCallback(
     (e: React.DragEvent) => {
-      const isInternal = e.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)
+      const isInternal = hasWorkspaceFileDragType(e.dataTransfer)
       const isNative = !isInternal && e.dataTransfer.types.includes('Files')
       if (!isInternal && !isNative) {
         return
@@ -99,10 +100,15 @@ export function useFileExplorerRowDrag({
           }, DRAG_EXPAND_DELAY_MS)
         }
       } else {
-        nativeDragCounterRef.current += 1
+        const previous = nativeDragTargetRef.current
+        nativeDragTargetRef.current = e.target
         // Only directories claim row highlights; file-parent targets would highlight every sibling, so use the root fallback instead.
         onNativeDragTargetChange(isDirectory ? rowDropDir : null)
-        if (nativeDragCounterRef.current === 1 && isDirectory && !isExpanded) {
+        if (
+          isDirectory &&
+          !isExpanded &&
+          (previous === e.target || nativeExpandTimerRef.current === null)
+        ) {
           clearNativeExpandTimer()
           nativeExpandTimerRef.current = setTimeout(() => {
             nativeExpandTimerRef.current = null
@@ -133,16 +139,16 @@ export function useFileExplorerRowDrag({
         dragCounterRef.current = 0
         clearExpandTimer()
       }
-      // Some browsers clear types on dragleave; decrement both counters and clamp against drift.
-      nativeDragCounterRef.current -= 1
-      if (nativeDragCounterRef.current <= 0) {
-        nativeDragCounterRef.current = 0
+      // The next element's dragenter can run before the previous element's dragleave.
+      if (nativeDragTargetRef.current === e.target) {
+        nativeDragTargetRef.current = null
         clearNativeExpandTimer()
-        // Moving to the root background emits no row target update; clear the old highlight here.
-        onNativeDragTargetChange(null)
+        if (isDirectory) {
+          onNativeDragTargetChange((current) => (current === rowDropDir ? null : current))
+        }
       }
     },
-    [clearExpandTimer, clearNativeExpandTimer, onNativeDragTargetChange]
+    [clearExpandTimer, clearNativeExpandTimer, isDirectory, onNativeDragTargetChange, rowDropDir]
   )
 
   const handleDrop = useCallback(
@@ -150,7 +156,7 @@ export function useFileExplorerRowDrag({
       e.preventDefault()
       e.stopPropagation()
       dragCounterRef.current = 0
-      nativeDragCounterRef.current = 0
+      nativeDragTargetRef.current = null
       clearExpandTimer()
       clearNativeExpandTimer()
       onDragTargetChange(null)

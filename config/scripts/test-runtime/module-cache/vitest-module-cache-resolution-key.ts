@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Alias, Plugin } from 'vite'
+import { createReactCompilerCacheKey } from '../../../build-plugins/vitest-react-compiler.ts'
+import { shareModuleCacheAcrossRoots } from './vitest-shared-module-cache.ts'
 
 // Why: Vitest keys a cached transform by its own source, so a new sibling such as
 // `foo.ts` beside `foo/index.ts` would keep serving the old resolution. Fold every
@@ -36,7 +38,24 @@ function applyAlias(specifier: string, aliases: readonly Alias[]): string | unde
   return undefined
 }
 
+// A combined pattern can reject non-import strings before testing each workspace alias.
+function aliasFilter(aliases: readonly Alias[]): RegExp | null {
+  const alternatives = []
+  for (const { find } of aliases) {
+    if (typeof find === 'string') {
+      alternatives.push(`^${RegExp.escape(find)}`)
+    } else if (find.flags || find.source.includes('(')) {
+      // Flags and capture numbers have to stay local to the original expression.
+      return null
+    } else {
+      alternatives.push(find.source)
+    }
+  }
+  return new RegExp(alternatives.join('|'))
+}
+
 export function createResolutionFingerprint(root: string, aliases: readonly Alias[]) {
+  const mayAlias = aliasFilter(aliases)
   const listings = new Map<string, readonly string[]>()
   const list = (dir: string): readonly string[] => {
     let names = listings.get(dir)
@@ -87,7 +106,7 @@ export function createResolutionFingerprint(root: string, aliases: readonly Alia
         target = resolve(importerDir, specifier)
       } else if (specifier.startsWith('/')) {
         target = specifier.startsWith(root) ? specifier : join(root, specifier)
-      } else {
+      } else if (!mayAlias || mayAlias.test(specifier)) {
         const aliased = applyAlias(specifier, aliases)
         target = aliased && isAbsolute(aliased) ? aliased : undefined
       }
@@ -102,12 +121,26 @@ export function createResolutionFingerprint(root: string, aliases: readonly Alia
 export function moduleCacheResolutionKey(): Plugin {
   return {
     name: 'module-cache-resolution-key',
-    configureVitest({ project, defineCacheKeyGenerator }) {
+    configureVitest({ vitest, project, defineCacheKeyGenerator }) {
       const config = project.vite.config
       const fingerprint = createResolutionFingerprint(config.root, config.resolve.alias)
-      defineCacheKeyGenerator(({ id, sourceCode }) =>
-        hasExpandedImport(sourceCode) ? false : fingerprint(id, sourceCode)
-      )
+      let shared = false
+      if (process.env.ORCA_UNIT_MODULE_CACHE_SHARED === '1') {
+        const compilerKey = createReactCompilerCacheKey()
+        shared = shareModuleCacheAcrossRoots(
+          vitest,
+          project.config,
+          config.root,
+          (id, source) => `${compilerKey(id)}\n${fingerprint(id, source)}`
+        )
+      }
+      defineCacheKeyGenerator(({ id, sourceCode }) => {
+        if (hasExpandedImport(sourceCode)) {
+          return false
+        }
+        // The shared key replaces Vitest's, so resolve each specifier only in the key we keep.
+        return shared ? '' : fingerprint(id, sourceCode)
+      })
     }
   }
 }

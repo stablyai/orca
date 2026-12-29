@@ -1,13 +1,20 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
-import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
+import { removeComposerAttachment } from './native-chat-attachment-removal'
+import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
+import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
+import {
+  type NativeChatFileDropHint,
+  NativeChatImageDropSlot,
+  useNativeChatFileDropHint
+} from '../../attachments/intake/NativeChatFileDropHint'
 
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
 import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
@@ -16,11 +23,45 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
-import { acceptNativeChatPromptSuggestion } from './native-chat-prompt-suggestion-accept'
+import { useMacHangulSendChord } from '@/lib/text-input/ime/mac-hangul-send-chord'
+import {
+  acceptNativeChatPromptSuggestion,
+  insertNativeChatPromptSuggestion
+} from './native-chat-prompt-suggestion-accept'
+import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
+import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
 
-export type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
+function ComposerAttachmentRow({
+  children,
+  hasImages,
+  hint
+}: {
+  children: React.ReactNode
+  hasImages: boolean
+  hint: NativeChatFileDropHint | null
+}): React.JSX.Element {
+  const slot = hint?.kind === 'image' || hint?.kind === 'preparing' ? hint : null
+  const visible = hasImages || slot !== null
+  return (
+    <div
+      data-native-chat-composer-attachments={visible ? '' : undefined}
+      className={cn(
+        'relative flex w-full flex-wrap content-start gap-2 px-1',
+        visible && 'mb-2 pt-1.5',
+        !hasImages && [
+          'overflow-hidden motion-safe:transition-[height,margin,padding] motion-safe:duration-150 motion-safe:ease-out',
+          slot ? 'h-15.5' : 'h-0'
+        ]
+      )}
+    >
+      {children}
+      {slot && <NativeChatImageDropSlot hint={slot} compact={hasImages} />}
+    </div>
+  )
+}
 
 export function NativeChatComposerField({
   editSession,
@@ -40,9 +81,12 @@ export function NativeChatComposerField({
   notices,
   imageAttachments,
   numberImages = false,
+  acceptsImages = true,
   attachmentEnvironmentId,
+  terminalHost,
   sendButtonDisabled,
   sendBlockedReason,
+  sendPending = false,
   isWorking,
   hasDraft = false,
   alternateSend,
@@ -70,12 +114,14 @@ export function NativeChatComposerField({
   onDictationHoldEnd,
   onSend,
   steerPreview = null,
+  steerInterrupts,
   onSteerPreview,
   onStop,
   sessionOptionsSurface,
   sessionOptionsSnapshot,
   contextUsage,
   sessionOptionsPickerRequest,
+  harnessSwitch,
   goalMode,
   agent,
   launchPrompt,
@@ -83,8 +129,12 @@ export function NativeChatComposerField({
   sideChat
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
+  // Save is disabled and so never focused: the box names why too, so Enter doing nothing is explained.
+  const saveReasonId = useId()
+  const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
+  const dropHint = useNativeChatFileDropHint(draftScopeKey)
   const optionCount =
     autocomplete.mode === 'slash'
       ? autocomplete.items.length
@@ -94,6 +144,13 @@ export function NativeChatComposerField({
   // Value the IME started from, and whether a programmatic clear was dropped on top of it.
   const compositionBaseRef = useRef('')
   const imageRow = useMemo(() => imageAttachments.map(({ id }) => id), [imageAttachments])
+  const reorderHint =
+    imageRow.length > 1
+      ? t(
+          'components.native-chat.composer.imageReorderHint',
+          'Drag to reorder, or press Shift with the Left or Right arrow key.'
+        )
+      : undefined
   const droppedDraftClearRef = useRef(false)
   // Remember the editor’s last draft because chip node views can flushSync a render before its onChange publishes.
   const editorDraftRef = useRef<string | null>(null)
@@ -101,7 +158,11 @@ export function NativeChatComposerField({
   const settleImeValue = (element: NativeChatComposerInput): void => {
     if (droppedDraftClearRef.current) {
       droppedDraftClearRef.current = false
-      element.value = imeComposedSegment(compositionBaseRef.current, element.value)
+      const composed = imeComposedSegment(compositionBaseRef.current, element.value)
+      // Empty first: that is the dropped clear, so Undo forgets the sent text here too.
+      element.value = ''
+      element.value = composed
+      editorDraftRef.current = element.value
     }
     onImeSettled(element)
   }
@@ -113,20 +174,65 @@ export function NativeChatComposerField({
     onDraftChange(value, input)
   })
   const editorSelect = useLatestHandler(onTextareaSelect)
-  // An open picker takes Tab first, so the suggestion only shows and accepts while none is.
+  // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
+  const placeholderSuggestion =
+    !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
+      ? suggestion
+      : undefined
+  // A disabled box already dims to half, so its hint keeps the faint tone.
+  const showsIdleHint =
+    idleHint != null &&
+    !disabled &&
+    !launchPrompt &&
+    !editSession &&
+    !goalMode?.active &&
+    placeholderHint == null &&
+    suggestion == null
+  const stepEffort = useRef<((direction: 1 | -1) => boolean) | null>(null)
+  const hangulChord = useMacHangulSendChord()
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    noteComposerKey(event)
+    if (hangulChord.ownsKeyDown(event.nativeEvent)) {
+      event.preventDefault()
+      return
+    }
+    if (
+      event.shiftKey &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.defaultPrevented &&
+      !disabled &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229 &&
+      !imeEnterGesture.isComposing() &&
+      autocomplete.mode === 'none' &&
+      stepEffort.current?.(event.key === 'ArrowUp' ? 1 : -1)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
         event,
-        suggestion,
+        placeholderSuggestion,
         textareaRef.current,
         imeEnterGesture.isComposing
       )
     ) {
       onKeyDown(event)
     }
+  })
+  const acceptSuggestion = useLatestHandler(() => {
+    insertNativeChatPromptSuggestion(
+      placeholderSuggestion,
+      textareaRef.current,
+      imeEnterGesture.isComposing
+    )
   })
   const editorBlur = useLatestHandler(() => {
     const compositionWasActive = imeEnterGesture.isComposing()
@@ -145,13 +251,21 @@ export function NativeChatComposerField({
     compositionBaseRef.current = textareaRef.current!.value
     imeEnterGesture.setComposing(true)
   })
-  const editorCompositionEnd = useLatestHandler(() => {
+  const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.setComposing(false)
     if (compositionWasActive) {
       settleImeValue(textareaRef.current!)
     }
     notifyNativeChatComposerState()
+    // A launch card takes the chord before this field, so a press delivered again would launch twice.
+    if (launchPrompt === undefined) {
+      hangulChord.replayAfterCommit(event.nativeEvent, () => {
+        if (textareaRef.current) {
+          flushSync(() => settleImeValue(textareaRef.current!))
+        }
+      })
+    }
   })
   const editorPaste = useLatestHandler(onPaste)
   const attach = useLatestHandler(onAttach)
@@ -184,11 +298,20 @@ export function NativeChatComposerField({
 
   // Stable so the memoized option pickers keep their identity.
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
-  // A launch prompt sits in a popover, so it takes the app's surface instead of the chat's.
+  // A launch prompt is the top of its launch card, so it draws no card of its own.
   const launch = launchPrompt !== undefined
+  // Beside the text only when dictation is all there is.
+  const oneRow = launch && !launchPrompt.toolbar
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
+  const removeAttachment = useLatestHandler((id: string) => {
+    removeComposerAttachment(card.current, () => onRemoveImageAttachment(id))
+    // The remove button left with its tile, so Enter must send again.
+    focusComposer()
+  })
+  const joined = useNativeChatDockJoinedCard('composer')
+  const joinedCard = docked ? joined : null
 
   return (
     <div
@@ -224,108 +347,145 @@ export function NativeChatComposerField({
             )}
             className="mb-1.5"
           />
+          {joinedCard}
           <div
             ref={card}
             data-native-chat-dock-pinned={launch ? undefined : ''}
             className={cn(
               // Use a constant container border so focus changes cannot flash it.
-              'group/composer border p-1.5 shadow-xs',
+              'group/composer p-1.5',
+              oneRow && 'flex flex-wrap items-start',
+              !launch && 'border shadow-xs',
               // Inside the queue card, no rounder than the card around it.
               editSession ? 'rounded-lg' : 'rounded-xl',
+              // A joined card above makes the two one shape.
+              joinedCard !== null && 'rounded-t-none',
               !launch && 'native-chat-composer-card',
-              launch
-                ? 'border-foreground/10 bg-background dark:bg-foreground/[0.04]'
-                : 'border-chat-composer-border bg-chat-composer-surface',
+              !launch && 'border-chat-composer-border bg-chat-composer-surface',
               // Contain caret-blink repaint to the composer; keep 4px slack around overhanging attachment buttons, while menus use portals.
               '[contain:paint]',
+              'outline-2 -outline-offset-2 motion-safe:transition-[outline-color] motion-safe:duration-150',
+              dropHint && dropHint.kind !== 'preparing'
+                ? 'outline-theme-accent forced-colors:outline-[Highlight]'
+                : 'outline-transparent forced-colors:outline-none',
               glowing && 'native-chat-composer-glow'
             )}
           >
-            {imageAttachments.length > 0 ? (
-              <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1.5">
-                {imageAttachments.map((attachment, index) => (
-                  <NativeChatImageAttachmentPreview
-                    key={attachment.id}
-                    attachment={attachment}
-                    hostEnvironmentId={attachmentEnvironmentId}
-                    number={numberImages ? index + 1 : undefined}
-                    onRemove={onRemoveImageAttachment}
-                  />
-                ))}
-              </div>
+            {placeholderHint && draft && placeholderHint !== sendBlockedReason ? (
+              <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
-            <NativeChatPromptEditor
-              key={draftScopeKey}
-              scopeKey={draftScopeKey}
-              positionTarget={positionTarget}
-              imageRow={imageRow}
-              inputRef={textareaRef}
-              isComposing={imeEnterGesture.isComposing}
-              initialValue={draft}
-              disabled={disabled}
-              sideChat={sideChat}
-              onChange={editorChange}
-              onKeyDownCapture={editorKeyDownCapture}
-              onBlur={editorBlur}
-              onCompositionStart={editorCompositionStart}
-              onCompositionEnd={editorCompositionEnd}
-              onPasteCapture={editorPaste}
-              onSelect={editorSelect}
-              aria-expanded={autocomplete.mode !== 'none'}
-              aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
-              aria-activedescendant={
-                optionCount > 0
-                  ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
-                  : undefined
-              }
-              placeholder={
-                launchPrompt
-                  ? launchPrompt.placeholder
-                  : editSession
-                    ? t('components.native-chat.queuedMessages.editMessage', 'Edit message')
-                    : goalMode?.active
-                      ? t(
-                          'components.native-chat.goal.placeholder',
-                          'Describe your goal, define measurable outcomes for best results'
-                        )
-                      : (placeholderHint ??
-                        suggestion ??
-                        idleHint ??
-                        nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
-              }
-              // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six; a queued edit: one line growing to eight) without JavaScript measurement.
-              // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
-              className={cn(
-                'w-full bg-transparent px-2 py-1 text-sm outline-none',
-                launch
-                  ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
-                  : 'max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
-                !launch &&
-                  (editSession
-                    ? 'min-h-7 pointer-coarse:min-h-11'
-                    : 'min-h-12 pointer-coarse:min-h-14'),
-                'overflow-y-auto scrollbar-sleek',
-                // Why: the editor is a contenteditable, which `:disabled` never matches.
-                '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
-              )}
-            />
-            <div
-              className={cn(
-                'flex flex-wrap items-center gap-2 pt-0.5',
-                // An empty launch prompt is one line; its controls appear once it has focus, content or live dictation.
-                launch &&
-                  !isDictating &&
-                  draft === '' &&
-                  imageAttachments.length === 0 &&
-                  'hidden group-focus-within/composer:flex'
-              )}
+            <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
+            <ComposerAttachmentRow
+              hasImages={imageAttachments.length > 0}
+              hint={docked && acceptsImages ? dropHint : null}
             >
+              {imageAttachments.map((attachment, index) => (
+                <NativeChatImageAttachmentPreview
+                  key={attachment.id}
+                  attachment={attachment}
+                  hostEnvironmentId={attachmentEnvironmentId}
+                  terminalHost={terminalHost}
+                  notesScopeKey={draftScopeKey}
+                  number={numberImages ? index + 1 : undefined}
+                  canReorder={!disabled && (acceptsImages || !attachment.pending)}
+                  reorderHint={reorderHint}
+                  onRemove={removeAttachment}
+                />
+              ))}
+            </ComposerAttachmentRow>
+            <div className={cn('group/suggestion relative', oneRow && 'min-w-0 flex-1')}>
+              <NativeChatPromptEditor
+                scopeKey={draftScopeKey}
+                positionTarget={positionTarget}
+                imageRow={imageRow}
+                inputRef={textareaRef}
+                isComposing={imeEnterGesture.isComposing}
+                initialValue={draft}
+                disabled={disabled}
+                sideChat={sideChat}
+                linkedSource={launchPrompt?.toolbar?.linkedSource}
+                onUnlinkSource={launchPrompt?.toolbar?.onUnlinkSource}
+                onChange={editorChange}
+                onKeyDownCapture={editorKeyDownCapture}
+                onBlur={editorBlur}
+                onCompositionStart={editorCompositionStart}
+                onCompositionEnd={editorCompositionEnd}
+                onPasteCapture={editorPaste}
+                onSelect={editorSelect}
+                aria-expanded={autocomplete.mode !== 'none'}
+                aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
+                aria-describedby={saveReason ? saveReasonId : undefined}
+                aria-activedescendant={
+                  optionCount > 0
+                    ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
+                    : undefined
+                }
+                placeholder={
+                  launchPrompt
+                    ? launchPrompt.placeholder
+                    : editSession
+                      ? t('components.native-chat.queuedMessages.editMessage', 'Edit message')
+                      : goalMode?.active
+                        ? t(
+                            'components.native-chat.goal.placeholder',
+                            'Describe your goal, define measurable outcomes for best results'
+                          )
+                        : (placeholderHint ??
+                          suggestion ??
+                          idleHint ??
+                          nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
+                }
+                // Let layout handle wrapping and touch targets without JS measurement: docked chat caps the composer at 50% of the pane (8–20 lines, subtracting calc(var(--spacing)*25) for ~98px chrome, and yielding under 60cqh minus chrome/attachment height on short panes so NativeChatDock stays at level 0); launch prompt caps at 10 lines; queued edit at 8 lines.
+                // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
+                className={cn(
+                  'w-full bg-transparent px-2 py-1 text-sm outline-none',
+                  launch
+                    ? `${oneRow ? 'min-h-12' : 'min-h-16'} max-h-[calc(10lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]`
+                    : [
+                        editSession
+                          ? 'max-h-[calc(8lh+0.5rem)]'
+                          : imageAttachments.length > 0
+                            ? 'max-h-[min(clamp(calc(8lh+0.5rem),calc(50cqh-var(--spacing)*25),calc(20lh+0.5rem)),max(3rem,calc(60cqh-var(--spacing)*42.5)))]'
+                            : 'max-h-[min(clamp(calc(8lh+0.5rem),calc(50cqh-var(--spacing)*25),calc(20lh+0.5rem)),max(3rem,calc(60cqh-var(--spacing)*25)))]',
+                        'text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]'
+                      ],
+                  // Under its own row of images, the message box gives up lines before the
+                  // transcript does, keeping 72 px: its height is its text up to that cap, so a
+                  // short message stays short. A queued edit keeps its own height.
+                  !launch &&
+                    !editSession &&
+                    imageAttachments.length > 0 &&
+                    '[[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:not(:has([data-native-chat-question-card]))_&]:max-h-[max(4.5rem,calc(3lh+0.5rem))]',
+                  // A room's own hint is a reminder, not a status, so it reads paler than faint text.
+                  showsIdleHint && '[&_p.is-editor-empty:only-child]:before:!text-chat-hint',
+                  !launch &&
+                    (editSession
+                      ? 'min-h-7 pointer-coarse:min-h-11'
+                      : imageAttachments.length > 0
+                        ? 'min-h-12 pointer-coarse:min-h-14'
+                        : // Unified sidebar only: taller at rest, yet a short pane still takes it back down to 3rem.
+                          'min-h-12 pointer-coarse:min-h-14 [[data-unified-sidebar]_&]:min-h-[min(4rem,max(3rem,calc(60cqh-var(--spacing)*25)))]'),
+                  'overflow-y-auto scrollbar-sleek',
+                  // Why: the editor is a contenteditable, which `:disabled` never matches.
+                  '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
+                )}
+              />
+              {placeholderSuggestion ? (
+                <NativeChatPromptSuggestionBadge
+                  suggestion={placeholderSuggestion}
+                  onAccept={acceptSuggestion}
+                />
+              ) : null}
+            </div>
+            <div className={oneRow ? 'shrink-0' : 'flex flex-wrap items-center gap-2 pt-0.5'}>
               <NativeChatComposerActions
                 editSession={editSession}
                 attachDisabled={attachDisabled}
                 dictationDisabled={dictationDisabled}
                 sendDisabled={sendButtonDisabled}
+                saveReasonId={saveReasonId}
                 sendBlockedReason={sendBlockedReason}
+                sendPending={sendPending}
                 draftNotSaved={draftNotSaved}
                 isWorking={isWorking}
                 hasDraft={hasDraft}
@@ -339,15 +499,18 @@ export function NativeChatComposerField({
                 onDictationHoldEnd={dictationHoldEnd}
                 onSend={send}
                 steerPreview={steerPreview}
+                steerInterrupts={steerInterrupts}
                 onSteerPreview={runSteerPreview}
                 onStop={onStop ? stop : undefined}
+                stepEffortRef={stepEffort}
                 sessionOptionsSurface={sessionOptionsSurface}
                 sessionOptionsSnapshot={sessionOptionsSnapshot}
                 contextUsage={contextUsage}
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
+                harnessSwitch={harnessSwitch}
                 focusComposer={focusComposer}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
-                launchPrompt={launch}
+                launchPrompt={launchPrompt?.toolbar ?? launch}
                 {...(agent ? { agent } : {})}
               />
             </div>

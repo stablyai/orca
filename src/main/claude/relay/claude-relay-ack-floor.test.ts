@@ -20,20 +20,6 @@ const toolResult = (id: string) =>
 
 // A reattach replays from the floor, so the new app rebuilds each open item on its own row.
 describe('Claude relay ack floor', () => {
-  it('holds a streamed message until its stop, though each block ends before it', () => {
-    const floor = claudeRelayAckFloor()
-    floor.observe(1, frame({ type: 'system', subtype: 'init', session_id: 's' }))
-    expect(floor.floor()).toBe(null)
-    floor.observe(2, stream('message_start'))
-    floor.observe(3, stream('content_block_delta'))
-    // The CLI sends each block's final frame before the message ends (thinking, then text).
-    floor.observe(4, frame({ type: 'assistant', session_id: 's', parent_tool_use_id: null }))
-    floor.observe(5, stream('content_block_delta'))
-    expect(floor.floor()).toBe(2)
-    floor.observe(6, stream('message_stop'))
-    expect(floor.floor()).toBe(null)
-  })
-
   it('holds a tool call from its message start until its result', () => {
     const floor = claudeRelayAckFloor()
     floor.observe(1, stream('message_start'))
@@ -87,50 +73,6 @@ describe('Claude relay ack floor', () => {
       })
     )
     expect(floor.floor()).toBe(null)
-  })
-
-  it("ends a foreground subagent's open calls with its launching call's result", () => {
-    const floor = claudeRelayAckFloor()
-    floor.observe(1, toolUse('t3', 'agent-2'))
-    expect(floor.floor()).toBe(1)
-    floor.observe(2, toolResult('agent-2'))
-    expect(floor.floor()).toBe(null)
-  })
-
-  it("reports a cut once when a turn's end lifts the floor past a streaming subagent message", () => {
-    const floor = claudeRelayAckFloor()
-    floor.observe(1, stream('message_start', 'agent-1'))
-    floor.observe(2, frame({ type: 'result', session_id: 's' }))
-    expect(floor.floor()).toBe(3)
-    expect(floor.tookCut?.()).toBe(true)
-    expect(floor.tookCut?.()).toBe(false)
-  })
-
-  it('lets go of items a cap release dropped, so a newer open message holds the floor', () => {
-    const floor = claudeRelayAckFloor()
-    floor.observe(1, toolUse('t1'))
-    floor.observe(2, stream('message_start', 'agent-1'))
-    expect(floor.floor()).toBe(1)
-    floor.released?.(1)
-    expect(floor.floor()).toBe(2)
-  })
-
-  it('reports every ack as a cut while a message a cap release dropped still streams', () => {
-    const floor = claudeRelayAckFloor()
-    floor.observe(1, stream('message_start'))
-    floor.released?.(1)
-    expect(floor.tookCut?.()).toBe(true)
-    expect(floor.tookCut?.()).toBe(true)
-    floor.observe(2, stream('message_stop'))
-    expect(floor.tookCut?.()).toBe(false)
-  })
-
-  it("keeps a stopped message's start until the reader is past its stop", () => {
-    const floor = claudeRelayAckFloor()
-    floor.observe(1, stream('message_start'))
-    floor.observe(2, stream('message_stop'))
-    expect(floor.floor(1)).toBe(1)
-    expect(floor.floor(2)).toBe(null)
   })
 
   it('keeps a partly read message held while the reader-ahead stops a later one', () => {

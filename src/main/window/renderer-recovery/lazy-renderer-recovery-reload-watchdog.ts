@@ -5,8 +5,10 @@ import type {
 
 type WatchdogArgs = Parameters<typeof createRendererRecoveryReloadWatchdog>[0]
 
+type WatchdogLoad = Promise<RendererRecoveryReloadWatchdog | null>
+
 export type LazyRendererRecoveryReloadWatchdog = {
-  load: () => Promise<RendererRecoveryReloadWatchdog>
+  load: () => WatchdogLoad
   notifyDocumentLoaded: () => void
   clear: () => void
   notifySystemResume: () => void
@@ -16,28 +18,33 @@ export function createLazyRendererRecoveryReloadWatchdog(
   args: WatchdogArgs
 ): LazyRendererRecoveryReloadWatchdog {
   let instance: RendererRecoveryReloadWatchdog | null = null
-  let pending: Promise<RendererRecoveryReloadWatchdog> | null = null
+  let pending: WatchdogLoad | null = null
   let cleared = false
 
-  const load = (): Promise<RendererRecoveryReloadWatchdog> => {
+  const load = (): WatchdogLoad => {
+    if (cleared) {
+      return Promise.resolve(null)
+    }
     if (instance) {
       return Promise.resolve(instance)
     }
     if (!pending) {
       const next = import('./renderer-recovery-reload-watchdog')
         .then(({ createRendererRecoveryReloadWatchdog: create }) => {
-          const created = create(args)
-          if (cleared) {
-            created.clear()
+          // The window can close during import. Creating the watchdog reads its webContents.
+          if (cleared || args.mainWindow.isDestroyed()) {
+            return null
           }
-          instance = created
-          return created
+          instance = create(args)
+          return instance
         })
         .catch((error: unknown) => {
           if (pending === next) {
             pending = null
           }
-          throw error
+          // The recovery timer that would await this import may already be cancelled.
+          console.error('[window] Failed to load renderer recovery watchdog:', error)
+          return null
         })
       pending = next
     }

@@ -68,7 +68,7 @@ export function isDnrRegexSupported(options: {
   requireCapturing?: boolean
 }): { isSupported: true } | { isSupported: false; reason: 'syntaxError' | 'memoryLimitExceeded' } {
   const result = translateDnrRegex(options.regex, {
-    caseSensitive: options.isCaseSensitive ?? false,
+    caseSensitive: options.isCaseSensitive ?? true,
     requireCapturing: options.requireCapturing ?? false
   })
   return result.ok ? { isSupported: true } : { isSupported: false, reason: result.reason }

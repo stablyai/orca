@@ -92,7 +92,7 @@ export function KeyedBottomDrawer<T>({
       onHidden={handleHidden}
     >
       <SheetPageScrollContext.Provider value={null}>
-        <InsideBottomDrawerContext.Provider value={true}>
+        <InsideBottomDrawerContext.Provider value>
           {children(presented)}
         </InsideBottomDrawerContext.Provider>
       </SheetPageScrollContext.Provider>

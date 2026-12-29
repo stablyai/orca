@@ -32,31 +32,3 @@ export function useTerminalPaneStoreActions() {
     }
   }, [])
 }
-
-export type TerminalPaneStoreActions = ReturnType<typeof useTerminalPaneStoreActions>
-
-export const TERMINAL_PANE_STORE_ACTION_KEYS = [
-  'clearCodexRestartNotice',
-  'clearRuntimePaneTitle',
-  'clearTabPtyId',
-  'consumePendingPaneAccountRestart',
-  'consumeSuppressedPtyExit',
-  'consumeTabIssueCommandSplit',
-  'consumeTabStartupCommand',
-  'isPtyShutdownPending',
-  'markTerminalBell',
-  'openSpacePage',
-  'refreshWorkspaceSpace',
-  'setCacheTimerStartedAt',
-  'setRuntimePaneTitle',
-  'setTabCanExpandPane',
-  'setTabLayout',
-  'setTabLocalOnlyScrollback',
-  'setTabPaneExpanded',
-  'setTabViewMode',
-  'toggleTabViewMode',
-  'suppressPtyExit',
-  'updateSettings',
-  'updateTabPtyId',
-  'updateTabTitle'
-] as const

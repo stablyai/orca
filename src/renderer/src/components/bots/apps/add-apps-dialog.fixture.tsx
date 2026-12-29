@@ -11,7 +11,7 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import type { Bot } from '../../../../../shared/bot-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { AddConnectorButton } from '../AddConnectorButton'
+import { AddConnectorButton } from '../connectors/AddConnectorButton'
 import { GitHubInstallMount } from '../github/GitHubInstallMount'
 
 const emptyBot: Bot = {

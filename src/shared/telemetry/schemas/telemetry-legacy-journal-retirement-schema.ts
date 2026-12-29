@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Why: whether the old chat journal is deleted for users after an update, whether the chat store
@@ -51,6 +52,36 @@ export const LEGACY_JOURNAL_RETIREMENT_ERRORS = [
   'other'
 ] as const
 
+const LEGACY_JOURNAL_DELETE_STEPS = [
+  'revalidate',
+  'readers',
+  'commit',
+  'open',
+  'stat',
+  'lock',
+  'unlink',
+  'sync',
+  'close',
+  'helper'
+] as const
+
+export const legacyJournalDeleteFailureSchema = lazyZodSchema(() =>
+  z.strictObject({
+    delete_step: z.enum(LEGACY_JOURNAL_DELETE_STEPS),
+    delete_errno: z.enum([
+      'EBUSY',
+      'EPERM',
+      'EACCES',
+      'ENOENT',
+      'EROFS',
+      'EIO',
+      'ENOSPC',
+      'EINVAL',
+      'other'
+    ])
+  })
+)
+
 export const LEGACY_JOURNAL_RETIREMENT_DEFERS = [
   'none',
   // This process does not hold the profile lock, so it cannot check the store.
@@ -88,8 +119,6 @@ const COUNT_BUCKETS = [
   '1001_10000',
   'gt_10000'
 ] as const
-export type LegacyJournalRetirementCountBucket = (typeof COUNT_BUCKETS)[number]
-
 export const LEGACY_JOURNAL_RETIREMENT_BYTES_BUCKETS = [
   'unknown',
   'lt_100mb',
@@ -121,6 +150,7 @@ export const legacyJournalRetirementSchema = lazyZodSchema(() =>
       defer: z.enum(LEGACY_JOURNAL_RETIREMENT_DEFERS),
       artifact: z.enum(LEGACY_JOURNAL_RETIREMENT_ARTIFACTS),
       error: z.enum(LEGACY_JOURNAL_RETIREMENT_ERRORS),
+      ...legacyJournalDeleteFailureSchema.partial().shape,
       // Whether this build deletes a proven file; fixed per build.
       deletes: z.boolean(),
       inventory_revision: z.number().int().min(0).max(1000),
@@ -142,4 +172,21 @@ export const legacyJournalRetirementSchema = lazyZodSchema(() =>
       elapsed_ms_bucket: z.enum(LEGACY_JOURNAL_RETIREMENT_DURATION_BUCKETS)
     })
     .strict()
+)
+
+export const legacyJournalRetirementHostVersionSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .max(64)
+    .refine((version) => version === version.trim() && isValidAppVersion(version))
+)
+
+export const legacyJournalRetirementTelemetrySchema = lazyZodSchema(() =>
+  z.union([
+    legacyJournalRetirementSchema.extend({ runtime: z.literal('local').optional() }),
+    legacyJournalRetirementSchema.extend({
+      runtime: z.literal('remote'),
+      host_app_version: legacyJournalRetirementHostVersionSchema.optional()
+    })
+  ])
 )

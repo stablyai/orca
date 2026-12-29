@@ -1,15 +1,12 @@
 import type { ReactNode } from 'react'
 import { Globe, X } from 'lucide-react'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import { formatBytesOneDecimal } from '../../../../shared/text/format-bytes'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ArtifactActions } from './ArtifactActions'
-import {
-  formatArtifactExpiry,
-  formatArtifactUpdatedAt,
-  formatByteSize
-} from './artifact-display-labels'
+import { formatArtifactExpiry, formatArtifactUpdatedAt } from './artifact-display-labels'
 
 export function ArtifactDetailHeader({
   deleting,
@@ -29,8 +26,7 @@ export function ArtifactDetailHeader({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   return (
-    // Inset actions below the fixed Windows/Linux controls overlay so they stay clickable.
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/50 px-4 py-3 pr-[max(1rem,var(--window-controls-width,0px))]">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/50 px-4 py-3">
       {/* Why: a floor rather than min-w-0 — otherwise the title truncates to nothing before the actions wrap. */}
       <div className="min-w-40 flex-1 space-y-0.5">
         {title}
@@ -56,7 +52,7 @@ export function ArtifactDetailHeader({
         </div>
         <p className="truncate text-[11px] text-muted-foreground">
           {formatArtifactUpdatedAt(item.artifact.updatedAt, t, intlLocale)} ·{' '}
-          {formatByteSize(item.artifact.byteSize)} ·{' '}
+          {formatBytesOneDecimal(item.artifact.byteSize)} ·{' '}
           {formatArtifactExpiry(item.artifact.expiresAt, t, intlLocale)}
         </p>
       </div>

@@ -24,7 +24,14 @@ export type PaneSpawnHints = {
   placement?: TerminalPanePlacement
 }
 
+export type PaneCloseOptions = {
+  /** The user's own close can start at a button elsewhere, yet moves the keyboard on. */
+  closedByUser?: boolean
+  equalize?: boolean
+}
+
 export type PaneSplitOptions = Omit<PaneSpawnHints, 'placement'> & {
+  equalize?: boolean
   ratio?: number
   leafId?: string
   /** False for a split the user did not ask for: the active pane and keyboard focus stay put. */
@@ -41,18 +48,18 @@ export type PaneExternalDropTarget = {
   id: string
   rect: DOMRect
   overlayKind?: 'area' | 'insertion'
+  drop: () => void
 }
 
-export type PaneExternalDropResolver = (args: {
-  sourcePaneId: number
-  clientX: number
-  clientY: number
-}) => PaneExternalDropTarget | null
+export type PaneExternalDrag = {
+  resolve: (clientX: number, clientY: number) => PaneExternalDropTarget | null
+  end: () => void
+}
 
-export type PaneExternalDropHandler = (
+export type BeginExternalPaneDrag = (
   sourcePaneId: number,
-  target: PaneExternalDropTarget
-) => boolean
+  refresh: () => void
+) => PaneExternalDrag | null
 
 export type PaneDropTaker = (
   drop: { sourcePaneId: number; targetPaneId: number; zone: DropZone },
@@ -73,15 +80,20 @@ export type PaneManagerOptions = {
   ) => void
   withHoverFocus?: (focus: () => void) => void
   onLayoutChanged?: () => void
+  /** Refresh overlays after a host reorder without persisting the layout back to the host. */
+  onHostPaneReorder?: () => void
+  /** Wraps a pane's removal from the split tree, before the remaining panes are fitted. */
+  restructureWhileUnzoomed?: (restructure: () => void) => void
   // Temporarily bypass Electron webview pointers during pane drags or webviews steal the stream.
   onPaneDragActiveChange?: (active: boolean) => void
-  resolveExternalPaneDropTarget?: PaneExternalDropResolver
-  onExternalPaneDrop?: PaneExternalDropHandler
+  beginExternalPaneDrag?: BeginExternalPaneDrag
   /** A user's divider drag or reset ended; runs after `onLayoutChanged`. */
   onDividerRatiosCommitted?: () => void
   /** Takes an in-tab pane drop instead of moving it now: true means `move` runs later or never. */
   takePaneDrop?: PaneDropTaker
   terminalOptions?: (paneId: number) => Partial<ITerminalOptions>
+  equalizeOnPaneClose?: () => boolean
+  animatePaneChanges?: () => boolean
   terminalLigaturesEnabled?: () => boolean
   terminalInlineImagesEnabled?: () => boolean
   terminalTuiScrollSensitivity?: () => number | undefined
@@ -109,7 +121,7 @@ export type PaneStyleOptions = {
   activePaneOpacity?: number
   opacityTransitionMs?: number
   dividerThicknessPx?: number
-  // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it (focus-follows-mouse-design.md).
+  // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it.
   focusFollowsMouse?: boolean
   paddingX?: number
   paddingY?: number
@@ -127,6 +139,7 @@ export type ManagedPane = {
   linkTooltip: HTMLElement
   fitAddon: FitAddon
   searchAddon: SearchAddon
+  getLoadedSearchAddon?: () => SearchAddon | null
   serializeAddon: SerializeAddon
 }
 
@@ -157,6 +170,10 @@ export type ManagedPaneInternal = {
   webglRebuildDeferred?: boolean
   // Latch attach failure per pane so one failure cannot strand all panes on DOM; absent means never failed.
   webglAttachFailedSinceRecovery?: boolean
+  // Suppress eager fit-driven WebGL reattach while a reparent frame owns the single reattach.
+  webglReparentReattachPending?: boolean
+  // Reparent frame owns scroll restore for this fit; avoid reading reparent-reset scrollTop=0 as user pin.
+  pendingReparentScrollRestore?: boolean
   // Complex-output diagnostics must not select renderers; automatic fallback is for platform/WebGL failures.
   hasComplexScriptOutput: boolean
   webglAddon: WebglAddon | null
@@ -174,6 +191,8 @@ export type ManagedPaneInternal = {
   pendingWebglRefreshRafId?: number | null
   pendingObservedFitRafId: number | null
   serializeAddon: SerializeAddon
+  /** Disposes lazily-created search/serialize addons without instantiating them on teardown. */
+  disposeLazyAddons?: () => void
   unicode11Addon: Unicode11Addon
   webLinksAddon: WebLinksAddon
   panePointerDownHandler?: ((event: PointerEvent) => void) | null

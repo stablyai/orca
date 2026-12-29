@@ -38,10 +38,10 @@ export function installMainBlockingProbe() {
   wrap(globalThis, 'structuredClone', 'structuredClone')
   wrap(Buffer, 'from', 'Buffer.from', (args) => args[0]?.length)
   const hashPrototype = Object.getPrototypeOf(
-    process.getBuiltinModule('crypto').createHash('sha256')
+    process.getBuiltinModule('node:crypto').createHash('sha256')
   )
   wrap(hashPrototype, 'update', 'hash.update', (args) => args[0]?.length)
-  const fs = process.getBuiltinModule('fs')
+  const fs = process.getBuiltinModule('node:fs')
   for (const name of ['existsSync', 'accessSync', 'writeFileSync', 'fsyncSync', 'renameSync']) {
     wrap(fs, name, name)
   }

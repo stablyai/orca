@@ -16,7 +16,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileFaceSlot, MobilePersonFace, WHO_FACE_INSET } from '../MobileWhoCanAskRows'
+import { MobileFaceSlot, MobilePersonFace, WHO_FACE_INSET } from '../access/MobileWhoCanAskRows'
 import { slackCall, slackSetPostAs } from './bot-slack-operations'
 import { useFollowHost } from './MobileConnectorAccountParts'
 import { slackErrorMessage } from './mobile-slack-copy'
@@ -100,7 +100,7 @@ export function MobileSlackPostAsPage(props: {
       slackSetPostAs.interpret
     )
     if (!result.ok) {
-      props.showToast(slackErrorMessage(result.error, props.hostName, t), 2400)
+      props.showToast(slackErrorMessage(result, props.hostName, t), 2400)
     }
     const link = result.ok && result.value && 'authorizeUrl' in result.value ? result.value : null
     // Left meanwhile: no link opens from a page that is gone.

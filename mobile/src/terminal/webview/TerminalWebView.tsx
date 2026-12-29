@@ -1,6 +1,7 @@
-import { useRef, useCallback, useState, forwardRef, useImperativeHandle } from 'react'
+import { useRef, useCallback, useEffect, useState, forwardRef, useImperativeHandle } from 'react'
 import { Platform, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
+import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { TerminalWebViewHandle, TerminalWebViewProps } from './terminal-webview-contract'
 import { TerminalWebViewEngineErrorOverlay } from './terminal-webview-engine-error-state'
@@ -16,19 +17,47 @@ import { useTerminalWebViewController } from './use-terminal-webview-controller'
 
 type Props = TerminalWebViewProps
 
+const INLINE_WEBVIEW_ORIGIN_WHITELIST = ['about:blank', 'about:srcdoc']
+
+function allowInlineDocumentNavigation(request: ShouldStartLoadRequest): boolean {
+  return request.url === 'about:blank' || request.url === 'about:srcdoc'
+}
+
 export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
   function TerminalWebView(props, ref) {
     const t = useMobileTranslation()
+    const selectionCopyLabel = t('common.copy', 'Copy')
+    const selectionAllLabel = t('session.terminalSelection.selectAll', 'Select all')
     const webViewRef = useRef<WebView>(null)
+    // Increment on retry so Android actually mounts a fresh WebView after onRenderProcessGone.
+    const [mountKey, setMountKey] = useState(0)
     // Seed scale/style in page source before document startup; Android injected scripts may run too late.
     const [startFontStyle] = useState(() => props.fontStyle ?? DEFAULT_TERMINAL_FONT_STYLE)
     const [source] = useState(() =>
       xtermWebViewSource({
         textScale: props.textScale ?? 1,
         fontStyle: startFontStyle,
-        shown: props.shownAtMount ?? true
+        shown: props.shownAtMount ?? true,
+        webgl: Platform.OS !== 'android',
+        selectionLabels: { copy: selectionCopyLabel, selectAll: selectionAllLabel }
       })
     )
+    const appliedSelectionLabelsRef = useRef({
+      copy: selectionCopyLabel,
+      selectAll: selectionAllLabel
+    })
+    useEffect(() => {
+      if (
+        appliedSelectionLabelsRef.current.copy === selectionCopyLabel &&
+        appliedSelectionLabelsRef.current.selectAll === selectionAllLabel
+      ) {
+        return
+      }
+      appliedSelectionLabelsRef.current = { copy: selectionCopyLabel, selectAll: selectionAllLabel }
+      webViewRef.current?.injectJavaScript(
+        `(()=>{var c=document.getElementById('sel-menu-copy');if(c)c.textContent=${JSON.stringify(selectionCopyLabel)};var a=document.getElementById('sel-menu-all');if(a)a.textContent=${JSON.stringify(selectionAllLabel)};})();true;`
+      )
+    }, [selectionCopyLabel, selectionAllLabel])
     // No asset server here: each bundled font travels once per document load on the first command that needs it.
     const fontsInDocumentRef = useRef<Set<TerminalFontId>>(new Set([startFontStyle.font]))
 
@@ -80,9 +109,15 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
     )
 
     const handleReload = useCallback(() => {
+      resetReadiness()
       clearEngineError()
-      webViewRef.current?.reload()
-    }, [clearEngineError])
+      fontsInDocumentRef.current = new Set([startFontStyle.font])
+      if (Platform.OS === 'android') {
+        setMountKey((key) => key + 1)
+      } else {
+        webViewRef.current?.reload()
+      }
+    }, [clearEngineError, resetReadiness, startFontStyle.font])
 
     const handleContentProcessDidTerminate = useCallback(() => {
       // Content-process recovery must discard dead-document commands and prove new readiness before replay.
@@ -94,10 +129,18 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
     return (
       <View style={[TERMINAL_WEBVIEW_FRAME_STYLES.container, props.style]}>
         <WebView
+          key={mountKey}
           ref={webViewRef}
           source={source}
           style={TERMINAL_WEBVIEW_FRAME_STYLES.webview}
-          originWhitelist={['*']}
+          originWhitelist={INLINE_WEBVIEW_ORIGIN_WHITELIST}
+          onShouldStartLoadWithRequest={allowInlineDocumentNavigation}
+          cacheEnabled={false}
+          setSupportMultipleWindows={false}
+          allowFileAccess={false}
+          allowsLinkPreview={false}
+          bounces={false}
+          overScrollMode="never"
           javaScriptEnabled
           scrollEnabled={false}
           // Prevent Android parent gestures from intercepting drags before xterm sees them.
@@ -119,12 +162,13 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
               event
             )
           }
-          onRenderProcessGone={(event) =>
+          onRenderProcessGone={(event) => {
+            resetReadiness()
             reportNativeEngineError(
               t('terminal.webView.renderProcessEnded', 'Terminal WebView render process ended'),
               event
             )
-          }
+          }}
           onContentProcessDidTerminate={handleContentProcessDidTerminate}
         />
         {engineError ? (

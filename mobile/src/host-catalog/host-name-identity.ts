@@ -20,6 +20,7 @@ export type ReportedHostDescriptor = {
   machineName: string | null
   platform: NodeJS.Platform | null
   machine?: HostMachine | null
+  installationId?: string | null
 }
 
 // Classify only legacy names with no identity fields; current records already preserve explicit overrides or generated names.
@@ -46,6 +47,7 @@ export function mergeHostNameIdentity(
     lastKnownMachineName: _machineName,
     lastKnownHostPlatform: _platform,
     lastKnownHostMachine: _machine,
+    lastKnownInstallationId: _installationId,
     ...rest
   } = incoming
   const { personalName, lastKnownMachineName, lastKnownHostPlatform, lastKnownHostMachine } =
@@ -87,16 +89,22 @@ export function withReportedDescriptor(
     lastKnownMachineName: _machineName,
     lastKnownHostPlatform: _platform,
     lastKnownHostMachine: _machine,
+    lastKnownInstallationId: _installationId,
     ...rest
   } = current
   const lastKnownMachineName = descriptor.machineName ?? undefined
   const lastKnownHostPlatform = descriptor.platform ?? undefined
   const lastKnownHostMachine = descriptor.machine ?? undefined
+  const lastKnownInstallationId =
+    descriptor.installationId === undefined
+      ? current.lastKnownInstallationId
+      : descriptor.installationId?.trim() || undefined
   const name = current.personalName ?? lastKnownMachineName ?? current.name
   if (
     name === current.name &&
     lastKnownMachineName === current.lastKnownMachineName &&
     lastKnownHostPlatform === current.lastKnownHostPlatform &&
+    lastKnownInstallationId === current.lastKnownInstallationId &&
     sameHostMachine(descriptor.machine ?? null, current.lastKnownHostMachine ?? null)
   ) {
     return current
@@ -106,6 +114,7 @@ export function withReportedDescriptor(
     name,
     ...(lastKnownMachineName !== undefined ? { lastKnownMachineName } : {}),
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),
-    ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {})
+    ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {}),
+    ...(lastKnownInstallationId !== undefined ? { lastKnownInstallationId } : {})
   }
 }

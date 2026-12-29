@@ -12,6 +12,7 @@ import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { directoryFsyncSupported } from './directory-fsync-support.test-support'
 
 /** Record publication alongside fsync so tests can detect reversed ordering. */
 const syscalls: ('fsync:file' | 'fsync:directory' | 'rename' | 'link')[] = []
@@ -64,24 +65,6 @@ it('publishes a new file durably and cannot replace an existing destination', as
     rmSync(dir, { recursive: true, force: true })
   }
 })
-
-/** Probe actual directory-fsync support instead of assuming it from the OS. */
-function directoryFsyncSupported(directory: string): boolean {
-  let fd: number | null = null
-  try {
-    fd = openSync(directory, 'r')
-    fsyncSync(fd)
-    return true
-  } catch {
-    return false
-  } finally {
-    if (fd !== null) {
-      try {
-        closeSync(fd)
-      } catch {}
-    }
-  }
-}
 
 it('fsyncs the file before rename, and the directory after where supported', async () => {
   const { writeFileDurableSync } = await import('./durable-file-write')

@@ -5,22 +5,13 @@ import {
 } from '../../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexAccountSelectionTarget } from '../../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import {
-  isWslShellName,
-  resolveLocalWindowsTerminalRuntimeOptions
-} from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import type { LocalWindowsTerminalRuntimeOptions } from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { resolveTerminalStartupCwd } from '../../../../../shared/shell/launch/terminal-startup-cwd'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { getLocalProjectExecutionRuntimeContext } from '../../../runtime/hosts/preflight/local-preflight-context'
-import { getRendererAppPlatform } from '../../../app-shell/platform/renderer-app-platform'
 import { wslHostDistroForTarget } from '../../../runtime/provider-accounts/ownership/wsl-host-account-owner'
-import {
-  getCachedWindowsTerminalCapabilities,
-  hasCachedWindowsTerminalCapabilities
-} from '../../../runtime/hosts/capabilities/windows-terminal-capabilities'
+import { getCachedLocalProjectRuntimeWslContext } from '../../../runtime/hosts/preflight/local-preflight-context-cache'
+import { resolveLocalPaneShellTarget } from './local-pane-shell-target'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -162,16 +153,19 @@ function resolveLocalPaneSelectionTarget(args: {
   state: CodexPaneLaneState
   tab: Pick<TerminalTab, 'shellOverride' | 'startupCwd' | 'worktreeId'>
 }): CodexAccountSelectionTarget {
-  const paneCwd = resolvePaneCwd(args)
-  const wslPath = paneCwd ? parseWslUncPath(paneCwd) : null
-  if (wslPath) {
-    return { runtime: 'wsl', wslDistro: wslPath.distro }
-  }
-  const terminalRuntime = resolveLocalPaneTerminalRuntime(args)
-  if (isWslShellName(terminalRuntime.shellOverride)) {
-    return { runtime: 'wsl', wslDistro: terminalRuntime.terminalWindowsWslDistro }
-  }
-  return { runtime: 'host' }
+  return resolveLocalPaneShellTarget({
+    cwd: resolvePaneCwd(args),
+    shellOverride: args.tab.shellOverride,
+    settings: args.state.settings,
+    // The resolver the renderer sends with spawn; manual derivation can miss inherited global WSL.
+    resolveProjectRuntime: () =>
+      getLocalProjectExecutionRuntimeContext(
+        args.state,
+        args.tab.worktreeId,
+        undefined,
+        getCachedLocalProjectRuntimeWslContext()
+      )
+  })
 }
 
 function resolvePaneCwd(args: {
@@ -188,41 +182,6 @@ function resolvePaneCwd(args: {
   }
   // Use main’s resolver so relative/inherited startup folders produce the same absolute cwd.
   return resolveTerminalStartupCwd(workspacePath, args.tab.startupCwd) ?? workspacePath
-}
-
-/** Use the same project-runtime resolver the renderer sends with spawn; manual derivation can miss inherited global WSL and mislabel it host. */
-function resolveLocalPaneTerminalRuntime(args: {
-  state: CodexPaneLaneState
-  tab: Pick<TerminalTab, 'shellOverride' | 'startupCwd' | 'worktreeId'>
-}): LocalWindowsTerminalRuntimeOptions {
-  // Only win32 spawns consult Windows runtime settings; other platforms use the tab override alone.
-  if (getRendererAppPlatform() !== 'win32') {
-    return { shellOverride: args.tab.shellOverride, terminalWindowsWslDistro: null }
-  }
-  const capabilities = hasCachedWindowsTerminalCapabilities()
-    ? getCachedWindowsTerminalCapabilities()
-    : null
-  const projectRuntime = getLocalProjectExecutionRuntimeContext(
-    args.state,
-    args.tab.worktreeId,
-    undefined,
-    {
-      wslAvailable: capabilities?.wslAvailable,
-      availableWslDistros: capabilities?.wslDistros ?? null
-    }
-  )
-  if (projectRuntime?.status === 'repair-required') {
-    // Handle repair-required before the throwing resolver; this call is outside per-pane guards and must not reject the batch.
-    return {
-      shellOverride: 'wsl.exe',
-      terminalWindowsWslDistro: projectRuntime.repair.preferredRuntime.distro
-    }
-  }
-  return resolveLocalWindowsTerminalRuntimeOptions({
-    requestedShellOverride: args.tab.shellOverride,
-    settings: args.state.settings ?? undefined,
-    projectRuntime
-  })
 }
 
 function getWorkspacePath(

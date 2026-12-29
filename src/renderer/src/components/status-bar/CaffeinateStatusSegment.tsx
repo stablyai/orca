@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
@@ -26,7 +26,9 @@ import {
   type ComputerAwakeMode,
   type ComputerAwakeStatus
 } from '../../../../shared/app-lifecycle/computer-awake-mode'
+import { KeepScreenOnMenuItem } from './KeepScreenOnMenuItem'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
+import { appStoreActions } from '@/store/actions'
 
 const INACTIVE_STATUS: ComputerAwakeStatus = {
   mode: 'off',
@@ -66,12 +68,13 @@ function tooltipLabel(mode: ComputerAwakeMode, active: boolean, t: Translate = t
 export function CaffeinateStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake)
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const configuredMode = normalizeComputerAwakeMode(
-    settings?.computerAwakeMode,
-    settings?.keepComputerAwakeWhileAgentsRun
+  const configuredMode = useAppStoreKey('settings', (settings) =>
+    normalizeComputerAwakeMode(
+      settings?.computerAwakeMode,
+      settings?.keepComputerAwakeWhileAgentsRun
+    )
   )
+  const updateSettings = appStoreActions.updateSettings
   const [serviceStatus, setServiceStatus] = useState<ComputerAwakeStatus>(INACTIVE_STATUS)
 
   useEffect(() => {
@@ -122,17 +125,11 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
             <button
               type="button"
               {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
+              className="inline-flex cursor-pointer items-center rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
               aria-label={ariaLabel}
             >
+              {/* Icon only: the mode and whether it is keeping awake are in the tooltip and menu. */}
               <Coffee className={`size-3 ${active ? 'text-foreground' : ''}`} />
-              <span className="text-[11px] font-medium">{getAgentAwakeModeLabel(mode, t)}</span>
-              <span
-                aria-hidden
-                className={`size-1.5 rounded-full ${
-                  active ? 'bg-foreground' : 'bg-muted-foreground/40'
-                }`}
-              />
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -187,6 +184,8 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
             </span>
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <KeepScreenOnMenuItem awakeOff={mode === 'off'} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

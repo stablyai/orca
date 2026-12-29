@@ -12,6 +12,7 @@ import {
 import {
   MAX_CLAUDE_AGENT_VIEW_SESSIONS,
   ClaudeAgentViewRegistryFile,
+  pruneClaudeAgentViewsForCapacity,
   type RegisteredClaudeAgentView
 } from './agent-view-registry-file'
 import {
@@ -25,6 +26,10 @@ type ViewSession = RegisteredClaudeAgentView & { pending?: PendingView }
 
 export class ClaudeAgentViewBridge {
   private readonly sessions = new Map<string, ViewSession>()
+  // Kept beside sessions so a delivery check never scans every registered pane.
+  private readonly subagentViews = new Map<string, string>()
+  /** Pane key -> sessionId of each Claude view plugin reporting a subagent transcript in view. */
+  readonly subagentViewSessions: ReadonlyMap<string, string> = this.subagentViews
   private readonly listeners = new Set<(snapshot: ClaudeAgentViewSnapshot) => void>()
   private registry?: ClaudeAgentViewRegistryFile
   isLive: (paneKey: string, sessionId: string) => boolean = () => true // the hook server's status rows
@@ -61,6 +66,7 @@ export class ClaudeAgentViewBridge {
         changed ||= !keep
         if (keep) {
           this.sessions.set(session.paneKey, session)
+          this.syncSubagentView(session.paneKey)
         }
       }
       this.publish()
@@ -74,6 +80,15 @@ export class ClaudeAgentViewBridge {
 
   private snapshot(): ClaudeAgentViewSnapshot {
     return claudeAgentViewSnapshot(this.sessions.values())
+  }
+
+  private syncSubagentView(paneKey: string): void {
+    const session = this.sessions.get(paneKey)
+    if (session?.view?.agentId) {
+      this.subagentViews.set(paneKey, session.sessionId)
+    } else {
+      this.subagentViews.delete(paneKey)
+    }
   }
 
   // One frame per task however many panes changed (a worktree removal drops many), none unchanged.
@@ -101,6 +116,7 @@ export class ClaudeAgentViewBridge {
     }
     const changed = !session.view || session.view.agentId !== view.agentId
     session.view = view
+    this.syncSubagentView(session.paneKey)
     if (changed) {
       this.publish()
       this.save()
@@ -130,7 +146,14 @@ export class ClaudeAgentViewBridge {
         return { unbound: true }
       }
       if (!current && this.sessions.size >= MAX_CLAUDE_AGENT_VIEW_SESSIONS) {
-        return {} // full: an idle pane can't re-register, so refuse the newcomer; it retries
+        if (pruneClaudeAgentViewsForCapacity(this.sessions, this.isLive)) {
+          this.subagentViews.forEach((_sessionId, paneKey) => this.syncSubagentView(paneKey))
+          this.publish()
+          this.save()
+        }
+        if (this.sessions.size >= MAX_CLAUDE_AGENT_VIEW_SESSIONS) {
+          return {}
+        }
       }
       if (current?.instanceId === message.instanceId && current.sessionId === message.sessionId) {
         current.seenAt = Date.now()
@@ -149,6 +172,7 @@ export class ClaudeAgentViewBridge {
           ...(chord ? { chord } : {}),
           ...(configDir ? { configDir } : {})
         })
+        this.syncSubagentView(message.paneKey)
         this.publish()
         this.save()
       }
@@ -274,6 +298,7 @@ export class ClaudeAgentViewBridge {
     this.registry?.close()
     this.registry = undefined
     this.sessions.clear()
+    this.subagentViews.clear()
     this.publish()
   }
 
@@ -293,6 +318,7 @@ export class ClaudeAgentViewBridge {
     }
     session.pending?.finish({ status: 'unavailable' })
     this.sessions.delete(paneKey)
+    this.syncSubagentView(paneKey)
     this.publish()
     this.save()
     return true

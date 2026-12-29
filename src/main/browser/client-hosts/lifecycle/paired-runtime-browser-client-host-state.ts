@@ -13,7 +13,7 @@ export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
 let activeOrcaProfileId: string | null = null
 // Storage operations need a route identity even without an open page.
 export const clientHostRouteIdentities = new Map<string, ClientHostRouteIdentity>()
-let hostPageQuery: ((environmentId: string, browserPageId: string) => boolean) | null = null
+let hostPageQuery: ((environmentId: string | null, browserPageId: string) => boolean) | null = null
 
 export function configurePairedRuntimeBrowserClientHostsForOrcaProfile(options: {
   orcaProfileId: string
@@ -39,7 +39,7 @@ export function pairedRuntimeBrowserClientHostId(environmentId: string): string 
 }
 
 export function registerPairedRuntimeBrowserClientHostPageQuery(
-  query: (environmentId: string, browserPageId: string) => boolean
+  query: (environmentId: string | null, browserPageId: string) => boolean
 ): void {
   hostPageQuery = query
 }
@@ -53,4 +53,8 @@ export function pairedRuntimeBrowserClientHostsPage(
   browserPageId: string
 ): boolean {
   return hostPageQuery ? hostPageQuery(environmentId, browserPageId) : false
+}
+
+export function pairedRuntimeBrowserClientHostsAnyPage(browserPageId: string): boolean {
+  return hostPageQuery ? hostPageQuery(null, browserPageId) : false
 }

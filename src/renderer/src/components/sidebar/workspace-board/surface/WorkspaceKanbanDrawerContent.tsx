@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
@@ -28,6 +29,8 @@ import {
   useWorkspaceBoardStatuses
 } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import type { WorkspaceKanbanDrawerProps } from './WorkspaceKanbanDrawer'
+import { appStoreActions } from '@/store/actions'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 
 export default function WorkspaceKanbanDrawerContent({
   leftSidebarStyle,
@@ -41,23 +44,25 @@ export default function WorkspaceKanbanDrawerContent({
   const allWorktrees = useAllWorktrees()
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const repoMap = useRepoMap()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const updateWorktreesMeta = useAppStore((s) => s.updateWorktreesMeta)
-  const localWorkspaceStatuses = useAppStore((s) => s.workspaceStatuses)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
+  const updateWorktreesMeta = appStoreActions.updateWorktreesMeta
+  const localWorkspaceStatuses = useAppStoreKey('workspaceStatuses')
   const boardStatuses = useWorkspaceBoardStatuses()
+  const hostManagedStatuses = useMemo(() => {
+    const localIds = new Set(localWorkspaceStatuses.map(({ id }) => id))
+    return boardStatuses.filter(({ id }) => !localIds.has(id))
+  }, [boardStatuses, localWorkspaceStatuses])
   const offeredStatuses = useAllOfferedWorkspaceStatuses()
-  const setWorkspaceStatuses = useAppStore((s) => s.setWorkspaceStatuses)
-  const syncTaskStatusFromWorkspaceBoard = useAppStore((s) => s.syncTaskStatusFromWorkspaceBoard)
-  const setSyncTaskStatusFromWorkspaceBoard = useAppStore(
-    (s) => s.setSyncTaskStatusFromWorkspaceBoard
-  )
-  const workspaceBoardColumnWidth = useAppStore((s) => s.workspaceBoardColumnWidth)
-  const setWorkspaceBoardColumnWidth = useAppStore((s) => s.setWorkspaceBoardColumnWidth)
-  const sortBy = useAppStore((s) => s.sortBy)
+  const setWorkspaceStatuses = appStoreActions.setWorkspaceStatuses
+  const syncTaskStatusFromWorkspaceBoard = useAppStoreKey('syncTaskStatusFromWorkspaceBoard')
+  const setSyncTaskStatusFromWorkspaceBoard = appStoreActions.setSyncTaskStatusFromWorkspaceBoard
+  const workspaceBoardColumnWidth = useAppStoreKey('workspaceBoardColumnWidth')
+  const setWorkspaceBoardColumnWidth = appStoreActions.setWorkspaceBoardColumnWidth
+  const sortBy = useAppStoreKey('sortBy')
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
-  const sidebarWidth = useAppStore((s) => s.sidebarWidth)
+  const sidebarWidth = useAppStoreKey('sidebarWidth')
   const boardRef = useRef<HTMLDivElement>(null)
   const laneScrollerRef = useRef<HTMLDivElement>(null)
   const areaSelectionOverlayRef = useRef<HTMLDivElement>(null)
@@ -142,15 +147,15 @@ export default function WorkspaceKanbanDrawerContent({
         : selectedWorktrees,
     [matchingWorktreeIds, selectedWorktrees]
   )
+  const onSelectionGesture = useLatestHandler(updateSelectionForGesture)
   // Narrow the context-menu payload because its selection callback closes over unfiltered cards.
-  const selectRenderedForContextMenu = useCallback(
+  const selectRenderedForContextMenu = useLatestHandler(
     (event: React.MouseEvent<HTMLElement>, worktree: Worktree): readonly Worktree[] => {
       const selection = selectForContextMenu(event, worktree)
       return matchingWorktreeIds
         ? selection.filter((item) => matchingWorktreeIds.has(getWorktreeHostIdentity(item)))
         : selection
-    },
-    [matchingWorktreeIds, selectForContextMenu]
+    }
   )
   const {
     dragOverStatus,
@@ -247,6 +252,7 @@ export default function WorkspaceKanbanDrawerContent({
         onQueryChange: setQuery,
         onClearQuery: clearQuery,
         workspaceStatuses: localWorkspaceStatuses,
+        hostManagedStatuses,
         syncTaskStatusFromWorkspaceBoard,
         onSyncTaskStatusFromWorkspaceBoardChange: setSyncTaskStatusFromWorkspaceBoard,
         onRenameStatus: handleRenameStatus,
@@ -276,7 +282,7 @@ export default function WorkspaceKanbanDrawerContent({
         onDragLeave: handleDragLeave,
         onDrop: handleDrop,
         onActivate: handleWorktreeActivate,
-        onSelectionGesture: updateSelectionForGesture,
+        onSelectionGesture,
         onContextMenuSelect: selectRenderedForContextMenu,
         onAssignWorkspaceStatus: moveWorktreesToStatus,
         onCreateWorktree: createWorktreeForStatus,

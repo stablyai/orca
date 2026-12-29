@@ -1,3 +1,5 @@
+import { errorMessage } from '../../shared/errors/error-message'
+
 // #15036: retry transient contention, but missing wal-index is structural; opaque driver text must not conflate them.
 
 /** Primary result codes; extended codes pack the primary code in the low byte. */
@@ -10,12 +12,24 @@ const SQLITE_NOTADB = 26
 // Relayed app-server errors omit errcode, so Codex index-heal also needs message matching.
 const CONTENTION_MESSAGE = /SQLITE_(?:BUSY|LOCKED)|database (?:is )?(?:busy|locked)/i
 
-function primaryErrcode(error: unknown): number | null {
+export function sqliteErrcode(error: unknown): number | null {
   if (!error || typeof error !== 'object') {
     return null
   }
   const errcode = 'errcode' in error ? error.errcode : undefined
-  return typeof errcode === 'number' && Number.isFinite(errcode) ? errcode & 0xff : null
+  if (typeof errcode === 'number' && Number.isFinite(errcode)) {
+    return errcode
+  }
+  const isBunSqlite =
+    ('name' in error && error.name === 'SQLiteError') ||
+    ('code' in error && typeof error.code === 'string' && error.code.startsWith('SQLITE_'))
+  const errno = isBunSqlite && 'errno' in error ? error.errno : undefined
+  return typeof errno === 'number' && Number.isFinite(errno) ? errno : null
+}
+
+function primaryErrcode(error: unknown): number | null {
+  const errcode = sqliteErrcode(error)
+  return errcode === null ? null : errcode & 0xff
 }
 
 export function isSqliteDriverError(error: unknown): boolean {
@@ -30,17 +44,13 @@ export function isSqliteCorruption(error: unknown): boolean {
   return errcode === SQLITE_CORRUPT || errcode === SQLITE_NOTADB
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** Transient contention may succeed on retry; never persist it as permanent failure. */
 export function isTransientSqliteContention(error: unknown): boolean {
   const errcode = primaryErrcode(error)
   if (errcode === SQLITE_BUSY || errcode === SQLITE_LOCKED) {
     return true
   }
-  return CONTENTION_MESSAGE.test(errorText(error))
+  return CONTENTION_MESSAGE.test(errorMessage(error))
 }
 
 const SQLITE_NOMEM = 7
@@ -56,6 +66,10 @@ const STORAGE_ERRCODES = new Set([
   SQLITE_FULL,
   SQLITE_CANTOPEN
 ])
+
+export function isSqliteReadOnly(error: unknown): boolean {
+  return primaryErrcode(error) === SQLITE_READONLY
+}
 
 /**
  * The database or its disk failed, not the row being written: every other row would fail too.

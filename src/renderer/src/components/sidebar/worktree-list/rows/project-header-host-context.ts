@@ -14,6 +14,10 @@ import {
   type ProjectGroupingModel
 } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  executionHostRouteId,
+  isRelayedWslExecutionHostId
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { getHostContextLabel } from '../../../../../../shared/worktree/row-display/host-context-labels'
 import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host/execution-host-registry-entry'
@@ -45,8 +49,12 @@ export function getProjectHeaderHostContexts(args: {
     sshConnectionStates: args.sshConnectionStates
   })
   const hostsById = indexExecutionHostsById([...hostRegistry.values()])
+  // A relayed WSL route stays its own host here, though its row folds into the direct pairing's:
+  // a project loaded through both routes keeps the label that tells them apart.
   const canonicalHostId = (hostId: ExecutionHostId): ExecutionHostId =>
-    hostsById.get(hostId)?.id ?? hostId
+    executionHostRouteId(hostsById, hostId)
+  const hostOf = (hostId: ExecutionHostId) =>
+    isRelayedWslExecutionHostId(hostId) ? hostRegistry.get(hostId) : hostsById.get(hostId)
   const projectIndex = buildProjectGroupingIndex(args.projectGrouping)
   const repoHostId = (repo: Repo): ExecutionHostId =>
     canonicalHostId(
@@ -118,7 +126,7 @@ export function getProjectHeaderHostContexts(args: {
     }
     const hostId = canonicalHostId(ownerHostId)
     labelHosts.add(hostId)
-    const host = hostsById.get(hostId)
+    const host = hostOf(hostId)
     candidates.set(row.key, {
       hostId,
       label: host?.label ?? getHostContextLabel(hostId),

@@ -1,7 +1,7 @@
-import { normalizePRCheckHeadSha } from '../../../../shared/github/checks/pr-check-head'
-import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { summarizePRCheckRollup } from '#shared/source-control/checks/pr-check-status'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { GhExecOptions } from '../github-exec-scope'
 import { isPendingApprovalSuiteWithoutRuns } from './pr-check-rollup'
@@ -10,7 +10,8 @@ import {
   mapRestCheckRun,
   mapRestCommitStatus,
   getPendingApprovalCheckSuiteName,
-  getPendingApprovalCheckSuiteUrl
+  getPendingApprovalCheckSuiteUrl,
+  withoutShadowedStatuses
 } from './pr-checks-response-mapping'
 import {
   readRestPRCheckRuns,
@@ -28,11 +29,10 @@ export async function readRestPRCheckObservation(
   if (!headSha) {
     return null
   }
-  await acquire()
+  await acquire(undefined, noCache ? 'work' : 'refresh')
   try {
     const runs = await readRestPRCheckRuns(ownerRepo, headSha, ghOptions, Boolean(noCache))
     const checks = runs.map(mapRestCheckRun)
-    const checkRunNames = new Set(checks.map((check) => check.name))
     const statuses = await readRestPRCommitStatuses(
       ownerRepo,
       headSha,
@@ -44,11 +44,12 @@ export async function readRestPRCheckObservation(
     })
     if (statuses) {
       checks.push(
-        ...statuses
-          .map(mapRestCommitStatus)
-          .filter(
-            (check): check is PRCheckDetail => check !== null && !checkRunNames.has(check.name)
-          )
+        ...withoutShadowedStatuses(
+          checks,
+          statuses
+            .map(mapRestCommitStatus)
+            .filter((check): check is PRCheckDetail => check !== null)
+        )
       )
     }
     const suites = await readRestPRCheckSuites(

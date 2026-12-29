@@ -1,12 +1,17 @@
-// Share headless group moves with the runtime. Create each split group with its tab atomically; empty groups never persist.
+// Share headless group moves with the runtime. Create each split group with its tab atomically, or empty (workspace-layout-empty-group-commands).
 
-import { canonicalTabGap } from '../client-views/workspace-layout-client-visibility'
+import {
+  canonicalTabGap,
+  type LayoutClientVisibility
+} from '../client-views/workspace-layout-client-visibility'
+import { drawnRatioAnchorsVisible } from '../client-views/workspace-layout-drawn-ratio-anchors'
 import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
 import {
   buildHeadlessTabGroupMove,
   buildHeadlessTabGroupSplit
 } from '../tab-groups/tab-group-moves'
-import { moveGroupLeafBeside, moveGroupLeafBesideBranch } from '../tab-groups/tab-group-layout-tree'
+import { moveGroupLeafBeside } from '../tab-groups/tab-group-layout-tree'
+import { withNewGroup } from './workspace-layout-empty-group-commands'
 import {
   applied,
   findTab,
@@ -51,7 +56,7 @@ export function moveTab(
   }
   const order = target.tabOrder.filter((id) => id !== command.tabId)
   const visibleIds = context.visibility
-    ? new Set(workspace.tabs.filter(context.visibility).map((tab) => tab.id))
+    ? new Set(workspace.tabs.filter(context.visibility.tab).map((tab) => tab.id))
     : undefined
   const shown = visibleIds ? order.filter((id) => visibleIds.has(id)) : order
   const index = canonicalTabGap(
@@ -96,6 +101,27 @@ export function moveTab(
   )
 }
 
+/** Each step as its own `moveTab`, in order; any refusal refuses the whole reorder. */
+export function moveTabs(
+  model: WorkspaceLayoutModel,
+  command: CommandOf<'moveTabs'>,
+  context: LayoutContext
+): Applied {
+  let next = model
+  for (const step of command.moves) {
+    const moved = moveTab(
+      next,
+      { type: 'moveTab', workspace: command.workspace, toGroupId: command.toGroupId, ...step },
+      context
+    )
+    if (!moved.ok) {
+      return moved
+    }
+    next = moved.model
+  }
+  return applied(next)
+}
+
 /** Apply the moved pin at the requested slot without re-sorting pinned tabs. */
 function withMovedPin(workspace: WorkspaceLayout, command: CommandOf<'moveTab'>): WorkspaceLayout {
   const { isPinned } = command
@@ -122,7 +148,7 @@ export function splitGroup(
     return refuse('group_not_found')
   }
   if (context.visibility && source.id === command.besideGroupId) {
-    const visibleIds = new Set(workspace.tabs.filter(context.visibility).map((tab) => tab.id))
+    const visibleIds = new Set(workspace.tabs.filter(context.visibility.tab).map((tab) => tab.id))
     if (source.tabOrder.filter((id) => visibleIds.has(id)).length === 1) {
       return refuse('invalid_params')
     }
@@ -176,9 +202,13 @@ function sameGroupsIgnoringRatios(left: TabGroupLayoutNode, right: TabGroupLayou
 
 export function setGroupRatios(
   model: WorkspaceLayoutModel,
-  command: CommandOf<'setGroupRatios'>
+  command: CommandOf<'setGroupRatios'>,
+  visible?: LayoutClientVisibility
 ): Applied {
   const workspace = model.workspaces[command.workspace]!
+  if (command.ratios && !drawnRatioAnchorsVisible(workspace, command.ratios, visible)) {
+    return refuse('group_set_changed')
+  }
   const first = workspace.groups[0]
   const current = workspace.groupLayout ?? (first && { type: 'leaf' as const, groupId: first.id })
   const groupLayout = !current
@@ -225,41 +255,15 @@ export function openInNewGroup(
   if (!groupId) {
     return refuse('invalid_params')
   }
-  const workspace = workspaceOrEmpty(model, command.workspace)
   // A group main still holds may be absent from the window’s view.
-  if (workspace.groups.some((group) => group.id === groupId)) {
+  if (workspaceOrEmpty(model, command.workspace).groups.some((group) => group.id === groupId)) {
     return open(model)
   }
-  if (workspaces.some((entry) => entry.groups.some((group) => group.id === groupId))) {
-    return refuse('group_exists')
+  const withGroup = withNewGroup(model, command.workspace, groupId, split)
+  if (!withGroup.ok) {
+    return withGroup
   }
-  const lastGroupId = split.besideLastGroupId ?? split.besideGroupId
-  const besideHeld = [split.besideGroupId, lastGroupId].every((id) =>
-    workspace.groups.some((group) => group.id === id)
-  )
-  // A missing split target is valid only when the window split off main’s emptied root.
-  if (!besideHeld && workspace.groups.length > 0) {
-    return refuse('group_not_found')
-  }
-  const groupLayout = besideHeld
-    ? moveGroupLeafBesideBranch(
-        workspace.groupLayout ?? { type: 'leaf', groupId: split.besideGroupId },
-        groupId,
-        split.besideGroupId,
-        lastGroupId,
-        split.direction
-      )
-    : undefined
-  if (besideHeld && !groupLayout) {
-    return refuse('invalid_params')
-  }
-  const opened = open(
-    withWorkspace(model, command.workspace, {
-      ...workspace,
-      groups: [...workspace.groups, { id: groupId, tabOrder: [] }],
-      ...(groupLayout ? { groupLayout } : {})
-    })
-  )
+  const opened = open(withGroup.model)
   if (!opened.ok) {
     return opened
   }

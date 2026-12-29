@@ -3,6 +3,8 @@ import type { SessionSearchScope } from './session-search-engine-types'
 import type { MessageRow } from './session-search-hit-ranking'
 import { scopedExpression } from './session-search-query-planner'
 
+const CONVERSATION_WINDOW = 128
+const MAX_NEARBY_GAP = 8
 const EXAMINED_POSTINGS_LIMIT = 10_000
 export const SESSION_SEARCH_MESSAGE_CANDIDATES = 2000
 
@@ -45,43 +47,79 @@ export class SessionSearchPostings {
     if (window.complete || this.exhausted) {
       return
     }
+    // Why: LEFT JOINs keep tool and orphaned postings, so every posting spends the budget.
     const statement = this.db.prepare(
-      `SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?
-       ${window.after === null ? '' : 'AND rowid < CAST(? AS INTEGER)'} ORDER BY rowid DESC`
+      `SELECT messages_fts.rowid, s.id AS session_row_id, m.role, m.ts FROM messages_fts
+       LEFT JOIN messages m ON m.id = messages_fts.rowid AND m.role != 'tool'
+       LEFT JOIN sessions s ON s.id = m.session_row_id
+       WHERE messages_fts MATCH ?
+       ${window.after === null ? '' : 'AND messages_fts.rowid < CAST(? AS INTEGER)'}
+       ORDER BY messages_fts.rowid DESC`
     )
     const values = window.after === null ? [expression] : [expression, window.after]
-    const message = this.db.prepare(
-      `SELECT m.id AS rowid, m.session_row_id, m.role, m.ts FROM messages m
-       JOIN sessions s ON s.id = m.session_row_id WHERE m.id = ? AND m.role != 'tool'`
-    )
-    const scoped = this.db.prepare(
+    const point = this.db.prepare(
       'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
     )
+    const matchesConversation =
+      this.scope === 'conversation' ? this.conversationMatcher(expression, point) : null
     for (const posting of statement.iterate(...values)) {
       if (!this.examinePosting()) {
         return
       }
       window.after = Number(posting.rowid)
-      const row = message.get(window.after)
-      if (!row || !this.acceptsSession(Number(row.session_row_id))) {
+      if (posting.session_row_id === null || !this.acceptsSession(Number(posting.session_row_id))) {
         continue
       }
-      if (
-        this.scope === 'conversation' &&
-        !scoped.get(scopedExpression(this.scope, expression), window.after)
-      ) {
+      if (matchesConversation && !matchesConversation(window.after)) {
         continue
       }
       const match: MessageRow = {
         rowid: window.after,
-        session_row_id: Number(row.session_row_id),
-        role: String(row.role),
-        ts: typeof row.ts === 'string' ? row.ts : null,
+        session_row_id: Number(posting.session_row_id),
+        role: String(posting.role),
+        ts: typeof posting.ts === 'string' ? posting.ts : null,
         score: 0
       }
       window.rows.push(match)
       yield match
     }
     window.complete = true
+  }
+
+  // Eligible IDs arrive in descending order. Share a bounded FTS seek only for nearby IDs.
+  private conversationMatcher(
+    expression: string,
+    point: ReturnType<SyncDatabase['prepare']>
+  ): (id: number) => boolean {
+    const match = scopedExpression(this.scope, expression)
+    let range: ReturnType<SyncDatabase['prepare']> | undefined
+    let lower = Infinity
+    let width = 1
+    let previous = Infinity
+    const hits = new Uint8Array(CONVERSATION_WINDOW)
+    return (id) => {
+      const gap = previous - id
+      previous = id
+      if (gap > MAX_NEARBY_GAP) {
+        width = 1
+        if (id < lower) {
+          return !!point.get(match, id)
+        }
+      }
+      if (id < lower) {
+        range ??= this.db.prepare(
+          `SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?
+           AND rowid >= CAST(? AS INTEGER) AND rowid <= CAST(? AS INTEGER)`
+        )
+        // Grow only after repeated nearby probes so isolated pairs stay cheap.
+        width = Math.min(CONVERSATION_WINDOW, width * 2)
+        lower = Math.max(Number.MIN_SAFE_INTEGER, id - width + 1)
+        hits.fill(0)
+        for (const row of range.all(match, lower, id)) {
+          hits[Number(row.rowid) - lower] = 1
+        }
+      }
+      return hits[id - lower] === 1
+    }
   }
 }

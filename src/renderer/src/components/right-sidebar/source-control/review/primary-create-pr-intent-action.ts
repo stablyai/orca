@@ -6,8 +6,11 @@ import {
 } from '@/i18n/hosted-review-localized-copy'
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { PrimaryAction, PrimaryActionInputs } from './source-control-primary-action-types'
-import { resolveCrossWorktreeWaitingAction } from './source-control-primary-action'
+import type {
+  PrimaryAction,
+  PrimaryActionInputs
+} from '@/lib/source-control/actions/source-control-primary-action-types'
+import { resolveCrossWorktreeWaitingAction } from '@/lib/source-control/actions/source-control-primary-action'
 import { resolveCreateReviewIntentEligibility as resolveCreatePrIntentEligibility } from '../../../../../../shared/source-control/decisions/source-control-create-review-intent'
 import {
   canClickBlockedCreateReviewReason,

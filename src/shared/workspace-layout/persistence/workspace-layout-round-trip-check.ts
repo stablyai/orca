@@ -1,11 +1,12 @@
 // Check load/save idempotence: a second load must change nothing. Known first-load kinds are broad; return per-kind counts for logging so new normalizations remain visible.
 
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { loadWorkspaceLayout } from './workspace-layout-load'
 import { nameBasedLoadContext } from './workspace-layout-minted-ids'
 import { stableJson } from './workspace-layout-load-report'
 import { saveWorkspaceLayout } from './workspace-layout-save'
+import { errorMessage } from '../../errors/error-message'
 
 const ORDER = ['sortOrder', '$order']
 const TAB_FACTS = [
@@ -93,7 +94,7 @@ export type LayoutRoundTripResult = {
 
 /** Loader then Serializer, twice: names and kinds only, never values. */
 export function checkLayoutRoundTrip(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState
 ): LayoutRoundTripResult {
   const firstLoadChanges: Record<string, number> = {}
@@ -122,7 +123,7 @@ export function checkLayoutRoundTrip(
     }
     return { findings, firstLoadChanges }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { findings: [{ kind: 'threw', message }], firstLoadChanges }
   }
 }

@@ -1,16 +1,8 @@
-/* oxlint-disable anti-slop/no-module-mocking -- Vitest support module for the runtime-home specs, not shipped code, and it falls outside the *.test / *.spec / tests glob set.
+/* Vitest support module for the runtime-home specs, not shipped code.
    setupRuntimeHomeTest() stubs the Windows registry so the PowerShell profile probe reads only the fake
    home; inlining that stub into every spec that routes a launch would duplicate it many times. */
-import { expect, vi } from 'vitest'
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readlinkSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { vi } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -52,7 +44,7 @@ export function getSharedRuntimeAuthProvenancePath(): string {
   return join(testState.userDataDir, 'codex-runtime-home', 'shared-runtime-auth-provenance.json')
 }
 
-export function writePaneRegistry(
+function writePaneRegistry(
   panes: Record<string, { selectionKey: string; accountId: string | null; homeRoute?: string }>
 ): void {
   writeFileSync(
@@ -60,24 +52,6 @@ export function writePaneRegistry(
     `${JSON.stringify({ version: 2, panes })}\n`,
     'utf-8'
   )
-}
-
-export function getLegacyActiveHostCodexHomePath(): string {
-  return join(testState.userDataDir, 'codex-runtime-home', 'active', 'host', 'home')
-}
-
-export function normalizeLinkTarget(linkTarget: string): string {
-  return process.platform === 'win32'
-    ? linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
-    : linkTarget
-}
-
-export function expectResourceLinkedOrCopied(targetPath: string, sourcePath: string): void {
-  expect(existsSync(targetPath)).toBe(true)
-  if (!lstatSync(targetPath).isSymbolicLink()) {
-    return
-  }
-  expect(normalizeLinkTarget(readlinkSync(targetPath))).toBe(normalizeLinkTarget(sourcePath))
 }
 
 export function createStore(settings: GlobalSettings) {

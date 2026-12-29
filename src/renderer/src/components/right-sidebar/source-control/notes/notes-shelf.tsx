@@ -54,12 +54,6 @@ export function SourceControlNotesShelf({
               : t('auto.components.right.sidebar.SourceControl.72f2bea3f4', 'Expand notes')
           }
         >
-          <ChevronDown
-            className={cn(
-              'size-3 shrink-0 transition-transform',
-              !diffCommentsExpanded && '-rotate-90'
-            )}
-          />
           <MessageSquare className="size-3.5 shrink-0" />
           <span>{t('auto.components.right.sidebar.SourceControl.cc474e0b8c', 'Notes')}</span>
           {diffCommentCount > 0 && (
@@ -67,6 +61,12 @@ export function SourceControlNotesShelf({
               {diffCommentCount}
             </span>
           )}
+          <ChevronDown
+            className={cn(
+              'size-3 shrink-0 transition-transform',
+              !diffCommentsExpanded && '-rotate-90'
+            )}
+          />
         </button>
         <div className="ml-1 flex shrink-0 items-center gap-1.5">
           {diffCommentCount > 0 && (
@@ -143,18 +143,17 @@ export function SourceControlNotesShelf({
       {diffCommentsExpanded && (
         <DiffCommentsInlineList
           comments={diffCommentsForActive}
+          worktreeId={activeWorktreeId}
           onDelete={(id) => void (owner && deleteDiffComment(owner, id))}
           onOpen={(comment) => handleOpenComment(comment)}
-          onClearFile={(filePath) =>
+          onClearFile={(filePath, ids) =>
             owner &&
             setPendingDiffCommentsClear({
               kind: 'file',
               owner,
               worktreeId: activeWorktreeId,
               filePath,
-              ids: diffCommentsForActive
-                .filter((comment) => comment.filePath === filePath)
-                .map((comment) => comment.id)
+              ids
             })
           }
         />

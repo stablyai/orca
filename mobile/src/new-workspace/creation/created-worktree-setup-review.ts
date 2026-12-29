@@ -5,7 +5,8 @@ import {
 } from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { SetupTrustMismatch } from '../../../../src/shared/worktree/create-types'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
-import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { translate } from '../../i18n/mobile-i18n'
+import type { CreatedWorkspaceWarning } from '../../host-new-worktree-session-route'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import {
@@ -52,25 +53,13 @@ export function createdSetupReviewPrompt(args: {
   }
 }
 
-function createdSetupHostOutdatedMessage(t: Translate = translate): string {
-  return t(
-    'newWorkspace.createdSetupReview.hostUnsupported',
-    'Approved. Update Orca on the workspace host to run setup for an existing workspace.'
-  )
-}
-
-/** The new workspace's warning is that its host can't run the approved setup; the session shows the update notice. */
-export function createdSetupNeedsNewerHost(warning: string, t: Translate): boolean {
-  return warning === createdSetupHostOutdatedMessage(t)
-}
-
-/** Runs the reviewed setup in the created workspace; returns a notice when it didn't start. */
+/** Runs the reviewed setup in the created workspace; returns what to say when it didn't start. */
 export async function runReviewedCreatedSetup(
   client: RpcClient,
   worktreeId: string,
   approvedSetupHash: string
-): Promise<string | undefined> {
-  const unsupported = createdSetupHostOutdatedMessage()
+): Promise<CreatedWorkspaceWarning | undefined> {
+  const unsupported: CreatedWorkspaceWarning = { setupNeedsNewerHost: true }
   try {
     const status = worktreeCreateCapabilityRead.interpret(
       await worktreeCreateCapabilityRead.request(client)
@@ -90,16 +79,18 @@ export async function runReviewedCreatedSetup(
       return unsupported
     }
     return worktreeRunApprovedSetupRun.interpret(reply).status === 'mismatch'
-      ? translate(
-          'newWorkspace.createdSetupReview.changedAgain',
-          "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it."
-        )
+      ? {
+          text: translate(
+            'newWorkspace.createdSetupReview.changedAgain',
+            "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it."
+          )
+        }
       : undefined
   } catch {
     return createdSetupRunFailed()
   }
 }
 
-export function createdSetupRunFailed(): string {
-  return translate('newWorkspace.createdSetupReview.runFailed', 'Could not start setup.')
+export function createdSetupRunFailed(): CreatedWorkspaceWarning {
+  return { text: translate('newWorkspace.createdSetupReview.runFailed', 'Could not start setup.') }
 }

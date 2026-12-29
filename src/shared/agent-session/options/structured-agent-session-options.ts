@@ -1,3 +1,4 @@
+import { cursorPickerModel } from './catalog-providers/agent-session-option-catalog-gemini-cursor'
 import type { AgentSessionOptionCatalog } from './catalog-providers/agent-session-option-catalog-types'
 import {
   discoveredModel,
@@ -46,7 +47,11 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   verifiedModelIds?: readonly string[]
   record: StructuredAgentSessionOptionRecord
   optionsAnswerPresent?: true
+  /** Accepted inputs were cleared while away and await the next options answer. */
+  acceptedInputsStale?: true
   sessionNeverStarted?: boolean
+  /** The view opened this chat as a new one; says so before the host's first answer does. */
+  newChat?: true
   /** Latest catalog observation, separate from static old-host seed knowledge. */
   catalogNamesConfiguredModel?: boolean
   acceptedInputSources?: Partial<
@@ -62,6 +67,8 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   reportedPermissionMode?: string | null
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
+  savedModelSelector?: string
+  cursorPicker?: ReturnType<typeof cursorPickerModel>
   /** The answering child's provider fallback; the model pill names it while `model` stays the selection. */
   fallbackModel?: string
   /** The host is still listing models; it only keeps a seed from settling to built-in, since controls follow their data. */
@@ -206,10 +213,13 @@ export function applyStructuredAgentSessionOptions(
   return {
     ...state,
     optionsAnswerPresent: true,
+    acceptedInputsStale: undefined,
     interactionModeSupported: current.interactionMode !== undefined,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
     fallbackModel: current.fallbackModel,
+    savedModelSelector: current.savedModelSelector,
+    cursorPicker: state.record.agent === 'cursor' ? cursorPickerModel(result) : undefined,
     catalog: keepCatalog ? state.catalog : answeredCatalog,
     fastModeRestricted:
       installed &&

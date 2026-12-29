@@ -7,6 +7,9 @@ import {
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
 import { shouldProbeGitRemote } from '../../git/remotes/remote-name-listing'
 import { resolveOriginWithStandIn } from '../../git/remotes/origin-stand-in-remote'
+import { readCachedRemoteVerbose } from '../../git/remotes/remote-verbose-cache'
+import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
+import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
 
 import {
   getEnterpriseGitHubRepoSlug,
@@ -14,6 +17,7 @@ import {
   getEnterpriseGitHubRepoSlugForRemoteUrl
 } from './github-enterprise-repository'
 import { classifyGitHubOwnerRepoFromRemoteUrl } from './github-ssh-host-alias-resolution'
+import { parseGitHubRemoteIdentity } from './github-remote-identity-parsing'
 import {
   githubApiRepositoryProbeCacheKey,
   resolveGitHubApiRepositoryProbe
@@ -62,8 +66,12 @@ export async function getGitHubApiRepositoryForRemote(
       return null
     }
     // Generic PR resolution prefers upstream; this entry point must honor the selected remote.
-    const requireVerifiedSshProbe = probeOptions.requireVerifiedSshProbe === true
-    const verifiedIdentityArgs = requireVerifiedSshProbe ? ([probeOptions] as const) : []
+    const verification = probeOptions.requireVerifiedProbe
+      ? 'all'
+      : probeOptions.requireVerifiedSshProbe
+        ? 'ssh'
+        : 'none'
+    const verifiedIdentityArgs = verification === 'none' ? [] : ([probeOptions] as const)
     const ownerRepo = await getOwnerRepoForRemote(
       repoPath,
       remoteName,
@@ -79,7 +87,7 @@ export async function getGitHubApiRepositoryForRemote(
       remoteName,
       connectionId,
       localGitOptions,
-      requireVerifiedSshProbe
+      verification
     )
     const now = Date.now()
     pruneOriginRepoCache(now)
@@ -94,21 +102,20 @@ export async function getGitHubApiRepositoryForRemote(
     const probe = (async () => {
       const enterpriseOptions =
         Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}
-      const verifiedEnterpriseArgs = requireVerifiedSshProbe ? ([true] as const) : []
       const slug =
         remoteName === 'origin'
           ? await getEnterpriseGitHubRepoSlug(
               repoPath,
               connectionId,
               enterpriseOptions,
-              ...verifiedEnterpriseArgs
+              ...verifiedIdentityArgs
             )
           : await getEnterpriseGitHubRepoSlugForRemote(
               repoPath,
               remoteName,
               connectionId,
               enterpriseOptions,
-              ...verifiedEnterpriseArgs
+              ...verifiedIdentityArgs
             )
       // Undefined means auth inventory was unreadable; do not cache transient probe failures.
       if (slug !== undefined) {
@@ -118,7 +125,7 @@ export async function getGitHubApiRepositoryForRemote(
         })
         pruneOriginRepoCache(Date.now())
       }
-      return resolveGitHubApiRepositoryProbe(slug, requireVerifiedSshProbe)
+      return resolveGitHubApiRepositoryProbe(slug, verification !== 'none')
     })()
     originRepoInFlight.set(cacheKey, probe)
     try {
@@ -141,6 +148,41 @@ export async function getOriginGitHubApiRepository(
   return resolveOriginWithStandIn(repoPath, connectionId, localGitOptions, (name) =>
     getGitHubApiRepositoryForRemote(repoPath, name, connectionId, localGitOptions, probeOptions)
   )
+}
+
+/** The remote naming this repository: origin, else upstream, else any other, else null. */
+export async function findGitHubRemoteNameForRepository(
+  repoPath: string,
+  repository: GitHubApiRepository,
+  localGitOptions: LocalGitExecOptions = {}
+): Promise<string | null> {
+  const wanted = githubRepoIdentityKey(repository)
+  const isWantedRemote = async (remoteName: string): Promise<boolean> => {
+    const found = await getGitHubApiRepositoryForRemote(repoPath, remoteName, null, localGitOptions)
+    return found !== null && githubRepoIdentityKey(found) === wanted
+  }
+  for (const remoteName of ['origin', 'upstream']) {
+    if (await isWantedRemote(remoteName)) {
+      return remoteName
+    }
+  }
+  const { wslDistro, admissionTier } = localGitOptions
+  const verbose = await readCachedRemoteVerbose(repoPath, { wslDistro, admissionTier }).catch(
+    () => ''
+  )
+  const wantedPath = githubRepoIdentityKey({ owner: repository.owner, repo: repository.repo })
+  for (const [remoteName, url] of parseGitRemoteFetchUrls(verbose)) {
+    // Only a remote with this owner/repo is worth resolving its host.
+    const identity = parseGitHubRemoteIdentity(url)
+    if (
+      identity &&
+      githubRepoIdentityKey({ owner: identity.owner, repo: identity.repo }) === wantedPath &&
+      (await isWantedRemote(remoteName))
+    ) {
+      return remoteName
+    }
+  }
+  return null
 }
 
 /** A remote URL's repository, for URLs no remote name resolves to (a separate `pushurl`). */

@@ -23,12 +23,13 @@ export class SpoolReaderSlot {
     return { done, cancel }
   }
 
-  track<T>(replay: Promise<T>): Promise<T> {
+  track<T>(replay: Promise<T>, superseded: Promise<void>, stale: T): Promise<T> {
     this.busy = true
-    return replay.finally(() => {
+    const tracked = replay.finally(() => {
       this.busy = false
       this.wake()
     })
+    return Promise.race([tracked, superseded.then(() => stale)])
   }
 
   wake(): void {

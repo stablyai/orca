@@ -1,6 +1,6 @@
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimeTerminalOrphanAdoptionRequest } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { hasClosedTerminalTabRecord } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -9,9 +9,10 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 import type { PtyControllerInventory } from '../lifecycle/runtime-pty-controller-contract'
 import { buildRuntimeTerminalOrphanSession } from './runtime-terminal-orphan-session-adoption'
 import { validateRuntimeTerminalOrphanTopology } from './runtime-terminal-orphan-topology-validation'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
+import {
+  ptyInList,
+  type RuntimeLeafRecord,
+  type RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { PtyPaneOf } from '../surface/pty-pane-query'
@@ -35,7 +36,7 @@ export type RuntimeTerminalOrphanAdoptionPlanPorts = {
 
 export type RuntimeTerminalOrphanAdoptionPlanArgs = {
   /** The partition the session is read from and written to. */
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
   request: RuntimeTerminalOrphanAdoptionRequest
   workspace: TerminalWorkspaceLaunchScope
   inventory: PtyControllerInventory
@@ -76,6 +77,10 @@ export function planRuntimeTerminalOrphanAdoption(
     seenPtyIds.add(claim.ptyId)
     seenPaneKeys.add(paneKey)
     const pty = ports.getPty(claim.terminal)
+    if (pty && !ptyInList(pty, 'host')) {
+      // A teammate's own terminal is in their list alone, never the host's saved layout.
+      throw new Error('terminal_orphan_owner_mismatch')
+    }
     const controllerIdentity = inventory.terminalIdentityByPtyId.get(claim.ptyId)
     if (
       !pty ||

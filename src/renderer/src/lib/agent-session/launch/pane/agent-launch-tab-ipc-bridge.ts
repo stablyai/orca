@@ -2,6 +2,7 @@ import type { AgentLaunchTabPublishRequest } from '../../../../../../shared/agen
 import { publishAgentLaunchTab } from '@/lib/agent-session/launch/pane/agent-launch-tab-publication'
 import { applyAgentLaunchPaneVerdict } from '@/lib/agent-session/launch/pane/agent-launch-pane-verdict-application'
 import { keepAgentLaunchTabMainWrote } from '@/lib/agent-session/launch/pane/agent-launch-tab-main-written'
+import { createPasteReadinessTimeoutNotice } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import { afterLayoutFrame } from '@/runtime/workspace-layout/frames/layout-frame-position'
 
 function replyToPublish(request: AgentLaunchTabPublishRequest): void {
@@ -28,6 +29,10 @@ export function registerAgentLaunchTabIpcBridge(unsubs: (() => void)[]): void {
         ? afterLayoutFrame(request.shownByMain.frameSeq, () => replyToPublish(request))
         : replyToPublish(request)
     ),
-    window.api.ui.onAgentLaunchPaneVerdict(applyAgentLaunchPaneVerdict)
+    window.api.ui.onAgentLaunchPaneVerdict(applyAgentLaunchPaneVerdict),
+    // A draft main was to paste into this window's tab never landed: the notice its own pane shows.
+    window.api.ui.onStartupDraftNotPasted((event) =>
+      createPasteReadinessTimeoutNotice({ ...event, submitted: false }).onTimeout()
+    )
   )
 }

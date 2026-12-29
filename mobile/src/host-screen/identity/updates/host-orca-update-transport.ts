@@ -4,7 +4,10 @@ import { RemoteServerUpdaterStatusError } from '../../../../../src/shared/remote
 import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../src/shared/errors/error-message'
 import { scopeRpcClientToExecutionHost } from '../../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { translate } from '../../../i18n/mobile-i18n'
+import { hostUpdaterFailureText } from './host-orca-update-failure-copy'
 
 type RuntimeExecutionHostId = `runtime:${string}`
 import {
@@ -90,18 +93,17 @@ export function stageTransport(
     check: async (_id, options) =>
       updaterCheck.interpret(await updaterCheck.request(client(), options)),
     download: async () => updaterDownload.interpret(await updaterDownload.request(client())),
-    install: async () => updaterInstall.interpret(await updaterInstall.request(client())),
+    install: async (_id, options) =>
+      updaterInstall.interpret(await updaterInstall.request(client(), options ?? {})),
     // A removed computer ends the stage at its next tick instead of polling out its deadline.
     wait: (milliseconds) =>
       new Promise((resolve, reject) =>
         setTimeout(() => (alive() ? resolve() : reject(new Error('host_removed'))), milliseconds)
       ),
-    // The host words its own updater failures; other codes are worded by the sheet.
+    // The host words its own updater failures (known codes in the phone's language); the sheet words other codes.
     describeError: (error) =>
       error instanceof RemoteServerUpdaterStatusError
-        ? error.status.message
-        : error instanceof Error
-          ? error.message
-          : String(error)
+        ? hostUpdaterFailureText(error.status, translate)
+        : errorMessage(error)
   }
 }

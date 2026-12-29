@@ -54,6 +54,8 @@ export const BRIDGE_NATIVE_REFUSAL_CODES = [
   'native_audio_not_capturing',
   // Android only: no installed app handles application/pdf, so retrying cannot help.
   'native_pdf_no_viewer',
+  // As native_pdf_no_viewer, for an Office file.
+  'native_document_no_viewer',
   // The workspace's host predates mobile file downloads (files.stat/readChunk).
   'native_pdf_host_outdated',
   // As native_pdf_host_outdated, for a file being shared.

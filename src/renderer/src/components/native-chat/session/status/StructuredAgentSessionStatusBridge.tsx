@@ -6,7 +6,6 @@ import { subscribeStructuredAgentLaunchStatus } from '@/lib/agent-session/launch
 import { getStructuredAgentSessionLaunchFailedAt } from '@/lib/agent-session/launch/structured-agent-session-launch-failed-at'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { StructuredChatCompanionWrite } from '@/store/slices/agent-status/structured-sessions/structured-chat-companion-writes'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   getStructuredAgentSessionStatusFeed,
@@ -16,18 +15,18 @@ import {
   getStructuredAgentSessionTabsInWorkspace,
   structuredTabsShowingConversation,
   type StructuredTab
-} from './structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs,
   withBotSessions
-} from '../../../bots/bot-background-sessions'
+} from '../../../bots/chats/bot-background-sessions'
 import {
   createTabOwnerCache,
   ownerInputChanged,
   ownerInputs
-} from './structured-agent-session-tab-owner-cache'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tab-owner-cache'
 import {
   createStructuredSessionMembership,
   type HostGroup,
@@ -42,9 +41,9 @@ import {
   subscribeHostGroupStatus
 } from './structured-agent-session-preview-coalescing'
 
-function installStatusProjection(): () => void {
+export function installStatusProjection(): () => void {
   const membership = createStructuredSessionMembership()
-  const { members, membersByTabId, legacy } = membership
+  const { members, legacy } = membership
   const retired = new Set<Member>()
   let tabs: readonly StructuredTab[] | null = null
   let tabsSource: AppState['unifiedTabsByWorktree'] | null = null
@@ -98,56 +97,15 @@ function installStatusProjection(): () => void {
       (target ? structuredAgentSessionStatusFeedKey(target) : null) === input.member.hostKey
     )
   }
-  const companions = (input: ProjectionInput, writes: StructuredChatCompanionWrite[]): void => {
-    const { member, tab, sleptAt, directory } = input
-    if (
-      current(input) &&
-      (member.group ? member.group.feed.getSessionSleepState(tab.entityId) : null) === sleptAt
-    ) {
-      writes.push({ kind: 'slept-at', paneKey: member.paneKey, sleptAt })
-    }
-    if (!current(input)) {
-      return
-    }
-    const latestDirectory = member.group?.feed.getSnapshot().get(tab.entityId)?.launchDirectory
-    if (latestDirectory !== directory) {
-      return
-    }
-    writes.push(
-      directory
-        ? {
-            kind: 'launch-directory',
-            tabId: tab.id,
-            sessionId: tab.entityId,
-            launchDirectory: directory
-          }
-        : { kind: 'clear-launch-directory', tabId: tab.id, sessionId: tab.entityId }
-    )
-  }
   const project = (inputs: ProjectionInput[]): void => {
     const removed = [...retired]
     const dirty = inputs.filter(
       (input) => current(input) && !sameStatusInput(input.member.status, input)
     )
     const clean = (): void => {
-      const writes: StructuredChatCompanionWrite[] = []
-      for (const old of removed) {
-        if (!members.has(old.paneKey)) {
-          writes.push({ kind: 'slept-at', paneKey: old.paneKey, sleptAt: undefined })
-        }
-        const replacements = membersByTabId.get(old.tab.id) ?? []
-        if (![...replacements].some((member) => member.tab.entityId === old.tab.entityId)) {
-          writes.push({
-            kind: 'clear-launch-directory',
-            tabId: old.tab.id,
-            sessionId: old.tab.entityId
-          })
-        }
-      }
-      for (const input of inputs) {
-        companions(input, writes)
-      }
-      useAppStore.getState().applyStructuredChatCompanionWrites(writes)
+      useAppStore
+        .getState()
+        .applyStructuredChatCompanionWrites(membership.companionWrites(removed, inputs, current))
       for (const old of removed) {
         retired.delete(old)
       }
@@ -350,19 +308,51 @@ function installStatusProjection(): () => void {
       })
     }
   }
+  const restoreWorkspace = (worktreeId: string): void => {
+    const statuses = useAppStore.getState().agentStatusByPaneKey
+    const forgotten = statuses.projection.forgotten(true)
+    if (forgotten.size === 0) {
+      return
+    }
+    const missing: Member[] = []
+    for (const paneKey of forgotten) {
+      const member = members.get(paneKey)
+      if (!member || statuses.has(paneKey)) {
+        forgotten.delete(paneKey)
+      } else if (member.tab.worktreeId === worktreeId) {
+        forgotten.delete(paneKey)
+        if (member.group?.feed.getSnapshot().has(member.tab.entityId)) {
+          burst.forget(member)
+          member.status = undefined
+          member.captured = undefined
+          missing.push(member)
+        }
+      }
+    }
+    if (missing.length) {
+      capture(missing)
+    }
+  }
   // Subscribed first so a closed chat's stand-in exists before the tab write retires its pane.
   const unsubscribeBackground = subscribeBotBackgroundSessionTabs(() =>
     boundary(() => !disposed && reconcile(false))
   )
-  const unsubscribeApp = useAppStore.subscribe((state: AppState, previous: AppState) => {
-    if (disposed) {
-      return
+  const unsubscribeApp = useAppStore.subscribeKeys(
+    [...ownerInputs, 'activeWorktreeId'],
+    (state: AppState, previous: AppState) => {
+      if (disposed) {
+        return
+      }
+      const ownersChanged = ownerInputChanged(state, previous)
+      if (ownersChanged || useAppStore.getState().unifiedTabsByWorktree !== tabsSource) {
+        boundary(() => reconcile(ownersChanged))
+      }
+      const openedWorktreeId = state.activeWorktreeId
+      if (openedWorktreeId && openedWorktreeId !== previous.activeWorktreeId) {
+        boundary(() => restoreWorkspace(openedWorktreeId))
+      }
     }
-    const ownersChanged = ownerInputs.some((key) => ownerInputChanged(state, previous, key))
-    if (ownersChanged || useAppStore.getState().unifiedTabsByWorktree !== tabsSource) {
-      boundary(() => reconcile(ownersChanged))
-    }
-  })
+  )
   const unsubscribeLaunch = subscribeStructuredAgentLaunchStatus((sessionIds) =>
     boundary(() => {
       if (disposed) {

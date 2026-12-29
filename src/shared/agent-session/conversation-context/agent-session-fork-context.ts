@@ -1,4 +1,5 @@
 import { trimAgentSessionContext } from '../requests/agent-session-context-budget'
+import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 const MAX_FORK_CONTEXT_CHARS = 36_000
 const MAX_FORK_CAPTURE_SANITIZE_CHARS = MAX_FORK_CONTEXT_CHARS * 4
 const ESCAPE_CODE = 27
@@ -29,7 +30,7 @@ function tailBoundForkCapture(value: string): string {
     return value
   }
   // Bound raw capture before ANSI/OSC cleanup to avoid repeated scans of huge scrollback.
-  return value.slice(-MAX_FORK_CAPTURE_SANITIZE_CHARS)
+  return sliceTailAtCodeUnitLimit(value, MAX_FORK_CAPTURE_SANITIZE_CHARS)
 }
 
 export function cleanAgentSessionForkTranscript(value: string): string {

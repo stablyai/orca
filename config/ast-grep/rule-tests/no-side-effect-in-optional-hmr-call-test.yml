@@ -1,0 +1,19 @@
+id: no-side-effect-in-optional-hmr-call
+valid:
+  - 'import.meta.hot?.dispose(disposeRelayedWslHostStatuses)'
+  - 'import.meta.hot?.dispose(() => browserClientPageRenderer?.dispose())'
+  - 'import.meta.hot?.dispose(function () { stop() })'
+  - 'import.meta.hot?.accept()'
+  - 'import.meta.hot.dispose(install())'
+invalid:
+  - 'import.meta.hot?.dispose(installRelayedWslHostStatuses())'
+  - 'import.meta.hot?.dispose(createStore().dispose)'
+  - 'import.meta.hot?.dispose?.(install())'
+  - 'import.meta.hot?.dispose((stop = install()))'
+  - 'import.meta.hot?.accept(new Listener())'
+---
+id: no-side-effect-in-optional-hmr-call-tsx
+valid:
+  - 'import.meta.hot?.dispose(disposeOsFileDropGuard)'
+invalid:
+  - 'import.meta.hot?.dispose(installRelayedWslHostStatuses())'

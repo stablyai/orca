@@ -2,7 +2,7 @@
 // assistant frame with the same uuid; restore it in that shape so replay matches what the live chat showed.
 
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { localCommandStdoutText } from '../../../shared/native-chat/tools/native-chat-command-output'
+import { localCommandStdoutText } from '#shared/native-chat/tools/native-chat-command-output'
 import { claudeText } from '../structured/journal/claude-structured-item-translation'
 import { claudeMessageWithoutSyntheticText } from '../structured/journal/claude-internal-message-content'
 
@@ -24,13 +24,11 @@ export function claudeTranscriptRowFrame(
 ): Record<string, unknown> | null {
   const frame = { ...row, session_id: row.sessionId, parent_tool_use_id: null }
   const text = claudeLocalCommandReplyText(row)
-  return claudeMessageWithoutSyntheticText(
-    text
-      ? {
-          ...frame,
-          type: 'assistant',
-          message: { role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text }] }
-        }
-      : frame
-  )
+  return text
+    ? {
+        ...frame,
+        type: 'assistant',
+        message: { role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text }] }
+      }
+    : claudeMessageWithoutSyntheticText(frame)
 }

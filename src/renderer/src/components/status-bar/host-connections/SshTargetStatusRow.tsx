@@ -18,6 +18,7 @@ import {
   useSshConnectInFlight
 } from '@/ssh/ssh-connect-in-flight'
 import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { appStoreActions } from '@/store/actions'
 
 export async function connectSshTargetFromStatusMenu(targetId: string): Promise<void> {
   if (isSshConnectInFlight(targetId)) {
@@ -50,7 +51,7 @@ export function SshTargetStatusRow({
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
   const mountedRef = useMountedRef()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Share pending connects across surfaces until main broadcasts connecting, so duplicate attempts stay disabled.
   const connectInFlight = useSshConnectInFlight(targetId)
 
@@ -89,7 +90,9 @@ export function SshTargetStatusRow({
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12px] font-medium">{label}</div>
         <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
-          <span>{t('auto.components.status.bar.SshTargetStatusRow.sshHost', 'SSH Host')}</span>
+          <span className="shrink-0">
+            {t('auto.components.status.bar.SshTargetStatusRow.sshHost', 'SSH Host')}
+          </span>
           <span aria-hidden="true">·</span>
           <span>{STATUS_LABELS[status]}</span>
         </div>

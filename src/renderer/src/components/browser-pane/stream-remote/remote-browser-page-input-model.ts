@@ -11,8 +11,8 @@ import type {
 
 export type RemoteBrowserRuntimeTarget = Extract<RuntimeClientTarget, { kind: 'environment' }>
 
-export function decodeRemoteBrowserFrameUrl(url: string): Promise<void> {
-  const image = new window.Image()
+export function decodeRemoteBrowserFrameUrl(url: string, probe?: HTMLImageElement): Promise<void> {
+  const image = probe ?? new window.Image()
   image.decoding = 'async'
   image.src = url
   if (typeof image.decode === 'function') {

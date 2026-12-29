@@ -2,6 +2,7 @@ export const TERMINAL_LIMIT_RUNTIME_CAPABILITY = 'terminal.limit-policy.v1' as c
 export const MAX_CONFIGURED_TERMINALS = 4096
 
 export type TerminalLimitStatus = {
+  deferred?: true
   maxTerminals: number
   systemPtyLimit: number | null
   source: 'environment' | 'saved' | 'default'

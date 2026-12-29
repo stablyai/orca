@@ -81,6 +81,24 @@ export function validateSkillPackagePath(path: string): void {
   }
 }
 
+/** Throws for paths that cannot coexist on a case-insensitive filesystem: the same folded file,
+ *  or a file where another path needs a folder. Paths must already pass validateSkillPackagePath. */
+export function rejectSkillPackagePathCollisions(
+  paths: readonly string[],
+  codePrefix: 'skill-package' | 'skill-bundle' | 'bot-package'
+): void {
+  // Why: with '/' as NUL (never in a valid path), a file sorts directly before its own children.
+  const folded = paths.map((path) => path.toLocaleLowerCase('en-US').replaceAll('/', '\0')).sort()
+  for (let index = 1; index < folded.length; index += 1) {
+    if (folded[index] === folded[index - 1]) {
+      throw new Error(`${codePrefix}-case-collision`)
+    }
+    if (folded[index].startsWith(`${folded[index - 1]}\0`)) {
+      throw new Error(`${codePrefix}-path-collision`)
+    }
+  }
+}
+
 export function computeSkillPackageDigest(files: readonly SkillPackageFile[]): string {
   return createHash('sha256')
     .update(
@@ -103,7 +121,6 @@ export function parseSkillPackageManifest(value: unknown): SkillPackageManifestV
   }
   validateSkillPackageName(parsed.data.name)
   let previousPath: string | null = null
-  const foldedPaths = new Set<string>()
   let totalBytes = 0
   for (const file of parsed.data.files) {
     validateSkillPackagePath(file.path)
@@ -111,16 +128,15 @@ export function parseSkillPackageManifest(value: unknown): SkillPackageManifestV
       throw new Error('skill-package-manifest-path-order')
     }
     previousPath = file.path
-    const folded = file.path.toLocaleLowerCase('en-US')
-    if (foldedPaths.has(folded)) {
-      throw new Error('skill-package-case-collision')
-    }
-    foldedPaths.add(folded)
     totalBytes += file.size
     if (totalBytes > 32 * 1024 * 1024) {
       throw new Error('skill-package-total-size-limit')
     }
   }
+  rejectSkillPackagePathCollisions(
+    parsed.data.files.map((file) => file.path),
+    'skill-package'
+  )
   if (!parsed.data.files.some((file) => file.path === 'SKILL.md')) {
     throw new Error('skill-package-skill-markdown-required')
   }
