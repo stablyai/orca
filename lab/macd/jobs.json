@@ -4,11 +4,13 @@
   "check": [
     {
       "os": "macos-15",
-      "part": "leftover"
+      "part": "leftover",
+      "attempt": 4
     },
     {
       "os": "macos-15-intel",
-      "part": "leftover"
+      "part": "leftover",
+      "attempt": 3
     }
   ]
 }
