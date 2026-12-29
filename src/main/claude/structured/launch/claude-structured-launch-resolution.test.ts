@@ -18,6 +18,7 @@ import {
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import {
   claudeProfileHistoryDirs,
+  prepareClaudeTerminalAccount,
   installClaudeProfileRouter
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
@@ -206,4 +207,70 @@ it('uses System default without creating folders for an unsaved or wrong-runtime
   expect(claudeProfileHistoryDirs('projects')).toContain(orphanProjects)
   const provisionalHome = await router.prepareAccount('signin-provisional', 'setup')
   expect(existsSync(provisionalHome)).toBe(true)
+})
+
+function managedClaudeProfile() {
+  const root = mkdtempSync(join(tmpdir(), 'claude-copy-'))
+  roots.push(root)
+  const router = new ClaudeProfileRouter({
+    getSettings: () => ({
+      claudeManagedAccounts: [],
+      activeClaudeManagedAccountId: null,
+      disabledTuiAgents: [],
+      agentStatusHooksEnabled: false
+    }),
+    dataRoot: join(root, 'data'),
+    userHome: root,
+    env: {}
+  })
+  const configDir = join(root, 'managed')
+  const envPatch = {
+    CLAUDE_CONFIG_DIR: configDir,
+    ORCA_CLAUDE_PROFILE_POINTER: join(root, 'pointer')
+  }
+  const prepare = async () => ({ configDir, provenance: 'profile:managed', envPatch })
+  vi.spyOn(router, 'prepareLaunch').mockImplementation(prepare)
+  vi.spyOn(router, 'terminalEnv').mockReturnValue(envPatch)
+  installClaudeProfileRouter(router)
+  return { root, prepare, configDir }
+}
+
+it('resumes a copy from its own transcript folder with its own OAuth environment', async () => {
+  const { root, configDir } = managedClaudeProfile()
+  const copyEnv = { CLAUDE_CONFIG_DIR: join(root, 'copy'), CLAUDE_CODE_OAUTH_TOKEN: 'copy-fixture' }
+  const cwd = realpathSync(root)
+  const bucket = join(copyEnv.CLAUDE_CONFIG_DIR, 'projects', encodeClaudeProjectPaths(cwd)[0])
+  mkdirSync(bucket, { recursive: true })
+  const providerSessionId = '5cb2acdc-b8f7-42d0-a39f-296b59100b52'
+  writeFileSync(join(bucket, `${providerSessionId}.jsonl`), '{}\n')
+  const record = {
+    ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'sess-first-turn-crash' })),
+    provider: 'claude',
+    agentCopy: 'claude.gateway',
+    providerHandleChain: [],
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir }
+  }
+  const { launch, env } = await resolveClaudeLaunchPartFixture(record, {
+    cwd,
+    providerHandle: null,
+    copyEnv
+  })
+  expect(env).toMatchObject(copyEnv)
+  expect(launch.claudeConfigDir).toBe(copyEnv.CLAUDE_CONFIG_DIR)
+  expect(launch.options.resume).toBe(providerSessionId)
+})
+
+it('routes only terminals with their own Claude account outside the managed profile', async () => {
+  const { root, prepare, configDir } = managedClaudeProfile()
+  const terminal = async (agentEnv: Record<string, string>, agentCopy?: string) => {
+    const args = { env: { ...agentEnv }, launchConfig: { agentCopy, agentEnv, agentArgs: '' } }
+    const auth = await prepareClaudeTerminalAccount(args, { runtime: 'host' }, prepare)
+    return { ...args.env, ...auth?.envPatch }
+  }
+  const folder = { CLAUDE_CONFIG_DIR: join(root, 'copy') }
+  const token = { CLAUDE_CODE_OAUTH_TOKEN: 'copy-fixture' }
+  expect(await terminal(folder, 'claude.gateway')).toMatchObject(folder)
+  expect(await terminal(token, 'claude.gateway')).not.toHaveProperty('ORCA_CLAUDE_PROFILE_POINTER')
+  expect(await terminal({}, 'claude.plain')).toMatchObject({ CLAUDE_CONFIG_DIR: configDir })
+  expect(await terminal(folder)).toMatchObject({ CLAUDE_CONFIG_DIR: configDir })
 })
