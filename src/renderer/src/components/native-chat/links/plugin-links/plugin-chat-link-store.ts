@@ -162,7 +162,8 @@ function request(scope: Scope, text: string): void {
   if (entry && (entry.state === 'pending' || Date.now() - entry.at < RESOLVE_MAX_AGE_MS)) {
     return
   }
-  known.set(`${key}\u0000${text}`, { state: entry?.state ?? 'pending', at: Date.now() })
+  // Why not the old answer: a link on screen keeps its own, and a new one waits for a fresh one.
+  known.set(`${key}\u0000${text}`, { state: 'pending', at: Date.now() })
   const batch = queued.get(key) ?? { ...scope, texts: new Set<string>() }
   batch.texts.add(text)
   queued.set(key, batch)
@@ -175,6 +176,12 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+/** An expired answer counts as none: the first render of a new link must not take it. */
+function freshState(key: string): Known {
+  const entry = known.get(key)
+  return entry && Date.now() - entry.at < RESOLVE_MAX_AGE_MS ? entry.state : 'pending'
+}
+
 /** Whether the plugin says `text` names something; 'pending' until it answers. */
 export function usePluginChatLinkKnown(
   pluginKey: string,
@@ -184,7 +191,7 @@ export function usePluginChatLinkKnown(
 ): Known {
   // Why the state is the snapshot: React Compiler memoizes plain calls on unchanged arguments.
   const key = `${scopeKey({ pluginKey, linkId, workspaceId })}\u0000${text}`
-  const state = useSyncExternalStore(subscribe, () => known.get(key)?.state ?? 'pending')
+  const state = useSyncExternalStore(subscribe, () => freshState(key))
   useEffect(() => {
     wanted.set(key, (wanted.get(key) ?? 0) + 1)
     request({ pluginKey, linkId, workspaceId }, text)
