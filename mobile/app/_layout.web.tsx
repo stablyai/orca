@@ -3,6 +3,7 @@ import { useWindowDimensions, View } from 'react-native'
 import { Slot, usePathname } from 'expo-router'
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import { ZERO_SAFE_AREA_INSETS } from '../src/mobile-web-shell/bridge/page-geometry/bridge-safe-area-insets'
+import { SideRailProvider } from '../src/layout/side-rail'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { isAppPagePathname } from '../src/mobile-web-shell/page-storage/page-storage-keys'
 import { usePageBridgeClient } from '../src/transport/connection/client-context.web'
@@ -31,9 +32,11 @@ export default function PageRootLayout() {
             transparent && styles.transparent
           ]}
         >
-          <SideSafeArea>
-            <Slot />
-          </SideSafeArea>
+          <SideRailProvider>
+            <SideSafeArea>
+              <Slot />
+            </SideSafeArea>
+          </SideRailProvider>
         </View>
       </SafeAreaInsetsContext.Provider>
     </SafeAreaFrameContext.Provider>

@@ -166,9 +166,7 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
     >
       <SettingsSection first footer={'detail' in verdict ? verdict.detail : undefined}>
         <ListRow
-          title={
-            display.machineLine ?? display.descriptorLine ?? hostEndpointLabel(host.endpoint, t)
-          }
+          title={display.machineLine ?? display.descriptorLine ?? hostEndpointLabel(host, t)}
           wrapTitle
           subtitle={status}
           subtitleIcon={<StatusDot state={state} verdict={verdict} />}
