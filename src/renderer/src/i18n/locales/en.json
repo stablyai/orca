@@ -11687,7 +11687,7 @@
           "prAutoRefreshUnsupportedHost": "Update Orca on {{host}} to change this",
           "prAutoRefreshUnknownHost": "the selected server",
           "githubMergeQueueTitle": "GitHub merge queues",
-          "githubMergeQueueDescription": "Show a project's merge queue on its sidebar header. Turning this off stops the GitHub reads behind it."
+          "githubMergeQueueDescription": "Show a project's merge queue on its sidebar header. Off stops the GitHub reads behind it."
         },
         "HiddenExperimentalGroup": {
           "7c4e18d2f6": "Arms the bold-glitch capture gestures on this machine: {{samplingShortcut}} starts a sampling burst; {{captureShortcut}} captures pane evidence to disk.",

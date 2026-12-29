@@ -19,7 +19,7 @@ export function getGitHubMergeQueueTitle(t: Translate = translate): string {
 export function getGitHubMergeQueueDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GitPane.githubMergeQueueDescription',
-    "Show a project's merge queue on its sidebar header. Turning this off stops the GitHub reads behind it."
+    "Show a project's merge queue on its sidebar header. Off stops the GitHub reads behind it."
   )
 }
 
