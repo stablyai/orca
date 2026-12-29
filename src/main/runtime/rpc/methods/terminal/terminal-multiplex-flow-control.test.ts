@@ -4,6 +4,7 @@ import {
   TerminalStreamOpcode,
   decodeTerminalInputAck,
   decodeTerminalStreamFrame,
+  decodeTerminalStreamJson,
   decodeTerminalStreamText,
   encodeTerminalStreamJson,
   encodeTerminalStreamText
@@ -28,7 +29,7 @@ afterEach(() => {
   _resetHiddenRendererPtyDeliveryGateForTest()
 })
 
-function connectionWithSixBytesOfCredit() {
+function connectionWithSixBytesOfCredit(onFrame?: (frame: TerminalStreamFrame) => void) {
   const events: unknown[] = []
   const outputSeqs: number[] = []
   const inputAck = Promise.withResolvers<TerminalStreamFrame>()
@@ -47,6 +48,7 @@ function connectionWithSixBytesOfCredit() {
     emit: (event: unknown) => events.push(event),
     sendBinary: (bytes: Uint8Array) => {
       const frame = decodeTerminalStreamFrame(bytes)!
+      onFrame?.(frame)
       if (frame.opcode === TerminalStreamOpcode.InputAck) {
         inputAck.resolve(frame)
         return true
@@ -420,6 +422,69 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
   await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
   expect(replies).toEqual([])
 })
+
+it.each(['separate', 'coalesced'])(
+  'answers a cursor query split by an overflow snapshot with %s output frames',
+  async (batch) => {
+    const frames: TerminalStreamFrame[] = []
+    const { state, runtime, open } = connectionWithSixBytesOfCredit((frame) => frames.push(frame))
+    state.ackTotalWindowBytes = 128
+    const stream = await open(1)
+    markHiddenRendererPty(stream.ptyId)
+    const print = (data: string) =>
+      runtime.parts.ingestion.onPtyData(stream.ptyId, data, Date.now())
+
+    // Hold the image at the ESC [ while the device query is owed and the cursor query finishes.
+    const deviceQuery = '\x1b[c'
+    const screen = '🦊\r\nSTATUS '
+    const pending = '\x1b['
+    vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+      cols: 80,
+      rows: 24,
+      data: screen,
+      pendingEscapeTailAnsi: pending,
+      seq: deviceQuery.length + screen.length + pending.length
+    })
+    stream.ackPendingOutputOverflowed = true
+    print(deviceQuery)
+    print(screen + pending)
+    if (batch === 'separate') {
+      stream.outputBatcher.flush()
+    }
+    const recovery = state.sendAckRecoverySnapshot(stream)
+    print('6nEND ✓')
+    await recovery
+
+    const replies: string[] = []
+    const viewer = new HeadlessEmulator({
+      cols: 80,
+      rows: 24,
+      onQueryReply: (data) => replies.push(data)
+    })
+    try {
+      let tail = ''
+      for (const { opcode, payload } of frames) {
+        if (opcode === TerminalStreamOpcode.SnapshotStart) {
+          tail =
+            decodeTerminalStreamJson<{ pendingEscapeTailAnsi?: string }>(payload)
+              ?.pendingEscapeTailAnsi ?? ''
+        } else if (opcode === TerminalStreamOpcode.SnapshotChunk) {
+          await viewer.write(decodeTerminalStreamText(payload))
+        } else if (opcode === TerminalStreamOpcode.SnapshotEnd) {
+          await viewer.write(tail)
+        } else if (opcode === TerminalStreamOpcode.Output) {
+          await viewer.write(decodeTerminalStreamText(payload), { forwardQueryReplies: true })
+        }
+      }
+      expect(viewer.getVisibleLines()[1]?.trimEnd()).toBe('STATUS END ✓')
+      expect(replies).toEqual(['\x1b[?1;2c', '\x1b[2;8R'])
+    } finally {
+      viewer.dispose()
+      state.detachStream(1, null)
+      runtime.parts.exits.onPtyExit(stream.ptyId, 0)
+    }
+  }
+)
 
 async function floodDuringSnapshotRequest({
   onSecondFlood,

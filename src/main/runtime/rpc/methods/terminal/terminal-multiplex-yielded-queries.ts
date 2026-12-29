@@ -100,7 +100,7 @@ function findYieldedQuery(stream: TerminalMultiplexStream, target: ReplayedTermi
   )
 }
 
-function markYieldedQueriesDiscarded(
+export function markYieldedQueriesDiscarded(
   stream: TerminalMultiplexStream,
   throughSeq = Number.POSITIVE_INFINITY
 ): void {
