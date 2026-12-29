@@ -43,7 +43,7 @@ export type KeybindingReadOptions = {
   floatingWorkspaceShortcutsActive?: boolean
   /** Actions Settings hides: their stored chords stay in the map but never count as conflicts. */
   hiddenActionIds?: readonly KeybindingActionId[]
-  /** Switched-off actions: on read their chords take no key; on write they still reserve it, as their row can clear it. */
+  /** Switched-off actions: their chords take no key, but only an action already holding such a chord may save it. */
   unavailableActionIds?: readonly KeybindingActionId[]
 }
 
