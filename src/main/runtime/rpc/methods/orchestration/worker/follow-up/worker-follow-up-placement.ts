@@ -95,6 +95,12 @@ export async function reopenWorkerTerminal(
         "The worker's conversation is open somewhere Orca cannot reach; nothing was sent."
       )
     case 'no_resume_command':
+      if (session.launchConfig?.agentCopy) {
+        throw new OrchestrationError(
+          'worker_reopen_failed',
+          `Orca could not build a resume command for agent copy "${session.launchConfig.agentCopy}". Start a new worker with that copy.`
+        )
+      }
       // Refused before anything spawned, so a fresh agent cannot duplicate it.
       return null
     case 'aborted':
