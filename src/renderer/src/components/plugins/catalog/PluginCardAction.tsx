@@ -54,7 +54,7 @@ export function PluginCardAction({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const installed = entry.installed
-  const slotWidth = fit ? undefined : 'min-w-32'
+  const slotWidth = fit ? 'min-w-24' : 'min-w-32'
   const inUse = usePluginInUse(installed ? entry.pluginKey : null)
   if (installed) {
     const controls = installedPluginControls(
@@ -104,8 +104,12 @@ export function PluginCardAction({
   if (phase?.kind === 'installing') {
     return (
       <Button variant="outline" size="xs" className={slotWidth} disabled>
-        <Loader2 className="animate-spin" />
-        {installButtonLabel(phase, t)}
+        <span className="inline-grid items-center justify-items-center">
+          <span className="col-start-1 row-start-1 inline-flex items-center gap-1">
+            <Loader2 className="size-3 animate-spin" />
+            {installButtonLabel(phase, t)}
+          </span>
+        </span>
       </Button>
     )
   }
@@ -139,7 +143,16 @@ export function PluginCardAction({
       )}
       onClick={onInstall}
     >
-      {installButtonLabel(phase, t)}
+      <span className="inline-grid items-center justify-items-center">
+        <span className="col-start-1 row-start-1">{installButtonLabel(phase, t)}</span>
+        <span
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1 inline-flex items-center gap-1"
+        >
+          <Loader2 className="size-3" />
+          {installButtonLabel({ kind: 'installing' }, t)}
+        </span>
+      </span>
     </Button>
   )
 }
