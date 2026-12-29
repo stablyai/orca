@@ -289,6 +289,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     offered: offered && workspaces.length > 0,
     workspaces,
     workspace,
+    readLastUsed: () => lastUsedWorkspace(useAppStore.getState(), workspaces, hostId),
     places,
     sourceWorktreeId: (workspace ?? projectWorkspaces.find((row) => row.isMainWorktree))?.id,
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),
