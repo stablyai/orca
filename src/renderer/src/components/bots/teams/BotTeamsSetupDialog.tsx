@@ -32,6 +32,7 @@ import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botTeamsErrorMessage, isTeamsHostError, isTeamsRefusalFinal } from './bot-teams-copy'
 import { teamsSetupStep, teamsStateMoves } from './teams-setup-step'
+import { TeamsCompanyStep } from './TeamsCompanyStep'
 import { TeamsProblem, TeamsProgressLine } from './TeamsSetupParts'
 
 const TEAMS = { id: 'teams', Icon: TeamsIcon } as const
@@ -58,6 +59,40 @@ function TeamsHowItLooks({ bot }: { bot: Bot }): React.JSX.Element {
         )}
       </p>
     </>
+  )
+}
+
+function TeamsNotTheMaker({
+  name,
+  domain,
+  code
+}: {
+  name: string
+  domain: string | undefined
+  code: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <TeamsProblem
+      headline={
+        domain
+          ? t(
+              'bots.teams.problem.notTheMaker',
+              'Someone else began setting {{name}} up at {{company}}.',
+              { name, company: domain }
+            )
+          : t(
+              'bots.teams.problem.notTheMakerUnnamed',
+              'Someone else at your company began setting {{name}} up.',
+              { name }
+            )
+      }
+      next={t(
+        'bots.teams.problem.notTheMakerNext',
+        'Microsoft lets only that person finish. Ask them, or sign in with the account you began with.'
+      )}
+      code={code}
+    />
   )
 }
 
@@ -202,26 +237,7 @@ function TeamsSetupFlow({
         if (step.code === 'not_the_maker') {
           return (
             <>
-              <TeamsProblem
-                headline={
-                  domain
-                    ? t(
-                        'bots.teams.problem.notTheMaker',
-                        'Someone else began setting {{name}} up at {{company}}.',
-                        { name, company: domain }
-                      )
-                    : t(
-                        'bots.teams.problem.notTheMakerUnnamed',
-                        'Someone else at your company began setting {{name}} up.',
-                        { name }
-                      )
-                }
-                next={t(
-                  'bots.teams.problem.notTheMakerNext',
-                  'Microsoft lets only that person finish. Ask them, or sign in with the account you began with.'
-                )}
-                code={step.code}
-              />
+              <TeamsNotTheMaker name={name} domain={domain} code={step.code} />
               <DialogFooter>
                 {closeButton}
                 {microsoftButton(
@@ -248,20 +264,34 @@ function TeamsSetupFlow({
           </>
         )
       case 'company':
-        return checkAgain(t('bots.teams.unknown', 'Orca can’t check {{name}} in Teams.', { name }))
+        return (
+          <TeamsCompanyStep
+            bot={bot}
+            company={step.company}
+            domain={domain}
+            closeButton={closeButton}
+            signInButton={microsoftButton}
+            checkAgain={checkAgain}
+            onClose={onClose}
+          />
+        )
     }
   })()
+  const done = company?.state === 'installed'
   return (
     <>
       <ConnectorSetupHeader
         connector={TEAMS}
-        title={title}
+        title={done ? t('bots.teams.done.title', '{{name}} is in Teams', { name }) : title}
         intro={connectorSetupFor(bot, hostName)}
         line={
-          domain && company
-            ? t('bots.teams.setup.signedInAt', 'signed in at {{company}}', { company: domain })
-            : undefined
+          !domain || !company
+            ? undefined
+            : done
+              ? t('bots.teams.done.at', 'at {{company}}', { company: domain })
+              : t('bots.teams.setup.signedInAt', 'signed in at {{company}}', { company: domain })
         }
+        done={done}
       />
       <div className="space-y-4">{body}</div>
     </>

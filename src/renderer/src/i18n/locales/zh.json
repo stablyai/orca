@@ -31722,7 +31722,8 @@
       "addAnotherServer": "添加另一个服务器",
       "telegram": "在 Telegram 群组、论坛话题和私信中与 bot 聊天。",
       "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。",
-      "title": "连接器"
+      "title": "连接器",
+      "teams": "在 Microsoft Teams 频道、话题和私信中与助手聊天"
     },
     "files": {
       "tab": "文件"
@@ -35811,13 +35812,65 @@
         "notTheMakerUnnamed": "你公司的其他人已开始设置 {{name}}。",
         "notTheMakerNext": "Microsoft 只允许该人员完成。请联系对方，或使用你开始时的账户登录。",
         "anotherAccount": "使用其他账户",
-        "signIn": "Microsoft 登录未完成。"
+        "signIn": "Microsoft 登录未完成。",
+        "blocked": "{{name}} 在 {{company}} 的 Teams 中已被阻止或移除。",
+        "blockedUnnamed": "{{name}} 在 Teams 中已被阻止或移除。",
+        "blockedNext": "只有你的 Teams 管理员可以重新允许。",
+        "blockedMessage": "请在 Teams 管理中心的“管理应用”中重新允许助手 {{name}}。",
+        "broken": "{{name}} 在 {{company}} 的身份已不存在，或不再信任 Orca。",
+        "brokenUnnamed": "{{name}} 在 Microsoft 的身份已不存在，或不再信任 Orca。",
+        "brokenNext": "有人在 Microsoft Entra 中更改了它。请重新设置 {{name}} 以修复。",
+        "setUpAgain": "重新设置",
+        "failed": "创建 {{name}} 时 Microsoft 没有响应。",
+        "failedNext": "没有丢失任何内容。重试即可从该处继续。如果一直失败，请断开连接并重新设置 {{name}}。"
       },
       "prepare": {
         "seen": "其他人在 Teams 中看到的就是这样。",
         "check": "请先检查名称和图片。以后更改需要再次联系 Teams 管理员。"
       },
+      "done": {
+        "title": "{{name}} 已加入 Teams",
+        "at": "{{company}}",
+        "tryIt": "在它所在的任意频道中提及 @{{name}}",
+        "example": "@{{name}} 总结这个话题",
+        "direct": "在私信中无需提及它。",
+        "open": "打开 Teams",
+        "finish": "完成"
+      },
+      "admin": {
+        "comeBack": "你可以关闭此窗口，等对方完成后再回到这里。",
+        "message": "给管理员的消息",
+        "copy": "复制消息"
+      },
+      "consent": {
+        "ask": "{{company}} 的 Microsoft 管理员需要为所有人允许一次 Orca。",
+        "askUnnamed": "你公司的 Microsoft 管理员需要为所有人允许一次 Orca。",
+        "message": "Orca 是一款 AI 助手应用。我想在我们的 Teams 中使用我的助手 {{name}}。\n请为我们公司允许一次 Orca：{{link}}\n之后 Orca 可以准备助手以供审批，但不能读取消息。"
+      },
+      "allowed": {
+        "signIn": "{{company}} 已允许 Orca。请再登录一次以创建 {{name}}。",
+        "signInUnnamed": "你的公司已允许 Orca。请再登录一次以创建 {{name}}。"
+      },
+      "making": "正在 Teams 中创建 {{name}}…",
+      "review": {
+        "waiting": "正在等待你的 Teams 管理员…",
+        "message": "请为 Microsoft Teams 发布助手 {{name}}：{{link}}\n如果我们公司会阻止新应用，请同时向成员开放。\n它只读取所加入的团队和聊天中的消息。"
+      },
+      "upload": {
+        "send": "{{company}} 不接受个人直接提交的应用。请将此文件发送给你的 Teams 管理员，由其在“管理应用”中上传。",
+        "sendUnnamed": "你的公司不接受个人直接提交的应用。请将此文件发送给你的 Teams 管理员，由其在“管理应用”中上传。",
+        "message": "请在 Teams 管理中心的“管理应用”中上传附件应用，即助手 {{name}}。\n然后发布它，以便大家添加。\n它只读取所加入的团队和聊天中的消息。"
+      },
+      "published": {
+        "add": "{{name}} 已发布。请将它添加到团队，或直接给它发消息。",
+        "cantAdd": "找不到或无法添加？你的 Teams 管理员需要向成员开放 {{name}}，而且在某些公司只有团队所有者可以添加应用。"
+      },
+      "openInTeams": "在 Teams 中打开",
       "unknown": "Orca 无法检查 Teams 中的 {{name}}。",
+      "file": {
+        "failed": "无法保存文件。请重试",
+        "save": "保存文件"
+      },
       "errors": {
         "off": "此 Orca 账户无法使用 Microsoft Teams。",
         "unanswered": "Microsoft 没有响应。请重试",

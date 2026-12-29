@@ -2,6 +2,10 @@ import { translate } from '@/i18n/i18n'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
+/** Where a company's Teams admin publishes, uploads and allows apps. */
+export const TEAMS_ADMIN_APPS_URL = 'https://admin.teams.microsoft.com/policies/manage-apps'
+export const TEAMS_URL = 'https://teams.microsoft.com/'
+
 /** What to tell the owner for a Teams error code, the cloud's or the host's; `hostName` names a server. */
 export function botTeamsErrorMessage(code: string, hostName: string | null): string {
   return (
