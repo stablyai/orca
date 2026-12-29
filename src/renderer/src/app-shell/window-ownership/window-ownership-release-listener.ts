@@ -64,8 +64,9 @@ function filesOfMovingTabs(workspaces: readonly WorkspaceIdentity[], scope: Rele
           : []
       )
     )
-    return openFiles.flatMap(({ id, worktreeId, filePath }) =>
-      worktreeId === key && entityIds.has(id) ? [{ workspace, filePath }] : []
+    // A preview or diff moves without the text.
+    return openFiles.flatMap(({ id, worktreeId, filePath, mode }) =>
+      mode === 'edit' && worktreeId === key && entityIds.has(id) ? [{ workspace, filePath }] : []
     )
   })
 }
