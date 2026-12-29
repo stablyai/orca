@@ -37343,7 +37343,7 @@
       "gettingReady": "Hazırlanıyor",
       "restarting": "Yeniden başlatılıyor",
       "updating": "Güncelleniyor",
-      "updatingProgress": "Güncelleniyor {{percent}}%",
+      "updatingProgress": "Güncelleniyor %{{percent}}",
       "stepDownload": "{{host}} üzerinde {{url}} adresini açın",
       "stepInstall": "Orca'yı eski sürümün üzerine yükleyin",
       "stepOpen": "Orca'yı yeniden açın",
