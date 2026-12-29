@@ -76,6 +76,8 @@ async function saveAppFile(event: Electron.IpcMainInvokeEvent, raw: unknown): Pr
 }
 
 const downloadWatches = new Map<number, () => void>()
+// Two files can share one time, so a wait that starts again needs to know which were taken.
+const takenKeys = new WeakMap<Electron.WebContents, Set<string>>()
 
 /** One Downloads watch per window; a new one replaces it, and it ends with the window. */
 function watchDownloads(
@@ -88,11 +90,13 @@ function watchDownloads(
   const stop = new AbortController()
   const cancel = (): void => stop.abort()
   downloadWatches.set(id, cancel)
+  const taken = takenKeys.get(event.sender) ?? new Set<string>()
+  takenKeys.set(event.sender, taken)
   const downloadsFolder = app.getPath('downloads')
   // Why: the renderer stops the watch from an effect cleanup, which never runs when its window closes, reloads or crashes.
   const lifetime = abortWhenRendererGone(event.sender)
   lifetime.signal.addEventListener('abort', cancel, { once: true })
-  return watchFolderForGoogleKey(downloadsFolder, stop.signal, since).finally(() => {
+  return watchFolderForGoogleKey(downloadsFolder, stop.signal, since, taken).finally(() => {
     lifetime.dispose()
     if (downloadWatches.get(id) === cancel) {
       downloadWatches.delete(id)

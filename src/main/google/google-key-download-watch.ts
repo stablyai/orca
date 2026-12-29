@@ -66,15 +66,15 @@ async function readKeyFile(
     : null
 }
 
-/** Looks for key files modified after `since`, oldest first, until `signal` aborts or `onFile` returns true. */
+/** Looks for key files modified since `since` and not in `seen`, oldest first, until `signal` aborts or `onFile` returns true. */
 export async function observeFolderForGoogleKeyFiles(
   folder: string,
   signal: AbortSignal,
   onFile: (result: GoogleSetupKeyFileResult) => Promise<boolean>,
-  since = Date.now()
+  since = Date.now(),
+  seen = new Set<string>()
 ): Promise<void> {
   const deliver = (result: GoogleSetupKeyFileResult) => onFile(result).catch(() => false)
-  const seen = new Set<string>()
   for (let isFirstLook = true; !signal.aborted; isFirstLook = false) {
     let names: string[] = []
     try {
@@ -94,7 +94,7 @@ export async function observeFolderForGoogleKeyFiles(
       const file = join(folder, name)
       const info = await stat(file).catch(() => null)
       const stamp = info?.isFile() ? googleKeyFileStamp(info) : null
-      if (info && stamp && info.mtimeMs > since && !seen.has(stamp)) {
+      if (info && stamp && info.mtimeMs >= since && !seen.has(stamp)) {
         fresh.push({ file, info, stamp })
       }
     }
@@ -121,7 +121,8 @@ export async function observeFolderForGoogleKeyFiles(
 export function watchFolderForGoogleKey(
   folder: string,
   signal: AbortSignal,
-  since?: number
+  since?: number,
+  seen?: Set<string>
 ): Promise<GoogleSetupFileResult> {
   if (signal.aborted) {
     return Promise.resolve({ ok: false, message: stoppedWatchingMessage(), stopped: true })
@@ -142,7 +143,7 @@ export function watchFolderForGoogleKey(
       settle(result.ok ? { ok: true, text: result.text, modifiedAt: result.modifiedAt } : result)
       return true
     }
-    void observeFolderForGoogleKeyFiles(folder, signal, onFile, since)
+    void observeFolderForGoogleKeyFiles(folder, signal, onFile, since, seen)
   })
 }
 
