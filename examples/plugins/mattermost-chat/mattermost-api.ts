@@ -12,7 +12,10 @@ export type Post = {
   create_at: number
   delete_at: number
   props?: Record<string, unknown> | null
-  metadata?: { files?: { id: string; name: string }[] }
+  metadata?: {
+    files?: { id: string; name: string }[]
+    embeds?: { type: string; data?: { post?: Post } }[]
+  }
 }
 export type User = {
   id: string
@@ -117,7 +120,10 @@ export class MattermostApi {
       signal: options.signal
     })
     if (!response.ok) {
-      const answer = await response.json().catch(() => null)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Mattermost answers every error like this.
+      const answer = (await response.json().catch(() => null)) as Partial<
+        Record<string, string>
+      > | null
       const seconds = Number(
         response.headers.get('Retry-After') ?? response.headers.get('X-Ratelimit-Reset')
       )

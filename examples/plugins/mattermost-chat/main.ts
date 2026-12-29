@@ -1,10 +1,22 @@
-import type { Chat, Incoming, Outgoing, Person, Result, Seen, Sent, Tag } from 'orca/chat'
+import type {
+  Chat,
+  Incoming,
+  Outgoing,
+  Person,
+  Place,
+  Quote,
+  Result,
+  Seen,
+  Sent,
+  Tag
+} from 'orca/chat'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { ApiError, MattermostApi, neverSent } from './mattermost-api'
 import type { Channel, Post, User } from './mattermost-api'
 
 /** Fixed in the server, which does not tell it. */
 const MOST_CHARACTERS = 16_383
+const MOST_FOUND = 50
 
 export default function activate(orca: OrcaWorkerApi) {
   orca.chat.register('mattermost', {
@@ -29,7 +41,8 @@ export default function activate(orca: OrcaWorkerApi) {
         server: config.SiteURL || api.origin,
         limits: {
           text: { max: MOST_CHARACTERS, rich: ['tables', 'headings'], mentions: true },
-          files: { maxBytes: Number(config.MaxFileSize) }
+          files: { maxBytes: Number(config.MaxFileSize) },
+          writesFirst: true
         },
         send: (post, sending) =>
           answer(chat, async () =>
@@ -66,6 +79,25 @@ export default function activate(orca: OrcaWorkerApi) {
                   signal
                 })
           ),
+        openDirect: (person, signal) =>
+          answer(chat, async () => {
+            const body = [me.id, person]
+            return { chat: (await api.call<Channel>('/channels/direct', { body, signal })).id }
+          }),
+        find: (text, signal) => answer(chat, () => reader.find(text, signal)),
+        canSee: (person, channel, signal) =>
+          answer(chat, async () => {
+            const members = await api.call<{ user_id: string }[]>(
+              `/channels/${channel}/members/ids`,
+              { body: [me.id, person], signal }
+            )
+            const isIn = (id: string) => members.some(({ user_id }) => user_id === id)
+            // Everybody can look into an open channel, also a bot that is not in it.
+            if (!isIn(me.id)) {
+              throw new ApiError('The bot is not in this channel.', 403, '')
+            }
+            return { sees: isIn(person) }
+          }),
         async close() {
           socket.close()
         }
@@ -208,10 +240,44 @@ class Reader {
       sender: this.person(author),
       sentAt: post.create_at,
       text,
+      forwarded: await this.passedOn(post),
       tags: await this.readTags(text),
       files: post.metadata?.files,
       addressed: isForMe ? 'me' : names.length > 0 ? 'others' : 'nobody'
     }
+  }
+
+  /** The people of the server, and the channels the bot is in. */
+  async find(text: string, signal: AbortSignal): Promise<{ people: Person[]; chats: Place[] }> {
+    const term = text.trim().replace(/^@/, '')
+    const [users, channels] = await Promise.all([
+      term
+        ? this.api.call<User[]>('/users/search', { body: { term, limit: MOST_FOUND }, signal })
+        : [],
+      this.api.call<Channel[]>(`/users/${this.me.id}/channels`, { signal })
+    ])
+    return {
+      people: users.filter(({ id }) => id !== this.me.id).map((user) => this.person(user)),
+      chats: channels
+        .filter(({ type }) => type !== 'D')
+        .filter(({ display_name }) => display_name.toLowerCase().includes(term.toLowerCase()))
+        .slice(0, MOST_FOUND)
+        .map(({ id, display_name }) => ({ id, kind: 'group', name: display_name }))
+    }
+  }
+
+  /** Mattermost forwards a post as a link, and shows the post below it. */
+  private passedOn(post: Post): Promise<Quote[]> {
+    const posts = (post.metadata?.embeds ?? []).flatMap(({ type, data }) =>
+      type === 'permalink' && data?.post ? [data.post] : []
+    )
+    return Promise.all(
+      posts.map(async ({ id, user_id, message }) => ({
+        id,
+        sender: this.person(await this.user(user_id)),
+        text: message
+      }))
+    )
   }
 
   /** What the thread is about. */
@@ -275,6 +341,7 @@ class Reader {
         sender: this.person(await this.user(post.user_id)),
         sentAt: post.create_at,
         text: post.message,
+        forwarded: await this.passedOn(post),
         addressed: 'nobody' as const
       }))
     )
@@ -285,7 +352,12 @@ class Reader {
   }
 
   private person(user: User): Person {
-    return { id: user.id, name: nameOf(user), bot: user.is_bot || undefined }
+    return {
+      id: user.id,
+      name: nameOf(user),
+      handle: `@${user.username}`,
+      bot: user.is_bot || undefined
+    }
   }
 
   private user(id: string): Promise<User> {

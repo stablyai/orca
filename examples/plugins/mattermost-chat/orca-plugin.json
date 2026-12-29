@@ -12,7 +12,7 @@
       {
         "id": "mattermost",
         "name": "Mattermost",
-        "chatApi": 1,
+        "chatApi": "trial-2",
         "fields": [
           {
             "key": "server",
