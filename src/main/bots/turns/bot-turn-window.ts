@@ -143,7 +143,10 @@ function turnIsFor(
     reading.kind === 'asker'
       ? [reading.asker]
       : reading.kind === 'request'
-        ? records.flatMap((record) => record?.askedBy ?? record?.askers ?? [])
+        ? records.flatMap(
+            (record) =>
+              [record?.isFor, record?.askedBy, record?.askers].find((list) => list?.length) ?? []
+          )
         : run
           ? runActsFor(run, lookups.personName ?? noName)
           : body.kind === 'message' && body.memorySource
@@ -167,6 +170,26 @@ function turnIsFor(
       ...(notOwner ? { notOwner: true as const } : {})
     }
   }
+}
+
+/** `BotActingTurn.reportFor` of a turn agent mail alone opened: none when Orca can't tell whom any of it
+ *  is for. */
+export function reportIsFor(
+  window: readonly AgentJournalRenderItem[],
+  lookups: BotActingTurnLookups
+): Pick<BotActingTurn, 'reportFor'> {
+  const workers = window
+    .filter(({ body }) => body.kind === 'message')
+    .flatMap(({ body }) => {
+      const work = body.kind === 'message' ? body.from?.orchestration : undefined
+      const task = work?.dispatchId ? (lookups.taskIsFor?.(work.dispatchId) ?? null) : null
+      const mail = mailIdsOf(body)
+      return mail.length > 0 ? mail.map((id) => lookups.workerMailIsFor?.(id) ?? task) : [task]
+    })
+  const known = workers.filter((people) => people !== null)
+  return known.length > 0 && known.length === workers.length
+    ? { reportFor: distinctAskers(known.flat()) }
+    : {}
 }
 
 /** One turn's messages with `sends` over their submissions; `index` 0 is the newest turn. Null when

@@ -9,8 +9,8 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readBotTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
 import {
   distinctAskers,
-  type BotRequestPerson,
-  type BotTurnPerson
+  type BotRequestAsker,
+  type BotRequestPerson
 } from '#shared/bots/access/bot-acts-for'
 import { turnActsForOwner, type BotActingTurn } from '../access/bot-request-asker'
 
@@ -54,30 +54,39 @@ export async function runningTurnOf(
   return (await readBotTurn(runtime, db, sessionId)).turn
 }
 
-/** Whom a turn is for, from the chat's record, its opening message and the turn it goes on with. */
-export function whomTurnIsFor(
-  turn: BotActingTurn,
-  hasFullAccess: (accountId: string) => boolean
-): BotTurnPerson {
+/** Everyone a turn is for (`whomPeopleAreFor`), from the chat's record, its opening message, the turn
+ *  it goes on with and the workers whose report woke it. */
+export function peopleTurnIsFor(turn: BotActingTurn): BotRequestAsker[] {
   const from = turn.goesOn ?? turn
+  if (from.reportFor) {
+    return from.reportFor
+  }
   const { people, notOwner } = from.isFor ?? { people: turn.askers }
-  // Woken by a worker's report, it reads back to the newest message, which may not have started that
-  // worker: everyone it acts for counts.
-  const everyone = distinctAskers(
-    from.readBack ? [...people, ...from.askers, ...turn.askers] : people
-  )
-  const mayOnlyAsk = everyone.filter((asker): asker is BotRequestPerson => {
+  return distinctAskers([
+    ...people,
+    // Woken by mail of nobody's worker, it reads back to the newest message, which the mail may have
+    // nothing to do with: everyone it acts for counts.
+    ...(from.readBack ? [...from.askers, ...turn.askers] : []),
+    ...(notOwner ? [{ kind: 'unknown' as const, notOwner }] : [])
+  ])
+}
+
+/** The one a list of people comes to: the owner, a teammate with full access counting as them; the one
+ *  person who may only ask; or someone Orca can't name. */
+export function whomPeopleAreFor(
+  people: readonly BotRequestAsker[],
+  hasFullAccess: (accountId: string) => boolean
+): BotRequestAsker {
+  const [person, another] = people.filter((asker): asker is BotRequestPerson => {
     if (asker.kind !== 'person' || asker.role === 'owner') {
       return false
     }
     const accountId = asker.source === 'orca' ? asker.userId : asker.viaAccount
     return !accountId || !hasFullAccess(accountId)
   })
-  const [person, another] = mayOnlyAsk
-  if (notOwner || another || (person && everyone.some((asker) => asker.kind === 'unknown'))) {
+  const unnamed = people.filter((asker) => asker.kind === 'unknown')
+  if (another || unnamed.some(({ notOwner }) => notOwner) || (person && unnamed.length > 0)) {
     return { kind: 'unknown', notOwner: true }
   }
-  return (
-    person ?? { kind: everyone.every((asker) => asker.kind === 'unknown') ? 'unknown' : 'owner' }
-  )
+  return person ?? { kind: unnamed.length === people.length ? 'unknown' : 'owner' }
 }

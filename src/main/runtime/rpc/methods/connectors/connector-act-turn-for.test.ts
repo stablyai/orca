@@ -141,6 +141,9 @@ function context(callerSessionId?: string) {
       listBotConversationActsFor: (roots: readonly string[]) =>
         new Map(roots.map((root) => [root, { actsFor: journal.actsFor }]))
     },
+    // No worker's chat, and no worker reported, in these rows.
+    dispatchBriefs: { workerChatStamp: () => null },
+    inbox: { getMessageById: () => undefined },
     botRequests: { getBotRequest: () => ({ record: JSON.stringify(journal.request) }) },
     // The request's mail stands for itself; a worker's report for no request.
     db: {
