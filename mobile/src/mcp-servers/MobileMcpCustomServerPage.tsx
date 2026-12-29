@@ -94,12 +94,11 @@ export function MobileMcpCustomServerPage(props: {
     return true
   })
   const { onUnsavedChange, preset, taken } = props
-  const original = preset?.headers ?? []
+  const presetKeys = (preset?.headers ?? []).map((header) => header.key)
   const unsaved =
     headerEdited ||
     (source !== '' && source !== (preset?.source ?? '')) ||
-    headers.length !== original.length ||
-    headers.some(({ key, value }, i) => key !== original[i]?.key || value !== '')
+    headers.some(({ key, value }) => value !== '' || !presetKeys.includes(key))
   useLayoutEffect(() => {
     onUnsavedChange(unsaved)
     return () => onUnsavedChange(false)
