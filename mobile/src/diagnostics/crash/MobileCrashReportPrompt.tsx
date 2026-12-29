@@ -158,7 +158,8 @@ export function MobileCrashReportPrompt() {
         visible={visible}
         onClose={close}
         onAfterClose={askNext}
-        dismissible={!sending && !notes.trim()}
+        // A failed send already keeps the report for the next launch.
+        dismissible={!sending && (failed || !notes.trim())}
       >
         {report ? (
           <View>
