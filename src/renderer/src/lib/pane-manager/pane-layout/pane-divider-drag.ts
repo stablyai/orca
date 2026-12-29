@@ -1,8 +1,13 @@
+import {
+  MIN_PANE_SIZE,
+  capturePaneDragExtent,
+  resizeNestedPanes,
+  restoreNestedPanes,
+  type PaneDragExtent
+} from './pane-nested-drag-extent'
 import { holdPtyResizesForPaneSubtrees } from './pane-pty-resize-hold'
-import { readSplitRatio } from './pane-split-ratio'
 import {
   equalizePaneSplitSizes,
-  findPaneChildren,
   findSameAxisRunRoot,
   getSplitDirection
 } from './pane-tree-equalization'
@@ -21,29 +26,7 @@ type DividerFlexFrameScheduler = {
   cancel: () => void
 }
 
-const MIN_PANE_SIZE = 50
 const dividerDragCleanups = new WeakMap<HTMLElement, () => void>()
-
-function getMinimumPaneExtent(pane: HTMLElement, direction: 'vertical' | 'horizontal'): number {
-  if (!pane.classList.contains('pane-split')) {
-    return MIN_PANE_SIZE
-  }
-  const [first, second] = findPaneChildren(pane)
-  if (!first || !second) {
-    return MIN_PANE_SIZE
-  }
-
-  const firstMinimum = getMinimumPaneExtent(first, direction)
-  const secondMinimum = getMinimumPaneExtent(second, direction)
-  if (getSplitDirection(pane) !== direction) {
-    return Math.max(firstMinimum, secondMinimum)
-  }
-
-  const ratio = readSplitRatio(first, second)
-  const dividerRect = first.nextElementSibling?.getBoundingClientRect()
-  const thickness = (direction === 'vertical' ? dividerRect?.width : dividerRect?.height) ?? 0
-  return thickness + Math.max(firstMinimum / ratio, secondMinimum / (1 - ratio))
-}
 
 export function createDividerFlexFrameScheduler({
   apply,
@@ -106,6 +89,8 @@ export function attachDividerDrag(
   let maxPrev = 0
   let prevEl: HTMLElement | null = null
   let nextEl: HTMLElement | null = null
+  let prevExtent: PaneDragExtent | null = null
+  let nextExtent: PaneDragExtent | null = null
   let prevInitialFlex = ''
   let nextInitialFlex = ''
   let activePointerId: number | null = null
@@ -114,11 +99,13 @@ export function attachDividerDrag(
   let windowListenersAttached = false
   const flexScheduler = createDividerFlexFrameScheduler({
     apply: (newPrev, newNext) => {
-      if (!prevEl || !nextEl) {
+      if (!prevEl || !nextEl || !prevExtent || !nextExtent) {
         return
       }
       prevEl.style.flex = `${newPrev} 1 0%`
       nextEl.style.flex = `${newNext} 1 0%`
+      resizeNestedPanes(prevExtent, newPrev)
+      resizeNestedPanes(nextExtent, newNext)
     }
   })
 
@@ -178,9 +165,11 @@ export function attachDividerDrag(
       flexScheduler.flush()
     } else {
       flexScheduler.cancel()
-      if (didMove && prevEl && nextEl) {
+      if (didMove && prevEl && nextEl && prevExtent && nextExtent) {
         prevEl.style.flex = prevInitialFlex
         nextEl.style.flex = nextInitialFlex
+        restoreNestedPanes(prevExtent)
+        restoreNestedPanes(nextExtent)
       }
     }
 
@@ -203,6 +192,8 @@ export function attachDividerDrag(
     releasePtyResizeHold = null
     prevEl = null
     nextEl = null
+    prevExtent = null
+    nextExtent = null
     prevInitialFlex = ''
     nextInitialFlex = ''
 
@@ -233,16 +224,17 @@ export function attachDividerDrag(
     }
 
     const direction = isVertical ? 'vertical' : 'horizontal'
-    const prevMinimum = getMinimumPaneExtent(previousPane, direction)
-    const nextMinimum = getMinimumPaneExtent(nextPane, direction)
-    if (prevMinimum + nextMinimum > measuredTotalSize) {
+    const previousExtent = capturePaneDragExtent(previousPane, prevSize, direction)
+    const followingExtent = capturePaneDragExtent(nextPane, nextSize, direction)
+    if (previousExtent.minimum + followingExtent.minimum > measuredTotalSize) {
       // Without room for every nested pane, keep the divider free to move both ways.
       minPrev = Math.min(MIN_PANE_SIZE, measuredTotalSize / 2)
       maxPrev = measuredTotalSize - minPrev
     } else {
       // A nested side already below its minimum must not jump when the drag starts.
-      minPrev = Math.max(MIN_PANE_SIZE, Math.min(prevMinimum, prevSize))
-      maxPrev = measuredTotalSize - Math.max(MIN_PANE_SIZE, Math.min(nextMinimum, nextSize))
+      minPrev = Math.max(MIN_PANE_SIZE, Math.min(previousExtent.minimum, prevSize))
+      maxPrev =
+        measuredTotalSize - Math.max(MIN_PANE_SIZE, Math.min(followingExtent.minimum, nextSize))
     }
 
     divider.setPointerCapture(e.pointerId)
@@ -257,6 +249,8 @@ export function attachDividerDrag(
     startPos = isVertical ? e.clientX : e.clientY
     prevEl = previousPane
     nextEl = nextPane
+    prevExtent = previousExtent
+    nextExtent = followingExtent
     prevInitialFlex = prevEl.style.flex
     nextInitialFlex = nextEl.style.flex
 
