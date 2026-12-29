@@ -8,15 +8,14 @@ const ContainerHostRecordSchema = lazyZodSchema(() =>
     environmentId: z.string(),
     containerName: z.string(),
     port: z.number().int(),
-    /**
-     * Read from git once, before the first start. An agent can change the worktree list in `.git`,
-     * so a new list could mount other folders of the Mac.
-     */
+    /** Checked once, before the first start. An agent can replace a folder by a link later. */
     projectFolders: z.array(z.string()),
     worktreeFolder: z.string(),
     gitConfig: z.array(z.tuple([z.string(), z.string()])),
     /** The image and the server version of the container. */
-    build: z.string()
+    build: z.string(),
+    /** The repo or folder on the server. Absent for a container of a whole project, from older versions. */
+    checkout: z.object({ repoId: z.string(), path: z.string() }).optional()
   })
 )
 const ContainerHostFileSchema = lazyZodSchema(() =>
@@ -45,7 +44,7 @@ export async function readContainerHosts(userDataPath: string): Promise<Containe
 
 let lastChange: Promise<void> = Promise.resolve()
 
-/** One change at a time: two projects can move at once, and each change writes the whole file. */
+/** One change at a time: two containers can start at once, and each change writes the whole file. */
 function changeContainerHosts(
   userDataPath: string,
   change: (hosts: ContainerHostRecord[]) => ContainerHostRecord[]

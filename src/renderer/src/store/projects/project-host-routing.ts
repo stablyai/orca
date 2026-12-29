@@ -17,6 +17,8 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
+import { useAppStore } from '@/store'
+import { isEphemeralVmRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { adoptEndpointProjectCatalog } from '../../../../shared/project/catalog/endpoint-catalog-adoption'
 import {
@@ -107,6 +109,12 @@ async function assertProjectHostSetupRuntimeCapability(target: RuntimeClientTarg
 // Older hosts send both sets of uploads. Keep the combined reply budget of two sequential reads.
 export const CATALOG_READ_TIMEOUTS = { timeoutMs: 15_000, responseTimeoutMs: 30_000 }
 
+/** A machine of one workspace must not replace the kind, members and settings of the project here. */
+function withoutPortableFields(project: Project): Project {
+  const { kind: _kind, members: _members, config: _config, configUpdatedAt: _at, ...rest } = project
+  return rest
+}
+
 export async function fetchProjectHostSetupCompatibility(
   target: RuntimeClientTarget,
   params?: { deferInlineIcons: true }
@@ -140,8 +148,17 @@ export async function fetchProjectHostSetupCompatibility(
       ),
       callRuntimeRpc(target, 'projectHostSetup.list', undefined, CATALOG_READ_TIMEOUTS)
     ])
+    const environment = useAppStore
+      .getState()
+      .runtimeEnvironments.find((entry) => entry.id === target.environmentId)
     return {
-      ...adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups),
+      ...adoptEndpointProjectCatalog(
+        target,
+        environment && isEphemeralVmRuntimeEnvironment(environment)
+          ? projectResponse.projects.map(withoutPortableFields)
+          : projectResponse.projects,
+        setupResponse.setups
+      ),
       deferredIcons: projectResponse.deferredIcons
     }
   } catch {

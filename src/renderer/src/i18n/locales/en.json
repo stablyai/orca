@@ -37864,25 +37864,14 @@
     "openOnProvider": "Open on {{provider}}"
   },
   "containerHost": {
-    "confirmTitle": "Run {{name}} in a container?",
-    "confirmDescription": "Your files stay where they are. Claude, terminals and git run in the container. Open tabs, chat history, workspace details, project settings and agent sign-ins start new there. Agents can change all files of this project and use the internet.",
-    "move": "Run in container",
-    "moved": "{{name}} runs in a container now.",
-    "failed": "Could not run the project in a container",
-    "title": "Sandbox",
-    "label": "Linux container",
-    "closeTerminals": "Close the terminals of this project first.",
-    "description": "Git, terminals and agents of this project run in a container that sees only the files of this project. The first start takes a few minutes.",
-    "moving": "Starting container…",
-    "addFailed": "Orca could not add {{path}} to the container.",
-    "cancelled": "The start was cancelled.",
-    "stillLocal": "The container works, but the project still runs on this Mac too. Remove it from this Mac in the project settings.",
+    "confirmTitle": "Run this workspace in a container?",
+    "confirmDescription": "Your files stay where they are. Claude, terminals and git of this workspace run in its own container. Agents there can change all files of {{name}} and use the internet. When you delete the workspace, Orca deletes the container with its chats and tools. All containers share one Claude sign-in.",
+    "confirm": "Run in container",
     "starting": "Starting the container… The first start takes a few minutes.",
     "newContainer": "Container",
-    "newContainerDetail": "Runs this project in a Linux container that sees only the files of this project.",
+    "newContainerDetail": "Runs this workspace in its own Linux container, which sees only the files of this project.",
     "homeUnavailable": "Unavailable for Home",
     "needsTool": "Install Apple's container tool first.",
-    "install": "Install",
-    "confirmOldWorkspaces": "Orca does not show the old workspaces there, but their files and branches stay."
+    "install": "Install"
   }
 }

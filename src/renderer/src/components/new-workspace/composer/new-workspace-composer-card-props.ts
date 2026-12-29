@@ -105,7 +105,7 @@ export type NewWorkspaceComposerCardProps = {
   selectedEphemeralVmRecipeId?: string | null
   onEphemeralVmRecipeChange?: (recipeId: string | null) => void
   ephemeralVmRecipeError?: string | null
-  /** The project gets a container of its own when the workspace is created. */
+  /** The new workspace gets a container of its own. */
   newContainerSelected?: boolean
   onNewContainerSelect?: (projectId: string) => void
   repoBackedSearchRepos?: readonly RepoOption[]

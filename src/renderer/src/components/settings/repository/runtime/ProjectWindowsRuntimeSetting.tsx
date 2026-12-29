@@ -10,7 +10,7 @@ import { resolveProjectExecutionRuntime } from '../../../../../../shared/executi
 import { useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
-import type { ProjectRuntimeSessionSummary } from '@/lib/workspace/activity/repository-runtime-session-summary'
+import type { ProjectRuntimeSessionSummary } from './repository-runtime-session-summary'
 import { getRuntimeSessionWarning, hasActiveRuntimeSessions } from './runtime-session-warning'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

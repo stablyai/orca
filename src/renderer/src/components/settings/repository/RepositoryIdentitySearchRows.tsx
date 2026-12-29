@@ -20,7 +20,7 @@ import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRunt
 import { RepositoryForkSyncSection } from './source-control/RepositoryForkSyncSection'
 import { RepositoryGitHubAccountSection } from './source-control/RepositoryGitHubAccountSection'
 import { RepositoryWorktreeDefaultsSection } from './worktrees/RepositoryWorktreeDefaultsSection'
-import type { ProjectRuntimeSessionSummary } from '@/lib/workspace/activity/repository-runtime-session-summary'
+import type { ProjectRuntimeSessionSummary } from './runtime/repository-runtime-session-summary'
 
 type RepositoryIdentitySearchRowsProps = {
   repo: Repo

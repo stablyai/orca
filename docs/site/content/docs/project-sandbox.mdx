@@ -1,56 +1,62 @@
 ---
 title: Project Sandbox
-description: Run git, terminals and agents of one project in a Linux container on your Mac.
+description: Run git, terminals and agents of one workspace in a Linux container on your Mac.
 keywords: ['sandbox', 'container', 'isolation', 'macos']
 ---
 
 import { Callout } from '@/components/docs/prose'
 
-Orca can run a project in a Linux container on your Mac. Git, terminals and agents of the project then run in the container. They see the files of the project, but not your home folder, your SSH keys or your other projects.
+Orca can run a workspace in a Linux container on your Mac. Git, terminals and agents of the workspace then run in the container. They see the files of the project, but not your home folder, your SSH keys or your other projects.
 
 <Callout title="Requirements">
   You need a Mac with Apple silicon and Apple's [`container`](https://github.com/apple/container)
   tool.
 </Callout>
 
-## Run a project in a container
+## Create a workspace in a container
 
-1. Close the terminals of the project.
-2. Open the project settings, then **Hosts & runtime**.
-3. In **Sandbox**, click **Run in container**.
+1. Create a workspace.
+2. In **Run on**, select **Container**.
+3. Click **Create**.
 
-You can also do this when you create a workspace. In **Run on**, select **Container**, then click **Create**. The container starts in the background, and the workspace opens when it is ready. If Apple's tool is missing, the row has an **Install** button that opens its download page.
+The container starts in the background, and the workspace opens when it is ready. If Apple's tool is missing, the row has an **Install** button that opens its download page.
 
-Orca downloads nothing for containers until you start the first one. That start takes a few minutes, because Orca builds the container image. The project then has its own server in **Settings → Remote hosts**.
+Orca downloads nothing for containers until you start the first one. That start takes a few minutes, because Orca builds the container image.
 
-Your files stay where they are. The container uses the same folders. Open tabs, chat history, workspace details and project settings start new in the container.
+Each workspace gets its own new container. The project stays on your Mac, and its other workspaces continue to run there. The new workspace shows under the same project.
 
-A project can be a git repo, a plain folder, or a folder with several repos. All its repos and folders are in one container. For a plain folder and a project with several repos, Orca does not show the old workspaces in the container. Their files and branches stay.
+Your files stay where they are. The container uses the same folders. A project can be a git repo, a plain folder, or a folder with several repos.
 
-Sign in to your agents again in a terminal of the project. For GitHub, run `gh auth login` there.
+## Sign in
+
+The first time, sign in to Claude in a terminal of the workspace. All containers share this sign-in, so you do it once. Chats and all other data stay separate.
+
+Sign in to other agents and tools in each container. For GitHub, run `gh auth login` there.
 
 ## What the container can access
 
-- **Files:** all repos and folders of the project, and the worktrees of the repos. New worktrees go in one folder for this container.
+- **Files:** all repos and folders of the project, and the worktrees of this workspace. It does not see the files of your other worktrees.
 - **Network:** the full internet. An agent can upload your code.
-- **Sign-ins:** only the accounts that you sign in to in the container.
+- **Sign-ins:** the shared Claude sign-in, and the accounts that you sign in to in the container. Orca keeps the Claude sign-in as a file in its data folder on your Mac. An agent in a container can read it.
 
-<Callout title="Do not run git in this repo on your Mac">
-  An agent can change the git settings and hooks of the repo. If you run git in the same folder on
-  your Mac, a hook from an agent can run on your Mac.
+<Callout title="The git settings are shared">
+  An agent in the container can change the git settings and hooks of the repo. Orca and you use the
+  same repo on your Mac, so such a change can run a program on your Mac. Do not use a container for
+  code or agents that you believe are harmful.
 </Callout>
 
-## Start, stop and remove
+## Start, stop and delete
 
-The container keeps running when you quit Orca, so agents continue. After a restart of the Mac, Orca starts the container again. If the container does not start, Orca shows the server as offline. It does not run the project on your Mac instead.
+The container keeps running when you quit Orca, so agents continue. After a restart of the Mac, Orca starts the container again. If the container does not start, Orca does not run the workspace on your Mac instead.
 
 Orca updates the server in the container at the next start of a stopped container. Tools that an agent installed outside `/root` are lost then.
 
-To stop using the container, remove its server in **Settings → Remote hosts**. Then add the folder to Orca again. The container's data volume stays, with your sign-ins and chats. `container volume list` shows it.
+When you delete the workspace, Orca also deletes its container, with the chats in it. Commits on a branch that is not merged stay in the repo on your Mac.
 
 ## Limits
 
 - The container does not see a file change that you make in an app on your Mac until Orca reads the file again.
 - Xcode projects do not build in a Linux container.
-- **Home** and project groups cannot run in a container. The projects in a group can, each in its own container.
+- **Home** and project groups cannot run in a container. The projects in a group can.
 - The container does not see a repo that you add to the project later.
+- Do not run `git worktree prune` in a container. Git then forgets the worktrees that the container does not see. Their files and branches stay, but git does not work in these folders anymore.

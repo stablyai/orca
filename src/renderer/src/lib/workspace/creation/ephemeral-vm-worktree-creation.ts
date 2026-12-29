@@ -28,7 +28,15 @@ export async function prepareRequestForCreate(
   request: WorktreeCreationRequest
 ): Promise<WorktreeCreationRequest | null> {
   if (request.newContainer) {
-    return prepareNewContainerRequest(creationId, request, request.newContainer.projectId)
+    const prepared = await prepareNewContainerRequest(request)
+    if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
+      await cleanupEphemeralVmRuntimeForFailedCreate(prepared, creationId)
+      return null
+    }
+    useAppStore
+      .getState()
+      .updatePendingWorktreeCreation(creationId, { phase: 'fetching', request: prepared })
+    return prepared
   }
   if (request.ephemeralVmRecipe && !request.ephemeralVmRuntimeId) {
     return prepareEphemeralVmRecipeRequest(creationId, request, request.ephemeralVmRecipe)

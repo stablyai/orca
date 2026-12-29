@@ -1,15 +1,21 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getProjectHostSetupSelectionKey } from '@/lib/workspace/creation/project-host-setup-options'
-import { isHomeProject } from '@/runtime/hosts/container/move-project-to-container'
 import { useContainerHostSupport } from '@/runtime/hosts/container/use-container-host-support'
-import { useConfirmContainer } from '@/runtime/hosts/container/use-move-project-to-container'
+import { useConfirmContainer } from '@/runtime/hosts/container/use-confirm-container'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import type { NewContainerRow } from '../run-target/WorkspaceRunTargetCombobox'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 const INSTALLER_URL = 'https://github.com/apple/container/releases/latest'
+
+/** shortcut: only the icon marks Home, add a saved mark when another folder needs the House icon. */
+function isHomeProject(repo: Pick<Repo, 'kind' | 'repoIcon'>): boolean {
+  return isFolderRepo(repo) && repo.repoIcon?.type === 'lucide' && repo.repoIcon.name === 'House'
+}
 
 /** The "Container" row of Run on. The container starts when the user creates the workspace. */
 export function useNewContainerRunTarget({
@@ -56,7 +62,7 @@ export function useNewContainerRunTarget({
     }
     // Also blocks the keyboard shortcut that creates the workspace.
     onNestedDialogOpenChange?.(true)
-    const confirmed = await confirmContainer(project)
+    const confirmed = await confirmContainer(project.displayName)
     onNestedDialogOpenChange?.(false)
     if (!confirmed) {
       return

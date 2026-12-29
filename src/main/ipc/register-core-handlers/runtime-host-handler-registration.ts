@@ -34,6 +34,9 @@ export async function registerRuntimeHostHandlers(
     tasks.push(
       import('../../container-host/container-host-service').then(({ startContainerHosts }) =>
         startContainerHosts()
+      ),
+      import('../../ephemeral-vm/container-checkouts').then(({ hideContainerCheckouts }) =>
+        hideContainerCheckouts()
       )
     )
   }

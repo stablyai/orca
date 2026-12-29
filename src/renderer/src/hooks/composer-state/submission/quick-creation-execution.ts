@@ -150,8 +150,7 @@ export function useQuickCreationExecution(
         selectedWorkspaceTarget
       )
 
-      const newContainer =
-        newContainerSelected && activeProjectId ? { projectId: activeProjectId } : undefined
+      const newContainer = newContainerSelected || undefined
 
       const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'
       const launch = quickLaunchRoutes(useAppStore.getState(), {

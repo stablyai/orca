@@ -1,14 +1,19 @@
-import type { ProjectMember, ProjectMemberKind } from '#shared/project/project-config-types'
-
 /** `needs-tool`: this Mac can run containers after the user installs Apple's tool. */
 export type ContainerHostSupport = 'ready' | 'needs-tool' | 'unsupported'
 
 export type ContainerHostCreateResult = {
+  /** The record that deletes the container together with its workspace. */
+  runtimeId: string
   environmentId: string
-  /** The folder for new worktrees. */
-  worktreeFolder: string
-  /** Each repo or plain folder with its path in the container. */
-  repos: { setupId: string; path: string; kind: ProjectMemberKind }[]
-  /** The repos and folders in a project with several; each `sourcePath` is the path in the container. */
-  members: ProjectMember[]
+  /** The repo or folder on the server of the container. */
+  repoId: string
+}
+
+/** Also the name of the folder for the worktrees of the container. */
+export const CONTAINER_NAME_PREFIX = 'orca-ws-'
+
+const CONTAINER_WORKTREE_PATH = new RegExp(`[/\\\\]${CONTAINER_NAME_PREFIX}[0-9a-f]{12}[/\\\\]`)
+
+export function isContainerWorktreePath(path: string): boolean {
+  return CONTAINER_WORKTREE_PATH.test(path)
 }

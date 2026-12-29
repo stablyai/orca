@@ -75,8 +75,8 @@ export type WorktreeCreationRequest = {
     checkoutMode?: 'orca-worktree' | 'provisioned-root'
     approvedRecipeHash?: string
   }
-  /** The local project that first gets a container; the workspace is then created there. */
-  newContainer?: { projectId: string }
+  /** The workspace gets a container of its own on this Mac. Kept, so that Retry starts a new one. */
+  newContainer?: true
   // Capture local/runtime progress routing at submit so focus changes cannot alter Retry behavior.
   worktreeCreateProgressMode?: WorktreeCreationProgressMode
   name: string

@@ -1,5 +1,4 @@
 import { realpath } from 'node:fs/promises'
-import { basename, dirname } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -7,66 +6,62 @@ import {
 import type { ProjectMember, ProjectMemberKind } from '#shared/project/project-config-types'
 import type { Project } from '#shared/project/project-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
-import {
-  readRepoCommonDirFromGit,
-  readWorktreeList
-} from '../git/worktrees/catalog/worktree-list-reader'
+import { readRepoCommonDirFromGit } from '../git/worktrees/catalog/worktree-list-reader'
 import type { Store } from '../persistence/loading-store/store'
-import { WORKTREE_CREATE_PREPARATION_DIRECTORY } from '#shared/worktree/creation/create-preparation'
 import { isInsideFolder } from './container-run-args'
-import { pathExists } from './container-tool'
 
-/** The members of the project, each with its real path on this Mac. */
+/** The members of the project, each with its path on this Mac. */
 export function readMembers(
   store: Pick<Store, 'getRepos'>,
   project: Project
-): Promise<(ProjectMember & { sourcePath: string })[]> {
-  return Promise.all(
-    (project.members ?? []).map(async (member) => {
-      const repo = store
-        .getRepos()
-        .find(
-          (entry) =>
-            entry.id === member.repoId && getRepoExecutionHostId(entry) === LOCAL_EXECUTION_HOST_ID
-        )
-      const isLocalPath = !member.repoId && member.sourceHostId === LOCAL_EXECUTION_HOST_ID
-      const path = repo?.path ?? (isLocalPath ? member.sourcePath : undefined)
-      if (!path) {
-        throw new Error(`${member.displayName} is not on this Mac.`)
-      }
-      return { ...member, sourcePath: await realpath(path) }
-    })
-  )
+): (ProjectMember & { sourcePath: string })[] {
+  return (project.members ?? []).map((member) => {
+    const repo = store
+      .getRepos()
+      .find(
+        (entry) =>
+          entry.id === member.repoId && getRepoExecutionHostId(entry) === LOCAL_EXECUTION_HOST_ID
+      )
+    const isLocalPath = !member.repoId && member.sourceHostId === LOCAL_EXECUTION_HOST_ID
+    const path = repo?.path ?? (isLocalPath ? member.sourcePath : undefined)
+    if (!path) {
+      throw new Error(`${member.displayName} is not on this Mac.`)
+    }
+    return { ...member, sourcePath: path }
+  })
 }
 
-/** The real paths of the folders, of the repos and of all their worktrees. */
-export async function readProjectFolders(
-  entries: readonly { path: string; kind: ProjectMemberKind }[]
+/**
+ * The real paths of the folders. Throws when a folder or its git folder leads out of the project:
+ * an agent of an earlier container can put such a link there.
+ */
+export async function resolveProjectFolders(
+  folders: readonly { path: string; kind: ProjectMemberKind }[]
 ): Promise<string[]> {
-  const folders = entries.filter(({ kind }) => kind === 'folder').map(({ path }) => path)
-  const gitDirs: string[] = []
-  const repoPaths = entries.filter(({ kind }) => kind === 'git').map(({ path }) => path)
-  for (const repoPath of new Set(repoPaths)) {
-    // Orca on the Mac prepares hidden checkouts ahead of time and deletes them again.
-    const worktrees = (await readWorktreeList(repoPath)).filter(
-      ({ path }) => basename(dirname(path)) !== WORKTREE_CREATE_PREPARATION_DIRECTORY
-    )
-    for (const path of [repoPath, ...worktrees.map((worktree) => worktree.path)]) {
-      if (await pathExists(path)) {
-        folders.push(await realpath(path))
+  const resolved = await Promise.all(
+    folders.map(async ({ path, kind }) => ({ path, kind, real: await realpath(path) }))
+  )
+  for (const { path, kind, real } of resolved) {
+    if (
+      resolved.some(
+        (other) => isInsideFolder(path, other.path) && !isInsideFolder(real, other.real)
+      )
+    ) {
+      throw new Error(`${path} is a link to a folder outside the project.`)
+    }
+    if (kind === 'git') {
+      const gitDir = await readRepoCommonDirFromGit(real)
+      if (!gitDir) {
+        throw new Error(`Orca cannot read the git folder of ${path}.`)
+      }
+      if (!isInsideFolder(await realpath(gitDir), real)) {
+        throw new Error(
+          `The git folder of ${path} is outside that folder, so git cannot run there.`
+        )
       }
     }
-    const gitDir = await readRepoCommonDirFromGit(repoPath)
-    if (!gitDir) {
-      throw new Error(`Orca cannot read the git folder of ${repoPath}.`)
-    }
-    gitDirs.push(await realpath(gitDir))
   }
-  const outside = gitDirs.find((dir) => !folders.some((folder) => isInsideFolder(dir, folder)))
-  if (outside) {
-    throw new Error(`The git folder ${outside} is outside the project, so git cannot run there.`)
-  }
-  return folders
+  return resolved.map(({ real }) => real)
 }
 
 /** The author of commits, because the container does not have the git settings of the Mac. */

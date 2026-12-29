@@ -4,7 +4,7 @@ import { containerRunArgs, projectMounts } from './container-run-args'
 const HOME = '/Users/me'
 
 describe('container mounts', () => {
-  it('mounts only the project folders, the server and the volume', () => {
+  it('mounts only the project folders, the sign-ins, the server and the volume', () => {
     const args = containerRunArgs({
       name: 'orca-abc',
       image: 'orca-sandbox:1',
@@ -18,6 +18,7 @@ describe('container mounts', () => {
         '/Users/me/code/app-two',
         '/Users/me/orca/workspaces/orca-abc'
       ],
+      signInFolder: '/data/sign-ins',
       server: {
         serverDir: '/data/server',
         nodeDir: '/data/node',
@@ -28,6 +29,7 @@ describe('container mounts', () => {
     })
     expect(args.filter((_arg, index) => args[index - 1] === '--volume')).toEqual([
       'orca-abc-data:/root',
+      '/data/sign-ins:/opt/orca-sign-ins',
       '/data/server:/opt/orca-source/orcad:ro',
       '/data/node:/opt/orca-source/runtimes/node-f/bin:ro',
       '/Users/me/code/app:/Users/me/code/app',

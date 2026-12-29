@@ -13,6 +13,8 @@ import {
   ephemeralVmFailureFromError,
   pickEphemeralVmFailureCode
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { ensureContainerHostRunning } from '../container-host/container-host-service'
+import { isContainerRuntime } from '../container-host/container-runtime-record'
 import { resumeEphemeralVmRuntime } from './runtime-service'
 import { connectRuntimeOwnedSshTarget, refreshRuntimeOwnedSshTarget } from './runtime-ssh'
 import { noteRecipeVmWakePairing } from './recipe-vm-wake-pairings'
@@ -46,6 +48,12 @@ export async function resumeEphemeralVmWorkspace(
   const runtime = readRuntime()
   if (!runtime) {
     return null
+  }
+  if (isContainerRuntime(runtime) && runtime.runtimeEnvironmentId) {
+    if (await ensureContainerHostRunning(runtime.runtimeEnvironmentId)) {
+      reestablishWokenServer(userDataPath, runtime.runtimeEnvironmentId)
+    }
+    return runtime
   }
   // A VM recorded as up whose host Orca gave up reaching may have been stopped or reclaimed by its
   // provider (#34089): its recipe's resume brings it back. A failure there keeps the record as it

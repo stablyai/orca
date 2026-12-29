@@ -139,7 +139,7 @@ export default function WorkspaceRunTargetCombobox({
       label: t('containerHost.newContainer', 'Container'),
       detail: t(
         'containerHost.newContainerDetail',
-        'Runs this project in a Linux container that sees only the files of this project.'
+        'Runs this workspace in its own Linux container, which sees only the files of this project.'
       ),
       available: !unavailable && !needsInstall,
       group: 'ready',

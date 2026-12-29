@@ -26,14 +26,13 @@ import { WorktreeSymlinksSection } from '../worktrees/WorktreeSymlinksSection'
 import { SparsePresetSettingsSection } from '../worktrees/SparsePresetSettingsSection'
 import { RepositoryFormatterSection } from '../RepositoryFormatterSection'
 import { RepositoryWindowsRuntimeSection } from '../runtime/RepositoryWindowsRuntimeSection'
-import { RepositoryContainerSection } from '../runtime/RepositoryContainerSection'
 import { RepositoryAgentTrustSection } from '../RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from '../RepositoryBrowserProfileSection'
 import { RepositoryMcpSection } from '../mcp/RepositoryMcpSection'
 import { RepositoryForkSyncSection } from '../source-control/RepositoryForkSyncSection'
 import { RepositoryGitHubAccountSection } from '../source-control/RepositoryGitHubAccountSection'
 import { RepositorySourceControlAiSection } from '../source-control/RepositorySourceControlAiSection'
-import type { ProjectRuntimeSessionSummary } from '@/lib/workspace/activity/repository-runtime-session-summary'
+import type { ProjectRuntimeSessionSummary } from '../runtime/repository-runtime-session-summary'
 import { ProjectMembersSection } from './ProjectMembersSection'
 import { ProjectEnvVarsSection } from './ProjectEnvVarsSection'
 import {
@@ -52,7 +51,6 @@ type ProjectSettingsSubpageViewProps = {
   settings: GlobalSettings | null
   repoOwnerSettings: GlobalSettings | null
   isLocalWindowsProject: boolean
-  canRunInContainer: boolean
   wslAvailable: boolean
   wslDistros: string[]
   wslCapabilitiesLoading: boolean
@@ -208,9 +206,7 @@ export function ProjectSettingsSubpageView(
       )
       break
     case 'hosts':
-      content = props.canRunInContainer ? (
-        project && <RepositoryContainerSection project={project} />
-      ) : (
+      content = (
         <RepositoryWindowsRuntimeSection
           repo={repo}
           repoDisplayName={repo.displayName}

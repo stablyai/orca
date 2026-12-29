@@ -1,43 +1,50 @@
-import { moveProjectToContainer } from '@/runtime/hosts/container/move-project-to-container'
 import { useAppStore } from '@/store'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
 
-/** Starts the container of the project, then points the request at it. Throws with a message for the user. */
+/** Starts a container for this workspace and points the request at it. Throws with a message for the user. */
 export async function prepareNewContainerRequest(
-  creationId: string,
-  request: WorktreeCreationRequest,
-  projectId: string
-): Promise<WorktreeCreationRequest | null> {
-  const isCancelled = (): boolean => !useAppStore.getState().pendingWorktreeCreations[creationId]
-  const repoId = await moveProjectToContainer(projectId, isCancelled)
-  const setup = useAppStore
-    .getState()
-    .projectHostSetups.find(
-      (entry) => entry.repoId === repoId && entry.hostId !== LOCAL_EXECUTION_HOST_ID
-    )
-  if (isCancelled() || !setup) {
-    return null
-  }
+  request: WorktreeCreationRequest
+): Promise<WorktreeCreationRequest> {
+  const { runtimeId, environmentId, repoId } = await window.api.containerHosts.create({
+    repoId: request.repoId,
+    workspaceName: request.displayName ?? request.name
+  })
   const prepared: WorktreeCreationRequest = {
     ...request,
     newContainer: undefined,
     repoId,
-    executionHostId: setup.hostId,
-    workspaceRunContext: {
-      kind: 'workspace-run',
-      projectId: setup.projectId,
-      hostId: setup.hostId,
-      projectHostSetupId: setup.id,
-      repoId,
-      path: setup.path
-    },
-    // Both name workspaces by their id on the Mac, which the container does not know.
+    executionHostId: toRuntimeExecutionHostId(environmentId),
+    ephemeralVmRuntimeId: runtimeId,
+    ephemeralVmRuntimeEnvironmentId: environmentId,
+    // Both name workspaces by their id on this Mac, which the container does not know.
     parentWorktreeId: undefined,
     submittedActiveWorkspace: undefined
   }
-  useAppStore
-    .getState()
-    .updatePendingWorktreeCreation(creationId, { phase: 'fetching', request: prepared })
-  return prepared
+  const { setRuntimeEnvironments, readRuntimeHostStatusSnapshots, fetchRepos } =
+    useAppStore.getState()
+  try {
+    setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
+    await readRuntimeHostStatusSnapshots()
+    await fetchRepos({ runtimeEnvironmentId: environmentId, throwOnError: true })
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    const setup = useAppStore
+      .getState()
+      .projectHostSetups.find((entry) => entry.repoId === repoId && entry.hostId === hostId)
+    if (!setup) {
+      throw new Error('The project of the container is missing.')
+    }
+    prepared.workspaceRunContext = {
+      kind: 'workspace-run',
+      projectId: setup.projectId,
+      hostId,
+      projectHostSetupId: setup.id,
+      repoId,
+      path: setup.path
+    }
+    return prepared
+  } catch (error) {
+    await window.api.ephemeralVm.cleanup({ runtimeId })
+    throw error
+  }
 }

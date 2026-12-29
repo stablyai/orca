@@ -83,7 +83,7 @@ type ProjectSettingsHubProps = {
   project: Project | null
   yamlHooks: OrcaHooks | null
   hooksSupported: boolean
-  showsHostsPage: boolean
+  isLocalWindowsProject: boolean
   onOpenSubpage: (page: ProjectSettingsSubpage) => void
   removeSection: React.ReactNode
 }
@@ -93,7 +93,7 @@ export function ProjectSettingsHub({
   project,
   yamlHooks,
   hooksSupported,
-  showsHostsPage,
+  isLocalWindowsProject,
   onOpenSubpage,
   removeSection
 }: ProjectSettingsHubProps): React.JSX.Element {
@@ -212,7 +212,7 @@ export function ProjectSettingsHub({
           )}
           onClick={() => onOpenSubpage('worktrees')}
         />
-        {showsHostsPage ? (
+        {isLocalWindowsProject ? (
           <SettingsNavigationRow
             icon={<Laptop className="size-4" />}
             title={t('settings.project.hub.hosts', 'Hosts & runtime')}
