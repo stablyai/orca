@@ -24,6 +24,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import { useNow } from '@/lib/window-activity/use-now'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function ChecksPanelEmptyContent({
@@ -63,6 +64,10 @@ export function ChecksPanelEmptyContent({
       review.prRefreshState?.retryDisabledUntil !== undefined
   )
   const { activeWorktree, activeWorktreeId, branch, detachedHeadDisplay } = workspace
+  const hasCommits = useAppStoreKey(
+    'gitStatusHeadByWorktree',
+    (heads) => !activeWorktreeId || heads[activeWorktreeId] !== '(initial)'
+  )
   const { panelContextKey } = panel
   const { emptyRefreshing, setEmptyRefreshing } = refreshState
   const { createPrError, isCreatingPr } = creation
@@ -178,7 +183,8 @@ export function ChecksPanelEmptyContent({
     const shouldPushBeforeCreateReview = createPrPushFirst || canPushCreate
     const canPublishBranch =
       isPublishingBranch ||
-      (!publishActionHasUncommittedChanges &&
+      (hasCommits &&
+        !publishActionHasUncommittedChanges &&
         shouldShowChecksPanelPublishBranchAction({
           hostedReviewBlockedReason: hostedReviewCreation?.blockedReason,
           hasUpstream: publishActionRemoteStatus?.hasUpstream,
