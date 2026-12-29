@@ -143,7 +143,11 @@ export default function DiffViewer({
 
   // A draft keeps its captured owner across a same-tab rename but saves under the file's current path.
   const contents = diffModelContents(originalContent, modifiedContent, savedContent)
-  useDiffModelContentUpdate(editable ? modifiedEditor : null, modelKey, contents.modelText)
+  useDiffModelContentUpdate(
+    editable && !renderLimit.limited ? modifiedEditor : null,
+    modelKey,
+    contents.modelText
+  )
   const props = { relativePath, language, onSave, onContentChange, ...contents }
   const propsRef = useRef(props)
   useLayoutEffect(() => {
