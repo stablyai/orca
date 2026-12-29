@@ -16,7 +16,8 @@ import {
   AgentModelPickerSkeleton,
   type AgentModelPickerRow as Row
 } from './AgentModelPickerSection'
-import { AgentModelPickerSetup, AgentModelPickerSetupDock } from './AgentModelPickerSetup'
+import { AgentModelPickerSetup } from './AgentModelPickerSetup'
+import { AgentModelPickerSetupDock } from './AgentModelPickerSetupDock'
 import { AgentPickerRowIcon } from './AgentPickerRowIcon'
 import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
 import { agentPickBlocked } from './AgentLaunchOpenIn'
@@ -375,7 +376,7 @@ export function AgentModelPicker({
       >
         <AgentModelPickerSetup
           draftScope={draftScope}
-          immediate={shown?.current || shown?.key === edited}
+          selected={shown?.current || shown?.key === edited}
           entry={shownEntry}
           draft={shownDraft}
           disabled={disabled}
