@@ -270,7 +270,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
               : t('pullRequest.commentsSection.noComments', 'No comments yet.')
           }
           action={
-            filter === 'unresolved' && groups.length > 0
+            filter === 'unresolved' && shownCount > 0
               ? {
                   label: t('pullRequest.screens.showAll', 'Show all'),
                   onPress: () => pickFilter('all')

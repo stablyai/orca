@@ -189,6 +189,7 @@ it('takes a token out of command line posts and edits, and out of file names', a
       source: 'lark',
       places: async () => [],
       capabilities: async () => null,
+      resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
       act: async ({ args }) => {
         acted.push(args)
         return { ok: true, result: {} }
@@ -210,7 +211,7 @@ it('takes a token out of command line posts and edits, and out of file names', a
   for (const verb of ['edit', 'attach'] as const) {
     const args = { text: `See ${TOKEN}`, postId: 'post-1' }
     const input = { bot, sessionId: 's-1', source: 'lark' as const, verb, ref: 'lark:a:b', args }
-    await dispatchLocalConnectorAction(input, context)
+    await dispatchLocalConnectorAction(input, context, { verifiedSessionId: undefined })
   }
   expect(acted.map((args) => args.text)).toEqual([`See ${GONE}`, `See ${GONE}`])
 

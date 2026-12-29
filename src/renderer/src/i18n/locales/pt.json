@@ -1762,6 +1762,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Este espaço de trabalho está em um servidor pareado. Use as abas do navegador desse servidor.",
+      "pairedServerWorkspaceCreate": "Este espaço de trabalho é executado em um servidor pareado. Use as abas do navegador desse servidor ou passe --on-this-device para abrir a página na rede deste computador.",
+      "wslHostNotRunning": "O host WSL deste espaço de trabalho não está em execução. Abra o espaço de trabalho no Orca para iniciá-lo.",
+      "notOnThisDevice": "Este espaço de trabalho não pode abrir uma aba neste dispositivo. Omita --on-this-device para usar a configuração de navegador dele.",
+      "noWorkspaceForWslFolder": "O Orca não lista nenhum espaço de trabalho que contenha {{folder}}. Passe --worktree para indicar um.",
       "floatingWorkspaceDisabled": "O espaço de trabalho flutuante está desativado neste computador."
     },
     "managedProfile": {
@@ -5977,7 +5981,8 @@
       "composerCreateHandoff": {
         "reopen": "Reabrir",
         "preparationTimedOut": "A preparação do worktree expirou.",
-        "needsInput": "O worktree não foi criado porque precisa de mais informações."
+        "needsInput": "O worktree não foi criado porque precisa de mais informações.",
+        "needsSetupChoice": "Nenhum espaço de trabalho foi criado para {{project}}. Selecione-o novamente e escolha se a configuração deve ser executada."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Obtendo arquivos… {{percent}}%",
@@ -28839,6 +28844,10 @@
       "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",
       "keepOld": "Manter antiga",
+      "heldProgram": "{{program}} está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
+      "heldShell": "Outro programa ou shell ainda está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
+      "heldTitleMany": "{{count}} terminais não foram reiniciados",
+      "heldMany": "Outros programas ou shells ainda estão em execução neles. Nada foi interrompido.",
       "cancel": "Cancelar",
       "restarting": "Reiniciando…",
       "restartAllCount": "Reiniciar tudo ({{count}})",
@@ -29105,7 +29114,6 @@
     "pathInstructions": "Escolha pastas do repositório ou digite qualquer caminho relativo a ele.",
     "retryLoad": "Tentar carregar predefinições novamente",
     "fullCheckout": "Checkout completo",
-    "checkoutPreset": "Predefinição de checkout",
     "search": "Buscar uma predefinição…",
     "noMatches": "Nenhuma predefinição correspondente.",
     "allFiles": "Todos os arquivos do repositório",
@@ -29402,6 +29410,9 @@
       "system": "Padrão do sistema",
       "remove": "Remover",
       "removeTitle": "Remover conta gerenciada?",
+      "removeFilesInUse": "Outro programa ainda está usando os arquivos desta conta. Feche-o e tente novamente.",
+      "removeOpenCode": "Os chats do OpenCode em andamento nesta conta serão interrompidos. Seus chats serão mantidos e continuarão com outro login.",
+      "systemHistory": "O OpenCode então os salvará no histórico deste computador.",
       "removeDescription": "Primeiro, pare os agentes que usam este perfil. A remoção exclui as credenciais salvas e os dados de conversas. Seu login do sistema permanece igual.",
       "cancel": "Cancelar"
     },
@@ -29491,7 +29502,8 @@
     },
     "heldForUnsentText": {
       "title": "{{agent}} não foi movido para a nova conta",
-      "description": "O prompt dele em {{workspace}} pode ter texto não enviado."
+      "description": "O prompt dele em {{workspace}} pode ter texto não enviado.",
+      "descriptionUnnamed": "O prompt dele pode ter texto não enviado."
     },
     "directory": {
       "active": "Ativa",
@@ -29632,6 +29644,8 @@
       "createdBranchSkipped": "A configuração não foi executada: a branch deste espaço de trabalho tem comandos de configuração no orca.yaml diferentes daqueles que você aprovou.",
       "runFailed": "Não foi possível iniciar a configuração.",
       "changedAgain": "A configuração não foi executada: o orca.yaml deste espaço de trabalho mudou de novo desde que você o revisou.",
+      "checkFailed": "A configuração não foi executada: o Orca não conseguiu verificar a configuração de {{repo}}.",
+      "unreadable": "A configuração do orca.yaml de {{repo}} não foi executada: o arquivo está com erro ou não pode ser lido.",
       "hostUnsupported": "Aprovado. Atualize o Orca no host do espaço de trabalho para executar a configuração em um espaço de trabalho existente.",
       "reviewAction": "Revisar configuração",
       "branchDiffersTitle": "A branch deste espaço de trabalho tem comandos de configuração diferentes",
@@ -30821,7 +30835,7 @@
     "compat": {
       "compatible": "O cliente e o servidor do ambiente de execução são compatíveis.",
       "clientTooOld": "Este cliente Orca é antigo demais para o servidor selecionado. Atualize o Orca nesta máquina. Protocolo do cliente: {{clientProtocol}}; o servidor exige o protocolo de cliente {{requiredProtocol}}.",
-      "serverTooOld": "O servidor Orca selecionado é antigo demais para este cliente. Atualize o Orca no servidor. Protocolo do servidor: {{serverProtocol}}; o cliente exige o protocolo de servidor {{requiredProtocol}}."
+      "serverTooOld": "Este app precisa de uma versão mais recente do Orca em {{host}}. Nesse computador, abra orca.dev/download e instale o Orca por cima da versão antiga. Até lá, tudo o que está em execução nele continua em execução."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Código de pareamento inválido. Era esperada uma URL orca://pair?... ou dados de pareamento sem URL.",
@@ -31260,7 +31274,16 @@
       "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente.",
       "windowNotPaused": "Nada foi movido, porque o Orca não conseguiu pausar a janela “{{window}}”. Tente novamente. Se isso continuar acontecendo, feche essa janela primeiro.",
       "distroReplaced": "{{distro}} foi substituída, restaurada ou importada novamente desde a última vez que o Orca a usou, então nada foi movido. Para continuar com ela como está agora, escolha Mover para o host em Configurações, no host {{distro}}.",
-      "distroUnverified": "O Orca não conseguiu verificar com o Windows se {{distro}} ainda é a mesma distro, então nada foi movido. Tente novamente."
+      "distroUnverified": "O Orca não conseguiu verificar com o Windows se {{distro}} ainda é a mesma distro, então nada foi movido. Tente novamente.",
+      "tooLargeRunHistory": "O histórico de execução das automações desses projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_one": "O estado salvo deste projeto é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_other": "O estado salvo destes {{count}} projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_many": "O estado salvo destes {{count}} projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeMostlyRunHistory": "A maior parte é o histórico de execução de automações.",
+      "tooLargeRunHistoryStep": "Mova menos projetos por vez ou exclua as automações que você não precisa mais: o histórico de execução delas vai junto.",
+      "tooLargeDetailsStep": "A maior parte são detalhes do espaço de trabalho, como notas e comentários de revisão. Mova menos projetos por vez ou exclua primeiro os espaços de trabalho que você não precisa mais.",
+      "tooLargeTabsStep": "Mova menos projetos por vez ou feche primeiro as abas não usadas e limpe o histórico antigo do terminal.",
+      "tooLargeStep": "Mova menos projetos por vez."
     },
     "step": {
       "preparing": "Preparando",
@@ -31296,6 +31319,9 @@
       "processRunning": "Pare o programa (por exemplo, um servidor de desenvolvimento ou editor) e verifique novamente.",
       "agentNotResumable": "Saia do agente no terminal dele e verifique novamente.",
       "unverifiable": "Aguarde um momento e verifique novamente. Nada é interrompido para que a movimentação aconteça.",
+      "closeTerminal": "Feche este terminal e verifique novamente.",
+      "closeTerminals": "Feche estes terminais e verifique novamente.",
+      "endTerminalsNoTab": "Abra o Gerenciador de Recursos na barra de status, encerre os terminais destes projetos que não têm aba e verifique novamente.",
       "wait": "Aguarde até que termine e verifique novamente.",
       "scrollbackTooLarge": "Limpe a saída desses terminais e verifique novamente."
     },
@@ -31570,6 +31596,7 @@
       "botFolderMissing": "A pasta do bot não está mais disponível.",
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "mailSenderNotConfirmed": "Um novo e-mail correspondeu a esta regra, mas o Orca não conseguiu confirmar o remetente pelas verificações do Gmail, então ele foi pulado.",
       "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
@@ -31629,6 +31656,7 @@
       "resultsToThreadUnsupported": "A thread do evento (o Orca Cloud ainda não oferece suporte a isso)",
       "resultsToNone": "Nenhum lugar",
       "channelPlaceholder": "#canal ou link do Slack",
+      "anyChannelPlaceholder": "Nome de um canal ou grupo",
       "channelLabel": "Canal",
       "prompt": "O que deve fazer?",
       "when": "Quando",
@@ -38116,6 +38144,9 @@
     "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
-    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host."
+    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
+    "menuItem": "Mover para Espaço de Trabalho…",
+    "title": "Mover Aba para Espaço de Trabalho",
+    "description": "Escolha um espaço de trabalho do mesmo host."
   }
 }

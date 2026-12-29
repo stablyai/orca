@@ -35,6 +35,7 @@ export async function assessWslMoveScopeTerminals(
             {
               paneKey: WSL_MOVE_TERMINAL_CENSUS_ID,
               foreground: 'unverifiable',
+              cause: 'list_silent',
               scrollbackBytes: 0
             }
           ]

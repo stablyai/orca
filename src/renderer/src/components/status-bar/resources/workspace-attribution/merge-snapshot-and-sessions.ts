@@ -78,7 +78,7 @@ export function mergeSnapshotAndSessions(
       return {
         sessionId: s.sessionId,
         incarnationId: daemonSession?.incarnationId,
-        paneKey: s.paneKey,
+        paneKey: readOnly ? s.paneKey : (index.paneKeyByPtyId.get(s.sessionId) ?? s.paneKey),
         pid: s.pid,
         label: resolveSnapshotSessionLabel(s, placement.worktreeId, index, tabId),
         bound: ctx.workspaceSessionReady && boundPtyIds.has(s.sessionId),

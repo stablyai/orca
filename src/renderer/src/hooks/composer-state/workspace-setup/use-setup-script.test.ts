@@ -31,6 +31,7 @@ it('keeps the Run or Skip chosen for this script until the script or its run pol
         support: 'supported',
         enabled: true,
         initialChoice: null,
+        isRestoredTarget: false,
         keepsChoice: false
       }),
     { initialProps: repo({}) }
