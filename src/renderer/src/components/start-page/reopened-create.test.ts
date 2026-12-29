@@ -251,6 +251,29 @@ it('still tells a generated note from a typed one after Reopen', async () => {
   }
 })
 
+it('brings back a picked Skip that equalled the default, after the default became Run', async () => {
+  const setPolicy = (setupRunPolicy: 'skip-by-default' | 'run-by-default') =>
+    useAppStore.setState({
+      repos: [{ ...store().repos[0]!, hookSettings: { ...asksForSetup, setupRunPolicy } }]
+    })
+  setPolicy('skip-by-default')
+  const failLookup = holdIssueLookup()
+  let form = openForm()
+  await pass(50)
+  act(() => form.card().onNameValueChange('#12'))
+  act(() => form.card().onSetupDecisionChange('skip'))
+  act(() => form.card().onCreate())
+  await pass(2000)
+  form.close()
+  failLookup()
+  await pass(10)
+  setPolicy('run-by-default')
+  act(() => clickReopen())
+  form = openForm()
+  await pass(50)
+  expect(form.card().setupDecision).toBe('skip')
+})
+
 it.each([
   ['skip', 'skip'],
   // Its script may have changed since, so the question is open again.
@@ -287,15 +310,21 @@ it.each([
   }
 )
 
-it('keeps a reopened branch and Skip off another host whose project has the same repo id', async () => {
+it.each([
+  ['picking a project with the same repo id on another host', false, 'there'],
+  ['a link that switches to it', false, null],
+  ['picking it after the own project was removed', true, 'there'],
+  ['picking one with the same VM recipe after the removal', true, 'other']
+] as const)('drops every restored choice on %s', async (_way, removed, picked) => {
   const repo = { ...store().repos[0]!, hookSettings: asksForSetup }
+  const other = { ...repo, id: 'other', path: '/work/other' }
   const box = 'ssh:box' as const
-  const setup = (id: string, hostId: 'local' | typeof box) => ({
+  const setup = (id: string, hostId: 'local' | typeof box, { id: repoId, path } = repo) => ({
     id,
     projectId: `project-${id}`,
     hostId,
-    repoId: repo.id,
-    path: repo.path,
+    repoId,
+    path,
     displayName: id,
     setupState: 'ready' as const,
     setupMethod: 'legacy-repo' as const,
@@ -311,49 +340,73 @@ it('keeps a reopened branch and Skip off another host whose project has the same
     updatedAt: 0
   })
   const failLookup = holdIssueLookup()
-  for (const removed of [false, true]) {
-    useAppStore.setState({
-      pendingWorktreeCreations: {},
-      sshTargetLabels: new Map([['box', 'box']]),
-      repos: [repo, { ...repo, connectionId: 'box' }],
-      projects: [project('here'), project('there')],
-      projectHostSetups: [setup('here', 'local'), setup('there', box)]
-    })
-    store().openModal('new-workspace-composer', {
-      initialRepoId: repo.id,
-      initialWorkspaceTarget: {
-        projectId: 'project-here',
-        hostId: 'local',
-        projectHostSetupId: 'here'
-      }
-    })
-    let form = openForm()
-    await pass(50)
-    act(() => form.card().onNameValueChange('#12'))
-    act(() => form.card().onBaseBranchChange!('origin/release'))
-    act(() => form.card().onSetupDecisionChange('skip'))
-    act(() => form.card().onCreate())
-    await pass(2000)
-    form.close()
-    failLookup()
-    await pass(10)
-    if (removed) {
-      useAppStore.setState(({ repos, projectHostSetups }) => ({
-        repos: repos.slice(1),
-        projectHostSetups: projectHostSetups.slice(1)
-      }))
+  const known = window.api
+  const listRecipes = async () => ({ status: 'ok', recipes: [{ id: 'vm', name: 'VM' }] })
+  window.api = new Proxy(known, {
+    get: (api, key) => (key === 'ephemeralVm' ? { listRecipes } : Reflect.get(api, key))
+  })
+  useAppStore.setState({
+    settings: { ...store().settings!, experimentalEphemeralVms: true },
+    sshTargetLabels: new Map([['box', 'box']]),
+    repos: [repo, { ...repo, connectionId: 'box' }, other],
+    projects: [project('here'), project('there'), project('other')],
+    projectHostSetups: [setup('here', 'local'), setup('there', box), setup('other', 'local', other)]
+  })
+  store().openModal('new-workspace-composer', {
+    initialRepoId: repo.id,
+    initialWorkspaceTarget: {
+      projectId: 'project-here',
+      hostId: 'local',
+      projectHostSetupId: 'here'
     }
-    act(() => clickReopen())
-    form = openForm()
-    await pass(50)
-    expect(form.card().selectedProjectId).toBe(removed ? null : 'project-here')
-    act(() => form.card().onProjectChange('project-there'))
-    await pass(50)
-    expect(form.card()).toMatchObject({
-      selectedRepoExecutionHostId: box,
-      baseBranch: undefined,
-      setupDecision: null
+  })
+  let form = openForm()
+  await pass(50)
+  act(() => form.card().onNameValueChange('#12'))
+  act(() => form.card().onBaseBranchChange!('origin/release'))
+  act(() => form.card().onEphemeralVmRecipeChange!('vm'))
+  act(() =>
+    form.card().onSparseSelectPreset!({
+      id: 'docs',
+      name: 'docs',
+      repoId: repo.id,
+      directories: ['docs'],
+      createdAt: 0,
+      updatedAt: 0
     })
-    form.close()
+  )
+  act(() => form.card().onSetupDecisionChange('skip'))
+  act(() => form.card().onCreate())
+  await pass(2000)
+  form.close()
+  failLookup()
+  await pass(10)
+  if (removed) {
+    useAppStore.setState(({ repos, projectHostSetups }) => ({
+      repos: repos.slice(1),
+      projectHostSetups: projectHostSetups.slice(1)
+    }))
   }
+  act(() => clickReopen())
+  form = openForm()
+  await pass(50)
+  expect(form.card().selectedProjectId).toBe(removed ? null : 'project-here')
+  act(() => {
+    if (picked) {
+      form.card().onProjectChange(`project-${picked}`)
+    } else {
+      useAppStore.setState({ workspaceHostScope: box })
+    }
+  })
+  if (!picked) {
+    act(() => form.card().onRepoChange(repo.id))
+  }
+  await pass(50)
+  expect(form.card()).toMatchObject({
+    selectedProjectId: `project-${picked ?? 'there'}`,
+    baseBranch: undefined,
+    sparseSelectedPresetId: null,
+    selectedEphemeralVmRecipeId: null,
+    setupDecision: null
+  })
 })

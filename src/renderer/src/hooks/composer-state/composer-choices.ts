@@ -108,8 +108,8 @@ export function composerSnapshotSource(
 }
 
 /** A picked Skip. Never Run: it was meant for the script and policy the user saw then. */
-function pickedSkip({ decision, defaultDecision }: ComposerGroups['setupScript']): 'skip' | null {
-  return decision === 'skip' && defaultDecision !== 'skip' ? 'skip' : null
+function pickedSkip({ decision, isPicked }: ComposerGroups['setupScript']): 'skip' | null {
+  return decision === 'skip' && isPicked ? 'skip' : null
 }
 
 export function readComposerFilled(

@@ -123,6 +123,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   })
   const sparseCheckout = useSparseCheckout({
     initial: options.initialChoices?.sparse,
+    isRestoredTarget: runtimeTargetSelection.isRestoredTarget,
     enabled: preparingWorkspace,
     repoId: runtimeTargetSelection.repoId,
     executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,

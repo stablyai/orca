@@ -50,6 +50,7 @@ export function useSetupScript({
   // The newest answer of any repo; it counts only while that repo is the selected one.
   const [answer, setAnswer] = useState<{ repoKey: string; hooks: OrcaHooks | null } | null>(null)
   const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
+  const [isPicked, setIsPicked] = useState(false)
   const [keptChoice, setKeptChoice] = useState(initialChoice)
   const keptDecision =
     keepsChoice && keptChoice && isSameRepoOnHost(keptChoice, { repoId, hostId: executionHostId })
@@ -150,11 +151,13 @@ export function useSetupScript({
   useEffect(() => {
     const reopened = isRestoredTarget ? reopenedChoiceRef.current : null
     setDecision(keptDecision ?? reopened?.decision ?? defaultDecision)
+    setIsPicked(reopened !== null)
   }, [keptDecision, defaultDecision, isRestoredTarget, repoId, setupKey, shouldWaitForSetupCheck])
 
   const chooseDecision = useCallback(
     (choice: 'run' | 'skip'): void => {
       setDecision(choice)
+      setIsPicked(true)
       if (keepsChoice) {
         setKeptChoice({ repoId, hostId: executionHostId, decision: choice })
       } else {
@@ -208,6 +211,8 @@ export function useSetupScript({
     decision,
     setDecision: chooseDecision,
     keptDecision,
+    /** Whether the user made the decision, also where it equals the default. */
+    isPicked,
     defaultDecision,
     resolvedSetupDecision,
     requiresExplicitSetupChoice,
