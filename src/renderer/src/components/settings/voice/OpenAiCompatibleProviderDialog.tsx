@@ -66,7 +66,7 @@ export function OpenAiCompatibleProviderDialog({
   const keepsSavedKey =
     saved?.hasApiKey === true && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(
-    () => baseUrl !== '' || model !== '' || apiKey !== ''
+    () => baseUrl !== (saved?.baseUrl ?? '') || model !== (saved?.model ?? '') || apiKey !== ''
   )
 
   const save = async (event: React.FormEvent): Promise<void> => {
