@@ -1,22 +1,21 @@
 // Fixtures allow deep partial domain values and host JSON nulls; preserve callback signatures and Set/Map types.
-// Keep this in the engine: recording fences exclude other mobile paths, and adapters cannot import one another.
-export type PartialRecorderFixture<T> = T extends (...args: never[]) => unknown
+type PartialFixture<T> = T extends (...args: never[]) => unknown
   ? T
   : T extends ReadonlySet<unknown> | ReadonlyMap<unknown, unknown>
     ? T
     : T extends readonly (infer Element)[]
-      ? readonly PartialRecorderFixture<Element>[]
+      ? readonly PartialFixture<Element>[]
       : T extends object
-        ? { readonly [Key in keyof T]?: PartialRecorderFixture<T[Key]> | null }
+        ? { readonly [Key in keyof T]?: PartialFixture<T[Key]> | null }
         : T
 
 // NoInfer checks against the action’s target type; partial fixtures must not invent unknown or mistyped members.
-export function mountFixture<T>(value: PartialRecorderFixture<NoInfer<T>>): T {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked as a deep subset of T above; the recorder supplies every member the action reads.
+export function mountFixture<T>(value: PartialFixture<NoInfer<T>>): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked as a deep subset of T above; the test supplies every member the action reads.
   return value as T
 }
 
-// Keep compile fences on a reachable recorder path; mobile typechecking excludes test files.
+// Compile fences for `mountFixture`.
 type Fixture = {
   readonly onPick: (id: string) => void
   readonly at: Date
