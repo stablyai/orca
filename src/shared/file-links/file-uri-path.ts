@@ -59,6 +59,24 @@ export function filesystemPathToFileUri(filePath: string): string {
   return normalizedPath.startsWith('/') ? `file://${encodedPath}` : `file:///${encodedPath}`
 }
 
+const PATH_FORM_UNC_URI = /^file:\/{4}([^/]+)(\/.*)$/
+const UNC_HOST_PLACEHOLDER = 'unc-host.invalid'
+
+/** Resolves an href against the document at `filePath`; throws like `new URL` when it cannot. */
+export function resolveHrefFromFilesystemPath(href: string, filePath: string): URL {
+  const baseUri = filesystemPathToFileUri(filePath)
+  const uncMatch = PATH_FORM_UNC_URI.exec(baseUri)
+  if (!uncMatch) {
+    return new URL(href, baseUri)
+  }
+  // Resolve with a valid host, so `/x` and `..` stay on the share instead of replacing its host.
+  const [, host, path] = uncMatch
+  const resolved = new URL(href, `file://${UNC_HOST_PLACEHOLDER}${path}`)
+  return resolved.hostname === UNC_HOST_PLACEHOLDER
+    ? new URL(`file:////${host}${resolved.pathname}${resolved.search}${resolved.hash}`)
+    : resolved
+}
+
 function decodeHrefPath(pathHref: string): string {
   try {
     return decodeURIComponent(escapeLiteralPercent(pathHref))
