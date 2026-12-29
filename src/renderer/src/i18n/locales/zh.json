@@ -24415,6 +24415,8 @@
         "thisServer": "此服务器",
         "updateHostToSwitchAgents": "切换智能体需要 {{host}} 更新到更高版本",
         "hostOff": "{{host}} 暂不支持切换智能体",
+        "piReportedOff": "Pi 报告当前对话的推理强度为关闭。新建 Pi 对话可刷新可用档位。",
+        "piEffortLimited": "当前对话可用的推理强度档位较少。新建 Pi 对话可刷新可用档位。",
         "serverOff": "此服务器暂不支持切换智能体",
         "hostUnreachable": "无法连接 {{host}}，暂时无法切换智能体",
         "clearUnconfirmed": "Orca 无法确认是否已取消待处理的智能体切换，请查看聊天",

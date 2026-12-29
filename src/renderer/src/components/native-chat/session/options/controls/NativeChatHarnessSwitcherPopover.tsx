@@ -32,6 +32,8 @@ import {
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+import { nativeChatSessionOptionDisabledReason } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
 import {
   NativeChatModelCliUpdatePrompt,
@@ -170,22 +172,9 @@ function HarnessSwitcherBody({
     [activeAgent, lockReason]
   )
   const live = useMemo(() => [model, ...options], [model, options])
-  const effort = options.find((row) => row.id === 'effort')
-  const effortLevel =
-    effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
-      ? effort.kind.currentValue
-      : undefined
-  const chatEntries = useMemo(
-    () =>
-      buildHarnessSwitcherChatEntries(
-        entries,
-        activeAgent,
-        selectedAgent,
-        effortLevel,
-        model,
-        options
-      ),
-    [entries, activeAgent, selectedAgent, effortLevel, model, options]
+  const { chatEntries, piEffortLimited } = useMemo(
+    () => buildHarnessSwitcherChatEntries(entries, activeAgent, selectedAgent, model, options),
+    [entries, activeAgent, selectedAgent, model, options]
   )
   // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))
@@ -204,6 +193,21 @@ function HarnessSwitcherBody({
     }
   }, [target, displayedAgent])
   const displayedEntry = chatEntries.find((entry) => entry.agent === displayedAgent)
+  let footerReason = lockReason
+  if (!footerReason && piEffortLimited && displayedAgent === activeAgent) {
+    const effort = options.find((row) => row.id === 'effort')
+    footerReason =
+      nativeChatSessionOptionDisabledReason(effort?.disabledReason, say) ??
+      (effort?.valueSource === 'reported' && effort.kind.currentValue === 'off'
+        ? t(
+            'components.native-chat.harnessSwitch.piReportedOff',
+            'Pi reports Off for this chat. Start a new Pi chat to refresh effort levels.'
+          )
+        : t(
+            'components.native-chat.harnessSwitch.piEffortLimited',
+            'This chat has fewer effort levels. Start a new Pi chat to refresh them.'
+          ))
+  }
   const displayedOwnerKey = displayedEntry?.ownerKey
   const onDisplayedCliUpdated = useCallback(() => {
     if (displayedAgent === activeAgent) {
@@ -341,12 +345,12 @@ function HarnessSwitcherBody({
       footer={
         <>
           <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
-          {lockReason ? (
+          {footerReason ? (
             <div
               role="status"
               className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
             >
-              {lockReason}
+              {footerReason}
             </div>
           ) : null}
         </>
