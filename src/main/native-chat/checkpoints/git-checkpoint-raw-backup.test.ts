@@ -193,6 +193,25 @@ it('does not put a moved file behind a junction that leads elsewhere by then', a
   expect(await readdir(other)).toEqual([])
 })
 
+it('does not put a moved file behind a second junction that leads elsewhere by then', async () => {
+  const { workspace, docs, backup } = await backedUpGuide()
+  const first = path.join(workspace, 'first')
+  const other = path.join(workspace, 'other')
+  await mkdir(first)
+  await mkdir(other)
+  await symlink(first, path.join(workspace, 'junction'), 'junction')
+  await symlink(docs, path.join(first, 'inner'), 'junction')
+  await writeFile(path.join(docs, 'new.txt'), 'new\n')
+  // Older than the backup, whose start tells late edits apart.
+  await utimes(path.join(docs, 'new.txt'), 1_700_000_000, 1_700_000_000)
+  await expect(backup.moveOutPath(workspace, 'junction/inner/new.txt')).resolves.toBe('moved')
+
+  await rm(path.join(first, 'inner'))
+  await symlink(other, path.join(first, 'inner'), 'junction')
+  await expect(backup.rollback()).resolves.toMatchObject({ failed: 1 })
+  expect(await readdir(other)).toEqual([])
+})
+
 it('puts a moved file back behind a junction that is still there', async () => {
   const { workspace, docs, backup } = await backedUpGuide()
   await symlink(docs, path.join(workspace, 'junction'), 'junction')
