@@ -37293,6 +37293,7 @@
     "clearProject": "Work without a project",
     "startFrom": "Start from",
     "whereSearch": "Search workspaces",
+    "recentPlaces": "Recent",
     "namedPlace": "{{place}} “{{name}}”",
     "findSource": "Search issues, PRs and branches",
     "findGroupSource": "Search issues and PRs",

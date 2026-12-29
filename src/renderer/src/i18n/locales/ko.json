@@ -37274,6 +37274,7 @@
     "clearProject": "프로젝트 없이 작업",
     "startFrom": "시작 기준",
     "whereSearch": "워크스페이스 검색",
+    "recentPlaces": "최근",
     "namedPlace": "{{place}} “{{name}}”",
     "findSource": "이슈, PR 및 브랜치 검색",
     "findGroupSource": "이슈 및 PR 검색",

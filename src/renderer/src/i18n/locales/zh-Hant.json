@@ -37281,6 +37281,7 @@
     "clearProject": "不使用專案",
     "startFrom": "起始於",
     "whereSearch": "搜尋工作區",
+    "recentPlaces": "最近",
     "namedPlace": "{{place}}「{{name}}」",
     "findSource": "搜尋議題、PR 與分支",
     "findGroupSource": "搜尋議題與 PR",

@@ -37287,6 +37287,7 @@
     "clearProject": "Proje olmadan çalış",
     "startFrom": "Şuradan başla",
     "whereSearch": "Çalışma alanlarında ara",
+    "recentPlaces": "Son kullanılanlar",
     "namedPlace": "{{place}} “{{name}}”",
     "findSource": "Sorun, PR ve branch ara",
     "findGroupSource": "Sorun ve PR ara",
