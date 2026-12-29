@@ -23738,8 +23738,6 @@
         "pastedImageNotBroughtBack": "This pasted image couldn't be brought back with this draft. Remove it, and paste it again if you still need it.",
         "removeImageToSend": "An image couldn't be brought back. Remove it to send.",
         "removeImagesToSend": "Some images couldn't be brought back. Remove them to send.",
-        "imageLimitReached": "{{agent}} · You’ve reached the limit of {{limit}} images per message.",
-        "tooManyImages": "{{agent}} · {{total}}/{{limit}} images. Remove images to send.",
         "imageAttachAgainLabel": "Attach again",
         "pastedImageNotKeptLabel": "Not kept",
         "imageNumber": "Image #{{number}}",

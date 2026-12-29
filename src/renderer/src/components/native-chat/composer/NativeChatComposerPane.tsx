@@ -16,7 +16,6 @@ import { NativeChatComposerDetails, useWorkspaceProps } from './controls/NativeC
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
-import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer-chord-preview'
 import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
 import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
@@ -292,8 +291,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setCaret
     })
 
-    const t = useTranslate()
-    const sendInput = {
+    const { sendHeld, ...sendButton } = nativeChatComposerSendState({
       agent,
       draft,
       messageDelivery: submission.messageDelivery,
@@ -310,8 +308,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       ...mentions.sendHold,
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
-    }
-    const { sendHeld, imageLimitNotice, ...sendButton } = nativeChatComposerSendState(sendInput, t)
+    })
 
     const { send, chooseEditItem, fieldOverrides, dispatchPickerCommand } =
       useNativeChatComposerEditSession({
@@ -387,8 +384,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
-    const composerNotices = imageLimitNotice ? [...up.notices, imageLimitNotice] : up.notices
-    const hasNotices = composerNotices.length > 0
+    const hasNotices = up.notices.length > 0
     useLayoutEffect(() => {
       const sibling = root.current?.parentElement
       if (sibling?.hasAttribute('data-native-chat-composer-dock-sibling')) {
@@ -410,7 +406,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             autocomplete={mentions.autocomplete}
             mentionFiles={mentions.listed}
             activeSuggestion={mentions.activeIndex ?? activeSuggestion}
-            notices={composerNotices}
+            notices={up.notices}
             numberImages={Boolean(structuredTransport)}
             acceptsImages={acceptsImages}
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}

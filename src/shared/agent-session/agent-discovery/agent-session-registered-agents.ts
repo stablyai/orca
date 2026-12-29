@@ -41,7 +41,6 @@ const registeredAgentSchema = lazyZodSchema(() =>
       mcpServers: z.literal(true).optional().catch(undefined),
       contextUsage: capabilityFlag,
       imagePrompts: capabilityFlag,
-      maxImagesPerMessage: z.int().positive().optional().catch(undefined),
       // An unknown fork level reads as absent: the host never forks for this client.
       fork: z.enum(['checkpoint', 'tip', 'portable']).optional().catch(undefined),
       portableFork: z.literal(true).optional().catch(undefined),

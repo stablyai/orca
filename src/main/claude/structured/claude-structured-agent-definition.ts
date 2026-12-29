@@ -1,4 +1,3 @@
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
 import type { DirectoryAccountAgentDefinition } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { CLAUDE_STRUCTURED_HANDLE_NAMESPACE } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isClaudeStructuredOptionKey } from './launch/claude-structured-option-keys'
@@ -23,7 +22,6 @@ export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
     threadGoal: false,
     contextUsage: true,
     imagePrompts: true,
-    maxImagesPerMessage: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
     steering: 'inject',
     approvalEnforcement: 'provider'
   },

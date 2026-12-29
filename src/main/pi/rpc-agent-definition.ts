@@ -1,4 +1,3 @@
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
 import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-session-wire/providers/structured-agent-definition'
 
 export const PI_RPC_AGENT: DirectoryAccountAgentDefinition = {
@@ -16,7 +15,6 @@ export const PI_RPC_AGENT: DirectoryAccountAgentDefinition = {
     threadGoal: false,
     contextUsage: true,
     imagePrompts: true,
-    maxImagesPerMessage: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
     steering: 'inject',
     approvalEnforcement: 'provider'
   },

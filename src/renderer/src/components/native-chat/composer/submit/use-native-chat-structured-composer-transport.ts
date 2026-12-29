@@ -122,16 +122,11 @@ export function useNativeChatStructuredComposerTransport(args: {
       ? t('components.native-chat.composer.clearingHold', 'Clearing this chat…')
       : null)
   const hostAgent = useHostStructuredAgent(props.target, props.agent)
-  const sendAgent = harnessSwitch?.targetSelection?.agent ?? props.agent
-  const switching = sendAgent !== props.agent
-  const pickedAgent = useHostStructuredAgent(props.target, switching ? sendAgent : '')
-  const imageAgent = switching ? pickedAgent : hostAgent
   const acceptsImages = structuredAgentAcceptsImages(
-    imageAgent,
-    sendAgent,
-    switching ? undefined : controller.acceptsImages
+    hostAgent,
+    props.agent,
+    controller.acceptsImages
   )
-  const maxImages = imageAgent?.capabilities.maxImagesPerMessage
   // The local runtime is this build; a paired host must say it answers agentSession.mcp.
   const remoteManagesMcp =
     useStructuredAgentSessionHostCapabilityState(
@@ -270,10 +265,6 @@ export function useNativeChatStructuredComposerTransport(args: {
       setCommandsMenuOpen: controller.setCommandsMenuOpen,
       commandsChecking: controller.commandsChecking,
       acceptsImages,
-      imageLimit:
-        acceptsImages && maxImages
-          ? { agent: structuredAgentLabel(sendAgent), max: maxImages }
-          : undefined,
       contextUsage: controller.contextUsage,
       promptSuggestion: showsPromptSuggestions ? controller.promptSuggestion : null,
       worktreeId,
@@ -296,8 +287,6 @@ export function useNativeChatStructuredComposerTransport(args: {
     }
   }, [
     acceptsImages,
-    maxImages,
-    sendAgent,
     controller,
     managesMcp,
     mcpTray,
