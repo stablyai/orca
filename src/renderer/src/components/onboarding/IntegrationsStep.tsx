@@ -31,7 +31,7 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
   const { compact = false } = props
   const preflightStatus = useAppStoreKey('preflightStatus')
   const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
-  const preflightFailed = useAppStoreKey('preflightStatusError', Boolean)
+  const preflightFailed = useAppStoreKey('preflightStatusError', (error) => error !== null)
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
 
   const state: GitHubSetupState = preflightStatusLoading
