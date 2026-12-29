@@ -395,5 +395,3 @@ export function withProviderDiagnostic<TError extends Error>(
 ): TError {
   return diagnostic ? Object.assign(error, { providerDiagnostic: diagnostic }) : error
 }
-
-export { agentSessionFailureDetailText } from './agent-session-failure-quoted-detail'
