@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { WorkspaceSetupSection } from '../setup/WorkspaceSetupSection'
 import { selectWorkspaceSetupCopy } from '../setup/workspace-setup-section-model'
 import {

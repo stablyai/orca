@@ -1,4 +1,4 @@
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { getLinearSourceScope } from '../../../../store/slices/linear/linear-slice-scope'
 import { writeLinearIssue } from '../../../../lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '../../../../lib/work-items/task-provider-error-copy'

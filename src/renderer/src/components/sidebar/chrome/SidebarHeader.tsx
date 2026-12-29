@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { preloadSidebarActivityList } from '@/components/activity/sidebar/sidebar-activity-list-preload'
 import { Bell } from 'lucide-react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { appStoreActions } from '@/store/actions'
 
 const LazyAgentsSidebarIntroPopoverContent = lazyWithPreload(
