@@ -251,6 +251,7 @@ export type DetailPayload =
       provider: 'linear'
       description: string
       comments: DetailComment[]
+      commentsLoaded?: false
       labels: string[]
       assignee?: string
       project?: LinearProject
