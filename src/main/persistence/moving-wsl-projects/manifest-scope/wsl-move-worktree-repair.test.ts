@@ -184,4 +184,24 @@ describe('repairWslMoveWindowsGitWorktrees', () => {
     expect(ports.readablePath).not.toHaveBeenCalled()
     expect(ports.runHostGit).not.toHaveBeenCalled()
   })
+
+  it('reads no share of a distro that stopped while Git ran', async () => {
+    dropStaleRecord()
+    const ports = deps()
+    let readsBefore = 0
+    ports.runHostGit.mockImplementation(async (_distro, _cwd, args) => {
+      if (args[1] !== 'repair') {
+        return { ok: true, stdout: 'git version 2.50.0' }
+      }
+      readsBefore = ports.readablePath.mock.calls.length
+      ports.isDistroRunning.mockResolvedValue(false)
+      return { ok: false, stdout: '' }
+    })
+    expect(await repairWslMoveWindowsGitWorktrees(ports, target)).toEqual({
+      outcome: 'distro-stopped',
+      distro: DISTRO
+    })
+    expect(readsBefore).toBeGreaterThan(0)
+    expect(ports.readablePath).toHaveBeenCalledTimes(readsBefore)
+  })
 })

@@ -81,6 +81,8 @@ export function renderPluginHostApiReference(): string {
           spec.paramsSince ?? {}
         )
           .map(([param, minor]) => ` (\`${param}\`: ${version(minor)})`)
+          .join('')}${Object.entries(spec.extendedSince ?? {})
+          .map(([field, minor]) => ` (\`${field}\` extended: ${version(minor)})`)
           .join(
             ''
           )}${spec.deprecatedSince === undefined ? '' : ` (deprecated ${version(spec.deprecatedSince)})`} | ${spec.summary} |`
@@ -176,7 +178,9 @@ export function renderPluginHostApiReference(): string {
     '',
     '| Minor | Orca |',
     '| --- | --- |',
-    ...PLUGIN_HOST_API_MINOR_SINCE.map((release, minor) => `| ${version(minor)} | ${release} |`)
+    ...PLUGIN_HOST_API_MINOR_SINCE.map(
+      (release, minor) => `| ${version(minor)} | ${release ?? 'Unreleased'} |`
+    )
   )
   return `${lines.join('\n')}\n`
 }

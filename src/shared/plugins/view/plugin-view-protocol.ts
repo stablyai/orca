@@ -57,6 +57,9 @@ export type PluginViewEditorCapture = {
   timeoutMs: number
 }
 
+/** A WSL host of this computer, as main knows it: an idle-stopped one is not running. */
+export type PluginViewWslHost = { environmentId: string; running: boolean }
+
 export type PluginViewRequestBody =
   | { kind: 'open-panel'; pluginKey: string; panelId: string; capture?: PluginViewCapture }
   | {
@@ -87,11 +90,22 @@ export type PluginViewRequestBody =
       worktreeId: string
       relativePath: string
       position?: RuntimeFileOpenPosition
+      wslHosts: readonly PluginViewWslHost[] | null
     }
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
-  | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  | {
+      kind: 'open-folder-workspace'
+      folderWorkspaceId: string
+      wslHosts: readonly PluginViewWslHost[] | null
+    }
+  /** A plugin worker's `workspace.open` of a WSL host's workspace, by its `workspace.list` id. */
+  | {
+      kind: 'open-wsl-host-workspace'
+      workspaceId: string
+      wslHosts: readonly PluginViewWslHost[] | null
+    }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null

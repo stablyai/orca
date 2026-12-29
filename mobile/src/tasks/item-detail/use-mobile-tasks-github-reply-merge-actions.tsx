@@ -164,7 +164,8 @@ export function useMobileTasksGithubReplyMergeActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.replyFailed', 'Failed to reply')
+            : translate('tasks.itemActions.replyFailed', 'Failed to reply'),
+          item
         )
       } finally {
         finish()
@@ -193,7 +194,8 @@ export function useMobileTasksGithubReplyMergeActions<
           translate(
             'tasks.itemActions.githubMergeConflicts',
             'GitHub reports merge conflicts. Open in GitHub to continue.'
-          )
+          ),
+          item
         )
         return
       }
@@ -257,7 +259,8 @@ export function useMobileTasksGithubReplyMergeActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.mergeFailed', 'Failed to merge')
+            : translate('tasks.itemActions.mergeFailed', 'Failed to merge'),
+          item
         )
       } finally {
         finish()
@@ -291,7 +294,8 @@ export function useMobileTasksGithubReplyMergeActions<
         const nextState = {
           name: state.name,
           type: state.type,
-          color: state.color ?? item.source.state.color
+          color: state.color ?? item.source.state.color,
+          position: state.position
         }
         setItems((current) =>
           current.map((entry) =>
@@ -321,7 +325,8 @@ export function useMobileTasksGithubReplyMergeActions<
             : translate(
                 'tasks.itemActions.updateLinearIssueFailed',
                 'Failed to update Linear issue'
-              )
+              ),
+          item
         )
       } finally {
         finish()

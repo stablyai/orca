@@ -7,7 +7,7 @@ import {
   createRecentlyClosedTabPositionIndex,
   type RecentlyClosedTabPosition
 } from '../../tabs/recently-closed-tab-position'
-import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
+import { prependClosedTabEntries } from '../../tabs/recently-closed-tabs'
 import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file'
 import { shouldDeleteUntouchedUntitledFile } from './untitled-file-cleanup'
 import { isEditorTabContentType } from './editor-tab-content-type'
@@ -86,8 +86,11 @@ export function editorTabsRetirement(
         ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
         counts.set(tab.worktreeId, (counts.get(tab.worktreeId) ?? 0) + 1)
       }
-      for (const [workspaceId, count] of counts) {
-        kinds = pushRecentlyClosedTabKind(kinds, workspaceId, 'editor', count)
+      if (counts.size) {
+        kinds = { ...kinds }
+        for (const [workspaceId, count] of counts) {
+          kinds[workspaceId] = prependClosedTabEntries(kinds[workspaceId], 'editor', count)
+        }
       }
       const closedIdsByWorkspace = new Map<string, Set<string>>()
       for (const { tab } of closed) {

@@ -192,6 +192,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   })
   const branchStartPointActions = useBranchStartPointActions({
     initialTargetState,
+    runtimeTargetSelection,
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
@@ -279,6 +280,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState,
     setupAgentStartupPolicy,
+    setupScript,
     sparseCheckout,
     multipleCreateReset,
     quickSubmitPreparation

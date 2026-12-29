@@ -1,2 +1,3 @@
-/** Provisional release floor for Host API 1.11 (editor.open line and column). */
-export const PLUGIN_HOST_API_1_11_SINCE = '1.4.327'
+/** Release floor for host API 1.11 (`workspace.list` lists WSL hosts' workspaces and
+ *  `workspace.open` opens them), for plugins that require it in `engines.orca`. */
+export const PLUGIN_HOST_API_1_11_SINCE = '1.4.328'

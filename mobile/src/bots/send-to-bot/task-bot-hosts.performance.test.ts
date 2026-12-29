@@ -141,11 +141,13 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
     query.notifyManager.setScheduler(queueMicrotask)
     onTestFinished(() => query.notifyManager.setScheduler(query.defaultScheduler))
     const projectRowItem = { itemType, content: itemType === 'ISSUE' ? issue.task : {} }
-    const model = { ...source, desktopClient: client, actionItem: null, projectRowItem }
+    const model = { ...source, desktopClient: client, actionItem: null }
+    const projectRow = { closeProjectRow: () => undefined, projectRowItem }
     return open(function Project() {
       renders++
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes only the model fields read by useSendTaskToBot.
-      picker = useSendTaskToBot(model as unknown as Parameters<typeof useSendTaskToBot>[0])
+      const [screen, row] = [model, projectRow] as unknown as Parameters<typeof useSendTaskToBot>
+      picker = useSendTaskToBot(screen, row)
       const drawer: ReactElement<Drawer> = picker.drawer
       const { sheet: target, children } = drawer.props
       sheet = target && children(target)
