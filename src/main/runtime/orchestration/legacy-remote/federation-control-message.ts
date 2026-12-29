@@ -82,7 +82,8 @@ export function importFederatedControlMessage(
     if (
       existing.run_id !== attachment.home_run_id ||
       existing.to_handle !== recipient ||
-      existing.from_handle !== message.from ||
+      // An older version stored a newly reserved sender as sent.
+      (existing.from_handle !== message.from && existing.from_handle !== parsed.from) ||
       existing.subject !== message.subject ||
       existing.body !== message.body ||
       existing.type !== message.type ||
