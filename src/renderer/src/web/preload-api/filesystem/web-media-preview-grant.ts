@@ -20,8 +20,8 @@ import {
   remoteFileTooLargeError
 } from '../../../runtime/files/reads/runtime-paged-file-read'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
-import { resolveEnvironment } from '../../runtime/client/web-runtime-session'
-import { getPreferredWebRuntimeConnection } from '../../pairing/web-runtime-environment'
+import { resolveEnvironment } from '@/web/runtime/client/web-runtime-session'
+import { getPreferredWebRuntimeConnection } from '@/web/pairing/web-runtime-environment'
 
 const WEB_MEDIA_PREVIEW_MAX_BYTES = 100 * 1024 * 1024
 const WEB_MEDIA_PREVIEW_URL_CACHE_LIMIT = 12
@@ -32,7 +32,9 @@ const WEB_MEDIA_PREVIEW_URL_CACHE_LIMIT = 12
  */
 function mediaStreamBase(environmentId: string): string | null {
   const { origin, protocol, hostname } = window.location
-  if (protocol !== 'https:' && hostname !== 'localhost' && hostname !== '127.0.0.1') {
+  const loopbackHttp =
+    protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+  if (protocol !== 'https:' && !loopbackHttp) {
     return null
   }
   const { endpoint } = getPreferredWebRuntimeConnection(resolveEnvironment(environmentId))
