@@ -33,15 +33,14 @@ export function reseedOffZoneNextRuns(
     }
     try {
       const upcoming = nextAutomationOccurrenceAfter(rrule, dtstart, now, timezone)
-      // A run still ahead has to be the very next one: 3 PM fits a schedule for 9 AM and 3 PM, too.
+      // On this computer's clock it has to be the very next one: 3 PM fits a schedule for 9 AM and 3 PM, too.
       const occurrence =
-        nextRunAt > now && !automation.once
+        timezone === undefined
           ? upcoming
           : latestAutomationOccurrenceAtOrBefore(rrule, dtstart, nextRunAt, timezone)
       if (occurrence === nextRunAt) {
         return automation
       }
-      changed = true
       // The saved slot on this clock: old zones from UTC-10 to UTC+13 all fit in this one day.
       const sameSlot =
         timezone === undefined
@@ -56,6 +55,10 @@ export function reseedOffZoneNextRuns(
         sameSlot <= now &&
         nextAutomationOccurrenceAfter(rrule, dtstart, sameSlot, timezone) - sameSlot < 20 * HOUR_MS
       const reseeded = severalADay ? upcoming : sameSlot
+      if (reseeded === nextRunAt) {
+        return automation
+      }
+      changed = true
       return { ...automation, nextRunAt: reseeded }
     } catch {
       // A schedule with no readable next run is the dispatcher's to report, as before.
