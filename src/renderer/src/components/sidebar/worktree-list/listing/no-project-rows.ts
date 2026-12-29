@@ -9,9 +9,14 @@ import {
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   getFolderWorkspaceHostIdentity,
+  getFolderWorkspaceWorktree,
   getFolderWorkspaceWorktreeHostId
 } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import {
+  isThreadHomeWorktree,
+  isThreadWorktree
+} from '#shared/folder-workspaces/thread-home-worktree'
 import {
   withoutRelayedWslCopies,
   type RelayedWslCopies
@@ -40,6 +45,10 @@ import {
   isFolderWorkspaceFromOtherDevice
 } from '#shared/workspace-view/workspace-creator-visibility'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
+
+/** What main calls the folder older versions shared, until the user renames it. */
+export const SHARED_THREAD_HOME_NAME = 'Home'
 
 export type ListedThreadHomesOptions = {
   readonly hideWorkspacesFromOtherDevices?: boolean
@@ -61,6 +70,19 @@ export function listsThreadHomes(
   return (
     settings?.experimentalUnifiedSidebar === true &&
     (scope === undefined || scope.kind === 'workspace')
+  )
+}
+
+/** The folder older versions shared, still under the name the list gives it. It never gets a "No project" row. */
+export function isSharedThreadHome(
+  worktree: Worktree,
+  listedName: string = SHARED_THREAD_HOME_NAME
+): boolean {
+  return (
+    isThreadHomeWorktree(worktree) &&
+    worktree.displayName === listedName &&
+    worktree.pendingFirstAgentMessageRename !== false &&
+    !isThreadWorktree(worktree)
   )
 }
 
@@ -87,8 +109,12 @@ export function selectListedThreadHomes(
     Partial<Pick<AppState, 'hideWorkspacesFromOtherDevices' | 'hidePoppedOutWorkspaces'>>,
   options?: ListedThreadHomesOptions
 ): FolderWorkspace[] {
-  const threadHomes = selectFolderWorkspaces(state).filter(({ projectGroupId }) =>
-    isThreadHomeRequestOrGroup(projectGroupId)
+  const threadHomes = selectFolderWorkspaces(state).filter(
+    (folder) =>
+      isThreadHomeRequestOrGroup(folder.projectGroupId) &&
+      // Its tabs stand for it, so without one there is nothing to list.
+      ((state.unifiedTabsByWorktree[folderWorkspaceKey(folder.id)]?.length ?? 0) > 0 ||
+        !isSharedThreadHome(getFolderWorkspaceWorktree(folder)))
   )
   if (threadHomes.length === 0) {
     return threadHomes
@@ -129,17 +155,17 @@ export function selectListedThreadHomes(
       (!pairedDevices || !isFolderWorkspaceFromOtherDevice(folder, pairedDevices)) &&
       isThreadHomeOpen(state, folderWorkspaceKey(folder.id))
   )
+  const inThisWindow = new Set(
+    withoutPoppedOutFolderWorkspaces(homes, true, options?.windowOwnership, options?.thisWindowKey)
+  )
+  const kept = homes.filter(
+    (folder) =>
+      inThisWindow.has(folder) ||
+      // The marker of the shared folder would be one more "No project" card.
+      (!hidePoppedOut && !isSharedThreadHome(getFolderWorkspaceWorktree(folder)))
+  )
   return [
-    ...withoutRelayedWslCopies(
-      withoutPoppedOutFolderWorkspaces(
-        homes,
-        hidePoppedOut,
-        options?.windowOwnership,
-        options?.thisWindowKey
-      ),
-      getFolderWorkspaceHostIdentity,
-      options?.relayedWslCopies
-    )
+    ...withoutRelayedWslCopies(kept, getFolderWorkspaceHostIdentity, options?.relayedWslCopies)
   ]
 }
 

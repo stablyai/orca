@@ -16,6 +16,10 @@ import {
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
+import {
+  KEPT_TRANSCRIPTS_PER_TAB,
+  useNativeChatViewMemory
+} from '../../pane/ownership/native-chat-view-memory'
 import type { useNativeChatShownRows } from './use-native-chat-shown-rows'
 import type { useNativeChatTurnStatus } from '../turns/use-native-chat-turn-status'
 
@@ -148,7 +152,7 @@ export function useNativeChatTranscriptTail(
   return { ...tail, waitingFor, turnBars }
 }
 
-type SeenStep = { key: string; startedAt: number }
+type SeenStep = { transcriptKey: string; key: string; startedAt: number }
 
 type LiveStepSource = {
   transcriptKey: string
@@ -189,9 +193,9 @@ function seeStep(
   }
   const now = Date.now()
   if (hostStart === undefined || hostClockOffsetMs === undefined) {
-    return { key, startedAt: now }
+    return { transcriptKey, key, startedAt: now }
   }
-  return { key, startedAt: Math.min(now, hostStart + hostClockOffsetMs) }
+  return { transcriptKey, key, startedAt: Math.min(now, hostStart + hostClockOffsetMs) }
 }
 
 /** The live step and when it began. */
@@ -199,12 +203,21 @@ export function useNativeChatLiveStep(
   tail: NativeChatLiveTail,
   source: LiveStepSource
 ): NativeChatLiveStep {
+  // Kept with the chat tab: leaving the chat releases this view, which must not restart the step's clock.
+  const { saved, write } = useNativeChatViewMemory<SeenStep>(
+    `live-step:${source.transcriptKey}`,
+    KEPT_TRANSCRIPTS_PER_TAB
+  )
   const [seen, setSeen] = useState<SeenStep | null>(null)
+  const known = seen?.transcriptKey === source.transcriptKey ? seen : (saved ?? null)
   // Derive during render so a step's first paint already has its start.
-  const step = seeStep(seen, tail, source)
+  const step = seeStep(known, tail, source)
   if (step !== seen) {
     setSeen(step)
   }
+  // A hold may be long over when the chat returns, so it must not count as what came just before.
+  const held = tail.kind === 'quiet' && source.heldUp
+  useEffect(() => write(held ? undefined : step), [write, held, step])
   const call = tail.kind === 'running' ? tail.call : undefined
   const { startedAt } = step
   // What another visit showed says nothing about this one.

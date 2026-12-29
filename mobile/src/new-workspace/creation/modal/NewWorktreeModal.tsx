@@ -1,8 +1,12 @@
 import { useLayoutEffect, useState } from 'react'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useTakenWorkspaceNames } from '../runtime/use-taken-workspace-names'
 import { BottomDrawerModalHost } from '../../../components/bottom-drawer/bottom-drawer-modal-host'
-import type { NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
+import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
@@ -14,6 +18,7 @@ import {
 import { useGroupWorkspaceCreate } from './use-new-workspace-group-target'
 import { useModalLifecycle, useNewWorkspaceAvailability } from './use-new-workspace-modal-state'
 import { LauncherBox, LauncherMenus } from '../../launcher/LauncherBox'
+import { useLauncherFrame } from '../../launcher/launcher-frame'
 import { launcherBoxState } from '../../launcher/launcher-box-state'
 import { LauncherDictationScope } from '../../launcher/launcher-dictation'
 import { closeLauncherTop, launcherNavigation } from '../../launcher/launcher-navigation'
@@ -46,10 +51,11 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     openExternalUrl,
     folderLaunch
   } = props
-  const { cancel, onClose, onCreated, onStarted } = useModalLifecycle(props)
+  const machine = useLauncherFrame()?.machine
   const repositories = useLauncherRepositories(props)
-  const { draft, desktopDefaultHost, repoCatalog } = repositories
+  const { draft, repoCatalog } = repositories
   const { note, setNote, prompt, setPrompt, settleDraft } = draft
+  const { cancel, send, onClose, onCreated, onStarted } = useModalLifecycle(props, draft)
   const { repos, selectedRepo, lockAutoSelection, lockWith } = repoCatalog
   const navigation = useNewWorktreeDrawerNavigation(visible)
   const {
@@ -92,6 +98,11 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     composer.createSelection,
     lockAutoSelection
   )
+  const projectHostId = selectedRepo && getRepoExecutionHostId(selectedRepo)
+  const remoteHostName =
+    projectHostId && projectHostId !== LOCAL_EXECUTION_HOST_ID
+      ? hostLabelById?.get(projectHostId)
+      : undefined
   const createSubmit = useNewWorkspaceCreateSubmit({
     repoChoices: selection.params,
     client,
@@ -110,6 +121,14 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     prompt: attachments.prompt,
     sessionOptions: models.sessionOptions,
     settleDraft,
+    send:
+      send &&
+      ((withPrompt, project) =>
+        send(withPrompt, composer.snapshot(), {
+          project,
+          executionHost: repoServer,
+          computer: remoteHostName
+        })),
     existingWorktreePaths,
     retiredWorktreeNames,
     setupCommand: setupScript.setupCommand,
@@ -138,6 +157,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     sessionOptions: models.sessionOptions,
     hostSettings: runtime.runtimeSettings,
     settleDraft,
+    send: send && ((withPrompt, place) => send(withPrompt, composer.snapshot(), place, false)),
     setError,
     onCreated,
     onClose
@@ -150,6 +170,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     selectedProject,
     runTargetPickerItems,
     shownRunTarget,
+    localRepo,
     needsSetupChoice,
     canCreate
   } = useNewWorkspaceAvailability({
@@ -159,7 +180,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     selectedRepoIsGit,
     group,
     groupMissingName: groupPick.missingName,
-    preferredHostId: desktopDefaultHost.preferredProjectHostId,
+    preferredHostId: repositories.runHost,
     hostPlatform,
     hostLabelById,
     runtime,
@@ -171,6 +192,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     sshBlocked: executionTarget.sshGate.requiresConnection
   })
 
+  function pickRunTarget(repo: MobileWorkspaceRepo) {
+    draft.setRunHost(getRepoExecutionHostId(repo))
+    selectRepo(repo, true)
+  }
   const views = launcherNavigation({ navigation, placement, composer, setError })
 
   const [submittingDraft, setSubmittingDraft] = useState(false)
@@ -197,23 +222,28 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     selectedProject,
     selectedRepo,
     selectedRepoIsGit,
+    localRepo,
     runTarget: shownRunTarget,
-    runTargetCount: runTargetPickerItems.length,
+    runTargets: runTargetPickerItems,
+    pickRunTarget,
+    installationByServer: props.installationByServer,
     attachments,
     sourceAvailability,
     openSource: lockWith((page) => views.openSource('form', page)),
     sshBlocked: executionTarget.sshGate.requiresConnection,
     projectCapabilities: repoRuntime.hostCapabilities,
     reachable: { project: projectState === 'connected', desktop: desktopState === 'connected' },
-    busy: createSubmit.creating || groupCreate.creating || threadStart.starting,
+    busy:
+      !!machine?.switching || createSubmit.creating || groupCreate.creating || threadStart.starting,
     canCreate,
     lockWith,
-    error,
+    error: error || draft.notice,
     setError,
     openView: lockWith(views.openView),
     clearSource: views.clearSource,
     pickRepo: (repo) => selectRepo(repo, true),
     submit: () => {
+      draft.clearNotice()
       setSubmittingDraft(Boolean(attachments.prompt || note))
       if (bots.bot || placement.place) {
         void threadStart.start()
@@ -224,7 +254,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   })
 
   const sendingTask = submittingDraft && submit.busy
-  const formInteractive = navigation.formSheetInteractive && !dictation.setup.shown
+  const formInteractive =
+    !machine?.switching && navigation.formSheetInteractive && !dictation.setup.shown
   const menuAvailable =
     menu === 'attach' ? !!box.attach : menu === 'place' ? !!box.place?.menu : !!box.project
   useLayoutEffect(() => {
@@ -240,17 +271,18 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         closeLauncherTop({
           navigation,
           addFlow: addProject.flow,
-          closeMenu: menu ? () => setMenu(null) : null,
+          closeMenu: machine?.open ? machine.onClose : menu ? () => setMenu(null) : null,
           dictation,
           agentBack,
           closeSource: views.closeSource,
           closeSetupTrust: createSubmit.closeSetupTrust,
-          closeForm: sendingTask ? null : cancel
+          closeForm: sendingTask || machine?.switching ? null : cancel
         })
       }
     >
       <LauncherDictationScope dictation={dictation} client={desktopClient}>
         <NewWorktreeFormSheet
+          hostId={hostId}
           visible={navigation.formSheetVisible}
           interactive={formInteractive}
           draft={draft}
@@ -260,6 +292,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           loadError={hasOtherTarget ? null : repoCatalog.loadError}
           onMessageBot={bots.bots.length > 0 ? () => views.openView('agent') : null}
           onRetryLoad={repoCatalog.retryLoad}
+          onWithoutProject={groupPick.startWithoutProject}
           addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
           onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
           ssh={
@@ -336,10 +369,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         creating={createSubmit.creating}
         onSourceRepoChange={(repo) => selectRepo(repo, false)}
         onRepoChange={(repo) => selectRepo(repo, true)}
-        onRunTargetChange={(repo) => {
-          desktopDefaultHost.recordPickedRepo(repo)
-          selectRepo(repo, true)
-        }}
+        onRunTargetChange={pickRunTarget}
         onTransitionToForm={() => navigation.transitionDrawer('form')}
         onCloseSource={views.closeSource}
         onApproveSetupTrust={(alwaysTrust) => void createSubmit.approveSetupTrust(alwaysTrust)}

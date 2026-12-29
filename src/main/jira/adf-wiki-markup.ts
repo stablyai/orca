@@ -14,7 +14,8 @@ const CODE_LANGUAGES = new Set(
 const WIKI_SYNTAX = new RegExp(
   [
     '[{[\\]|]',
-    '(?<![\\p{L}\\p{N}])(?:[*_+^~!-]|\\?(?=\\?))(?=\\S)', // phrases, images
+    '(?<![\\p{L}\\p{N}])(?:[*_+!-]|\\?(?=\\?))(?=\\S)', // phrases, images
+    '[~^](?=\\S)', // Jira opens super/subscript beside letters and digits too, as in `10^6^`
     '[#*-](?<=^\\s*.)(?=[#*-]*\\s)', // lists
     '\\((?=(?:[-+/!?ixyn]|\\*[rgby]?|on|off)\\))', // icons
     '[:;](?=-?[()DPp](?![\\p{L}\\p{N}]))',
