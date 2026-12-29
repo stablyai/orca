@@ -19,7 +19,7 @@ import type {
   WorkspaceHostScope,
   VisibleWorkspaceHostIds
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { UsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
+import type { UsageOrder } from '#shared/agent-usage/display/usage-order'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { AutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import type { WorkspaceStatusDefinition } from '../../../../../shared/worktree/types'

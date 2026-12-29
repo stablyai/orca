@@ -14,7 +14,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
+import type { UsageOrder } from '#shared/agent-usage/display/usage-order'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {

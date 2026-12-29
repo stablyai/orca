@@ -175,7 +175,7 @@ export function StatusBarUsageArea({
   }))
   const waiting = useWaitingUsageRows(rosterProviders, chipFacts, view)
   // Why re-sorted: a narrow bar folds chips from the end, so keep the ones nearest their limit in any order.
-  const foldOrder = sortUsageRosterProviders(adjusted).map((p) => p.provider)
+  const foldOrder: string[] = sortUsageRosterProviders(adjusted).map((p) => p.provider)
   const allChips = [
     ...chipFacts.toSorted((a, b) => foldOrder.indexOf(a.provider) - foldOrder.indexOf(b.provider)),
     ...waiting.map((row) => row.chip)

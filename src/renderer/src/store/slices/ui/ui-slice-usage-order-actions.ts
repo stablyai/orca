@@ -1,4 +1,4 @@
-import { normalizeUsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
+import { normalizeUsageOrder } from '#shared/agent-usage/display/usage-order'
 import type { AppStoreSet } from '../../types'
 import type { UISlice } from './ui-slice-contract'
 

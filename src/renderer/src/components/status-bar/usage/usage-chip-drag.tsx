@@ -6,8 +6,8 @@ import { TabDragPointerSensor } from '@/components/tab-group/drag/tab-drag-point
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { moveUsageProvider } from '../../../../../shared/agent-usage/display/usage-order'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { moveUsageProvider } from '#shared/agent-usage/display/usage-order'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 type Provider = ProviderRateLimits['provider']
 
@@ -81,9 +81,10 @@ export function SortableUsageChips({
       accessibility={{ announcements: SILENT, container: document.body }}
       onDragStart={onDragStart}
       onDragEnd={({ active, over }) => {
-        const [from, to] = [active.id as Provider, over?.id as Provider]
+        const from = ids.find((id) => id === active.id)
+        const to = ids.find((id) => id === over?.id)
         // Why both: new readings can fold or drop the dragged chip before it lands.
-        if (from !== to && ids.includes(from) && ids.includes(to)) {
+        if (from && to && from !== to) {
           const all = listed.map((p) => p.provider)
           appStoreActions.setUsageOrder(moveUsageProvider(order, all, ids, from, to))
         }

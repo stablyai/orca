@@ -14,7 +14,7 @@ import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/dis
 import { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../shared/status-bar/status-bar-defaults'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
-import { normalizeUsageOrder } from '../../../shared/agent-usage/display/usage-order'
+import { normalizeUsageOrder } from '#shared/agent-usage/display/usage-order'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
