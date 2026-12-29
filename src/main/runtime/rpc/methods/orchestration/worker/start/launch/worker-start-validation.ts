@@ -1,3 +1,4 @@
+import type { TaskRow } from '../../../../../../orchestration/db/orchestration-records'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   isTuiAgentEnabled,
@@ -277,5 +278,31 @@ async function resolveWorkerStartAgent(args: {
       preferences: undefined,
       receipt: createWorkerLaunchReceipt({ agent: null })
     }
+  }
+}
+
+export function validateAdoptedWorkerVerification(
+  task: TaskRow | undefined,
+  command: string | undefined
+): void {
+  if (task && command !== undefined && task.verify_command !== command) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'The paired Task has a different verification command. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+}
+
+export function validateLegacyWorkerVerification(
+  task: TaskRow | undefined,
+  serverName: string
+): void {
+  if (task?.verify_command) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Update Orca on ${serverName} to run Tasks that require verification.`,
+      { effectsApplied: false }
+    )
   }
 }

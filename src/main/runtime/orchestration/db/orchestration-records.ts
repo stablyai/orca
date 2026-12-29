@@ -37,6 +37,7 @@ export type WorkerReportSettlement =
         | 'task_dispatch_mismatch'
         | 'inactive_dispatch'
         | 'stale_dispatch'
+        | 'verification_required'
       reason: string
     }
 
@@ -274,6 +275,8 @@ export type TaskRow = {
   task_title: string | null
   display_name: string | null
   spec: string
+  verify_command: string | null
+  verification_receipt: string | null
   status: TaskStatus
   deps: string
   result: string | null

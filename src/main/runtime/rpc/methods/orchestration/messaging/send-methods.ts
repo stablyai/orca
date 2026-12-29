@@ -19,7 +19,7 @@ import { withPeerMailSend } from './peer-mail-send'
 import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
-import { sendPointToPointMessage } from './send-point-to-point'
+import { sendPointToPointWithWorkerVerification } from './verify-worker-done'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -269,7 +269,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (admit instanceof Promise && addressedDispatchId) {
           assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
         }
-        const sent = sendPointToPointMessage({
+        const sent = await sendPointToPointWithWorkerVerification({
           params,
           runtime,
           db,

@@ -29,6 +29,7 @@ export class TaskStore extends OrchestrationStore {
     /** Set only for a Task placed on a paired server: one ID for it here and there, from the start's retry key. */
     id?: string
     spec: string
+    verify?: string
     taskTitle?: string
     displayName?: string
     deps?: string[]
@@ -68,9 +69,9 @@ export class TaskStore extends OrchestrationStore {
         `INSERT INTO tasks (
          id, run_id, parent_id, created_by_terminal_handle, created_by_pane_key,
          created_by_process_incarnation, created_by_run_generation,
-         task_title, display_name, spec, status, deps
+         task_title, display_name, spec, verify_command, status, deps
        ) VALUES (
-         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
          CASE WHEN EXISTS (
            SELECT 1
            FROM json_each(?) requested
@@ -93,6 +94,7 @@ export class TaskStore extends OrchestrationStore {
         display.taskTitle || null,
         display.displayName || null,
         task.spec,
+        task.verify ?? null,
         depsJson,
         runId,
         depsJson

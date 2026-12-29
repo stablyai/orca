@@ -11,7 +11,10 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import { abbreviateOrchestrationTasks } from '../../../shared/orchestration/orchestration-task-summary'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -40,7 +43,9 @@ function isTaskStatusValue(value: string): value is (typeof TASK_STATUS_VALUES)[
 export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   'orchestration task-create': async ({ flags, client, cwd, json }) => {
     // Validate flags before the caller lookup so a bad flag fails without any RPC.
+    const verify = getPresentNonBlankStringFlag(flags, 'verify')
     const params = {
+      verify,
       spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
       taskTitle: getOptionalStringFlag(flags, 'task-title'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
@@ -50,11 +55,36 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       run: getPresentNonBlankStringFlag(flags, 'run')
     }
     const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, client)
+    const request = { ...params, callerTerminalHandle }
     const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.taskCreate']>(
       client,
       flags,
       'orchestration.taskCreate',
-      { ...params, callerTerminalHandle }
+      request,
+      verify === undefined
+        ? undefined
+        : {
+            orchestrationCapability: ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY,
+            requestSelection: {
+              paramsForStatus: (status) => {
+                if (
+                  !status ||
+                  typeof status !== 'object' ||
+                  !('capabilities' in status) ||
+                  !Array.isArray(status.capabilities) ||
+                  !status.capabilities.includes(
+                    ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY
+                  )
+                ) {
+                  throw new RuntimeClientError(
+                    'unsupported_capability',
+                    'Update the connected Orca runtime before creating a Task with --verify.'
+                  )
+                }
+                return request
+              }
+            }
+          }
     )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, TASK_RECEIPT_VIEW)
@@ -106,6 +136,10 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
               ? ` -> ${task.assignee_handle} (${task.dispatch_id ?? '?'})`
               : ''
           const lines = [`${head}${assignment}`, `  Spec: ${task.spec.replace(/\r?\n/g, '\n    ')}`]
+          if (task.verification) {
+            const command = 'command' in task.verification ? ` (${task.verification.command})` : ''
+            lines.push(`  Verification: ${task.verification.status ?? 'pending'}${command}`)
+          }
           if (task.result != null) {
             lines.push(`  Result: ${task.result.replace(/\r?\n/g, '\n    ')}`)
           }

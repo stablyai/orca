@@ -112,6 +112,7 @@ export class WorkerStartStore extends OrchestrationStore {
             ? this.orchestration.tasks.createTask({
                 id: params.adoptTaskId,
                 spec: params.taskSpec,
+                verify: params.taskVerification,
                 taskTitle: params.taskTitle,
                 displayName: params.taskDisplayName,
                 deps: params.taskDeps,

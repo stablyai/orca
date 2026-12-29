@@ -24,6 +24,9 @@ export type OrchestrationSendResult = {
   next?: string
   interrupt?: SendInterruptStatus
   warnings?: SendRecipientWarning[]
+  verification?:
+    | { status: 'passed' | 'failed'; exitCode: number | null; outputTail: string }
+    | { status: 'skipped' }
 } & (
   | {
       message: { id: string; run_id?: string }

@@ -31,6 +31,12 @@ export class TaskStatusStore extends OrchestrationStore {
           commitLifecycleWriteTransaction(this.db, transaction)
           return undefined
         }
+        if (status === 'completed' && task.status !== 'completed' && task.verify_command) {
+          throw new OrchestrationError(
+            'invalid_argument',
+            'This Task requires worker verification. Complete it with a verified worker_done.'
+          )
+        }
         const localActive = this.db
           .prepare(
             `SELECT id FROM dispatch_contexts

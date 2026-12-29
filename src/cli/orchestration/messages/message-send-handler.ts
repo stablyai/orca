@@ -44,6 +44,8 @@ import type {
 import {
   buildSendCallOptions,
   formatSendAgentReceipt,
+  formatFullWorkerVerification,
+  formatWorkerVerificationFailure,
   resolveSendDeliveryOptions
 } from './send-interrupt-options'
 
@@ -188,8 +190,17 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         ? { ...response, result: { ...response.result, interrupt: INTERRUPT_UNAVAILABLE } }
         : response
     await requireWorkerDoneSettlement(client, type, sendParams.payload, result.result)
+    const verification = result.result.verification
+    const failedCheck = json ? undefined : formatWorkerVerificationFailure(verification)
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
-      throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)
+      throw new RuntimeClientError(
+        result.result.lifecycle.code,
+        [result.result.lifecycle.reason, failedCheck].filter(Boolean).join('\n'),
+        verification ? { verification } : undefined
+      )
+    }
+    if (verification?.status === 'failed') {
+      process.exitCode = 1
     }
     if (!flags.has('full')) {
       if ('delivery' in result.result) {
@@ -208,7 +219,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           text: (fields) =>
             fields.duplicate
               ? `${DUPLICATE_WITHOUT_MESSAGE_TEXT}\n${formatSendAgentReceipt({ ...fields, next: confirmedNext(fields.next) })}`
-              : formatSendAgentReceipt(fields)
+              : [formatSendAgentReceipt(fields), failedCheck].filter(Boolean).join('\n')
         })
       }
       return
@@ -223,10 +234,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     printResult(rendered, json, (value) => {
       const warnings = 'warnings' in value ? (value.warnings ?? []) : []
       const unlinked = formatUnlinkedQuestion(value)
+      const fullCheck = formatFullWorkerVerification(value.verification)
       const withWarnings = (line: string, receipt: { next?: string } = value): string =>
         withReceiptNext(
           [
             line,
+            ...(fullCheck ? [fullCheck] : []),
             ...(unlinked ? [`Question not linked: ${unlinked}`] : []),
             ...warnings.map((warning) => `Warning: ${warning.message}`),
             ...(value.interrupt
@@ -285,6 +298,7 @@ type SendFields = {
   dispatchId?: string
   queuedFor?: 'run_home' | 'worker'
   lifecycle?: string
+  verification?: string
   autoReleaseAt?: string
   questionNotLinked?: string
   warnings?: string[]
@@ -306,6 +320,7 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
   const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
   const common = {
     lifecycle: lifecycle?.action,
+    verification: value.verification?.status,
     autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
     questionNotLinked: formatUnlinkedQuestion(value),
     warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,

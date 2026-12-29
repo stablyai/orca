@@ -6,6 +6,7 @@ export type StartingWorkerDispatchParams = {
   taskSpec?: string
   /** The paired coordinator's ID for this Task: an existing one is reopened, else the new one takes it. */
   adoptTaskId?: string
+  taskVerification?: string
   taskRunId?: string
   taskCreatedByTerminalHandle?: string
   taskCreatedByPaneKey?: string

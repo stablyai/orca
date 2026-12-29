@@ -1,3 +1,4 @@
+import type { ProcessTerminationBarrier } from '@orca/process-host/process-spec'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import {
   commandLineLength,
@@ -53,6 +54,8 @@ export type WslSpec = WslCommand & {
   env?: Readonly<Record<string, string>>
   timeoutMs?: number
   maxOutputBytes?: number
+  outputCapture?: 'head' | 'tail'
+  termination?: ProcessTerminationBarrier & { wrapGuestArgs: (args: readonly string[]) => string[] }
   signal?: AbortSignal
   /** Asked right before each wsl.exe start (PATH probe, command); false skips it, so a stopped distro stays stopped. */
   canStart?: () => Promise<boolean>
@@ -69,6 +72,7 @@ export type WslResult = {
   timedOut: boolean
   /** True when stdout or stderr hit `maxOutputBytes` and was clipped. */
   outputTruncated?: boolean
+  terminationConfirmed?: boolean
 }
 
 export const DEFAULT_WSL_TIMEOUT_MS = 30_000
@@ -260,7 +264,8 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   }
 
   // Never fall back to a blocking login shell after probe failure (#14288); use default PATH. Measure the complete argv including env before choosing transport.
-  const argvForm = buildGuestArgv(environment, spec, 'argv')
+  const wrapGuestArgs = spec.termination?.wrapGuestArgs ?? ((args: string[]) => args)
+  const argvForm = wrapGuestArgs(buildGuestArgv(environment, spec, 'argv'))
   // Windows counts executable, distro and --exec prefix in the same command-line budget.
   const fullLine = [program, ...buildWslExecArgs(spec.distro, argvForm, { user: spec.user })]
   // Prefer argv to preserve stdin; oversized unbounded hooks must use stdin or fail to spawn.
@@ -271,22 +276,34 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (delivery === 'stdin' && spec.input !== undefined) {
     throw new Error('WSL script is too long to run beside stdin input')
   }
-  const argv = delivery === 'argv' ? argvForm : buildGuestArgv(environment, spec, 'stdin')
+  const argv =
+    delivery === 'argv' ? argvForm : wrapGuestArgs(buildGuestArgv(environment, spec, 'stdin'))
 
   // Probe and command share one deadline; never add an independent probe timeout.
   const remainingMs = Math.max(1, deadline - Date.now())
-  const result = await runProcess({
-    program,
-    args: buildWslExecArgs(spec.distro, argv, { user: spec.user }),
-    cwd: hostCwd,
-    env: buildHostEnv(spec.env),
-    input: delivery === 'stdin' ? spec.script : spec.input,
-    timeoutMs: remainingMs,
-    maxOutputBytes: spec.maxOutputBytes,
-    signal: spec.signal,
-    // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
-    terminationBarrier: true
-  })
+  let terminationConfirmed = false
+  const result = await runProcess(
+    {
+      program,
+      args: buildWslExecArgs(spec.distro, argv, { user: spec.user }),
+      cwd: hostCwd,
+      env: buildHostEnv(spec.env),
+      input: delivery === 'stdin' ? spec.script : spec.input,
+      timeoutMs: remainingMs,
+      maxOutputBytes: spec.maxOutputBytes,
+      signal: spec.signal,
+      ...(spec.termination
+        ? {
+            onTreeTerminationVerified: () => {
+              terminationConfirmed = true
+            }
+          }
+        : {}),
+      // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
+      terminationBarrier: spec.termination ?? true
+    },
+    spec.outputCapture
+  )
   // Any run starts its distro; a background gate must stop holding "stopped" for it.
   signalWslDistroLaunched(spec.distro)
 
@@ -296,6 +313,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     stdout: result.stdout,
     stderr: result.stderr,
     timedOut: result.timedOut,
-    outputTruncated: result.outputTruncated ?? false
+    outputTruncated: result.outputTruncated ?? false,
+    ...(spec.termination ? { terminationConfirmed } : {})
   }
 }

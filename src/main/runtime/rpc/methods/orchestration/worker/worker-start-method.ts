@@ -1,3 +1,7 @@
+import {
+  validateAdoptedWorkerVerification,
+  validateLegacyWorkerVerification
+} from './start/launch/worker-start-validation'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -113,6 +117,7 @@ export async function startWorker(
         })
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
+    validateLegacyWorkerVerification(existingTask, params.on)
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
       params: linkedParams,
@@ -186,7 +191,10 @@ export async function prepareWorkerStart(
       { effectsApplied: false }
     )
   }
-  if (params.adoptTaskId !== undefined && orchestrationCaller?.kind !== 'peer') {
+  if (
+    (params.adoptTaskId !== undefined || params.adoptVerification !== undefined) &&
+    (orchestrationCaller?.kind !== 'peer' || !params.adoptTaskId)
+  ) {
     throw new OrchestrationError(
       'invalid_argument',
       'Only the paired Orca coordinating a Run names its Task IDs. No effects were applied.',
@@ -217,6 +225,8 @@ export async function prepareWorkerStart(
     assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
+  const adoptedTask = params.adoptTaskId ? db.tasks.getTask(params.adoptTaskId) : undefined
+  validateAdoptedWorkerVerification(adoptedTask, params.adoptVerification)
   const coordinator = resolveOrchestrationCaller(runtime, {
     callerTerminalHandle: params.from,
     callerEvidence: orchestrationCompatibilityEvidence,

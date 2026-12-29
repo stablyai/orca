@@ -42,6 +42,16 @@ type DispatchSummary = { id: string; task_id: string; status: string }
 type GateSummary = { id: string; task_id: string; status: string }
 
 type OrchestrationTask = {
+  verification?:
+    | {
+        command: string
+        status: 'passed' | 'failed' | null
+        dispatchId: string | null
+        exitCode: number | null
+        outputTail: string
+        failedChecks: number
+      }
+    | { status: 'skipped' }
   id: string
   spec: string
   task_title?: string | null

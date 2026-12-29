@@ -3,6 +3,7 @@ import {
   type RemoteOwnedWorkerMail,
   type RemoteOwnedWorkerState
 } from '../../../../../shared/orchestration/remote-owned-wire'
+import { lifecycleRejectionCode } from '../lifecycle-rejection-marker'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import { OrchestrationError } from '../../orchestration-error'
 import type { MessageType, RunRow } from '../orchestration-records'
@@ -178,9 +179,32 @@ function importWorkerMail(
   mail: RemoteOwnedWorkerMail,
   deletedChat: ((run: RunRow) => string | undefined) | undefined
 ): ImportedRemoteOwnedMail | undefined {
+  const existing = db.inbox.getMessageById(mail.id)
+  const rejectedVerification =
+    mail.message.type === 'worker_done' &&
+    lifecycleRejectionCode(mail.message.payload) === 'verification_failed'
+  if (existing) {
+    const to = `run:${link.run_id}`
+    if (
+      rejectedVerification &&
+      mail.dispatchId &&
+      mail.message.payload &&
+      db.inbox.convertLifecycleMessageToRejection(existing, {
+        to,
+        dispatchId: mail.dispatchId,
+        subject: mail.message.subject,
+        body: mail.message.body,
+        payload: mail.message.payload,
+        priority: mail.message.priority
+      })
+    ) {
+      return { to, type: 'worker_done' }
+    }
+    return undefined
+  }
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
-    if (mail.message.type === 'worker_done') {
+    if (mail.message.type === 'worker_done' && !rejectedVerification) {
       recordRemoteDispatchReport(db, mail.dispatchId, mail.message.subject)
     }
     if (mail.message.type === 'question') {
@@ -192,9 +216,6 @@ function importWorkerMail(
         )
         .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
     }
-  }
-  if (db.inbox.getMessageById(mail.id)) {
-    return undefined
   }
   const to = `run:${link.run_id}`
   const presented = presentImportedPeerItem({
@@ -287,16 +308,26 @@ function importWorkerState(
     // Task status it carries is an earlier attempt's result, never this one's.
     return undefined
   }
+  const current = currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
+  if (current && task.verification && !state.removed && !record.task_settled_here) {
+    const local = db.tasks.getTask(dispatch.taskId)
+    if (local?.verify_command && (local.status === 'dispatched' || local.status === 'blocked')) {
+      db.lifecycle.transitionLifecycle({
+        entity: 'task',
+        id: local.id,
+        from: local.status,
+        to: local.status,
+        projection: {
+          verification_receipt: JSON.stringify({ ...task.verification, dispatchId: dispatch.id })
+        }
+      })
+    }
+  }
   // The Task here follows the server's Task through the ordinary owner's Task half, unless this
   // Orca already settled it for this attempt: the first result stands.
   // The server's restart recovery lost its worker and readied its Task: as the local rule does,
   // the Task here is ready for a fresh start. Ready is no result, so it applies even if settled here.
-  if (
-    task.status === 'ready' &&
-    !state.removed &&
-    isRemoteDispatchTerminal(record) &&
-    currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
-  ) {
+  if (task.status === 'ready' && !state.removed && isRemoteDispatchTerminal(record) && current) {
     settleTaskAfterLostWorker(db, dispatch.taskId, 'ready')
     return undefined
   }
@@ -320,10 +351,7 @@ function importWorkerState(
       result: task.result ?? '',
       correctedUnobservedPrompt: state.correctedUnobservedPrompt
     })
-  } else if (
-    task.status === 'blocked' &&
-    currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
-  ) {
+  } else if (task.status === 'blocked' && current) {
     reconcileTaskAfterDispatchInterruption(db, dispatch.taskId, dispatch.id)
   }
   return undefined

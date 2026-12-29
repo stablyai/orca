@@ -155,7 +155,8 @@ export function transitionLifecycleWithDb(
     (current.state === 'failed' ||
       (params.entity === 'dispatch' && current.state === 'circuit_broken')) &&
     ((params.entity === 'task' && params.to === 'completed') ||
-      (params.entity === 'dispatch' && params.to === 'completed') ||
+      (params.entity === 'dispatch' &&
+        (params.to === 'completed' || params.to === 'circuit_broken')) ||
       (params.entity === 'worker' && params.to === 'succeeded'))
   if (!legal.includes(params.to) && !promptReportCorrection) {
     throw new OrchestrationError(
@@ -167,7 +168,10 @@ export function transitionLifecycleWithDb(
 
   const projection = Object.entries(params.projection ?? {})
   for (const [column] of projection) {
-    if (!PROJECTION_COLUMNS.has(column)) {
+    if (
+      !PROJECTION_COLUMNS.has(column) &&
+      !(params.entity === 'task' && column === 'verification_receipt')
+    ) {
       throw new Error(`Unsupported lifecycle projection column: ${column}`)
     }
   }

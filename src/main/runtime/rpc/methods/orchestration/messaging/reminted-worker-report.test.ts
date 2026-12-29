@@ -8,6 +8,9 @@ import type { DispatchContextRow } from '../../../../orchestration/db/orchestrat
 import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration/orchestration-compatibility-evidence'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { SendParams } from './send-params'
+import { sendPointToPointMessage } from './send-point-to-point'
 
 const STALE_HANDLE = 'term_exported-before-restart'
 const REMINTED_HANDLE = 'term_reissued-after-restart'
@@ -92,10 +95,76 @@ describe('worker reports after a restart reissues the worker terminal handle', (
 
     const result = await sendWorkerDone(taskId, dispatch.id, workerEnv())
 
-    expect(result).not.toMatchObject({ lifecycle: { action: 'rejected' } })
-    expect(result).toMatchObject({ message: { type: 'worker_done' } })
+    expect(result).toMatchObject({
+      message: { type: 'worker_done' },
+      lifecycle: { action: 'completed' },
+      verification: { status: 'skipped' }
+    })
+    await expect(
+      harness.call(
+        'orchestration.taskList',
+        { callerTerminalHandle: 'term_coord', run: dispatch.run_id },
+        ctx
+      )
+    ).resolves.toMatchObject({
+      tasks: [{ id: taskId, status: 'completed', verification: { status: 'skipped' } }]
+    })
     expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('completed')
     expect(db.tasks.getTask(taskId)?.status).toBe('completed')
+  })
+
+  it('files a verified helper report with the Run when its creator settled during verification', () => {
+    ;({ db, runtime } = harness.setup())
+    const run = db.runs.createRun({
+      objective: 'Verify the helper report',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: null
+    })
+    const creatorTask = db.tasks.createTask({ runId: run.id, spec: 'Delegate the check' })
+    const creator = createRootDispatch(db, creatorTask.id, 'term_creator')
+    const task = db.tasks.createTask({ runId: run.id, spec: 'Run the check', verify: 'test' })
+    const helper = db.dispatches.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_helper',
+      creator: { kind: 'terminal', handle: 'term_creator' },
+      maxDepth: 5
+    })
+    const capturedMailbox = dispatchReportMailbox(db, helper)
+    expect(capturedMailbox).toBe(`dispatch:${creator.id}`)
+    db.dispatchCompletion.failDispatch(creator.id, 'Creator finished first')
+
+    const { receipt } = sendPointToPointMessage(
+      {
+        db,
+        runtime,
+        from: 'term_helper',
+        to: capturedMailbox,
+        dispatchId: helper.id,
+        redirectedDispatchId: undefined,
+        messageRunId: run.id,
+        params: SendParams.parse({
+          subject: 'Check finished',
+          type: 'worker_done',
+          payload: JSON.stringify({ taskId: task.id, dispatchId: helper.id, outcome: 'succeeded' })
+        }),
+        senderPaneKey: undefined,
+        legacyCoordinatorRunId: undefined,
+        resolveProcessIncarnation: () => undefined,
+        revalidateLegacyCoordinator: undefined,
+        recordMutationReceipt: undefined,
+        markWorkerDoneMutationEffectFree: undefined,
+        takenByWaiter: false,
+        sentSessionRequest: null,
+        mutationReceiptKey: undefined,
+        withSendWarnings: (value) => value,
+        bindGroupMail: () => {}
+      },
+      { status: 'passed', exitCode: 0, outputTail: 'check passed' }
+    )
+    expect(receipt).toMatchObject({
+      message: { to_handle: `run:${run.id}` },
+      lifecycle: { action: 'completed' }
+    })
   })
 
   it('still refuses when the worker pane records a replacement incarnation', async () => {

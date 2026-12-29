@@ -35,7 +35,8 @@ export const TASK_LIST_VIEW: OrchestrationAgentView<
       deps: task.deps && task.deps !== '[]' ? task.deps : undefined,
       parentId: task.parent_id ?? undefined,
       dispatchId: task.dispatch_id ?? undefined,
-      assignee: task.assignee_handle ?? undefined
+      assignee: task.assignee_handle ?? undefined,
+      verification: task.verification?.status ?? (task.verification ? 'pending' : undefined)
     })),
     runId: r.runId,
     legacyReadOnly: r.legacyReadOnly || undefined

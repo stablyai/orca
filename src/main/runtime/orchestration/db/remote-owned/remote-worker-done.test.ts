@@ -137,6 +137,31 @@ describe('worker_done from a worker on a paired server', () => {
     expect(getRemoteDispatch(home, dispatchId)).toMatchObject(times)
   })
 
+  it('replaces an already acknowledged completion report with its verification rejection', () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    const { message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    const transferred = server.relayAcks.listPendingFederationRelay(link.conversation_id, 'to_home')
+    server.relayAcks.acknowledgeFederationRelay({
+      dispatchId: link.conversation_id,
+      direction: 'to_home',
+      throughSequence: transferred.at(-1)!.sequence
+    })
+    home.inbox.markAsRead([message.id], { kind: 'orca' })
+    server.inbox.convertLifecycleMessageToRejection(
+      message.id,
+      'verification_failed',
+      'The check failed.'
+    )
+    importQueuedHome()
+
+    expect(home.inbox.getMessageById(message.id)).toMatchObject({
+      subject: 'Rejected worker_done: done',
+      body: 'Orca rejected this worker_done: The check failed.\n\nOriginal body:\nreport',
+      read: 0
+    })
+    expect(getRemoteDispatch(home, dispatchId)?.last_report).toBeNull()
+  })
+
   it('keeps an acknowledged worker report unread until its own coordinator reads it', async () => {
     const dispatchId = startOnServer(TASK, 'term_worker')
     recordRemoteStart(home, {

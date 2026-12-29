@@ -1,3 +1,4 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import { formatAgentFieldsText } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
 import type { SendInterruptStatus } from '../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -105,5 +106,26 @@ export function formatSendAgentReceipt({
       ? `${summary}\ninterrupt: ${escapeTerminalControlCharacters(interrupt, true)}`
       : summary,
     { next }
+  )
+}
+
+export function formatWorkerVerificationFailure(
+  verification: OrchestrationSendResult['verification']
+): string | undefined {
+  if (verification?.status !== 'failed') {
+    return undefined
+  }
+  const exit =
+    verification.exitCode === null ? 'exit status unavailable' : `exit ${verification.exitCode}`
+  const output = escapeTerminalControlCharacters(verification.outputTail)
+  return [`Verification failed (${exit}).`, output].filter(Boolean).join('\n')
+}
+
+export function formatFullWorkerVerification(
+  verification: OrchestrationSendResult['verification']
+): string | undefined {
+  return (
+    formatWorkerVerificationFailure(verification) ??
+    (verification && `Verification: ${verification.status}`)
   )
 }

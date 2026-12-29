@@ -141,30 +141,83 @@ export class MessageInboxStore extends OrchestrationStore {
     messageId: string,
     code: string,
     reason: string
+  ): MessageRow | undefined
+  convertLifecycleMessageToRejection(
+    message: MessageRow,
+    replacement: {
+      to: string
+      dispatchId: string
+      subject: string
+      body: string
+      payload: string
+      priority: string
+    }
+  ): MessageRow | undefined
+  convertLifecycleMessageToRejection(
+    source: string | MessageRow,
+    rejection:
+      | string
+      | {
+          to: string
+          dispatchId: string
+          subject: string
+          body: string
+          payload: string
+          priority: string
+        },
+    reason?: string
   ): MessageRow | undefined {
+    const messageId = typeof source === 'string' ? source : source.id
     return this.notifyCrewAfter('convertLifecycleMessageToRejection', messageId, () => {
-      const message = this.getMessageById(messageId)
+      const replacement = typeof rejection === 'string' ? undefined : rejection
+      const message = typeof source === 'string' ? this.getMessageById(source) : source
       if (
         !message ||
         !['worker_done', 'heartbeat', 'escalation', 'decision_gate'].includes(message.type)
       ) {
-        return message
+        return replacement ? undefined : message
       }
 
-      const originalBody = message.body ? `\n\nOriginal body:\n${message.body}` : ''
-      const body = `Orca rejected this ${message.type}: ${reason}${originalBody}`
-      const payload = addLifecycleRejectionMarker(message.payload, code, reason)
-      // Keep rejected lifecycle signals auditable but non-actionable on read paths.
-      this.db
+      const originalBody = message.body
+        ? `
+
+Original body:
+${message.body}`
+        : ''
+      const body =
+        replacement?.body ?? `Orca rejected this ${message.type}: ${reason}${originalBody}`
+      const payload =
+        typeof rejection === 'string'
+          ? addLifecycleRejectionMarker(message.payload, rejection, reason ?? '')
+          : rejection.payload
+      const rewritten = this.db
         .prepare(
           `UPDATE messages
        SET type = CASE WHEN type IN ('escalation', 'decision_gate') THEN 'status' ELSE type END,
-           priority = 'high', subject = ?, body = ?, payload = ?
-       WHERE id = ?`
+           priority = ?, subject = ?, body = ?, payload = ?,
+           read = CASE WHEN ?5 THEN 0 ELSE read END,
+           delivered_at = CASE WHEN ?5 THEN NULL ELSE delivered_at END
+       WHERE id = ? AND (NOT ?5 OR (
+         to_handle = ? AND type = 'worker_done' AND payload IS NOT ?4
+         AND EXISTS (SELECT 1 FROM message_dispatch_provenance p
+           WHERE p.message_id = messages.id AND p.dispatch_id = ?)
+       ))`
         )
-        .run(`Rejected ${message.type}: ${message.subject}`, body, payload, messageId)
+        .run(
+          replacement?.priority ?? 'high',
+          replacement?.subject ?? `Rejected ${message.type}: ${message.subject}`,
+          body,
+          payload,
+          replacement ? 1 : 0,
+          messageId,
+          replacement?.to ?? null,
+          replacement?.dispatchId ?? null
+        )
+      if (!rewritten.changes) {
+        return undefined
+      }
       // Cached readers hold its old type and priority, or have scanned past its new place.
-      if (message.read === 0) {
+      if (replacement || message.read === 0) {
         resetRunMailboxAudienceCache(this.orchestration, message.to_handle)
         resetRunMailboxAudienceCache(this.orchestration, `direct:${message.to_handle}`)
       }

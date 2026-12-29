@@ -1,8 +1,10 @@
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { OrchestrationError } from '../../orchestration-error'
 import { AGENT_PROMPT_STALLED_ERROR } from '../../../terminal/input/agent-prompt-submission-verification'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   DispatchContextRow,
+  MessageRow,
   TaskRow,
   WorkerDispatchState
 } from '../../db/orchestration-records'
@@ -90,4 +92,35 @@ function laterAttemptRecordedResult(
       : undefined
   }
   return false
+}
+
+export function canVerifyWorkerReport(db: OrchestrationDb, dispatch: DispatchContextRow): boolean {
+  if (dispatch.status === 'pending' || dispatch.status === 'dispatched') {
+    return true
+  }
+  const task = db.tasks.getTask(dispatch.task_id)
+  return Boolean(task && reportCorrectsUnobservedPrompt(db, dispatch, task))
+}
+
+// Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
+function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
+  if (assigneePaneKey === senderPaneKey) {
+    return true
+  }
+  const assigneeLeaf = parsePaneKey(assigneePaneKey)?.leafId
+  const senderLeaf = parsePaneKey(senderPaneKey)?.leafId
+  return Boolean(assigneeLeaf && senderLeaf && assigneeLeaf === senderLeaf)
+}
+
+export function hasLifecycleAuthority(
+  dispatch: { assignee_handle: string | null; assignee_pane_key: string | null },
+  msg: Pick<MessageRow, 'from_handle' | 'sender_pane_key'>
+): boolean {
+  if (dispatch.assignee_pane_key) {
+    return Boolean(
+      msg.sender_pane_key && isSamePane(dispatch.assignee_pane_key, msg.sender_pane_key)
+    )
+  }
+  // Legacy rows require the recorded handle; payload knowledge alone grants no authority.
+  return dispatch.assignee_handle === msg.from_handle
 }
