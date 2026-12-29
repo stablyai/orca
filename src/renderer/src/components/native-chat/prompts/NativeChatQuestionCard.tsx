@@ -63,6 +63,8 @@ export function NativeChatQuestionCard({
   const t = useTranslate()
   const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
   const cardRef = useRef<HTMLDivElement>(null)
+  const localAnswerRef = useRef<HTMLTextAreaElement>(null)
+  const answerRef = answerInputRef ?? localAnswerRef
   const surfaceRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
@@ -301,7 +303,7 @@ export function NativeChatQuestionCard({
       disabled={isSubmitting}
       takesFocus={q.options.length === 0}
       placeholder={answerPlaceholder}
-      inputRef={answerInputRef}
+      inputRef={answerRef}
       onChange={(value) => setOther(index, value)}
       onPointerChoose={() => {
         autoAdvance.cancel()
@@ -320,7 +322,14 @@ export function NativeChatQuestionCard({
         className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-4 mt-2')}
         files={attachments.list(index)}
         hostEnvironmentId={attachments.hostEnvironmentId}
-        onRemove={isSubmitting ? undefined : attachments.remove}
+        onRemove={
+          isSubmitting
+            ? undefined
+            : (id) => {
+                attachments.remove(id)
+                answerRef.current?.focus({ preventScroll: true })
+              }
+        }
       />
     ) : null
 

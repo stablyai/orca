@@ -148,7 +148,9 @@ export async function sendTerminalStreamInput(
   const floorClaim: MobileInputFloorClaimHolder = { current: null }
   const settlement = args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}
   try {
-    const ptyId = clientId ? runtime.resolveLiveLeafForHandle(args.terminal)?.ptyId : undefined
+    const ptyId = clientId
+      ? runtime.parts.records.resolveLiveLeafForHandle(args.terminal)?.ptyId
+      : undefined
     if (ptyId && clientId && getTerminalInputSequenceLedger(runtime).isClosing(ptyId, clientId)) {
       return 'rejected'
     }
@@ -306,7 +308,10 @@ export function assertTerminalSendExactPtyBinding(
   expectedPtyId: string | undefined
 ): void {
   try {
-    if (expectedPtyId && runtime.resolveLiveLeafForHandle(handle)?.ptyId === expectedPtyId) {
+    if (
+      expectedPtyId &&
+      runtime.parts.records.resolveLiveLeafForHandle(handle)?.ptyId === expectedPtyId
+    ) {
       return
     }
   } catch {

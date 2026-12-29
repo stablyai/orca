@@ -237,7 +237,7 @@ export async function startThread(
         }
       )
       options.onStarted?.(opened)
-      return true
+      return opened
     }
     const target = getDetectionTargetIdentityForWorktree(initialLaunchState, worktreeId)
     const agent =

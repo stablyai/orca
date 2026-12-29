@@ -35,8 +35,8 @@ const HELD_DONE_SETTLE_MS = 30_000
 const OBSERVE_DEADLINE_MS = 6 * 60 * 60 * 1000
 
 export type AutomationRunTerminalHost = {
-  getTerminalHandleForPaneKey(paneKey: string): string | null
   parts: {
+    records: { getTerminalHandleForPaneKey(paneKey: string): string | null }
     input: {
       waitForTerminal(
         handle: string,
@@ -205,7 +205,9 @@ export function createRuntimeAutomationRunTerminalObserver(
   return {
     onBlocked,
     resolveRunTerminal: (run) =>
-      run.terminalPaneKey ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey) : null,
+      run.terminalPaneKey
+        ? runtime.parts.records.getTerminalHandleForPaneKey(run.terminalPaneKey)
+        : null,
     observeCompletion: async (handle, { signal, run }) => {
       const startedAt = Date.now()
       const runStartedAt = run?.startedAt ?? run?.dispatchedAt ?? startedAt
@@ -232,7 +234,8 @@ export function createRuntimeAutomationRunTerminalObserver(
           if (continuedFrom === null) {
             return await watch
           }
-          terminal = runtime.getTerminalHandleForPaneKey(run.terminalPaneKey) ?? terminal
+          terminal =
+            runtime.parts.records.getTerminalHandleForPaneKey(run.terminalPaneKey) ?? terminal
           watched = { ...run, dispatchedAt: continuedFrom + 1 }
           agentStartedAt = Date.now()
         } finally {

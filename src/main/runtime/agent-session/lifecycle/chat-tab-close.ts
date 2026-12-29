@@ -32,7 +32,7 @@ export async function closeChatTab(
   requireHost: () => StructuredAgentSessionHost,
   options: ChatTabCloseOptions = {}
 ): Promise<boolean> {
-  const keepRunning = runsForBot(runtime.bots, sessionId)
+  const keepRunning = runsForBot(runtime.parts.bots.records, sessionId)
   const onlyIfClosed = options.onlyIfClosed === true
   // Record close before requiring host so even failed closes fence racing creates.
   if (!keepRunning && !onlyIfClosed) {

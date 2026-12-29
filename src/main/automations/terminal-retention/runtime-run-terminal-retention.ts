@@ -6,6 +6,7 @@ import {
 } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import type { PtyHostPart } from '../../runtime/terminal/lifecycle/pty-host-part'
 import type { AutomationService } from '../automation-service'
 import {
@@ -18,20 +19,22 @@ import { keptRunOutcome, observeRunSession, recordRunSession } from './runtime-r
 import { readTerminalSnapshot } from '../observation/run-terminal-snapshot'
 import { automationRunChats, isChatRun, type RunChatSessions } from './automation-run-chats'
 
-export type RunOwnHandleRuntime = Pick<
-  OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle'
-> & { parts: { ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'> } }
+export type RunOwnHandleRuntime = {
+  parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle'>
+    ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'>
+  }
+}
 
 /** Reject reused pane handles whose PTY no longer belongs to this run, or has exited. */
 export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): string | null {
   const handle = run.terminalPaneKey
-    ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey)
+    ? runtime.parts.records.getTerminalHandleForPaneKey(run.terminalPaneKey)
     : null
   // A closed pane's handle still resolves to its PTY for exit waits; only the exit verdict tells.
   return handle &&
     run.terminalPtyId &&
-    runtime.getTerminalPtyIdForHandle(handle) === run.terminalPtyId &&
+    runtime.parts.records.getTerminalPtyIdForHandle(handle) === run.terminalPtyId &&
     runtime.parts.ptyHost.getPtyLivenessVerdict(run.terminalPtyId)?.status !== 'exited'
     ? handle
     : null
