@@ -16787,7 +16787,6 @@
             "panel": {
               "content": {
                 "755be805f6": "Sin comentarios",
-                "751f7c6e5c": "Mostrando los primeros 100 comentarios por fuente",
                 "94557d68e2": "Comentarios",
                 "3fff651d32": "Añadir un comentario de PR",
                 "ea9fd5ed6a": "Iniciar conversación...",
@@ -16802,7 +16801,6 @@
                 "d3923d18fe": "Ir al comentario",
                 "1abb17aac9": "Más",
                 "74c6885b8a": "Más acciones de comentarios",
-                "cbcc4ab3db": "Mostrando los primeros 100 checks",
                 "0dca6bfab5": "Abrir detalles del check",
                 "991f50c7e4": "No hay checks configurados",
                 "e15a8b77ef": "No hay detalles de este check para mostrar aquí.",
@@ -26513,6 +26511,9 @@
           "threads": "Lista plana de agentes",
           "workspaces": "Agentes agrupados por worktree de git",
           "example": "Ejemplo",
+          "exampleRedirectTask": "Corregir el bucle de redirección",
+          "exampleTestsTask": "Añadir pruebas de inicio de sesión",
+          "exampleThemeTask": "Actualizar los colores del tema",
           "done": "Listo"
         }
       }
@@ -38118,6 +38119,9 @@
     "unsaved": "Guarda este archivo antes de moverlo a otra ventana.",
     "alreadyOpen": "Este archivo ya está abierto en ese espacio de trabajo.",
     "failed": "No se pudo mover la pestaña a ese espacio de trabajo.",
-    "otherHost": "Las pestañas solo se pueden mover entre espacios de trabajo del mismo host."
+    "otherHost": "Las pestañas solo se pueden mover entre espacios de trabajo del mismo host.",
+    "menuItem": "Mover a espacio de trabajo…",
+    "title": "Mover pestaña a espacio de trabajo",
+    "description": "Elige un espacio de trabajo del mismo host."
   }
 }

@@ -158,7 +158,7 @@ export function CommentRow({
     !isReply && onQueueForAgent ? <QueueForAgentButton onQueueForAgent={onQueueForAgent} /> : null
 
   const hoverActions = !editing ? (
-    <div className="flex items-center gap-0.5 can-hover:opacity-0 group-hover/comment:opacity-100 transition-opacity">
+    <div className="flex items-center gap-0.5 can-hover:opacity-0 group-hover/comment:opacity-100 has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:opacity-100 transition-opacity">
       {showResolve &&
         comment.threadId != null &&
         onResolve &&
