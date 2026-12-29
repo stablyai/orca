@@ -3,7 +3,7 @@ import { CheckCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
-/** `onShowRead` when Unreads is hiding read rows, `onClearFilters` when status/search filters hide rows. */
+/** `onShowRead` when Unreads is hiding read rows, `onClearFilters` when source/status/search filters hide rows. */
 export function ActivityInboxEmpty({
   onShowRead,
   onClearFilters
