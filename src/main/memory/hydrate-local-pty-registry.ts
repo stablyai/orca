@@ -175,7 +175,7 @@ async function hydrateLocalPtyRegistry(
       }
       const { repo, paths } = result.value
       for (const path of paths) {
-        const worktreeId = `${repo.id}::${path}`
+        const worktreeId = composeWorktreeId(repo.id, path)
         const key = worktreeIdentityKey(worktreeId)
         const existing = liveGitWorktreeIdsByKey.get(key)
         liveGitWorktreeIdsByKey.set(
