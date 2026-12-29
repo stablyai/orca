@@ -172,6 +172,21 @@ describe('restartCodexPanes', () => {
     expect(notices().replaced).toEqual(notice)
   })
 
+  it('never restarts onto an account chosen after the click', async () => {
+    const switchTo = (nextAccountLabel: string, ...ptyIds: string[]) =>
+      useAppStore
+        .getState()
+        .markCodexRestartNotices(ptyIds.map((ptyId) => ({ ptyId, ...notice, nextAccountLabel })))
+    void restartCodexPanes(PTYS.slice(0, 4))
+    useAppStore.getState().dismissCodexRestartNotices(['p1', 'p2'])
+    switchTo('three', 'p1', 'p2', 'p3')
+    switchTo('two', 'p2', 'p4')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(pending()).toEqual(['p4'])
+    expect(notices().p1).toEqual({ ...notice, nextAccountLabel: 'three' })
+    expect(notices().p2).toEqual(notice)
+  })
+
   it('asks again, once, for a restart that waited until its terminal was opened', async () => {
     void restartCodexPanes(['p1'])
     answers.p1(read('codex'))
