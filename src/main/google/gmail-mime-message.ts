@@ -14,6 +14,7 @@ export type MimeDraft = {
   bcc: string[]
   subject: string
   body: string
+  html?: string
   inReplyTo?: string
   references?: string
   attachments: MimeAttachment[]
@@ -166,15 +167,23 @@ export function buildMimeMessage(
     '',
     base64Lines(Buffer.from(draft.body.replace(/\r?\n/g, '\r\n')))
   ]
+  const alternativeBoundary = `${boundary}-alt`
+  const alternative = draft.html === undefined ? text : [
+    `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`, '',
+    `--${alternativeBoundary}`, ...text,
+    `--${alternativeBoundary}`,
+    'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '',
+    base64Lines(Buffer.from(draft.html)), `--${alternativeBoundary}--`
+  ]
   if (draft.attachments.length === 0) {
-    return [...headers, ...text].join('\r\n')
+    return [...headers, ...alternative].join('\r\n')
   }
   return [
     ...headers,
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
     '',
     `--${boundary}`,
-    ...text,
+    ...alternative,
     ...draft.attachments.flatMap((attachment) => [
       `--${boundary}`,
       `Content-Type: ${mimeTypeOf(attachment)}`,
