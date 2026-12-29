@@ -74,6 +74,8 @@ function mapMRFile(raw: RawMRFile): GitLabMRFile {
 // Same cap as GitHub pull request files.
 const MAX_MR_FILES = 300
 const MR_FILES_PAGE_SIZE = 100
+// Phones and web clients drop the whole details reply after 30 s.
+const MR_EXTRA_FILES_BUDGET_MS = 10_000
 // Stock GitLab clamps oversized per_page; some customized deployments reject values above its default 20.
 const MR_FILES_FALLBACK_PAGE_SIZE = 20
 // Phones reject a details reply over 8 MiB, so files past the first 100 lose their diff text beyond this total.
@@ -91,21 +93,28 @@ export async function fetchMRFiles(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabMRFile[]> {
-  const read = (endpoint: string): Promise<GlabApiResponse> =>
+  const read = (endpoint: string, signal?: AbortSignal): Promise<GlabApiResponse> =>
     glabApiWithHeaders(
       [
         ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/${endpoint}`
       ],
-      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
+      { ...glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions), signal }
     )
   const readDiffs = async (pageSize: number): Promise<RawMRFile[]> => {
     const files: RawMRFile[] = []
+    let extraFilesSignal: AbortSignal | undefined
     for (let page = 1; page <= MR_FILES_MAX_PAGES && files.length < MAX_MR_FILES; page += 1) {
+      if (files.length >= MR_FILES_PAGE_SIZE) {
+        extraFilesSignal ??= AbortSignal.timeout(MR_EXTRA_FILES_BUDGET_MS)
+      }
       let rows: RawMRFile[]
       let nextPage: string | undefined
       try {
-        const { body, headers } = await read(`diffs?per_page=${pageSize}&page=${page}`)
+        const { body, headers } = await read(
+          `diffs?per_page=${pageSize}&page=${page}`,
+          extraFilesSignal
+        )
         rows = parseGlabJsonList<RawMRFile>(body)
         nextPage = headers['x-next-page']
       } catch (error) {
