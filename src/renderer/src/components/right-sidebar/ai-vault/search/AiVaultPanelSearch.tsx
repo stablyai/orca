@@ -181,7 +181,7 @@ export function AiVaultPanelSearch({
           className="space-y-2 border-b border-sidebar-border px-3 py-3 text-xs text-muted-foreground"
           role="status"
         >
-          {listIncomplete && (
+          {listIncomplete && !noAgents && (
             <p>
               {t(
                 'sessionSearch.panel.listIncomplete',
