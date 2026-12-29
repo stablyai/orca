@@ -100,11 +100,15 @@ export function ProjectMemberCard({
   const [syncedBaseBranch, setSyncedBaseBranch] = useState(member.defaultBaseBranch)
   if (syncedRemote !== member.defaultRemote) {
     setSyncedRemote(member.defaultRemote)
-    setRemoteDraft(member.defaultRemote ?? '')
+    setRemoteDraft((draft) =>
+      draft === (syncedRemote ?? '') ? (member.defaultRemote ?? '') : draft
+    )
   }
   if (syncedBaseBranch !== member.defaultBaseBranch) {
     setSyncedBaseBranch(member.defaultBaseBranch)
-    setBaseBranchDraft(member.defaultBaseBranch ?? '')
+    setBaseBranchDraft((draft) =>
+      draft === (syncedBaseBranch ?? '') ? (member.defaultBaseBranch ?? '') : draft
+    )
   }
   const remote = recognizeGitRemote(remoteIdentity)
   const commitDefaults = async (): Promise<void> => {
@@ -113,7 +117,9 @@ export function ProjectMemberCard({
     }
     const nextRemote = remoteDraft.trim() || undefined
     const nextBase = baseBranchDraft.trim() || undefined
-    if (nextRemote === member.defaultRemote && nextBase === member.defaultBaseBranch) {
+    // During a save, `member` is still the old one, so a text put back to it is a change.
+    const unchanged = nextRemote === member.defaultRemote && nextBase === member.defaultBaseBranch
+    if (unchanged && !saving) {
       return
     }
     await onUpdateDefaults({ defaultRemote: nextRemote, defaultBaseBranch: nextBase })
@@ -213,7 +219,6 @@ export function ProjectMemberCard({
                       event.currentTarget.blur()
                     }
                   }}
-                  disabled={saving}
                   placeholder={t('settings.project.members.defaultRemotePlaceholder', 'origin')}
                   className="h-6 w-24 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
                   aria-label={t('settings.project.members.defaultRemoteAria', 'Default git remote')}
@@ -231,7 +236,6 @@ export function ProjectMemberCard({
                       event.currentTarget.blur()
                     }
                   }}
-                  disabled={saving}
                   placeholder={t('settings.project.members.defaultBasePlaceholder', 'Default')}
                   className="h-6 w-32 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
                   aria-label={t(

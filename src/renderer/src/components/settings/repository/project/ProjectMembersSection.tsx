@@ -13,6 +13,8 @@ import type {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -44,6 +46,13 @@ function defaultMemberForRepo(repo: Repo): ProjectMember {
   }
 }
 
+function membersOf(project: Project | null | undefined, repo: Repo): ProjectMember[] {
+  return project?.members?.length ? project.members : [defaultMemberForRepo(repo)]
+}
+
+// Fields stay usable during a save, so the next save waits and starts from what this one stored.
+const pendingWrites = new Map<string, Promise<void>>()
+
 export function ProjectMembersSection({
   repo,
   project,
@@ -55,12 +64,7 @@ export function ProjectMembersSection({
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
-  const members = useMemo<ProjectMember[]>(() => {
-    if (project?.members && project.members.length > 0) {
-      return project.members
-    }
-    return [defaultMemberForRepo(repo)]
-  }, [project?.members, repo])
+  const members = useMemo(() => membersOf(project, repo), [project, repo])
 
   const repoById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos])
 
@@ -108,10 +112,15 @@ export function ProjectMembersSection({
     return null
   }
 
-  const persistMembers = (nextMembers: ProjectMember[]): Promise<boolean> => {
+  const persistMembers = (
+    change: (current: ProjectMember[]) => ProjectMember[]
+  ): Promise<boolean> => {
     setSaving(true)
     setErrorText(null)
-    return Promise.resolve(updateProject(project.id, { members: nextMembers })).then(
+    return runKeyedSerializedOperation(pendingWrites, project.id, async () => {
+      const latest = useAppStore.getState().projects.find((entry) => entry.id === project.id)
+      return updateProject(project.id, { members: change(membersOf(latest, repo)) })
+    }).then(
       (result) => {
         setSaving(false)
         if (result === false) {
@@ -150,7 +159,7 @@ export function ProjectMembersSection({
             : { sourcePath: probed.path, sourceHostId: repoHostId }),
           ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
         }
-        const saved = await persistMembers([...members, nextMember])
+        const saved = await persistMembers((current) => [...current, nextMember])
         if (saved && probed.kind === 'git') {
           toast.info(
             t(
@@ -199,7 +208,7 @@ export function ProjectMembersSection({
             ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
           })
         }
-        const saved = await persistMembers([...members, ...addedMembers])
+        const saved = await persistMembers((current) => [...current, ...addedMembers])
         if (saved) {
           toast.success(
             t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
@@ -223,14 +232,14 @@ export function ProjectMembersSection({
       repoId: candidate.id,
       ...(candidate.gitRemoteIdentity ? { gitRemoteIdentity: candidate.gitRemoteIdentity } : {})
     }
-    void persistMembers([...members, nextMember])
+    void persistMembers((current) => [...current, nextMember])
   }
 
   const handleRemoveMember = (memberId: string): void => {
     if (members.length <= 1) {
       return
     }
-    void persistMembers(members.filter((member) => member.id !== memberId))
+    void persistMembers((current) => current.filter((member) => member.id !== memberId))
   }
 
   const sectionTitle = t('settings.project.members.title', 'Repositories & folders')
@@ -297,22 +306,13 @@ export function ProjectMembersSection({
                 cannotRemove={isAnchor || members.length <= 1}
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
-                onUpdateDefaults={(updates) => {
-                  const nextMembers = members.map((entry) =>
-                    entry.id === member.id
-                      ? {
-                          ...entry,
-                          ...(updates.defaultRemote
-                            ? { defaultRemote: updates.defaultRemote }
-                            : { defaultRemote: undefined }),
-                          ...(updates.defaultBaseBranch
-                            ? { defaultBaseBranch: updates.defaultBaseBranch }
-                            : { defaultBaseBranch: undefined })
-                        }
-                      : entry
+                onUpdateDefaults={(updates) =>
+                  persistMembers((current) =>
+                    current.map((entry) =>
+                      entry.id === member.id ? { ...entry, ...updates } : entry
+                    )
                   )
-                  return persistMembers(nextMembers)
-                }}
+                }
               />
             )
           })}
