@@ -298,7 +298,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'workspace.open': spec({
     summary:
-      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running.',
+      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (`folder:` ids name no host) is refused.',
     since: 3,
     extendedSince: { workspaceId: 11 },
     scope: 'any-workspace',
@@ -352,7 +352,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'editor.open': spec({
     summary:
-      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace.",
+      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace. A file on a WSL host opens only while that host is running.",
     since: 3,
     scope: 'any-workspace',
     capability: 'workspace:write',
