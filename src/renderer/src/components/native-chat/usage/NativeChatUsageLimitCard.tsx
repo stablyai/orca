@@ -143,10 +143,17 @@ export function NativeChatUsageLimitCard({
   const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
   const modelFamily = usageLimitModelFamily(model)
+  const continueDisabled = !actionable || view.usageLimitContinueDisabled
   const words = usageLimitRowWords(
     {
       phase,
       usageAgain,
+      promptContinue:
+        phase === 'ready' &&
+        !continueDisabled &&
+        resetAt !== undefined &&
+        !usageAgain &&
+        !scheduled,
       agent: agentName ?? sayAgentSessionFailureTranslated('theAgent', {}),
       // The cause and window, without a reset clause: the status sentences carry the times.
       sentence: agentSessionFailureSentence(
@@ -357,10 +364,10 @@ export function NativeChatUsageLimitCard({
             ) : (
               <NativeChatInterruptedContinueButton
                 onContinue={view.continueUsageLimit}
-                disabled={!actionable || view.usageLimitContinueDisabled}
+                disabled={continueDisabled}
                 explanation={t(
                   'components.native-chat.interruptedContinue.usageLimitExplanation',
-                  'Asks the agent to continue where it left off. Use it once the limit resets.'
+                  'Asks the agent to continue where it left off.'
                 )}
               />
             )}

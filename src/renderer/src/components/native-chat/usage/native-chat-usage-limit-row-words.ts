@@ -9,6 +9,7 @@ export type UsageLimitRowWordsInput = {
   /** The provider's own reset has passed. Continue can apply sooner (an account switch), when
    *  the account may still be spent, so only this claims the agent has usage again. */
   usageAgain: boolean
+  promptContinue: boolean
   /** The agent's display name, or the translated generic agent. */
   agent: string
   /** The agent's limit sentence without a reset clause, e.g. "Codex hit its session limit." */
@@ -283,11 +284,19 @@ export function usageLimitRowWords(
   input: UsageLimitRowWordsInput,
   t: Translate
 ): UsageLimitRowWords {
-  const status = accessibleStatus(input, t)
+  const instruction = input.promptContinue
+    ? t(
+        'components.native-chat.usageLimitActions.promptContinue',
+        'Choose Continue to resume {{agent}}',
+        { agent: input.agent }
+      )
+    : null
+  const status = instruction ?? accessibleStatus(input, t)
   const shownSubline = subline(input, t)
   return {
     title:
-      input.phase !== 'ready'
+      instruction ??
+      (input.phase !== 'ready'
         ? limitHitTitle(input, t)
         : input.usageAgain
           ? t('components.native-chat.usageLimitActions.titleIsBack', '{{agent}} is back', {
@@ -297,7 +306,7 @@ export function usageLimitRowWords(
               'components.native-chat.usageLimitActions.titleCanContinueNow',
               '{{agent}} can continue now',
               { agent: input.agent }
-            ),
+            )),
     subline: shownSubline.text,
     sublineTooltip: shownSubline.tooltip,
     summary: t('components.native-chat.usageLimitActions.srSummary', '{{sentence}} {{status}}', {
