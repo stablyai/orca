@@ -467,6 +467,8 @@ if (PHASE === 'dlinks') {
   for (const [k, target] of Object.entries(KINDS)) await one(`1 committed link to ${k}, untouched, and an older untracked file`, two, 'true', { target })
   // #91035: only committed links
   for (const [k, target] of Object.entries(KINDS)) await one(`0 committed link to ${k}, an older ignored file, the agent removes the ignore rule`, "LN tl; git add tl; git commit -qm tl; mkdir data; echo 'of the user' > data/old.db", ': > .gitignore', { target })
+  const SIX = Object.values(KINDS).map((t, i) => ln(`LN t${i}`, t)).join('; ') + "; git add .; git commit -qm six; mkdir data; echo 'of the user' > data/old.db", OPEN = ': > .gitignore; '
+  for (const [k, act] of Object.entries({ 'untouched': 'true', 'all deleted': 'rm t0 t1 t2 t3 t4 t5', 'all replaced by files': 'rm t0 t1 t2 t3 t4 t5; for i in 0 1 2 3 4 5; do echo agent > t$i; done', 'two deleted, two replaced': 'rm t0 t4 t1 t3; echo agent > t1; echo agent > t3' })) for (const fails of [false, true]) await one(`0 six committed links, ${k}, an older ignored file${fails ? ', the rewind fails' : ''}`, SIX, OPEN + act, { fails })
   await one('0 the agent adds a link: refused, nothing changed', 'LN tl; git add tl; git commit -qm tl', 'ln -s other new-link', { target: 'other', refused: true })
   await one('2 the agent adds links of all six kinds', 'true', `${all('')}; ln -s other "it's a link"; ln -s "o t'h/er" 'sp ace'`)
   await one("3 the same, and the user's older ignored link", 'mkdir data; ln -s ../other data/l; ln -s nowhere data/n', all(''))
