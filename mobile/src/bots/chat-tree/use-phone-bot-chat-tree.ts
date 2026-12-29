@@ -187,9 +187,11 @@ export function usePhoneBotChatTree({
       let tree = sameSource ? shown.tree : undefined
       if (answer.kind === 'answered') {
         tree = answer.value
-        const sameRead =
-          sameSource && shown.reads === reads && shown.attempt === attempt && !shown.failed
+        const sameRead = sameSource && shown.reads === reads && shown.attempt === attempt
         if (sameRead && areStructurallyEqual(shown.tree, tree)) {
+          if (shown.failed) {
+            setRead({ ...shown, failed: false })
+          }
           delay = Math.min(delay * 2, REPLY_POLL_MAX_MS)
         } else {
           setRead({ botId, tree, client, reads, attempt, failed: false })
@@ -197,17 +199,16 @@ export function usePhoneBotChatTree({
           minimumDelay = undefined
         }
       } else {
+        if (!tree || !shown.failed) {
+          settleFailed()
+        }
         delay = Math.min(delay * 2, REPLY_RETRY_MAX_MS)
       }
       if (followReplies && answer.kind !== 'unavailable' && tree) {
         minimumDelay ??= minimumReplyPollMs(tree.chats)
         if (minimumDelay > 0) {
           nextRead = startUnrefTimeout(refresh, Math.max(delay, minimumDelay))
-          return
         }
-      }
-      if (answer.kind !== 'answered') {
-        settleFailed()
       }
     }
     void refresh()

@@ -61,10 +61,8 @@ export function MobileSharedAgentPage() {
     followReplies: agent?.live
   })
   const held = agent?.view.held
-  const chats = useMemo(
-    () => sharedAgentChats(tree.kind === 'tree' ? tree.chats : [], held ?? []),
-    [tree, held]
-  )
+  const listed = tree.kind === 'tree' ? tree.chats : null
+  const chats = useMemo(() => sharedAgentChats(listed ?? [], held ?? []), [listed, held])
   const note = useCallback<BotChatTreeNote>(
     (chat) => {
       const word = sharedAgentChatHeld(held ?? [], chat.chatId)
