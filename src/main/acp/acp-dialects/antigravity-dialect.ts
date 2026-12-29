@@ -3,6 +3,7 @@ import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   isAntigravityVerificationNotice
 } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
+import { toolCallHasSideEffects } from '#shared/agent-session/requests/tool-call-side-effects'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { AcpAgentError, acpErrorDataWords } from '../transport/acp-errors'
@@ -16,6 +17,8 @@ import {
 } from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
+import { antigravityContextWindow } from './antigravity-context-window'
+import { ANTIGRAVITY_AGENT_TASK_KILL } from './antigravity-task-kill'
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
   antigravityExecutorErrorWords,
@@ -240,9 +243,12 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   usageEndsModelStep: true,
   // agy 1.5.10+ keeps session/prompt open while backgrounded run_command calls keep running (#54642).
   inTurnBackgroundExecute: true,
+  agentTaskKill: ANTIGRAVITY_AGENT_TASK_KILL,
   // Schedules and workflows start asynchronously in agy and survive non-cancel turn errors;
   // backgrounded run_command calls are already tracked by inTurnBackgroundExecute.
   canOutliveFailedTurn: (call) => call.name === 'schedule' || call.name === 'run_workflow',
+  // Judged by name alone: a command that only reads (`tail -f`) can still detach.
+  canOutliveTurn: (call) => toolCallHasSideEffects(call.name, undefined),
   // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
   outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
   normalizeToolUpdate,
@@ -330,8 +336,11 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   gluesTextBlocks: true,
   // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
   promptSteers: true,
+  // Custom agents can omit /compact and pass it to the model as ordinary text.
+  compactCommandIsOptional: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
+  workingContextWindow: antigravityContextWindow,
   structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,

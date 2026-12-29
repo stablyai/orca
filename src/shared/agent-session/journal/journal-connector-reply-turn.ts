@@ -7,7 +7,7 @@ import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
 import type { AgentTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { JournalConnectorReplyOutcome } from './journal-connector-reply'
 
-// The turn end's mapping to a reply outbox outcome (design item 125 §3), shared by the live fill and
+// The turn end's mapping to a reply outbox outcome, shared by the live fill and
 // the boot scan so both say the same for the same turn.
 
 /** A delivery a turn answered, as its journal proves it. `ownerAsked`: the bot's owner sent the
@@ -28,8 +28,8 @@ export function connectorReplyWords(
 
 /** The outcome a turn's end gives one request it answered. prose: its own root prose (empty when
  *  it wrote none). A success that wrote nothing is done without an answer, never a failure. A
- *  cancellation made only to take a newer message (`steered`) closes silently, answered together
- *  with the turn that takes the newer message. */
+ *  cancellation made only to take a newer message of the same conversation (`steered`) closes
+ *  silently, answered together with the turn that takes it. */
 export function connectorReplyTurnOutcome(turn: {
   outcome: AgentTurnOutcome
   steered?: boolean

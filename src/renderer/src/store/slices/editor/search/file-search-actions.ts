@@ -1,8 +1,8 @@
 import { shallow } from '@/store/shallow'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { FileSearchWorktreeState } from '../types/file-search-worktree-state'
 import { defaultFileSearchState } from './file-search-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 const MAX_FILE_SEARCH_RESULTS_WORKTREES = 16
 
@@ -40,8 +40,8 @@ function trimBackgroundFileSearchResults(
 }
 
 export function createFileSearchActions(
-  set: EditorSet,
-  _get: EditorGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'fileSearchStateByWorktree'

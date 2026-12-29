@@ -1,4 +1,5 @@
 import { useCallback, type MutableRefObject } from 'react'
+import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
 import { deliverMarkupToClipboard } from './markup-clipboard-delivery'
 import {
   useMarkupMode,
@@ -15,6 +16,7 @@ export function useBrowserPageMarkupCapture(
       if (!webview) {
         return null
       }
+      void resetBrowserPinchZoom(webview)
       const rect = webview.getBoundingClientRect()
       if (rect.width <= 0 || rect.height <= 0) {
         return null

@@ -1,4 +1,4 @@
-import type { AgentCliUpdateMode } from './agent-cli-update-mode'
+import type { AgentCliAutoUpdateDefault, AgentCliUpdateMode } from './agent-cli-update-mode'
 
 export const AUTOMATIC_UPDATE_MODES = ['off', 'notify', 'auto'] as const
 
@@ -13,6 +13,8 @@ export type UpdateGlobalSettings = {
   checkAgentCliUpdates?: boolean
   agentCliUpdateMode?: AgentCliUpdateMode
   agentCliAutoUpdatePromptSeen?: boolean
+  /** Main-owned: whether an unset mode means auto-update yet. */
+  agentCliAutoUpdateDefault?: AgentCliAutoUpdateDefault
 }
 
 function isAutomaticUpdateMode(value: unknown): value is AutomaticUpdateMode {

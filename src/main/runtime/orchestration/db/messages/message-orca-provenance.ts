@@ -1,8 +1,9 @@
+import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import { OrchestrationError } from '../../orchestration-error'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 
-export const BOT_SIDE_CHAT_NOTICE_SENDER = 'orca:side-chat'
+export { BOT_SIDE_CHAT_NOTICE_SENDER }
 
 export type OrcaAuthoredMail = 'item-mail' | 'bot-request' | 'side-chat-notice'
 

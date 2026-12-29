@@ -6,9 +6,10 @@ import { workspaceKeyOfRow } from '../../../../../shared/workspace/identity/work
 export const WORKTREE_SHOW_METHOD = defineMethod({
   name: 'worktree.show',
   ...notShared('workspace'),
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: WorktreeShow,
   handler: async (params, { runtime, clientKind, clientCapabilities }) => {
-    const worktree = await runtime.showManagedWorktree(params.worktree, undefined, {
+    const worktree = await runtime.parts.catalog.showManagedWorktree(params.worktree, undefined, {
       matchFolders: params.matchFolderWorkspaces === true
     })
     const prov = worktree.orchestrationProvenance
@@ -38,7 +39,7 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
     return {
       worktree: shown,
       ...(mobileFileRoot ? { mobileFileRoot } : {}),
-      ...(runtime.readBotWorkspacePlace(worktree.id, worktree.hostId) !== null
+      ...(runtime.parts.bots.readBotWorkspacePlace(worktree.id, worktree.hostId) !== null
         ? { botOwned: true as const }
         : {})
     }

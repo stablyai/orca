@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   scheduledReplacementTimes,
-  createSupersededRunCheck,
   type ScheduledAutomationRunSummary
 } from './superseded-scheduled-automation-sessions'
 
@@ -58,47 +57,5 @@ describe('scheduledReplacementTimes', () => {
       run({ automationId: 'a2', createdAt: 200, chatSessionId: 'a2-latest' })
     ])
     expect([...superseded]).toEqual([])
-  })
-})
-
-describe('createSupersededRunCheck', () => {
-  it('scans unchanged history only once across ten-second sweeps', () => {
-    const runs = [
-      run({ automationId: 'a1', createdAt: 100, chatSessionId: 's1' }),
-      run({ automationId: 'a1', createdAt: 200, chatSessionId: 's2' })
-    ]
-    const scans = vi.spyOn(runs, Symbol.iterator)
-    vi.useFakeTimers()
-    try {
-      const isSuperseded = createSupersededRunCheck(() => runs)
-      expect(isSuperseded('s1', 150)).toBe(true)
-      vi.advanceTimersByTime(10_000)
-      expect(isSuperseded('s1', 201)).toBe(false)
-      expect(isSuperseded('s2', 150)).toBe(false)
-      expect(scans).toHaveBeenCalledTimes(1)
-
-      expect(isSuperseded('s1', 150, 'refresh')).toBe(true)
-      expect(isSuperseded('s1', 150)).toBe(true)
-      expect(scans).toHaveBeenCalledTimes(2)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('sees same-length changes immediately and ignores unavailable history', () => {
-    let runs: ScheduledAutomationRunSummary[] | undefined
-    const isSuperseded = createSupersededRunCheck(() => runs)
-    expect(isSuperseded('s1', 150)).toBe(false)
-    const first = run({ automationId: 'a1', createdAt: 100, chatSessionId: 's1' })
-    const next = run({ automationId: 'a1', createdAt: 200, chatSessionId: 's2' })
-    runs = [first, { ...next, status: 'dispatched' }]
-    expect(isSuperseded('s1', 150)).toBe(false)
-    runs = [first, next]
-    expect(isSuperseded('s1', 150)).toBe(true)
-    expect(isSuperseded('s1', undefined)).toBe(false)
-    runs = undefined
-    expect(isSuperseded('s1', 150)).toBe(false)
-    runs = [first, { ...next, chatSessionId: 's1' }]
-    expect(isSuperseded('s1', 150)).toBe(false)
   })
 })

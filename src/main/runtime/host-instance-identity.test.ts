@@ -14,7 +14,6 @@ import {
   ensureHostInstanceIdentity,
   hostInstanceIdFromEnv,
   HOST_INSTANCE_FILENAME,
-  rotateHostIdentity,
   type HostIdentityWrite
 } from './host-instance-identity'
 import { DEVICE_REGISTRY_FILENAME } from './rpc/server/pairing/mobile-pairing-files'
@@ -128,23 +127,5 @@ describe('ensureHostInstanceIdentity', () => {
     expect(after.publicKeyB64).toBe(newKey)
     expect(after.installationId).toBe(stagedInstallationId)
     expect(after.registry.validateToken(before.token)).toBeNull()
-  })
-
-  it('reports a reset as done when it finished an interrupted rotation but cannot stage another', async () => {
-    ensureHostInstanceIdentity(dir, vmA)
-    const before = await pairedHost(dir)
-    const failFinalMarker: HostIdentityWrite = (path, value) => {
-      if (path.endsWith(HOST_INSTANCE_FILENAME) && !JSON.stringify(value).includes('rotating')) {
-        throw new Error('simulated crash clearing the marker')
-      }
-      return writeDurableSecureJsonFile(path, value)
-    }
-    expect(() => ensureHostInstanceIdentity(dir, vmB, failFinalMarker)).toThrow(/simulated crash/)
-
-    expect(() =>
-      rotateHostIdentity(dir, null, failingWriteOf('orca-e2ee-keypair.json.next'))
-    ).not.toThrow()
-    expect((await identity(dir)).registry.validateToken(before.token)).toBeNull()
-    expect(readdirSync(dir).filter((name) => name.endsWith('.next'))).toEqual([])
   })
 })

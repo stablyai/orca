@@ -19,8 +19,6 @@ import {
   reverifyOrInvalidateSessionEntry
 } from './local-browser-webrtc-session-state'
 
-export { FOCUS_REVERIFY_COOLDOWN_MS }
-
 const trackedGuestStates = new WeakMap<WebContents, TrackedGuestState>()
 
 let nonWebviewGuardInstalled = false

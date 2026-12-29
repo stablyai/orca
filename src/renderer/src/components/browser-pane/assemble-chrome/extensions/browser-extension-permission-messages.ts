@@ -4,6 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   browserExtensionHostWarning,
   browserExtensionPermissionWarning,
+  type BrowserExtensionHostWarning,
   type BrowserExtensionPermissionWarning
 } from '../../../../../../shared/browser/extensions/browser-extension-permission-warnings'
 import {
@@ -16,25 +17,30 @@ import {
 const MAX_NAMED_HOSTS = 3
 
 // Strongest first, so a one-line summary can show the riskiest access.
-const WARNING_RISK_RANK: Record<BrowserExtensionPermissionWarning, number> = {
-  debugger: 0,
-  nativeMessaging: 1,
-  screenCapture: 2,
-  historyWrite: 3,
-  history: 4,
-  management: 5,
-  privacy: 6,
-  proxy: 7,
-  contentSettings: 8,
-  clipboardRead: 9,
-  email: 10,
-  geolocation: 11,
-  topSites: 12,
-  bookmarks: 13,
-  downloads: 14,
-  clipboardWrite: 15,
-  blockContent: 16,
-  notifications: 17
+const WARNING_RISK_RANK: Record<
+  BrowserExtensionPermissionWarning | NonNullable<BrowserExtensionHostWarning>['kind'],
+  number
+> = {
+  allSites: 0,
+  debugger: 1,
+  nativeMessaging: 2,
+  screenCapture: 3,
+  sites: 4,
+  historyWrite: 5,
+  history: 6,
+  management: 7,
+  privacy: 8,
+  proxy: 9,
+  contentSettings: 10,
+  clipboardRead: 11,
+  email: 12,
+  geolocation: 13,
+  topSites: 14,
+  bookmarks: 15,
+  downloads: 16,
+  clipboardWrite: 17,
+  blockContent: 18,
+  notifications: 19
 }
 
 function permissionMessage(
@@ -90,11 +96,10 @@ function permissionMessage(
   }
 }
 
-function hostMessage(hostPermissions: string[], t: Translate = translate): string | null {
-  const warning = browserExtensionHostWarning(hostPermissions)
-  if (!warning) {
-    return null
-  }
+function hostMessage(
+  warning: NonNullable<BrowserExtensionHostWarning>,
+  t: Translate = translate
+): string {
   if (warning.kind === 'allSites') {
     return t(
       'browserExtensions.permission.allSites',
@@ -136,9 +141,15 @@ export function describeBrowserExtensionAccess(
   if (warnings.has('historyWrite')) {
     warnings.delete('history')
   }
-  const host = hostMessage(hostPermissions, t)
-  const ranked = [...warnings].sort((a, b) => WARNING_RISK_RANK[a] - WARNING_RISK_RANK[b])
-  return [...(host ? [host] : []), ...ranked.map((warning) => permissionMessage(warning, t))]
+  const ranked: [number, string][] = [...warnings].map((warning) => [
+    WARNING_RISK_RANK[warning],
+    permissionMessage(warning, t)
+  ])
+  const host = browserExtensionHostWarning(hostPermissions)
+  if (host) {
+    ranked.push([WARNING_RISK_RANK[host.kind], hostMessage(host, t)])
+  }
+  return ranked.sort(([a], [b]) => a - b).map(([, message]) => message)
 }
 
 function featureLabel(feature: UnsupportedBrowserExtensionFeature): string {

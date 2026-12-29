@@ -78,10 +78,3 @@ export function useNativeChatNotesNotice(
   }
   return shown
 }
-
-/** Test-only: forget every line. */
-export function resetNativeChatNotesNoticesForTests(): void {
-  notices.clear()
-  listeners.clear()
-  cached.clear()
-}
