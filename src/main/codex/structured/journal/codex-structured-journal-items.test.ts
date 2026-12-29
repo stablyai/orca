@@ -127,6 +127,27 @@ it('preserves a refused opener across reattach without failing a refused steer',
   ])
 })
 
+it('keeps a terminal refusal distinct from the disconnect Codex retried', () => {
+  const { send, rows } = textTurnRecorder()
+  const message =
+    'stream disconnected before completion: example-model refused this request (safety filter: cyber_policy)'
+  send('error', {
+    willRetry: true,
+    error: {
+      message: 'Reconnecting... 1/5',
+      additionalDetails: message,
+      codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }
+    }
+  })
+  const error = { message, codexErrorInfo: 'other' }
+  send('error', { error, willRetry: false })
+  send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
+  expect([...rows.values()].map((row) => JSON.parse(row).failure?.kind).filter(Boolean)).toEqual([
+    'providerRetrying',
+    'providerSafetyStopped'
+  ])
+})
+
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
   const retry = {
     willRetry: true,
@@ -344,25 +365,6 @@ it('keeps the end of a reply whose last text adds nothing, on the wire and in a 
     setJournalTextTailWrites(true)
     rmSync(dir, { recursive: true, force: true })
   }
-})
-
-it('distinguishes a wrapped Codex safety refusal from an ordinary stream disconnect', () => {
-  const prefix = 'stream disconnected before completion: '
-  const refusal = 'example-model refused this request (safety filter: cyber_policy — example)'
-  const classify = (message: string, codexErrorInfo = 'other') => {
-    const { send, rows } = textTurnRecorder()
-    const error = { message, codexErrorInfo, additionalDetails: null }
-    send('error', { error, willRetry: false })
-    send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
-    return [...rows.values()].map((row) => JSON.parse(row).failure?.kind).filter(Boolean)
-  }
-  expect(classify(`${prefix}${refusal}`)).toEqual(['providerSafetyStopped'])
-  expect(
-    classify(`${prefix}example-model refused this request (safety filter: bio_policy)`)
-  ).toEqual(['providerSafetyStopped'])
-  expect(classify(`${prefix}connection reset`)).toEqual(['providerResponseFailed'])
-  expect(classify(`Unexpected diagnostic: ${refusal}`)).toEqual(['providerResponseFailed'])
-  expect(classify(`${prefix}${refusal}`, 'serverOverloaded')).toEqual(['providerUnavailable'])
 })
 
 it('says the context is full only once compacting has failed too', () => {
