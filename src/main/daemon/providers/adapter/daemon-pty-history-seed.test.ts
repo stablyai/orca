@@ -1,13 +1,5 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import {
-  appendFileSync,
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -331,29 +323,5 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     // Each once and in order: the daemon alone keeps only about 1,000 rows.
     expect(restored.match(/NEW-\d+-/g) ?? []).toEqual(unsaved)
     expect(restored.match(/ROW-\d+-/g)).toHaveLength(3000)
-  })
-
-  it('keeps old rows and saves new output when the files were only locked at a restart', async () => {
-    const { restart, print, printAndSleep, historyPath } = restartableHost()
-    const pane = { sessionId: 'pane', cols: 80, rows: 24 }
-    await (await restart()).spawn({ ...pane, isNewSession: true })
-    print(Array.from({ length: 3000 }, (_row, i) => `ROW-${i}-\r\n`).join(''))
-    await printAndSleep('FIRST-OUTPUT')
-    // A file held open on Windows can be neither read nor moved.
-    const checkpoint = join(historyPath, getHistorySessionDirName('pane'), 'checkpoint.json')
-    const second = await restart()
-    chmodSync(checkpoint, 0o000)
-    chmodSync(historyPath, 0o500)
-    try {
-      await second.spawn(pane)
-    } finally {
-      chmodSync(historyPath, 0o700)
-      chmodSync(checkpoint, 0o600)
-    }
-    await printAndSleep('SECOND-OUTPUT')
-
-    expect((await (await restart()).spawn(pane)).coldRestore?.scrollback).toMatch(
-      /ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT[^]*SECOND-OUTPUT/
-    )
   })
 })

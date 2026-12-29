@@ -1,14 +1,9 @@
 import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
-import {
-  foldOnSleptScreen,
-  sleptScreenAfter,
-  sleptScreenOfHeldFiles
-} from './daemon-slept-screen-fold'
+import { foldOnSleptScreen, sleptScreenAfter } from './daemon-slept-screen-fold'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
 import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
 import type { SnapshotCheckpointResult } from '../adapter/daemon-pty-adapter-options'
-import { coldRestorePayloadFromInfo } from '../../history/restoration/cold-restore-payload-cache'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
@@ -50,14 +45,6 @@ export class DaemonPtyCheckpointPersistence {
         return checkpoint === 'retryable' ? 'deferred' : 'done'
       }
       return 'done'
-    }
-    if (this.parts.needs.heldFiles.has(sessionId)) {
-      if (!opts.final && this.parts.needs.isCoolingDown(sessionId)) {
-        return 'deferred'
-      }
-      if (!(await this.buildOnHeldFiles(sessionId))) {
-        return 'deferred'
-      }
     }
     if (opts.final || this.parts.needs.full.has(sessionId) || this.owesDamagedSave(sessionId)) {
       if (!opts.final && this.parts.needs.isCoolingDown(sessionId)) {
@@ -275,28 +262,6 @@ export class DaemonPtyCheckpointPersistence {
   private owesDamagedSave(sessionId: string): boolean {
     const history = this.parts.historyManager
     return history?.keepsDamagedFiles(sessionId) === true && !history.isSessionDisabled(sessionId)
-  }
-
-  /** False while the old files can't be read; after that the next full save holds old and new rows. */
-  private async buildOnHeldFiles(sessionId: string): Promise<boolean> {
-    const { historyManager, historyReader, needs, sessions } = this.parts
-    const found = await historyReader?.detectColdRestoreState(sessionId, {
-      ignoreCleanEnd: true,
-      wslDistro: sessions.wslDistros.get(sessionId)
-    })
-    const shell = needs.heldFiles.get(sessionId)
-    if (!historyManager || !shell || !found || (found.status !== 'none' && found.couldNotRead)) {
-      needs.lastFullAt.set(sessionId, Date.now())
-      return false
-    }
-    needs.heldFiles.delete(sessionId)
-    needs.lastFullAt.delete(sessionId)
-    historyManager.replaceDamagedSession(sessionId, undefined, shell)
-    if (!needs.sleptScreens.has(sessionId)) {
-      const old = found.status === 'restored' ? coldRestorePayloadFromInfo(found.restoreInfo) : null
-      needs.sleptScreens.set(sessionId, sleptScreenOfHeldFiles(old, shell))
-    }
-    return true
   }
 
   private async foldDamagedHistory(
