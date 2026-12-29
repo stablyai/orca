@@ -27,12 +27,6 @@ import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockCommandBlock } from './WorkerDockCommandBlock'
 import { useWorkerDockCommandDetail } from './use-worker-dock-command-detail'
 
-const COMMAND_DIALOG_PROPS = {
-  density: 'compact',
-  showCloseButton: true,
-  'aria-describedby': undefined
-} as const
-
 export function WorkerDockProviderDetailsDialog({
   row,
   childViews,
@@ -59,6 +53,7 @@ export function WorkerDockProviderDetailsDialog({
   const [block, setBlock] = useState<NativeChatBackgroundTaskBlock | null>(null)
   const [launchCommand, setLaunchCommand] = useState<string | null>(null)
   const [launchDescription, setLaunchDescription] = useState<string | null>(null)
+  const [historyDone, setHistoryDone] = useState(() => Boolean(held.settlement || !held.providerId))
   const command = useWorkerDockCommandDetail(held, sessionId, target)
   useEffect(() => {
     let cancelled = false
@@ -109,7 +104,13 @@ export function WorkerDockProviderDetailsDialog({
         }
         cursor = result.page.window.oldest
       }
-    })().catch(() => {})
+    })()
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setHistoryDone(true)
+        }
+      })
     return () => {
       cancelled = true
     }
@@ -126,7 +127,9 @@ export function WorkerDockProviderDetailsDialog({
     >
       <DialogContent
         scrollable
-        {...(isCommand ? COMMAND_DIALOG_PROPS : {})}
+        density={isCommand ? 'compact' : undefined}
+        showCloseButton={isCommand ? true : undefined}
+        {...(isCommand ? { 'aria-describedby': undefined } : {})}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
@@ -145,6 +148,7 @@ export function WorkerDockProviderDetailsDialog({
             block={block}
             launchCommand={launchCommand}
             launchDescription={launchDescription}
+            historyLoading={!historyDone}
             command={command}
           />
         ) : null}

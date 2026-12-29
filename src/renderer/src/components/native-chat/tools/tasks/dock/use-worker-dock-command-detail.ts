@@ -37,6 +37,9 @@ export function useWorkerDockCommandDetail(
     const current = holder.current
     current.mounted += 1
     const live = () => current.mounted > 0
+    if (!current.detail) {
+      setLoading(false)
+    }
     const stopLost = current.detail?.opening.onLost(() => {
       if (live()) {
         setExact(null)
