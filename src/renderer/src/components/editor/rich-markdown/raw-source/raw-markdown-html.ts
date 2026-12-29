@@ -157,7 +157,11 @@ export function encodeRawMarkdownHtmlWithEnvelopeEnds(
 /** The item's indentation stays outside an envelope, because the list writes it in front of every line. */
 function cutItemIndentBelow(html: string, contentColumn: number): string {
   const [first, ...below] = html.split('\n')
-  return [first, ...below.map((line) => cutColumns(line, contentColumn).rest)].join('\n')
+  // One cut for all lines, so a comment with lines nearer the margin keeps its shape.
+  const columns = below
+    .filter((line) => line.trim() !== '')
+    .reduce((least, line) => Math.min(least, cutColumns(line).width), contentColumn)
+  return [first, ...below.map((line) => cutColumns(line, columns).rest)].join('\n')
 }
 
 function formatRawMarkdownAtomBody(

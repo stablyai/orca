@@ -96,3 +96,9 @@ it.each([
   expect(editor.getMarkdown()).toBe(markdown)
   editor.destroy()
 })
+
+it('keeps the shape of a comment whose lines are nearer the margin than the text of its item', () => {
+  const editor = createEditor('- item <!--\nkey:\n  sub: 1\n--> tail')
+  expect(editor.getMarkdown()).toBe('- item <!--\n  key:\n    sub: 1\n  --> tail')
+  editor.destroy()
+})
