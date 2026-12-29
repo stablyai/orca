@@ -407,7 +407,11 @@ export function StartPagePlacementMenu({
             {recent.length > 0 ? (
               <>
                 <CommandSeparator className="mx-0 mb-1.5" />
-                <CommandGroup variant="search" heading={t('startPage.recentPlaces', 'Recent')}>
+                <CommandGroup variant="search">
+                  {/* Not `heading`: cmdk scrolls to it when a windowed row is hovered. */}
+                  <div className="px-2 pt-1.5 pb-1 text-2xs font-medium text-muted-foreground">
+                    {t('startPage.recentPlaces', 'Recent')}
+                  </div>
                   {places}
                 </CommandGroup>
               </>
