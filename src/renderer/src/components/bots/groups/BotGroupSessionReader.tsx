@@ -29,6 +29,7 @@ export type BotGroupMemberAsyncQuestion = {
   dismiss: () => void
   ownerKey: string
   answerPending: boolean
+  stepForRow: (rowId: string) => number | null
 }
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
@@ -213,7 +214,7 @@ function useMemberAsyncQuestion(
   )
   const queuedCards = controller.queuedMessages.cards
   const queuedTexts = useMemo(() => queuedCards.map((card) => card.text), [queuedCards])
-  const { prompt, announcement, dismiss, ownerKey, answerPending, heldSteers } =
+  const { prompt, announcement, dismiss, ownerKey, answerPending, heldSteers, stepForRow } =
     useNativeChatAsyncQuestions({
       paneKey,
       sourceKey,
@@ -225,8 +226,8 @@ function useMemberAsyncQuestion(
       skip
     })
   const asyncQuestion = useMemo(
-    () => (prompt ? { prompt, dismiss, ownerKey, answerPending } : null),
-    [prompt, dismiss, ownerKey, answerPending]
+    () => (prompt ? { prompt, dismiss, ownerKey, answerPending, stepForRow } : null),
+    [prompt, dismiss, ownerKey, answerPending, stepForRow]
   )
   const answerCards = useMemo(
     () => (heldSteers.length > 0 ? [...queuedCards, ...heldSteers] : queuedCards),

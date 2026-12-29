@@ -1,7 +1,11 @@
 import { useLayoutEffect } from 'react'
 import { toast } from 'sonner'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import { selectBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
+import {
+  botLinkManualSelectionGeneration,
+  selectBotLinkPrompt,
+  useBotLinkItemTarget
+} from '@/lib/agent-session/open/bot-link-item-target'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { approvalDetailChip } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
 import { approvalJournalTitleTranslated } from '../../native-chat/prompts/native-chat-interactive-prompt'
@@ -9,6 +13,7 @@ import { botErrorMessage } from '../core/bot-presentation'
 import { useBotSessionPrompt } from './use-bot-session-prompt'
 import { useStructuredAgentSessionAsyncQuestionSkip } from '../../native-chat/prompts/use-structured-agent-session-async-question-skip'
 import { NeedRow } from './BotNeedRow'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 
 export type ReportApproval = (key: string, approval: boolean) => void
 
@@ -25,7 +30,7 @@ export function SessionNeedRow({
   needKey: string
   title: string
   sessionId: string
-  onOpen: () => void
+  onOpen: () => void | boolean | Promise<boolean>
   onApproval: ReportApproval
 }): React.JSX.Element {
   const t = useTranslate()
@@ -40,11 +45,46 @@ export function SessionNeedRow({
     onApproval(needKey, true)
     return () => onApproval(needKey, false)
   }, [approval, needKey, onApproval])
+  const asyncItemId =
+    isBotGroupMemberSession(sessionId) && !prompt && awaiting ? awaiting.itemId : undefined
   const action = {
     label: t('bots.needs.open', 'Open'),
     onOpen: () => {
-      selectBotLinkPrompt(sessionId, prompt?.itemId)
-      onOpen()
+      const link = selectBotLinkPrompt(sessionId, prompt?.itemId)
+      if (asyncItemId === undefined) {
+        onOpen()
+        return
+      }
+      const generation = botLinkManualSelectionGeneration()
+      const publish = (): void => {
+        if (
+          botLinkManualSelectionGeneration() !== generation ||
+          useBotLinkItemTarget.getState().prompt !== link
+        ) {
+          return
+        }
+        selectBotLinkPrompt(sessionId, prompt?.itemId, asyncItemId)
+      }
+      let opened: void | boolean | Promise<boolean>
+      try {
+        opened = onOpen()
+      } catch {
+        return
+      }
+      if (opened === true) {
+        publish()
+        return
+      }
+      if (opened && typeof opened === 'object') {
+        void opened.then(
+          (didOpen) => {
+            if (didOpen === true) {
+              publish()
+            }
+          },
+          () => {}
+        )
+      }
     }
   }
   if (prompt?.body.kind === 'approval') {

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+/* eslint-disable max-lines -- Why: the card keeps its one-shot step jump beside the goTo and form state it drives. */
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatQuestionForm } from './use-native-chat-question-form'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -59,7 +60,9 @@ export function NativeChatQuestionCard({
   memoryKey,
   savedAnswer,
   joinedAbove = null,
-  attachments
+  attachments,
+  jumpToStep = null,
+  onJumped
 }: NativeChatQuestionCardProps): React.JSX.Element {
   const t = useTranslate()
   const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
@@ -67,6 +70,7 @@ export function NativeChatQuestionCard({
   const localAnswerRef = useRef<HTMLTextAreaElement>(null)
   const answerRef = answerInputRef ?? localAnswerRef
   const surfaceRef = useRef<HTMLDivElement>(null)
+  const jumpedRef = useRef<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<{ escape: () => boolean; returnToDraft: () => void } | null>(null)
@@ -276,6 +280,19 @@ export function NativeChatQuestionCard({
     noteStepFocus()
     setIndex(Math.max(0, Math.min(questionIndex, total - 1)))
   }
+  const jumpTo = useEffectEvent(goTo)
+  useLayoutEffect(() => {
+    if (jumpToStep === null) {
+      jumpedRef.current = null
+      return
+    }
+    if (jumpedRef.current === jumpToStep) {
+      return
+    }
+    jumpedRef.current = jumpToStep
+    jumpTo(jumpToStep)
+    onJumped?.()
+  }, [jumpToStep, onJumped])
   useNativeChatQuestionKeys(
     cardRef,
     shouldFocus && !isSubmitting,
