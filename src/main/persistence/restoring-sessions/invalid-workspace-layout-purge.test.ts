@@ -473,7 +473,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
         })
       }
     })
-    const runtimeStub = { releaseRemovedWorktreeHostSessions: () => {} }
+    const runtimeStub = { parts: { browser: { releaseRemovedWorktreeHostSessions: () => {} } } }
     try {
       // 1. Scan-based remote cleanup must NOT release window ownership or close the window.
       const forgetRemoved = ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')

@@ -136,14 +136,18 @@ export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, conte
     context
   )
 
+/** Not on `start`: a start that fails before it pauses anything never parks. */
+export function wslMoveHostAnswered(outcome: WslMoveOutcome): boolean {
+  const answered = outcome.next === 'done' || outcome.next === 'deferred'
+  return answered || (outcome.next === 'idle' && Boolean(outcome.settled))
+}
+
 function withTriesCounted(
   next: WslMoveOrchestratorRecord,
   outcome: Parameters<typeof outcomeRecord>[1],
   { now, paused }: Parameters<typeof outcomeRecord>[2]
 ): WslMoveOrchestratorRecord {
-  // The host answered. Not on `start`: a start that fails before it pauses anything never parks.
-  const answered = outcome.next === 'done' || outcome.next === 'deferred'
-  if (answered || (outcome.next === 'idle' && outcome.settled)) {
+  if (wslMoveHostAnswered(outcome)) {
     return withoutWslMoveFailedTries(next, now)
   }
   // Failures after a pause and uncounted waits have their own limits, which park.
@@ -214,9 +218,13 @@ function outcomeRecord(
             },
             now,
             // Refused after the move slept the user's terminals: an attempt, counted in total.
-            context.paused && outcome.reason === 'export-incomplete'
+            // Too large is this build's one answer, even when its record is an older build's.
+            context.paused &&
+              (outcome.reason === 'export-incomplete' || outcome.reason === 'manifest-too-large')
               ? { attempts: record.attempts + 1, appVersion }
-              : {}
+              : outcome.reason === 'manifest-too-large'
+                ? { appVersion }
+                : {}
           )
     case 'waiting':
       return withWslMoveOrchestratorState(

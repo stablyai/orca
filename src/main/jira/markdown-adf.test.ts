@@ -10,6 +10,62 @@ it('round-trips supported block structure and mixed inline marks', async () => {
   )
 })
 
+it('converts CRLF and CR to a break in prose and a space in inline code', async () => {
+  const doc = await markdownToAdf('first\r\nsecond\r`one\r\ntwo\rthree`')
+  expect(doc.content).toEqual([
+    {
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'first' },
+        { type: 'hardBreak' },
+        { type: 'text', text: 'second' },
+        { type: 'hardBreak' },
+        { type: 'text', text: 'one two three', marks: [{ type: 'code' }] }
+      ]
+    }
+  ])
+})
+
+it('parses the Markdown after a bare url that ends at a prose mark', async () => {
+  const doc = await markdownToAdf('https://example.com/a.，**b c**后')
+  expect(doc.content).toEqual([
+    {
+      type: 'paragraph',
+      content: [
+        {
+          type: 'text',
+          text: 'https://example.com/a',
+          marks: [{ type: 'link', attrs: { href: 'https://example.com/a' } }]
+        },
+        { type: 'text', text: '.，' },
+        { type: 'text', text: 'b c', marks: [{ type: 'strong' }] },
+        { type: 'text', text: '后' }
+      ]
+    }
+  ])
+})
+
+it('links every www. address in a list separated by prose marks', async () => {
+  const doc = await markdownToAdf('www.a.com/文档、www.b.com/文档、www.c.com/文档')
+  const link = (address: string) => ({
+    type: 'text',
+    text: address,
+    marks: [{ type: 'link', attrs: { href: `http://${address}` } }]
+  })
+  expect(doc.content).toEqual([
+    {
+      type: 'paragraph',
+      content: [
+        link('www.a.com/文档'),
+        { type: 'text', text: '、' },
+        link('www.b.com/文档'),
+        { type: 'text', text: '、' },
+        link('www.c.com/文档')
+      ]
+    }
+  ])
+})
+
 it('preserves GFM table cells, literal pipes and inline code on read-back', async () => {
   const source = '| Name | Value |\n| --- | --- |\n| **bold** | `a\\|b` |\n| empty | |'
   expect(adfToMarkdownText(await markdownToAdf(source))).toBe(
@@ -28,7 +84,7 @@ it('keeps quoted unsupported structures as source rather than dropping content',
       }
     ]
   })
-  expect(await markdownToAdf('> | a | b |\n> | - | - |\n> | c | d |')).toEqual({
+  expect(await markdownToAdf('> | a | b |\r> | - | - |\r\n> | c | d |')).toEqual({
     type: 'doc',
     version: 1,
     content: [
@@ -74,6 +130,15 @@ it('keeps code whitespace, language and embedded fences including in lists', asy
     ]
   }
   expect(adfToMarkdownText(doc)).toBe('- example\n  ````js\n  a  \n\n\n  b\n  ```\n\n  ````')
+})
+
+it('keeps a paragraph starting with spaces and a tab out of indented code', async () => {
+  const doc = {
+    type: 'doc',
+    version: 1,
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: '  \tReport' }] }]
+  }
+  expect(await markdownToAdf(adfToMarkdownText(doc))).toEqual(doc)
 })
 
 it('escapes active literal syntax while keeping identifiers and bare links readable', () => {
@@ -190,4 +255,14 @@ it('keeps every definition that no link shows as text where it was typed', async
     { type: 'paragraph', content: [{ type: 'text', text: '[1]: https://x.y/other' }] },
     { type: 'paragraph', content: [{ type: 'text', text: 'End' }] }
   ])
+})
+
+it('preserves adjacent ordered lists and their starting numbers on read-back', async () => {
+  const doc = await markdownToAdf('1. Alpha\n2. Beta\n\n7) Gamma\n8) Delta\n\n1. Restart')
+  expect(await markdownToAdf(adfToMarkdownText(doc))).toEqual(doc)
+})
+
+it('keeps adjacent bullet lists separate on read-back', async () => {
+  const doc = await markdownToAdf('- Alpha\n- Beta\n\n+ Gamma\n\n- Delta')
+  expect(await markdownToAdf(adfToMarkdownText(doc))).toEqual(doc)
 })

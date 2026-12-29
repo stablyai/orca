@@ -43,6 +43,7 @@ import { exists, publishPrivateGitObjects } from './git-checkpoint-objects'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 import { captureHeadCheckpoint, resolveCleanHead, seedCaptureIndex } from './git-checkpoint-seed'
 import { commitCheckpointTree, writeCheckpointTree } from './git-checkpoint-tree'
+import { CheckpointUnreadFileError } from './git-checkpoint-unread-files'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
 
 const WORKSPACE_FILES_MAX_BUFFER = 16 * 1024 * 1024
@@ -122,7 +123,7 @@ async function captureOnce(
     }
     const workspaceIgnored = await isWorkspaceIgnored(target, prefix)
     const captureIndex =
-      head === undefined || topLevel === undefined || sparseCheckout || workspaceIgnored
+      topLevel === undefined || sparseCheckout || workspaceIgnored
         ? undefined
         : {
             location: locateCaptureIndex({ gitCommonDir, checkpointRef, cwd: target.cwd }),
@@ -145,7 +146,7 @@ async function captureOnce(
             ...captureIndex,
             topLevel: topLevel!,
             prefix,
-            head: head!,
+            head,
             indexFile: tempIndexPath,
             env: commitEnv
           })
@@ -161,6 +162,9 @@ async function captureOnce(
         lfsFilters,
         env: commitEnv
       })
+    } else if (previousTree === undefined) {
+      // A rejected claim can leave its index here, and no seed replaces it.
+      await rm(tempIndexPath, { force: true })
     }
     const stageFiles = (exclusions: readonly string[]) =>
       stageCheckpointFilesLfsSafe({
@@ -178,14 +182,18 @@ async function captureOnce(
           ? { beforeHashing: diskSpaceCheck(sharedObjects, topLevel ?? target.cwd, target.signal) }
           : {})
       })
+    let unopenedFolders: string[]
     try {
-      await stageFiles([])
+      unopenedFolders = await stageFiles([])
     } catch (error) {
       if (error instanceof CheckpointDiskSpaceError) {
         throw error
       }
       if (previousTree !== undefined) {
         throw new StaleCaptureIndexError()
+      }
+      if (error instanceof CheckpointUnreadFileError) {
+        throw error
       }
       const exclusions = await listUnbornNestedRepoExclusions(
         target,
@@ -197,7 +205,7 @@ async function captureOnce(
       if (exclusions.length === 0) {
         throw error
       }
-      await stageFiles(exclusions)
+      unopenedFolders = await stageFiles(exclusions)
     }
     const treeOid = await writeCheckpointTree({
       target,
@@ -213,6 +221,8 @@ async function captureOnce(
     }
     const keptIndex =
       captureIndex !== undefined &&
+      // Without commits, an index is only worth keeping once a capture ran out of time.
+      (headExists || options.indexOnly || previousTree !== undefined) &&
       (await link(tempIndexPath, keptIndexPath).then(
         () => true,
         () => false
@@ -225,6 +235,7 @@ async function captureOnce(
           tree: treeOid,
           parent: headExists ? (head ?? 'HEAD') : undefined,
           lfsFilters,
+          unopenedFolders,
           env: commitEnv
         })
     await publishPrivateGitObjects(privateObjects, sharedObjects, target.signal, options.mayStore)
@@ -272,7 +283,7 @@ async function captureWorkingTree(
   if (cleanHead !== null) {
     const commitOid = options.indexOnly
       ? null
-      : await captureHeadCheckpoint(target, checkpointRef, cleanHead.head, cleanHead.lfsFilters)
+      : await captureHeadCheckpoint(target, checkpointRef, cleanHead)
     const gitCommonDir = await resolveLocalGitCommonDir(target.cwd)
     await capturePopulatedSubmodules(target, checkpointRef, undefined, options)
     return commitOid === null ? null : { commitOid, gitCommonDir }

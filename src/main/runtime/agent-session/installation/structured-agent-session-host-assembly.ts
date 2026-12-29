@@ -1,5 +1,7 @@
+import { watchEmptyChatRows } from './structured-agent-session-empty-chat-rows'
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
+import { createOpenClaudeConversationEntry } from '../../../claude/transcripts/claude-open-chat-retention'
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
 import { writeStructuredAgentSessionOrcaNote } from '../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
@@ -113,6 +115,7 @@ export async function installOnJournal(
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
+    resolveLaunchEnv: (provider) => context.environment.resolveAgentEnvironment(provider),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     checkpointFolder: wslMovedChatCheckpointFolder,
     ...(deps.createWorkspacePathResolver
@@ -181,6 +184,7 @@ export async function installOnJournal(
     endPooledRunPart: (sessionId, workload) =>
       store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
   })
+  const stopTabs = watchEmptyChatRows(host, deps)
   const stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)
   if (deps.attentionDelivery) {
     const installed = host
@@ -220,6 +224,7 @@ export async function installOnJournal(
   let detachCatalog: (() => void) | undefined
   const stopOwnedWork = (): Promise<void> => {
     stopAccountRecovery?.()
+    stopTabs?.()
     stopCodexProofPruning()
     turnAttention?.stop()
     stopTurnAttention?.()
@@ -275,7 +280,8 @@ export async function installOnJournal(
           listRecords: () => (store.readOnly ? null : store.listRecords()),
           isTokenLive: (token) => sharedToolProcessCaller(token) !== null,
           isCallerSetReady: areKeptSharedToolCallersReady
-        })
+        }),
+        createOpenClaudeConversationEntry(store)
       ],
       logger: deps.logger
     })

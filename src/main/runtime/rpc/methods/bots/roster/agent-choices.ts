@@ -1,13 +1,13 @@
 // `bots.agentChoices`: the agents this host's New bot offers and the one it picks first, and those its
 // + menu offers for a new chat, for a client that can't read this host's agent menu itself (a phone, a
 // teammate's Orca). Same rows, filters and pick as the desktop's, from this host's own facts.
-import type { AgentSessionAgentAvailability } from '../../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
+import type { AgentSessionAgentAvailability } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import {
   buildNewTabAgentMenuRows,
   chatProgramInstalled,
   type HostChatAnswer
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   botAgentChoices,
   hostNewChatAgents,
@@ -15,12 +15,12 @@ import {
   newBotAgent,
   readyBotDefaultAgent,
   type BotNewChatAgent
-} from '../../../../../../shared/bots/settings/bot-agent-choices'
-import type { BotAgent } from '../../../../../../shared/bot-types'
-import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+} from '#shared/bots/settings/bot-agent-choices'
+import type { BotAgent } from '#shared/bot-types'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
-import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import { BotAgentChoices } from '../../../../../../shared/rpc-contract/bots-lifecycle-params'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import { BotAgentChoices } from '#shared/rpc-contract/bots-lifecycle-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { getActivePolicyRefreshState } from '../../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
@@ -30,6 +30,8 @@ import {
 import { structuredAgentChatPrograms } from '../../../../agent-session/launch/structured-agent-availability'
 import { defineMethod } from '../../../core'
 import { hostDetectionOptions } from '../../preflight/preflight'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 // The first health snapshot probes every agent; past this the answer goes out without it.
 const AVAILABILITY_WAIT_MS = 10_000
@@ -50,7 +52,7 @@ function availabilitySnapshot(
       resolve(agents)
     }
     const timer = setTimeout(() => settle(null), AVAILABILITY_WAIT_MS)
-    release = runtime.subscribeStructuredAgentAvailability((agents) =>
+    release = runtime.parts.chats.subscribeStructuredAgentAvailability((agents) =>
       settle(new Map(agents.map((entry) => [entry.agent, entry])))
     )
     // A snapshot already taken answers inside subscribe, before `release` was assigned.
@@ -59,6 +61,10 @@ function availabilitySnapshot(
     }
   })
 }
+
+type OwnerChoices = Extract<RpcResultByMethod['bots.agentChoices'], { agents: string[] }>
+type HostChoices = Pick<OwnerChoices, 'agents' | 'newChatAgents' | 'unavailable'>
+type OfferChoices = OwnerChoices & Required<Pick<OwnerChoices, 'offer'>>
 
 export type HostBotAgentChoices = {
   agents: BotAgent[]
@@ -70,8 +76,10 @@ export type HostBotAgentChoices = {
 export async function hostBotAgentChoices(
   runtime: OrcaRuntimeService
 ): Promise<HostBotAgentChoices> {
-  const settings = runtime.requireStore().getSettings()
-  const [detected, roster] = await Promise.all([
+  const settings = runtime.parts.host.requireStore().getSettings()
+  const [detected, roster] = await Promise.all<
+    [Promise<readonly string[] | null>, ReturnType<typeof availabilitySnapshot>]
+  >([
     detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, hostDetectionOptions(runtime)).catch(
       () => null
     ),
@@ -86,7 +94,7 @@ export async function hostBotAgentChoices(
       : []
   )
   const programsNow = undetected.length
-    ? await structuredAgentChatPrograms(undetected, runtime)
+    ? await structuredAgentChatPrograms(undetected, runtime.parts.host)
     : null
   // As the desktop's menu reads a host's published health: absent or refused can't chat there.
   const hostChatAnswer = (agent: string): HostChatAnswer => {
@@ -152,7 +160,7 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
   name: 'bots.agentChoices',
   permission: 'workspace',
   share: SHARE_SCOPED,
-  callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
   params: BotAgentChoices,
   handler: async ({ proposedName }, context) => {
     const share = botShareScopedView(context)?.['bots.agentChoices']
@@ -161,17 +169,17 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
     }
     const { runtime } = context
     if (proposedName === undefined) {
-      return hostBotAgentChoices(runtime)
+      return hostBotAgentChoices(runtime) satisfies Promise<Required<HostChoices>>
     }
     const wanted = proposedName.toLowerCase()
     const offer = {
-      botsEnabled: runtime.bots.enabled(),
-      nameTaken: runtime.bots.list().some((bot) => bot.name.toLowerCase() === wanted),
+      botsEnabled: runtime.parts.bots.records.enabled(),
+      nameTaken: runtime.parts.bots.records.list().some((bot) => bot.name.toLowerCase() === wanted),
       accountReady: getActivePolicyRefreshState() !== undefined
     }
     if (!offer.botsEnabled || offer.nameTaken || !offer.accountReady) {
-      return { agents: [], offer }
+      return { agents: [], offer } satisfies OfferChoices
     }
-    return { ...(await hostBotAgentChoices(runtime)), offer }
+    return { ...(await hostBotAgentChoices(runtime)), offer } satisfies OfferChoices
   }
 })

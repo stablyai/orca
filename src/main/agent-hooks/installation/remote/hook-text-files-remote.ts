@@ -7,6 +7,7 @@ import {
   getRemoteFileModeOrDefault,
   publishNewFileExclusive,
   rename,
+  renamePlain,
   unlink,
   chmod,
   hasSameOwner,
@@ -126,7 +127,7 @@ export async function writeTextFileRemoteAtomic(
       // Replacing the link is the only way left to install (bind-mounted file, other owner).
     }
   }
-  return await replaceTextFile(sftp, remotePath, remotePath, content, mode, options)
+  return await replaceTextFile(sftp, remotePath, remotePath, content, mode, options, target)
 }
 
 /** Stages `content` beside `target`, so publishing it is a same-filesystem rename. */
@@ -136,7 +137,8 @@ async function replaceTextFile(
   target: string,
   content: string,
   mode: number,
-  options?: RemoteWriteOptions
+  options?: RemoteWriteOptions,
+  expectedLiveTarget = target
 ): Promise<boolean> {
   const tmp = `${dirnamePosix(target)}/.${Date.now()}-${randomUUID()}.tmp`
   try {
@@ -146,9 +148,14 @@ async function replaceTextFile(
       throw new LinkedTargetNotReplaceableError(`${target} belongs to another user or group`)
     }
     await chmod(sftp, tmp, mode)
-    // Last check before publish; only this round trip is left for a save to slip through.
-    if (options && (await readTextFileRemote(sftp, remotePath)) !== options.computedFrom) {
-      return false
+    // Last check before publish; only this round trip is left for a save or retarget to slip through.
+    if (options) {
+      if ((await readTextFileRemote(sftp, remotePath)) !== options.computedFrom) {
+        return false
+      }
+      if ((await resolveLinkedFileRemote(sftp, remotePath)) !== expectedLiveTarget) {
+        return false
+      }
     }
     if (options?.shouldContinue?.() === false) {
       return false
@@ -161,10 +168,15 @@ async function replaceTextFile(
         await publishNewFileExclusive(sftp, tmp, target)
         return true
       } catch (err) {
-        if (isCreateConflictError(err) && (await readTextFileRemote(sftp, remotePath)) !== null) {
+        if (!isCreateConflictError(err) && !isWriteRefusedError(err)) {
+          throw err
+        }
+        if ((await readTextFileRemote(sftp, remotePath)) !== null) {
           return false
         }
-        throw err
+        // Still absent, so the filesystem refused the hard link itself.
+        await renamePlain(sftp, tmp, target)
+        return true
       }
     }
     await rename(sftp, tmp, target)

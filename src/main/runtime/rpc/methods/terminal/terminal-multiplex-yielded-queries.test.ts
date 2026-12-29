@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { TerminalStreamOpcode } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-protocol'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
@@ -31,7 +31,7 @@ afterEach(() => {
 async function attachToHiddenPty() {
   const runtime = new OrcaRuntimeService(partialRuntimeStore({ getSettings: () => ({}) }))
   const hostReplies: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId, data) => {
       hostReplies.push(data)
       return true

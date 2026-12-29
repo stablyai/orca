@@ -7,7 +7,7 @@ import {
   polytokenHostProfile
 } from '../../../agent-hooks/installation/agent-home-login-shell'
 import { polytokenLaunchRoots } from '../../../agent-hooks/polytoken/polytoken-launch-roots'
-import { getWslHome } from '../../../wsl/discovery/distro-catalog'
+import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import {
   getConnectionExecutionHostId,
@@ -214,9 +214,9 @@ export function createSkillInstallAuthority(
       const wsl = parseWslUncPath(workspace.folderPath)
       return { id, path: workspace.folderPath, ...(wsl ? { wslDistro: wsl.distro } : {}) }
     },
-    resolveWsl: async (distro) =>
-      process.platform === 'win32'
-        ? ((homeDirectory) => (homeDirectory ? { homeDirectory } : null))(getWslHome(distro))
-        : null
+    resolveWsl: async (distro) => {
+      const homeDirectory = process.platform === 'win32' ? await getWslHomeAsync(distro) : null
+      return homeDirectory ? { homeDirectory } : null
+    }
   }
 }

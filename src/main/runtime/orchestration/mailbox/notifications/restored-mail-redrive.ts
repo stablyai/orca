@@ -30,6 +30,7 @@ export class RestoredMailRedrive {
   private readonly queued = new Map<string, RestoredMailEntry>()
   private readonly inFlight = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
+  private timerAt: number | undefined
   private ticking = false
   private generation = 0
   private probeErrorWarned = false
@@ -141,6 +142,7 @@ export class RestoredMailRedrive {
     if (this.timer !== undefined) {
       clearTimeout(this.timer)
       this.timer = undefined
+      this.timerAt = undefined
     }
     for (const queue of this.stages) {
       queue.clear()
@@ -169,19 +171,24 @@ export class RestoredMailRedrive {
       this.clearPending()
       return
     }
-    if (
-      this.ticking ||
-      this.timer !== undefined ||
-      this.inFlight.size >= RESTORED_MAIL_MAX_IN_FLIGHT
-    ) {
+    if (this.ticking || this.inFlight.size >= RESTORED_MAIL_MAX_IN_FLIGHT) {
       return
     }
     const next = this.next()
     if (!next) {
       return
     }
-    const wait = next.entry.dueAt - this.now()
-    this.timer = setTimeout(() => this.tick(), Math.max(RESTORED_MAIL_TICK_MS, wait))
+    const now = this.now()
+    const wait = Math.max(RESTORED_MAIL_TICK_MS, next.entry.dueAt - now)
+    const fireAt = now + wait
+    if (this.timer !== undefined) {
+      if (this.timerAt !== undefined && this.timerAt <= fireAt) {
+        return
+      }
+      clearTimeout(this.timer)
+    }
+    this.timerAt = fireAt
+    this.timer = setTimeout(() => this.tick(), wait)
     this.timer.unref?.()
   }
 
@@ -215,6 +222,7 @@ export class RestoredMailRedrive {
 
   private tick(): void {
     this.timer = undefined
+    this.timerAt = undefined
     if (this.isStopped()) {
       this.clearPending()
       return
@@ -263,7 +271,7 @@ export class RestoredMailRedrive {
           continue
         }
         offered++
-        if (agent === 'unknown' && stage + 1 < this.stages.length) {
+        if ((agent === 'unknown' || agent === 'no-host') && stage + 1 < this.stages.length) {
           this.push(stage + 1, { ...entry, dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1] })
           continue
         }

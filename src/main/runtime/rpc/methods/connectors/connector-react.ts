@@ -1,6 +1,6 @@
 // `orca bot reply --react`: the calling bot's emoji on the message that woke its run, as the bot.
-import { ConnectorReact } from '../../../../../shared/rpc-contract/connectors/connector-params'
-import { slackPlaceOfConversation } from '../../../../../shared/connectors/slack-place'
+import { ConnectorReact } from '#shared/rpc-contract/connectors/connector-params'
+import { slackPlaceOfConversation } from '#shared/connectors/slack-place'
 import { defineMethod } from '../../core'
 import { ConnectorActError, actAsBot } from './connector-act'
 import { localConnectorTextOnly } from './connector-act-error'
@@ -10,6 +10,7 @@ import type {
   BotRequestConversation,
   BotWakingPlace
 } from '../../../../bots/access/bot-request-asker'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** The message a react goes on: the one the cloud named. From an older cloud, on GitHub the comment
  *  by its link, in Slack the thread's first message; Linear's links name no message it can find. */
@@ -44,14 +45,14 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
   share: 'not-shared',
   callers: { phone: 'refused', teammate: 'refused' },
   params: ConnectorReact,
-  handler: async ({ sessionId, emoji }, context) => {
+  handler: async ({ sessionId, emoji }, context): Promise<RpcResultByMethod['connector.react']> => {
     const { runtime } = context
     const textOnly = localConnectorTextOnly(runtime, chatPaneKey(sessionId))
     if (textOnly) {
       throw textOnly
     }
-    const { turn, conversation } = runtime.bots.enabled()
-      ? await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
+    const { turn, conversation } = runtime.parts.bots.records.enabled()
+      ? await readBotTurn(runtime, runtime.parts.orchestration.getOrchestrationDb(), sessionId)
       : { turn: null, conversation: null }
     const ref = conversation && turn?.wokenAt ? wakingMessageRef(turn.wokenAt, conversation) : null
     if (!ref) {

@@ -207,6 +207,11 @@ describe('Telegram messages that start automations', () => {
     say('in a topic', { chat, is_topic_message: true, message_thread_id: 40 })
     say('done', { from: scout })
     say('done', { from: { id: 9, is_bot: true, first_name: 'Pip' } })
+    say('@scout_bot done', { from: { id: 9, is_bot: true, first_name: 'Pip' } })
+    say('Scout done', {
+      from: { id: 9, is_bot: true, first_name: 'Pip' },
+      entities: [{ type: 'text_mention', offset: 0, length: 5, user: scout }]
+    })
     say('news', { sender_chat: { id: -9, type: 'channel', title: 'News' } })
     say('hello', { chat: { id: LIN.id, type: 'private' } })
     say('', { text: undefined })
@@ -346,7 +351,13 @@ it('saves names and links as refs, and no rule that could never start', async ()
   await settled()
   const save = async (rule: Partial<Rule>) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host is read.
-    const runtime = { telegramHost: host } as unknown as Parameters<typeof withLocalTriggerRefs>[0]
+    const runtime = {
+      parts: {
+        bots: {
+          telegramHost: host
+        }
+      }
+    } as unknown as Parameters<typeof withLocalTriggerRefs>[0]
     const on = { id: 'on-new', source: 'telegram', event: 'message', ...rule } as const
     return (await withLocalTriggerRefs(runtime, bot, [on]))[0]
   }

@@ -33,10 +33,15 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showPluginsButton: true,
+  experimentalUnifiedSidebar: true,
+  unifiedSidebarView: { workspaces: false, threadGroupBy: 'none' },
   sidebarSectionsIntro: 'new',
+  // For people who knew the old sidebar; an update never makes a new profile eligible.
+  unifiedSidebarIntro: 'dismissed',
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,
+  terminalEqualizeSplitsNoticePending: false,
   orcaChatHistoryNoticeEligible: false,
   workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules()
 } as const satisfies Partial<GlobalSettings>
@@ -93,6 +98,7 @@ export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'nativeChatQueueFollowUps',
   'nativeChatComposerDetails',
   'nativeChatContinueInTerminalButton',
+  'terminalEqualizeSplitsNoticePending',
   'orcaChatHistoryNoticeEligible'
 ] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 
@@ -127,6 +133,7 @@ export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
 } as const satisfies Partial<PersistedState['ui']>
 
 export const NEW_PROFILE_UI_SEEDS = {
+  groupBy: 'none',
   ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
   ...NEW_PROFILE_FIRST_RUN_UI_SEEDS
 } as const satisfies Partial<PersistedState['ui']>
@@ -177,6 +184,21 @@ export function newProfileSeededState(): PersistedState {
       ...NEW_PROFILE_UI_SEEDS,
       ...ONE_SHOT_MIGRATION_MARKERS.ui
     }
+  }
+}
+
+/** The CLI can't tell whether a desktop or a server opens the profile it makes, so it leaves the desktop's sidebar out. */
+export function newOfflineProfileSeededState(): PersistedState {
+  const seeded = newProfileSeededState()
+  const {
+    experimentalUnifiedSidebar: _unifiedSidebar,
+    unifiedSidebarView: _unifiedSidebarView,
+    ...settings
+  } = seeded.settings
+  return {
+    ...seeded,
+    settings,
+    ui: { ...seeded.ui, groupBy: getDefaultPersistedState(homedir()).ui.groupBy }
   }
 }
 

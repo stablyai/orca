@@ -17,6 +17,7 @@ import {
   wslMoveOrchestratorNoticeSchema,
   wslMoveOrchestratorToldSkippedSchema
 } from './wsl-move-orchestrator-notice-schema'
+import { knownWslMoveCauses } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslMoveOrchestratorLoad } from './wsl-move-orchestrator-ports'
 
 const FILE_NAME = 'wsl-move-orchestrator.json'
@@ -38,7 +39,13 @@ const blockerSchema = lazyZodSchema(() =>
       .array(
         z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
       )
+      .optional(),
+    waitingIds: z.array(z.string()).optional(),
+    causes: z
+      .record(z.string(), z.unknown())
+      .transform(knownWslMoveCauses)
       .optional()
+      .catch(undefined)
   })
 )
 
@@ -112,7 +119,12 @@ const recordSchema = lazyZodSchema(() =>
     attempts: z.number().int().nonnegative(),
     appVersion: z.string(),
     failing: z
-      .object({ tries: z.number().int().nonnegative(), since: z.number(), last: z.number() })
+      .object({
+        tries: z.number().int().nonnegative(),
+        since: z.number(),
+        last: z.number(),
+        hostSetup: z.literal(true).optional().catch(undefined)
+      })
       .optional()
       .catch(undefined),
     updatedAt: z.number(),

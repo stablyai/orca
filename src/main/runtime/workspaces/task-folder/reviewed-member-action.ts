@@ -3,6 +3,12 @@ import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import { bulkPathspecCommands } from '../../../git/source-control/git-pathspec'
+import {
+  isBeyondSymlinkRefusal,
+  pathsBehindLinkedFolders,
+  stageDeletionsBehindLinks
+} from '../../../git/source-control/mutations/linked-folder-stage-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import { runTaskFolderGit } from './task-folder-git'
@@ -90,6 +96,33 @@ async function unchangedGitlinks(
   return gitlinks
 }
 
+async function stageReviewedPaths(
+  member: TaskFolderMemberCheckout,
+  selected: readonly string[]
+): Promise<void> {
+  const { checkoutPath } = member
+  try {
+    for (const command of bulkPathspecCommands(['add', '--'], selected, checkoutPath, {}, 'git')) {
+      await assertMemberIdentity(member)
+      await runTaskFolderGit(checkoutPath, command)
+    }
+  } catch (error) {
+    if (!isBeyondSymlinkRefusal(error)) {
+      throw error
+    }
+    const wslDistro = parseWslUncPath(checkoutPath)?.distro
+    const options = wslDistro ? { wslDistro } : {}
+    const behindLinks = await pathsBehindLinkedFolders(checkoutPath, selected, error, options)
+    // Deletions last: a file Git refuses must not leave them staged alone.
+    await stageReviewedPaths(
+      member,
+      selected.filter((file) => !behindLinks.has(file))
+    )
+    await assertMemberIdentity(member)
+    await stageDeletionsBehindLinks(checkoutPath, behindLinks, options)
+  }
+}
+
 export async function prepareReviewedCommit(
   member: TaskFolderMemberCheckout,
   args: { expectedStatus?: string; selectedPaths?: string[]; stageAllIfIndexEmpty?: boolean }
@@ -108,16 +141,7 @@ export async function prepareReviewedCommit(
     if (!selected.size || [...selected].some((file) => !reviewed.has(file) || file.endsWith('/'))) {
       throw new Error('Select files from the current changes before committing.')
     }
-    for (const command of bulkPathspecCommands(
-      ['add', '--'],
-      [...selected],
-      member.checkoutPath,
-      {},
-      'git'
-    )) {
-      await assertMemberIdentity(member)
-      await runTaskFolderGit(member.checkoutPath, command)
-    }
+    await stageReviewedPaths(member, [...selected])
     // Reject concurrent staging or a reviewed file replaced by a directory.
     const staged = await runTaskFolderGit(member.checkoutPath, [
       'diff',

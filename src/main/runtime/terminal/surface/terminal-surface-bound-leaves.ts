@@ -1,6 +1,6 @@
 // Incremental bound-leaf array helpers for structurally shared MainTerminalSurfaces.
 
-import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSurfaces } from './terminal-surface-workspaces'
 
 export function spliceBoundLeavesForSlot(

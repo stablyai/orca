@@ -57,7 +57,7 @@ export function keysMayMatch(left: ConversationKey, right: ConversationKey): boo
 
 // A session-file agent's terminal may name the file; Session History lists its file-name id.
 function sameConversationId(family: string, left: string, right: string): boolean {
-  if (family === 'opencode') {
+  if (family === 'opencode' || family === 'zcode') {
     return left === right
   }
   const normalize = (id: string) =>
