@@ -23,7 +23,7 @@ const CLI: OwnAgentCli = {
 }
 
 function mockUpdaterRun(
-  writes: readonly { stream: 'stdout' | 'stderr'; chunk: string }[],
+  writes: readonly { stream: 'stdout' | 'stderr'; chunk: string | Buffer }[],
   exitCode = 1
 ): Promise<UpdaterRun> {
   spawnProcessMock.mockImplementationOnce(() => {
@@ -37,6 +37,15 @@ function mockUpdaterRun(
       stderr,
       kill: () => true
     })
+    let openStreams = 2
+    const onStreamEnd = (): void => {
+      openStreams -= 1
+      if (openStreams === 0) {
+        queueMicrotask(() => child.emit('close', exitCode, null))
+      }
+    }
+    stdout.once('end', onStreamEnd)
+    stderr.once('end', onStreamEnd)
     queueMicrotask(() => {
       for (const entry of writes) {
         const target = entry.stream === 'stdout' ? stdout : stderr
@@ -45,7 +54,6 @@ function mockUpdaterRun(
       stdout.end()
       stderr.end()
       child.emit('exit', exitCode, null)
-      child.emit('close', exitCode, null)
     })
     return child
   })
@@ -137,5 +145,71 @@ describe('agent CLI updater output ordering', () => {
         'Orca reads OMP 19.5.1 from /opt/homebrew/bin/omp; the latest release is 19.8.11.'
       ].join('\n')
     )
+  })
+
+  it('decodes split UTF-8 streams independently and flushes trailing bytes on end', async () => {
+    const run = await mockUpdaterRun([
+      { stream: 'stdout', chunk: Buffer.from([0xc3]) },
+      { stream: 'stderr', chunk: 'Warning\n' },
+      { stream: 'stdout', chunk: Buffer.from([0xa9, 0x0a]) }
+    ])
+
+    expect(run.stdout).toBe('é\n')
+    expect(run.stderr).toBe('Warning\n')
+    expect(run.output).toBe('Warning\né\n')
+    expect(run.output).not.toContain('\ufffd')
+
+    const trailing = await mockUpdaterRun([
+      { stream: 'stdout', chunk: Buffer.from([0xc3]) },
+      { stream: 'stderr', chunk: 'Warning\n' }
+    ])
+
+    expect(trailing.stdout).toBe('\ufffd')
+    expect(trailing.stderr).toBe('Warning\n')
+    expect(trailing.output).toBe('Warning\n\ufffd')
+  })
+
+  it('isolates cross-stream lines while preserving same-stream carriage returns', async () => {
+    const run = await mockUpdaterRun([
+      { stream: 'stdout', chunk: 'Step 1' },
+      { stream: 'stdout', chunk: '\rStep 2\n' },
+      { stream: 'stdout', chunk: 'Downloading 40%' },
+      { stream: 'stderr', chunk: 'Error: x\n' },
+      { stream: 'stdout', chunk: 'Updating...' },
+      { stream: 'stderr', chunk: 'Error: access denied' },
+      { stream: 'stdout', chunk: '\rCleaning up...\n' }
+    ])
+
+    expect(run.stdout).toBe('Step 1\rStep 2\nDownloading 40%Updating...\rCleaning up...\n')
+    expect(run.stderr).toBe('Error: x\nError: access denied')
+    expect(run.output).toBe(
+      [
+        'Step 1\rStep 2',
+        'Downloading 40%',
+        'Error: x',
+        'Updating...',
+        'Error: access denied',
+        '\rCleaning up...',
+        ''
+      ].join('\n')
+    )
+
+    const result = await manualUpdateResult('omp', CLI, '19.5.1', '19.8.11', run, 'omp update', {})
+
+    expect(result).toEqual({
+      ok: false,
+      command: 'omp update',
+      latestVersion: '19.8.11',
+      output: [
+        'Step 2',
+        'Downloading 40%',
+        'Error: x',
+        'Updating...',
+        'Error: access denied',
+        'Cleaning up...',
+        '',
+        'Orca reads OMP 19.5.1 from /opt/homebrew/bin/omp; the latest release is 19.8.11.'
+      ].join('\n')
+    })
   })
 })

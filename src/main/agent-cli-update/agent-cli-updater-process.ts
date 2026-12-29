@@ -1,5 +1,6 @@
 // Runs an agent CLI's own updater, stopping one that can never finish without cutting off one that is slow.
 
+import { StringDecoder } from 'node:string_decoder'
 import { runProcess, spawnProcess } from '@orca/process-host'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 
@@ -13,11 +14,68 @@ const UNANSWERABLE_PROMPT = /Install anyways\?/
 // Longer than the question, so one split across two chunks is still seen.
 const PROMPT_CARRY_CHARS = 32
 
+type OutputStreamName = 'stdout' | 'stderr'
+
 export type UpdaterRun = Awaited<ReturnType<typeof runProcess>> & {
   /** Combined stdout and stderr in arrival order, capped to the tail. */
   output?: string
   /** Why Orca stopped it, in the words the failure dialog shows; null when it ended on its own. */
   stoppedBecause: string | null
+}
+
+function createCombinedOutputObserver(
+  sink: ReturnType<typeof createOutputSink>,
+  onUnanswerablePrompt: () => void
+): {
+  attach: (stream: OutputStreamName, readable: NodeJS.ReadableStream | null) => void
+  flush: () => void
+} {
+  let lastStream: OutputStreamName | null = null
+  let endedWithNewline = true
+  const flushers: (() => void)[] = []
+
+  const append = (stream: OutputStreamName, decoded: string): void => {
+    if (lastStream !== null && lastStream !== stream && !endedWithNewline) {
+      sink.write('\n')
+    }
+    sink.write(decoded)
+    lastStream = stream
+    endedWithNewline = decoded.endsWith('\n')
+  }
+
+  return {
+    attach(stream, readable) {
+      if (!readable) {
+        return
+      }
+      const decoder = new StringDecoder('utf8')
+      let tail = ''
+      const observe = (decoded: string): void => {
+        if (decoded.length === 0) {
+          return
+        }
+        append(stream, decoded)
+        const text = tail + decoded
+        tail = text.slice(-PROMPT_CARRY_CHARS)
+        if (UNANSWERABLE_PROMPT.test(text)) {
+          onUnanswerablePrompt()
+        }
+      }
+      const flush = (): void => {
+        observe(decoder.end())
+      }
+      flushers.push(flush)
+      readable.on('data', (chunk: Buffer | string) => {
+        observe(Buffer.isBuffer(chunk) ? decoder.write(chunk) : chunk)
+      })
+      readable.once('end', flush)
+    },
+    flush() {
+      for (const flushStream of flushers) {
+        flushStream()
+      }
+    }
+  }
 }
 
 export async function runAgentCliUpdater(spec: {
@@ -33,22 +91,15 @@ export async function runAgentCliUpdater(spec: {
   let stoppedBecause: string | null = null
   let afterExit: ReturnType<typeof setTimeout> | undefined
   let combined: ReturnType<typeof createOutputSink> | undefined
+  let flushCombined: (() => void) | undefined
   const stopFor = (reason: string): void => {
     stoppedBecause ??= reason
     stop.abort()
   }
-  const observeOutput = (sink: ReturnType<typeof createOutputSink>) => {
-    let tail = ''
-    return (chunk: Buffer | string): void => {
-      sink.write(chunk)
-      const text = tail + chunk.toString()
-      tail = text.slice(-PROMPT_CARRY_CHARS)
-      if (UNANSWERABLE_PROMPT.test(text)) {
-        stopFor(
-          "Stopped because the updater asked a question Orca can't answer. Update it the way you installed it, or run the command in a terminal."
-        )
-      }
-    }
+  const stopForPrompt = (): void => {
+    stopFor(
+      "Stopped because the updater asked a question Orca can't answer. Update it the way you installed it, or run the command in a terminal."
+    )
   }
   try {
     const result = await runProcess(
@@ -71,8 +122,10 @@ export async function runAgentCliUpdater(spec: {
           if (child.stdout || child.stderr) {
             const sink = createOutputSink(OUTPUT_BYTES, 'tail')
             combined = sink
-            child.stdout?.on('data', observeOutput(sink))
-            child.stderr?.on('data', observeOutput(sink))
+            const observer = createCombinedOutputObserver(sink, stopForPrompt)
+            observer.attach('stdout', child.stdout)
+            observer.attach('stderr', child.stderr)
+            flushCombined = observer.flush
           }
           child.once('exit', () => {
             afterExit = setTimeout(
@@ -85,6 +138,7 @@ export async function runAgentCliUpdater(spec: {
       },
       'tail'
     )
+    flushCombined?.()
     return {
       ...result,
       ...(combined
