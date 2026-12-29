@@ -30,11 +30,19 @@ const MAX_PARAMETER_LIST_LINES = 40
 const MAX_PARAMETER_LIST_CHARS = 2000
 const EXTENDS_OR_IMPLEMENTS_CLAUSE = /^[ \t]*(?:extends|implements)\s/
 const WHERE_CLAUSE = /^[ \t]*where\s/
+const HEADER_CLAUSE: Partial<Record<LanguageFamilyId, RegExp>> = {
+  ecmascript: EXTENDS_OR_IMPLEMENTS_CLAUSE,
+  java: EXTENDS_OR_IMPLEMENTS_CLAUSE,
+  php: EXTENDS_OR_IMPLEMENTS_CLAUSE,
+  rust: WHERE_CLAUSE,
+  csharp: WHERE_CLAUSE
+}
+const HEADER_END = /[;{}]$/
 const SINGLE_LINE_CLAUSE_HEADER: Partial<Record<LanguageFamilyId, RegExp>> = {
   ecmascript: /^[ \t]*(?:(?:export|default|declare|abstract)\s+)*(?:class(?:\s|$)|interface\s)/,
   java: /^[ \t]*(?:(?:public|protected|private|abstract|static|final|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record)\s/,
   php: /^[ \t]*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|enum)\s/,
-  rust: /^[ \t]*(?:(?:pub(?:\([^)]*\))?|default|const|async|unsafe|extern)\s+)*(?:fn|struct|enum|trait|type|union)\s/,
+  rust: /^[ \t]*(?:#\[[^\]]*\]\s*)*(?:(?:pub(?:\([^)]*\))?|default|const|async|unsafe|extern)\s+)*(?:fn|struct|enum|trait|type|union)\s/,
   csharp:
     /^[ \t]*(?:(?:public|private|protected|internal|static|abstract|sealed|partial|readonly|ref|unsafe|new|file)\s+)*(?:class|struct|interface|record|delegate)\s/
 }
@@ -130,6 +138,8 @@ export function extractDeclarationSnippet(
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
         bounded.endsWith('=>') ||
+        (HEADER_CLAUSE[family]?.test(bounded) &&
+          HEADER_END.test(stripNonCode(bounded, family).trimEnd())) ||
         ((i === 0 || closedGenericOnLine) && !continuesNextLine))
 
     if (closesHeader || totalChars >= maxChars) {
@@ -192,17 +202,12 @@ function hasFollowingHeaderClause(
   nextPos: number,
   family: LanguageFamilyId
 ): boolean {
-  const clause =
-    family === 'ecmascript' || family === 'java' || family === 'php'
-      ? EXTENDS_OR_IMPLEMENTS_CLAUSE
-      : family === 'rust' || family === 'csharp'
-        ? WHERE_CLAUSE
-        : null
+  const clause = HEADER_CLAUSE[family]
   if (!clause || nextPos >= sourceText.length) {
     return false
   }
   const code = stripNonCode(line, family).trimEnd()
-  if (/[;{}]$/.test(code)) {
+  if (HEADER_END.test(code)) {
     return false
   }
   if (
