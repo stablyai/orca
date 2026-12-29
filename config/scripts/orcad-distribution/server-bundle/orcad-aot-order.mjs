@@ -1,5 +1,16 @@
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -7,6 +18,9 @@ import {
   mergePortableAotOrderFiles,
   supportsBunAotOrder
 } from '../../desktop-build/bun-aot-order-file.mjs'
+import { ORCAD_VERSION_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import { detectHostLinuxLibc } from './orcad-bun-host-support.mjs'
+import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 
 export const DEFAULT_ORCAD_AOT_ORDER_RELATIVE_PATH =
   'config/scripts/orcad-distribution/server-bundle/orcad-aot.order'
@@ -51,14 +65,157 @@ export function resolveOrcadAotOrderConfig({ argv, root, bunExecutable, enableAo
   }
 }
 
+const SERVE_READY_TIMEOUT_MS = 60_000
+const SERVE_SETTLE_MS = 5_000
+const SERVE_EXIT_TIMEOUT_MS = 15_000
+
+/** Everyday client work, so its code is laid out beside the boot code instead of all over the file. */
+function runServeWork({ program, cwd, env }) {
+  const project = join(cwd, 'project')
+  mkdirSync(project)
+  const run = (command, args, options) => {
+    const result = spawnSync(command, args, { encoding: 'utf8', timeout: 60_000, env, ...options })
+    if (result.error || result.status !== 0) {
+      throw new Error(
+        `[build-orcad-bun] --record-order step failed: ${args.join(' ')}: ${result.error?.message ?? ''} ${result.stdout} ${result.stderr}`
+      )
+    }
+  }
+  const identity = ['-c', 'user.name=orca', '-c', 'user.email=orca@example.invalid']
+  run('git', ['init', '-q'], { cwd: project })
+  run('git', [...identity, 'commit', '-q', '--allow-empty', '-m', 'record'], { cwd: project })
+  for (const args of [
+    ['status'],
+    ['repo', 'add', '--path', project],
+    ['repo', 'list'],
+    ['worktree', 'list'],
+    ['terminal', 'create', '--worktree', `path:${project}`, '--command', 'seq 1 20000'],
+    ['terminal', 'list']
+  ]) {
+    run(program, ['--orca-internal-child', 'cli', ...args, '--json'], { cwd })
+  }
+}
+
+const delay = (ms) => new Promise((resolveDelay) => setTimeout(resolveDelay, ms))
+
+function processesRunning(program) {
+  return readdirSync('/proc')
+    .filter((name) => /^\d+$/.test(name))
+    .filter((pid) => {
+      try {
+        return readlinkSync(`/proc/${pid}/exe`) === program
+      } catch {
+        return false
+      }
+    })
+    .map(Number)
+}
+
+function signalAll(pids, signal) {
+  for (const pid of pids) {
+    try {
+      process.kill(pid, signal)
+    } catch {}
+  }
+}
+
+async function waitUntil(done, timeoutMs) {
+  const deadline = Date.now() + timeoutMs
+  while (!done() && Date.now() < deadline) {
+    await delay(50)
+  }
+  return done()
+}
+
+/** Boots the recording binary as a real server: load checks never reach most of what a server runs. */
+async function recordServeOrder({ slotSource, recordingBinary, workDir, orderOutDir }) {
+  const slot = join(workDir, 'slot')
+  cpSync(slotSource, slot, { recursive: true, verbatimSymlinks: true })
+  const program = join(slot, 'orcad')
+  copyFileSync(recordingBinary, program)
+  // The server refuses to start unless its identity matches the swapped binary.
+  rmSync(join(slot, ORCAD_VERSION_FILENAME), { force: true })
+  const version = computeOrcadFullVersion(slot, {
+    target: `${process.platform}-${process.arch}-${detectHostLinuxLibc() ?? 'glibc'}`,
+    agentBrowserFilename:
+      readdirSync(slot).find((name) => name.startsWith('agent-browser-')) ?? null,
+    standalone: true
+  })
+  writeFileSync(join(slot, ORCAD_VERSION_FILENAME), `${version}\n`)
+
+  const home = join(workDir, 'home')
+  const userData = join(workDir, 'user-data')
+  const temp = join(workDir, 'tmp')
+  for (const dir of [home, userData, temp]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+  }
+  // Nothing is inherited: an Orca terminal exports the developer's real data folder.
+  const env = {
+    PATH: '/usr/local/bin:/usr/bin:/bin',
+    LANG: 'C.UTF-8',
+    SHELL: '/bin/sh',
+    HOME: home,
+    TMPDIR: temp,
+    ORCA_USER_DATA: userData,
+    ORCA_USER_DATA_PATH: userData,
+    ORCA_BACKGROUND_LAUNCH: '1',
+    DO_NOT_TRACK: '1'
+  }
+  const child = spawn(program, ['--port', '0', '--json', '--no-pairing'], {
+    cwd: workDir,
+    env: { ...env, BUN_AOT_ORDER_OUT: join(orderOutDir, 'serve-%p.order') },
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  let stdout = ''
+  let stderr = ''
+  let exited = false
+  child.stdout.on('data', (chunk) => (stdout += chunk))
+  child.stderr.on('data', (chunk) => (stderr += chunk))
+  child.once('error', (error) => {
+    stderr += error.message
+    exited = true
+  })
+  child.once('exit', () => (exited = true))
+  try {
+    const ready = () => stdout.includes('"orca_server_ready"')
+    await waitUntil(() => ready() || exited, SERVE_READY_TIMEOUT_MS)
+    if (!ready()) {
+      throw new Error(`[build-orcad-bun] --record-order server did not start: ${stdout} ${stderr}`)
+    }
+    runServeWork({ program, cwd: workDir, env })
+    await delay(SERVE_SETTLE_MS)
+  } finally {
+    child.kill('SIGTERM')
+    await waitUntil(() => exited, SERVE_EXIT_TIMEOUT_MS)
+    // The terminal daemon outlives its server; SIGTERM lets it write its own profile.
+    signalAll(processesRunning(program), 'SIGTERM')
+    await waitUntil(() => processesRunning(program).length === 0, SERVE_EXIT_TIMEOUT_MS)
+    signalAll(processesRunning(program), 'SIGKILL')
+    signalAll(processesRunning(join(slot, 'bin', 'orca-terminal-host')), 'SIGKILL')
+  }
+  const serverOrder = join(orderOutDir, `serve-${child.pid}.order`)
+  const others = readdirSync(orderOutDir)
+    .filter((name) => name.startsWith('serve-'))
+    .map((name) => join(orderOutDir, name))
+    .filter((file) => file !== serverOrder)
+    .sort((a, b) => readFileSync(a).length - readFileSync(b).length)
+  return [...others, serverOrder]
+}
+
 /** Builds an instrumented `orcad` AOT binary in a temp dir, runs startup probes, and writes a portable `.order` profile. */
-export function recordOrcadAotOrderProfile({
+export async function recordOrcadAotOrderProfile({
   bunExecutable,
   root,
   baseBunArgs,
   orderFilePath,
   rootPackageVersion
 }) {
+  const slotSource = resolve(process.env.ORCAD_RECORD_ORDER_SLOT ?? join(root, 'out', 'orcad-bun'))
+  if (!existsSync(join(slotSource, ORCAD_VERSION_FILENAME))) {
+    throw new Error(
+      `--record-order boots a real server and needs a complete orcad build: build one first or set ORCAD_RECORD_ORDER_SLOT (looked in ${slotSource}).`
+    )
+  }
   const tempBase = resolve(tmpdir())
   const stageDir = mkdtempSync(join(tempBase, 'orcad-bun-aot-order-stage-'))
   const isolatedCwd = mkdtempSync(join(tempBase, 'orcad-bun-aot-order-probes-'))
@@ -93,7 +250,13 @@ export function recordOrcadAotOrderProfile({
       },
       { name: 'version', args: ['--version'], extraEnv: {} }
     ]
-    const orderInputs = []
+    // Smallest process first: the daemon's few functions would otherwise be spread through the server's.
+    const orderInputs = await recordServeOrder({
+      slotSource,
+      recordingBinary: stageBinPath,
+      workDir: isolatedCwd,
+      orderOutDir
+    })
     for (const probe of probes) {
       const orderOut = join(orderOutDir, `${probe.name}.order`)
       orderInputs.push(orderOut)
