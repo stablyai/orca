@@ -85,11 +85,21 @@ function shellSegmentRanges(script: string): { start: number; end: number }[] {
       }
       continue
     }
+    // Comments run to the line end so apostrophes or separators inside them cannot skew splitting.
+    if (char === '#' && (index === 0 || /[\s;&|(]/u.test(script[index - 1]!))) {
+      const lineEnd = script.indexOf('\n', index + 1)
+      if (lineEnd === -1) {
+        break
+      }
+      index = lineEnd - 1
+      continue
+    }
     if (char === "'" || char === '"') {
       quote = char
     }
     if (char === '\\') {
-      index++
+      // A `#` right after an escape is still inside its word.
+      index += script[index + 2] === '#' ? 2 : 1
       continue
     }
     const pair = script.slice(index, index + 2)

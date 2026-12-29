@@ -22,9 +22,15 @@ it('reads each member list once a minute while a later page of groups keeps fail
       }))
       return { items, hasMore: true, pageToken: 'p2' }
     },
-    authedGet: async () => {
+    authedGet: async (path: string) => {
+      if (path.endsWith('/scopes')) {
+        return { data: { scopes: [] } }
+      }
       requests += 1
       return { data: { users: [{ member_id: 'ou_ada', name: 'Ada' }], has_more: false } }
+    },
+    authedPost: async () => {
+      throw new Error('only sent once the app may search the company')
     },
     listChatMembers: async () => {
       throw new Error('only read when bots may not be listed')

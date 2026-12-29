@@ -47,7 +47,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     const wt = `${repo.id}::${dir}`
     const runtime = new OrcaRuntimeService(store)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closeMobileSessionTab calls only closeSessionTab on notifier for editor rows.
-    runtime.setNotifier({ closeSessionTab } as RuntimeNotifier)
+    runtime.parts.window.setNotifier({ closeSessionTab } as RuntimeNotifier)
     await runtime.parts.graph.syncWindowGraph(HOST_WINDOW_ID, { tabs: [], leaves: [] })
     return { dir, store, wt, runtime }
   }
@@ -108,7 +108,9 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     })
 
     await expect
-      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id))
+      .poll(async () =>
+        (await runtime.parts.tabs.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id)
+      )
       .toEqual(['tab-dirty-1', 'tab-preview', 'tab-dirty-split'])
 
     // Live host-window cancellation must never fall back to main layout removal.
@@ -165,7 +167,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
       })
     ).resolves.toMatchObject({ closed: true, retirementConfirmed: true })
     await expect
-      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs)
+      .poll(async () => (await runtime.parts.tabs.listMobileSessionTabs(`id:${wt}`)).tabs)
       .toEqual([])
     expect(store.getWorkspaceSession().unifiedTabs?.[wt] ?? []).toEqual([])
     expect(store.getWorkspaceSession().openFilesByWorktree?.[wt] ?? []).toEqual([])

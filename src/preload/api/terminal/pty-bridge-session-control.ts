@@ -205,6 +205,9 @@ export const ptySessionControlApi = {
   setRendererPtyVisible: (id: string, visible: boolean): void => {
     sendPty('pty:setRendererPtyVisible', { id, visible })
   },
+  prioritizeRestore: (id: string): void => {
+    sendPty('pty:prioritizeRestore', id)
+  },
   setHiddenRendererPty: (
     id: string,
     hidden: boolean,

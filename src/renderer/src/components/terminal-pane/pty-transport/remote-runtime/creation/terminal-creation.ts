@@ -10,10 +10,10 @@ import type { RemoteRuntimePtyRecoveryState } from '../recovery/remote-runtime-p
 import type { IpcPtyTransportOptions, PtyTransport } from '../../pty-transport-types'
 import { CreateReplay } from './create-replay'
 import type { AskedLaunch, HostAnswers, LaunchInputs } from './create-requests'
-import type { CreatedSession } from './created-session'
+import type { StartedSession } from './first-prompt'
 import { PaneLaunch, type LaunchTools } from './pane-launch'
 
-type Create = (isCurrent: () => boolean) => Promise<CreatedSession | null>
+type Create = (isCurrent: () => boolean) => Promise<StartedSession | null>
 
 /** Starts the pane's terminal on the host, once: whatever is lost on the way, the pane asks again for that same one. */
 export class TerminalCreation {
@@ -79,11 +79,11 @@ export class TerminalCreation {
    * one asked for, and only the same request finds it again.
    */
   // Why not `async`: the caller must hear of the terminal in the very promise step in which the create ends.
-  start(launch: PaneLaunch, isCurrent: () => boolean): Promise<CreatedSession | null> {
+  start(launch: PaneLaunch, isCurrent: () => boolean): Promise<StartedSession | null> {
     if (this.firstCreate) {
       return this.firstCreate(isCurrent)
     }
-    const createFirst = (create: Create): Promise<CreatedSession | null> => {
+    const createFirst = (create: Create): Promise<StartedSession | null> => {
       this.firstCreate = create
       return create(isCurrent)
     }

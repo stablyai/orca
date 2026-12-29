@@ -1,4 +1,8 @@
 // Inline Markdown link parsing; destinations follow CommonMark angle-bracket and balanced/escaped paren rules.
+import {
+  isSpacedFileDestination,
+  spacedDestinationReader
+} from './markdown-spaced-file-destination'
 
 // Why: brackets in a label pair up at most two deep (`app/[[...slug]]/page.tsx`) and never hold a link,
 // so each character is scanned a fixed number of times, not once per opener. A `[` after an odd
@@ -13,16 +17,33 @@ const DESTINATION_STOP_RE = /[\s\uE000]/g
 // Angle-bracket destinations allow spaces and unbalanced parens, stopping on `<`, `>`, line breaks, or code spans.
 const ANGLE_STOP_RE = /[<>\r\n\uE000]/g
 const PAREN_OR_ESCAPE_RE = /\\[^]|[()]/g
+const WINDOWS_ROUTE_GROUP_RE = /\\\([^()<>/\\\s]+\)(?=[\\/])/y
 // Only `\(`/`\)` are undone; other backslashes in hrefs stay literal, as before.
 const ESCAPED_PAREN_RE = /\\([()])/g
 
 /** Maps each unescaped `(` to its balanced `)` in one pass. */
-function matchParens(text: string): Map<number, number> {
+function matchParens(text: string) {
   const closes = new Map<number, number>()
+  const routeSeparators = new Set<number>()
   const opens: number[] = []
   for (const { 0: token, index } of text.matchAll(PAREN_OR_ESCAPE_RE)) {
     if (token === '(') {
       opens.push(index)
+    } else if (token === '\\(') {
+      const open = opens.at(-1)
+      if (
+        open === undefined ||
+        text[open - 1] !== ']' ||
+        !/^[A-Za-z]:\\/.test(text.slice(open + 1, open + 4))
+      ) {
+        continue
+      }
+      // In C:\app\(auth)\page.tsx the backslash separates folders, even before the '('.
+      WINDOWS_ROUTE_GROUP_RE.lastIndex = index
+      if (WINDOWS_ROUTE_GROUP_RE.test(text)) {
+        routeSeparators.add(index)
+        opens.push(index + 1)
+      }
     } else if (token === ')') {
       const open = opens.pop()
       if (open !== undefined) {
@@ -30,7 +51,7 @@ function matchParens(text: string): Map<number, number> {
       }
     }
   }
-  return closes
+  return { closes, routeSeparators }
 }
 
 /** Finds the closing `)` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
@@ -42,6 +63,20 @@ function findAngleDestinationClose(text: string, destStart: number): number | un
   }
   const close = match.index + 1
   return text.charCodeAt(close) === 41 ? close : undefined
+}
+
+function findSpacedFileDestinationClose(text: string, destStart: number): number | undefined {
+  const read = spacedDestinationReader()
+  for (let i = destStart; i < text.length; i += 1) {
+    const step = read(text.charCodeAt(i))
+    if (step === 'none' || text[i] === '\uE000') {
+      return undefined
+    }
+    if (step === 'end') {
+      return isSpacedFileDestination(text.slice(destStart, i)) ? i : undefined
+    }
+  }
+  return undefined
 }
 
 function hasUnescapedBangBefore(text: string, index: number, minStart: number): boolean {
@@ -60,12 +95,16 @@ function hasUnescapedBangBefore(text: string, index: number, minStart: number): 
 export function replaceInlineLinks(
   text: string,
   onLink: (label: string, url: string, rawUrl: string, isImage: boolean) => string,
-  options?: { includeImages?: boolean; allowEmptyLabel?: boolean }
+  options?: {
+    includeImages?: boolean
+    allowEmptyLabel?: boolean
+    allowSpacedFileDestinations?: boolean
+  }
 ): string {
   if (!text.includes('](')) {
     return text
   }
-  const closes = matchParens(text)
+  const { closes, routeSeparators } = matchParens(text)
   const parts: string[] = []
   let last = 0
   let stop = -1
@@ -79,26 +118,37 @@ export function replaceInlineLinks(
     const angleClose =
       text.charCodeAt(destStart) === 60 ? findAngleDestinationClose(text, destStart) : undefined
     const isAngle = angleClose !== undefined
-    const close = angleClose ?? closes.get(destStart - 1)
-    if (close === undefined || close === destStart) {
-      continue
-    }
+    let isSpaced = false
+    let close = angleClose ?? closes.get(destStart - 1)
     if (!isAngle) {
       // Why: destStart only grows, so the whitespace search resumes rather than rescans.
       if (stop < destStart) {
         DESTINATION_STOP_RE.lastIndex = destStart
         stop = DESTINATION_STOP_RE.exec(text)?.index ?? text.length
       }
-      if (stop < close) {
-        continue
+      if (stop < (close ?? text.length)) {
+        if (!options?.allowSpacedFileDestinations || text[stop] !== ' ' || text[stop + 1] === "'") {
+          continue
+        }
+        // A trailing Windows separator can hide the closing paren from matchParens.
+        close = findSpacedFileDestinationClose(text, destStart)
+        isSpaced = close !== undefined
       }
+    }
+    if (close === undefined || close === destStart) {
+      continue
     }
     const isImage = Boolean(
       options?.includeImages && hasUnescapedBangBefore(text, match.index, last)
     )
     const start = isImage ? match.index - 1 : match.index
     const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
-    const url = rawUrl.replace(ESCAPED_PAREN_RE, '$1')
+    const url =
+      isSpaced && /^[A-Za-z]:[\\/]/.test(rawUrl)
+        ? rawUrl
+        : rawUrl.replace(ESCAPED_PAREN_RE, (escaped, paren: string, offset: number) =>
+            routeSeparators.has(destStart + offset) ? escaped : paren
+          )
     parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage))
     last = close + 1
   }
