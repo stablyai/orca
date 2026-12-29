@@ -270,7 +270,11 @@ async function startPaneAgentLaunch(
       ...planned,
       startFailureShown: (error) => failure(error).shown
     })
-    endPaneAgentLaunch(launch, { started: true })
+    endPaneAgentLaunch(launch, {
+      started: true,
+      ptyId: terminal.ptyId,
+      incarnationId: terminal.incarnationId
+    })
     return terminal
   } catch (error) {
     throw failure(error).thrown
@@ -308,7 +312,7 @@ function refusedUntracked(
   pane: { worktreeId: string; tabId: string; leafId: string },
   error: unknown
 ): LaunchFailure {
-  host.runtime.reportAgentLaunchPaneVerdict(pane, {
+  host.runtime.parts.window.reportAgentLaunchPaneVerdict(pane, {
     kind: 'not-started',
     code: agentLaunchFailureCode(error)
   })

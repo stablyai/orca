@@ -10,6 +10,7 @@ import {
   noteWslMoveFinished,
   noteWslMoveGivenBack,
   noteWslMoveLeftBehind,
+  noteWslMoveOpenWorkGone,
   noteWslMoveReady
 } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 
@@ -44,6 +45,9 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
     (result.outcome === 'refused' && result.code === 'wsl_move_nothing_new')
   if (left.size > 0) {
     void noteWslMoveLeftBehind(distro, [...left])
+    if (result.outcome === 'moved' && whole) {
+      void noteWslMoveOpenWorkGone(distro)
+    }
   } else if (ended) {
     void noteWslMoveFinished(distro, whole)
   } else if (result.outcome === 'ready' && whole) {

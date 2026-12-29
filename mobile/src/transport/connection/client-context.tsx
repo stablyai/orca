@@ -34,11 +34,7 @@ import {
   isHostUserDisconnected,
   setHostUserDisconnected
 } from '../../host-catalog/host-user-disconnect'
-import {
-  RpcClientContext,
-  useOptionalRpcClientContext,
-  type RpcClientContextValue
-} from './rpc-client-context-contract'
+import { RpcClientContext, type RpcClientContextValue } from './rpc-client-context-contract'
 
 type StoreEntry = HostClientStoreEntry
 
@@ -411,8 +407,6 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   return <RpcClientContext.Provider value={value}>{children}</RpcClientContext.Provider>
 }
-
-export { useOptionalRpcClientContext }
 
 export function useRpcClientContext(): RpcClientContextValue {
   const ctx = useContext(RpcClientContext)

@@ -94,6 +94,7 @@ export function useSettledBrowserScreencastRequest(
   const quality = computed?.quality
   const maxWidth = computed?.maxWidth
   const maxHeight = computed?.maxHeight
+  const maxStillFrameBytes = computed?.maxStillFrameBytes
   const viewportWidth = computed?.viewportWidth
   const viewportHeight = computed?.viewportHeight
   const deviceScaleFactor = computed?.deviceScaleFactor
@@ -117,6 +118,7 @@ export function useSettledBrowserScreencastRequest(
       quality,
       maxWidth,
       maxHeight,
+      ...(maxStillFrameBytes !== undefined ? { maxStillFrameBytes } : {}),
       ...(viewportWidth !== undefined ? { viewportWidth } : {}),
       ...(viewportHeight !== undefined ? { viewportHeight } : {}),
       ...(deviceScaleFactor !== undefined ? { deviceScaleFactor } : {}),
@@ -129,6 +131,7 @@ export function useSettledBrowserScreencastRequest(
     everyNthFrame,
     format,
     maxHeight,
+    maxStillFrameBytes,
     maxWidth,
     minFrameIntervalMs,
     mobile,

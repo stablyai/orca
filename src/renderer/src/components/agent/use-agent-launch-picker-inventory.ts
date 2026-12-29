@@ -49,9 +49,16 @@ import {
 } from './agent-launch-picker-host-reads'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { hostReadsSavedModelCatalogsOnly } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { withSavedAgentPickerAnswers } from './agent-picker-saved-answers'
+import {
+  useClosedAgentPickerInventory,
+  type ClosedAgentPickerReads
+} from './use-closed-agent-picker-inventory'
 import {
   currentAgentPickerAcquisition,
-  observeAgentPickerAcquisition
+  observeAgentPickerAcquisition,
+  prioritizeAgentPickerCatalog
 } from './agent-launch-picker-acquisition'
 import {
   agentPickerChoiceSeeds,
@@ -67,10 +74,12 @@ export function useAgentLaunchPickerInventory(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  seedSource?: 'configured' | 'chat',
+  closedReads?: ClosedAgentPickerReads
 ): AgentPickerEntry[] {
   return useAgentPickerInventoryEntries(
-    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected)
+    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected, seedSource, closedReads)
   )
 }
 export function useAgentLaunchPickerInventorySource(
@@ -78,7 +87,8 @@ export function useAgentLaunchPickerInventorySource(
   model: NewTabAgentMenuModel,
   open: boolean,
   selected?: AgentPickerEntry['agent'],
-  seedSource: 'configured' | 'chat' = 'configured'
+  seedSource: 'configured' | 'chat' = 'configured',
+  closedReads: ClosedAgentPickerReads = false
 ): AgentPickerInventorySource {
   const store = useAppStateView()
   const viewActive = useAppStateViewActive()
@@ -88,9 +98,6 @@ export function useAgentLaunchPickerInventorySource(
     readLocalRuntimeCapabilityObservation
   )
   const selectedRef = useRef(selected)
-  useLayoutEffect(() => {
-    selectedRef.current = selected
-  }, [selected])
   const context = model.state === 'settled' ? model.pickerContext : undefined
   const state = store.getState()
   const settings = context ? context.settings : state.settings
@@ -222,6 +229,12 @@ export function useAgentLaunchPickerInventorySource(
       observesHostCatalog
     ]
   )
+  useLayoutEffect(() => {
+    selectedRef.current = selected
+    if (open && viewActive && selected) {
+      prioritizeAgentPickerCatalog(key)
+    }
+  }, [key, open, selected, viewActive])
   const build = (defaults: AgentPickerDefaultSettings | null | undefined) =>
     model.state === 'settled'
       ? agentPickerEntriesFromRows(
@@ -246,32 +259,55 @@ export function useAgentLaunchPickerInventorySource(
   const needsChatSupport = (entry: AgentPickerEntry) =>
     entry.surfaces.includes('chat') &&
     (!remembersInteractiveChatPicks(entry.agent) || seedSource === 'chat')
-  const fallback = useMemo(
-    () =>
-      target?.kind === 'environment'
-        ? build({}).map((entry) => ({
-            ...entry,
-            terminal: {},
-            structured: {},
-            arguments: undefined,
-            defaultsPending: true,
-            structuredDefaultsPending: needsChatSupport(entry),
-            ownerKey: key,
-            draftTarget,
-            worktreeId
-          }))
-        : build(settings).map((entry) => ({ ...entry, ownerKey: key, draftTarget, worktreeId })),
+  // The open menu reads a paired host's own defaults; closed, the settings it already sent stand in.
+  const hostSettingsKnown = context !== undefined && !context.settingsInherited
+  const { fallback, closed } = useMemo(
+    () => {
+      const owned = { ownerKey: key, draftTarget, worktreeId }
+      const known = build(settings).map((entry) => ({ ...entry, ...owned }))
+      if (target?.kind !== 'environment') {
+        return { fallback: known, closed: known }
+      }
+      const pending = build({}).map((entry) => ({
+        ...entry,
+        ...owned,
+        terminal: {},
+        structured: {},
+        arguments: undefined,
+        defaultsPending: true,
+        structuredDefaultsPending: needsChatSupport(entry)
+      }))
+      return {
+        fallback: pending,
+        closed: hostSettingsKnown
+          ? known.map((entry) => ({ ...entry, structuredDefaultsPending: needsChatSupport(entry) }))
+          : pending
+      }
+    },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- The semantic key covers rows, detection, target and defaults without restarting for object identity.
-    [key]
+    [key, hostSettingsKnown]
   )
-  // A new generation starts from the shared acquisition (or the fallback) until it publishes.
+  const showsSaved = open || closedReads !== false
+  const shown = open || !showsSaved ? fallback : closed
+  // A new generation starts from the shared acquisition, or from what the host last answered.
   const source = useMemo(
     () =>
       createAgentPickerInventorySource(
-        (open ? currentAgentPickerAcquisition(key) : undefined) ?? fallback
+        (open ? currentAgentPickerAcquisition(key) : undefined) ??
+          (showsSaved ? withSavedAgentPickerAnswers(shown, executionHostId, selector) : shown)
       ),
-    [key, open, fallback]
+    [key, open, showsSaved, shown, executionHostId, selector]
   )
+  useClosedAgentPickerInventory({
+    reads: viewActive && !open && closedReads,
+    source,
+    entries: closed,
+    selected,
+    executionHostId,
+    worktree: selector,
+    savedOnly: hostReadsSavedModelCatalogsOnly(hostCapabilities),
+    listsOnHost: reads.refreshOnInvalidation
+  })
   useEffect(() => {
     if (!viewActive || !open || (!target && !cliDiscoveryRuntime) || model.state !== 'settled') {
       return
@@ -279,7 +315,7 @@ export function useAgentLaunchPickerInventorySource(
     const controller = new AbortController()
     return observeAgentPickerAcquisition(
       key,
-      fallback,
+      withSavedAgentPickerAnswers(fallback, executionHostId, selector),
       {
         settings:
           target?.kind !== 'environment'
