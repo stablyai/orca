@@ -30651,10 +30651,10 @@
       "tooLargeRunHistory": "这些项目的自动化运行历史过大，无法一次移动（{{size}}，上限为 {{limit}}）。",
       "tooLargeProjects_other": "这 {{count}} 个项目的已保存状态过大，无法一次移动（{{size}}，上限为 {{limit}}）。",
       "tooLargeMostlyRunHistory": "其中大部分是自动化运行历史。",
-      "tooLargeRunHistoryStep": "请每次少移动一些项目，或删除不再需要的自动化（其运行历史也会一并删除）。",
-      "tooLargeDetailsStep": "其中大部分是工作区详情，例如笔记和评审评论。请每次少移动一些项目，或先删除不再需要的工作区。",
-      "tooLargeTabsStep": "请每次少移动一些项目，或先关闭未使用的标签页并清除旧的终端历史记录。",
-      "tooLargeStep": "请每次少移动一些项目。"
+      "tooLargeRunHistoryStep": "请每次少移动一些项目，或删除不再需要的自动化（其运行历史也会一并删除）",
+      "tooLargeDetailsStep": "其中大部分是工作区详情，例如笔记和评审评论。请每次少移动一些项目，或先删除不再需要的工作区",
+      "tooLargeTabsStep": "请每次少移动一些项目，或先关闭未使用的标签页并清除旧的终端历史记录",
+      "tooLargeStep": "请每次少移动一些项目"
     },
     "step": {
       "preparing": "准备中",
