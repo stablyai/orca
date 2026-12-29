@@ -4,8 +4,8 @@ import { createPaneRecordTabIndex } from '@/lib/agent-session/identity/pane-conv
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AppState } from '@/store/types'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isLaunchRow, type SidebarThread } from './thread-record'
 
 type Sources = Pick<

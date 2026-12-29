@@ -18,7 +18,7 @@ export function useThreadSnapshots(
   const snapshots = useMemo(() => {
     const liveKeys = directHosts?.size ? new Set(active.map(({ row }) => row?.key)) : undefined
     let copied: typeof active | null = null
-    let openKeys = liveKeys
+    let openKeys: Set<string | undefined> | undefined
     const reopens = (row: SavedThread) => {
       const other = directHosts && otherRouteKey(row, directHosts)
       const saved =
@@ -29,19 +29,22 @@ export function useThreadSnapshots(
         return false
       }
       // Another pane that already runs the session keeps its own row.
-      openKeys ??= new Set(active.map(({ row }) => row?.key))
+      if (!openKeys) {
+        openKeys = new Set(active.map(({ row }) => row?.key))
+      }
       if (openKeys.has(row.key) || (other && openKeys.has(other))) {
         return false
       }
       // A second tab that resumes this session keeps its own row.
-      openKeys = openKeys === liveKeys ? new Set(openKeys) : openKeys
       openKeys.add(row.key)
       return true
     }
     for (let i = 0; i < active.length; i++) {
       const { thread, row, resumed } = active[i]
       if (resumed && reopens(resumed)) {
-        copied ??= active.slice()
+        if (!copied) {
+          copied = active.slice()
+        }
         copied[i] = { thread, row: resumed }
         continue
       }
