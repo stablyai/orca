@@ -22,7 +22,7 @@ export async function readAntigravityListedEfforts(
     return undefined
   }
   try {
-    const settings = runtime.requireStore().getSettings()
+    const settings = runtime.parts.host.requireStore().getSettings()
     // A different command or account cannot borrow the host agent's listing.
     if (selector && selector !== agent) {
       const copy = findAgentCopy(settings, selector)
@@ -45,7 +45,7 @@ export async function readAntigravityListedEfforts(
     ) {
       return undefined
     }
-    const catalog = await runtime.structuredAgentModelCatalog()
+    const catalog = await runtime.parts.chatHost.structuredAgentModelCatalog()
     const waiting = { waitForListing: true, deadline: Date.now() + LISTING_WAIT_MS }
     const read = async (options: { savedOnly?: true; relist?: true } | typeof waiting) => {
       const listing = await catalog?.read({ agent, progress: false, ...options })

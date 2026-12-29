@@ -1,9 +1,9 @@
 import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { StructuredChatHost } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 
 export type StructuredCreateSupport = Awaited<
-  ReturnType<CreateSupportRuntime['getStructuredAgentSessionCreateSupport']>
+  ReturnType<StructuredChatHost['getStructuredAgentSessionCreateSupport']>
 >
 
 export const REGISTERED_STRUCTURED_AGENTS: readonly string[] =
@@ -15,10 +15,9 @@ export type AgentLaunchSupportPlace = ({ worktreeId: string } | { repoSelector: 
   agentCopy?: string
 }
 
-export type CreateSupportRuntime = Pick<
-  OrcaRuntimeService,
-  'getStructuredAgentSessionCreateSupport'
->
+export type CreateSupportRuntime = {
+  parts: { chatHost: Pick<StructuredChatHost, 'getStructuredAgentSessionCreateSupport'> }
+}
 
 /** Unknown host support must fall back to a terminal. */
 export async function readStructuredCreateSupport(
@@ -37,7 +36,7 @@ export async function readStructuredCreateSupport(
     ...(place.agentCopy ? { agentCopy: place.agentCopy } : {})
   }
   try {
-    return await runtime.getStructuredAgentSessionCreateSupport(
+    return await runtime.parts.chatHost.getStructuredAgentSessionCreateSupport(
       'worktreeId' in place ? `id:${place.worktreeId}` : { repo: place.repoSelector },
       agent,
       options

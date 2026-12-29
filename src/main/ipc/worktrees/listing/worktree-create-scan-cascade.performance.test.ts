@@ -323,6 +323,7 @@ it('projects accepted background removal without rescanning Git and holds mid-re
           }),
           closeFileWatchersForRemoval: async () => {}
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
         workspaces: { clearOptimisticReconcileToken: () => {} },
         workspaceRemoval: {

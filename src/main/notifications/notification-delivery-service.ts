@@ -5,7 +5,8 @@ import type {
   NotificationDispatchResult,
   NotificationSettings
 } from '../../shared/notifications/notification-settings-types'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeMobileNotificationController } from '../runtime/push/notifications/runtime-mobile-notification-controller'
+import type { ThreadNotification } from '#shared/notifications/thread-snooze'
 import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { PhoneAlertFanout } from '../runtime/push/mobile-push-delivery-policy'
@@ -35,7 +36,8 @@ export type NotificationDeliveryDependencies = {
   isAppFocused: () => boolean
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
-  dispatchMobileNotification: OrcaRuntimeService['dispatchMobileNotification'] | null
+  dispatchMobileNotification: RuntimeMobileNotificationController['dispatch'] | null
+  isPhoneFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   readAuthorizationStatus: () => Promise<
     'authorized' | 'denied' | 'not-determined' | 'unknown' | null
   >
@@ -203,6 +205,18 @@ export function createNotificationDeliveryService(
         !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test' &&
+        !(
+          request.source === 'agent-task-complete' &&
+          request.thread &&
+          request.paneKey &&
+          !request.executionHost &&
+          deps.isPhoneFinishSnoozed?.(request.paneKey, {
+            ...request.thread,
+            state: request.agentState,
+            agent: request.agentType,
+            outcome: request.agentTurnOutcome
+          })
+        ) &&
         mobileFanout.prepare(dedupeKeyFor(request), request, desktopAllowed, deps.now())
       if (mobile && deps.dispatchMobileNotification) {
         const options = readNotificationOptions()

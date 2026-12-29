@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { shownThreadTitle } from './unified/thread-list-title'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import type { SavedThread, SidebarThread, useThreadHistory } from './thread-history'
 
@@ -42,8 +43,10 @@ async function confirmAndDeleteThread(
   t: ReturnType<typeof useTranslate>
 ) {
   const stale = createThreadOwnerChangeCheck(record.host)
+  let reservation: SavedThread['pendingClose']
   const current = () => {
-    const row = latest.current?.records.get(thread.paneKey)
+    const records = latest.current?.records
+    const row = records?.get(thread.paneKey) ?? (reservation && records?.pending(reservation))
     return !stale() &&
       row?.key === record.key &&
       row.turn === record.turn &&
@@ -63,7 +66,9 @@ async function confirmAndDeleteThread(
       return
     }
     const confirmed = await confirm({
-      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', { title: thread.paneTitle }),
+      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', {
+        title: shownThreadTitle(thread, t)
+      }),
       description: historyOnly
         ? t(
             'threads.deleteClosed',
@@ -98,6 +103,7 @@ async function confirmAndDeleteThread(
       const stop = row.pendingClose ?? plan.pending
       const reserved = stop && !row.pendingClose
       if (reserved) {
+        reservation = stop
         previous = { ...row, pendingClose: stop }
         await history.replace(row, previous)
       }
@@ -130,7 +136,8 @@ async function confirmAndDeleteThread(
         if (reserved && !dispatched && !closed) {
           const currentRow = resolveStop()
           if (currentRow) {
-            const transient = currentRow.pane === `launch-${thread.tab.id}`
+            const transient =
+              currentRow.pane === `launch-${thread.tab.id}` && currentRow.completionAt === undefined
             await history.replace(
               currentRow,
               transient ? null : { ...currentRow, pendingClose: undefined }

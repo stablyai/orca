@@ -36,7 +36,7 @@ const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>(
 function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] | null> {
   let host = HOST_DEFAULT_AGENT_DETECTION
   try {
-    host = resolveConfiguredWindowsAgentDetectionHost(runtime.requireStore())
+    host = resolveConfiguredWindowsAgentDetectionHost(runtime.parts.host.requireStore())
   } catch {
     host = HOST_DEFAULT_AGENT_DETECTION
   }
@@ -240,7 +240,7 @@ async function resolveWorkerStartAgent(args: {
         : args.runtime.parts.workers.resolveOrchestrationAgentLauncher(args.agent)
       : undefined
   if (!args.terminal && !agent) {
-    const { disabledTuiAgents } = args.runtime.getClientSettings()
+    const { disabledTuiAgents } = args.runtime.parts.host.getClientSettings()
     const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
       isTuiAgentEnabled(id, disabledTuiAgents)
     )
@@ -301,7 +301,7 @@ function workerAgentCopy(runtime: OrcaRuntimeService, selector: string): AgentCo
   if (!isAgentCopyId(selector)) {
     return undefined
   }
-  const copy = findAgentCopy(runtime.requireStore().getSettings(), selector)
+  const copy = findAgentCopy(runtime.parts.host.requireStore().getSettings(), selector)
   if (!copy) {
     throw new OrchestrationError('agent_unconfigured', `Unknown agent copy "${selector}".`)
   }

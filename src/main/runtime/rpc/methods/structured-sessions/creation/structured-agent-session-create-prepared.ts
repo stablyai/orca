@@ -22,7 +22,7 @@ export type PreparedStructuredAgentSessionCreate = {
  * runs as its source's copy, so one that names another is malformed, refused before the source is copied.
  */
 export function refuseAgentCopy(
-  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
+  runtime: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'>,
   host: Pick<StructuredAgentSessionHost, 'deps'> | null,
   args: { agent: string; agentCopy?: string; forkFrom?: { sessionId: string } }
 ): void {

@@ -172,7 +172,7 @@ export function decideAgentLaunchMode(args: {
 export type { AgentLaunchSupportPlace }
 
 export async function resolveAgentLaunchModeOnHost(
-  runtime: CreateSupportRuntime & WslHostChatSettingsSource,
+  runtime: CreateSupportRuntime & { parts: { host: WslHostChatSettingsSource } },
   receipt: AgentLaunchModeReceipt,
   place: AgentLaunchSupportPlace | undefined,
   agent: TuiAgent | undefined,
@@ -201,7 +201,7 @@ export async function resolveAgentLaunchModeOnHost(
     return downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
   } catch (error) {
     assertWslBridgePathOnline(context?.workspacePath)
-    throw await withWslHostChatRecovery(error, context?.workspacePath, runtime)
+    throw await withWslHostChatRecovery(error, context?.workspacePath, runtime.parts.host)
   }
 }
 

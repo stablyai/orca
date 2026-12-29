@@ -72,7 +72,7 @@ export function appliedSavedArguments(args: {
   }
   try {
     const settings = applyAgentCopyById(
-      args.runtime.requireStore().getSettings(),
+      args.runtime.parts.host.requireStore().getSettings(),
       args.requested?.agentCopy
     )
     // What the chat's own launch reads and filters.
@@ -86,7 +86,7 @@ export function appliedSavedArguments(args: {
       requested: args.requested,
       launchedArgs: terminal?.launchConfig?.agentArgs ?? '',
       launchedOptions: terminal?.ptyId
-        ? args.runtime.terminalRunFacts.readUntypedLaunchSessionOptions(
+        ? args.runtime.parts.records.terminalRunFacts.readUntypedLaunchSessionOptions(
             terminal.ptyId,
             terminal.incarnationId ?? null
           )

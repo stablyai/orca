@@ -9,7 +9,6 @@ import {
   getRealReply,
   isBotAddressed,
   parseTelegramCallbackDecision,
-  stripMention,
   telegramConversationExternalId,
   telegramGreetingNotice,
   telegramGroupBinding,
@@ -261,7 +260,7 @@ export class TelegramRouter {
     }
     const own = splitForwardedText(msg, text)
     if (!msg.forward_origin) {
-      own.text = stripMention(text, botRef.botUsername) || (hasMedia ? '' : text)
+      own.text = telegramTextWithLinks(msg, botRef.botUsername) || (hasMedia ? '' : text)
     }
     const routed: TelegramRoutedMessage = {
       kind: 'message',

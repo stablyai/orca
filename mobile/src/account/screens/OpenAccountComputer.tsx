@@ -57,7 +57,8 @@ export function OpenAccountComputer({
   }
   const account = usePhoneAccountState()
   // Also when it can't be told: nothing here would go on by itself.
-  const signedOut = signInKey === null || (account !== 'unknown' && !accountOn(account)?.account)
+  const signedOut =
+    signInKey === null || (!signInKey && account !== 'unknown' && !accountOn(account)?.account)
   const leaving = signedOut || (!!openedBy && !!signInKey && signInKey !== openedBy)
   useLeaveForHome(leaving)
   // Often, as it is what tells that the computer went off or came back.

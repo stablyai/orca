@@ -1,5 +1,5 @@
 import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import { memo, useId } from 'react'
+import { memo, useId, type Dispatch, type SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenuItem,
@@ -41,6 +41,14 @@ export type AgentPickerMenuLaunch = (
   entry?: AgentPickerEntry
 ) => boolean | void | Promise<boolean>
 
+export type AgentPickerActiveSetup = {
+  id: string
+  agent: AgentPickerEntry['agent']
+  entryKey: string
+  preset?: AgentPickerSetupIdentity
+  label: string
+}
+
 // Why: catalog and seed reads land one agent at a time after the menu opens; only that row re-renders.
 export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   entry,
@@ -73,15 +81,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   initialEffort?: string
   openSetup: string | null
   returnFocus?: () => void
-  onSetupOpenChange: (
-    setup: {
-      id: string
-      agent: AgentPickerEntry['agent']
-      entryKey: string
-      preset?: AgentPickerSetupIdentity
-      label: string
-    } | null
-  ) => void
+  onSetupOpenChange: Dispatch<SetStateAction<AgentPickerActiveSetup | null>>
   label?: string
   /** The row Enter in the search field would pick. */
   searchDefault?: boolean
@@ -177,19 +177,19 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       returnFocus={returnFocus}
       disabled={disabled || setupDisabled || !entry.surfaces.length}
       onOpenChange={(next) => {
-        if (next || openSetup === setupId) {
-          onSetupOpenChange(
-            next
-              ? {
-                  id: setupId,
-                  agent: entry.agent,
-                  entryKey: agentPickerEntryKey(entry),
-                  preset,
-                  label
-                }
-              : null
-          )
-        }
+        onSetupOpenChange((current) =>
+          next
+            ? {
+                id: setupId,
+                agent: entry.agent,
+                entryKey: agentPickerEntryKey(entry),
+                preset,
+                label
+              }
+            : current?.id === setupId
+              ? null
+              : current
+        )
         if (next && openSetup !== setupId) {
           onSelectAgent?.(entry.agent)
         }

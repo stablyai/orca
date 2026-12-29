@@ -1,6 +1,7 @@
 import { resolveStructuredAgentCopyLaunch } from '../../agent-session/installation/structured-agent-copy-launch-resolver'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { nativeChatShellEnvironmentPolicy } from '#shared/native-chat/settings/native-chat-shell-environment'
+import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { claudeStructuredAuthPolicyForSettings } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
@@ -33,6 +34,7 @@ export function agentModelCatalogDeps(
     createWorkspacePathResolver: () => catalog.createRuntimeWorkspacePathResolver(),
     resolveClaudeCommand: (options) =>
       resolveStructuredAgentCommandAsync('claude', getSettings(), options),
+    claudeCliFlags: claudeCliFlagSupport,
     resolveCodexCommand: (options) =>
       resolveStructuredAgentCommandAsync('codex', getSettings(), options),
     resolveLaunchArgs: (agent) => structuredAgentConfiguredArgs(agent, getSettings()),
