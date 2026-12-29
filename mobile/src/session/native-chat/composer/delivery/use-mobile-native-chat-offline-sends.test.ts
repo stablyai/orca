@@ -246,7 +246,8 @@ describe('useMobileNativeChatOfflineQueue', () => {
       queue?.editor?.removeImage(screenshot.id)
     })
     expect(queue?.editor?.text).toBe('')
-    expect(queue?.editor?.canSave).toBe(false)
+    // Save would delete it; leaving must not.
+    expect(queue?.editor?.canSave).toBe(true)
 
     // Switch to another chat, then reconnect and return to this chat.
     await act(async () =>
