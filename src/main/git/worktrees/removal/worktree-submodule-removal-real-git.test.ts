@@ -294,6 +294,26 @@ describe.skipIf(process.platform === 'win32')(
       }
     )
 
+    it('keeps a local edit inside an expanded Git ident', async () => {
+      const path = 'deep/local settings.ini'
+      const file = join(lib, path)
+      await mkdir(join(libStore(), 'info'), { recursive: true })
+      await writeFile(join(libStore(), 'info', 'attributes'), `"${path}" ident text eol=crlf\n`)
+      await writeFile(file, '$Id$\n')
+      git(['add', path], lib)
+      commitInLibAndRecordInParent()
+      git(['push', '-q', 'origin', 'HEAD:refs/heads/ident'], lib)
+      await rm(file)
+      git(['checkout', '--', path], lib)
+      git(['update-index', '--skip-worktree', path], lib)
+      await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
+
+      await writeFile(file, '$Id: this local note must survive removal now $\r\n')
+      await expect(assertWorktreeCleanForRemoval(worktree)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+    })
+
     it('keeps edits hidden behind a submodule index flag when retrying removal', async () => {
       const file = join(lib, '.gitmodules')
       git(['update-index', '--assume-unchanged', '.gitmodules'], lib)
@@ -305,6 +325,9 @@ describe.skipIf(process.platform === 'win32')(
       await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
         SUBMODULE_REMOVAL_REFUSAL
       )
+      await mkdir(join(libStore(), 'info'), { recursive: true })
+      await writeFile(join(libStore(), 'info', 'attributes'), '.gitmodules filter=comments\n')
+      git(['config', 'filter.comments.clean', 'git stripspace --strip-comments'], lib)
       await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(
         'working trees containing submodules cannot be moved or removed'
       )

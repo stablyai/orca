@@ -175,7 +175,7 @@ function Global:claude {
             if ($env:CLAUDE_CONFIG_DIR -and $u) { $env:CLAUDE_CONFIG_DIR = $u }
             else { Remove-Item Env:CLAUDE_CONFIG_DIR -ea 0 }
         } elseif (![IO.Path]::IsPathRooted($ac)) {
-            $global:LASTEXITCODE = 1
+            $global:__ox = $global:LASTEXITCODE = 1
             return
         } else {
             if (![IO.Directory]::Exists($ac)) { $null = New-Item -ItemType Directory -Path $ac -Force -ea 0 }
@@ -192,7 +192,7 @@ function Global:claude {
             !(Select-String -Quiet '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath "$cf/settings.json" -ea 0)) {
             $env:CLAUDE_CODE_PLUGIN_DIRS = ($ps + $pl) -join $sp
         }
-        $e = (Get-Command claude -CommandType Application,ExternalScript -ea Stop | Select-Object -First 1).Source
+        $e = (Get-Command claude -Type Application,ExternalScript -ea Stop | Select-Object -First 1).Source
         $f = @()
         $p1 = $e -like '*.ps1'
         if ($p1 -or ($e -match '\\.(bat|cmd)$' -and $args -match '[\\r\\n]')) {
@@ -208,9 +208,10 @@ function Global:claude {
             }
         }
         $v = @(__OrcaEscapeNativeArgs $e $args)
+        $global:LASTEXITCODE = 1
         if ($MyInvocation.ExpectingInput) { $input | & $e @f @v } else { & $e @f @v }
-        $global:LASTEXITCODE = $LASTEXITCODE
-    } catch { $global:LASTEXITCODE = 1; Write-Error $_ -ea Continue }
+        $global:__ox = $global:LASTEXITCODE = $LASTEXITCODE
+    } catch { $global:__ox = $global:LASTEXITCODE = 1; Write-Error $_ -ea Continue }
     finally {
         foreach ($n in $ns) {
             if ($null -eq $sv[$n]) { Remove-Item -LiteralPath "Env:$n" -ea 0 }
