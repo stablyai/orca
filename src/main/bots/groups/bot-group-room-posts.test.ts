@@ -40,9 +40,7 @@ const session = (sessionId: string) =>
 
 it('places a bot by its verified session, never by the group it names', async () => {
   const { groups, append } = setup({
-    parts: {
-      bots: { records: { enabled: () => true, assertEnabled: () => {}, list: () => [SCOUT] } }
-    }
+    bots: { records: { enabled: () => true, assertEnabled: () => {}, list: () => [SCOUT] } }
   })
   append(room('release'), 'reply-1')
   append(room('payroll'))
@@ -196,13 +194,11 @@ it('gives a post one thread, whose members read that post first as its author’
 it('has the bot a thread was opened on answer there, until the thread chooses otherwise', async () => {
   const GUS = { id: 'gus', name: 'Gus' }
   const { groups, store, append } = setup({
-    parts: {
-      bots: {
-        records: {
-          enabled: () => true,
-          assertEnabled: () => {},
-          list: () => [SCOUT, GUS].map((bot) => ({ ...bot, hostId: 'local' }))
-        }
+    bots: {
+      records: {
+        enabled: () => true,
+        assertEnabled: () => {},
+        list: () => [SCOUT, GUS].map((bot) => ({ ...bot, hostId: 'local' }))
       }
     }
   })
@@ -431,13 +427,11 @@ it('never sends a scheduled post its owner removed while it waited its turn', as
     vi.useRealTimers()
   })
   const { db, groups, store, append } = setup({
-    parts: {
-      bots: {
-        records: {
-          enabled: () => true,
-          assertEnabled: () => {},
-          list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
-        }
+    bots: {
+      records: {
+        enabled: () => true,
+        assertEnabled: () => {},
+        list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
       }
     }
   })
@@ -485,13 +479,11 @@ it('leaves a post scheduled again under its id to its own time', async () => {
     vi.useRealTimers()
   })
   const { db, groups, store, append } = setup({
-    parts: {
-      bots: {
-        records: {
-          enabled: () => true,
-          assertEnabled: () => {},
-          list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
-        }
+    bots: {
+      records: {
+        enabled: () => true,
+        assertEnabled: () => {},
+        list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
       }
     }
   })
@@ -532,13 +524,11 @@ it('sends a scheduled post though the group changed while it waited its turn', a
     vi.useRealTimers()
   })
   const { db, groups, store, append } = setup({
-    parts: {
-      bots: {
-        records: {
-          enabled: () => true,
-          assertEnabled: () => {},
-          list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
-        }
+    bots: {
+      records: {
+        enabled: () => true,
+        assertEnabled: () => {},
+        list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
       }
     }
   })
@@ -643,12 +633,10 @@ it('ends a bot’s own posts, those it scheduled too, with a person’s Stop of 
 
 it('ends a turn a bot’s post woke in another thread with a Stop of the room it came from', async () => {
   const { groups, store, append } = setup({
-    parts: {
-      bots: {
-        records: {
-          enabled: () => true,
-          list: () => [SCOUT, { id: 'gus', name: 'Gus' }]
-        }
+    bots: {
+      records: {
+        enabled: () => true,
+        list: () => [SCOUT, { id: 'gus', name: 'Gus' }]
       }
     }
   })

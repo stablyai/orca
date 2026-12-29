@@ -18,12 +18,9 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ShareNamesChange } from '../sharing/bot-share-name-changes'
 import { installTeammateResourceReader } from '../team-share/teammate-resource-reader'
 
-type BotViewRuntime = Pick<
-  OrcaRuntimeService,
-  'notifyBotsChanged' | 'listAutomationRuns' | 'showAutomation'
-> & {
+type BotViewRuntime = Pick<OrcaRuntimeService, 'listAutomationRuns' | 'showAutomation'> & {
   parts: {
-    bots: Pick<RuntimeBotsPart, 'records'>
+    bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged'>
     records: Pick<TerminalRecordsPart, 'ptyRecordOf'>
     host: Pick<RuntimeHostPart, 'botShareDevices'>
     orchestration: Pick<
@@ -42,7 +39,9 @@ export function publishBotViewChanges(
     | null,
   runtime: BotViewRuntime
 ): void {
-  publishBotSidebarViewChanges(store, () => runtime.notifyBotsChanged({ kinds: ['bot'] }))
+  publishBotSidebarViewChanges(store, () =>
+    runtime.parts.bots.notifyBotsChanged({ kinds: ['bot'] })
+  )
   runtime.parts.bots.records.shareNames.listen((change) =>
     retitleTeammateHomes(runtime.parts.chats, change)
   )

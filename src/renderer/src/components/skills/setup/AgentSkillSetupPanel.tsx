@@ -109,13 +109,18 @@ function BundledAgentSkillSetupPanel({
     if (installing) {
       return
     }
+    if (action.kind === 'replace') {
+      const setup = onBeforeInstall ? { run: onBeforeInstall } : undefined
+      void install(activeSkillNames, action.paths, setup)
+      return
+    }
     void (async () => {
       try {
         await onBeforeInstall?.()
       } catch {
         return
       }
-      await install(activeSkillNames, action.kind === 'replace' ? action.paths : undefined)
+      await install(activeSkillNames)
     })()
   }
 
