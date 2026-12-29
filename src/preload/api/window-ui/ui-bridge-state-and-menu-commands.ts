@@ -134,8 +134,9 @@ export const uiStateAndMenuCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:toggleQuickCommandsMenu', listener)
   },
-  onOpenNewWorkspace: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
+  onOpenNewWorkspace: (callback: (startInChat: boolean) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, startInChat: boolean) =>
+      callback(startInChat)
     return subscribeToIpc('ui:openNewWorkspace', listener)
   },
   onOpenWorkspaceBoard: (callback: () => void): (() => void) => {
