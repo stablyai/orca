@@ -28,6 +28,16 @@ const FULL_START = 'You are working inside Orca, a multi-agent IDE. You are a di
 const SHORT_START =
   'You are working inside Orca, a multi-agent IDE. This is a new task for you, the same dispatched worker.\n'
 
+// The worker_done rules both forms carry. The full form says them in `#` comments, wrapped to fit, so
+// its comment text is compared with the wrapping and the `#` marks taken out.
+const OUTCOME_RULE =
+  '--outcome failed means only that you could not finish (e.g. no access to the repo). Finished work is succeeded even when results are bad (e.g. tests found bugs); list the problems in --body.'
+const FILE_PATH_RULE = 'Name any file you made for the user by its full path.'
+
+function commentText(text: string): string {
+  return text.replace(/\n\s*#\s*/g, ' ')
+}
+
 function form(text: string): 'full' | 'short' {
   if (text.startsWith(FULL_START)) {
     return 'full'
@@ -266,8 +276,15 @@ describe('follow-up dispatch preamble (#45461)', () => {
     // earlier text would otherwise leave backticks and $() in it to the shell.
     expect(first.text).toContain(`# ${AGENT_MAIL_QUOTING_RULE}\n`)
     expect(text).toContain(`# ${AGENT_MAIL_QUOTING_RULE}\n`)
+    // And the two worker_done rules whose loss costs the coordinator: how to pick the outcome (a worker
+    // that cannot finish must not report success) and naming the files it made by full path.
+    for (const rule of [OUTCOME_RULE, FILE_PATH_RULE]) {
+      expect(commentText(first.text)).toContain(rule)
+      expect(text).toContain(rule)
+    }
     expect(text.endsWith('=== TASK ===\nsecond task')).toBe(true)
-    expect(text.length).toBeLessThan(first.text.length / 2)
+    // The recap of the rules that matter keeps it a good deal shorter than the full form, not half of it.
+    expect(text.length).toBeLessThan(first.text.length * 0.6)
     // Status previews still read it as a dispatch with its task ID and body.
     expect(compactDispatchPromptForStatus(text, 200, (value) => value.replace(/\s+/g, ' '))).toBe(
       `You are working inside Orca, a multi-agent IDE. Your task ID is: ${params.taskId} === TASK === second task`
@@ -293,8 +310,9 @@ describe('follow-up dispatch preamble (#45461)', () => {
       const short = buildHeldDispatchPreamble(params)
       const fullLines = new Set(buildDispatchPreamble(params).split('\n'))
       expect(short).toContain(`  # ${AGENT_MAIL_QUOTING_RULE}\n`)
+      const afterRules = 'restore your own entry with `git stash apply <sha>`.\n'
       const commands = short
-        .slice(short.indexOf('an idle prompt.\n') + 'an idle prompt.\n'.length)
+        .slice(short.indexOf(afterRules) + afterRules.length)
         .split('=== TASK ===')[0]
         .split('\n')
         .filter((line) => line.trim() !== '')

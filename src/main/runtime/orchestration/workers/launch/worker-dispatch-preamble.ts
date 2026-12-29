@@ -146,6 +146,14 @@ function gitStashRule(): string {
   return 'Every worktree of a repository shares one `git stash`: set work aside with a WIP commit instead. Never run a bare `git stash pop`, `drop` or `clear`; restore your own entry with `git stash apply <sha>`.'
 }
 
+// The two worker_done rules whose loss costs the coordinator: a wrong outcome settles unfinished work
+// as done, and a relative path does not open for the person. The full form says them in its command
+// comments, wrapped to fit; the short form repeats them in these words for a worker that came back
+// without the earlier text (#45461), and a test compares the two.
+const WORKER_DONE_OUTCOME_RULE =
+  '--outcome failed means only that you could not finish (e.g. no access to the repo). Finished work is succeeded even when results are bad (e.g. tests found bugs); list the problems in --body.'
+const WORKER_DONE_FILE_PATH_RULE = 'Name any file you made for the user by its full path.'
+
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
@@ -219,17 +227,18 @@ ${params.taskSpec}`
 }
 
 /** A follow-up for a chat that still holds an earlier full preamble (#45461): its rules stand from
- *  there, so only the new IDs, a recap of the key rules (ask, finish, the shared `git stash`), the
- *  commands that carry the IDs and the task go. It prints the same command, sandbox, `git stash` and
- *  argument-quoting lines as `buildDispatchPreamble`, and keeps the prefix, task ID and TASK markers
- *  status previews read. */
+ *  there, so only the new IDs, a recap of the key rules (ask, finish and how to choose the outcome,
+ *  the shared `git stash`), the commands that carry the IDs and the task go. It prints the same
+ *  command, sandbox, `git stash`, argument-quoting, outcome and file-path lines as
+ *  `buildDispatchPreamble`, and keeps the prefix, task ID and TASK markers status previews read. */
 export function buildHeldDispatchPreamble(params: PreambleParams): string {
   const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
   const chat = isSessionHandle(params.workerHandle)
   const surface = chat ? 'chat' : 'terminal'
   // The rules that matter most if the earlier ones are gone (a tools refresh whose resume opened a new
   // conversation), stated here so no command is needed. The quoting rule stays too: the reports and
-  // questions a worker sends reach the shell as arguments.
+  // questions a worker sends reach the shell as arguments. So do the outcome and file-path rules: the
+  // coordinator reads the outcome as the result, and the person opens the named paths.
   return `You are working inside Orca, a multi-agent IDE. This is a new task for you, the same dispatched worker.
 ${dispatchIdentityLines(params)}
 
@@ -237,6 +246,7 @@ The worker instructions Orca gave you earlier in this ${surface} still apply; on
 and its IDs are new. In short: the coordinator cannot see this ${surface}, so ask it with the
 first command below and end your turn (never a local question prompt such as AskUserQuestion),
 and finish with exactly one worker_done, then return to an idle prompt.
+${WORKER_DONE_OUTCOME_RULE} ${WORKER_DONE_FILE_PATH_RULE}
 ${gitStashRule()}
 ${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}
 ${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
