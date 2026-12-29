@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   SettingsGroup,
   SettingsGroupScrollRows
@@ -35,6 +35,12 @@ function serviceLabel(source: ConnectorLinkSource): string {
   return BOT_CONNECTORS.find((entry) => entry.id === source)?.label ?? source
 }
 
+// The cloud keeps no names of Teams, and an id says nothing.
+const isNamelessTeams = ({ source, name }: ConnectorLink): boolean => source === 'teams' && !name
+
+const shownLinkName = (link: ConnectorLink): string =>
+  isNamelessTeams(link) ? serviceLabel(link.source) : link.name || link.userId
+
 function canStartLink(trip: LinkedAccountsTrip): boolean {
   return Boolean(trip?.canLink && !trip.waiting)
 }
@@ -50,7 +56,7 @@ function UnlinkButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const name = link.name || link.userId
+  const name = shownLinkName(link)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -62,27 +68,40 @@ function UnlinkButton({
         <div className="space-y-3 p-3.5">
           <div className="space-y-1">
             <p className="text-sm font-medium">
-              {link.workspaceName
-                ? t('settings.linkedAccounts.unlinkTitleIn', 'Unlink {{name}} in {{workspace}}?', {
-                    name,
-                    workspace: link.workspaceName
-                  })
-                : t('settings.linkedAccounts.unlinkTitle', 'Unlink {{name}} on {{service}}?', {
-                    name,
+              {isNamelessTeams(link) && !link.workspaceName
+                ? t('settings.linkedAccounts.unlinkTitleService', 'Unlink {{service}}?', {
                     service: label
-                  })}
+                  })
+                : link.workspaceName
+                  ? t(
+                      'settings.linkedAccounts.unlinkTitleIn',
+                      'Unlink {{name}} in {{workspace}}?',
+                      {
+                        name,
+                        workspace: link.workspaceName
+                      }
+                    )
+                  : t('settings.linkedAccounts.unlinkTitle', 'Unlink {{name}} on {{service}}?', {
+                      name,
+                      service: label
+                    })}
             </p>
             <p className="text-xs text-muted-foreground">
-              {link.workspaceName
+              {link.source === 'teams'
                 ? t(
-                    'settings.linkedAccounts.unlinkNoteWorkspace',
-                    'Bots shared with you won’t know it’s you in that workspace.'
+                    'settings.linkedAccounts.unlinkNoteTeams',
+                    'Bots shared with you won’t know it’s you there, and your own bots there stop answering until you sign in to Microsoft again.'
                   )
-                : t(
-                    'settings.linkedAccounts.unlinkNote',
-                    'Bots shared with you won’t know it’s you on {{service}}.',
-                    { service: label }
-                  )}
+                : link.workspaceName
+                  ? t(
+                      'settings.linkedAccounts.unlinkNoteWorkspace',
+                      'Bots shared with you won’t know it’s you in that workspace.'
+                    )
+                  : t(
+                      'settings.linkedAccounts.unlinkNote',
+                      'Bots shared with you won’t know it’s you on {{service}}.',
+                      { service: label }
+                    )}
             </p>
           </div>
           <div className="flex justify-end gap-2">
@@ -122,6 +141,7 @@ function LinkedAccountsSourceRows({
   onUnlink: (link: ConnectorLink) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const label = serviceLabel(source)
   return (
     <>
@@ -129,9 +149,23 @@ function LinkedAccountsSourceRows({
         <div key={`${link.workspaceId}\0${link.userId}`} data-settings-row="" className={ROW}>
           <BotAppBrandLogo app={{ id: source }} />
           <div className="min-w-0 flex-1 space-y-0.5">
-            <p className="truncate text-sm font-medium">{link.name || link.userId}</p>
+            <p className="truncate text-sm font-medium">{shownLinkName(link)}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {link.workspaceName ? `${label} · ${link.workspaceName}` : label}
+              {isNamelessTeams(link)
+                ? [
+                    link.workspaceName,
+                    t('settings.linkedAccounts.linkedOn', 'Linked {{date}}', {
+                      date: new Date(link.linkedAt).toLocaleString(intlLocale, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short'
+                      })
+                    })
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : link.workspaceName
+                  ? `${label} · ${link.workspaceName}`
+                  : label}
             </p>
           </div>
           <UnlinkButton link={link} label={label} onUnlink={onUnlink} />
@@ -225,7 +259,7 @@ function LinkAccountMenu({
 }
 
 export function LinkedAccountsList({
-  sources = CONNECTOR_LINK_SOURCES,
+  sources: offered = CONNECTOR_LINK_SOURCES,
   links,
   trips,
   onLink,
@@ -242,6 +276,8 @@ export function LinkedAccountsList({
   const t = useTranslate()
   const title = t('settings.linkedAccounts.title', 'Linked accounts')
   const linksBySource = useMemo(() => Map.groupBy(links, (link) => link.source), [links])
+  // Teams has no Link button ("It's me" there does it), so without a link there is nothing to show.
+  const sources = offered.filter((source) => source !== 'teams' || linksBySource.has(source))
   // One row per link, or one placeholder row for a service with none or a sign-in waiting.
   const rowCount = sources.reduce((count, source) => {
     const linked = linksBySource.get(source)?.length ?? 0
