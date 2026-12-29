@@ -209,7 +209,7 @@ async function readNewestReflogEntryAt(
   try {
     const tail = await readTextFile(reflogPath, { tailBytes: REFLOG_TAIL_BYTES })
     let newest = parseNewestReflogEntryAt(tail, false)
-    if (newest === null) {
+    if (!newest) {
       const whole = await readTextFile(reflogPath)
       newest = whole === '' ? 0 : parseNewestReflogEntryAt(whole, true)
     }
