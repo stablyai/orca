@@ -1,9 +1,9 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { setSafeProp } from '../../../shared/workspace-layout/persistence/stored-record-fields'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
-import { ownedEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { setSafeProp } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   buildGroupIdByBrowserWorkspaceId,
   buildTerminalGroupIdByEntityId,

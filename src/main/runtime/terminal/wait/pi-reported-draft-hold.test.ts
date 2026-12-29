@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
+import { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
+import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
+import { evaluatePtyDeliveryHold } from './terminal-delivery-hold'
+
+const capture = (name: string): string =>
+  readFileSync(join(__dirname, '../../__fixtures__', `${name}.txt`), 'utf8')
+
+const RULE = '─'.repeat(100)
+const OWN_BOX_EMPTY = `answer\r\n${RULE}\r\n\r\n${RULE}\r\n~/repo\x1b[3;1H`
+const OWN_BOX_DRAFT = `answer\r\n${RULE}\r\n/tmp/pasted.png\r\n${RULE}\r\n~/repo\x1b[3;16H`
+const OWN_BOX_TABLE_DRAFT = `answer\r\n${RULE}\r\n| a | b |\r\n| 1 | 2 |\r\n${RULE}\r\n~/repo\x1b[4;10H`
+const ROUNDED_BOX_DRAFT = `answer\r\n╭${'─'.repeat(98)}╮\r\n│ half typed\r\n╰${'─'.repeat(98)}╯\x1b[3;13H`
+const RAIL_EMPTY = capture('pi-1-6-zentui-0-33-composer-empty')
+const RAIL_DRAFT = capture('pi-1-6-zentui-0-33-composer-draft')
+
+const TYPED_AT = 10_000
+const AFTER_CAP = TYPED_AT + 11 * 60_000
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }))
+afterEach(() => vi.useRealTimers())
+
+async function hold(screen: string, reportedDraft: boolean | undefined, now = TYPED_AT + 5_000) {
+  const emulator = new HeadlessEmulator({ cols: 100, rows: 30 })
+  await emulator.write(screen)
+  const facts = new TerminalRunFactsRegister()
+  facts.recordInput('pty-1', 'driving', 'x', TYPED_AT)
+  vi.setSystemTime(now)
+  return evaluatePtyDeliveryHold({
+    ptyId: 'pty-1',
+    facts,
+    state: {
+      emulator,
+      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
+      outputSequence: 0,
+      writeChain: Promise.resolve(),
+      ownership: new PtyShellOwnershipMirror(async () => false)
+    },
+    hydrationPending: false,
+    agent: 'pi',
+    reportedDraft
+  })
+}
+
+it('holds mail for a draft Pi reports in a box an extension draws (#47852)', async () => {
+  expect(await hold(ROUNDED_BOX_DRAFT, undefined)).toBe(null)
+  expect(await hold(ROUNDED_BOX_DRAFT, true)).toBe('draft')
+  expect(await hold(RAIL_DRAFT, true)).toBe('draft')
+})
+
+it("delivers mail past an extension's own rows once Pi reports an empty box", async () => {
+  expect(await hold(RAIL_EMPTY, undefined)).toBe('draft')
+  expect(await hold(RAIL_EMPTY, false)).toBe(null)
+})
+
+it.each([OWN_BOX_DRAFT, OWN_BOX_TABLE_DRAFT, RAIL_DRAFT])(
+  'still holds for text on screen, past the cap or after an earlier empty report',
+  async (screen) => {
+    expect(await hold(screen, true, AFTER_CAP)).toBe('draft')
+    expect(await hold(screen, false)).toBe('draft')
+  }
+)
+
+it.each([OWN_BOX_EMPTY, ROUNDED_BOX_DRAFT])(
+  'lets a stale draft report hold no longer than the cap',
+  async (screen) => {
+    expect(await hold(screen, true, AFTER_CAP)).toBe(null)
+  }
+)

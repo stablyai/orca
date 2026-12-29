@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationRunAgentEvidence } from './automation-run-agent-evidence'
 import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
 import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
@@ -42,10 +42,12 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
   const settle = (evidence: AutomationRunAgentEvidence) =>
     createRuntimeAutomationRunTerminalObserver(
       {
-        getTerminalHandleForPaneKey: () => 'term-1',
-        waitForTerminal: async () => ({ satisfied: true }),
-        readTerminal: async () => ({ tail: ['screen'] }),
-        canOpenRunTerminals: () => true
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: { waitForTerminal: async () => ({ satisfied: true }) },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
       },
       evidence
     ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })

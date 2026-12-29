@@ -75,6 +75,7 @@ desktop.ini
 /.cache/typecheck/
 /cloud/.cache/typecheck/
 /.cache/fixtures/
+/.cache/e2e-electron/
 /.cache/check-changed.json
 
 *.log
@@ -113,6 +114,7 @@ docs/**
 !docs/bug-reproductions/**
 !docs/STYLEGUIDE.md
 !docs/ARCHITECTURE.md
+!docs/GLOSSARY.md
 !docs/development.md
 !docs/styleguide/
 !docs/styleguide/**

@@ -84,7 +84,14 @@ describe('resolveNativeChatFileLink', () => {
       'plan.md#L10.'
     ].map((url) => {
       const link = { type: 'link', url, children: [{ type: 'text', value: 'a' }] }
-      linkNativeChatFilePaths({ type: 'paragraph', children: [link] }, () => true)
+      linkNativeChatFilePaths(
+        { type: 'paragraph', children: [link] },
+        () => true,
+        false,
+        undefined,
+        undefined,
+        true
+      )
       return resolveNativeChatFileLink(link.url, {
         worktreeId: 'w',
         worktreePath: '/repo',
@@ -97,7 +104,7 @@ describe('resolveNativeChatFileLink', () => {
       { ...top, absolutePath: '/repo/한글 #draft.md', anchor: '%EC%98%88%EC%82%B0' },
       { ...top, absolutePath: '/repo/plan.md', anchor: 'budget' },
       { ...top, absolutePath: '/repo/plan#budget.md' },
-      { ...top, absolutePath: '/repo/src/a.ts' },
+      { ...top, absolutePath: '/repo/src/a.ts', anchor: 'budget' },
       { ...top, absolutePath: '/repo/plan.md', anchor: 'l2-cache' },
       { ...top, absolutePath: '/repo/plan.md', anchor: 'l2-3-cache' },
       { ...top, absolutePath: '/repo/plan.md', anchor: 'l10%2D20-notes' },

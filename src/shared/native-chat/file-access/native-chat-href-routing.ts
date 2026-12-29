@@ -1,5 +1,6 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import {
+  encodeLocalPathHashes,
   fileLinkFragmentIndex,
   isBareFileLinkLocation,
   parseFileLinkLocation,
@@ -16,7 +17,6 @@ export type NativeChatHrefRoute =
       pathText: string
       line: number | null
       column: number | null
-      /** A Markdown file's heading fragment as written, still percent-encoded. */
       anchor?: string
       pathKind?: 'literal'
     }
@@ -25,7 +25,7 @@ export type NativeChatHrefRoute =
 const WEB_SCHEME_PATTERN = /^(?:https?|mailto):/i
 const SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/
 export const NATIVE_CHAT_FILE_HREF_PREFIX = '#orca-native-chat-file='
-const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
+export const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
 const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
 const MARKDOWN_PATH_PATTERN = /\.mdx?$/i
 /** A line location that no slug text follows: `#L2-L5`, `#L2-L5,L9`; `#l2-cache` and `#l2-3-cache` are headings. */
@@ -62,6 +62,10 @@ function decodeNativeChatFileHref(
   }
 }
 
+export function decodeNativeChatLiteralFileHref(href: string): string | null {
+  return decodeNativeChatFileHref(href, NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
+}
+
 export function parseNativeChatLineFragment(hash: string): LineHashLocation | null {
   let decoded = hash
   try {
@@ -85,10 +89,16 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 }
 
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
-function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
-  const isMarkdown = MARKDOWN_PATH_PATTERN.test(pathText)
+function toFileRoute(
+  pathText: string,
+  hash: string,
+  includeAnchor: boolean,
+  headingFirst: boolean
+): NativeChatHrefRoute {
   const isHeading =
-    isMarkdown && !LINE_LOCATION_FRAGMENT_PATTERN.test(decodeURIComponentOrOriginal(hash))
+    headingFirst &&
+    MARKDOWN_PATH_PATTERN.test(pathText) &&
+    !LINE_LOCATION_FRAGMENT_PATTERN.test(decodeURIComponentOrOriginal(hash))
   const fragment = isHeading ? null : parseNativeChatLineFragment(hash)
   if (!fragment) {
     return {
@@ -96,7 +106,7 @@ function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
       pathText,
       line: null,
       column: null,
-      ...(isMarkdown && hash ? { anchor: hash } : {})
+      ...(includeAnchor && hash ? { anchor: hash } : {})
     }
   }
   return {
@@ -107,12 +117,28 @@ function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
 }
 
 export function routeNativeChatHref(href: string | null | undefined): NativeChatHrefRoute {
+  return routeHref(href, false)
+}
+
+/** `headingFirst` reads a Markdown file's `#l2-cache` as a heading, not line 2. */
+export function routeNativeChatHrefWithAnchor(
+  href: string | null | undefined,
+  headingFirst = false
+): NativeChatHrefRoute {
+  return routeHref(href, true, headingFirst)
+}
+
+function routeHref(
+  href: string | null | undefined,
+  includeAnchor: boolean,
+  headingFirst = false
+): NativeChatHrefRoute {
   let trimmed = href?.trim()
   if (!trimmed) {
     return { kind: 'none' }
   }
   if (trimmed.startsWith(NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)) {
-    const pathText = decodeNativeChatFileHref(trimmed, NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
+    const pathText = decodeNativeChatLiteralFileHref(trimmed)
     return pathText
       ? { kind: 'file', pathText, line: null, column: null, pathKind: 'literal' }
       : { kind: 'none' }
@@ -144,7 +170,7 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
       pathText: trimmed,
       line: null,
       column: null,
-      ...(anchor ? { anchor } : {})
+      ...(includeAnchor && anchor ? { anchor } : {})
     }
   }
   if (trimmed.startsWith('#')) {
@@ -160,7 +186,7 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   if (/^file:/i.test(trimmed)) {
     let url: URL
     try {
-      url = new URL(trimmed)
+      url = new URL(encodeLocalPathHashes(trimmed))
     } catch {
       return { kind: 'none' }
     }
@@ -168,7 +194,7 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     if (!pathText) {
       return { kind: 'none' }
     }
-    return toFileRoute(pathText, url.hash.slice(1))
+    return toFileRoute(pathText, url.hash.slice(1), includeAnchor, headingFirst)
   }
   const { pathText, hash } = stripQueryAndHash(trimmed)
   const decodedPathText = decodeURIComponentOrOriginal(pathText)
@@ -180,5 +206,7 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   ) {
     return { kind: 'none' }
   }
-  return decodedPathText ? toFileRoute(decodedPathText, hash) : { kind: 'none' }
+  return decodedPathText
+    ? toFileRoute(decodedPathText, hash, includeAnchor, headingFirst)
+    : { kind: 'none' }
 }

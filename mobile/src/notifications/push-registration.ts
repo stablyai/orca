@@ -83,14 +83,6 @@ async function mutateRecords(mutate: (value: RegistrationRecords) => void): Prom
     registeredHostIds: [...value.registered],
     pendingUnregisterHostIds: [...value.pending]
   })
-  clearBadgeWithoutHosts(value)
-}
-
-// Hosts set the icon's count through their pushes; with none registered, nothing would lower it.
-function clearBadgeWithoutHosts(records: RegistrationRecords): void {
-  if (records.registered.size === 0) {
-    clearAppIconBadge()
-  }
 }
 
 // A missing token is retried: APNs registration may still be in flight.
@@ -294,7 +286,7 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
 
 // Provider token rollover invalidates delivery, so refresh every connected host immediately.
 export function startPushTokenSync(): () => void {
-  // Opening or returning to the app resets the iOS icon badge so handled or stale counts clear.
+  // Orca no longer sends icon counts; opening the app clears one an earlier version left behind.
   let stopAppState: (() => void) | undefined
   if (Platform.OS === 'ios') {
     if (AppState.currentState === 'active') {
@@ -307,10 +299,6 @@ export function startPushTokenSync(): () => void {
     })
     stopAppState = () => sub.remove()
   }
-  // Also covers a badge an app version without this clear left behind.
-  void readRecords()
-    .then(clearBadgeWithoutHosts)
-    .catch(() => undefined)
   const stopLease = startMobilePushLeaseRenewal(reconcileAllHosts)
   const stopToken = addPushTokenListener((token) => {
     tokenPromise = Promise.resolve(token)

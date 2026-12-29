@@ -1,4 +1,4 @@
-import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { routeNativeChatHrefWithAnchor } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import type { NativeChatHrefRoute } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { toWindowsHostDrivePath } from '../../../../../../shared/file-links/file-uri-path'
 import { normalizeWindowsHostMsysCwd } from '../../../../../../shared/file-links/file-link-path-normalization'
@@ -14,7 +14,7 @@ export type NativeChatResolvedFileLink = {
   absolutePath: string
   line: number | null
   column: number | null
-  /** The Markdown heading the link names, as `routeNativeChatHref` read it. */
+  /** The heading the link names, still percent-encoded; only Markdown files use it. */
   anchor?: string
   /** The link names a directory by its trailing separator; the popover can say "Open folder". */
   isDirectoryHint?: true
@@ -53,7 +53,7 @@ function routeNativeChatFileHref(
   base: string,
   { worktreePath, wslMove }: NativeChatFileLinkContext
 ): NativeChatHrefRoute {
-  const route = routeNativeChatHref(href)
+  const route = routeNativeChatHrefWithAnchor(href, true)
   if (route.kind !== 'file') {
     return route
   }

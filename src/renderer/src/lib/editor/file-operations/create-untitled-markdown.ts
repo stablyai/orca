@@ -44,6 +44,7 @@ type CreateUntitledMarkdownOptions = {
   expectedSshConnectionGeneration?: number
   expectedExecutionHostId?: 'local' | `ssh:${string}`
   assertOperationCurrent?: () => void
+  isCurrentRequest?: () => boolean
 }
 
 /** Create a file and return openFile metadata; throw permission/collision exhaustion errors so callers cannot silently drop failures. */
@@ -69,10 +70,14 @@ export async function createUntitledMarkdownFile(
     expectedSshConnectionGeneration: options.expectedSshConnectionGeneration
   }
   const assertCurrent = (): void => {
+    if (options.isCurrentRequest?.() === false) {
+      throw new Error('Untitled file request canceled')
+    }
     if (options.operationProvenance) {
       requireOperationAssertion(options.assertOperationCurrent)()
     }
   }
+  assertCurrent()
   const templateContent = options.template
     ? await readMarkdownDocumentTemplateContent(context, options.template)
     : null
@@ -100,22 +105,29 @@ export async function createUntitledMarkdownFile(
               filename: fileName,
               now: options.now
             }))
+      assertCurrent()
       if (content !== null) {
         let written: Awaited<ReturnType<typeof writeRuntimeFile>>
         try {
-          assertCurrent()
           // Why guarded: only the empty file this create made may be filled, never another writer's.
-          written = await writeRuntimeFile(context, filePath, content, undefined, {
-            expectedSignature: getDiskBaselineSignature('')
-          })
+          written = await writeRuntimeFile(
+            context,
+            filePath,
+            content,
+            undefined,
+            { expectedSignature: getDiskBaselineSignature('') },
+            undefined,
+            { recoverLostReply: true }
+          )
         } catch (error) {
           assertCurrent()
           // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
-          if (!recovered) {
+          if (!recovered && !options.isCurrentRequest) {
             await deleteRuntimePath(context, filePath).catch(() => undefined)
           }
           throw error
         }
+        assertCurrent()
         if (!written.ok) {
           continue
         }
@@ -156,8 +168,12 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
   expectedSshConnectionGeneration?: number,
   expectedSshTargetId?: string,
   expectedExecutionHostId?: 'local' | `ssh:${string}`,
-  assertOperationCurrent?: () => void
+  assertOperationCurrent?: () => void,
+  isCurrentRequest?: () => boolean
 ): Promise<UntitledMarkdownFileInfo | null> {
+  if (isCurrentRequest?.() === false) {
+    return null
+  }
   if (operationProvenance) {
     requireOperationAssertion(assertOperationCurrent)()
   }
@@ -171,9 +187,12 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     expectedSshConnectionGeneration
   }
   const templates = await listMarkdownDocumentTemplates(context, worktreePath)
+  if (isCurrentRequest?.() === false) {
+    return null
+  }
   const selection = await requestMarkdownTemplateSelection(templates)
 
-  if (selection.type === 'cancel') {
+  if (selection.type === 'cancel' || isCurrentRequest?.() === false) {
     return null
   }
 
@@ -183,7 +202,8 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     expectedSshTargetId,
     expectedSshConnectionGeneration,
     expectedExecutionHostId,
-    assertOperationCurrent
+    assertOperationCurrent,
+    isCurrentRequest
   })
 }
 
@@ -212,6 +232,12 @@ function recoveredFileName(originalPath: string, from = ''): (attempt: number) =
   const origin = fit(safeFrom, `${stem} (recovered from ${LAST_ATTEMPT_SUFFIX})${ext}`).trim()
   const label = origin ? `recovered from ${origin}` : 'recovered'
   return (attempt) => `${stem} (${label}${attempt === 1 ? '' : ` ${attempt}`})${ext}`
+}
+
+/** Whether `name` is one recovered text of `originalPath` from `from` opens under, at any attempt. */
+export function isRecoveredFileName(name: string, originalPath: string, from?: string): boolean {
+  const nameOf = recoveredFileName(originalPath, from)
+  return Array.from({ length: MAX_ATTEMPTS }, (_, index) => nameOf(index + 1)).includes(name)
 }
 
 function requireOperationAssertion(assertCurrent: (() => void) | undefined): () => void {

@@ -6,6 +6,7 @@ import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch
 import {
   nativeChatDraftScopeTabId,
   pendingCreationId,
+  questionAnswerSessionIdOfDraftScope,
   structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { WorkspaceChatDraftKeys } from './removed-worktree-chat-drafts'
@@ -14,23 +15,32 @@ import type { WorkspaceChatDraftKeys } from './removed-worktree-chat-drafts'
 export function countWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): number {
   const conversations = new Set(keys.conversations.map(currentDraftScope))
   const terminalTabIds = new Set(keys.terminalTabIds)
-  const hostIds = new Set(keys.owners.map((owner) => owner.executionHostId))
+  const workspaceIdsByHost = new Map<string, Set<string>>()
+  for (const { executionHostId, workspaceId } of keys.owners) {
+    const workspaceIds = workspaceIdsByHost.get(executionHostId)
+    if (workspaceIds) {
+      workspaceIds.add(workspaceId)
+    } else {
+      workspaceIdsByHost.set(executionHostId, new Set([workspaceId]))
+    }
+  }
   let count = 0
   for (const [scope, draft] of records) {
-    if (isNativeChatEditDraft(scope) || (!draft.text.trim() && draft.images.length === 0)) {
+    if (
+      isNativeChatEditDraft(scope) ||
+      questionAnswerSessionIdOfDraftScope(scope) !== null ||
+      (!draft.text.trim() && draft.images.length === 0)
+    ) {
       continue
     }
     const isPending = pendingCreationId(scope) !== undefined
     const owners = [draft.owner, isPending ? draft.launchMoveTarget?.owner : undefined]
-    const isOwned = owners.some((route) =>
-      keys.owners.some(
-        (owner) =>
-          route?.workspaceId === owner.workspaceId &&
-          route.executionHostId === owner.executionHostId
-      )
+    const isOwned = owners.some(
+      (route) => route && workspaceIdsByHost.get(route.executionHostId)?.has(route.workspaceId)
     )
     // A same-id workspace on another host keeps its own drafts.
-    const isElsewhere = draft.owner !== undefined && !hostIds.has(draft.owner.executionHostId)
+    const isElsewhere =
+      draft.owner !== undefined && !workspaceIdsByHost.has(draft.owner.executionHostId)
     const isInTab =
       !isElsewhere &&
       (conversations.has(scope) ||

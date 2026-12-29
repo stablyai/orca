@@ -88,7 +88,7 @@ async function check(signal?: AbortSignal, wait = false): Promise<unknown> {
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
   runtime = new OrcaRuntimeService(null)
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   cards = new Map()
   journalWatchers = new Set()
   lane = Promise.withResolvers<void>()
@@ -140,10 +140,10 @@ beforeEach(() => {
       }
     }
   })
-  vi.spyOn(runtime, 'withdrawStaleChatMail').mockImplementation((touched) =>
+  vi.spyOn(runtime.parts.mail, 'withdrawStaleChatMail').mockImplementation((touched) =>
     chat.withdrawStale(touched)
   )
-  vi.spyOn(runtime, 'deliverPendingMessagesForHandle').mockImplementation((handle) => {
+  vi.spyOn(runtime.parts.mail, 'deliverPendingMessagesForHandle').mockImplementation((handle) => {
     chat.deliverForHandle(handle)
   })
   const host = {
@@ -181,7 +181,7 @@ afterEach(() => {
 
 it('offers mail to the chat again when the check that claimed it is aborted', async () => {
   const first = mail()
-  runtime.withdrawStaleChatMail([mailbox])
+  runtime.parts.mail.withdrawStaleChatMail([mailbox])
   await drain()
   expect(waitingMail()).toEqual([[first]])
 
@@ -206,10 +206,10 @@ it('leaves a claim to the other check it woke when only one is aborted', async (
   const other = check(undefined, true)
   await drain()
   const id = mail()
-  runtime.withdrawStaleChatMail([mailbox])
+  runtime.parts.mail.withdrawStaleChatMail([mailbox])
   await drain()
   expect(waitingMail()).toEqual([[id]])
-  runtime.notifyMessageArrived(mailbox, 'status')
+  runtime.parts.mail.notifyMessageArrived(mailbox, 'status')
   await drain()
   expect(withdrawalsStarted).toBe(2)
 

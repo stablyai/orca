@@ -13,6 +13,7 @@ import {
   type ResolveAuthorizedPathOptions
 } from './filesystem-auth'
 import { isDescendantOrEqualAsync } from '../local-file-io/filesystem-path-containment'
+import { PendingRootsRefresh } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { getFloatingWorkspaceFileRoots } from '../../workspaces/paths/floating-workspace-directory'
 import { isDeviceNamespacePath, isNetworkSharePath } from './automatic-load-path-text'
 import { isWindowsReservedDeviceName } from '../windows-entry-name'
@@ -23,6 +24,7 @@ import {
   windowsFsPath
 } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { resolveProjectFolderLinkPath } from './project-folder-link-path'
+import { assertPassiveReadEntersNoStoppedDistro } from '../../wsl/filesystem/wsl-passive-link-read'
 
 const USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE =
   'Access denied: a file opened by name needs an absolute path.'
@@ -77,6 +79,12 @@ export async function resolveUserNamedRegularFile(
   return filePath
 }
 
+/** Call only once the path's text was allowed: this touches the disk. */
+async function realpathForRead(resolvedPath: string): Promise<string> {
+  await assertPassiveReadEntersNoStoppedDistro(resolvedPath)
+  return resolve(await realpathAcrossWslDriveMount(resolvedPath))
+}
+
 // Resolve path text first because devices can hide behind dot and parent segments.
 function isRefusedAutomaticLoadPath(filePath: string): boolean {
   return isDeviceNamespacePath(filePath) || isWindowsReservedDeviceName(filePath)
@@ -106,8 +114,8 @@ async function resolveDocumentResourcePath(
   ) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
-  const realFolder = resolve(await realpathAcrossWslDriveMount(documentFolder))
+  const realTarget = await realpathForRead(resolvedTarget)
+  const realFolder = await realpathForRead(documentFolder)
   if (
     !(await isDescendantOrEqualAsync(realTarget, realFolder)) ||
     isRefusedAutomaticLoadPath(realTarget)
@@ -118,7 +126,11 @@ async function resolveDocumentResourcePath(
 }
 
 /** Chat accepts absolute images by real target type; network shares are readable only inside registered project roots. */
-async function resolveChatImagePath(targetPath: string, store: RuntimeStore): Promise<string> {
+async function resolveChatImagePath(
+  targetPath: string,
+  store: RuntimeStore,
+  refresh?: ResolveAuthorizedPathOptions['refresh']
+): Promise<string> {
   if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
@@ -129,13 +141,13 @@ async function resolveChatImagePath(targetPath: string, store: RuntimeStore): Pr
   if (isNetworkSharePath(resolvedTarget)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
+  const realTarget = await realpathForRead(resolvedTarget)
   if (isRefusedAutomaticLoadPath(realTarget)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   if (isNetworkSharePath(realTarget) && !isNetworkSharePath(resolvedTarget)) {
     // A local link can resolve onto a share; only registered project roots authorize that target.
-    await resolveDesktopAuthorizedPath(realTarget, store)
+    await resolveDesktopAuthorizedPath(realTarget, store, { refresh })
   }
   // A .png symlink to a secret is not an image.
   if (!(await isChatImageTarget(realTarget))) {
@@ -165,8 +177,8 @@ async function resolveDocumentFolderPath(
   ) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
-  const realFolder = resolve(await realpathAcrossWslDriveMount(documentFolder))
+  const realTarget = await realpathForRead(resolvedTarget)
+  const realFolder = await realpathForRead(documentFolder)
   if (
     isRefusedAutomaticLoadPath(realTarget) ||
     !(await isDescendantOrEqualAsync(realTarget, realFolder))
@@ -229,13 +241,18 @@ type KindRule = (targetPath: string) => Promise<string>
 function declaredKindRule(
   fileAccess: LocalFileAccess,
   operation: LocalRequestOperation,
-  store: RuntimeStore
+  store: RuntimeStore,
+  refresh?: ResolveAuthorizedPathOptions['refresh']
 ): KindRule | undefined {
   switch (fileAccess.kind) {
     case 'user-file':
       // Only the opened document itself receives rename access; listings need a project folder link.
       return operation !== 'import-into' && operation !== 'list'
-        ? async (targetPath) => resolveUserNamedLocalPath(targetPath, store)
+        ? async (targetPath) => {
+            const filePath = resolveUserNamedLocalPath(targetPath, store)
+            await assertPassiveReadEntersNoStoppedDistro(filePath)
+            return filePath
+          }
         : undefined
     case 'document-resource':
       return operation === 'read'
@@ -243,7 +260,7 @@ function declaredKindRule(
         : undefined
     case 'chat-image':
       return operation === 'read'
-        ? (targetPath) => resolveChatImagePath(targetPath, store)
+        ? (targetPath) => resolveChatImagePath(targetPath, store, refresh)
         : undefined
     case 'document-folder':
       return operation === 'import-into'
@@ -263,12 +280,16 @@ export async function resolveLocalRequestPath(
   targetPath: string,
   access: unknown,
   store: RuntimeStore,
-  operation: LocalRequestOperation
+  operation: LocalRequestOperation,
+  refresh?: ResolveAuthorizedPathOptions['refresh']
 ): Promise<string> {
   // Rename operates on link entries, not their resolved targets.
-  const options = { preserveSymlink: operation === 'rename-from' || operation === 'rename-to' }
+  const options = {
+    preserveSymlink: operation === 'rename-from' || operation === 'rename-to',
+    refresh
+  }
   const fileAccess = parseLocalFileAccess(access)
-  const kindRule = fileAccess && declaredKindRule(fileAccess, operation, store)
+  const kindRule = fileAccess && declaredKindRule(fileAccess, operation, store, refresh)
   if (!fileAccess || !kindRule) {
     return resolveDesktopAuthorizedPath(targetPath, store, options)
   }
@@ -282,9 +303,15 @@ export async function resolveLocalRequestPath(
   }
   // The default textual root check refuses outside paths without contacting shares.
   const insideRoots = await resolveDesktopAuthorizedPath(targetPath, store, options).catch(
-    () => undefined
+    (error) => {
+      if (error instanceof PendingRootsRefresh) {
+        throw error
+      }
+      return undefined
+    }
   )
   if (insideRoots === undefined) {
+    refresh?.assertReadCurrent()
     return kindRule(targetPath)
   }
   if (automaticLoad && isRefusedAutomaticLoadPath(insideRoots)) {
@@ -314,9 +341,10 @@ export async function resolveLocalRenamePaths(
 export function resolveLocalFileRequestPath(
   targetPath: string,
   access: unknown,
-  store: RuntimeStore
+  store: RuntimeStore,
+  refresh?: ResolveAuthorizedPathOptions['refresh']
 ): Promise<string> {
-  return resolveLocalRequestPath(targetPath, access, store, 'read')
+  return resolveLocalRequestPath(targetPath, access, store, 'read', refresh)
 }
 
 /** Folder listings accept only project-folder-link access beyond project roots. */

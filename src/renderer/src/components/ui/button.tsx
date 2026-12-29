@@ -10,6 +10,9 @@ const outlineButtonClasses =
 const mutedGhostButtonClasses =
   'text-muted-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50'
 
+const choiceToggleClasses =
+  'transition-none aria-pressed:border-ring aria-pressed:bg-secondary aria-pressed:text-foreground dark:aria-pressed:border-ring dark:aria-pressed:bg-secondary'
+
 const disabledOnAccentButtonClasses =
   'disabled:bg-accent disabled:text-muted-foreground disabled:opacity-100 disabled:hover:bg-accent disabled:hover:text-muted-foreground'
 
@@ -66,6 +69,10 @@ const buttonVariants = cva(
           'text-muted-foreground hover:bg-accent hover:text-destructive dark:hover:bg-accent/50',
         // `ghost-muted` for a Details toggle that stays filled while its list is open.
         'ghost-muted-disclosure': `${mutedGhostButtonClasses} aria-expanded:bg-accent aria-expanded:text-accent-foreground`,
+        // `ghost-muted` at body weight for a choice under the start page's box, filled while its list is open.
+        'choice-chip': `${mutedGhostButtonClasses} font-normal aria-expanded:bg-accent aria-expanded:text-foreground`,
+        'choice-toggle': `${outlineButtonClasses} dark:bg-transparent ${choiceToggleClasses}`,
+        'choice-toggle-quiet': `${mutedGhostButtonClasses} border border-transparent ${choiceToggleClasses}`,
         // `outline` for a toggle that stays filled while its panel is open.
         'outline-disclosure': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent`,
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
@@ -105,6 +112,10 @@ const buttonVariants = cva(
         // A quiet row's Remove: text only until hover, so it does not compete with the row's actions.
         'ghost-destructive':
           'text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/15',
+        'ghost-success':
+          'text-status-success hover:bg-status-success/10 hover:text-status-success dark:hover:bg-status-success/15',
+        'ghost-warning':
+          'text-status-warning-text hover:bg-status-warning/10 hover:text-status-warning-text dark:hover:bg-status-warning/15',
         // A status that is also its fix, e.g. "Update in Slack": loud colour, link weight.
         'warning-link': 'text-status-warning-foreground underline-offset-4 hover:underline',
         // An inline action in a menu row, e.g. an account's Sign in: accent text, underlined while hovered or highlighted.
@@ -128,10 +139,7 @@ const buttonVariants = cva(
         // Monochrome primary action inside the floating dock at rest (switches to `media-note` when active).
         'media-dock-cta':
           'bg-media-paper-foreground/10 text-media-paper-foreground hover:bg-media-paper-foreground/16 focus-visible:ring-media-note-ring aria-disabled:opacity-40',
-        // A secondary action on the viewer's notes panel.
-        'media-paper':
-          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note/50',
-        // A quiet action on the notes panel.
+        // A quiet action in a note's box.
         'media-paper-ghost':
           'text-media-paper-muted hover:bg-media-paper-hover hover:text-media-paper-foreground focus-visible:ring-media-note/50',
         // A pull request's Merge: the one solid green action, in both themes.
@@ -159,6 +167,10 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
+        'menu-header':
+          'h-9 justify-start gap-2.5 rounded-none border-b border-border px-3.5 text-[13px] font-normal has-[>svg]:px-3.5',
+        'menu-row':
+          "h-7 justify-start gap-2 px-2 text-[13px] font-normal has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 11px with tighter horizontal padding for equal-width paired buttons in narrow sidebars.
         'xs-tight': "h-6 gap-1 rounded-md px-1 text-2xs [&_svg:not([class*='size-'])]:size-3",
@@ -179,6 +191,7 @@ const buttonVariants = cva(
         // A ghost name inside a row label: `inline`'s height, padded so its hover fill clears the text.
         inlineChip: 'h-6 gap-1 px-1.5',
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5',
+        choice: 'h-7 gap-1.5 px-2 text-[13px] font-normal',
         // A rail page's header and toolbar bands: every control there is 28px.
         toolbar: 'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2',
         // `toolbar` that collapses to a 28px square icon button below 480px.
@@ -207,6 +220,8 @@ const buttonVariants = cva(
         // The chat composer's round Send/Stop/Steer, and its compact form for one-line boxes.
         'icon-round': 'size-8 rounded-full pointer-coarse:size-10',
         'icon-round-compact': 'size-6 rounded-full pointer-coarse:size-8',
+        // `icon-round` with words in it, for a Send that does something else first.
+        'round-label': 'h-8 gap-1.5 rounded-full px-3.5 text-[13px] pointer-coarse:h-10',
         'icon-lg': 'size-10',
         // Matches the tab strip's 26px pill height (--pill-height).
         'strip-pill':

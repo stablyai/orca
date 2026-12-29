@@ -2,6 +2,7 @@ import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { writeJsonlFile } from '../scanner-fixtures/session-scanner-test-fixtures'
 import {
   createResumeHarness,
   jsonl,
@@ -78,4 +79,55 @@ it('re-reads a rollout that was truncated while the scanner was down', async () 
   const { result, stats } = await harness.scan()
   expect(stats).toMatchObject({ fullParses: 1, incremental: 0 })
   expect(result.sessions[0]?.messageCount).toBe(2)
+})
+
+it('resumes a grown Claude transcript after a scanner restart with the same session (#39227)', async () => {
+  const sessionId = '0f2c0000-1111-4222-8333-444444444444'
+  const transcript = join(harness.root, 'claude-projects', '-repo-app', `${sessionId}.jsonl`)
+  const record = (second: number, fields: Record<string, unknown>) => ({
+    sessionId,
+    timestamp: `2026-12-08T10:00:${String(second).padStart(2, '0')}.000Z`,
+    cwd: '/repo/app',
+    ...fields
+  })
+  // One response spans the restart, so its usage must not be counted twice.
+  const response = (second: number, text: string, outputTokens: number) =>
+    record(second, {
+      type: 'assistant',
+      requestId: 'req-1',
+      message: {
+        id: 'msg-1',
+        role: 'assistant',
+        model: 'claude-opus',
+        content: [{ type: 'text', text }],
+        usage: { input_tokens: 100, output_tokens: outputTokens }
+      }
+    })
+  await writeJsonlFile(transcript, [
+    record(0, { type: 'user', message: { role: 'user', content: 'fix the login bug' } }),
+    record(1, { type: 'attachment', attachment: 'x'.repeat(1024 * 1024) }),
+    record(2, { type: 'ai-title', aiTitle: 'Login fix' }),
+    response(3, 'first block', 5)
+  ])
+  await harness.scan()
+  const appended = jsonl([
+    response(4, 'second block', 20),
+    record(5, { type: 'user', message: { role: 'user', content: 'now add a check' } })
+  ])
+  await appendFile(transcript, appended)
+  await harness.restart()
+
+  const { result, stats } = await harness.scan()
+  expect(stats).toMatchObject({
+    fullParses: 0,
+    incremental: 1,
+    bytesRead: Buffer.byteLength(appended)
+  })
+  expect(result.sessions.find((session) => session.agent === 'claude')).toMatchObject({
+    sessionId,
+    title: 'Login fix',
+    cwd: '/repo/app',
+    messageCount: 4,
+    totalTokens: 120
+  })
 })

@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { addManagedOrcadEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { addManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   closeTestStores,
   createSqliteTestStore
@@ -15,8 +15,8 @@ import { fenceOrcadMigrationSource } from '../../../ssh/migration-source/orcad-m
 import type { SshConnectionManager } from '../../../ssh/connection/ssh-connection-manager'
 import type { SshConnectionStore } from '../../../ssh/targets/ssh-connection-store'
 import { setSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
-import { setConnectionManager } from '../../../ipc/ssh/ssh-ipc-context'
-import { getPublicSshState } from '../../../ipc/ssh/ssh-renderer-broadcast'
+import { setConnectionManager } from '../../../ssh/application/ssh-application-context'
+import { getPublicSshState } from '../../../ssh/application/ssh-renderer-broadcast'
 import { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad-claims'
 import { commitOrcadMigrationDestination } from './orcad-migration-cutover-coordinator'
 import { runOrcadDeltaMove } from './orcad-migration-delta-move'
@@ -24,9 +24,8 @@ import { fakeOrcadMigrationDestination } from './testing/orcad-migration-destina
 
 // The store's worker runs only in a built app.
 vi.mock(
-  '../../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store',
-  () =>
-    import('../../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-operations')
+  '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store',
+  () => import('#shared/remote-runtime/host-store/runtime-environment-managed-orcad-operations')
 )
 
 const TARGET: SshTarget = {

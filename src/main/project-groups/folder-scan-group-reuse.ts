@@ -1,13 +1,13 @@
 import type {
   ProjectGroup,
   ProjectGroupParentMove
-} from '../../shared/project/groups/project-group-types'
-import type { Repo } from '../../shared/repository/repo-types'
+} from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   buildProjectGroupChildIndex,
   collectProjectGroupSubtreeIds,
   type ProjectGroupChildIndex
-} from '../../shared/project/groups/project-groups'
+} from '#shared/project/groups/project-groups'
 
 type FolderScanGroupReuse = {
   /** Reuses a top-level group for the scanned folder; an edited name renames it once applied. */

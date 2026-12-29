@@ -20,7 +20,7 @@ const command = {
 
 it('refuses to join another tab with a different process than the drag captured', async () => {
   const { runtime, session } = await setupMainOwnedWorkspace({ split: true })
-  const detached = await runtime.applyLayoutCommand({
+  const detached = await runtime.parts.layout.applyLayoutCommand({
     type: 'movePaneToNewTab',
     workspace: WORKTREE_ID,
     tabId: TAB_ID,
@@ -32,7 +32,7 @@ it('refuses to join another tab with a different process than the drag captured'
   }
   const before = session()
   const finish = runtime.parts.restoredPanes.paneStarter().claimReplacement(pane, PTY_A)!
-  const moving = runtime.applyLayoutCommand({
+  const moving = runtime.parts.layout.applyLayoutCommand({
     type: 'movePaneToTab',
     workspace: WORKTREE_ID,
     tabId: TAB_ID,
@@ -72,7 +72,7 @@ it('refuses a second Restart on the newly bound process before create returns', 
     ...command
   })
   expect(restart?.stopBeforeWrite?.(['new'])).toBe(false)
-  runtime.markPtyStopRequested('new')
+  runtime.parts.ptyHost.markPtyStopRequested('new')
   const start = runtime.parts.layout['commandWrites']['runs'].runFor({
     type: 'startPane',
     ...command

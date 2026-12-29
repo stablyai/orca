@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import { screencastViewportScale } from './browser-screencast-viewport-fit'
-import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import type { BrowserScreencastViewport } from './browser-screencast-stream-types'
 
 export type BrowserScreencastGuestViewSize = {
@@ -110,6 +110,7 @@ export function viewportsEqual(
     a.viewportWidth === b.viewportWidth &&
     a.viewportHeight === b.viewportHeight &&
     a.deviceScaleFactor === b.deviceScaleFactor &&
-    a.mobile === b.mobile
+    a.mobile === b.mobile &&
+    a.fitMobileViewport === b.fitMobileViewport
   )
 }

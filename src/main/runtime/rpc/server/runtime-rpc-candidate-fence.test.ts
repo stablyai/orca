@@ -40,7 +40,7 @@ describe('update candidate admission fence', () => {
         userDataPath,
         process.pid,
         process.platform,
-        runtime.getRuntimeId()
+        runtime.parts.host.getRuntimeId()
       ).endpoint
       const direct = server.getWebSocketEndpoint()
       // Bound, so the supervisor can judge a real endpoint, yet undiscoverable.
@@ -61,19 +61,22 @@ describe('update candidate admission fence', () => {
           error: { code: 'runtime_unavailable' },
           _meta: { runtimeId: '' }
         })
-        expect(JSON.stringify(fenced)).not.toContain(runtime.getRuntimeId())
+        expect(JSON.stringify(fenced)).not.toContain(runtime.parts.host.getRuntimeId())
       }
       expect(await connects(direct!)).toBe(false)
 
       server.openCommittedAdmission()
       const metadata = readRuntimeMetadata(userDataPath)
-      expect(metadata?.runtimeId).toBe(runtime.getRuntimeId())
+      expect(metadata?.runtimeId).toBe(runtime.parts.host.getRuntimeId())
       const served = await sendRequest(local, {
         id: 'after',
         authToken: metadata!.authToken,
         method: 'status.get'
       })
-      expect(served).toMatchObject({ ok: true, _meta: { runtimeId: runtime.getRuntimeId() } })
+      expect(served).toMatchObject({
+        ok: true,
+        _meta: { runtimeId: runtime.parts.host.getRuntimeId() }
+      })
       expect(await connects(direct!)).toBe(true)
     } finally {
       await server.stop()

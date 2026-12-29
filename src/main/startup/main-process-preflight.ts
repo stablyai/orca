@@ -43,13 +43,17 @@ import {
 import { setSpawnObserver } from '@orca/process-host/spawn-observer'
 import { installMainProcessLaunchers } from './main-process-launchers'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
-import { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
+import {
+  createServeDesktopActivationGate,
+  type DesktopActivationRequest
+} from './serve-launch/serve-desktop-activation'
 import {
   shouldBypassSingleInstanceLock,
   shouldSkipSingleInstanceLock,
   acquireSingleInstanceLock,
   logSingleInstanceLockBypass,
-  logSingleInstanceLockFailure
+  logSingleInstanceLockFailure,
+  type SecondInstanceLaunchKind
 } from './profile-startup/single-instance-lock'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -93,8 +97,8 @@ import {
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
 
 export type MainProcessPreflightOptions = {
-  focusExistingWindow: (request: { background?: boolean }) => void
-  requestDesktopActivation: (argv?: readonly string[]) => void
+  focusExistingWindow: (request: DesktopActivationRequest) => void
+  requestDesktopActivation: (argv: readonly string[], launchKind?: SecondInstanceLaunchKind) => void
 }
 
 export function runMainProcessPreflight(options: MainProcessPreflightOptions): boolean {

@@ -1,3 +1,11 @@
+import type { SearchMatch } from '#shared/file-search/code-search-types'
+
+export type DiskMatch = {
+  match: SearchMatch
+  /** Every match of the file, when known; tells identical lines apart. */
+  fileMatches?: readonly SearchMatch[]
+}
+
 export type PendingEditorReveal = {
   filePath: string
   fileId?: string
@@ -6,6 +14,8 @@ export type PendingEditorReveal = {
   matchLength: number
   /** Line and column come from ripgrep, which breaks lines at LF only. */
   lfPosition?: boolean
+  /** The line as read from disk, to find it again under unsaved edits. */
+  diskMatch?: DiskMatch
   viewStateId?: string
   canApply?: () => boolean
   onApplied?: () => void
