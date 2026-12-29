@@ -118,7 +118,10 @@ function context(callerSessionId?: string) {
               turnId: 2
             })
           }),
-          records: { enabled: () => true }
+          records: {
+            enabled: () => true,
+            shareRoles: { readable: () => true, teamOf: () => undefined }
+          }
         },
         orchestration: {
           getOrchestrationDb: () => actsForDb,
