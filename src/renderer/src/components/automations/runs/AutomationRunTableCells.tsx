@@ -3,9 +3,10 @@ import { cn } from '@/lib/class-names'
 import { unpricedCostLabel } from '@/components/stats/unpriced-cost-label'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type {
-  AutomationRun,
-  AutomationRunStatus
+import {
+  getAutomationRunListedAt,
+  type AutomationRun,
+  type AutomationRunStatus
 } from '../../../../../shared/automations/history/automation-run'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
@@ -72,7 +73,7 @@ export const AutomationRunTableCells = React.memo(function AutomationRunTableCel
     <>
       <AutomationRunIdentityCell
         runNumber={run.runNumber}
-        scheduledFor={run.scheduledFor}
+        scheduledFor={run.rerun ? getAutomationRunListedAt(run) : run.scheduledFor}
         occurrenceCount={run.occurrenceCount}
         lastOccurrenceAt={run.lastOccurrenceAt}
       />
