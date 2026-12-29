@@ -116,8 +116,12 @@ test(
     let activeApp: ElectronApplication | undefined
     try {
       const issues: string[] = []
+      let updaterReady = false
       let stderrBuffer = ''
       const inspectStderrLine = (line: string): void => {
+        if (line.includes('[startup] updater-setup-done')) {
+          updaterReady = true
+        }
         if (UNANSWERED_BACKEND_HANDLER_RE.test(line) || line.includes(DROPPED_HOST_PUSH_MARKER)) {
           issues.push(line.trim())
         }
@@ -126,6 +130,7 @@ test(
         extraEnv: {
           ORCA_DESKTOP_CORE_OWNER: 'backend',
           ORCA_E2E_CHECK_BACKEND_IPC: '1',
+          ORCA_STARTUP_DIAGNOSTICS: '1',
           ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: ''
         },
         beforeFirstWindow: async (app) => {
@@ -142,6 +147,20 @@ test(
       })
       activeApp = backendLaunch.app
       const { page } = backendLaunch
+      // Updater setup runs after paint, with a 15s fallback for a slow renderer.
+      await expect.poll(() => updaterReady, { timeout: 30_000 }).toBe(true)
+      const loaded = await backendLaunch.app.evaluate(() => {
+        const { createRequire } = process.getBuiltinModule('node:module')
+        return Object.keys(createRequire(process.execPath).cache)
+      })
+      const forbidden = loaded.filter((file) => {
+        const name = file.split(/[/\\]/).at(-1) ?? ''
+        return (
+          /^packed-backend-(?:lazy-.+|(?:deferred-)?[\w-]{8})\.js$/.test(name) ||
+          /^(?:packed|main-lazy)-backend-(?:actions|tools|action-shared|tool-shared)-/.test(name)
+        )
+      })
+      expect(forbidden).toEqual([])
       await attachRepoAndOpenTerminal(page, repoPath)
 
       const probe = await page.evaluate(async () => {

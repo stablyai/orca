@@ -11,6 +11,9 @@ import {
   ORCHESTRATION_DB_ROOT_SUFFIXES,
   WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
   TERMINAL_EMULATION_ROOT_SUFFIXES,
+  BACKEND_ACTION_ROOT_SUFFIXES,
+  BACKEND_TOOL_ROOT_SUFFIXES,
+  BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES,
@@ -62,9 +65,9 @@ export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +2 backend after paint, +4 net for desktop actions and tools).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  59 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  65 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -149,14 +152,17 @@ export function createMainChunkGrouping(): MainChunkGrouping {
 
       const reachableFor = (names: Iterable<string>): Set<string> =>
         collectReachableModules(idsFor([...names]), getModuleInfo, true)
-      const findModuleBySuffix = (suffix: string): string | undefined =>
-        allModuleIds.find((id) => normalizeModulePath(id).endsWith(suffix))
+      const findModuleBySuffix = (suffix: string): string => {
+        const root = allModuleIds.find((id) => normalizeModulePath(id).endsWith(suffix))
+        if (!root) {
+          throw new Error(
+            `[orca-main-chunk-groups] Missing root "${suffix}". Update main-chunk-classification-rules.ts if it moved.`
+          )
+        }
+        return root
+      }
       const staticClosureForSuffixes = (suffixes: readonly string[]): Set<string> =>
-        collectReachableModules(
-          suffixes.map(findModuleBySuffix).filter((id): id is string => typeof id === 'string'),
-          getModuleInfo,
-          false
-        )
+        collectReachableModules(suffixes.map(findModuleBySuffix), getModuleInfo, false)
 
       // Runner modules other code also imports stay in deferred startup, so no other chunk requires the runner's.
       const workspaceCleanupRunnerIds = staticClosureForSuffixes(
@@ -181,14 +187,34 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         normalizeModulePath(id).endsWith('/src/main/backend/usage-service.ts')
       )
 
+      const actionIds = staticClosureForSuffixes(BACKEND_ACTION_ROOT_SUFFIXES)
+      const toolIds = staticClosureForSuffixes(BACKEND_TOOL_ROOT_SUFFIXES)
+      const mainBackendAfterPaintStaticIds = staticClosureForSuffixes(
+        BACKEND_AFTER_PAINT_ROOT_SUFFIXES
+      )
+      const mainBootStaticIds = staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES)
+      // Keep the static dependencies of shared window helpers in the ready group too.
+      const sharedBoot = [...mainBootStaticIds].filter(
+        (id) =>
+          mainBackendAfterPaintStaticIds.has(id) ||
+          (!backendIds.has(id) && (actionIds.has(id) || toolIds.has(id)))
+      )
+
       const sets: MainChunkGraphSets = {
         rawMainStaticIds,
         // Tiny pre-whenReady leaf helpers stay isolated from controller/menu backend-ready chunks.
         mainPreReadyLeafStaticIds: staticClosureForSuffixes(PRE_READY_LEAF_ROOT_SUFFIXES),
         // Backend-owned desktop boot (`ORCA_DESKTOP_CORE_OWNER=backend`) stays separate from main's desktop core.
-        mainBackendReadyStaticIds: staticClosureForSuffixes(BACKEND_READY_BOOT_ROOT_SUFFIXES),
+        actionIds,
+        toolIds,
+        mainBackendAfterPaintStaticIds,
+        mainBackendReadyStaticIds: collectReachableModules(
+          [...BACKEND_READY_BOOT_ROOT_SUFFIXES.map(findModuleBySuffix), ...sharedBoot],
+          getModuleInfo,
+          false
+        ),
         // Normal desktop post-whenReady boot static closure; dynamic imports stay in lazy domain chunks.
-        mainBootStaticIds: staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES),
+        mainBootStaticIds,
         // Post-first-paint startup maintenance, diagnostics, and push helpers stay off heavy lazy domains.
         mainDeferredStartupStaticIds: new Set([
           ...staticClosureForSuffixes(DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES),

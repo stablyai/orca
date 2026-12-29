@@ -6,6 +6,13 @@ export const PRE_READY_LEAF_ROOT_SUFFIXES = [
 
 export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
+  '/src/main/window/tcc-prompt-notice-handlers.ts',
+  '/src/main/ipc/lazy-speech-handlers.ts',
+  '/src/main/ipc/dashboard/dashboard-popout.ts',
+  // Profile listing and the pending bot link check run on every restored window.
+  '/src/main/orca-profiles/profile-ui-scope.ts',
+  '/src/main/bots/access/bot-team-policy.ts',
+  '/src/main/runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile.ts',
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-process-i18n-menu.ts',
   '/src/main/core-desktop/desktop-core-startup-failure.ts',
@@ -86,11 +93,87 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts'
 ] as const
 
-// Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
-export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
-  // Diagnostics and restart hooks can run without ever opening a browser.
+// Keep everyday links, file pickers, notifications and menus independent of the less frequent tools.
+export const BACKEND_ACTION_ROOT_SUFFIXES = [
+  '/src/main/ipc/notifications/native-notification-delivery.ts',
+  '/src/main/ipc/notifications/notification-permission-ipc.ts',
+  '/src/main/ipc/notifications/notification-sound-ipc.ts',
+  '/src/main/ipc/runtime-client/backend-account-url.ts',
+  '/src/main/ipc/shell/shell.ts',
+  '/src/main/notifications/notification-chat-facts.ts',
+  '/src/main/notifications/notification-delivery-service.ts',
+  '/src/main/window/clipboard/clipboard-text-publisher.ts',
+  '/src/main/window/desktop-integration/system-fonts.ts',
+  '/src/main/window/editing/editable-context-menu-popup.ts',
+  '/src/main/window/editing/editable-context-menu.ts'
+] as const
+
+export const BACKEND_TOOL_ROOT_SUFFIXES = [
+  '/src/main/browser/client-hosts/lifecycle/paired-runtime-browser-client-host-viewers.ts',
+  '/src/main/browser/document-preview/doc-preview-guest-policy.ts',
+  '/src/main/browser/document-preview/doc-preview-network-block-notice.ts',
+  '/src/main/browser/extensions/installation/browser-extension-install-store.ts',
+  '/src/main/computer/macos-permissions/macos-computer-use-permissions.ts',
+  '/src/main/connector-avatars/connector-avatar-protocol.ts',
+  '/src/main/daemon/permissions/daemon-folder-access-reset.ts',
+  '/src/main/hang-watchdog/renderer-hang-capture.ts',
+  '/src/main/host/desktop-cookie-limits.ts',
+  '/src/main/host/electron-speech-services.ts',
+  '/src/main/ipc/browser/browser-server-download-copy-ipc.ts',
+  '/src/main/ipc/computer-use-permissions.ts',
+  '/src/main/ipc/custom-app-icon.ts',
+  '/src/main/ipc/developer-permissions/developer-permissions.ts',
+  '/src/main/ipc/diagnostics.ts',
+  '/src/main/ipc/export.ts',
+  '/src/main/ipc/feedback/feedback.ts',
+  '/src/main/ipc/filesystem/downloads/filesystem-download-handlers.ts',
+  '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
+  '/src/main/ipc/frame-window-state.ts',
+  '/src/main/ipc/google-setup.ts',
+  '/src/main/ipc/mobile.ts',
+  '/src/main/ipc/oauth-loopback-relay.ts',
+  '/src/main/ipc/orca-uninstall-desktop.ts',
+  '/src/main/ipc/pets/pet-window-ipc.ts',
+  '/src/main/ipc/pets/pet.ts',
+  '/src/main/ipc/ports/localhost-worktree-labels.ts',
+  '/src/main/ipc/settings/settings-import-handlers.ts',
+  '/src/main/ipc/slack-hand-off.ts',
+  '/src/main/ipc/speech.ts',
+  '/src/main/ipc/terminal-views/terminal-render-desync-evidence.ts',
+  '/src/main/ipc/ui-jira-filters-ipc.ts',
+  '/src/main/ipc/workspace-space/workspace-space-window.ts',
+  '/src/main/local-builds/local-build-feed-server.ts',
+  '/src/main/macos-update-requirement/macos-upgrade-support.ts',
+  '/src/main/media/backend-media-preview-reader.ts',
+  '/src/main/memory/collector.ts',
+  '/src/main/perf-notices/perf-notice-signals.ts',
+  '/src/main/startup/quit/quit-and-stop-all-sessions-prompt.ts',
+  '/src/main/window/capture/native-chat-frame-capture.ts',
+  '/src/main/window/clipboard/clipboard-ipc-handlers.ts',
+  '/src/main/window/renderer-recovery/renderer-input-stall-recovery.ts',
+  '/src/main/wsl/filesystem/wsl-drive-unc-mounts.ts'
+] as const
+
+export const BACKEND_AFTER_PAINT_ROOT_SUFFIXES = [
+  // Updater setup runs after first paint, even when no check is due.
+  '/src/main/updater/updater-service.ts',
+  '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
+  '/src/main/updater/releases/updater-emergency-policy.ts',
+  '/src/main/updater/releases/updater-release-policy.ts',
+  '/src/main/keybindings/keybindings-broadcast.ts',
+  '/src/main/ipc/keybindings.ts',
   '/src/main/crash-reporting/capture/gpu-crash-diagnostics.ts',
   '/src/main/crash-reporting/process-exits/process-gone-recorder.ts',
+  // Clipboard cleanup runs on its own timer even when no clipboard IPC is called.
+  '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
+  '/src/main/ipc/cli.ts',
+  '/src/main/ipc/crash-reporting/crash-reporting.ts',
+  '/src/main/perf-notices/hidden-browser-pages.ts'
+] as const
+
+// Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
+export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
+  ...BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
   '/src/main/crash-reporting/minidumps/minidump-file-source.ts',
   '/src/main/crash-reporting/minidumps/minidump-crash-signature.ts',
   '/src/main/providers/accounts/agent-auth-restart-preservation.ts',
@@ -106,7 +189,6 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/updater/windows-bridge-onehop/config.ts',
   '/src/main/startup/wsl-startup/wsl-cli-reconciliation-startup-barrier.ts',
   '/src/main/host/serve-keychain-guard.ts',
-  '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
   '/src/main/computer/macos-permissions/macos-permission-status-leftover-reap.ts',
   '/src/main/cli/appimage/appimage-copy-pre-extraction.ts',
   '/src/main/runtime/push/desktop-push-service.ts',
@@ -154,11 +236,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/jira/client.ts',
   '/src/main/ipc/pty/ipc/pty-management.ts',
   '/src/main/ipc/ephemeral-vm/ephemeral-vm.ts',
-  '/src/main/ipc/crash-reporting/crash-reporting.ts',
   '/src/main/ipc/rate-limits.ts',
-  '/src/main/ipc/keybindings.ts',
   '/src/main/ipc/onboarding.ts',
-  '/src/main/ipc/cli.ts',
   '/src/main/ipc/source-control/github-account-handlers.ts',
   '/src/main/ipc/worktrees/metadata/register-worktree-metadata-handlers.ts',
   '/src/main/ipc/memory.ts',
@@ -184,11 +263,6 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts',
   '/src/main/ipc/source-control/hosted-review-for-branch.ts',
   '/src/main/gitlab/projects/gitlab-project-slug.ts',
-  // Updater setup runs after first paint, even when no check is due.
-  '/src/main/updater/updater-service.ts',
-  '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
-  '/src/main/updater/releases/updater-emergency-policy.ts',
-  '/src/main/updater/releases/updater-release-policy.ts',
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
   // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.

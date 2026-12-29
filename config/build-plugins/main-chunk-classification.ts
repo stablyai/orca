@@ -16,6 +16,9 @@ export type MainChunkGraphSets = {
   rawMainStaticIds: Set<string>
   mainPreReadyLeafStaticIds: Set<string>
   mainBackendReadyStaticIds: Set<string>
+  actionIds: Set<string>
+  toolIds: Set<string>
+  mainBackendAfterPaintStaticIds: Set<string>
   mainBootStaticIds: Set<string>
   mainDeferredStartupStaticIds: Set<string>
   mainPluginStartupStaticIds: Set<string>
@@ -66,6 +69,31 @@ function isDesktopStartupStatic(id: string, sets: MainChunkGraphSets): boolean {
     sets.mainPluginCatalogStaticIds.has(id) ||
     sets.agentSessionStartupRpcIds.has(id)
   )
+}
+
+function classifyBackendDesktopModule(
+  id: string,
+  sets: MainChunkGraphSets,
+  packed: boolean
+): string | undefined {
+  const prefix = packed ? 'packed-backend-' : `${PACKED_LAZY_CHUNK_PREFIX}backend-`
+  const afterPaint = sets.mainBackendAfterPaintStaticIds.has(id)
+  const action = sets.actionIds.has(id)
+  const tool = sets.toolIds.has(id)
+  if (sets.mainBackendReadyStaticIds.has(id)) {
+    return `${prefix}ready`
+  }
+  if (afterPaint) {
+    return `${prefix}after-paint`
+  }
+  // Normal startup shares these dependencies but must not pull in the handlers.
+  if (packed && (action || tool) && sets.mainBootStaticIds.has(id)) {
+    return action ? 'packed-backend-action-shared' : 'packed-backend-tool-shared'
+  }
+  if (action) {
+    return `${prefix}actions`
+  }
+  return tool ? `${prefix}tools` : undefined
 }
 
 export function classifyMainBuildModule(
@@ -266,8 +294,9 @@ export function classifyMainBuildModule(
     if (isMainStatic) {
       return 'packed-backend-startup'
     }
-    if (sets.mainBackendReadyStaticIds.has(id)) {
-      return 'packed-backend-ready'
+    const desktop = classifyBackendDesktopModule(id, sets, true)
+    if (desktop) {
+      return desktop
     }
     if (sets.mainBootStaticIds.has(id)) {
       return 'packed-backend'
@@ -302,8 +331,9 @@ export function classifyMainBuildModule(
   if (sets.mainPreReadyLeafStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`
   }
-  if (sets.mainBackendReadyStaticIds.has(id)) {
-    return `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`
+  const desktop = classifyBackendDesktopModule(id, sets, false)
+  if (desktop) {
+    return desktop
   }
   if (sets.mainBootStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}boot`
