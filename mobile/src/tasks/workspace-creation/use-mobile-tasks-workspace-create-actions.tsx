@@ -32,7 +32,7 @@ import { createdSetupReviewPrompt } from '../../new-workspace/creation/created-w
 import { setupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
 import { shouldResolveHostedReviewStartPoint } from '../../new-workspace/creation/hosted-review-start-point'
 import { useCallback } from 'react'
-import { taskItemIdentity } from '../item-detail/github-task-identity'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import type { TaskWorkspaceCreateRequest } from '../mobile-tasks-project-workspace-types'
 import type { RuntimeTaskSettings } from '../mobile-tasks-view-state-types'
 import {
@@ -89,7 +89,7 @@ export function useMobileTasksWorkspaceCreateActions(
       }
       setCreatingKey(item.key)
       setError('')
-      clearItemFailure(taskItemIdentity(item), 'create')
+      clearItemFailure(taskItemResultKey(item), 'create')
       try {
         const targetRepo = getWorkspaceTargetRepo(item, repoIdOverride)
         if (!targetRepo) {

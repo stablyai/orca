@@ -12,7 +12,7 @@ import {
   gitHubTaskSubtitle,
   projectRowGitHubRepository
 } from '../item-detail/mobile-tasks-item-mapping'
-import { taskItemIdentity } from '../item-detail/github-task-identity'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -155,7 +155,7 @@ export function useProjectBoardTaskSync(model: ProjectBoardTaskSyncModel) {
   return useCallback(
     (task?: ReturnType<typeof projectRowTaskItem>): SyncTaskLists => {
       if (task) {
-        clearItemFailure(taskItemIdentity(task))
+        clearItemFailure(taskItemResultKey(task))
       }
       const generation = client?.getGeneration?.()
       const refreshList = captureTaskListRefresh?.()

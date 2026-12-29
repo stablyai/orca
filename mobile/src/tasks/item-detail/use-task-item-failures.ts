@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import { taskReference } from '../task-list/task-row-lines'
-import { taskItemIdentity } from './github-task-identity'
+import { taskItemResultKey } from './github-task-identity'
 
 /** Leaves the item as it is, so it clears only its own earlier failure. */
 export type SideAction = 'copy' | 'create'
@@ -26,7 +26,7 @@ export function useTaskItemFailures(hostId: string | undefined) {
     )
   }, [])
   const failItem = useCallback((item: ActionableTaskItem, text: string, action?: SideAction) => {
-    const key = taskItemIdentity(item)
+    const key = taskItemResultKey(item)
     setHeld((current) => ({
       ...current,
       failures: [

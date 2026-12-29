@@ -6,7 +6,8 @@ import {
   githubTaskKey,
   sameGitHubTask,
   requireGitHubTaskTarget,
-  taskItemIdentity
+  taskItemIdentity,
+  taskItemResultKey
 } from './github-task-identity'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import type { HostedMetadataActionsModel } from './use-mobile-tasks-hosted-metadata-actions'
@@ -214,7 +215,7 @@ export function useMobileTasksHostedCommentReviewActions<
           return
         }
         if (item) {
-          clearItemFailure(taskItemIdentity(item), 'copy')
+          clearItemFailure(taskItemResultKey(item), 'copy')
         }
         setCopiedLinkKey(key)
         scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)

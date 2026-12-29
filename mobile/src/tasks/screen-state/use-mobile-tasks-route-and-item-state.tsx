@@ -1,4 +1,4 @@
-import { taskItemIdentity, useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemResultKey, useMobileTasksSelection } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -212,7 +212,7 @@ export function useMobileTasksRouteAndItemState() {
   const clearErrors = useCallback(
     (item: ActionableTaskItem) => {
       setListError('')
-      clearItemFailure(taskItemIdentity(item))
+      clearItemFailure(taskItemResultKey(item))
     },
     [clearItemFailure]
   )

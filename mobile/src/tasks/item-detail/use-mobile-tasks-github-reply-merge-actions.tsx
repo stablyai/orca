@@ -245,13 +245,14 @@ export function useMobileTasksGithubReplyMergeActions<
           )
         }
         triggerSuccess()
-        // A merge queue keeps it open until its turn.
-        const queued =
-          item.provider === 'github' &&
-          (item.source.mergeQueueRequired === true ||
-            ('queued' in merged && merged.queued === true))
-        refreshList(queued ? undefined : item, item.provider, item)
-        result.publishSuccess(queued ? null : 'merged')
+        // A merge queue, or GitLab waiting for the pipeline, keeps it open for now.
+        const scheduled =
+          item.provider === 'github'
+            ? item.source.mergeQueueRequired === true ||
+              ('queued' in merged && merged.queued === true)
+            : 'autoMerge' in merged && merged.autoMerge === true
+        refreshList(scheduled ? undefined : item, item.provider, item)
+        result.publishSuccess(scheduled ? null : 'merged')
       } catch (err) {
         if (!result.isSameHost()) {
           return

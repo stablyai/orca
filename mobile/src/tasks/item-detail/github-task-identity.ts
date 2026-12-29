@@ -30,6 +30,12 @@ export function taskItemIdentity(item: ActionableTaskItem): string {
   return item.provider === 'github' ? `github:${githubTaskKey(item.source)}` : item.key
 }
 
+/** A GitLab key names no project, and saved drafts use it; another project can have the same number. */
+export function taskItemResultKey(item: ActionableTaskItem): string {
+  const identity = taskItemIdentity(item)
+  return item.provider === 'gitlab' ? `${identity}\0${item.source.url}` : identity
+}
+
 export function requireGitHubTaskTarget(source: GitHubWorkItem) {
   const target = resolveGitHubWorkItemTarget(source)
   if (!target || !matchesGitHubWorkItemTarget(source, target)) {
@@ -126,7 +132,7 @@ export function useMobileTasksSelection(
           }
           if (current.visit === visit) {
             setActionItem(null)
-          } else if (state && taskItemIdentity(current.item) === taskItemIdentity(item)) {
+          } else if (state && taskItemResultKey(current.item) === taskItemResultKey(item)) {
             hydrateActionItem(withHostedItemState(current.item, state))
           }
         }
