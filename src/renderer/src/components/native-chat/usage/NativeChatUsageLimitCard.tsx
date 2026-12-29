@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
-import { toast } from 'sonner'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
@@ -15,7 +15,7 @@ import {
   isUsageLimitResetToday,
   usageLimitModelFamily
 } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
-import { sayAgentSessionFailureTranslated } from '../messages/notices/agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import { ProviderFrameRow } from '../messages/diagnostics/NativeChatProviderDetails'
 import { NativeChatInterruptedContinueButton } from './NativeChatInterruptedContinue'
@@ -27,6 +27,7 @@ import {
 import { useUsageLimitContinueClock, useUsageLimitLocalDay } from './use-usage-limit-continue-clock'
 import { usageLimitNoticeCopyText } from './native-chat-usage-limit-copy-text'
 import { usageLimitRowWords, type UsageLimitPhase } from './native-chat-usage-limit-row-words'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import {
   restoreUsageLimitFocus,
   UsageLimitAutoContinueTool,
@@ -48,13 +49,13 @@ async function copyUsageLimitError(
   t: Translate
 ): Promise<void> {
   const text = usageLimitNoticeCopyText(block, summary, detail, t)
-  try {
-    await window.api.ui.writeClipboardText(text)
-  } catch {
-    toast.error(
-      t('components.native-chat.usageLimitActions.copyFailed', "Couldn't copy the error.")
+  await copyClipboardText({
+    text,
+    failureMessage: t(
+      'components.native-chat.usageLimitActions.copyFailed',
+      "Couldn't copy the error."
     )
-  }
+  })
 }
 
 function formatCardClock(at: number, copyKey: string, short = false): string {
@@ -142,7 +143,12 @@ export function NativeChatUsageLimitCard({
   const manualTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey, true)
   const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
-  const modelFamily = usageLimitModelFamily(model)
+  const blockers = limit?.blockers
+  const modelFamily =
+    blockers?.length &&
+    blockers.every((blocker) => blocker.provider === 'claude' && blocker.scope === 'fableWeekly')
+      ? 'Fable'
+      : usageLimitModelFamily(model)
   const words = usageLimitRowWords(
     {
       phase,
@@ -297,34 +303,22 @@ export function NativeChatUsageLimitCard({
             {words.title}
           </span>
           {words.subline ? (
-            words.sublineTooltip ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    className={
-                      limitedAccount === undefined
-                        ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
-                        : 'min-w-0 text-chat-foreground-faint tabular-nums'
-                    }
-                  >
-                    {words.subline}
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {words.sublineTooltip}
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              <span
-                className={
-                  limitedAccount === undefined
-                    ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
-                    : 'min-w-0 text-chat-foreground-faint tabular-nums'
-                }
-              >
-                {words.subline}
-              </span>
-            )
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  className={
+                    limitedAccount === undefined
+                      ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
+                      : 'min-w-0 text-chat-foreground-faint tabular-nums'
+                  }
+                >
+                  {words.subline}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {words.sublineTooltip}
+              </TooltipContent>
+            </Tooltip>
           ) : null}
         </div>
         <div
@@ -373,27 +367,29 @@ export function NativeChatUsageLimitCard({
           />
         </div>
       </div>
-      {hasDetails && detailsShown ? (
-        <div className="px-2 pb-1.5">
-          <ProviderFrameRow
-            block={block}
-            detail={detail}
-            showProvider={false}
-            summary={t('components.native-chat.notices.details', 'Details')}
-            summaryClassName="px-1.5"
-            bodyClassName="[overflow-wrap:anywhere]"
-            open
-            onOpenChange={(open, details) => {
-              if (open) {
-                return
-              }
-              if (details.contains(document.activeElement)) {
-                pendingFocus.current = 'more'
-              }
-              setDetailsShown(false)
-            }}
-          />
-        </div>
+      {hasDetails ? (
+        <Collapse open={detailsShown}>
+          <div className="px-2 pb-1.5">
+            <ProviderFrameRow
+              block={block}
+              detail={detail}
+              showProvider={false}
+              summary={t('components.native-chat.notices.details', 'Details')}
+              summaryClassName="px-1.5"
+              bodyClassName="[overflow-wrap:anywhere]"
+              open
+              onOpenChange={(open, details) => {
+                if (open) {
+                  return
+                }
+                if (details.contains(document.activeElement)) {
+                  pendingFocus.current = 'more'
+                }
+                setDetailsShown(false)
+              }}
+            />
+          </div>
+        </Collapse>
       ) : null}
     </NativeChatDockJoinedCardFrame>
   )

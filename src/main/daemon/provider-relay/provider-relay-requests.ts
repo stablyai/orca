@@ -8,6 +8,8 @@ import {
   type ProviderRelayRequest
 } from '../protocol/daemon-provider-relay-protocol'
 import { jsonObject } from '../../../shared/json-stream/json-value-property'
+import { readProviderRelayErrorCode } from '../protocol/provider-relay-error'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { ProviderRelayHost } from './provider-relay-host'
 import { relayAttachmentTag } from './provider-relay-attachment'
 import { answerToolRelayFrontRequest } from '../tool-relay-front/daemon-tool-relay-front-requests'
@@ -82,6 +84,9 @@ export function answerProviderRelayRequest(
       if (request.id.startsWith(NOTIFY_PREFIX)) {
         return Promise.reject(new Error('relayWrite must be a request'))
       }
+      if (payload.captureBeforeDelete === true && payload.data === '') {
+        return relays.captureBeforeDelete(clientId, relayId).then(() => ({}))
+      }
       relays.write(clientId, relayId, payload.data)
       return Promise.resolve({})
     case 'relayAck':
@@ -130,7 +135,7 @@ function ackEach(
       try {
         return relays.ack(clientId, fields.relayId, fields.seq, fields.keepFrom, fields)
       } catch (error) {
-        return { error: error instanceof Error ? error.message : String(error) }
+        return { error: errorMessage(error), relayErrorCode: readProviderRelayErrorCode(error) }
       }
     })
   }

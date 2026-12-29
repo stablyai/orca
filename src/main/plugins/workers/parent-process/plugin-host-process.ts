@@ -50,15 +50,15 @@ export async function startPluginWorker(
   const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
   const child: ChildProcess = aotLaunch
     ? spawn(aotLaunch.program, aotLaunch.args, {
-        cwd: dirname(process.execPath),
-        stdio: workerEnv.pluginWorkerStdio,
-        env: aotLaunch.env,
+        // Windows searches cwd before PATH: beside Orca.exe, a plugin's bare `orca` would open the desktop app.
+        cwd: dirname(process.platform === 'win32' ? aotLaunch.program : process.execPath),
+        ...workerEnv.pluginWorkerLaunchOptions(aotLaunch.env, false),
         serialization: aotLaunch.serialization,
         ...(process.platform === 'win32' ? { windowsHide: true } : {})
       })
     : fork(entryPath, [], {
         cwd: dirname(process.execPath),
-        ...workerEnv.pluginWorkerForkOptions(workerEnv.pluginWorkerEnv()),
+        ...workerEnv.pluginWorkerLaunchOptions(workerEnv.pluginWorkerEnv()),
         serialization: 'advanced',
         execArgv: ['--max-semi-space-size=4']
       })

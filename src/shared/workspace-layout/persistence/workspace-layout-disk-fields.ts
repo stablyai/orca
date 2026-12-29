@@ -21,7 +21,6 @@ import type {
   LayoutClosedTab,
   LayoutContentTab,
   LayoutEditorFile,
-  LayoutGroup,
   LayoutLeaf,
   LayoutSleepingRecord,
   LayoutTerminalCreation,
@@ -61,7 +60,7 @@ type PartSources = {
       >
     | Prefixed<'tab.terminal', keyof LayoutTerminalCreation>
     | Prefixed<'tab.panes', keyof LayoutTerminalPanes>
-    | Prefixed<'group', keyof LayoutGroup>
+    | Prefixed<'group', keyof WorkspaceLayout['groups'][number]>
     | Prefixed<'file', keyof LayoutEditorFile>
     | Prefixed<'browserTab', keyof LayoutBrowserTab>
     // `$key`: the map key the entry is stored under.
@@ -147,6 +146,7 @@ const ENTRY_FIELDS = {
   customLabel: tab('customTitle'),
   sortOrder: TAB_ORDER,
   isPreview: tab('isPreview'),
+  sourceControlOwnerHostId: tab('sourceControlOwnerHostId'),
   agentSessionAgent: tab('agentSessionAgent'),
   lastFocusedAt: own('view', 'lastFocusedAt')
 } as const
@@ -183,7 +183,8 @@ const LAYOUT = {
   buffersByLeafId: { from: 'scrollback.buffer', via: ['tab.panes.root'] },
   scrollbackRefsByLeafId: { from: 'scrollback.scrollbackRef', via: ['tab.panes.root'] },
   titlesByLeafId: { from: 'leaf.title', via: ['tab.panes.root'] },
-  lastGridsByLeafId: { from: 'leaf.lastGrid', via: ['tab.panes.root'] }
+  lastGridsByLeafId: { from: 'leaf.lastGrid', via: ['tab.panes.root'] },
+  movedPtyIdsByLeafId: { from: 'leaf.movedPtyId', via: ['tab.panes.root'] }
 } as const satisfies Record<keyof TerminalLayoutSnapshot, DiskFieldWritten>
 
 const FILE = {
@@ -197,6 +198,9 @@ const FILE = {
   externalSshTargetId: own('file', 'externalSshTargetId'),
   dirtyDraftContent: own('editorDraft', 'dirtyDraftContent'),
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
+  strandedDrafts: own('editorDraft', 'strandedDrafts'),
+  fromProjectMove: own('editorDraft', 'fromProjectMove'),
+  workspaceMissing: own('editorDraft', 'workspaceMissing'),
   readOnly: own('file', 'readOnly'),
   liveTail: own('file', 'liveTail'),
   isUntitled: own('file', 'isUntitled'),
@@ -212,6 +216,7 @@ const BROWSER = {
   pageIds: own('browserTab', 'pageIds'),
   createdAt: own('browserTab', 'createdAt'),
   clientHost: own('browserTab', 'clientHost'),
+  isPairedDesktopPage: own('browserLive', 'isPairedDesktopPage'),
   activePageId: own('browserLive', 'activePageId'),
   url: own('browserLive', 'url'),
   title: own('browserLive', 'title'),
@@ -321,11 +326,10 @@ export const DISK_TABLES = {
 
 export type DiskTable = keyof typeof DISK_TABLES
 
+type RecordTable = Exclude<DiskTable, 'session'>
 type TableEntry = {
-  [
-    Table in Exclude<DiskTable, 'session'>
-  ]: (typeof DISK_TABLES)[Table][keyof (typeof DISK_TABLES)[Table]]
-}[Exclude<DiskTable, 'session'>]
+  [Table in RecordTable]: (typeof DISK_TABLES)[Table][keyof (typeof DISK_TABLES)[Table]]
+}[RecordTable]
 type FromOf<Entry> = Entry extends { from: infer From }
   ? From | (Entry extends { orFrom: infer OrFrom } ? OrFrom : never)
   : never

@@ -1,7 +1,7 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { triggerError } from '../../../platform/haptics/haptics'
 import type { GithubReplyMergeActionsModel } from '../../item-detail/use-mobile-tasks-github-reply-merge-actions'
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { DetailComment, LinearIssueChild } from '../../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
 import { createLinearTask } from '../../item-detail/mobile-tasks-item-mapping'
@@ -21,6 +21,8 @@ export function useMobileTasksLinearItemActions<
     | 'client'
     | 'commentSendNotice'
     | 'detailPayload'
+    | 'invalidateTaskStreams'
+    | 'claimItemResult'
     | 'linearCommentDraft'
     | 'linearSubIssueTitle'
     | 'requestDetailRefresh'
@@ -28,22 +30,47 @@ export function useMobileTasksLinearItemActions<
     | 'setActionItem'
     | 'setDetailPayload'
     | 'setError'
+    | 'clearErrors'
     | 'setLinearCommentDraft'
     | 'setLinearSubIssueTitle'
-  >
+  > &
+    Partial<
+      Pick<
+        GithubReplyMergeActionsModel,
+        'clientRef' | 'loadTasks' | 'provider' | 'refreshTaskStreams' | 'tasksView'
+      >
+    >
 >(model: Model) {
   const {
     claimPublication,
     client,
+    clientRef,
+    invalidateTaskStreams,
+    claimItemResult,
     linearCommentDraft,
     linearSubIssueTitle,
+    loadTasks,
+    provider,
+    refreshTaskStreams,
+    tasksView,
     tryBeginMutation,
     setActionItem,
     setDetailPayload,
     setError,
+    clearErrors,
     setLinearCommentDraft,
     setLinearSubIssueTitle
   } = model
+  const activeLinearBoardReloadRef = useRef<
+    ((options?: { silent?: boolean; joinStreams?: boolean }) => Promise<void>) | null
+  >(null)
+  useLayoutEffect(() => {
+    activeLinearBoardReloadRef.current =
+      tasksView === 'board' && provider === 'linear' ? (loadTasks ?? null) : null
+    return () => {
+      activeLinearBoardReloadRef.current = null
+    }
+  }, [loadTasks, provider, tasksView])
   const {
     commentSendNotice,
     beginCommentSend,
@@ -64,7 +91,7 @@ export function useMobileTasksLinearItemActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(item)
       const send = beginCommentSend(item)
       const isCurrent = claimPublication(item)
       const clearDraft = () =>
@@ -114,7 +141,8 @@ export function useMobileTasksLinearItemActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.addLinearCommentFailed', 'Failed to add Linear comment')
+            : translate('tasks.itemActions.addLinearCommentFailed', 'Failed to add Linear comment'),
+          item
         )
       } finally {
         finish()
@@ -124,7 +152,10 @@ export function useMobileTasksLinearItemActions<
   )
 
   const openLinearSubIssue = useCallback(
-    async (child: LinearIssueChild, parentKey: string, workspaceId?: string): Promise<void> => {
+    async (
+      child: LinearIssueChild,
+      parent: Extract<TaskItem, { provider: 'linear' }>
+    ): Promise<void> => {
       if (!client) {
         return
       }
@@ -132,11 +163,13 @@ export function useMobileTasksLinearItemActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(parent)
+      const isCurrent = claimPublication(parent)
+      const result = claimItemResult(parent)
       try {
         const reply = await linearIssueRead.request(
           client,
-          { id: child.id, workspaceId },
+          { id: child.id, workspaceId: parent.source.workspaceId },
           { timeoutMs: 30_000 }
         )
         const issue = linearIssueRead.interpret(reply)
@@ -146,22 +179,28 @@ export function useMobileTasksLinearItemActions<
           )
         }
         const opened = createLinearTask(issue) as Extract<TaskItem, { provider: 'linear' }>
-        // Only while the parent is still open; Back out of it while this read ran must not reopen a page.
-        setActionItem((current) => (current?.key === parentKey ? opened : current))
+        // Back out of the parent while this read ran must not open a page, even once it is reopened.
+        if (isCurrent()) {
+          setActionItem(opened)
+        }
       } catch (err) {
+        if (!result.isSameHost()) {
+          return
+        }
         setError(
           err instanceof Error
             ? err.message
             : translate(
                 'tasks.itemActions.loadLinearSubIssueFailed',
                 'Failed to load Linear sub-issue'
-              )
+              ),
+          parent
         )
       } finally {
         finish()
       }
     },
-    [client, tryBeginMutation]
+    [claimItemResult, claimPublication, client, tryBeginMutation]
   )
 
   const createLinearSubIssue = useCallback(
@@ -177,7 +216,8 @@ export function useMobileTasksLinearItemActions<
       if (!finish) {
         return
       }
-      setError('')
+      const generation = client.getGeneration?.()
+      clearErrors(item)
       try {
         const reply = await linearIssueCreate.request(
           client,
@@ -204,6 +244,17 @@ export function useMobileTasksLinearItemActions<
           url: result.url ?? ''
         }
         setLinearSubIssueTitle('')
+        const sameConnection =
+          (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
+        invalidateTaskStreams?.({ provider: 'linear', activeConnection: sameConnection })
+        if (sameConnection) {
+          const reloadLinearBoard = activeLinearBoardReloadRef.current
+          if (reloadLinearBoard) {
+            void reloadLinearBoard({ silent: true, joinStreams: true })
+          } else {
+            void refreshTaskStreams?.({ join: true })
+          }
+        }
         setDetailPayload((current) =>
           current?.provider === 'linear'
             ? {
@@ -222,13 +273,21 @@ export function useMobileTasksLinearItemActions<
             : translate(
                 'tasks.itemActions.createLinearSubIssueFailed',
                 'Failed to create Linear sub-issue'
-              )
+              ),
+          item
         )
       } finally {
         finish()
       }
     },
-    [client, linearSubIssueTitle, tryBeginMutation]
+    [
+      client,
+      clientRef,
+      invalidateTaskStreams,
+      linearSubIssueTitle,
+      refreshTaskStreams,
+      tryBeginMutation
+    ]
   )
   return {
     ...model,

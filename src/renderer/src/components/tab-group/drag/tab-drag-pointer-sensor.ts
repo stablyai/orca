@@ -7,6 +7,7 @@ import type {
   SensorInstance,
   SensorProps
 } from '@dnd-kit/core'
+import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
 import { recordTabDragPointer } from './tab-drag-pointer'
 import { createEmbedderWindowFocusGuard } from '../../tab-bar/strip/tab-strip-pointer-gesture'
 import {
@@ -19,13 +20,16 @@ import {
   PointerSensorListenerBag,
   shouldActivateTabDragFromDistanceSample,
   subtractCoordinates,
+  TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS,
   type PointerCoordinates
 } from './tab-drag-pointer-constraints'
 
-export { shouldActivateTabDragFromDistanceSample }
+// macOS can report no button on the last move before a release, so give that release time to arrive.
+const LOST_RELEASE_WAIT_MS = 100
 
 export type TabDragPointerSensorOptions = PointerSensorOptions & {
   onWindowDrop?: (event: PointerEvent, data: unknown) => boolean
+  onPointerMove?: (event: PointerEvent, data: unknown, start: PointerCoordinates) => void
   /** Return true when drag-end teardown waits for a later synchronous `completeEnd()` call. */
   onHoldEnd?: (event: DragEndEvent, completeEnd: () => void) => boolean
 }
@@ -60,6 +64,7 @@ export class TabDragPointerSensor implements SensorInstance {
   private readonly windowListeners = new PointerSensorListenerBag()
   private overThresholdSampleCount = 0
   private timeoutId: number | null = null
+  private lostReleaseTimeoutId: number | null = null
 
   constructor(props: SensorProps<TabDragPointerSensorOptions>) {
     this.props = props
@@ -71,6 +76,8 @@ export class TabDragPointerSensor implements SensorInstance {
     recordTabDragPointer(pointerDownCoordinates)
     this.handleStart = this.handleStart.bind(this)
     this.handleMove = this.handleMove.bind(this)
+    this.cancelLostRelease = this.cancelLostRelease.bind(this)
+    this.handlePointerDown = this.handlePointerDown.bind(this)
     this.handleEnd = this.handleEnd.bind(this)
     this.handleCancel = this.handleCancel.bind(this)
     this.handleWindowBlur = this.handleWindowBlur.bind(this)
@@ -87,6 +94,7 @@ export class TabDragPointerSensor implements SensorInstance {
     this.pointerListeners.add(this.document, 'pointermove', this.handleMove, { passive: false })
     this.pointerListeners.add(this.document, 'pointerup', this.handleEnd)
     this.pointerListeners.add(this.document, 'pointercancel', this.handleCancel)
+    this.pointerListeners.add(this.document, 'pointerdown', this.handlePointerDown, true)
     this.windowListeners.add(win, 'resize', this.handleCancel)
     this.windowListeners.add(win, 'dragstart', preventDefault)
     this.windowListeners.add(win, 'visibilitychange', this.handleCancel)
@@ -117,8 +125,16 @@ export class TabDragPointerSensor implements SensorInstance {
     this.handlePending(activationConstraint)
   }
 
+  private clearLostReleaseWait(): void {
+    if (this.lostReleaseTimeoutId !== null) {
+      window.clearTimeout(this.lostReleaseTimeoutId)
+      this.lostReleaseTimeoutId = null
+    }
+  }
+
   private detach(): void {
     this.ended = true
+    this.clearLostReleaseWait()
     this.pointerListeners.removeAll()
     this.windowListeners.removeAll()
     window.setTimeout(this.documentListeners.removeAll, 50)
@@ -146,8 +162,43 @@ export class TabDragPointerSensor implements SensorInstance {
     this.props.onStart(this.initialCoordinates)
   }
 
+  private cancelLostRelease(): void {
+    endWindowDrag('lost_release')
+    this.handleCancel()
+    // The next click is a new one, not the end of this drag.
+    this.documentListeners.removeAll()
+  }
+
+  private handlePointerDown(event: PointerEvent): void {
+    const start = this.props.event
+    // A pointer type has one primary press at a time, so a second one means the first ended.
+    if (event.isPrimary && 'pointerType' in start && event.pointerType === start.pointerType) {
+      this.cancelLostRelease()
+    }
+  }
+
+  // WSLg can report a held mouse's motion as a pen with another id, so only a touch is told apart.
+  private isOtherPointer(event: PointerEvent): boolean {
+    const start = this.props.event
+    if (!('pointerId' in start && 'pointerType' in start) || event.pointerId === start.pointerId) {
+      return false
+    }
+    return !event.isPrimary || event.pointerType === 'touch' || start.pointerType === 'touch'
+  }
+
   private handleMove(event: PointerEvent): void {
-    if (this.ended) {
+    if (this.ended || this.isOtherPointer(event)) {
+      return
+    }
+    if ((event.buttons & 1) !== 0) {
+      this.clearLostReleaseWait()
+    } else if (this.activated) {
+      this.lostReleaseTimeoutId ??= window.setTimeout(this.cancelLostRelease, LOST_RELEASE_WAIT_MS)
+    } else {
+      // Why: a press whose release never reached the page must not start a drag.
+      if (event.timeStamp - this.props.event.timeStamp >= TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS) {
+        this.handleCancel()
+      }
       return
     }
     const coordinates = getPointerCoordinates(event)
@@ -197,11 +248,16 @@ export class TabDragPointerSensor implements SensorInstance {
     if (event.cancelable) {
       event.preventDefault()
     }
+    this.props.options.onPointerMove?.(
+      event,
+      this.props.context.current.active?.data.current,
+      this.initialCoordinates
+    )
     this.props.onMove(coordinates)
   }
 
   private handleEnd(pointer: PointerEvent): void {
-    if (this.ended) {
+    if (this.ended || this.isOtherPointer(pointer)) {
       return
     }
     this.detach()
@@ -231,9 +287,12 @@ export class TabDragPointerSensor implements SensorInstance {
     this.props.onEnd()
   }
 
-  private handleCancel(): void {
+  private handleCancel(event?: Event): void {
     if (this.ended) {
       return
+    }
+    if (event) {
+      endWindowDrag(event.type === 'keydown' ? 'escape' : event.type)
     }
     this.detach()
     if (!this.activated) {
@@ -246,19 +305,19 @@ export class TabDragPointerSensor implements SensorInstance {
     if (this.focusGuard.onWindowBlur(event)) {
       return
     }
-    this.handleCancel()
+    this.handleCancel(event)
   }
 
   private handleWindowFocus(event: FocusEvent): void {
     if (this.focusGuard.onWindowFocus(event)) {
       return
     }
-    this.handleCancel()
+    this.handleCancel(event)
   }
 
   private handleKeydown(event: KeyboardEvent): void {
     if (event.code === 'Escape') {
-      this.handleCancel()
+      this.handleCancel(event)
     }
   }
 

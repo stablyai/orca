@@ -1,21 +1,16 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
-  evaluateRuntimeCompat,
+  evaluateRuntimeStatusCompat,
   type RuntimeCompatVerdict
 } from '../../../../../../shared/remote-runtime/protocol/protocol-compat'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
-import {
-  MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-  RUNTIME_PROTOCOL_VERSION
-} from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/work-items/task-source-runtime-capabilities'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   runtimeHostConnectionState,
   type RuntimeHostConnectionState as RuntimeServerConnectionState
@@ -35,42 +30,13 @@ function isTransportConnected(details: RuntimeHostDetails): boolean {
 }
 
 export function evaluateHostDetails(status: RuntimeStatus): RuntimeCompatVerdict {
-  return evaluateRuntimeCompat({
-    clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-    minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-    serverProtocolVersion: status.runtimeProtocolVersion ?? status.protocolVersion,
-    serverMinCompatibleClientProtocolVersion:
-      status.minCompatibleRuntimeClientVersion ?? status.minCompatibleMobileVersion
-  })
-}
-
-export function getHostDetailsSummary(details: RuntimeHostDetails | undefined): string {
-  if (!details || details.status === 'loading') {
-    return translate('auto.components.settings.RuntimeEnvironmentsPane.5120beaac6', 'Checking…')
-  }
-  if (details.status === 'error' && !isTransportConnected(details)) {
-    return translate(
-      'auto.components.settings.RuntimeEnvironmentsPane.c8791efc45',
-      'Status unavailable'
-    )
-  }
-  if (details.runtimeStatus === null && details.compatibility === null) {
-    return translate(
-      'auto.components.settings.RuntimeEnvironmentsPane.serverRuntimeUnavailable',
-      'Orca unavailable'
-    )
-  }
-  if (details.compatibility?.kind === 'blocked') {
-    return details.compatibility.reason === 'client-too-old'
-      ? translate('auto.components.settings.RuntimeEnvironmentsPane.62ac182a27', 'Update client')
-      : translate('auto.components.settings.RuntimeEnvironmentsPane.86ed75bec8', 'Update server')
-  }
-  return translate('auto.components.settings.RuntimeEnvironmentsPane.9a91c4a0eb', 'Compatible')
+  return evaluateRuntimeStatusCompat(status)
 }
 
 export function getHostDetailsDescription(
   details: RuntimeHostDetails | undefined,
-  t: Translate = translate
+  t: Translate,
+  host: string
 ): string | null {
   if (!details || details.status === 'loading') {
     return null
@@ -79,7 +45,7 @@ export function getHostDetailsDescription(
     return details.error
   }
   if (details.compatibility?.kind === 'blocked') {
-    return describeRuntimeCompatBlock(details.compatibility, t)
+    return describeRuntimeCompatBlock(details.compatibility, t, host)
   }
   if (details.runtimeStatus === null && details.compatibility === null) {
     const unavailableDescription = t(

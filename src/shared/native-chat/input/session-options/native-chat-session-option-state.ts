@@ -149,12 +149,26 @@ export function applyNativeChatReportedSessionOptions(
 ): boolean {
   const sourceFor = (id: string): TrackedNativeChatSessionOption['source'] =>
     confirmed === undefined || confirmed.includes(id) ? 'reported' : 'dispatched'
-  // A report without a model (an effort change) applies to the session's current model.
+  // A report without a model (an effort change) applies to the session's current model,
+  // or to the model-less slot while the catalog exposes no model row.
   if (typeof values.model !== 'string') {
     const tracked = record.model?.value
-    return typeof tracked === 'string' && tracked
-      ? applyReportedModelValues(record, tracked, values, sourceFor)
-      : false
+    if (typeof tracked === 'string' && tracked) {
+      return applyReportedModelValues(record, tracked, values, sourceFor)
+    }
+    const slot = { ...record.valuesWithoutModel }
+    let changed = false
+    for (const [id, value] of Object.entries(values)) {
+      const current = slot[id]
+      if (current?.value !== value || current.source !== sourceFor(id)) {
+        changed = true
+      }
+      slot[id] = { value, source: sourceFor(id) }
+    }
+    if (Object.keys(slot).length > 0) {
+      record.valuesWithoutModel = slot
+    }
+    return changed
   }
   const modelId = values.model
   if (!modelId) {

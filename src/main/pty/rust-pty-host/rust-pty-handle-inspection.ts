@@ -1,11 +1,11 @@
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
 import type { RustPtyBridgeTransport } from './rust-pty-handle'
 import {
-  isRecord,
   parseInspectResult,
   parsePositiveIntArray,
   type RustPtyInspectResult
 } from './rust-pty-wire'
+import { isRecord } from '#shared/validation/record'
 
 export async function terminateRustPtyOwnedTree(params: {
   handleId: number

@@ -2,25 +2,28 @@
 import { useContext } from 'react'
 import { Check, Settings } from 'lucide-react'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
-import { useConfirmBotHomeAgentSwitch } from '@/components/bots/bot-home-agent-switch-confirm'
-import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
-import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
+import { useConfirmBotHomeAgentSwitch } from '@/components/bots/home-chat/bot-home-agent-switch-confirm'
+import { useBotAgentMenu } from '@/components/bots/settings-view/use-bot-agent-choices'
+import {
+  BotAgentLaunchPicker,
+  type BotAgentSetup
+} from '@/components/bots/chats/BotAgentLaunchPicker'
 import {
   botDefaultPermissionBadgeLabel,
   botDefaultPermissionLabel,
   botDefaultPermissionOfflineLabel,
   botDefaultPermissionTooltip,
   botDefaultPermissionUnknownLabel
-} from '@/components/bots/bot-default-permission-copy'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/use-bot-host-label'
-import { useBotDefaultPermission } from '@/components/bots/use-bot-new-chat-permission'
+} from '@/components/bots/settings-view/bot-default-permission-copy'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
+import { useBotDefaultPermission } from '@/components/bots/settings-view/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
-} from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import {
   SettingsControlsOffContext,
   SettingsInsetGroup
@@ -34,6 +37,7 @@ import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { botAgentPermissionSupport } from '@/components/bots/bot-agent-permission-support'
 import {
   agentChatPermissionModes,
   chatAsksNoApprovals,
@@ -54,14 +58,17 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotHomeAgentSwitch()
   // The permission has its own subpage; the picker sets the agent and what it runs on.
-  const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
+  const setAgentSetup = async (
+    { agent, launch }: BotAgentSetup,
+    modelLabel?: string
+  ): Promise<void> => {
     if (agent === bot.agent) {
       if (JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
         await update({ launch: launch ?? null })
       }
       return
     }
-    if (await confirmAgentSwitch(bot.name, agent)) {
+    if (await confirmAgentSwitch(bot.name, agent, modelLabel)) {
       await update({ agent, launch: launch ?? null })
     }
   }
@@ -73,7 +80,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           <p className="text-xs leading-4 text-muted-foreground">
             {t(
               'settings.bots.agentModelDescription',
-              'Applies to bot chats and automations. Existing Home Chats update on the next message.'
+              'Applies to bot chats and automations. Existing Home Chats and groups update on the next message.'
             )}
           </p>
         </div>
@@ -85,7 +92,8 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           defaultModelHint={defaultModelHint}
           withPermission={false}
           variant="switcher"
-          onChange={(setup) => void setAgentSetup(setup)}
+          browseOnTab
+          onChange={(setup, _permissionPicked, modelLabel) => void setAgentSetup(setup, modelLabel)}
         />
       </div>
     </SettingsInsetGroup>
@@ -158,7 +166,7 @@ export function BotPermissionSettings({
   const computer = computerLabel ?? fallbackComputer
   const defaultPermission = useBotDefaultPermission(bot, { readWhenPinned: true })
   const openAgents = openAgentSettingsAction(botTarget(bot), t).onClick
-  const support = agentChatPermissionModes(bot.agent)
+  const support = botAgentPermissionSupport(bot.agent, bot.hostId)
   const asksNoApprovals = chatAsksNoApprovals(bot.agent)
   const saved =
     support && bot.permissionMode

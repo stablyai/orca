@@ -6,7 +6,7 @@ import {
   isOrcaChatLinkLike,
   parseOrcaChatLink
 } from '../../../../../shared/native-chat/links/orca-chat-link'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 // Sanitize drops `orca:` hrefs, so the target rides a span, as an item link's number does.
 export const CHAT_LINK_PROPERTY = 'dataOrcaChatLink'

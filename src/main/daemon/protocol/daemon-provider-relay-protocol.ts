@@ -3,11 +3,8 @@
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
-export const PROVIDER_RELAY_FLOW_CONTROL_PROTOCOL_VERSION = 68
-
 /** Default per-attachment credit window, refill threshold, ceiling, and fixed record overhead. */
 export const RELAY_FLOW_INITIAL_CREDIT_BYTES = 256 * 1024
-export const RELAY_FLOW_REFILL_THRESHOLD_BYTES = 64 * 1024
 export const RELAY_FLOW_MAX_IN_FLIGHT_BYTES = 512 * 1024
 export const RELAY_FLOW_RECORD_OVERHEAD_BYTES = 64
 export const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
@@ -140,7 +137,11 @@ export type ProviderRelayRequest =
    * at most that many chars; the agent's stdin is a byte stream, so a line may span writes, and a
    * surrogate pair split between two writes is joined before it is encoded.
    */
-  | { id: string; type: 'relayWrite'; payload: { relayId: string; data: string } }
+  | {
+      id: string
+      type: 'relayWrite'
+      payload: { relayId: string; data: string; captureBeforeDelete?: true }
+    }
   /**
    * The client received through `seq`. `keepFrom` (optional) is the first line it still needs after
    * a restart, such as the start of an open streamed item: memory is freed through `seq`, lines from
@@ -159,7 +160,7 @@ export type ProviderRelayRequest =
    * with `cut`.
    */
   | { id: string; type: 'relayAck'; payload: ProviderRelayAckPayload }
-  /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
+  /** Several acks in one request; `results` answers each, `{ error, relayErrorCode? }` if refused. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
   | {
       id: string
@@ -230,7 +231,10 @@ export type ProviderRelaySpawnResult =
     }
   | { spawnError: { code: string; message: string } }
   /** `chat-running` answers only an `exclusive` spawn: nothing was started, and nothing may be. */
-  | { refused: 'stale-bundle' | 'unavailable' | 'chat-running' }
+  | {
+      refused: 'stale-bundle' | 'unavailable' | 'chat-running'
+      noSpawn?: 'daemon-pre-spawn-refusal' | 'no-control-socket'
+    }
 
 /**
  * How the daemon may end a detached agent nobody is using: the app's own native-chat idle stop,
@@ -335,6 +339,8 @@ export type ProviderRelayExit = {
   stderrTail?: string
   /** No code or signal: the agent's owner process ended without reporting them (see `ProviderProcessExit`). */
   ownerLost?: true
+  /** State of the CLI's input pipe when a real exit status arrived, or if watcher loss ended it. */
+  inputAtExit?: 'watcher-lost' | 'open' | 'closed'
   /** Stopped by a close request on this relay (chat close, idle/cap stop, lost output, shutdown). */
   closed?: true
 }

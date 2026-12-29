@@ -60,6 +60,12 @@ export async function dispatchOrcadInternalMainChild(
       runOrcadInternalOwnerAdmission(remainingArgs[0])
       break
     }
+    case 'adopted-directory-probe': {
+      const { runAdoptedDirectoryProbe } =
+        await import('../../../../src/main/native-chat/agent-session-journal/history-import/adopted-directory-probe')
+      await runAdoptedDirectoryProbe()
+      break
+    }
     case 'cross-ns-socket-probe': {
       const { runOrcadInternalCrossNsSocketProbe } = await import('./orcad-internal-cross-ns-probe')
       runOrcadInternalCrossNsSocketProbe(remainingArgs[0], remainingArgs[1], remainingArgs[2])

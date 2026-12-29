@@ -1,14 +1,17 @@
 /**
  * Liveness reads (identity, watch probe) are background work on a distro last seen running. Each
  * re-proves it runs past any stop heard since the supervisor's running read, then makes its one
- * wsl.exe under a stop fence, so a terminate heard meanwhile cannot have it boot the distro (E9).
+ * wsl.exe under a stop fence, so a terminate heard meanwhile cannot have it boot the distro.
  */
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import {
   readSettledConfirmedRunningWslDistros,
   wasWslDistroLastSeenRunningSettled,
+  wasWslDistroStartedByActSince,
   wasWslDistroStartedByActSinceLastStop
 } from '../discovery/wsl-background-distro-gate'
+import { wasWslDistroSeenRunningWithin } from '../discovery/wsl-distro-seen-running'
+import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
@@ -25,18 +28,27 @@ import {
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { confirmsRunning } from './wsl-orcad-liveness-evidence'
 
+// Long enough for the supervisor's own list, read just before, to cover its identity read and probe.
+const RECENT_PROOF_MS = 5_000
+
 /**
  * Whether `distro` may be read past every stop heard so far, without a wsl.exe that could start
  * it: inside a user act on it (which may start it anyway), after a succeeded user act begun since
- * the last stop (a reconnect that started it), from the last running list when it began after
- * every stop settled, else from a settled list read.
+ * the last stop (a reconnect that started it), from output of a process in it or the last list, else
+ * from a settled list read. Every proof must be recent: nothing reports a stop from outside Orca.
  */
 async function provenRunningPastStops(distro: string): Promise<boolean> {
+  const now = performance.now()
   return (
     isWslUserActFor(distro) ||
-    wasWslDistroStartedByActSinceLastStop(distro) ||
-    wasWslDistroLastSeenRunningSettled(distro) ||
-    confirmsRunning(await readSettledConfirmedRunningWslDistros(distro), wslDistroHolderKey(distro))
+    (wasWslDistroStartedByActSinceLastStop(distro) &&
+      wasWslDistroStartedByActSince(distro, now - WSL_UNC_RUNNING_LEASE_MS)) ||
+    wasWslDistroSeenRunningWithin(distro, RECENT_PROOF_MS) ||
+    wasWslDistroLastSeenRunningSettled(distro, { answeredWithinMs: RECENT_PROOF_MS }) ||
+    confirmsRunning(
+      await readSettledConfirmedRunningWslDistros(distro, now - RECENT_PROOF_MS),
+      wslDistroHolderKey(distro)
+    )
   )
 }
 

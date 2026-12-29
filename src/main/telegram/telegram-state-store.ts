@@ -1,7 +1,7 @@
 // Atomic async JSON state store for local Telegram bots.
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { connectorStateFolder } from '../bots/profile-state-root'
+import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
@@ -18,13 +18,7 @@ import {
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
-export {
-  TELEGRAM_SEEN_MESSAGE_TTL_MS,
-  type TelegramPendingStatusMessage,
-  type TelegramSeenPerson,
-  type TelegramSentAnswerProgress,
-  type TelegramTrackedThread
-} from './telegram-state-codec'
+export { TELEGRAM_SEEN_MESSAGE_TTL_MS } from './telegram-state-codec'
 
 const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
@@ -41,6 +35,7 @@ export class TelegramStateStore {
   private state: PersistedTelegramState = { version: 1, bots: {} }
   private loadPromise: Promise<void> | null = null
   private dirty = false
+  private saveFailing = false
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private writeQueue: Promise<void> = Promise.resolve()
 
@@ -104,6 +99,18 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
+  /**
+   * After a quiet week Telegram picks its next update ID at random, maybe lower. Only then is a whole
+   * batch below the offset, so only then does the offset move down.
+   */
+  followIdRestart(telegramBotId: string, updateIds: readonly number[]): void {
+    const bot = this.ensureBot(telegramBotId)
+    if (updateIds.length > 0 && updateIds.every((id) => id < bot.updateOffset)) {
+      bot.updateOffset = Math.min(...updateIds)
+      this.schedulePersist()
+    }
+  }
+
   async claimMessage(telegramBotId: string, dedupKey: string, now = Date.now()): Promise<boolean> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
@@ -115,6 +122,9 @@ export class TelegramStateStore {
     this.schedulePersist()
     return true
   }
+
+  hasClaimed = (telegramBotId: string, dedupKey: string): boolean =>
+    dedupKey in (this.state.bots[telegramBotId]?.seenMessages ?? {})
 
   /** Forgets claims so an update whose handling failed can be handled again. */
   async releaseMessages(telegramBotId: string, dedupKeys: readonly string[]): Promise<void> {
@@ -130,7 +140,19 @@ export class TelegramStateStore {
   ): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
-    bot.seenPeople[person.userId] = { ...person, lastSeenAt: now }
+    const prev = bot.seenPeople[person.userId]
+    const { seenInDm: incomingDm, ...rest } = person
+    const seenInDm =
+      incomingDm === true || prev?.seenInDm === true
+        ? true
+        : incomingDm === false && !(prev && prev.seenInDm === undefined)
+          ? false
+          : prev?.seenInDm
+    bot.seenPeople[person.userId] = {
+      ...rest,
+      ...(seenInDm !== undefined ? { seenInDm } : {}),
+      lastSeenAt: now
+    }
     if (Object.keys(bot.seenPeople).length > MAX_SEEN_PEOPLE_PER_BOT) {
       const entries = Object.entries(bot.seenPeople).sort(
         (a, b) => b[1].lastSeenAt - a[1].lastSeenAt
@@ -165,7 +187,12 @@ export class TelegramStateStore {
     const mergedIds = (
       existing ? [...new Set([...existing.messageIds, ...thread.messageIds])] : thread.messageIds
     ).slice(-MAX_MESSAGE_IDS_PER_THREAD)
-    bot.threads[thread.conversationId] = { ...thread, messageIds: mergedIds }
+    const lastHandledMessageId = thread.lastHandledMessageId ?? existing?.lastHandledMessageId
+    bot.threads[thread.conversationId] = {
+      ...thread,
+      messageIds: mergedIds,
+      ...(lastHandledMessageId !== undefined ? { lastHandledMessageId } : {})
+    }
     const entries = Object.entries(bot.threads)
     if (entries.length > MAX_THREADS_PER_BOT) {
       entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt)
@@ -177,7 +204,7 @@ export class TelegramStateStore {
   async addMessageToThread(
     telegramBotId: string,
     conversationId: string,
-    messageId: number,
+    messageId: number | readonly number[],
     now = Date.now()
   ): Promise<void> {
     await this.load()
@@ -185,8 +212,11 @@ export class TelegramStateStore {
     if (!thread) {
       return
     }
-    if (!thread.messageIds.includes(messageId)) {
-      thread.messageIds = [...thread.messageIds, messageId].slice(-MAX_MESSAGE_IDS_PER_THREAD)
+    const added = (Array.isArray(messageId) ? messageId : [messageId]).filter(
+      (id) => !thread.messageIds.includes(id)
+    )
+    if (added.length > 0) {
+      thread.messageIds = [...thread.messageIds, ...added].slice(-MAX_MESSAGE_IDS_PER_THREAD)
     }
     thread.updatedAt = now
     this.schedulePersist()
@@ -275,10 +305,20 @@ export class TelegramStateStore {
       return this.writeQueue
     }
     this.dirty = false
-    return this.persist().catch((error: unknown) => {
-      this.dirty = true
-      throw error
-    })
+    return this.persist().then(
+      () => {
+        this.saveFailing = false
+      },
+      (error: unknown) => {
+        this.dirty = true
+        // No retry: another server or this one's successor may have saved to the same file since.
+        if (!this.saveFailing) {
+          console.warn('[telegram] Failed to save state file:', error)
+        }
+        this.saveFailing = true
+        throw error
+      }
+    )
   }
 
   private schedulePersist(): void {

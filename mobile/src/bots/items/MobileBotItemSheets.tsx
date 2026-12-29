@@ -18,8 +18,8 @@ import {
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -267,19 +267,23 @@ function WaitNoteSheet({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [shown, setShown] = useState<readonly BotItem[] | null>(null)
+  // Waiting again on one Waiting item starts from what it waits on.
+  const startNote = (items?.length === 1 && items[0]?.wait?.text) || ''
   // A new ask starts empty; the same one keeps what was typed.
   if (items !== shown) {
     setShown(items)
     if (items !== null) {
-      // Waiting again on one Waiting item starts from what it waits on.
-      const [only] = items
-      setNote((items.length === 1 && only?.wait?.text) || '')
+      setNote(startNote)
     }
   }
   const count = items?.length ?? 0
   const title = items?.[0]?.title ?? ''
   return (
-    <BottomDrawer visible={items !== null} onClose={onClose}>
+    <BottomDrawer
+      visible={items !== null}
+      dismissible={note.trim() === startNote.trim()}
+      onClose={onClose}
+    >
       <TextInputSheetContent
         title={t('bots.items.wait.placeholder', 'Waiting on')}
         subtitle={count === 1 ? title : t('bots.items.wait.count', '{{count}} items', { count })}

@@ -5,7 +5,8 @@ import { createTerminalSessionStateSaveFailureMessage } from '../../../../shared
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { PaneOwnerContentionError, type AbsentPaneBinding } from '../pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
+import type { AbsentPaneBinding } from '../pane/pane-spawn-operation'
 import { persistFreshPaneBinding } from '../pane/fresh-pane-binding'
 import { swapReplacedPaneBinding } from '../pane/pane-owner-replacement'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
@@ -37,7 +38,7 @@ export async function savePtySpawnPaneBinding(
   const swapHostId = personWorkspacePartition(binding.worktreeId) ?? undefined
   try {
     const persisted = replaced
-      ? await store.persistPtyBinding(
+      ? await store.parts.ptyBindings.persistPtyBinding(
           swapReplacedPaneBinding(store, binding, replaced, swapHostId),
           swapHostId
         )

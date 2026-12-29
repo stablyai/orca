@@ -1,4 +1,4 @@
-// Perf contract (SP1): cold start on main-owned layout previously reloaded
+// Perf contract: cold start on main-owned layout previously reloaded
 // the full workspace layout (including saveWorkspaceLayout + diffStoredSession) once per chat tab
 // in agent-session-tab-layout.ts and once per workspace in TerminalSurfaceIndex.sessionTabsOf,
 // blocking main for 307-317 s at ~1,900 workspaces (chats x workspaces). Startup chat restore,
@@ -9,12 +9,12 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type * as LoadModule from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import type * as ReportModule from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type * as LoadModule from '#shared/workspace-layout/persistence/workspace-layout-load'
+import type * as ReportModule from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { createChatTabLayoutQueue } from '../../session-tabs/chat/agent-session-tab-layout-queue'
 import type { ChatTabChange } from '../../session-tabs/chat/agent-session-tab-layout'
@@ -28,28 +28,25 @@ const counts = vi.hoisted(() => ({
   diffReports: 0
 }))
 
-vi.mock(
-  '../../../../shared/workspace-layout/persistence/workspace-layout-load',
-  async (importOriginal) => {
-    const actual = await importOriginal<typeof LoadModule>()
-    return {
-      ...actual,
-      loadWorkspaceLayoutParts: (...args: Parameters<typeof actual.loadWorkspaceLayoutParts>) => {
-        const workspaceCount = actual.workspaceKeys(args[1]).length
-        if (workspaceCount >= 100) {
-          counts.fullLoads++
-        } else {
-          counts.partialLoads++
-          counts.maxSliceWorkspaces = Math.max(counts.maxSliceWorkspaces, workspaceCount)
-        }
-        return actual.loadWorkspaceLayoutParts(...args)
+vi.mock('#shared/workspace-layout/persistence/workspace-layout-load', async (importOriginal) => {
+  const actual = await importOriginal<typeof LoadModule>()
+  return {
+    ...actual,
+    loadWorkspaceLayoutParts: (...args: Parameters<typeof actual.loadWorkspaceLayoutParts>) => {
+      const workspaceCount = actual.workspaceKeys(args[1]).length
+      if (workspaceCount >= 100) {
+        counts.fullLoads++
+      } else {
+        counts.partialLoads++
+        counts.maxSliceWorkspaces = Math.max(counts.maxSliceWorkspaces, workspaceCount)
       }
+      return actual.loadWorkspaceLayoutParts(...args)
     }
   }
-)
+})
 
 vi.mock(
-  '../../../../shared/workspace-layout/persistence/workspace-layout-load-report',
+  '#shared/workspace-layout/persistence/workspace-layout-load-report',
   async (importOriginal) => {
     const actual = await importOriginal<typeof ReportModule>()
     return {
@@ -153,9 +150,12 @@ describe('saved-partition-layout-cache startup scaling', () => {
     const store = {
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
+      getAllWorkspaceSessionPartitionIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
       getPtyBindingGeneration: () => undefined,
       getPtyBindingGenerationVersion: () => 0,
-      getHeldLayouts: () => undefined
+      getHeldLayouts: () => undefined,
+      onWorkspaceSessionWritten: () => () => {},
+      onWorkspaceSessionOperationEnded: () => () => {}
     }
     const stream = new WorkspaceLayoutStream({
       store: () => store,

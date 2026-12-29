@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -7,6 +7,8 @@ import { extractRuntimeTransportDiagnostics } from '@/runtime/hosts/connections/
 import { useAppStore } from '@/store/index'
 
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
+import { showOutdatedServerNotice } from '@/runtime/hosts/updates/use-outdated-servers'
+import { isRuntimeServerTooOld } from '#shared/execution-host/runtime-execution-host-health'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { evaluateHostDetails, type RuntimeHostDetails } from './runtime-environment-host-details'
@@ -29,7 +31,9 @@ export function useRuntimeEnvironmentConnectionActions({
   getEnvironmentLabel
 }: RuntimeEnvironmentConnectionActionParams) {
   const t = useTranslate()
-  const [connectingId, setConnectingId] = useState<string | null>(null)
+  // A Connect can outlast its limit while a stopped server starts, so several can run at once.
+  const [connectingIds, setConnectingIds] = useState<ReadonlySet<string>>(new Set())
+  const disconnectRequestedRef = useRef(new Set<string>())
   const [switchingValue, setSwitchingValue] = useState<string | null>(null)
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null)
   const [switchError, setSwitchError] = useState<string | null>(null)
@@ -37,6 +41,7 @@ export function useRuntimeEnvironmentConnectionActions({
   const disconnectEnvironment = async (
     environment: PublicKnownRuntimeEnvironment
   ): Promise<boolean> => {
+    disconnectRequestedRef.current.add(environment.id)
     setDisconnectingId(environment.id)
     setSwitchError(null)
     try {
@@ -64,6 +69,7 @@ export function useRuntimeEnvironmentConnectionActions({
       }
       return true
     } catch (error) {
+      disconnectRequestedRef.current.delete(environment.id)
       const message =
         readIpcErrorDetail(error) ??
         t(
@@ -85,8 +91,8 @@ export function useRuntimeEnvironmentConnectionActions({
   const connectEnvironment = async (
     environment: PublicKnownRuntimeEnvironment
   ): Promise<boolean> => {
-    setConnectingId(environment.id)
-    setSwitchError(null)
+    disconnectRequestedRef.current.delete(environment.id)
+    setConnectingIds((current) => new Set(current).add(environment.id))
     try {
       const response = await window.api.runtimeEnvironments.connect({
         selector: environment.id,
@@ -109,15 +115,19 @@ export function useRuntimeEnvironmentConnectionActions({
         }))
       }
       if (compatibility.kind === 'blocked') {
-        const message = describeRuntimeCompatBlock(compatibility)
-        if (mountedRef.current) {
-          setSwitchError(message)
-          toast.error(message)
+        if (mountedRef.current && compatibility.reason === 'server-too-old') {
+          // Disconnected meanwhile: nothing would close the warning later.
+          const { runtimeStatusByEnvironmentId } = useAppStore.getState()
+          if (isRuntimeServerTooOld(runtimeStatusByEnvironmentId.get(environment.id))) {
+            showOutdatedServerNotice(environment.id, environment.name, t)
+          }
+        } else if (mountedRef.current) {
+          toast.error(describeRuntimeCompatBlock(compatibility, t, environment.name))
         }
         return false
       }
       await refreshRuntimeSidebar(environment.id)
-      if (mountedRef.current) {
+      if (mountedRef.current && !disconnectRequestedRef.current.has(environment.id)) {
         toast.success(
           t(
             'auto.components.settings.RuntimeEnvironmentsPane.runtimeReachable',
@@ -128,6 +138,9 @@ export function useRuntimeEnvironmentConnectionActions({
       }
       return true
     } catch (error) {
+      if (disconnectRequestedRef.current.has(environment.id)) {
+        return false
+      }
       const message =
         readIpcErrorDetail(error) ??
         t(
@@ -147,13 +160,12 @@ export function useRuntimeEnvironmentConnectionActions({
             error: message
           }
         }))
-        setSwitchError(message)
         toast.error(message)
       }
       return false
     } finally {
       if (mountedRef.current) {
-        setConnectingId(null)
+        setConnectingIds((current) => new Set([...current].filter((id) => id !== environment.id)))
       }
     }
   }
@@ -191,12 +203,11 @@ export function useRuntimeEnvironmentConnectionActions({
       return false
     } catch (error) {
       const message =
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchFailed',
-              'Failed to switch servers.'
-            )
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchFailed',
+          'Failed to switch servers.'
+        )
       if (mountedRef.current) {
         setSwitchError(message)
         toast.error(message)
@@ -210,7 +221,7 @@ export function useRuntimeEnvironmentConnectionActions({
   }
 
   return {
-    connectingId,
+    connectingIds,
     switchingValue,
     disconnectingId,
     switchError,

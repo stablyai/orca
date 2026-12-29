@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
-import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileDictationAwayTarget } from './mobile-dictation-away-insert'
 import type { MobileDictationLiveText } from './use-mobile-dictation-announcements'
@@ -19,6 +19,8 @@ export type MobileDictationOwner = {
   readonly instance: object
   readonly sessionKey: string
   readonly client: RpcClient | null
+  // The computer needs setup, and the phone had not yet said whether it transcribes.
+  readonly setupIfHost: boolean
   // The computer the dictation runs on; the host outlives a route that moves to another computer.
   readonly hostId: string
   readonly target: MobileDictationAwayTarget

@@ -1,29 +1,31 @@
 import { createPortal } from 'react-dom'
+import { getMeasurablePaneFitDimensions } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
+import { claimRemoteDesktopViewport } from '../viewport/remote-desktop-viewport-claim'
 import { MobileDriverOverlay } from './MobileDriverOverlay'
 import { HeldPaneRemoteViewportChip } from './RemoteViewportHeldChip'
 import { getDriverForPty } from '../../../lib/pane-manager/mobile-driver-state'
 import { getFitOverrideForPty } from '../../../lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { shouldShowMobileDriverOverlay } from './mobile-driver-overlay-visibility'
 import { shouldChatTakeOverMobileSurface } from '../../native-chat/host-access/native-chat-send-eligibility'
-import type { TerminalPaneController } from '../controller/use-terminal-pane-controller'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function TerminalPaneMobileDriverPortals({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element | null {
-  const {
-    activePane,
-    chatLeafId,
-    effectiveChatViewMode,
-    isActive,
-    isVisible,
-    managedPanes,
-    paneTransportsRef,
-    restoreAllTerminalFits,
-    restorePaneTerminalFit,
-    searchOpen
-  } = controller
+  tabSurface,
+  paneHost,
+  search,
+  chat,
+  paneActions,
+  activeView
+}: Pick<
+  TerminalPaneGroups,
+  'tabSurface' | 'paneHost' | 'search' | 'chat' | 'paneActions' | 'activeView'
+>): React.JSX.Element | null {
+  const { isActive, isVisible } = tabSurface
+  const { paneTransportsRef } = paneHost
+  const { searchOpen } = search
+  const { chatLeafId, effectiveChatViewMode } = chat
+  const { restoreAllTerminalFits, restorePaneTerminalFit } = paneActions
+  const { activePane, managedPanes } = activeView
   if (!isActive && !isVisible) {
     return null
   }
@@ -59,7 +61,13 @@ export function TerminalPaneMobileDriverPortals({
               pane={pane}
               ownerGrid={fitOverride}
               onFitHere={(grid) => {
-                transport?.claimViewport?.(grid.cols, grid.rows)
+                // The renderer can change without triggering the chip's ResizeObserver.
+                claimRemoteDesktopViewport(
+                  pane,
+                  transport,
+                  getMeasurablePaneFitDimensions(pane),
+                  grid
+                )
                 pane.terminal.focus()
               }}
             />,

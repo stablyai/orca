@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Portal } from 'radix-ui/portal'
 import { cva } from 'class-variance-authority'
 import { CheckIcon, ChevronRightIcon, CircleIcon, MinusIcon } from 'lucide-react'
 import * as DropdownMenuPrimitive from 'radix-ui/dropdown-menu'
@@ -6,11 +7,16 @@ import { useControllableState } from 'radix-ui/internal'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { ignoreAgentInputWindowBlur } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
-import { MENU_SURFACE_CLASS } from './menu-surface'
+import {
+  MENU_SURFACE_CLASS,
+  TRANSLUCENT_MENU_SURFACE,
+  TRANSLUCENT_MENU_MOTION
+} from './menu-surface'
 import { SECURITY_SURFACE_CLASS } from './security-surface'
 import {
   MENU_ITEM_INDICATOR_CLASS,
@@ -52,15 +58,13 @@ function DropdownMenu({
         data-slot="dropdown-menu"
         {...props}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={ignoreAgentInputWindowBlur(setOpen)}
       />
     </DropdownMenuCloseContext>
   )
 }
 
-function DropdownMenuPortal({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
+function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
   return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
@@ -84,19 +88,23 @@ function DropdownMenuContent({
   portalContainer?: HTMLElement | null
   /** Row density for every row in this menu; a row's own `density` overrides it. */
   density?: MenuDensity
-  /** `picker`: flush content whose own rows run edge to edge. */
-  variant?: 'default' | 'picker'
-  /** Keep host-owned colors on a menu portaled out of a security dialog. */
-  surface?: 'security'
+  /** `picker`: flush content whose own rows run edge to edge. `sectioned`: labelled groups with quiet row icons. */
+  variant?: 'default' | 'picker' | 'sectioned'
+  surface?: 'security' | 'translucent'
   // Radix consumes this at its opening focus scope but omits it from the public Menu props.
   onOpenAutoFocus?: (event: Event) => void
 }) {
   const container = usePortalContainer(portalContainer)
   const pointerHighlight = useMenuPointerHighlight(props)
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(pointerHighlight.ref)
+  // Context providers hide the exit animation from the outer Radix portal. Let Content own it.
+  const ContentPortal = surface === 'translucent' ? Portal : DropdownMenuPrimitive.Portal
   return (
     <PortalContainerContext value={container}>
-      <DropdownMenuPrimitive.Portal container={container ?? undefined}>
+      <ContentPortal
+        container={container ?? undefined}
+        {...(surface === 'translucent' ? { asChild: true } : {})}
+      >
         <OverlayFocusScope value={scope}>
           <MenuDensityProvider value={density}>
             <DropdownMenuPrimitive.Content
@@ -105,9 +113,12 @@ function DropdownMenuContent({
               className={cn(
                 'z-[70] max-h-(--radix-dropdown-menu-content-available-height) min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek',
                 MENU_SURFACE_CLASS,
+                surface === 'translucent' && TRANSLUCENT_MENU_SURFACE,
                 surface === 'security' && SECURITY_SURFACE_CLASS,
                 dropdownMenuContentVariants({ density, variant }),
-                'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
+                surface === 'translucent'
+                  ? TRANSLUCENT_MENU_MOTION
+                  : 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
                 className
               )}
               // Disable native dragging: titlebar drag regions intercept menu clicks regardless of z-index.
@@ -124,7 +135,7 @@ function DropdownMenuContent({
             </DropdownMenuPrimitive.Content>
           </MenuDensityProvider>
         </OverlayFocusScope>
-      </DropdownMenuPrimitive.Portal>
+      </ContentPortal>
     </PortalContainerContext>
   )
 }
@@ -140,7 +151,7 @@ function DropdownMenuItem({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
   inset?: boolean
   /** `launch`: rows in the shared agent menu; at least 36px tall in either density.
-   *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout).
+   *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout). `switch`: 30px rows ending in a switch.
    *  `sortable`: compact drag-handle rows that lift while `data-dragging` is set.
    *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both. */
   variant?:
@@ -148,6 +159,7 @@ function DropdownMenuItem({
     | 'destructive'
     | 'launch'
     | 'combobox'
+    | 'switch'
     | 'sortable'
     | 'create'
     | 'account-row'
@@ -351,7 +363,12 @@ function DropdownMenuSubTrigger({
 const dropdownMenuContentVariants = cva('', {
   variants: {
     density: { default: '', compact: '', comfortable: 'p-2' },
-    variant: { default: '', picker: 'p-0' }
+    variant: {
+      default: '',
+      picker: 'p-0',
+      sectioned:
+        '[&>[data-slot=dropdown-menu-label]]:px-2 [&>[data-slot=dropdown-menu-label]]:pb-1.5 [&_[data-slot=dropdown-menu-sub-trigger]>svg]:text-muted-foreground [&_[data-slot=dropdown-menu-sub-trigger]>svg]:opacity-60 [&_[data-slot=dropdown-menu-separator]]:mt-3'
+    }
   },
   defaultVariants: { density: 'default', variant: 'default' }
 })

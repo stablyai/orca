@@ -15,7 +15,7 @@ import { RepoIconGlyph } from '../../repo/repo-icon'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { HighlightedText } from '../../worktree-jump/rows/worktree-jump-palette-row-content'
+import { HighlightedText } from '@/components/ui/highlighted-text'
 import {
   getSettingsSearchTitleMatchRanges,
   type SettingsSearchResult
@@ -235,7 +235,7 @@ export function SettingsSearchResultsList({
       ) : null}
       {searchResults.length === 0 && !pending ? (
         <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-worktree-sidebar-foreground/75">
-          <SearchX className="size-4" />
+          <SearchX className="size-4 text-worktree-sidebar-foreground opacity-75 forced-colors:opacity-100" />
           <p role="status" className="line-clamp-3 text-[13px] wrap-anywhere">
             {t('settings.search.noResults', 'No settings match “{{value0}}”', {
               value0: ellipsizeCodeUnits(searchQuery.trim(), 48)

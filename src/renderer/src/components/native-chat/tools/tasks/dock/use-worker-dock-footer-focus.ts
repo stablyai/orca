@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { focusWorkerDockPaneEditor } from './worker-dock-focus-return'
 
-/** A bulk action (Stop all, Clear failed) that leaves while it holds focus hands focus to the
+/** The pill, or a bulk action (Stop all, Clear failed), that leaves while it holds focus hands focus to the
  *  pill, or to its pane's message box once the whole card is gone; never the page. Focus the user
  *  has already moved elsewhere is left where it is. `actions` names what the panel draws now
  *  (including whether it is drawn at all); any change may remove the focused action, and so may a
@@ -20,7 +20,9 @@ export function useWorkerDockFooterFocus(
     const landed = (event: FocusEvent) => {
       const target = event.target instanceof Element ? event.target : null
       const action =
-        target && root.current?.contains(target) && target.closest('[data-worker-dock-actions]')
+        target &&
+        root.current?.contains(target) &&
+        target.closest('[data-worker-dock-actions], [data-worker-dock-pill]')
       footerPane.current = action ? target.closest('[data-native-chat-root]') : undefined
       footerAction.current = action ? target : null
     }

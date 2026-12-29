@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { NativeChatMarkdown } from './NativeChatMarkdown'
 
 const owner = { target: { kind: 'local' as const }, sessionId: 'reader-chat', worktreeId: 'w' }

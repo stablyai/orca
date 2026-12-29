@@ -24,7 +24,7 @@ export function openDecisionGateFromMessage(
   }
 
   try {
-    db.createGate({
+    db.decisionGates.createGate({
       taskId,
       question,
       options: gateOptionLabels(options, () =>
@@ -74,11 +74,11 @@ function gateOptionLabels(value: unknown, onCoerced: () => void): string[] | und
 export function reblockTasksWithPendingGates(db: OrchestrationDb): void {
   // Only explicit human gate resolution may unblock these approval checkpoints. A dispatched task
   // is reblocked once its attempt returns it to ready; completed and failed tasks are final.
-  const pendingGates = db.listGates({ status: 'pending' })
+  const pendingGates = db.decisionGates.listGates({ status: 'pending' })
   for (const gate of pendingGates) {
-    const task = db.getTask(gate.task_id)
+    const task = db.tasks.getTask(gate.task_id)
     if (task?.status === 'pending' || task?.status === 'ready') {
-      db.updateTaskStatus(gate.task_id, 'blocked')
+      db.taskStatus.updateTaskStatus(gate.task_id, 'blocked')
     }
   }
 }

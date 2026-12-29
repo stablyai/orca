@@ -8,7 +8,6 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import '../structured-agent-session-launch-intent'
 import { StructuredAgentSessionOwnerUnresolvedError } from '../structured-agent-session-launch-errors'
 import {
   buildAgentLaunchRouteInput,
@@ -35,7 +34,6 @@ import type {
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
 } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { NativeChatLaunchPromptDelivery } from '../prompt/native-chat-launch-prompt-delivery'
 import type { StructuredAgentLaunchOptions } from '../structured-agent-session-launch-callers'
 
@@ -44,6 +42,7 @@ export type AgentLaunchSurface = 'chat' | 'terminal'
 export type AgentSessionLaunchRequest = AgentLaunchRouteArgs & {
   requestId: string
   requestedSurface?: AgentLaunchSurface
+  promptAttachments?: StructuredAgentLaunchOptions['promptAttachments']
   selectedExecutionHostId?: ExecutionHostId
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
@@ -63,7 +62,7 @@ export type AgentSessionLaunchVerdict = Pick<
   route: AgentLaunchRoute
   requestedSurface?: AgentLaunchSurface
   requestId: string
-  agent: TuiAgent
+  agent: string
   worktreeId?: string
   executionHostId?: ExecutionHostId
   prompt?: string
@@ -305,6 +304,7 @@ export function planAgentSessionLaunch(
     ...(executionHostId ? { executionHostId } : {}),
     ...(request.workspace.worktreeId ? { worktreeId: request.workspace.worktreeId } : {}),
     ...(request.prompt !== undefined ? { prompt: request.prompt } : {}),
+    ...(request.promptAttachments?.length ? { promptAttachments: request.promptAttachments } : {}),
     ...(request.promptDelivery ? { promptDelivery: request.promptDelivery } : {}),
     ...(request.resumeFrom ? { resumeFrom: request.resumeFrom } : {}),
     ...(request.forkFrom ? { forkFrom: request.forkFrom } : {}),
