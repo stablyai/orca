@@ -1,11 +1,11 @@
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
-import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
-import type { DirEntry } from '#shared/file-listing/directory-entry'
-import type { DirEntryCursor, DirEntryPage } from '#shared/file-listing/file-dir-page'
 import {
   isDotfileRelativePath,
-  shouldIncludeFileExplorerEntry
-} from '../tree/file-explorer-entries'
+  isWindowsAbsolutePathLike
+} from '#shared/file-access/cross-platform-path'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import type { DirEntryCursor, DirEntryPage } from '#shared/file-listing/file-dir-page'
+import { shouldIncludeFileExplorerEntry } from '../tree/file-explorer-entries'
 
 const MAX_FOLDERS = 10_000
 const READ_BATCH_SIZE = 8

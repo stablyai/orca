@@ -6,6 +6,7 @@ import { downloadClientPageToPath } from '../client-pages/client-page-download-t
 import {
   abortClaimedClientDownload,
   beginClientDownload,
+  releasePageClaims,
   setClientDownloadClaimant,
   writeClaimedClientDownload
 } from './client-download-claims'
@@ -68,6 +69,53 @@ describe('streaming claimed client downloads', () => {
         await download.catch(() => {})
       }
     }
+  })
+
+  it('discards staged bytes when a page closes with its final write queued', async () => {
+    const savePath = path.join(dir, 'saved.bin')
+    await writeFile(savePath, 'previous')
+    const transfer = {
+      browserPageId: 'page-stream-close',
+      pageHostGeneration: 1,
+      transferId: 'close'
+    }
+
+    const download = downloadClientPageToPath(
+      { path: savePath, selector: '#dl' },
+      transfer.browserPageId,
+      async () => {
+        expect(
+          beginClientDownload(transfer.transferId, {
+            ...transfer,
+            workspaceId: 'ws-1',
+            filename: 'saved.bin',
+            documentUrl: 'https://example.com',
+            agentDownload: true
+          })
+        ).toBe(true)
+        await writeClaimedClientDownload({
+          ...transfer,
+          contentBase64: 'QQ==',
+          offset: 0,
+          final: false
+        })
+        const finalWrite = writeClaimedClientDownload({
+          ...transfer,
+          contentBase64: '',
+          offset: 1,
+          final: true
+        })
+        releasePageClaims(transfer.browserPageId)
+        await finalWrite.catch(() => undefined)
+        return { downloadStarted: true }
+      }
+    )
+
+    await expect(download).rejects.toMatchObject({
+      code: 'browser_download_failed'
+    })
+    expect(await readdir(dir)).toEqual(['saved.bin'])
+    expect(await readFile(savePath, 'utf8')).toBe('previous')
   })
 })
 

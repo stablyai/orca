@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -82,10 +83,14 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   settlesPermissionTransition: NonNullable<Adapter['settlesPermissionTransition']> = (id) =>
     this.liveOwnerOrNull(id)?.settlePermissionTransition !== undefined
 
+  permissionReplacementUnverifiable: NonNullable<Adapter['permissionReplacementUnverifiable']> = (
+    id
+  ) => this.liveOwnerOrNull(id)?.permissionReplacementUnverifiable?.(id) ?? false
+
   /** Session support may narrow the owner’s declared rewind, never widen it. */
   rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {
     const owner = this.capabilityOwner(sessionId, agent)
-    return !owner?.definition.capabilities.rewind
+    return isBotGroupMemberSession(sessionId) || !owner?.definition.capabilities.rewind
       ? { supported: false, reason: 'unsupported' }
       : owner.definition.capabilities.portableRewind
         ? { supported: true, portable: true }

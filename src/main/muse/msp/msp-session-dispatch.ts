@@ -20,6 +20,7 @@ import {
   refuseLiveInput,
   type StructuredAgentSessionDispatchInput
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import type { MspConnection } from './msp-connection'
 import {
@@ -42,6 +43,19 @@ export {
 } from './msp-session-controls'
 
 const TURN_TIMEOUT_MS = 30_000
+
+const journalTurnKey = (mspSessionId: string, turnId: string) =>
+  spellProviderTimelineKey(mspSessionId, { source: 'provider', value: turnId })
+
+const activeJournalTurn = (
+  mspSessionId: string,
+  timeline: MuseMspTimeline,
+  lane: JsonlRpcTimelineLane
+) => {
+  const mspTurnId = timeline.activeTurnId
+  const expected = mspTurnId ? journalTurnKey(mspSessionId, mspTurnId) : null
+  return expected && lane.openTurnId === expected ? expected : null
+}
 
 async function awaitApprovalSettledOrReplace(
   approval: MuseMspSessionApprovalMode,
@@ -149,7 +163,6 @@ async function admitAndStartMuseTurn(ctx: {
         prepareSeq = approval.sequence
         return { kind: 'prepare' }
       }
-      ctx.onTurnStartSent()
       pendingCommand = connection.command(
         'turn/start',
         {
@@ -160,7 +173,7 @@ async function admitAndStartMuseTurn(ctx: {
             ? { reasoningEffort: input.executionOptions.effort }
             : {})
         },
-        { timeoutMs: TURN_TIMEOUT_MS, signal: input.signal }
+        { timeoutMs: TURN_TIMEOUT_MS, signal: input.signal, onWrite: ctx.onTurnStartSent }
       )
       return { kind: 'sent', response: pendingCommand }
     }
@@ -213,6 +226,7 @@ async function trySteerMuseTurn(ctx: {
   orcaSessionId: string
   mspSessionId: string
   connection: MspConnection
+  lane: JsonlRpcTimelineLane
   timeline: MuseMspTimeline
   heldSends: Set<string>
   pendingTurnItems: Map<string, string>
@@ -221,8 +235,9 @@ async function trySteerMuseTurn(ctx: {
   parts: MspTurnInputPart[]
   onRequestWritten: (written: boolean) => void
 }): Promise<AgentSessionDispatchOutcome | null> {
-  const { input, orcaSessionId, mspSessionId, connection, timeline, approval } = ctx
+  const { input, orcaSessionId, mspSessionId, connection, lane, timeline, approval } = ctx
   const liveSteer = input.liveTurnId !== undefined
+  const activeJournalTurnId = () => activeJournalTurn(mspSessionId, timeline, lane)
 
   for (let attempt = 0; attempt < 8; attempt += 1) {
     throwIfSignalAborted(input.signal)
@@ -237,6 +252,8 @@ async function trySteerMuseTurn(ctx: {
     let prepareSeq: number | null = null
     let noActiveTurn = false
     let pendingCommand: Promise<{ commandId: string; result: unknown }> | undefined
+    let targetMspTurnId: string | null = null
+    let targetTurnIdentity: typeof lane.openTurnIdentity = null
 
     const trySend = (
       desiredMode: AgentChatPermissionChoice
@@ -244,10 +261,10 @@ async function trySteerMuseTurn(ctx: {
       if (connection.closed || (input.isCurrent && !input.isCurrent())) {
         refuseLiveInput()
       }
-      const targetTurnId = liveSteer ? input.liveTurnId : timeline.activeTurnId
+      const mspTurnId = timeline.activeTurnId
       if (liveSteer) {
-        assertLiveInputTurn(input.liveTurnId, timeline.activeTurnId)
-      } else if (!targetTurnId) {
+        assertLiveInputTurn(input.liveTurnId, activeJournalTurnId())
+      } else if (!mspTurnId) {
         noActiveTurn = true
         return { kind: 'prepare' }
       }
@@ -260,18 +277,26 @@ async function trySteerMuseTurn(ctx: {
         prepareSeq = approval.sequence
         return { kind: 'prepare' }
       }
-      ctx.onRequestWritten(true)
+      targetMspTurnId = mspTurnId!
+      targetTurnIdentity =
+        lane.openTurnId === journalTurnKey(mspSessionId, targetMspTurnId)
+          ? lane.openTurnIdentity
+          : null
       pendingCommand = connection.command(
         'turn/steer',
         {
           sessionId: mspSessionId,
-          expectedTurnId: targetTurnId,
+          expectedTurnId: targetMspTurnId,
           input: ctx.parts,
           ...(input.executionOptions?.effort
             ? { reasoningEffort: input.executionOptions.effort }
             : {})
         },
-        { timeoutMs: TURN_TIMEOUT_MS, signal: input.signal }
+        {
+          timeoutMs: TURN_TIMEOUT_MS,
+          signal: input.signal,
+          onWrite: () => ctx.onRequestWritten(true)
+        }
       )
       return { kind: 'sent', response: pendingCommand }
     }
@@ -287,6 +312,8 @@ async function trySteerMuseTurn(ctx: {
         timeline.registerCommand(commandId, input.clientMessageId)
         ctx.pendingTurnItems.set(input.clientMessageId, `steer:${commandId}`)
         ctx.heldSends.delete(input.clientMessageId)
+        const matchedTurn =
+          targetTurnIdentity && steered.turnId === targetMspTurnId ? targetTurnIdentity : undefined
         return {
           state: 'accepted',
           providerIdentity: {
@@ -296,7 +323,7 @@ async function trySteerMuseTurn(ctx: {
             recordId: `steer:${commandId}`
           },
           answeredInTurn: {
-            turn: {
+            turn: matchedTurn ?? {
               provider: 'legacy',
               agent: 'muse',
               sessionId: orcaSessionId,
@@ -335,9 +362,7 @@ async function trySteerMuseTurn(ctx: {
         approval,
         prepareMode,
         prepareSeq,
-        ...(liveSteer
-          ? { liveTurnId: input.liveTurnId, activeTurnId: () => timeline.activeTurnId }
-          : {})
+        ...(liveSteer ? { liveTurnId: input.liveTurnId, activeTurnId: activeJournalTurnId } : {})
       })
       if (prepared === 'stale') {
         ctx.heldSends.delete(input.clientMessageId)
@@ -368,7 +393,7 @@ export async function dispatchMuseMspTurn(ctx: {
   const liveSteer = input.liveTurnId !== undefined
   const assertProcessMatches = (): void => {
     if (liveSteer) {
-      assertLiveInputTurn(input.liveTurnId, timeline.activeTurnId)
+      assertLiveInputTurn(input.liveTurnId, activeJournalTurn(mspSessionId, timeline, lane))
     }
     if (ctx.approval.requiresAcquisition(ctx.approval.desiredChoice)) {
       if (liveSteer) {
@@ -423,6 +448,7 @@ export async function dispatchMuseMspTurn(ctx: {
         orcaSessionId,
         mspSessionId,
         connection,
+        lane,
         timeline,
         heldSends: ctx.heldSends,
         pendingTurnItems: ctx.pendingTurnItems,
@@ -461,6 +487,7 @@ export async function dispatchMuseMspTurn(ctx: {
     timeline.registerCommand(commandId, input.clientMessageId)
     ctx.pendingTurnItems.set(input.clientMessageId, `turn:${started.turnId}`)
     if (timeline.activeTurnId === null && started.disposition === 'started') {
+      timeline.noteTurnStarted(started.turnId)
       lane.apply([{ type: 'turn.open', turn: started.turnId, at: Date.now() }])
     }
     ctx.heldSends.delete(input.clientMessageId)
@@ -483,7 +510,7 @@ export async function dispatchMuseMspTurn(ctx: {
       throw error
     }
     const detail = errorMessage(error)
-    if (requestWritten && isAbortSignalReason(input.signal, error)) {
+    if (requestWritten && !(error instanceof MspRpcError)) {
       return { state: 'unknown', reason: detail }
     }
     const fact = isMspAuthError(error)

@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 import { getGiteaPullRequestForBranchOrThrow } from './client'
+import { forgetGiteaHeadFilterSupport } from './pull-request-head-filter'
 import { _resetGiteaPullRequestScanCache } from './pull-request-scan-cache'
+import type * as RepositoryRef from './repository-ref'
 
-vi.mock('./repository-ref', () => ({
+const { getRepoDefaultBranchName, getReviewBranchSource } = vi.hoisted(() => ({
+  getRepoDefaultBranchName: vi.fn(),
+  getReviewBranchSource: vi.fn()
+}))
+
+vi.mock('../github/client/lookup/tracked-upstream-branch', () => ({ getReviewBranchSource }))
+vi.mock('./repository-ref', async (importOriginal) => ({
+  ...(await importOriginal<typeof RepositoryRef>()),
   getGiteaRepoRef: async () => ({
     owner: 'team',
     repo: 'repo',
@@ -11,32 +20,37 @@ vi.mock('./repository-ref', () => ({
   })
 }))
 vi.mock('../source-control/repo-default-branch', () => ({
-  getRepoDefaultBranchName: async () => 'main',
+  getRepoDefaultBranchName,
   shouldHideNonOpenReviewOnDefaultBranch: async () => false
 }))
 
 const BRANCH = 'dev/中文-分支'
+let serverDefaultBranch: string | undefined
 
-const pull = (number: number, ref: string, state: string) => ({
+const pull = (number: number, ref: string, state: string, headRepo = 'team/repo') => ({
   number,
   title: 'Review',
   state,
   html_url: `https://gitea.example/team/repo/pulls/${number}`,
-  head: { ref, label: ref, repo: { full_name: 'team/repo' } },
-  base: { repo: { full_name: 'team/repo' } }
+  head: { ref, label: ref, repo: { full_name: headRepo } },
+  base: { repo: { full_name: 'team/repo', default_branch: serverDefaultBranch } }
 })
 const unrelated = (count: number, state: string) =>
   Array.from({ length: count }, (_, i) => pull(1000 + i, `other-${i}`, state))
 
-/** Like Gitea 1.25, ignores `head`. Returns the exact-route requests it receives. */
-function serve(pulls: ReturnType<typeof pull>[], exact?: ReturnType<typeof pull>): string[] {
+/** Only Forgejo 16+ filters by `head`. Returns the exact-route requests it receives. */
+function serve(
+  pulls: ReturnType<typeof pull>[],
+  exact?: ReturnType<typeof pull>,
+  version = '1.25.1'
+): string[] {
   const exactRequests: string[] = []
   setMainHttpClient({
     proxySession: () => null,
     fetch: async (input: string | URL) => {
       const url = new URL(input)
       if (url.pathname.endsWith('/version')) {
-        return Response.json({ version: '1.25.1' })
+        return Response.json({ version })
       }
       if (url.pathname.includes('/pulls/')) {
         exactRequests.push(url.pathname)
@@ -45,11 +59,13 @@ function serve(pulls: ReturnType<typeof pull>[], exact?: ReturnType<typeof pull>
           : Response.json({ message: 'not found', url: url.href }, { status: 404 })
       }
       const state = url.searchParams.get('state')
+      const head = version.startsWith('16.') ? url.searchParams.get('head') : null
       const limit = Number(url.searchParams.get('limit'))
       const start = (Number(url.searchParams.get('page') ?? 1) - 1) * limit
       return Response.json(
         pulls
           .filter((listed) => state !== 'open' || listed.state === 'open')
+          .filter((listed) => !head || listed.head.ref === head)
           .slice(start, start + limit)
       )
     }
@@ -62,10 +78,14 @@ const lookup = (options: { active?: boolean; creationBaseBranch?: string }, bran
 
 beforeEach(() => {
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example/api/v1')
+  serverDefaultBranch = undefined
+  getRepoDefaultBranchName.mockResolvedValue('main')
+  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
 })
 
 afterEach(() => {
   _resetGiteaPullRequestScanCache()
+  forgetGiteaHeadFilterSupport()
   setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
@@ -104,3 +124,48 @@ it('leaves background branches undecided without a request for each of them', as
   }
   expect(exactRequests).toEqual([])
 })
+
+it('takes the default branch from the server, and never reports no PR without one', async () => {
+  getRepoDefaultBranchName.mockResolvedValue(null)
+  serve(unrelated(320, 'closed'), pull(77, BRANCH, 'closed'))
+  await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
+
+  _resetGiteaPullRequestScanCache()
+  serverDefaultBranch = 'trunk'
+  const exactRequests = serve(unrelated(320, 'closed'), pull(77, BRANCH, 'closed'))
+  await expect(lookup({ active: true })).resolves.toMatchObject({ number: 77 })
+  expect(exactRequests).toEqual([
+    `/api/v1/repos/team/repo/pulls/trunk/${encodeURIComponent(`team:${BRANCH}`)}`
+  ])
+})
+
+it('does not take an older open fork PR for the branch while its push source is unknown', async () => {
+  serve([...unrelated(320, 'closed'), pull(42, BRANCH, 'open', 'stranger/repo')])
+  await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
+  await expect(lookup({})).rejects.toThrow('scan is incomplete')
+  await expect(lookup({ creationBaseBranch: 'main' })).resolves.toBeNull()
+
+  getReviewBranchSource.mockResolvedValue({ urls: ['git@gitea.example:stranger/repo.git'] })
+  await expect(lookup({ active: true })).resolves.toMatchObject({ number: 42 })
+})
+
+it.each([0, 5])(
+  'leaves a filtered fork PR undecided while the push source is unknown (%i closed ones)',
+  async (closedCount) => {
+    const closed = Array.from({ length: closedCount }, (_, i) =>
+      pull(30 + i, BRANCH, 'closed', 'stranger/repo')
+    )
+    const pulls = [
+      ...unrelated(320, 'closed'),
+      pull(42, BRANCH, 'open', 'stranger/repo'),
+      ...closed
+    ]
+    serve(pulls, undefined, '16.0.1+gitea-1.22.0')
+    await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
+    await expect(lookup({})).rejects.toThrow('scan is incomplete')
+    await expect(lookup({ creationBaseBranch: 'main' })).resolves.toBeNull()
+
+    getReviewBranchSource.mockResolvedValue({ urls: ['git@gitea.example:stranger/repo.git'] })
+    await expect(lookup({ active: true })).resolves.toMatchObject({ number: 42 })
+  }
+)
