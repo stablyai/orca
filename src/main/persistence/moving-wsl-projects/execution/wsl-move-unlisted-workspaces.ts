@@ -20,7 +20,7 @@ type MovedRepo = { root: string; workspaces: { linuxPath: string; name: string }
 
 /** Read before the pause: after the move this computer has neither the rows nor their tabs. */
 export function unlistedWslMoveWorkspacesCheck(
-  deps: Pick<WslMoveDriverDeps, 'readCatalog' | 'driveWorkspaces' | 'foldersPresent'>,
+  deps: Pick<WslMoveDriverDeps, 'readCatalog' | 'driveWorkspaces' | 'realFolders'>,
   { plan, exported, host }: Pick<WslMovePrepared, 'plan' | 'exported' | 'host'>
 ): () => Promise<string[]> {
   const { distro } = plan
@@ -34,17 +34,31 @@ export function unlistedWslMoveWorkspacesCheck(
   }
   const unlistedIn = async ({ root, workspaces }: MovedRepo) => {
     const guest = await ports?.guestWorktrees(distro, root, []).catch(() => null)
-    const listed = new Set(guest?.worktrees.map(({ path }) => path))
-    return guest ? workspaces.filter(({ linuxPath }) => !listed.has(linuxPath)) : []
+    const listed = guest?.worktrees.map(({ path }) => path) ?? []
+    const unlisted = workspaces.filter(({ linuxPath }) => !listed.includes(linuxPath))
+    return { listed, unlisted: guest ? unlisted : [] }
   }
   const check = async (): Promise<string[]> => {
-    const unlisted = (await mapWithConcurrency(repos, REPOS_AT_ONCE, unlistedIn)).flat()
+    const answers = await mapWithConcurrency(repos, REPOS_AT_ONCE, unlistedIn)
+    const unlisted = answers.flatMap((answer) => answer.unlisted)
     if (unlisted.length === 0) {
       return []
     }
-    const paths = unlisted.map(({ linuxPath }) => linuxPath)
-    const present = await deps.foldersPresent(host.environmentId, distro, paths)
-    return unlisted.filter(({ linuxPath }) => present.has(linuxPath)).map(({ name }) => name)
+    // Git lists real paths, a saved one can go through a link: compared as text it would look unlisted.
+    const listed = answers.flatMap((answer) => answer.listed)
+    const real = await deps.realFolders(host.environmentId, distro, [
+      ...unlisted.map(({ linuxPath }) => linuxPath),
+      ...listed
+    ])
+    const shown = new Set(listed.map((path) => real.get(path) ?? path))
+    const names = new Map<string, string>()
+    for (const { linuxPath, name } of unlisted) {
+      const folder = real.get(linuxPath)
+      if (folder && !shown.has(folder) && !names.has(folder)) {
+        names.set(folder, name)
+      }
+    }
+    return [...names.values()]
   }
   return () =>
     withTimeout(

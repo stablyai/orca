@@ -124,6 +124,12 @@ export type WslMoveDriverDeps = {
     distro: string,
     paths: readonly string[]
   ) => Promise<ReadonlySet<string>>
+  /** The real path of each of them that is there, links followed. Reads only; throws when it can't tell. */
+  realFolders: (
+    environmentId: string,
+    distro: string,
+    paths: readonly string[]
+  ) => Promise<ReadonlyMap<string, string>>
   /** Which of them surely don't exist: not one it can't read. Reads only; throws when it can't tell. */
   foldersAbsent?: (
     environmentId: string,
