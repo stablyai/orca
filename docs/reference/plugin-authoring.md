@@ -349,7 +349,9 @@ workspace, its terminals open, close or are renamed, or another tab or pane come
 and once right when a panel or worker subscribes, so a panel never polls and never starts out
 stale. It fires only when the answer the plugin gets changes, so a tab or pane switch that leaves
 it the same sends nothing; a move to another workspace always fires, even when the answer looks the
-same. In that answer, `activeTerminalId` is the terminal of the focused pane in the tab in front.
+same. A worker that is not running is started by `workspace.changed` only when the answer it gets
+changes from Orca's previous check, so the first check after Orca starts starts none. In that
+answer, `activeTerminalId` is the terminal of the focused pane in the tab in front.
 `activeSessionId` is the session the tab in front shows, a native chat's too, as `agents.list`
 gives it in `sessionId`. Only plugins with `agent:read` get `activeSessionId`. Each field is absent
 when the tab in front has none.

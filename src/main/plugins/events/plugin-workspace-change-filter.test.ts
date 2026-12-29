@@ -8,10 +8,10 @@ import {
 const contextA = { context: { branch: 'main', displayName: 'a', terminals: [] } }
 const contextB = { context: { branch: 'main', displayName: 'b', terminals: [] } }
 
-it('sends a subscriber its first context, then only a different one', () => {
+it('sends a subscriber its first context after a visible change, then only a different one', () => {
   const filter = new PluginWorkspaceChangeFilter()
 
-  expect(filter.admit('panel', contextA)).toBe(true)
+  expect(filter.admit('panel', contextA, contextB)).toBe(true)
   expect(filter.admit('panel', contextA)).toBe(false)
   expect(filter.admit('panel', contextB)).toBe(true)
   expect(filter.admit('panel', contextA)).toBe(true)
@@ -19,15 +19,16 @@ it('sends a subscriber its first context, then only a different one', () => {
 
 it('keeps a separate record for each subscriber', () => {
   const filter = new PluginWorkspaceChangeFilter()
-  filter.admit('panel-1', contextA)
+  filter.sent('panel-1', contextA)
 
-  expect(filter.admit('panel-2', contextA)).toBe(true)
-  expect(filter.admit('panel-1', contextA)).toBe(false)
+  // After a visible change from B, only the panel that holds A already is skipped.
+  expect(filter.admit('panel-2', contextA, contextB)).toBe(true)
+  expect(filter.admit('panel-1', contextA, contextB)).toBe(false)
 })
 
 it('treats the same context with its keys in another order as unchanged', () => {
   const filter = new PluginWorkspaceChangeFilter()
-  filter.admit('panel', { context: { branch: 'main', displayName: 'a', terminals: [] } })
+  filter.sent('panel', { context: { branch: 'main', displayName: 'a', terminals: [] } })
 
   expect(
     filter.admit('panel', { context: { terminals: [], displayName: 'a', branch: 'main' } })
@@ -36,7 +37,7 @@ it('treats the same context with its keys in another order as unchanged', () => 
 
 it('counts a replay as sent, so the next unchanged context is not sent again', () => {
   const filter = new PluginWorkspaceChangeFilter()
-  filter.admit('panel', contextA)
+  filter.sent('panel', contextA)
   filter.sent('panel', contextB)
 
   expect(filter.admit('panel', contextB)).toBe(false)
@@ -45,7 +46,7 @@ it('counts a replay as sent, so the next unchanged context is not sent again', (
 
 it('sends a context that any handler may not hold after a read of its own', () => {
   const filter = new PluginWorkspaceChangeFilter()
-  filter.admit('worker', contextA)
+  filter.sent('worker', contextA)
   // A new handler started from B; the older one still holds A.
   filter.read('worker', contextB)
 
@@ -56,18 +57,19 @@ it('sends a context that any handler may not hold after a read of its own', () =
 
 it('sends nothing new when a read matches what the subscriber already holds', () => {
   const filter = new PluginWorkspaceChangeFilter()
-  filter.admit('worker', contextA)
+  filter.sent('worker', contextA)
   filter.read('worker', contextA)
 
   expect(filter.admit('worker', contextA)).toBe(false)
 })
 
-it('starts over for a subscriber it forgot', () => {
+it('treats a subscriber it forgot as one it told nothing', () => {
   const filter = new PluginWorkspaceChangeFilter()
-  filter.admit('panel', contextA)
+  filter.sent('panel', contextA)
   filter.forget('panel')
 
-  expect(filter.admit('panel', contextA)).toBe(true)
+  expect(filter.admit('panel', contextA, contextA)).toBe(false)
+  expect(filter.admit('panel', contextA, contextB)).toBe(true)
 })
 
 it('notes each workspace context a worker reads, and nothing else', async () => {
@@ -81,7 +83,7 @@ it('notes each workspace context a worker reads, and nothing else', async () => 
       answers[method] ?? { ok: false, code: 'unknown_method', error: method },
     filter
   )
-  filter.admit('acme.plugin', contextA)
+  filter.sent('acme.plugin', contextA)
 
   await call('acme.plugin', 'agents.list', undefined)
   expect(filter.admit('acme.plugin', contextA)).toBe(false)
@@ -103,7 +105,7 @@ it('notes nothing for a read that failed', async () => {
     }),
     filter
   )
-  filter.admit('acme.plugin', contextA)
+  filter.sent('acme.plugin', contextA)
 
   await call('acme.plugin', 'workspace.readContext')
 
@@ -117,15 +119,15 @@ it('does not wake a subscriber it never told anything when its view did not chan
   expect(filter.admit('worker', contextB, contextA)).toBe(true)
 })
 
-it('sends a subscriber with no record its first context when there was no previous read', () => {
+it('wakes no subscriber it told nothing on a check with no previous read', () => {
   const filter = new PluginWorkspaceChangeFilter()
 
-  expect(filter.admit('worker', contextA)).toBe(true)
+  expect(filter.admit('worker', contextA)).toBe(false)
 })
 
 it('compares a subscriber it told something with what it holds, not with the previous read', () => {
   const filter = new PluginWorkspaceChangeFilter()
-  filter.admit('panel', contextB)
+  filter.sent('panel', contextB)
 
   // The previous read was A, but this panel holds B.
   expect(filter.admit('panel', contextA, contextA)).toBe(true)
@@ -133,7 +135,7 @@ it('compares a subscriber it told something with what it holds, not with the pre
 
 it('keeps one record however many different contexts a subscriber reads', () => {
   const filter = new PluginWorkspaceChangeFilter()
-  filter.admit('worker', contextA)
+  filter.sent('worker', contextA)
   for (let index = 0; index < 50; index++) {
     filter.read('worker', { context: { ...contextA.context, displayName: `read-${index}` } })
   }

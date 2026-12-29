@@ -25,9 +25,11 @@ export class PluginWorkspaceChangeFilter {
     if (held === signature) {
       return false
     }
-    // Why: a subscriber Orca has told nothing, such as a worker that never ran, is not woken by a
-    // check that changed nothing it can see, so a hidden change cannot reach it as timing.
-    if (held === undefined && previous !== undefined && canonicalJson(previous) === signature) {
+    // Why: a subscriber Orca has told nothing, such as a worker that never ran, holds no context
+    // that could go stale, so it is woken only by a check that changed what it can see. Without a
+    // previous read that is unknown, so the first check wakes none: a hidden change would reach it
+    // as timing.
+    if (held === undefined && (previous === undefined || canonicalJson(previous) === signature)) {
       return false
     }
     this.held.set(subscriber, signature)

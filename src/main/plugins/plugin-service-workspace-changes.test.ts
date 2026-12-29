@@ -111,21 +111,21 @@ async function serviceWithWorker() {
 // sent, so when that one arrives alone after a skipped one, the skipped one was never sent.
 it('sends a worker each workspace context once', async () => {
   const { service, emit, heardExactly } = await serviceWithWorker()
-  emit('wt-a')
+  emit('wt-a', 'wt-0')
   await heardExactly(['wt-a'])
-  emit('wt-a')
-  emit('wt-b')
+  emit('wt-a', 'wt-a')
+  emit('wt-b', 'wt-a')
   await heardExactly(['wt-a', 'wt-b'])
   await service.dispose()
 })
 
 it('sends a worker a switch back that its own read missed', async () => {
   const { service, focus, emit, heardExactly, workerReads } = await serviceWithWorker()
-  emit('wt-a')
+  emit('wt-a', 'wt-0')
   await heardExactly(['wt-a'])
   focus('wt-b')
   await workerReads()
-  emit('wt-a')
+  emit('wt-a', 'wt-a')
   await heardExactly(['wt-a', 'wt-a'])
   await service.dispose()
 })
@@ -145,4 +145,14 @@ it("passes the watcher's previous read on, so a check that changed nothing wakes
     undefined,
     contextOf('wt-a')
   )
+})
+
+it('starts no worker on the first check, then starts it for the next visible change', async () => {
+  const { service, starts, emit, heardExactly } = await serviceWithWorker()
+  emit('wt-a')
+  emit('wt-b', 'wt-a')
+  await heardExactly(['wt-b'])
+  await service.dispose()
+
+  expect(starts()).toBe(1)
 })

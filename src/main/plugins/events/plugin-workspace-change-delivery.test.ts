@@ -104,10 +104,13 @@ function workers() {
   return { filter, heard, emit, starts: () => starts }
 }
 
+// The watcher's read before a test starts; workers first hear a context that differs from it.
+const before = context({ displayName: 'before' })
+
 it('wakes no worker for a context it already holds', async () => {
   const { heard, emit, starts } = workers()
-  await emit(context())
-  await emit(context())
+  await emit(context(), before)
+  await emit(context(), context())
 
   expect(starts()).toBe(2)
   expect(heard.map(({ plugin }) => plugin)).toEqual([AGENT_READER, WORKSPACE_READER])
@@ -115,9 +118,9 @@ it('wakes no worker for a context it already holds', async () => {
 
 it('tells only agent readers when only the session in front changed', async () => {
   const { heard, emit } = workers()
-  await emit(context({ activeSessionId: 'session-a' }))
+  await emit(context({ activeSessionId: 'session-a' }), before)
   heard.length = 0
-  await emit(context({ activeSessionId: 'session-b' }))
+  await emit(context({ activeSessionId: 'session-b' }), context({ activeSessionId: 'session-a' }))
 
   expect(heard).toEqual([
     { plugin: AGENT_READER, context: context({ activeSessionId: 'session-b' }) }
@@ -126,11 +129,11 @@ it('tells only agent readers when only the session in front changed', async () =
 
 it('tells a worker of a switch back that a handler started from a newer read missed', async () => {
   const { filter, heard, emit } = workers()
-  await emit(context({ activeTerminalId: 'term-1' }))
+  await emit(context({ activeTerminalId: 'term-1' }), before)
   // A new handler of the workspace reader read the context while terminal 2 was in front.
   filter.read(WORKSPACE_READER, { context: context({ activeTerminalId: 'term-2' }) })
   heard.length = 0
-  await emit(context({ activeTerminalId: 'term-1' }))
+  await emit(context({ activeTerminalId: 'term-1' }), context({ activeTerminalId: 'term-2' }))
 
   expect(heard).toEqual([
     { plugin: WORKSPACE_READER, context: context({ activeTerminalId: 'term-1' }) }
@@ -146,6 +149,14 @@ function seen(fields: Partial<Context> = {}): Context {
     ...fields
   }
 }
+
+it('wakes no worker on the first check, when there is no previous read, even for a session change', async () => {
+  const { heard, emit, starts } = workers()
+  await emit(context({ activeSessionId: 'session-b' }))
+
+  expect(starts()).toBe(0)
+  expect(heard).toEqual([])
+})
 
 it('wakes no worker it never told anything for a change it cannot see', async () => {
   const { heard, emit, starts } = workers()
@@ -179,15 +190,16 @@ it('compares the next real context with what a development emit sent a worker', 
     logWarning: () => () => {},
     workspaceChanges: filter
   }
-  const realCheck = async (): Promise<void> => {
+  const realCheck = async (previous: Context): Promise<void> => {
     deliverPluginEvent({
       event: 'workspace.changed',
       payload: { context: context() },
+      previous: { context: previous },
       ...eventDelivery
     })
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
-  await realCheck()
+  await realCheck(before)
   await emitPluginDevEvent({
     service: {
       options: { isPluginSystemEnabled: () => true, getDevPluginPaths: () => [plugin.rootDir] },
@@ -199,7 +211,7 @@ it('compares the next real context with what a development emit sent a worker', 
     event: 'workspace.changed',
     payload: { context: context({ displayName: 'dev' }) }
   })
-  await realCheck()
+  await realCheck(context())
 
   expect(heard).toEqual(['repo', 'dev', 'repo'])
 })
