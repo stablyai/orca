@@ -1148,7 +1148,8 @@
         "installCanceled": "Установка отменена",
         "manifestV2Unsupported": "Расширения Manifest V2 больше не поддерживаются",
         "onlyChromeWebStore": "Можно импортировать только расширения из Chrome Web Store",
-        "turnedOff": "Расширения браузера отключены в Настройках."
+        "turnedOff": "Расширения браузера отключены в Настройках.",
+        "alreadyDisabled": "Уже установлено. Включите в разделе «Расширения»."
       },
       "historyNotFound": "В {{browser}} не найдена история просмотров.",
       "historyPermissionDenied": "macOS запретила доступ к истории {{browser}}. Предоставьте Orca полный доступ к диску в Системных настройках.",
