@@ -26,13 +26,19 @@ const listeners = new Set<() => void>()
 function goOnWithDraft(scopeKey: string): (typed: string, erased: number) => void {
   const left = readNativeChatComposerDraft(scopeKey)
   let { text } = left
+  // Backspace takes characters as they are seen, and stops at a picked file or mention.
+  const lastNode = left.document?.content?.at(-1)?.content?.at(-1)
+  const plainEnd = left.document ? (lastNode?.type === 'text' && lastNode.text) || '' : left.text
+  const characters = [
+    ...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(plainEnd)
+  ]
   return (typed, erased) => {
     // Anything else that changed the draft since then keeps it.
     if (readNativeChatComposerDraft(scopeKey).text !== text) {
       return
     }
-    const characters = [...left.text]
-    const kept = characters.slice(0, Math.max(0, characters.length - erased)).join('')
+    const plainKept = erased > 0 ? (characters.at(-erased)?.index ?? 0) : plainEnd.length
+    const kept = left.text.slice(0, left.text.length - plainEnd.length + plainKept)
     text = `${kept}${typed}`
     const keptDocument = left.document && slicePromptDocument(left.document, 0, kept.length)
     const document = appendPromptDocumentText(keptDocument, kept, text)
