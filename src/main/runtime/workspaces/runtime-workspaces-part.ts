@@ -72,12 +72,12 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
   }
 
   beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
-    const { bots } = this.deps.bots
+    const { records } = this.deps.bots
     return botMemoryEditorSave(path, {
-      bots: () => bots.list(),
+      bots: () => records.list(),
       botsRoot: botsRootFolder,
       fs: localBotHomeFilesystem,
-      record: bots.memory
+      record: records.memory
     })
   }
 

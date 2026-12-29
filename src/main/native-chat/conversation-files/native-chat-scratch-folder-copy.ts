@@ -5,6 +5,7 @@ import { constants } from 'node:fs'
 import { link, lstat, mkdir, open, realpath, unlink, type FileHandle } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isNativeChatVisualImageFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
   findNativeChatVisualImageRefs
@@ -200,6 +201,12 @@ export async function copyNativeChatScratchFolder(
     for (const file of [...visualFiles].slice(-LIMITS.visuals)) {
       if (ctx.files <= 0 || ctx.bytes <= 0) {
         break
+      }
+      if (isNativeChatVisualImageFileName(file)) {
+        if (!ctx.seen.has(file) && (await copyImage(ctx, join(source, file), file))) {
+          ctx.seen.add(file)
+        }
+        continue
       }
       ctx.files -= 1
       const read = await readNativeChatVisualFile(source, file)

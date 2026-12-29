@@ -48,16 +48,15 @@ export function sameBotReadAuthority(a: BotReadAuthority, b: BotReadAuthority): 
 export async function callBotRpcWithAuthority<Method extends TypedReplyMethod>(
   bot: BotOnHost,
   method: Method,
-  params: RpcSendParams<Method>
+  params: RpcSendParams<Method>,
+  background = false
 ): Promise<{ result: RpcResultByMethod[Method]; authority: BotReadAuthority }> {
   const authority = captureBotReadAuthority(botTarget(bot))
-  const result = await callBotRpc(
-    bot,
-    method,
-    params,
-    authority.kind === 'environment'
+  const result = await callBotRpc(bot, method, params, {
+    ...(authority.kind === 'environment'
       ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
-      : undefined
-  )
+      : {}),
+    ...(background ? { background: true } : {})
+  })
   return { result, authority }
 }
