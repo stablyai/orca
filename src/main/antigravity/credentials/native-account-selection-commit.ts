@@ -227,7 +227,13 @@ export async function commitAntigravityAccountSelection(
   let publishing = false
   if (guard) {
     const pending = vault.pendingAutomaticSelection || !current
-    if (!deps.accountSwitchingEnabled() || pending || previousNative === selected.id) {
+    // The saved choice can move after the quota snapshot even if agy still holds the source.
+    if (
+      !deps.accountSwitchingEnabled() ||
+      pending ||
+      previousSelected !== guard.source ||
+      previousNative === selected.id
+    ) {
       throw new AntigravitySelectionSuperseded()
     }
     if (!deps.stillIdle()) {
@@ -278,6 +284,7 @@ export async function commitAntigravityAccountSelection(
       }
       latestPrevious = next.selectedAccountId ?? null
       next.selectedAccountId = id
+      next.selectionSource = guard ? 'automatic' : 'explicit'
       delete next.pendingAutomaticSelection
       deps.updateSnapshot(next, readback)
       const applied = deps.logins.applyVerified(next, readback)
@@ -315,6 +322,8 @@ export function reconcilePendingAntigravitySelection(
   if (holders.length !== 1) {
     return false
   }
+  // The holder identifies the login after a crash, but cannot confirm who selected it.
+  delete vault.selectionSource
   vault.selectedAccountId = holders[0].id
   delete vault.pendingAutomaticSelection
   return true

@@ -104,6 +104,55 @@ const reconcileDeps = {
   resolveLogin: resolveAntigravityLogin
 }
 
+it('reports the last confirmed selection even when the same login is explicitly reselected', async () => {
+  const a = credential('a')
+  const b = credential('b', 2)
+  const h = createServiceHarness(
+    {
+      accounts: [savedAccount('a', 'a', 'consumer', a), savedAccount('b', 'b', 'consumer', b)],
+      selectedAccountId: 'a'
+    },
+    a
+  )
+  const guard = { source: 'a', prepare: async () => () => {} }
+  expect((await h.service.listAccounts()).selectionSource).toBeUndefined()
+  await h.service.selectAccount('b', undefined, guard)
+  expect(await h.service.listAccounts()).toMatchObject({
+    activeAccountId: 'b',
+    selectedAccountId: 'b',
+    selectionSource: 'automatic'
+  })
+  await h.service.selectAccount('b')
+  expect((await h.service.listAccounts()).selectionSource).toBe('explicit')
+
+  // The native login drifted back to A, but the saved choice is still B.
+  h.setNative(a)
+  expect((await h.service.listAccounts()).selectionSource).toBeUndefined()
+})
+
+it('rejects a stale automatic switch before preparing recovery when the saved choice changed', async () => {
+  const a = credential('a')
+  const b = credential('b', 2)
+  const h = createServiceHarness(
+    {
+      accounts: [savedAccount('a', 'a', 'consumer', a), savedAccount('b', 'b', 'consumer', b)],
+      selectedAccountId: 'b'
+    },
+    a
+  )
+  const before = h.getVault()
+  await expect(
+    h.service.selectAccount('b', undefined, {
+      source: 'a',
+      prepare: async () => {
+        throw new Error('Started recovery for a stale selection')
+      }
+    })
+  ).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
+  expect(h.getVault()).toEqual(before)
+  expect(h.getNative()).toBe(a)
+})
+
 describe('guarded Antigravity GCP leave and pending reconciliation', () => {
   it('rejects a guarded switch without writing when a GCP source has same subject but drifted contents', async () => {
     const gcpSaved = makeCredential('gcp-a', 'gcp', { accessToken: 'gcp-token-1' })
@@ -203,12 +252,14 @@ describe('guarded Antigravity GCP leave and pending reconciliation', () => {
           savedAccount('b', 'gcp-b', 'gcp', gcpB)
         ],
         selectedAccountId: 'c',
+        selectionSource: 'explicit',
         pendingAutomaticSelection: 'b'
       },
       gcpB
     )
     const afterState = await afterWriteToGcp.service.readCurrentAccount()
     expect(afterState.selectedAccountId).toBe('b')
+    expect(afterWriteToGcp.getVault().selectionSource).toBeUndefined()
     expect(afterWriteToGcp.getVault().pendingAutomaticSelection).toBeUndefined()
 
     // Crash after native write leaving GCP a to pending personal OAuth c.
