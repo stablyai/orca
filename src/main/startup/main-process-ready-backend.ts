@@ -223,8 +223,10 @@ export async function initializeBackendOwnedMainProcessReady(
       window.webContents.send('aiVault:windowFocused')
     }
   }
-  const visibility = installBackendWorktreeVisibility(backend)
-  const windowGraphLifecycle = installBackendWindowGraphLifecycle(backend)
+  const windowGraphLifecycle = installBackendWindowGraphLifecycle(backend, () =>
+    visibility.invalidate()
+  )
+  const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     nativeUiWrites.onConnectionChanged(connected)
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))

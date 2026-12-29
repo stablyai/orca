@@ -2,6 +2,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { openEnum } from '../../validation/zod-salvage'
+export {
+  ORCAD_CANCEL_MANAGED_STOP_FLAG,
+  ORCAD_COMPLETE_MANAGED_STOP_FLAG
+} from './orcad-stop-request-flags'
 
 /** Plain request in the slot directory: the same graceful stop as SIGTERM. */
 export const ORCAD_STOP_REQUEST_FILENAME = '.orcad-stop-request'
@@ -9,7 +13,6 @@ export const ORCAD_STOP_REQUEST_FILENAME = '.orcad-stop-request'
 export const ORCAD_MANAGED_STOP_REQUEST_PREFIX = '.orcad-managed-stop-request'
 export const ORCAD_MANAGED_STOP_REQUEST_MAX_BYTES = 32 * 1024
 export const ORCAD_STOP_RECEIPTS_DIRNAME = 'orcad-stop-receipts'
-export const ORCAD_COMPLETE_MANAGED_STOP_FLAG = '--complete-managed-stop'
 /** Names a staged request file instead of inline JSON; Windows hosts never put the JSON on argv. */
 export const ORCAD_MANAGED_STOP_REQUEST_FILE_FLAG = '--request-file'
 
@@ -110,7 +113,6 @@ export type OrcadCompletedStopReceipt = z.infer<typeof OrcadCompletedStopReceipt
 export type OrcadDaemonRetirementVerdict = z.infer<typeof OrcadDaemonRetirementVerdictSchema>
 export type OrcadDaemonRetirementRecord = z.infer<typeof OrcadDaemonRetirementRecordSchema>
 
-export const ORCAD_CANCEL_MANAGED_STOP_FLAG = '--cancel-managed-stop'
 /** Readiness `health.stopRequests`: this build consumes stop files and both commands above. */
 export const ORCAD_STOP_REQUESTS_CAPABILITY = 1
 

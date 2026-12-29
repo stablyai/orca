@@ -28,10 +28,10 @@ const DISTRO_FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
 })
-afterEach(() => {
+afterEach(async () => {
   Object.defineProperty(process, 'platform', platform)
   resetWslBridgeOfflineForTests()
-  closeTestStores()
+  await closeTestStores()
 })
 
 it('saves a distro folder only while the bridge is online, and still finds it afterwards', async () => {
@@ -95,6 +95,9 @@ it('writes nothing into a distro project that is already saved', async () => {
   noteWslBridgeOffline(true)
   const cloneOf = (url: string) => admitClonePath(store, DISTRO_FOLDER, url)
   expect((await cloneOf('https://github.com/acme/app')).saved?.id).toBe(saved.id)
+  await expect(cloneOf('ssh://git@ssh.github.com:443/acme/app.git')).resolves.toMatchObject({
+    saved: { gitRemoteIdentity: { canonicalKey: 'github.com/acme/app' } }
+  })
   await expect(cloneOf('https://github.com/acme/other')).rejects.toThrow(
     "Orca can't add projects in WSL distro 'Ubuntu' from Windows anymore."
   )

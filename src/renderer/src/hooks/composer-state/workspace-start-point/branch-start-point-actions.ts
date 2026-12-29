@@ -1,3 +1,4 @@
+import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -10,6 +11,7 @@ export function useBranchStartPointActions(
   groups: Pick<
     ComposerGroups,
     | 'initialTargetState'
+    | 'runtimeTargetSelection'
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
@@ -18,8 +20,8 @@ export function useBranchStartPointActions(
     | 'targetChangeActions'
   >
 ) {
-  const { initialProjectGroupAppliedRef, setProjectError, setSelectedProjectGroupId } =
-    groups.initialTargetState
+  const { setProjectError, setSelectedProjectGroupId } = groups.initialTargetState
+  const { isProjectGroupTarget } = groups.runtimeTargetSelection
   const { setNote } = groups.sourceContextState
   const {
     baseBranch,
@@ -118,7 +120,7 @@ export function useBranchStartPointActions(
       // Replace notes only while empty or still auto-filled; preserve user instructions.
       const identity = resolveGitHubWorkItemIdentity(item)
       if (identity.type === 'pr') {
-        const suggestedNote = `PR #${identity.number} — ${item.title}`
+        const suggestedNote = linkedReviewNote('pr', identity.number, item.title)
         const currentNote = noteRef.current
         if (!currentNote.trim() || currentNote === lastAutoNoteRef.current) {
           setNote(suggestedNote)
@@ -167,7 +169,7 @@ export function useBranchStartPointActions(
       setBranchNameOverride(nextBranchNameOverride)
       setBranchNameOverridePreservesNameEdits(Boolean(nextBranchNameOverride))
       if (item.type === 'mr') {
-        const suggestedNote = `MR !${item.number} — ${item.title}`
+        const suggestedNote = linkedReviewNote('mr', item.number, item.title)
         const currentNote = noteRef.current
         if (!currentNote.trim() || currentNote === lastAutoNoteRef.current) {
           setNote(suggestedNote)
@@ -194,12 +196,12 @@ export function useBranchStartPointActions(
 
   const selectAddedProjectRepo = useCallback(
     (nextRepoId: string): void => {
-      initialProjectGroupAppliedRef.current = true
       setSelectedProjectGroupId(null)
       setProjectError(null)
-      handleRepoChange(nextRepoId)
+      // A group already holds its first project's id, so the same id can still be a new target.
+      handleRepoChange(nextRepoId, { forceResetStartFrom: isProjectGroupTarget })
     },
-    [handleRepoChange, initialProjectGroupAppliedRef, setProjectError, setSelectedProjectGroupId]
+    [handleRepoChange, isProjectGroupTarget, setProjectError, setSelectedProjectGroupId]
   )
 
   return {

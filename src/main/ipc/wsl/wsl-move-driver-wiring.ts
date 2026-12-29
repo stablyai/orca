@@ -54,12 +54,16 @@ import { sendToMainWindow } from '../../window/app-window-routing'
 import { holdForTerminalStarts } from './wsl-move-terminal-starts-hold'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { readWslMoveDispatchRows } from './wsl-move-dispatch-rows'
-import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
+import {
+  listWslMoveLiveSessions,
+  proveWslMoveExitedInApp,
+  wslMoveTerminalName
+} from './wsl-move-exit-proof-wiring'
 import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
-import { readWslFoldersPresent } from './wsl-move-new-host-folders'
+import { readWslFoldersAbsent, readWslFoldersPresent } from './wsl-move-new-host-folders'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -124,7 +128,7 @@ export function registerWslMoveWiring(
   setWslMoveReloadLanding(() => {
     leaveSettingsForWslMoveReload(store)
     // Else a second window reopens on ids that are gone from here, and so empty.
-    runtime.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
+    runtime.parts.window.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
   })
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveStayingHandOver(store, runtime)
@@ -159,7 +163,10 @@ export function createWslMoveDriverDeps(
   ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
+    liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope, use),
     paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
+    isStarting: (ptyId) => wslMoveTerminals.isStarting(ptyId),
+    hasNoTab: (ptyId, paneKey) => wslMoveTerminals.hasNoTab(ptyId, paneKey),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)
       if (!provider) {
@@ -178,6 +185,9 @@ export function createWslMoveDriverDeps(
             const rows = await readWslGuestProcessTable(distro)
             if (!rows) {
               console.warn('[wsl-move] Could not list processes in', distro)
+            }
+            // Empty means the distro still reads as stopped, not that a live terminal has no shell.
+            if (!rows?.length) {
               return new Map()
             }
             return new Map(paneKeys.map((key) => [key, classifyWslGuestPaneForeground(rows, key)]))
@@ -190,7 +200,8 @@ export function createWslMoveDriverDeps(
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
-    dispatches: () => readWslMoveDispatchRows(runtime.getExistingOrchestrationDb())
+    dispatches: () =>
+      readWslMoveDispatchRows(runtime.parts.orchestration.getExistingOrchestrationDb())
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>
@@ -226,6 +237,7 @@ export function createWslMoveDriverDeps(
     }),
     ...wslMoveMappedDrivePorts(store),
     foldersPresent: readWslFoldersPresent,
+    foldersAbsent: readWslFoldersAbsent,
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
     refreshTerminals: () => wslMoveTerminals.refresh(),
     listPanes: (scope) => listWslMovePanes(facts, scope),

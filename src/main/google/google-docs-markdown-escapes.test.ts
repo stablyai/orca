@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import { appendRequests, markdownToDocText } from './google-docs-markdown'
 
+it.each(['Check src/*.ts and lib/*.js', 'Budget: $100*2 and $200*3'])(
+  'keeps the stars of file patterns and sums: %s',
+  async (markdown) => {
+    expect(await markdownToDocText(markdown)).toMatchObject({ text: markdown, spans: [] })
+  }
+)
+
 it('preserves escaped punctuation and keeps Docs style ranges on the decoded text', async () => {
   const markdown = [
     String.raw`😀 \*literal\* **a\**b** _x\_y_ [a\]b](https://example.test/a\(b\)) `,
@@ -73,6 +80,28 @@ it('keeps backslashes in a double-backtick code span that holds a backtick', asy
   })
 })
 
+it('writes inline code inside bold without saving the code delimiters', async () => {
+  const requests = await appendRequests('😀 **Run `` orca`status `` now**', 5, true)
+
+  expect(requests[0]).toEqual({
+    insertText: { location: { index: 5 }, text: '\n😀 Run orca`status now' }
+  })
+  expect(requests).toContainEqual({
+    updateTextStyle: {
+      range: { startIndex: 9, endIndex: 28 },
+      textStyle: { bold: true },
+      fields: 'bold'
+    }
+  })
+  expect(requests).toContainEqual({
+    updateTextStyle: {
+      range: { startIndex: 13, endIndex: 24 },
+      textStyle: { weightedFontFamily: { fontFamily: 'Roboto Mono' } },
+      fields: 'weightedFontFamily'
+    }
+  })
+})
+
 it('preserves inner formatting on unclosed escaped-paren links without blocking later links', async () => {
   expect(
     await markdownToDocText(
@@ -87,4 +116,11 @@ it('preserves inner formatting on unclosed escaped-paren links without blocking 
       { start: 33, end: 34, link: 'https://z/p(q' }
     ]
   })
+})
+
+it('decodes Markdown ampersands in link destinations once, respecting backslash escapes', async () => {
+  const markdown = String.raw`[report](https://example.test/?a=1&amp;b=2&#38;c=3&#x26;d=4\&amp;e&amp;amp;f%26g)`
+  expect((await markdownToDocText(markdown)).spans).toEqual([
+    { start: 0, end: 6, link: 'https://example.test/?a=1&b=2&c=3&d=4&amp;e&amp;f%26g' }
+  ])
 })
