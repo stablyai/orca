@@ -3,19 +3,24 @@ import { salvagedOptional, salvagingArray } from '../../../../src/shared/validat
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
+  PR_STATE,
+  prCheckSummary,
   prCount,
   prFlag,
+  prNullableFlag,
   prNullableText,
   prStringList,
   prText,
   prRepoIdentity
 } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
+import { MR_STATES } from '../../source-control/review/pull-request/mobile-gitlab-mr-schemas'
 import {
   assignableUserListSchema,
   detailCheckListSchema,
   detailCommentListSchema,
   detailFileListSchema,
-  reviewSummaryListSchema
+  reviewSummaryListSchema,
+  signedImageUrls
 } from '../task-provider-entity-reply-schema'
 
 // Consumers default every field; preserve reviewDecision null for their own row-fallback policy.
@@ -23,7 +28,9 @@ export const githubWorkItemDetailSchema = z
   .looseObject({
     body: prText('body'),
     bodyUnavailable: prFlag('bodyUnavailable'),
+    bodyImageUrls: signedImageUrls('bodyImageUrls'),
     comments: salvagedOptional('comments', detailCommentListSchema),
+    commentsLoaded: prFlag('commentsLoaded'),
     item: salvagedOptional(
       'item',
       z.looseObject({
@@ -31,6 +38,14 @@ export const githubWorkItemDetailSchema = z
         number: z.number(),
         type: z.enum(['issue', 'pr']),
         prRepo: prRepoIdentity('prRepo'),
+        title: prText('title'),
+        state: salvagedOptional('state', z.enum(PR_STATE)),
+        updatedAt: prText('updatedAt'),
+        mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE)),
+        mergeStateStatus: prNullableText('mergeStateStatus'),
+        mergeQueueRequired: prNullableFlag('mergeQueueRequired'),
+        autoMergeEnabled: prFlag('autoMergeEnabled'),
+        checksSummary: prCheckSummary('checksSummary'),
         labels: prStringList('labels'),
         reviewDecision: prNullableText('reviewDecision'),
         reviewRequests: salvagedOptional('reviewRequests', assignableUserListSchema),
@@ -54,6 +69,12 @@ export const gitlabWorkItemDetailSchema = z
     item: salvagedOptional(
       'item',
       z.looseObject({
+        number: prCount('number'),
+        type: salvagedOptional('type', z.enum(['issue', 'mr'])),
+        url: prText('url'),
+        title: prText('title'),
+        state: salvagedOptional('state', z.enum(MR_STATES)),
+        updatedAt: prText('updatedAt'),
         labels: prStringList('labels'),
         mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE))
       })
@@ -101,14 +122,21 @@ export const linearIssueRowSchema = z.looseObject({
   identifier: z.string(),
   title: z.string(),
   url: z.string(),
+  createdAt: prText('createdAt'),
   updatedAt: z.string(),
   priority: z.number().finite(),
   labels: salvagingArray(z.string()),
-  state: z.looseObject({ name: z.string(), type: z.string(), color: z.string() }),
+  state: z.looseObject({
+    name: z.string(),
+    type: z.string(),
+    color: z.string(),
+    position: salvagedOptional('position', z.number().finite())
+  }),
   team: z.looseObject({ id: z.string(), name: z.string(), key: z.string() }),
   workspaceId: prText('workspaceId'),
   workspaceName: prText('workspaceName'),
   description: prText('description'),
+  descriptionImageUrls: signedImageUrls('descriptionImageUrls'),
   labelIds: prStringList('labelIds'),
   estimate: salvagedOptional('estimate', z.number().finite().nullable()),
   assignee: salvagedOptional(
@@ -153,7 +181,8 @@ export const linearTeamStatesSchema = salvagingArray(
     id: z.string(),
     name: z.string(),
     type: z.string(),
-    color: prText('color')
+    color: prText('color'),
+    position: salvagedOptional('position', z.number().finite())
   })
 )
 
