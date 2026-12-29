@@ -1,5 +1,15 @@
 // #46567: an idle-stopped WSL host boots once for its user's calls; a poll never boots or waits.
-import { describe, expect, it, vi } from 'vitest'
+import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { addWslHostEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { callFromWindow } from '../../runtime/environments/connectivity/runtime-environment-window-call'
+import { adoptWslHostsGate } from './wsl-host-gate'
+import type { WslHostService } from './wsl-host-service'
+import { setWslHostService } from './wsl-host-service-instance'
 import { ensureWslHostForRuntimeCall, type WslHostRuntimeCallPort } from './wsl-host-runtime-call'
 import {
   isWslHostIdleStopped,
@@ -36,6 +46,12 @@ function portFor(connects: { count: number }, booted: Promise<void>) {
     }) as unknown as WslHostRuntimeCallPort
 }
 
+const dirs: string[] = []
+afterEach(() => {
+  setWslHostService(null)
+  dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+})
+
 describe('waking a WSL host Orca stopped idle', () => {
   it('boots once for concurrent user calls, lets plain calls wait on it, refuses polls', async () => {
     noteWslHostIdleStop(ENVIRONMENT_ID)
@@ -68,5 +84,37 @@ describe('waking a WSL host Orca stopped idle', () => {
     )
     expect(connects.count).toBe(0)
     expect(isWslHostIdleStopped(ENVIRONMENT_ID)).toBe(true)
+  })
+  it("tells a window's call that the host stopped idle by its code", async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-idle-stop-call-'))
+    dirs.push(userDataPath)
+    await addWslHostEnvironment(userDataPath, {
+      id: ENVIRONMENT_ID,
+      name: DISTRO,
+      pairingCode: encodePairingOffer({
+        v: 2,
+        endpoint: 'ws://127.0.0.1:9/runtime',
+        publicKeyB64: Buffer.alloc(32, 1).toString('base64'),
+        deviceToken: 'token'
+      }),
+      record: { kind: 'wsl', distro: DISTRO, localPort: 9, remotePort: 9 }
+    })
+    adoptWslHostsGate({ state: 'serve-only', policy: null, movedProjects: 'keep' })
+    noteWslHostIdleStop(ENVIRONMENT_ID)
+    const connects = { count: 0 }
+    const port = portFor(connects, Promise.resolve())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a runtime call uses only these.
+    setWslHostService({
+      onStatusesChanged: () => () => {},
+      ensureForRuntimeCall: (id: string, _visible: unknown, wake: boolean, background: boolean) =>
+        ensureWslHostForRuntimeCall(id, port({ wake, background }))
+    } as unknown as WslHostService)
+
+    const args = { selector: ENVIRONMENT_ID, method: 'layout.apply', params: {} }
+    await expect(callFromWindow(() => userDataPath, undefined, args)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'runtime_idle_stopped' }
+    })
+    expect(connects.count).toBe(0)
   })
 })
