@@ -70,8 +70,8 @@ describe('protected bots', () => {
   it('accepts protected in bots.update and saves it', async () => {
     const { bots, records } = controllerWith(makeTestBot({ id: 'bot-1', name: 'Reviewer' }))
     const params = BotUpdate.parse({ botId: 'bot-1', updates: { protected: true } })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only runtime.bots for this update.
-    const context = { runtime: { bots } } as unknown as RpcContext
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only the bot records for this update.
+    const context = { runtime: { parts: { bots: { records: bots } } } } as unknown as RpcContext
 
     const { bot } = await updateBot(params, context)
 
@@ -88,7 +88,9 @@ describe('protected bots', () => {
       'Bot "Reviewer" is protected from deletion. Clear it with bots.update ({ protected: false }) before deleting the bot.'
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler refuses before touching any other runtime member.
-    const runtime = { bots: { list: () => records } } as unknown as OrcaRuntimeService
+    const runtime = {
+      parts: { bots: { records: { list: () => records } } }
+    } as unknown as OrcaRuntimeService
     await expect(deleteBotHandler({ botId: 'bot-1' }, runtime)).rejects.toThrow(refusal)
     await expect(bots.delete({ botId: 'bot-1' })).rejects.toThrow(refusal)
     expect(removeBot).not.toHaveBeenCalled()
@@ -226,10 +228,16 @@ describe('protected bots', () => {
     const params = BotUpdate.parse({ botId: 'bot-1', updates: { protected: false } })
     const refusal = 'Only the owner can change deletion protection'
     const scope = { kind: 'bot-share' }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only callerScope and caller before runtime.bots.
-    const teammate = { runtime: { bots }, callerScope: scope } as unknown as RpcContext
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only callerScope and caller before runtime.bots.
-    const agent = { runtime: { bots }, caller: { kind: 'local-cli' } } as unknown as RpcContext
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only callerScope and caller before the bot records.
+    const teammate = {
+      runtime: { parts: { bots: { records: bots } } },
+      callerScope: scope
+    } as unknown as RpcContext
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only callerScope and caller before the bot records.
+    const agent = {
+      runtime: { parts: { bots: { records: bots } } },
+      caller: { kind: 'local-cli' }
+    } as unknown as RpcContext
     await bots.setProtected('bot-1', true)
 
     await expect(updateBot(params, teammate)).rejects.toThrow(refusal)
@@ -246,7 +254,7 @@ describe('protected bots', () => {
       updates: { protected: false, permissionMode: null, projectId: 'project-2' }
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot refuses before reading more of the runtime.
-    const context = { runtime: { bots } } as unknown as RpcContext
+    const context = { runtime: { parts: { bots: { records: bots } } } } as unknown as RpcContext
     const before = structuredClone(records[0])
 
     await expect(updateBot(params, context)).rejects.toThrow('on its own')
