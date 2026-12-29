@@ -21,8 +21,9 @@ export function combinedDiffSectionSaveOperation(
   sectionPath: string,
   loaded: ReturnType<typeof acquireEditorFileOperation>
 ) {
-  const base = loaded.forkForSave()
-  if (loaded.file.operationProvenance === file.operationProvenance) {
+  const sameProvenance = loaded.file.operationProvenance === file.operationProvenance
+  const base = loaded.forkForSave(sameProvenance)
+  if (sameProvenance) {
     return { ...base, context: { ...base.context, worktreePath: file.filePath } }
   }
   const reopened = acquireCombinedDiffSectionOperation(file, sectionPath)

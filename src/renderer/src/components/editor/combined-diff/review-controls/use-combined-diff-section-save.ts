@@ -134,7 +134,6 @@ export function useCombinedDiffSectionSave({
       try {
         const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
         isRemoteTarget = writer.context.target.kind === 'environment'
-        writer.assertCurrent()
         const beforeConnectionGeneration = writer.activeConnectionGeneration()
         let provenRuntimeId: string | undefined
         const fileKey = editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath)

@@ -22,14 +22,20 @@ import {
   isBackgroundRuntimeCall,
   isRelayedHostCatchUpRead
 } from './runtime-rpc-background-read'
-import { captureRuntimeEnvironmentRequestRevision } from '../environment-revisions/runtime-environment-revision'
+import {
+  captureRuntimeEnvironmentRequestRevision,
+  getRuntimeEnvironmentRevision
+} from '../environment-revisions/runtime-environment-revision'
 import {
   runtimeRequestGuard,
   type RuntimeRpcTarget
 } from '../environment-revisions/runtime-target-pairing'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
-import { clearRuntimeCompatibilityCache } from '../compatibility/runtime-compatibility-cache'
+import {
+  clearRuntimeCompatibilityCache,
+  getCachedRuntimeCompatibilityCheck
+} from '../compatibility/runtime-compatibility-cache'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   relistRelayedWslHostAfterRefusal,
@@ -103,7 +109,7 @@ export async function callRuntimeRpcResponse<TResult, Method extends RpcMethodNa
   options?: RuntimeRpcCallOptions
 ): Promise<RuntimeRpcSuccess<NoInfer<TResult>>>
 export async function callRuntimeRpcResponse<TResult>(
-  target: RuntimeClientTarget,
+  target: RuntimeRpcTarget,
   method: RpcMethodName,
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
@@ -113,12 +119,22 @@ export async function callRuntimeRpcResponse<TResult>(
   const personAsked =
     !isBackgroundRuntimeCall(options.background, params) &&
     (options.personAsked ?? options.wake === true)
+  const expectedEnvironmentPairingRevision =
+    target.kind === 'environment'
+      ? captureRuntimeEnvironmentRequestRevision(
+          target.environmentId,
+          options.expectedEnvironmentPairingRevision ?? target[runtimeRequestGuard]?.revision
+        )
+      : undefined
+  const dispatch = { sent: false }
   try {
-    const response = await callRuntimeRpcResponseOnce<TResult>(target, method, params, {
-      ...options,
-      wake: person,
-      personAsked
-    })
+    const response = await callRuntimeRpcResponseOnce<TResult>(
+      target,
+      method,
+      params,
+      { ...options, expectedEnvironmentPairingRevision, wake: person, personAsked },
+      dispatch
+    )
     // Only a person's call follows a host awake: an automatic one that reached an idle host must
     // not set its streams and catalog reads to keep it up.
     if (target.kind === 'environment' && person) {
@@ -129,22 +145,49 @@ export async function callRuntimeRpcResponse<TResult>(
     if (relayedHostRefused(target, error)) {
       void relistRelayedWslHostAfterRefusal(target.environmentId)
     }
-    if (!relayedRuntimeMoved(target, error)) {
+    if (target.kind !== 'environment') {
       throw error
     }
-    // Why: another window taught main this relayed WSL host's new runtime; read it once here too.
+    const relayed = relayedRuntimeMoved(target, error)
+    const inferred =
+      !relayed &&
+      dispatch.sent &&
+      options.pinCompatibilityRuntimeId === true &&
+      options.expectedEnvironmentRuntimeId === undefined &&
+      ((error instanceof RuntimeRpcCallError && error.code === 'runtime_environment_changed') ||
+        error instanceof RuntimeConnectionChangedBeforeSendError)
+    if (!relayed && !inferred) {
+      throw error
+    }
+    // Why: another window or wake moved this host's runtime before dispatch; refresh once here too.
     clearRuntimeCompatibilityCache(target.environmentId)
-    await ensureRuntimeEnvironmentCompatible(target.environmentId, { timeoutMs: options.timeoutMs })
-    // A caller's own pin is its fence: it reads the new runtime on its next attempt, never here.
-    if (options.expectedEnvironmentRuntimeId !== undefined) {
+    if (relayed) {
+      await ensureRuntimeEnvironmentCompatible(target.environmentId, {
+        timeoutMs: options.timeoutMs,
+        expectedEnvironmentPairingRevision
+      })
+    }
+    // A caller's own pin or changed pairing is its fence: never retarget here.
+    if (
+      options.expectedEnvironmentRuntimeId !== undefined ||
+      !isSamePairing(target.environmentId, expectedEnvironmentPairingRevision)
+    ) {
       throw error
     }
     return await callRuntimeRpcResponseOnce<TResult>(target, method, params, {
       ...options,
+      expectedEnvironmentPairingRevision,
       wake: person,
       personAsked
     })
   }
+}
+
+function isSamePairing(environmentId: string, expectedRevision: number | undefined): boolean {
+  return (
+    expectedRevision === undefined ||
+    getRuntimeEnvironmentRevision(environmentId) === expectedRevision
+  )
 }
 
 function relayedHostRefused(
@@ -184,11 +227,42 @@ function isPersonCall(
   )
 }
 
+async function refreshExplicitPin(
+  environmentId: string,
+  options: RuntimeRpcCallOptions,
+  expectedEnvironmentPairingRevision: number | undefined,
+  wake: boolean,
+  background: boolean,
+  hadCached: boolean
+): Promise<RuntimeStatus | null> {
+  if (!hadCached || !isSamePairing(environmentId, expectedEnvironmentPairingRevision)) {
+    throw new RuntimeConnectionChangedBeforeSendError('Runtime connection changed; try again.')
+  }
+  clearRuntimeCompatibilityCache(environmentId)
+  const refreshed = await waitForPromiseWithSignal(
+    ensureRuntimeEnvironmentCompatible(environmentId, {
+      ...options,
+      expectedEnvironmentPairingRevision,
+      wake,
+      background
+    }),
+    options.admissionSignal ?? options.signal
+  )
+  if (options.signal?.aborted || options.admissionSignal?.aborted) {
+    throw createRuntimeRpcAbortError()
+  }
+  if (refreshed?.runtimeId !== options.expectedEnvironmentRuntimeId) {
+    throw new RuntimeConnectionChangedBeforeSendError('Runtime connection changed; try again.')
+  }
+  return refreshed
+}
+
 async function callRuntimeRpcResponseOnce<TResult>(
   target: RuntimeRpcTarget,
   method: string,
   params: unknown,
-  options: RuntimeRpcCallOptions
+  options: RuntimeRpcCallOptions,
+  dispatch?: { sent: boolean }
 ): Promise<RuntimeRpcSuccess<TResult>> {
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
@@ -206,7 +280,12 @@ async function callRuntimeRpcResponseOnce<TResult>(
           options.expectedEnvironmentPairingRevision ?? target[runtimeRequestGuard]?.revision
         )
       : undefined
-  const compatibilityStatus =
+  const hadCached =
+    target.kind === 'environment' &&
+    method !== 'status.get' &&
+    options.skipCompatibilityCheck !== true &&
+    getCachedRuntimeCompatibilityCheck(target.environmentId, options) !== null
+  let compatibilityStatus =
     target.kind === 'environment' &&
     method !== 'status.get' &&
     options.skipCompatibilityCheck !== true
@@ -223,19 +302,27 @@ async function callRuntimeRpcResponseOnce<TResult>(
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
   }
+  if (
+    target.kind === 'environment' &&
+    options.expectedEnvironmentRuntimeId !== undefined &&
+    compatibilityStatus?.runtimeId !== undefined &&
+    options.expectedEnvironmentRuntimeId !== compatibilityStatus.runtimeId
+  ) {
+    compatibilityStatus = await refreshExplicitPin(
+      target.environmentId,
+      options,
+      expectedEnvironmentPairingRevision,
+      wake,
+      background,
+      hadCached
+    )
+  }
   const selectedParams = options.paramsForStatus
     ? options.paramsForStatus(compatibilityStatus)
     : params
   const nextParams = options.suppressFeatureInteraction
     ? withBrowserPaneUiRuntimeRpcSource(selectedParams)
     : selectedParams
-  if (
-    options.expectedEnvironmentRuntimeId !== undefined &&
-    compatibilityStatus?.runtimeId !== undefined &&
-    options.expectedEnvironmentRuntimeId !== compatibilityStatus.runtimeId
-  ) {
-    throw new RuntimeConnectionChangedBeforeSendError('Runtime connection changed; try again.')
-  }
   const pinnedRuntimeId =
     options.expectedEnvironmentRuntimeId ??
     (options.paramsForStatus || options.pinCompatibilityRuntimeId
@@ -243,6 +330,9 @@ async function callRuntimeRpcResponseOnce<TResult>(
       : undefined)
   target[runtimeRequestGuard]?.assertCurrent()
   options.beforeSend?.(pinnedRuntimeId)
+  if (dispatch) {
+    dispatch.sent = true
+  }
   const responseTimeoutMs = options.responseTimeoutMs ?? gitWriteRpcResponseTimeoutMs(method)
   const response =
     target.kind === 'local'

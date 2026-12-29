@@ -278,7 +278,7 @@ export function acquireEditorFileOperation(
       forkForSave
     }
   }
-  function forkForSave(): ReturnType<typeof createHandle> {
+  function forkForSave(requireTabCurrent = false): ReturnType<typeof createHandle> {
     const nextGeneration = refreshWorktreeOperationTransportSnapshot(
       provenance.generation,
       machineContinuity
@@ -291,7 +291,11 @@ export function acquireEditorFileOperation(
         ? provenance
         : { ...provenance, generation: nextGeneration }
     const handle = createHandle(nextProvenance)
-    handle.assertAuthorityCurrent()
+    if (requireTabCurrent) {
+      handle.assertCurrent()
+    } else {
+      handle.assertAuthorityCurrent()
+    }
     return handle
   }
   const operation = createHandle(provenance)

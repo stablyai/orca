@@ -1,488 +1,371 @@
 // @vitest-environment happy-dom
-// Race / data-loss regression: Ctrl+S on a sleeping WSL or restarted remote host wakes it (G -> G+1
-// with new runtimeId); saves hold to that proven runtime while re-pairs, same-revision GUID swaps,
-// pending reuse, discards, B->C swaps and zero-arg checks stay strict.
+// Race / data-loss regression: sleeping-host wake saves (text/staged/bytes/format/queued/folder)
+// hold to the proven runtime while re-pairs, GUID swaps, stale mismatches & moves stay strict.
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import {
-  runtimeEnvironment,
-  runtimeStatusEntry
-} from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
-import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
-import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
-import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import {
-  advanceRuntimeEnvironmentConnectionGeneration,
-  clearRuntimeEnvironmentConnectionGenerations,
-  recordRuntimeEnvironmentRuntimeId
-} from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
-import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import * as lf from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import { publicRuntimeEnvironment as pubEnv } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { createCompatibleRuntimeStatusResponse as compat } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import * as cc from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { replaceRuntimeEnvironmentRevisions as setRevs } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import * as cg from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { __clearSelfWriteRegistryForTests as clearSelf } from '@/lib/editor/external-changes/editor-self-write-registry'
+import { getDiskBaselineSignature as sigOf } from '#shared/file-write/disk-baseline-signature'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeConnectionChangedBeforeSendError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { RuntimeConnectionChangedBeforeSendError as ChangedErr } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { writeRuntimeTerminalArtifactFile } from '@/runtime/files/grants/runtime-terminal-artifact-write'
 import { createEditorSaveQueue } from './editor-save-queue'
 import type { EditorSaveQueue } from './editor-save-queue-contract'
+import type { EditorSaveTrigger } from './editor-save-disk-precondition'
 import { liveEditorSaveWriter } from './editor-save-writer-view'
 import { discardEditorGenerations } from '../flush/editor-discard-epoch'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { registerEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { loadEditorBytes, setEditorBytesDraft } from '../bytes/editor-bytes-documents'
 
-const ENV = 'wsl:Ubuntu'
-const HOST = `runtime:${encodeURIComponent(ENV)}` as const
-const WT_PATH = '/home/dev/app'
-const FILE = `${WT_PATH}/note.ts`
-const D1 = '0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0'
-const D2 = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d'
-type Req = {
-  method: string
-  params?: Record<string, unknown>
-  expectedEnvironmentRuntimeId?: string
-}
-
-const ok = (result: unknown, runtimeId: string) => ({
-  id: '1',
-  ok: true,
-  result,
-  _meta: { runtimeId }
-})
-const compat = createCompatibleRuntimeStatusResponse
-const wt = (path = WT_PATH) =>
-  makeWorktree({ id: 'wt', repoId: 'r', path, hostId: HOST, runtimeOwnerEnvironmentId: ENV })
+const [ENV, WT, CHG] = ['wsl:Ubuntu', '/home/dev/app', 'runtime_environment_changed']
+const [ID_ERR, TGT] = [
+  'Runtime environment identity changed',
+  { kind: 'environment' as const, environmentId: ENV }
+]
+const [HOST, BIG] = [`runtime:${encodeURIComponent(ENV)}` as const, 'z'.repeat(2 * 1024 * 1024)]
+const [D1, D2] = ['0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0', '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d']
+const { getState, setState } = useAppStore
+type R = { method: string; params?: Record<string, unknown>; expectedEnvironmentRuntimeId?: string }
+const ok = (r: unknown, rt: string) => ({ id: '1', ok: true, result: r, _meta: { runtimeId: rt } })
+const okW = (rt = 'rt-b') => ok({ ok: true }, rt)
+const fmtOk = (text: string, rt = 'rt-b') => ok({ kind: 'formatted', text }, rt)
+const err = (code: string, message = 'fail') => ({ id: 'e', ok: false, error: { code, message } })
+const moved = () => ({ ...err(CHG, ID_ERR), _meta: { runtimeId: 'rt-b' } })
+const pin = (r: R) => r.expectedEnvironmentRuntimeId
+const txt = (r: R) => String(r.params?.content ?? '')
+const stubFmt = (st: string | ((r: R) => unknown), f: (r: R) => unknown, w: (r: R) => unknown) =>
+  stub(st, (r) => (r.method === 'files.formatText' ? f(r) : w(r)))
+const wt = (p = WT) =>
+  makeWorktree({ id: 'wt', repoId: 'r', path: p, hostId: HOST, runtimeOwnerEnvironmentId: ENV })
+const repo = (id: string, path: string, h: typeof HOST | 'ssh:box' = HOST) =>
+  Object.assign({ id, path, displayName: id, badgeColor: '#0', addedAt: 1 }, { executionHostId: h })
 const wake = (rt: string) => (
-  advanceRuntimeEnvironmentConnectionGeneration(ENV),
-  recordRuntimeEnvironmentRuntimeId(ENV, rt)
+  cg.advanceRuntimeEnvironmentConnectionGeneration(ENV),
+  cg.recordRuntimeEnvironmentRuntimeId(ENV, rt)
 )
 const wakeOnce = (rt: string) => {
   let done = false
   return () => (!done && ((done = true), wake(rt)), compat(rt))
 }
-const setWsl = (rev: number, key?: string, d: string | null = D1) =>
-  useAppStore.getState().setRuntimeEnvironments([
-    publicRuntimeEnvironment({
-      id: ENV,
-      pairingRevision: rev,
-      hostKeyFingerprint: key,
-      orcadDeployment: {
-        kind: 'wsl',
-        distro: 'U',
-        ...(d ? { distroId: d } : {}),
-        localPort: 1,
-        remotePort: 2
-      }
-    })
-  ])
-
-function seedWsl(rt = 'rt-0', rev = 1): void {
-  clearRuntimeCompatibilityCache()
-  clearRuntimeEnvironmentConnectionGenerations()
-  replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: 1, pairingRevision: rev }])
-  useAppStore.setState(useAppStore.getInitialState(), true)
-  useAppStore.setState({
-    runtimeEnvironments: [runtimeEnvironment(ENV, rt, rev)],
+const setWsl = (rev: number, key?: string, d: string | null = D1) => {
+  const b = { kind: 'wsl' as const, distro: 'U', localPort: 1, remotePort: 2 }
+  const dep = d ? { ...b, distroId: d } : b
+  const e = pubEnv({ id: ENV, pairingRevision: rev, hostKeyFingerprint: key, orcadDeployment: dep })
+  getState().setRuntimeEnvironments([e])
+}
+const reset = () => {
+  cc.clearRuntimeCompatibilityCache()
+  cg.clearRuntimeEnvironmentConnectionGenerations()
+  setState(useAppStore.getInitialState(), true)
+}
+function seed(rt = 'rt-0', o?: { rev?: number; fmt?: boolean; warm?: boolean }): void {
+  const rev = o?.rev ?? 1
+  reset()
+  setRevs([{ id: ENV, createdAt: 1, pairingRevision: rev }])
+  const cfg = { ...getDefaultSettings('/home/dev'), editorFormatOnSave: true }
+  setState({
+    runtimeEnvironments: [lf.runtimeEnvironment(ENV, rt, rev)],
     runtimeEnvironmentCatalogHydrated: true,
-    runtimeStatusByEnvironmentId: new Map([[ENV, runtimeStatusEntry(rt, true)]]),
-    repos: [
-      {
-        id: 'r',
-        path: WT_PATH,
-        displayName: 'a',
-        badgeColor: '#0',
-        addedAt: 1,
-        executionHostId: HOST
-      }
-    ],
-    worktreesByRepo: { r: [wt()] }
+    runtimeStatusByEnvironmentId: new Map([[ENV, lf.runtimeStatusEntry(rt, true)]]),
+    repos: [repo('r', WT)],
+    worktreesByRepo: { r: [wt()] },
+    ...(o?.fmt ? { settings: cfg } : {})
   })
-  recordRuntimeEnvironmentRuntimeId(ENV, rt)
-}
-
-function openFile(id: string, base?: string, draft?: string, extra?: Partial<OpenFile>): OpenFile {
-  const sig = base === undefined ? undefined : getDiskBaselineSignature(base)
-  const file = makeOpenFile({
-    id,
-    filePath: FILE,
-    relativePath: 'note.ts',
-    worktreeId: 'wt',
-    runtimeEnvironmentId: ENV,
-    isDirty: draft !== undefined,
-    lastKnownDiskSignature: sig,
-    ...extra
-  })
-  useAppStore.setState((s) => ({
-    openFiles: [...s.openFiles, file],
-    editorDrafts: draft === undefined ? s.editorDrafts : { ...s.editorDrafts, [id]: draft }
-  }))
-  return file
-}
-
-describe('editor saves waking a sleeping WSL / restarted remote host', () => {
-  let queue: EditorSaveQueue
-  let track: ReturnType<typeof vi.fn>
-  const save = (f: OpenFile, c: string) => queue.queueSave(f, c, 'user')
-  const stub = (h: Record<string, (r: Req) => unknown>) =>
-    vi.stubGlobal('api', {
-      runtimeEnvironments: {
-        call: vi.fn(async (r: Req) => {
-          const fn = h[r.method] ?? h['*']
-          if (!fn) {
-            throw new Error(`unexpected ${r.method}`)
-          }
-          return fn(r)
-        })
-      },
-      telemetryTrack: track
-    })
-  const hasKey = (k: string) =>
-    expect(track).toHaveBeenCalledWith('remote_outcome_observed', { key: k })
-  const noKey = (k: string) =>
-    expect(track).not.toHaveBeenCalledWith('remote_outcome_observed', { key: k })
-  const fmtOn = () => {
-    seedWsl()
-    useAppStore.setState({
-      settings: { ...getDefaultSettings('/home/dev'), editorFormatOnSave: true }
-    })
+  cg.recordRuntimeEnvironmentRuntimeId(ENV, rt)
+  if (o?.warm) {
+    cc.markRuntimeEnvironmentCompatible(ENV, compat(rt).result)
   }
-  const textOf = (r: Req) => String(r.params?.content ?? '')
+}
+const f0 = { filePath: `${WT}/note.ts`, relativePath: 'note.ts', worktreeId: 'wt' }
+function openFile(id: string, base?: string, draft?: string, extra?: Partial<OpenFile>): OpenFile {
+  const sig = base === undefined ? undefined : sigOf(base)
+  const meta = { ...f0, id, runtimeEnvironmentId: ENV, isDirty: draft !== undefined }
+  const f = makeOpenFile({ ...meta, lastKnownDiskSignature: sig, ...extra })
+  const d = (s: ReturnType<typeof getState>) =>
+    draft === undefined ? s.editorDrafts : { ...s.editorDrafts, [id]: draft }
+  setState((s) => ({ openFiles: [...s.openFiles, f], editorDrafts: d(s) }))
+  return f
+}
+const a0 = { target: TGT, worktreeId: 'wt', absolutePath: '/tmp/a.txt', grantId: 'g1' }
+const artWrite = (pinId?: string) =>
+  writeRuntimeTerminalArtifactFile({ ...a0, content: 'hi', expectedEnvironmentRuntimeId: pinId })
+let queue: EditorSaveQueue
+let track: ReturnType<typeof vi.fn>
+const save = (f: OpenFile, c: string, t: EditorSaveTrigger = 'user') => queue.queueSave(f, c, t)
+const saveNew = (id: string, c = 'new', t?: EditorSaveTrigger) => save(openFile(id, 'old', c), c, t)
+const stub = (st: string | ((r: R) => unknown), onRpc?: (r: R) => unknown) => {
+  const call = vi.fn(async (r: R) =>
+    r.method === 'status.get' ? (typeof st === 'string' ? compat(st) : st(r)) : onRpc!(r)
+  )
+  vi.stubGlobal('api', { runtimeEnvironments: { call }, telemetryTrack: track })
+}
+const obs = (key: string, yes = true) =>
+  (yes ? expect(track) : expect(track).not).toHaveBeenCalledWith('remote_outcome_observed', { key })
+beforeEach(() => ((track = vi.fn()), seed(), (queue = createEditorSaveQueue(useAppStore))))
+afterEach(() => (queue.dispose(), clearSelf(), setRevs([]), reset(), vi.unstubAllGlobals()))
 
-  beforeEach(() => {
-    seedWsl()
-    track = vi.fn()
-    queue = createEditorSaveQueue(useAppStore)
-  })
-
-  afterEach(() => {
-    queue.dispose()
-    __clearSelfWriteRegistryForTests()
-    clearRuntimeCompatibilityCache()
-    clearRuntimeEnvironmentConnectionGenerations()
-    replaceRuntimeEnvironmentRevisions([])
-    useAppStore.setState(useAppStore.getInitialState(), true)
-    vi.unstubAllGlobals()
-  })
-
-  it('saves 5 KiB text, 2 MiB staged, and binary bytes across wake; checks zero-arg & disk conflict', async () => {
-    const t5k = 'a'.repeat(5 * 1024)
-    const writes: string[] = []
-    stub({
-      'status.get': wakeOnce('rt-1'),
-      'files.writeIfUnchanged': (r) => (
-        expect(r.expectedEnvironmentRuntimeId).toBe('rt-1'),
-        writes.push(textOf(r)),
-        ok({ ok: true }, 'rt-1')
-      )
-    })
-    expect(await save(openFile('f1', 'old', t5k), t5k)).toBe('written')
-    expect([writes, useAppStore.getState().openFiles[0]?.isDirty]).toEqual([[t5k], false])
-    hasKey('editor_save_wake_ok')
-
-    seedWsl()
-    const big = 'z'.repeat(2 * 1024 * 1024)
-    const chunks: Buffer[] = []
-    let [commits, aborts, snap] = [0, 0, false]
-    stub({
-      'status.get': () => compat('rt-2'),
-      'files.saveBegin': (r) => (
-        expect(r.expectedEnvironmentRuntimeId).toBe('rt-2'),
-        ok({ saveId: 's1' }, 'rt-2')
-      ),
-      'files.saveChunk': (r) => (
-        expect(r.expectedEnvironmentRuntimeId).toBe('rt-2'),
-        chunks.push(Buffer.from(String(r.params?.contentBase64 ?? ''), 'base64')),
-        !snap && ((snap = true), wake('rt-2')),
-        ok({}, 'rt-2')
-      ),
-      'files.saveCommit': () => ((commits += 1), ok({ ok: true }, 'rt-2')),
-      'files.saveAbort': () => ((aborts += 1), ok({}, 'rt-2'))
-    })
-    expect(await save(openFile('f2', 'old', big), big)).toBe('written')
-    expect([Buffer.concat(chunks).toString('utf8') === big, commits, aborts]).toEqual([true, 1, 0])
-
-    seedWsl()
-    const init = new Uint8Array([1, 2, 3])
-    const bin = openFile('fb', undefined, undefined, {
-      filePath: `${WT_PATH}/b.xlsx`,
-      relativePath: 'b.xlsx'
-    })
-    loadEditorBytes(
-      'fb',
-      { bytes: init, fileType: 'xlsx' },
-      createHash('sha256').update(init).digest('hex'),
-      undefined
+it('saves 5 KiB text, 2 MiB staged, and binary bytes across wake; checks zero-arg & disk conflict', async () => {
+  const [t5k, writes]: [string, string[]] = ['a'.repeat(5 * 1024), []]
+  stub(wakeOnce('rt-1'), (r) => (expect(pin(r)).toBe('rt-1'), writes.push(txt(r)), okW('rt-1')))
+  expect(await saveNew('f1', t5k)).toBe('written')
+  expect([writes, getState().openFiles[0]?.isDirty]).toEqual([[t5k], false])
+  obs('editor_save_wake_ok')
+  seed()
+  const chunks: Buffer[] = []
+  let [commits, aborts, snap] = [0, 0, false]
+  const onChunk = (r: R) => (
+    expect(pin(r)).toBe('rt-2'),
+    chunks.push(Buffer.from(String(r.params?.contentBase64 ?? ''), 'base64')),
+    !snap && ((snap = true), wake('rt-2')),
+    ok({}, 'rt-2')
+  )
+  const staged: Record<string, (r: R) => unknown> = {
+    'files.saveBegin': (r) => (expect(pin(r)).toBe('rt-2'), ok({ saveId: 's1' }, 'rt-2')),
+    'files.saveChunk': onChunk,
+    'files.saveCommit': () => ((commits += 1), okW('rt-2')),
+    'files.saveAbort': () => ((aborts += 1), ok({}, 'rt-2'))
+  }
+  stub('rt-2', (r) => staged[r.method]!(r))
+  expect(await saveNew('f2', BIG)).toBe('written')
+  expect([Buffer.concat(chunks).toString('utf8') === BIG, commits, aborts]).toEqual([true, 1, 0])
+  seed()
+  const init = new Uint8Array([1, 2, 3])
+  const sha = createHash('sha256').update(init).digest('hex')
+  const bMeta = { filePath: `${WT}/b.xlsx`, relativePath: 'b.xlsx' }
+  const bin = openFile('fb', undefined, undefined, bMeta)
+  loadEditorBytes('fb', { bytes: init, fileType: 'xlsx' }, sha, undefined)
+  setEditorBytesDraft('fb', { bytes: new Uint8Array(500 * 1024).fill(7), fileType: 'xlsx' })
+  const calls: string[] = []
+  stub(wakeOnce('rt-b'), (r) => (calls.push(`${r.method}:${pin(r)}`), okW('rt-b')))
+  expect(await save(bin, '')).toBe('written')
+  const exp = 'files.writeBase64Chunk:rt-b,files.writeBase64Chunk:rt-b,files.replaceWithUpload:rt-b'
+  expect(calls.join(',')).toBe(exp)
+  seed()
+  const op = acquireEditorFileOperation(getState, openFile('fs', 'old', 'new'))
+  wake('rt-1')
+  expect(() => op.assertAuthorityCurrent()).toThrow(getOwnerChangedMessage())
+  seed()
+  track.mockClear()
+  stub(wakeOnce('rt-1'), () => ok({ ok: false, diskConflict: 'changed' }, 'rt-1'))
+  expect(await saveNew('fc')).toBe('blocked-stale')
+  expect(getState().openFiles[0]?.externalMutation).toBe('changed')
+  obs('editor_save_wake_ok', false)
+})
+it('aborts 2 MiB staged save on pre/mid-upload discard and refuses mid-upload restart', async () => {
+  const runDiscard = async (id: string, at: 'status.get' | 'files.saveChunk') => {
+    const m: string[] = []
+    const step = (r: R) => (
+      m.push(r.method),
+      r.method === at && discardEditorGenerations(editorBufferIdOfView(getState(), id), [id]),
+      r.method === 'status.get'
+        ? (wake('rt-1'), compat('rt-1'))
+        : ok(r.method === 'files.saveBegin' ? { saveId: 's1' } : {}, 'rt-1')
     )
-    setEditorBytesDraft('fb', { bytes: new Uint8Array(500 * 1024).fill(7), fileType: 'xlsx' })
-    const calls: [string, string | undefined][] = []
-    stub({
-      'status.get': wakeOnce('rt-b'),
-      '*': (r) => (calls.push([r.method, r.expectedEnvironmentRuntimeId]), ok({ ok: true }, 'rt-b'))
-    })
-    expect(await save(bin, '')).toBe('written')
-    expect(calls).toEqual([
-      ['files.writeBase64Chunk', 'rt-b'],
-      ['files.writeBase64Chunk', 'rt-b'],
-      ['files.replaceWithUpload', 'rt-b']
-    ])
-
-    seedWsl()
-    const op = acquireEditorFileOperation(useAppStore.getState, openFile('fs', 'old', 'new'))
-    wake('rt-1')
-    expect(() => op.assertAuthorityCurrent()).toThrow(getOwnerChangedMessage())
-
-    seedWsl()
-    track.mockClear()
-    stub({
-      'status.get': wakeOnce('rt-1'),
-      'files.writeIfUnchanged': () => ok({ ok: false, diskConflict: 'changed' }, 'rt-1')
-    })
-    expect(await save(openFile('fc', 'old', 'new'), 'new')).toBe('blocked-stale')
-    expect(useAppStore.getState().openFiles[0]?.externalMutation).toBe('changed')
-    noKey('editor_save_wake_ok')
-  })
-
-  it('aborts 2 MiB staged save on pre/mid-upload discard and refuses mid-upload restart', async () => {
-    const big = 'd'.repeat(2 * 1024 * 1024)
-    const runDiscard = async (id: string, at: 'status.get' | 'files.saveChunk') => {
-      const m: string[] = []
-      stub({
-        '*': (r) => {
-          m.push(r.method)
-          if (r.method === at) {
-            discardEditorGenerations(editorBufferIdOfView(useAppStore.getState(), id), [id])
-          }
-          if (r.method === 'status.get') {
-            return (wake('rt-1'), compat('rt-1'))
-          }
-          return ok(r.method === 'files.saveBegin' ? { saveId: 's1' } : {}, 'rt-1')
-        }
-      })
-      expect(await save(openFile(id, 'old', big), big)).toBe('written')
-      return m
-    }
-    expect(await runDiscard('fp', 'status.get')).toEqual(['status.get'])
-    const mid = await runDiscard('fm', 'files.saveChunk')
-    expect([
-      mid.includes('files.saveCommit'),
-      mid.includes('files.read'),
-      mid.includes('files.saveAbort')
-    ]).toEqual([false, false, true])
-    expect(track).not.toHaveBeenCalled()
-
-    let chunks = 0
-    stub({
-      'status.get': wakeOnce('rt-1'),
-      'files.saveBegin': () => ok({ saveId: 's2' }, 'rt-1'),
-      'files.saveChunk': () => ((chunks += 1), wake('rt-other'), ok({}, 'rt-1')),
-      '*': () => ok({}, 'rt-other')
-    })
-    await expect(save(openFile('fr', 'old', big), big)).rejects.toThrow()
-    expect(chunks).toBe(1)
-    noKey('editor_save_wake_ok')
-  })
-
-  it('refuses re-pair, moved dir, same-revision WSL GUID swap, and pending reuse with 0 mutations', async () => {
-    const blocked = async (id: string, mutate: () => void, rt = 'rt-1') => {
-      let sent = 0
-      stub({
-        'status.get': () => (mutate(), wake(rt), compat(rt)),
-        '*': () => ((sent += 1), ok({ ok: true }, rt))
-      })
-      await expect(save(openFile(id, 'old', 'new'), 'new')).rejects.toThrow(
-        getOwnerChangedMessage()
-      )
-      expect(sent).toBe(0)
-    }
-    await blocked('f-rp', () =>
-      replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: 2, pairingRevision: 2 }], {
-        retired: [ENV],
-        sameHost: []
-      })
-    )
-    hasKey('editor_save_owner_changed')
-    noKey('editor_save_wake_ok')
-
-    seedWsl()
-    await blocked('f-mv', () =>
-      useAppStore.setState({ worktreesByRepo: { r: [wt('/home/dev/moved')] } })
-    )
-
-    seedWsl('rt-0', 2)
-    setWsl(2, 'ka', D1)
-    await blocked('f-guid', () => (setWsl(2, 'ka', null), setWsl(2, 'ka', D2)), 'rt-x')
-
-    seedWsl('rt-0', 3)
-    setWsl(3, 'ko', D1)
-    setWsl(4, 'ko', D1)
-    await blocked('f-pend', () => (setWsl(5, undefined, D1), setWsl(4, undefined, D1)), 'rt-p')
-  })
-
-  it('retains format proof across flush G+1, pins wire IDs, rejects B->C & A!=B, preserves fallback', async () => {
-    const envTarget = { kind: 'environment' as const, environmentId: ENV }
-    const fmt = (text: string) => ok({ kind: 'formatted', text }, 'rt-b')
-    fmtOn()
-    let flushes = 0
-    const stop = registerEditorFrameFlush('ff', async () => {
-      if (++flushes === 2) {
-        wake('rt-b')
+    stub(step, step)
+    expect(await saveNew(id, BIG)).toBe('written')
+    return m
+  }
+  expect(await runDiscard('fp', 'status.get')).toEqual(['status.get'])
+  const mid = await runDiscard('fm', 'files.saveChunk')
+  expect([mid.includes('files.saveCommit'), mid.includes('files.read')]).toEqual([false, false])
+  expect(mid.includes('files.saveAbort')).toBe(true)
+  expect(track).not.toHaveBeenCalled()
+  let chunks = 0
+  const rst: Record<string, () => unknown> = {
+    'files.saveBegin': () => ok({ saveId: 's2' }, 'rt-1'),
+    'files.saveChunk': () => ((chunks += 1), wake('rt-other'), ok({}, 'rt-1'))
+  }
+  stub(wakeOnce('rt-1'), (r) => (rst[r.method] ? rst[r.method]!() : ok({}, 'rt-other')))
+  await expect(saveNew('fr', BIG)).rejects.toThrow()
+  expect(chunks).toBe(1)
+  obs('editor_save_wake_ok', false)
+})
+it('refuses re-pair, moved dir, same-revision WSL GUID swap, and pending reuse with 0 mutations', async () => {
+  const blocked = async (id: string, mutate: () => void, rt = 'rt-1') => {
+    let sent = 0
+    const onSt = () => (mutate(), wake(rt), compat(rt))
+    stub(onSt, () => ((sent += 1), okW(rt)))
+    await expect(saveNew(id)).rejects.toThrow(getOwnerChangedMessage())
+    expect(sent).toBe(0)
+  }
+  const r2 = [{ id: ENV, createdAt: 2, pairingRevision: 2 }]
+  await blocked('f-rp', () => setRevs(r2, { retired: [ENV], sameHost: [] }))
+  obs('editor_save_owner_changed')
+  obs('editor_save_wake_ok', false)
+  seed()
+  await blocked('f-mv', () => setState({ worktreesByRepo: { r: [wt('/home/dev/moved')] } }))
+  seed('rt-0', { rev: 2 })
+  setWsl(2, 'ka', D1)
+  await blocked('f-guid', () => (setWsl(2, 'ka', null), setWsl(2, 'ka', D2)), 'rt-x')
+  seed('rt-0', { rev: 3 })
+  setWsl(3, 'ko', D1)
+  setWsl(4, 'ko', D1)
+  await blocked('f-pend', () => (setWsl(5, undefined, D1), setWsl(4, undefined, D1)), 'rt-p')
+})
+it('retains format proof across flush G+1, rejects B->C swap, and preserves formatter fallback', async () => {
+  seed('rt-0', { fmt: true })
+  let [flushes, seen]: [number, string[]] = [0, []]
+  const stop = registerEditorFrameFlush('ff', async () => (++flushes === 2 && wake('rt-b'), true))
+  const rec = (r: R, res: unknown) => (seen.push(`${r.method}:${pin(r)}:${txt(r)}`), res)
+  stubFmt(
+    'rt-b',
+    (r) => rec(r, fmtOk('fmt-b')),
+    (r) => rec(r, okW())
+  )
+  try {
+    expect(await saveNew('ff', 'raw')).toBe('written')
+  } finally {
+    stop()
+  }
+  expect(seen).toEqual(['files.formatText:rt-b:raw', 'files.writeIfUnchanged:rt-b:fmt-b'])
+  seed('rt-0', { fmt: true })
+  let [phase, writes]: ['f' | 'w', string[]] = ['f', []]
+  const rtOf = () => (phase === 'f' ? 'rt-b' : 'rt-c')
+  const onSwapF = () => ((phase = 'w'), cc.clearRuntimeCompatibilityCache(ENV), fmtOk('from-b'))
+  const onSwapSt = () => (wake(rtOf()), compat(rtOf()))
+  stubFmt(onSwapSt, onSwapF, (r) => (writes.push(r.method), okW('rt-c')))
+  await expect(saveNew('fs', 'raw')).rejects.toThrow()
+  expect(writes).toEqual([])
+  obs('editor_save_owner_changed', false)
+  seed('rt-0', { fmt: true })
+  let [fmtCalls, fb]: [number, string[]] = [0, []]
+  const failFmt = () => ((fmtCalls += 1), err('runtime_error'))
+  stubFmt('rt-b', failFmt, (r) => (fb.push(txt(r)), okW()))
+  expect(await saveNew('ffb', 'raw')).toBe('written')
+  expect([fmtCalls, fb]).toEqual([1, ['raw']])
+})
+it('refreshes stale compat cache once for explicit Overwrite pin and rejects genuine mismatch', async () => {
+  seed('rt-a', { warm: true })
+  let [statusCalls, writes]: [number, string[]] = [0, []]
+  const onSt = () => (++statusCalls === 2 && wake('rt-b'), compat('rt-b'))
+  stub(onSt, (r) => (writes.push(`${r.method}:${pin(r)}:${txt(r)}`), okW('rt-b')))
+  expect(await saveNew('fo', 'over', 'overwrite')).toBe('written')
+  expect([statusCalls, writes]).toEqual([2, ['files.write:rt-b:over']])
+  for (const isWarm of [false, true]) {
+    seed('rt-a', { warm: isWarm })
+    let [badStatus, badSent, beforeSend] = [0, 0, vi.fn()]
+    const stFn = () => ((badStatus += 1), compat('rt-b'))
+    stub(stFn, () => ((badSent += 1), okW('rt-b')))
+    const o = { expectedEnvironmentRuntimeId: 'rt-wrong', beforeSend }
+    await expect(callRuntimeRpc(TGT, 'files.write', {}, o)).rejects.toBeInstanceOf(ChangedErr)
+    expect([badStatus, badSent, beforeSend.mock.calls.length]).toEqual([1, 0, 0])
+  }
+})
+it('refreshes inferred pin once on unsent runtime_environment_changed without retargeting explicit pins', async () => {
+  const retryA = (pins: (string | undefined)[], next: unknown) => (r: R) => (
+    pins.push(pin(r)),
+    pin(r) === 'rt-a' ? (wake('rt-b'), moved()) : next
+  )
+  seed('rt-a', { fmt: true, warm: true })
+  const [fmtPins, writes]: [(string | undefined)[], string[]] = [[], []]
+  const recInf = (r: R) => (writes.push(`${pin(r)}:${txt(r)}`), okW())
+  stubFmt('rt-b', retryA(fmtPins, fmtOk('fmt-b')), recInf)
+  expect(await saveNew('f-inf', 'raw')).toBe('written')
+  expect([fmtPins, writes]).toEqual([['rt-a', 'rt-b'], ['rt-b:fmt-b']])
+  seed('rt-a', { warm: true })
+  const artPins: (string | undefined)[] = []
+  stub('rt-b', retryA(artPins, okW()))
+  await artWrite()
+  expect(artPins).toEqual(['rt-a', 'rt-b'])
+  seed('rt-a', { warm: true })
+  const explicitPins: (string | undefined)[] = []
+  stub('rt-b', (r) => (explicitPins.push(pin(r)), moved()))
+  await expect(artWrite('rt-a')).rejects.toThrow(ID_ERR)
+  expect(explicitPins).toEqual(['rt-a'])
+})
+it('validates folder workspace once on no-transform save and refuses folder move during async format', async () => {
+  const [fp, cp] = ['/home/dev/folder', '/home/dev/folder/sub']
+  const folders = [makeFolderWorkspace({ id: 'fw', folderPath: fp })]
+  const repos = [repo('rs', `${fp}/ssh`, 'ssh:box'), repo('rc', cp)]
+  const extra = { worktreeId: 'folder:fw', filePath: `${cp}/note.ts`, relativePath: 'sub/note.ts' }
+  const seedFolder = (fmt: boolean) => (
+    seed('rt-1', { fmt }),
+    setState({ folderWorkspaces: folders, repos }),
+    openFile('f-fw', 'old', 'new', extra)
+  )
+  const f1 = seedFolder(false)
+  const spy = vi.spyOn(folders, 'filter')
+  let preSend = -1
+  const onF1St = () => ((preSend = spy.mock.calls.length), compat('rt-1'))
+  stub(onF1St, () => okW('rt-1'))
+  const p1 = save(f1, 'new')
+  spy.mockClear()
+  expect(await p1).toBe('written')
+  expect(preSend).toBe(2)
+  spy.mockRestore()
+  const f2 = seedFolder(true)
+  let movedWrites = 0
+  const movedFw = [makeFolderWorkspace({ id: 'fw', folderPath: '/home/dev/moved' })]
+  const mvFmt = () => (setState({ folderWorkspaces: movedFw }), fmtOk('fmt', 'rt-1'))
+  stubFmt('rt-1', mvFmt, () => ((movedWrites += 1), okW('rt-1')))
+  await expect(save(f2, 'new')).rejects.toThrow(getOwnerChangedMessage())
+  expect(movedWrites).toBe(0)
+})
+it('writes queued Save B after waking Save A and skips discarded queued saves', async () => {
+  const run = async (id: string, discard: boolean) => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let [probes, out]: [number, string[]] = [0, []]
+    const onSt = async () => {
+      if (++probes === 1) {
+        await gate
+        wake('rt-1')
       }
-      return true
-    })
-    const seen: [string, string | undefined, unknown][] = []
-    const rec = (r: Req, res: unknown) => (
-      seen.push([r.method, r.expectedEnvironmentRuntimeId, r.params?.content]),
-      res
-    )
-    stub({
-      'status.get': () => compat('rt-b'),
-      'files.formatText': (r) => rec(r, fmt('fmt-b')),
-      'files.writeIfUnchanged': (r) => rec(r, ok({ ok: true }, 'rt-b'))
-    })
-    try {
-      expect(await save(openFile('ff', 'old', 'raw'), 'raw')).toBe('written')
-    } finally {
-      stop()
+      return compat('rt-1')
     }
-    expect(seen).toEqual([
-      ['files.formatText', 'rt-b', 'raw'],
-      ['files.writeIfUnchanged', 'rt-b', 'fmt-b']
-    ])
-
-    fmtOn()
-    let phase: 'f' | 'w' = 'f'
-    const writes: string[] = []
-    stub({
-      'status.get': () => {
-        const rt = phase === 'f' ? 'rt-b' : 'rt-c'
-        return (wake(rt), compat(rt))
-      },
-      'files.formatText': () => ((phase = 'w'), clearRuntimeCompatibilityCache(ENV), fmt('from-b')),
-      '*': (r) => (writes.push(r.method), ok({ ok: true }, 'rt-c'))
-    })
-    await expect(save(openFile('fs', 'old', 'raw'), 'raw')).rejects.toThrow()
-    expect(writes).toEqual([])
-    noKey('editor_save_owner_changed')
-
-    fmtOn()
-    const fb: string[] = []
-    stub({
-      'status.get': () => compat('rt-b'),
-      'files.formatText': () => ({
-        id: 'e',
-        ok: false,
-        error: { code: 'runtime_error', message: 'fail' }
-      }),
-      'files.writeIfUnchanged': (r) => (fb.push(textOf(r)), ok({ ok: true }, 'rt-b'))
-    })
-    expect(await save(openFile('ffb', 'old', 'raw'), 'raw')).toBe('written')
-    expect(fb).toEqual(['raw'])
-
-    clearRuntimeCompatibilityCache(ENV)
-    const beforeSend = vi.fn()
-    stub({ 'status.get': () => compat('rt-b') })
-    const bad = callRuntimeRpc(
-      envTarget,
-      'files.write',
-      {},
-      { expectedEnvironmentRuntimeId: 'rt-a', beforeSend }
-    )
-    await expect(bad).rejects.toBeInstanceOf(RuntimeConnectionChangedBeforeSendError)
-    expect(beforeSend).not.toHaveBeenCalled()
-
-    clearRuntimeCompatibilityCache(ENV)
-    let artPin: string | undefined
-    stub({
-      'status.get': () => compat('rt-art'),
-      'files.writeTerminalArtifact': (r) => (
-        (artPin = r.expectedEnvironmentRuntimeId),
-        ok({ ok: true }, 'rt-art')
-      )
-    })
-    await writeRuntimeTerminalArtifactFile({
-      target: envTarget,
-      worktreeId: 'wt',
-      absolutePath: '/tmp/a.txt',
-      grantId: 'g1',
-      content: 'hi'
-    })
-    expect(artPin).toBe('rt-art')
-  })
-
-  it('writes queued Save B after waking Save A and skips discarded queued saves', async () => {
-    const run = async (id: string, discard: boolean) => {
-      let release!: () => void
-      const gate = new Promise<void>((r) => (release = r))
-      let probes = 0
-      const out: string[] = []
-      stub({
-        'status.get': async () => {
-          if (++probes === 1) {
-            await gate
-            wake('rt-1')
-          }
-          return compat('rt-1')
-        },
-        'files.writeIfUnchanged': (r) => (out.push(textOf(r)), ok({ ok: true }, 'rt-1'))
-      })
-      const a = save(openFile(id, 'init', 'A'), 'A')
-      await vi.waitFor(() => expect(probes).toBe(1))
-      const st = useAppStore.getState()
-      st.setEditorDraft(id, 'B')
-      st.markFileDirty(id, true)
-      const b = save(useAppStore.getState().openFiles[0]!, 'B')
-      if (discard) {
-        discardEditorGenerations(editorBufferIdOfView(useAppStore.getState(), id), [id])
-      }
-      release()
-      expect(await Promise.all([a, b])).toEqual(['written', 'written'])
-      return out
+    stub(onSt, (r) => (out.push(txt(r)), okW('rt-1')))
+    const a = save(openFile(id, 'init', 'A'), 'A')
+    await vi.waitFor(() => expect(probes).toBe(1))
+    getState().setEditorDraft(id, 'B')
+    getState().markFileDirty(id, true)
+    const b = save(getState().openFiles[0]!, 'B')
+    if (discard) {
+      discardEditorGenerations(editorBufferIdOfView(getState(), id), [id])
     }
-    expect(await run('fq', false)).toEqual(['A', 'B'])
-    seedWsl()
-    expect(await run('fqd', true)).toEqual([])
-  })
-
-  it('uses O(1) fast path in liveEditorSaveWriter with fallbacks and 0 scans on unrelated failures', async () => {
-    const tracked = Array.from({ length: 750 }, (_, j) =>
-      makeOpenFile({
-        id: `v-${j}`,
-        filePath: `${WT_PATH}/f${j}.ts`,
-        worktreeId: 'wt',
-        runtimeEnvironmentId: ENV
-      })
-    )
-    const src = tracked[0]!
-    const pick = (id: string, ids: string[]) =>
-      liveEditorSaveWriter(useAppStore.getState(), id, ids, 'user', src)
-    const spyFilter = vi.spyOn(tracked, 'filter')
-    useAppStore.setState({ openFiles: tracked })
-    expect(pick('v-0', ['v-0'])).toBe(src)
-    expect(spyFilter).not.toHaveBeenCalled()
-
-    const twin: OpenFile = { ...src, id: 'v-twin' }
-    useAppStore.setState({ openFiles: [twin] })
-    expect(pick('v-0', ['v-twin'])).toBe(twin)
-
-    const rightDup: OpenFile = { ...src, id: 'v-dup' }
-    useAppStore.setState({ openFiles: [{ ...tracked[1]!, id: 'v-dup' }, rightDup] })
-    expect(pick('v-dup', ['v-dup'])).toBe(rightDup)
-
-    const csv = openFile('fc', 'a', 'b', { csvPreviewOnly: true })
-    const openCopy = useAppStore.getState().openFiles.slice()
-    const spyFind = vi.spyOn(openCopy, 'find')
-    useAppStore.setState({ openFiles: openCopy })
-    stub({})
-    const req = save(csv, 'b')
-    const before = spyFind.mock.calls.length
-    await expect(req).rejects.toThrow('Large CSV previews are read-only.')
-    expect(spyFind).toHaveBeenCalledTimes(before)
-    expect(track).not.toHaveBeenCalled()
-  })
+    release()
+    expect(await Promise.all([a, b])).toEqual(['written', 'written'])
+    return out
+  }
+  expect(await run('fq', false)).toEqual(['A', 'B'])
+  seed()
+  expect(await run('fqd', true)).toEqual([])
+})
+it('uses O(1) fast path in liveEditorSaveWriter with fallbacks and 0 scans on unrelated failures', async () => {
+  const baseV = { worktreeId: 'wt', runtimeEnvironmentId: ENV }
+  const tracked = Array.from({ length: 750 }, (_, j) =>
+    makeOpenFile({ ...baseV, id: `v-${j}`, filePath: `${WT}/f${j}.ts` })
+  )
+  const [src, spyFilter] = [tracked[0]!, vi.spyOn(tracked, 'filter')]
+  const pick = (id: string, ids: string[]) => liveEditorSaveWriter(getState(), id, ids, 'user', src)
+  setState({ openFiles: tracked })
+  expect([pick('v-0', ['v-0']) === src, spyFilter.mock.calls.length]).toEqual([true, 0])
+  const twin: OpenFile = { ...src, id: 'v-twin' }
+  const rightDup: OpenFile = { ...src, id: 'v-dup' }
+  setState({ openFiles: [twin] })
+  expect(pick('v-0', ['v-twin'])).toBe(twin)
+  setState({ openFiles: [{ ...tracked[1]!, id: 'v-dup' }, rightDup] })
+  expect(pick('v-dup', ['v-dup'])).toBe(rightDup)
+  const csv = openFile('fc', 'a', 'b', { csvPreviewOnly: true })
+  const openCopy = getState().openFiles.slice()
+  const spyFind = vi.spyOn(openCopy, 'find')
+  setState({ openFiles: openCopy })
+  stub('rt-1')
+  const req = save(csv, 'b')
+  const before = spyFind.mock.calls.length
+  await expect(req).rejects.toThrow('Large CSV previews are read-only.')
+  expect([spyFind.mock.calls.length, track.mock.calls.length]).toEqual([before, 0])
 })

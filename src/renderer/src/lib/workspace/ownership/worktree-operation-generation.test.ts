@@ -18,7 +18,10 @@ import {
   type WorktreeOperationGenerationSnapshot
 } from './worktree-operation-generation'
 import type { WorktreeOperationRoute } from './worktree-operation-route'
-import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  installSharedBotHostCatalog,
+  sharedBotHostsAnswered
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 const ENV = 'relayed-wsl:windows:wsl%3AUbuntu'
 const route: WorktreeOperationRoute = { executionHostId: null, runtimeEnvironmentId: ENV }
@@ -97,10 +100,9 @@ it('holds non-SSH snapshot across proven wake, stale runtimeSshGeneration, and s
 })
 
 it('fails closed for re-paired, pending, removed, undefined-pairing, and SSH generation bumps', () => {
-  const rev = (
-    r: number,
-    c: Parameters<typeof replaceRuntimeEnvironmentRevisions>[1] = { retired: [], sameHost: [] }
-  ) => replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: r, pairingRevision: r }], c)
+  type C = Parameters<typeof replaceRuntimeEnvironmentRevisions>[1]
+  const rev = (r: number, c: C = { retired: [], sameHost: [] }) =>
+    replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: r, pairingRevision: r }], c)
   const cases: (() => void)[] = [
     () => rev(2, { retired: [ENV], sameHost: [] }),
     () => rev(2, { retired: [], sameHost: [], pending: [{ id: ENV, fromRevision: 1 }] }),
@@ -117,17 +119,14 @@ it('fails closed for re-paired, pending, removed, undefined-pairing, and SSH gen
   expect(undefSnap.runtimePairingRevision).toBeUndefined()
   rev(5)
   connectionMovesTo('runtime-1')
-  expect(
-    holdWorktreeOperationGenerationSnapshot(undefSnap, 'runtime-1').runtimePairingRevision
-  ).toBeUndefined()
+  const heldUndef = holdWorktreeOperationGenerationSnapshot(undefSnap, 'runtime-1')
+  expect(heldUndef.runtimePairingRevision).toBeUndefined()
   expectHeldRefused(undefSnap, 'runtime-1')
-
   const nestedRoute = { executionHostId: 'ssh:box' as const, runtimeEnvironmentId: ENV }
   const nestedSnap = captureWorktreeOperationGenerationSnapshot(nestedRoute)
   connectionMovesTo('runtime-1')
   useAppStore.getState().markEnvironmentSshStateStale(ENV)
   expectHeldRefused(nestedSnap, 'runtime-1', nestedRoute)
-
   const ssh = (status: 'connected' | 'disconnected') => ({
     targetId: 'box',
     status,
@@ -136,36 +135,29 @@ it('fails closed for re-paired, pending, removed, undefined-pairing, and SSH gen
   })
   const nestedTargetSnap = captureWorktreeOperationGenerationSnapshot(nestedRoute)
   connectionMovesTo('runtime-2')
-  useAppStore.getState().setEnvironmentSshConnectionState(ENV, 'box', ssh('connected'))
-  useAppStore.getState().setEnvironmentSshConnectionState(ENV, 'box', ssh('disconnected'))
+  const st = useAppStore.getState()
+  st.setEnvironmentSshConnectionState(ENV, 'box', ssh('connected'))
+  st.setEnvironmentSshConnectionState(ENV, 'box', ssh('disconnected'))
   expectHeldRefused(nestedTargetSnap, 'runtime-2', nestedRoute)
-
   const directRoute = { executionHostId: 'ssh:box' as const, runtimeEnvironmentId: null }
   const directSnap = captureWorktreeOperationGenerationSnapshot(directRoute)
-  useAppStore.getState().setSshConnectionState('box', ssh('connected'))
-  useAppStore.getState().setSshConnectionState('box', ssh('disconnected'))
+  st.setSshConnectionState('box', ssh('connected'))
+  st.setSshConnectionState('box', ssh('disconnected'))
   expect(holdWorktreeOperationGenerationSnapshot(directSnap, 'runtime-2')).toBe(directSnap)
   expect(() => assertSnap(directSnap, directRoute)).toThrow('moved')
 })
 
-it('handles unregistered hosts strictly and holds shared bot hosts while active', () => {
+it('handles unregistered hosts strictly and holds shared bot hosts while active', async () => {
   replaceRuntimeEnvironmentRevisions([])
   expect(captureWorktreeOperationMachineContinuity(ENV)?.isProven()).toBe(false)
-
-  const sharedEnv = 'shared-bot:env'
-  const host = {
-    environmentId: sharedEnv,
-    shareId: 's',
-    botId: 'b',
-    botName: 'S',
-    ownerName: 'O',
-    link: { kind: 'connected' as const }
-  }
-  const s = { sharing: true, hosts: [host], requests: [] }
+  const [sharedEnv, link] = ['shared-bot:env', { kind: 'connected' as const }]
+  const h = { environmentId: sharedEnv, shareId: 's', botId: 'b', botName: 'S', ownerName: 'O' }
+  const s = { sharing: true, hosts: [{ ...h, link }], requests: [] }
   const onChanged = (cb: (x: typeof s) => void) => (cb(s), () => {})
   vi.stubGlobal('window', { api: { sharedBotHosts: { onChanged, list: async () => s } } })
   const stop = installSharedBotHostCatalog()
   try {
+    await sharedBotHostsAnswered()
     const sharedRoute = { executionHostId: null, runtimeEnvironmentId: sharedEnv }
     const sharedFence = guard(sharedRoute)
     connectionMovesTo('r-s', sharedEnv)

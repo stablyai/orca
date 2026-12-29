@@ -13,18 +13,11 @@ import {
 } from '@/lib/confirmation/confirmation-dialog-context'
 import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/ownership/worktree-operation-generation'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import {
-  advanceRuntimeEnvironmentConnectionGeneration,
-  clearRuntimeEnvironmentConnectionGenerations,
-  recordRuntimeEnvironmentRuntimeId
-} from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import * as cg from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
-import {
-  runtimeEnvironment,
-  runtimeStatusEntry
-} from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import * as lf from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -449,107 +442,75 @@ it('does not repeat an auto save that ended after its view closed', async () => 
   }
 })
 
-// Race: saving a combined-diff section on a sleeping WSL host wakes it (G -> G+1); pre-send and
-// post-write ownership checks must hold to the woken runtime and record editor_save_wake_ok.
+// Race: combined-diff section save across WSL wake holds to woken runtime and records wake once.
 it('saves a remote combined-diff section across WSL wake after idle stop, counts wake once, and counts post-write owner change', async () => {
-  const env = 'wsl:Ubuntu'
+  const [env, wtPath] = ['wsl:Ubuntu', '/home/dev/repo']
   const host = `runtime:${encodeURIComponent(env)}` as const
-  const wtPath = '/home/dev/repo'
   const makeWt = (path: string) =>
     makeWorktree({ id: 'wt-d', repoId: 'r-d', path, hostId: host, runtimeOwnerEnvironmentId: env })
-  clearRuntimeCompatibilityCache()
-  clearRuntimeEnvironmentConnectionGenerations()
+  const reset = () => (
+    replaceRuntimeEnvironmentRevisions([]),
+    clearRuntimeCompatibilityCache(),
+    cg.clearRuntimeEnvironmentConnectionGenerations()
+  )
+  reset()
   replaceRuntimeEnvironmentRevisions([{ id: env, createdAt: 1, pairingRevision: 1 }])
-  recordRuntimeEnvironmentRuntimeId(env, 'rt-0')
-  const remoteFile = makeOpenFile({
-    id: 'all-wsl',
-    worktreeId: 'wt-d',
-    filePath: wtPath,
-    runtimeEnvironmentId: env,
-    mode: 'diff'
-  })
+  cg.recordRuntimeEnvironmentRuntimeId(env, 'rt-0')
+  const fMeta = { id: 'all-wsl', worktreeId: 'wt-d', filePath: wtPath, runtimeEnvironmentId: env }
+  const rf = makeOpenFile({ ...fMeta, mode: 'diff' })
+  const r = { id: 'r-d', path: wtPath, displayName: 'r', badgeColor: '#000', addedAt: 1 }
   useAppStore.setState({
-    runtimeEnvironments: [runtimeEnvironment(env, 'rt-0', 1)],
+    runtimeEnvironments: [lf.runtimeEnvironment(env, 'rt-0', 1)],
     runtimeEnvironmentCatalogHydrated: true,
-    runtimeStatusByEnvironmentId: new Map([[env, runtimeStatusEntry('rt-0', true)]]),
-    repos: [
-      {
-        id: 'r-d',
-        path: wtPath,
-        displayName: 'r',
-        badgeColor: '#000',
-        addedAt: 1,
-        executionHostId: host
-      }
-    ],
+    runtimeStatusByEnvironmentId: new Map([[env, lf.runtimeStatusEntry('rt-0', true)]]),
+    repos: [{ ...r, executionHostId: host }],
     worktreesByRepo: { 'r-d': [makeWt(wtPath)] },
-    openFiles: [remoteFile]
+    openFiles: [rf]
   })
-  const loaded = acquireEditorFileOperation(useAppStore.getState, remoteFile, {
-    filePath: `${wtPath}/edited.ts`,
-    worktreePath: wtPath
-  })
+  const res = { filePath: `${wtPath}/edited.ts`, worktreePath: wtPath }
+  const loaded = acquireEditorFileOperation(useAppStore.getState, rf, res)
   useAppStore.getState().markEnvironmentSshStateStale(env)
-  const syncedFile = useAppStore.getState().openFiles[0]!
-  const remoteSection: DiffSection = {
-    ...editedSection(() => {}),
-    operation: { ...loaded, context: { ...loaded.context, worktreePath: wtPath } }
-  }
-  const writes: string[] = []
-  const track = vi.fn()
+  const op = { ...loaded, context: { ...loaded.context, worktreePath: wtPath } }
+  const [writes, track]: [string[], ReturnType<typeof vi.fn>] = [[], vi.fn()]
   let [woke, moveOnWrite] = [false, false]
-  vi.stubGlobal('api', {
-    telemetryTrack: track,
-    runtimeEnvironments: {
-      call: vi.fn(async (req: { method: string; params?: { content?: string } }) => {
-        if (req.method === 'status.get') {
-          if (!woke) {
-            woke = true
-            advanceRuntimeEnvironmentConnectionGeneration(env)
-            recordRuntimeEnvironmentRuntimeId(env, 'rt-1')
-          }
-          return createCompatibleRuntimeStatusResponse('rt-1')
-        }
-        writes.push(String(req.params?.content ?? ''))
-        if (moveOnWrite) {
-          useAppStore.setState({ worktreesByRepo: { 'r-d': [makeWt('/home/dev/moved')] } })
-        }
-        return { id: 'w', ok: true, result: { ok: true }, _meta: { runtimeId: 'rt-1' } }
-      })
+  const onWake = () => (
+    (woke = true),
+    cg.advanceRuntimeEnvironmentConnectionGeneration(env),
+    cg.recordRuntimeEnvironmentRuntimeId(env, 'rt-1')
+  )
+  const call = vi.fn(async (req: { method: string; params?: { content?: string } }) => {
+    if (req.method === 'status.get') {
+      return (!woke && onWake(), createCompatibleRuntimeStatusResponse('rt-1'))
     }
+    writes.push(String(req.params?.content ?? ''))
+    if (moveOnWrite) {
+      useAppStore.setState({ worktreesByRepo: { 'r-d': [makeWt('/home/dev/moved')] } })
+    }
+    return { id: 'w', ok: true, result: { ok: true }, _meta: { runtimeId: 'rt-1' } }
   })
+  vi.stubGlobal('api', { telemetryTrack: track, runtimeEnvironments: { call } })
   try {
-    const { result } = renderSectionSave(() => {}, null, remoteSection, syncedFile)
+    const sec: DiffSection = { ...editedSection(() => {}), operation: op }
+    const { result } = renderSectionSave(() => {}, null, sec, useAppStore.getState().openFiles[0]!)
     const save = async (next?: string) => {
       if (next !== undefined) {
-        act(() =>
-          result.current.setSections((p) =>
-            p.map((s) => ({ ...s, modifiedContent: next, dirty: true }))
-          )
-        )
+        const up = (p: DiffSection[]) =>
+          p.map((s) => ({ ...s, modifiedContent: next, dirty: true }))
+        act(() => result.current.setSections(up))
       }
       await act(async () => void (await result.current.handleSectionSaveRef.current(0)))
     }
     await save()
     expect([writes, result.current.sections[0]?.dirty]).toEqual([['typed, not saved\n'], false])
-    expect(track).toHaveBeenCalledTimes(1)
     expect(track).toHaveBeenCalledWith('remote_outcome_observed', { key: 'editor_save_wake_ok' })
     await save('second\n')
-    expect([writes, result.current.sections[0]?.dirty]).toEqual([
-      ['typed, not saved\n', 'second\n'],
-      false
-    ])
-    expect(track).toHaveBeenCalledTimes(1)
+    expect([writes, track.mock.calls.length]).toEqual([['typed, not saved\n', 'second\n'], 1])
     moveOnWrite = true
     await save('third\n')
-    expect(result.current.sections[0]?.dirty).toBe(true)
-    expect(track).toHaveBeenCalledTimes(2)
-    expect(track).toHaveBeenLastCalledWith('remote_outcome_observed', {
-      key: 'editor_save_owner_changed'
-    })
+    expect([result.current.sections[0]?.dirty, track.mock.calls.length]).toEqual([true, 2])
+    const movedKey = { key: 'editor_save_owner_changed' }
+    expect(track).toHaveBeenLastCalledWith('remote_outcome_observed', movedKey)
   } finally {
-    replaceRuntimeEnvironmentRevisions([])
-    clearRuntimeCompatibilityCache()
-    clearRuntimeEnvironmentConnectionGenerations()
+    reset()
   }
 })

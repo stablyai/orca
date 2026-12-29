@@ -61,33 +61,44 @@ import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline
 import { isActiveMoveSourcePath } from '@/lib/editor/file-operations/editor-path-move-inflight'
 import { RuntimeConnectionChangedError } from '@/runtime/files/mutations/runtime-file-mutation-rpc'
 
-async function resolveSaveTransform(
+function startSaveTransform(
   store: AppStoreApi,
   liveFile: OpenFile,
   request: EditorSaveRequest,
   buffered: string,
-  operation: EditorSaveOperation
-): Promise<{ content: string; provenRuntimeId?: string } | 'discarded'> {
-  let provenRuntimeId: string | undefined
-  const transformed = editorSaveTransform(
-    store,
-    liveFile,
-    request,
-    buffered,
-    operation,
-    (id) => (provenRuntimeId = id)
-  )
-  if (!transformed) {
-    return { content: buffered }
+  operation: EditorSaveOperation,
+  onProvenRuntime: (id: string) => void
+): Promise<string | null> | null {
+  const p = editorSaveTransform(store, liveFile, request, buffered, operation, onProvenRuntime)
+  return p
+    ? p.catch((e) => (e instanceof EditorSaveDiscardedError ? null : Promise.reject(e)))
+    : null
+}
+
+function finalizeSaveContext(
+  operation: EditorSaveOperation,
+  revalidate: boolean,
+  provenRuntimeId: string | undefined
+) {
+  if (revalidate) {
+    operation.assertAuthorityCurrent(provenRuntimeId)
   }
-  try {
-    return { content: await transformed, provenRuntimeId }
-  } catch (error) {
-    if (error instanceof EditorSaveDiscardedError) {
-      return 'discarded'
-    }
-    throw error
-  }
+  const ctx = operation.mutationContext()
+  return provenRuntimeId ? { ...ctx, expectedEnvironmentRuntimeId: provenRuntimeId } : ctx
+}
+
+function makeWrittenRecorder(
+  operation: EditorSaveOperation,
+  beforeConnectionGeneration: number | null,
+  discarded: () => boolean
+): () => void {
+  return () =>
+    observeRemoteEditorSaveOutcome({
+      kind: 'written',
+      operation,
+      beforeConnectionGeneration,
+      discarded: discarded()
+    })
 }
 
 function handleFailedSaveInvocation(request: EditorSaveRequest): EditorSaveResult {
@@ -223,15 +234,24 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (trigger === 'overwrite' && hasUnreadableText(buffered) && !hasEditorBytesDraft(fileId)) {
       return 'not-utf8'
     }
-    if (trigger !== 'autosave') {
+    const forked = trigger !== 'autosave'
+    if (forked) {
       operation = operation.forkForSave()
     }
     const beforeConnectionGeneration = operation.activeConnectionGeneration()
-    const transformed = await resolveSaveTransform(store, liveFile, request, buffered, operation)
-    if (transformed === 'discarded') {
+    let formatProvenRuntimeId: string | undefined
+    const pendingTransform = startSaveTransform(
+      store,
+      liveFile,
+      request,
+      buffered,
+      operation,
+      (id) => (formatProvenRuntimeId = id)
+    )
+    const transformedContent = pendingTransform ? await pendingTransform : buffered
+    if (transformedContent === null) {
       return nothingToWrite
     }
-    const { content: transformedContent, provenRuntimeId: formatProvenRuntimeId } = transformed
     if (
       trigger === 'autosave' &&
       hasPendingEditorBufferChange(store.getState(), fileId) &&
@@ -239,11 +259,11 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     ) {
       return 'failed'
     }
-    operation.assertAuthorityCurrent(formatProvenRuntimeId)
-    const fileContext = operation.mutationContext()
-    const writeContext = formatProvenRuntimeId
-      ? { ...fileContext, expectedEnvironmentRuntimeId: formatProvenRuntimeId }
-      : fileContext
+    const fileContext = finalizeSaveContext(
+      operation,
+      !forked || pendingTransform !== null,
+      formatProvenRuntimeId
+    )
     const connectionId = fileContext.connectionId
     const assertWriterCurrent = makeAssertWriterCurrent(
       store,
@@ -253,18 +273,12 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       trigger,
       formatProvenRuntimeId
     )
-    const recordWritten = () =>
-      observeRemoteEditorSaveOutcome({
-        kind: 'written',
-        operation,
-        beforeConnectionGeneration,
-        discarded: discarded()
-      })
+    const recordWritten = makeWrittenRecorder(operation, beforeConnectionGeneration, discarded)
     if (hasEditorBytesDraft(fileId)) {
       const bytesResult = await saveEditorBytesDraft(
         store.getState,
         liveFile,
-        writeContext,
+        fileContext,
         trigger,
         discarded,
         assertWriterCurrent
@@ -301,7 +315,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     let writeResult: FileWriteResult
     try {
       writeResult = await writeEditorSave(
-        writeContext,
+        fileContext,
         liveFile.filePath,
         contentToSave,
         access,
@@ -313,7 +327,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
             throw new EditorSaveDiscardedError()
           }
         },
-        editorSaveGrant(liveFile, writeContext, () => store.getState())
+        editorSaveGrant(liveFile, fileContext, () => store.getState())
       )
     } catch (error) {
       // Clear failed-write stamps so they cannot suppress real external changes.
