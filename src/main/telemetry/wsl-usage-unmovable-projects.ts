@@ -20,12 +20,16 @@ export type WslUnmovableBridgeProjects = {
 
 const isThroughDistro = (path: string): boolean => wslUncPathSubject(asSharePath(path)) !== null
 
-/** Null when the folder's drive has no known target; from the saved setting, so nothing is opened. */
+/** Null when the folder's drive has no known target or is gone; from the saved setting, so nothing is opened. */
 export function isFloatingFolderInDistro(
   store: Pick<WslUsageStore, 'getSettings'>
 ): boolean | null {
   const folder = store.getSettings().floatingTerminalCwd?.trim() ?? ''
-  return !noWslForMappedDrives() && isOnUnknownDrive(folder) ? null : isThroughDistro(folder)
+  if (isThroughDistro(folder)) {
+    return true
+  }
+  const isUnsure = isOnUnknownDrive(folder) || isWslMappedDriveLastKnownAbsent(folder)
+  return isUnsure && !noWslForMappedDrives() ? null : false
 }
 
 /** From saved rows alone: a worktree deleted outside Orca counts until its row goes. */

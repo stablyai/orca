@@ -1,4 +1,6 @@
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { automationPausedBot } from '#shared/automations/automation-paused-bot'
+import type { Bot } from '#shared/bot-types'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
 import type { AutomationListRow } from './automation-list-row-identity'
 
@@ -34,4 +36,23 @@ export function rowOnBotHost(row: AutomationListRow, host: AutomationListBotHost
   return row.catalogRef
     ? automationAuthorityCatalogKey(row.catalogRef.authority) === host.authorityKey
     : host.claimsUncataloguedRows
+}
+
+/** Names the paused bot stopping each row; only a bot of the row's own computer does. */
+export function withPausedBots(
+  rows: readonly AutomationListRow[],
+  pausedBots: readonly Bot[],
+  desktopAliasEnvironmentId: string | null
+): readonly AutomationListRow[] {
+  if (pausedBots.length === 0) {
+    return rows
+  }
+  const hosts = pausedBots.map((bot) =>
+    automationListBotHost(bot.hostId, desktopAliasEnvironmentId)
+  )
+  return rows.map((row) => {
+    const own = pausedBots.filter((_, index) => rowOnBotHost(row, hosts[index]))
+    const pausedBot = automationPausedBot(row.automation, own)?.name
+    return pausedBot ? { ...row, pausedBot } : row
+  })
 }

@@ -43,6 +43,7 @@ function isImmediateDrop(hostId: string, hostConnections: HomeHostConnections): 
   const reachability = connection.relayHostReachability
   return (
     reachability === 'host-offline' ||
+    reachability === 'host-unresponsive' ||
     reachability === 'signed-out' ||
     reachability === 'credential-refused'
   )

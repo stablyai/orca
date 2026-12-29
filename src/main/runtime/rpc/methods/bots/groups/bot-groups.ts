@@ -40,7 +40,7 @@ function assertRemoteRosterCaller(
 ): void {
   if (remoteBots !== undefined && context.caller?.kind !== 'desktop') {
     throw new Error(
-      `To add or remove bots from other computers, use ${context.runtime.readMachineName()}.`
+      `To add or remove bots from other computers, use ${context.runtime.parts.host.readMachineName()}.`
     )
   }
 }

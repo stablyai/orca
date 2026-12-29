@@ -19,7 +19,10 @@ import type {
   StructuredAgentSessionLifecycleEvent
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionDispatchInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
-import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
+import type {
+  StructuredAgentSessionProviderOpenInput,
+  StructuredAgentSessionProviderOpenResult
+} from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseOptions } from '../../provider-process/provider-process-close'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
@@ -28,18 +31,10 @@ import {
   type MspConnection,
   type MspConnectionHandlers
 } from './msp-connection'
-import {
-  musePermissionForApprovalMode,
-  museProcessLaunchFromResolved,
-  type MuseMspResolvedLaunch
-} from './msp-launch'
+import { museProcessLaunchFromResolved, type MuseMspResolvedLaunch } from './msp-launch'
 import { mapMuseSkillsToCommands } from './msp-model-catalog'
-import {
-  applyMuseMspApprovalMode,
-  applyMuseMspOption,
-  buildMuseReportedOptions
-} from './msp-options'
-import { MuseMspPrompts } from './msp-prompts'
+import { applyMuseMspOption, buildMuseReportedOptions } from './msp-options'
+import { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
 import {
   mspSessionEffectiveApprovalMode,
   mspSessionEffectiveModelId,
@@ -51,18 +46,19 @@ import {
   dispatchMuseMspTurn,
   interruptMuseMspTurn
 } from './msp-session-dispatch'
+import { createMuseSessionTranslators, resolveMuseInterruptTurnId } from './msp-session-controls'
 import {
   buildMuseSessionOpenResult,
-  createMuseMspTimelineLane,
-  fillMuseViewGap,
+  buildMuseStartWarningRows,
   finalizeMuseMspExit,
   hydrateMuseSubagents,
   initializeAndOpenMuseSession,
   persistMuseResumeCursor,
   routeMuseServerRequest
 } from './msp-session-lifecycle'
-import { MuseMspSubagents } from './msp-subagents'
-import { MuseMspTimeline } from './msp-timeline'
+import type { MuseMspPrompts } from './msp-prompts'
+import type { MuseMspSubagents } from './msp-subagents'
+import type { MuseMspTimeline } from './msp-timeline'
 
 export const MUSE_MSP_HANDLE_TRANSPORT = 'muse-msp' as const
 
@@ -74,6 +70,7 @@ export type MuseMspSessionDeps = {
     evidence: AgentChildWorkEvidence,
     producer: StructuredAgentSessionAcquireInput['events']
   ) => void
+  onWorkCleared?: (sessionId: string) => void
   onSettled?: (input: {
     sessionId: string
     clientMessageId: string
@@ -90,19 +87,21 @@ export type MuseMspSessionDeps = {
 
 export class MuseMspSession {
   readonly connection: MspConnection
-  readonly lane: JsonlRpcTimelineLane
+  lane: JsonlRpcTimelineLane | undefined
   readonly heldSends = new Set<string>()
-  private prompts!: MuseMspPrompts
-  private subagents!: MuseMspSubagents
-  private timeline!: MuseMspTimeline
+  private readonly sink: NonNullable<ReturnType<typeof providerTimelineSink>>
+  private prompts: MuseMspPrompts = undefined!
+  private subagents: MuseMspSubagents = undefined!
+  private timeline: MuseMspTimeline = undefined!
   private catalogEntries: MspModelCatalogEntry[] = []
   private currentModel: string | undefined
   private currentEffort: string | undefined
-  private currentPermissionMode: AgentChatPermissionChoice
+  private readonly approval: MuseMspSessionApprovalMode
   private _mspSessionId: string | null = null
   private _viewCursor: string | null = null
   private _commands: AgentSessionSlashCommand[] | undefined
   private _openedLink: AgentSessionProviderHandleLink | null = null
+  private subagentHydration: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle'
   private requestedClose = false
   private publishedExit = false
   private activeCompactTurn: StructuredAgentSessionCommandRun | null = null
@@ -115,30 +114,12 @@ export class MuseMspSession {
     readonly launch: MuseMspResolvedLaunch,
     private readonly deps: MuseMspSessionDeps
   ) {
-    this.currentPermissionMode = launch.permissionMode
     const sink = input.events && providerTimelineSink(input.events)
     if (!sink) {
       throw new Error('Muse MSP structured chat requires the shared timeline sink')
     }
+    this.sink = sink
     const sessionId = input.identity.sessionId
-    this.lane = createMuseMspTimelineLane({
-      sessionId,
-      generation,
-      sink,
-      pauseReading: () => this.connection.pauseReading(),
-      resumeReading: () => this.connection.resumeReading(),
-      heldSends: this.heldSends,
-      pendingTurnItems: this.pendingTurnItems,
-      onSettled: this.deps.onSettled,
-      onLaneFailed: (reason) => {
-        void this.close(false).catch(() => undefined)
-        this.deps.logger.warn('Muse MSP timeline lane failed', {
-          scope: 'muse-msp',
-          sessionId,
-          reason
-        })
-      }
-    })
 
     const procLaunch = museProcessLaunchFromResolved(launch)
     const handlers: MspConnectionHandlers = {
@@ -150,45 +131,51 @@ export class MuseMspSession {
     this.connection = deps.openConnection
       ? deps.openConnection(procLaunch, handlers)
       : new StdioMspConnection(procLaunch, handlers)
+    this.approval = new MuseMspSessionApprovalMode(this.connection, launch)
   }
 
   get mspSessionId(): string | null {
     return this._mspSessionId
   }
-
   get openedLink(): AgentSessionProviderHandleLink | null {
     return this._openedLink
   }
-
   get commands(): AgentSessionSlashCommand[] | undefined {
     return this._commands
   }
-
   get liveTurnId(): string | null {
-    return this.timeline?.activeTurnId ?? null
+    return this.lane?.openTurnId ?? null
   }
-
-  get permissionMode(): AgentChatPermissionChoice {
-    return this.currentPermissionMode
+  get permissionMode(): AgentChatPermissionChoice | undefined {
+    return this.approval.current
   }
-
+  requiresPermissionAcquisition = (mode: AgentChatPermissionChoice): boolean =>
+    this.approval.requiresAcquisition(mode)
+  get permissionReplacementUnverifiable(): boolean {
+    return this.subagentHydration === 'failed'
+  }
   get hasOpenWork(): boolean {
     return (
       this.liveTurnId !== null ||
+      (this.timeline?.activeTurnId ?? null) !== null ||
       this.heldSends.size > 0 ||
       this.prompts?.hasOpen === true ||
-      this.subagents?.hasLiveWork === true
+      this.subagents?.hasLiveWork === true ||
+      this.subagentHydration === 'loading'
     )
   }
 
-  async open(options: {
-    signal: AbortSignal
-    onStartingMcpServers?: (names: readonly string[]) => void
-  }): Promise<StructuredAgentSessionProviderOpenResult> {
+  async open(
+    options: Pick<
+      StructuredAgentSessionProviderOpenInput,
+      'signal' | 'permissionMode' | 'onStartingMcpServers'
+    >
+  ): Promise<StructuredAgentSessionProviderOpenResult> {
     const {
       session: sessionSnapshot,
       viewCursor,
       newConversation,
+      resumeNotFound,
       catalog
     } = await initializeAndOpenMuseSession({
       connection: this.connection,
@@ -208,36 +195,46 @@ export class MuseMspSession {
       catalog?.defaultModelId
     this.currentEffort = sessionSnapshot.reasoningEffort ?? undefined
     const effectiveApproval = mspSessionEffectiveApprovalMode(sessionSnapshot)
-    const mappedPerm = musePermissionForApprovalMode(
-      effectiveApproval,
-      this.launch.disableApprovalJudge
-    )
-    if (mappedPerm) {
-      this.currentPermissionMode = mappedPerm
-    }
+    this.approval.observe(effectiveApproval)
 
     this.initTranslators(sessionSnapshot.sessionId, catalog?.contextLimits)
+    const lane = this.lane!
     for (const queued of this.preOpenNotifications.splice(0)) {
       const events = this.timeline.handleNotification(queued.method, queued.params, queued.at)
       if (events.length > 0) {
-        this.lane.apply(events)
+        lane.apply(events)
       }
     }
+    // Always verify against what Muse actually reported, never assuming launch.approvalMode.
+    await this.approval.applyAtStart(sessionSnapshot.sessionId, effectiveApproval, options)
     void this.refreshCommands().catch(() => undefined)
     if (!newConversation) {
+      this.subagentHydration = 'loading'
       void hydrateMuseSubagents({
         connection: this.connection,
         mspSessionId: sessionSnapshot.sessionId,
         subagents: this.subagents,
-        applyEvents: (events) => this.lane.apply(events)
-      }).catch(() => undefined)
+        applyEvents: (events) => lane.apply(events)
+      })
+        .catch(() => 'failed' as const)
+        .then((status) => {
+          if (!this.connection.closed) {
+            this.subagentHydration = status
+            this.deps.onWorkCleared?.(this.input.identity.sessionId)
+          }
+        })
     }
 
+    const unsaved =
+      newConversation && resumeNotFound && this.launch.previous
+        ? (await this.launch.mayBeUnsaved?.()) === true
+        : false
     const { link, result } = buildMuseSessionOpenResult({
       sessionId: sessionSnapshot.sessionId,
       viewCursor,
       newConversation,
       previous: this.launch.previous,
+      unsaved,
       resumeSessionId: this.launch.resumeSessionId,
       fence: this.input.fence,
       model: this.currentModel,
@@ -246,61 +243,62 @@ export class MuseMspSession {
       linkId: `muse-msp-${randomUUID()}`,
       transport: MUSE_MSP_HANDLE_TRANSPORT
     })
+    const warnings = buildMuseStartWarningRows({
+      providerSessionId: sessionSnapshot.sessionId,
+      priorLosses: this.launch.lossKeys,
+      replaced: link.replaces
+    })
+    if (warnings.length > 0 && !this.connection.closed) {
+      lane.apply(warnings)
+    }
     this._openedLink = link
-    return result
+    return {
+      ...result,
+      startupPermissionMode: this.approval.current ?? 'unconfirmed'
+    }
   }
 
   private initTranslators(mspSessionId: string, contextLimits?: ReadonlyMap<string, number>): void {
-    const orcaSessionId = this.input.identity.sessionId
-    this.prompts = new MuseMspPrompts(this.connection, this.lane, mspSessionId)
-    this.subagents = new MuseMspSubagents(this.connection, mspSessionId, (evidence) =>
-      this.deps.onChildWorkEvidence?.(orcaSessionId, evidence, this.input.events)
-    )
-    this.timeline = new MuseMspTimeline(
-      this.connection,
+    const built = createMuseSessionTranslators({
+      orcaSessionId: this.input.identity.sessionId,
       mspSessionId,
-      this.prompts,
-      this.subagents,
-      {
-        onTurnEnded: () => this.persistCursorBestEffort(),
-        onModelChanged: (modelId) => {
-          this.currentModel = modelId
-          this.publishOptions()
-        },
-        onEffortChanged: (effort) => {
-          this.currentEffort = effort
-          this.publishOptions()
-        },
-        onApprovalModeChanged: (mode) => {
-          const mapped = musePermissionForApprovalMode(mode, this.launch.disableApprovalJudge)
-          if (mapped) {
-            this.currentPermissionMode = mapped
-          }
-        },
-        onNameChanged: (name) => this.deps.onNameChanged?.(orcaSessionId, name),
-        onSkillsChanged: () => void this.refreshCommands().catch(() => undefined),
-        onViewCursor: (cursor) => {
-          this._viewCursor = cursor
-        },
-        onViewGap: (after, next) =>
-          void fillMuseViewGap({
-            connection: this.connection,
-            mspSessionId,
-            after,
-            next,
-            onNotification: (method, params) => this.handleNotification(method, params)
-          }),
-        onAsyncEvents: (events) => this.lane.apply(events)
-      }
-    )
-    if (contextLimits) {
-      this.timeline.setContextLimits(contextLimits)
-    }
-    this.timeline.setActiveModel(this.currentModel)
+      generation: this.generation,
+      sink: this.sink,
+      connection: this.connection,
+      heldSends: this.heldSends,
+      pendingTurnItems: this.pendingTurnItems,
+      onSettled: this.deps.onSettled,
+      onChildWorkEvidence: this.deps.onChildWorkEvidence,
+      onNameChanged: this.deps.onNameChanged,
+      events: this.input.events,
+      logger: this.deps.logger,
+      currentModel: this.currentModel,
+      contextLimits,
+      closeUnexpected: () => void this.close(false).catch(() => undefined),
+      onTurnEnded: () => this.persistCursorBestEffort(),
+      onModelChanged: (modelId) => {
+        this.currentModel = modelId
+        this.publishOptions()
+      },
+      onEffortChanged: (effort) => {
+        this.currentEffort = effort
+        this.publishOptions()
+      },
+      onApprovalModeChanged: (mode) => this.approval.observe(mode),
+      onSkillsChanged: () => void this.refreshCommands().catch(() => undefined),
+      onViewCursor: (cursor) => {
+        this._viewCursor = cursor
+      },
+      onNotification: (method, params) => this.handleNotification(method, params)
+    })
+    this.lane = built.lane
+    this.prompts = built.prompts
+    this.subagents = built.subagents
+    this.timeline = built.timeline
   }
 
   async dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome> {
-    if (!this._mspSessionId) {
+    if (!this._mspSessionId || !this.lane) {
       throw new Error('Muse MSP session is not open')
     }
     return dispatchMuseMspTurn({
@@ -312,20 +310,17 @@ export class MuseMspSession {
       timeline: this.timeline,
       heldSends: this.heldSends,
       pendingTurnItems: this.pendingTurnItems,
-      getCurrentOptions: () => this.currentRanOptions(),
+      getCurrentOptions: () => ({
+        ...(this.currentModel ? { model: this.currentModel } : {}),
+        ...(this.currentEffort ? { effort: this.currentEffort } : {})
+      }),
+      approval: this.approval,
       applyOption: (key, value, signal) => this.setOption(key, value, signal)
     })
   }
 
-  private currentRanOptions(): Readonly<Record<string, string>> {
-    return {
-      ...(this.currentModel ? { model: this.currentModel } : {}),
-      ...(this.currentEffort ? { effort: this.currentEffort } : {})
-    }
-  }
-
   async compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
-    if (!this._mspSessionId) {
+    if (!this._mspSessionId || !this.lane) {
       throw new Error('Muse MSP session is not open')
     }
     return compactMuseMspSession({
@@ -343,7 +338,11 @@ export class MuseMspSession {
     if (!this._mspSessionId) {
       return false
     }
-    const target = turnId ?? this.liveTurnId
+    const target = resolveMuseInterruptTurnId({
+      mspSessionId: this._mspSessionId,
+      activeMspTurnId: this.timeline?.activeTurnId ?? null,
+      turnId
+    })
     if (!target) {
       return false
     }
@@ -353,7 +352,7 @@ export class MuseMspSession {
     }
     const withdrawn = this.prompts.withdrawForTurn(target, 'turnEnded', true)
     if (withdrawn.length > 0) {
-      this.lane.apply(withdrawn)
+      this.lane?.apply(withdrawn)
     }
     return true
   }
@@ -361,11 +360,9 @@ export class MuseMspSession {
   answerPrompt(input: Parameters<MuseMspPrompts['answer']>[0]): Promise<void> {
     return this.prompts.answer(input)
   }
-
   dismissPrompt(input: Parameters<MuseMspPrompts['dismiss']>[0]): Promise<void> {
     return this.prompts.dismiss(input)
   }
-
   stopBackgroundTasks(
     taskIds: readonly string[]
   ): Promise<{ cancelled: boolean; stillRunning?: true }> {
@@ -398,17 +395,10 @@ export class MuseMspSession {
     return applied
   }
 
-  async applyPermissionMode(mode: AgentChatPermissionChoice, signal?: AbortSignal): Promise<void> {
-    if (!this._mspSessionId) {
-      return
+  async applyPermissionMode(mode: AgentChatPermissionChoice): Promise<void> {
+    if (this._mspSessionId) {
+      await this.approval.apply(this._mspSessionId, mode)
     }
-    await applyMuseMspApprovalMode({
-      connection: this.connection,
-      sessionId: this._mspSessionId,
-      mode,
-      signal
-    })
-    this.currentPermissionMode = mode
   }
 
   readOptions() {
@@ -455,14 +445,14 @@ export class MuseMspSession {
       params,
       prompts: this.prompts,
       threadId: this._mspSessionId ?? this.input.identity.sessionId,
-      liveTurnId: this.liveTurnId,
-      applyEvents: (events) => this.lane.apply(events)
+      liveTurnId: this.timeline?.activeTurnId ?? null,
+      applyEvents: (events) => this.lane?.apply(events)
     })
   }
 
   private handleNotification(method: string, params: unknown): void {
     const at = Date.now()
-    if (!this.timeline) {
+    if (!this.timeline || !this.lane) {
       if (this.preOpenNotifications.length < 256) {
         this.preOpenNotifications.push({ method, params, at })
       }

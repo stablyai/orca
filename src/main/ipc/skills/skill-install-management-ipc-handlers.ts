@@ -213,8 +213,8 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         }
       } catch (error) {
         if (error instanceof SkillKeptForWslHostError) {
-          const { distro, reason } = error
-          return { status: 'kept-for-host' as const, distro, reason }
+          const { distro, reason, unreadableRecord } = error
+          return { status: 'kept-for-host' as const, distro, reason, unreadableRecord }
         }
         throw error
       }

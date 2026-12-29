@@ -30,6 +30,8 @@ export type MobileRelayHost = {
   runtimeId?: string
   /** The server publishes worktreeRowsChanged, so phones hear its row changes as relayHostRowsChanged. */
   rowChanges?: true
+  /** The desktop drops cached empty chat icons when a relayed VM sleeps. */
+  sleepAwareEmptyChats?: true
   /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
   managedOverSsh?: true
   /** Recipe VM lifecycle when the server is not answering; older phones fall back to `health`. */

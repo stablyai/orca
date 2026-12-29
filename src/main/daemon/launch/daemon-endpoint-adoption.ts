@@ -2,6 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { authenticateDaemonEndpoint } from '../transport/client/daemon-endpoint-authentication'
 import { DaemonClient } from '../transport/client/daemon-client'
+import {
+  DaemonConnectionError,
+  DaemonConnectTimeoutError
+} from '../protocol/daemon-connection-error'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
@@ -47,8 +51,10 @@ export async function assertDaemonEndpointOwner(
   ) {
     return
   }
+  let controlAnswered = false
   // A stream timeout must not hide a replacement already authenticated on control.
   const assertControlIdentity = (actual: DaemonEndpointIdentity | null): void => {
+    controlAnswered = true
     if (
       !actual ||
       (typeof expected === 'number'
@@ -70,6 +76,11 @@ export async function assertDaemonEndpointOwner(
   })
   try {
     await client.ensureConnected()
+  } catch (error) {
+    // The daemon answered on control, so callers must not take it for a hung one.
+    throw controlAnswered && error instanceof DaemonConnectTimeoutError
+      ? new DaemonConnectionError('connect_timeout')
+      : error
   } finally {
     client.disconnect()
   }

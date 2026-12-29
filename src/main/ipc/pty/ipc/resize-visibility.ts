@@ -23,6 +23,7 @@ import {
   visibleRendererPtys,
   visibleRendererPtySince
 } from '../delivery/visibility-state'
+import { prioritizeRestore } from '../../../providers/pty/restore-priority'
 import { mainDeliveryBreadcrumbs } from '../delivery/debug'
 import {
   invalidateHiddenRendererPtyTail,
@@ -186,6 +187,13 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       visibleRendererPtySince.delete(args.id)
     }
     session.syncPtyBackgroundedDelivery(args.id, 'visibility-report')
+  })
+
+  ipcMain.removeAllListeners('pty:prioritizeRestore')
+  ipcMain.on('pty:prioritizeRestore', (event, id: unknown) => {
+    if (typeof id === 'string' && ptyWindowHolders.isHoldingWindowEvent(event, id)) {
+      prioritizeRestore(id)
+    }
   })
 
   ipcMain.removeAllListeners('pty:setHiddenRendererPty')

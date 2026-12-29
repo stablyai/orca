@@ -1,5 +1,6 @@
-import { lstat, readdir } from 'node:fs/promises'
-import { basename, dirname } from 'node:path'
+import { lstat, readFile, readdir } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { summarizeSkillMarkdown } from '#shared/skills/discovery/skill-metadata'
 import type { SkillPackageManifestV1 } from '#shared/skills/packages/skill-package-manifest'
 import type { SkillInstallReceiptV1 } from '../transaction-state/skill-install-provenance'
 import {
@@ -16,6 +17,14 @@ export type SkillCanonicalState =
   | { kind: 'unowned'; digest?: string }
   | { kind: 'external-link' }
   | { kind: 'name-collision' }
+
+/** Installing requires the folder's name and the one in SKILL.md to match. */
+function installedSkillName(canonicalPath: string): Promise<string | null> {
+  return readFile(join(canonicalPath, 'SKILL.md'), 'utf8').then(
+    (markdown) => summarizeSkillMarkdown(markdown).name,
+    () => null
+  )
+}
 
 export async function inspectSkillCanonicalState(input: {
   canonicalPath: string
@@ -63,7 +72,12 @@ export async function inspectSkillCanonicalState(input: {
   if (requestedDigest === input.manifest.packageDigest) {
     return { kind: 'unchanged', digest: requestedDigest }
   }
-  if (requestedDigest && input.knownDigests?.includes(requestedDigest)) {
+  // A copied or renamed folder of another skill matches that skill's digest, but it is the user's own.
+  if (
+    requestedDigest &&
+    input.knownDigests?.includes(requestedDigest) &&
+    (await installedSkillName(input.canonicalPath)) === requestedName
+  ) {
     return { kind: 'clean-update', digest: requestedDigest }
   }
   if (!input.receipt) {
