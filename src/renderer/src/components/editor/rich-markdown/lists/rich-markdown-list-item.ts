@@ -5,6 +5,9 @@ import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
 const NUMBER_READ_AS_TEXT = /^(?!1\. *\S)\d+\. /
 
+const isWrappedHtml = (child: JSONContent): boolean =>
+  child.type === 'rawMarkdownHtmlInline' && String(child.attrs?.value).includes('\n')
+
 const TAKES_LINE_BELOW = ['blockquote', 'bulletList', 'orderedList', 'taskList']
 
 /** Directly under text, `- ` or `---` makes a heading, and only a list starting `1. x` is read as a list. */
@@ -78,8 +81,8 @@ export const RichMarkdownListItem = ListItem.extend({
       },
       marker,
       context,
-      // Tiptap's own list item leaves wrapped lines at the margin, unlike its task item.
-      { indentMainContent: true }
+      // Raw HTML holds its own indentation, so more of it would grow with every save.
+      { indentMainContent: !node.content?.[0]?.content?.some(isWrappedHtml) }
     )
   }
 })

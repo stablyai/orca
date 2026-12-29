@@ -154,67 +154,12 @@ export function encodeRawMarkdownHtmlWithEnvelopeEnds(
   return { encoded: encodeMarkdownSource(content, codec, options, envelopeEnds), envelopeEnds }
 }
 
-/** The item's indentation stays outside an envelope, because the list writes it in front of every line. */
-function cutItemIndentBelow(html: string, contentColumn: number): string {
-  const [first, ...below] = html.split('\n')
-  // One cut for all lines, so a comment with lines nearer the margin keeps its shape.
-  const columns = below
-    .filter((line) => line.trim() !== '')
-    .reduce((least, line) => Math.min(least, cutColumns(line).width), contentColumn)
-  return [first, ...below.map((line) => cutColumns(line, columns).rest)].join('\n')
-}
-
-const UNCLOSED_TAG_LINE = /<\/?[A-Za-z][\w.:-]*(?:[ \t][^<>\n]*)?(?=\n)/y
-const QUOTED_TAG_LINE = /([^<>\n]*)(\n|>)/y
-const BLOCK_START = /^[ \t]*(?:(?:[*+-]|\d{1,9}[.)]|#{1,6})[ \t]|~{3}|`{3})/
-const CONTAINER_MARKERS = /^(?:[ \t]*(?:>|(?:[*+-]|\d{1,9}[.)])(?=[ \t])))*[ \t]*/
-
-/** Match a tag over several lines of a quote, without the `>` that the quote writes before each line. */
-function matchQuotedTag(source: string, start: number): { end: number; html: string } | null {
-  UNCLOSED_TAG_LINE.lastIndex = start
-  if (isEscaped(source, start) || !UNCLOSED_TAG_LINE.test(source)) {
-    return null
-  }
-  const firstLineEnd = UNCLOSED_TAG_LINE.lastIndex
-  const lineStart = source.lastIndexOf('\n', start) + 1
-  const markers = CONTAINER_MARKERS.exec(source.slice(lineStart, start))?.[0] ?? ''
-  const depth = markers.split('>').length - 1
-  const quoteMarkers = new RegExp(`(?:[ \\t]*>){${depth}} ?`, 'y')
-  quoteMarkers.lastIndex = firstLineEnd + 1
-  if (depth === 0 || !quoteMarkers.test(source)) {
-    return null
-  }
-  const firstLine = source.slice(start, firstLineEnd)
-  let html = `${firstLine}\n`
-  let end = firstLineEnd + 1
-  while (true) {
-    quoteMarkers.lastIndex = end
-    QUOTED_TAG_LINE.lastIndex = quoteMarkers.test(source) ? quoteMarkers.lastIndex : end
-    const line = QUOTED_TAG_LINE.exec(source)
-    if (!line || BLOCK_START.test(line[1]) || (line[2] === '\n' && line[1].trim() === '')) {
-      // Not a tag, so the quote marker below must not be taken for its end.
-      return { end: firstLineEnd, html: firstLine }
-    }
-    html += line[0]
-    end = QUOTED_TAG_LINE.lastIndex
-    if (line[2] === '>') {
-      const itemPrefix = markers.slice(markers.lastIndexOf('>') + 1).replace(/^[ \t]/, '')
-      return { end, html: cutItemIndentBelow(html, itemPrefix.length) }
-    }
-  }
-}
-
-function formatRawMarkdownAtomBody(
-  source: string,
-  start: number,
-  atom: RawMarkdownAtom,
-  listContentColumn: number
-): string {
+function formatRawMarkdownAtomBody(source: string, start: number, atom: RawMarkdownAtom): string {
   switch (atom.kind) {
     case 'html-superscript-link':
       return JSON.stringify(atom.superscriptLink)
     case 'inline-html':
-      return cutItemIndentBelow(source.slice(start, atom.end), listContentColumn)
+      return source.slice(start, atom.end)
     case 'document-link':
       return formatMarkdownDocLinkBody(atom.link.target, atom.link.alias)
   }
@@ -410,19 +355,10 @@ function encodeMarkdownSource(
       continue
     }
 
-    const quotedTag = source[index] === '<' ? matchQuotedTag(source, index) : null
-    if (quotedTag) {
-      result += transport.create('inline-html', quotedTag.html)
-      index = quotedTag.end
-      envelopeEnds?.push({ encoded: result.length, source: index })
-      continue
-    }
-
     // Match atoms only after excluding fenced and inline code from semantic preprocessing.
     const atom = matchRawMarkdownAtomAt(source, index, atomScan)
     if (atom) {
-      const body = formatRawMarkdownAtomBody(source, index, atom, listContentColumn)
-      result += transport.create(atom.kind, body)
+      result += transport.create(atom.kind, formatRawMarkdownAtomBody(source, index, atom))
       index = atom.end
       envelopeEnds?.push({ encoded: result.length, source: index })
       continue

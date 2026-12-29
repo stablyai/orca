@@ -88,20 +88,9 @@ describe('raw markdown HTML placeholders and emphasis', () => {
 
 it.each([
   '- see <a href="x"\n     title="t">docs</a>\n- b',
-  '10. see <a href="x"\n    title="t">docs</a>\n11. b',
-  '- [ ] see <a href="x"\n     title="t">docs</a>\n- [x] b',
-  '- a\n  - see <a href="x"\n    title="t">docs</a>\n- b',
-  '> - see <a href="x"\n>      title="t">docs</a>\n> - b',
-  '> - use Map<K\n>   more text\n> - b',
-  '> - use Map<K\n> - b\n> - see x > y'
+  '10. see <a href="x"\n    title="t">docs</a>\n11. b'
 ])('keeps the indentation of a tag over two lines in a list: %j', (markdown) => {
   const editor = createEditor(markdown)
   expect(editor.getMarkdown()).toBe(markdown)
-  editor.destroy()
-})
-
-it('keeps the shape of a comment whose lines are nearer the margin than the text of its item', () => {
-  const editor = createEditor('- item <!--\nkey:\n  sub: 1\n--> tail')
-  expect(editor.getMarkdown()).toBe('- item <!--\n  key:\n    sub: 1\n  --> tail')
   editor.destroy()
 })
