@@ -7,6 +7,7 @@ import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coale
 import type { GitHubRepoContext } from './github-repository-identity'
 import { parseIncludedConfigPaths } from './local-git-config-include-parser'
 import {
+  invalidateConfirmedNonGitHostDirectory,
   normalizeConfigPathKey,
   readConfigFileSignatureEntry,
   resolveRepoLocalGitConfigRoots,
@@ -35,6 +36,7 @@ export async function readLocalGitConfigSignature(
   }
   // Deadline only the caller: keep the in-flight read shared so a hung mount cannot accumulate more reads.
   return withConfigSignatureDeadline(
+    context.repoPath,
     runCoalescedProbe(localGitConfigSignatureInFlight, context.repoPath, () =>
       readUncachedRepoLocalGitConfigSignature(context.repoPath)
     )
@@ -42,10 +44,14 @@ export async function readLocalGitConfigSignature(
 }
 
 function withConfigSignatureDeadline(
+  repoPath: string,
   read: Promise<string | undefined>
 ): Promise<string | undefined> {
   return new Promise((settle) => {
-    const timer = setTimeout(() => settle(undefined), CONFIG_SIGNATURE_DEADLINE_MS)
+    const timer = setTimeout(() => {
+      invalidateConfirmedNonGitHostDirectory(repoPath)
+      settle(undefined)
+    }, CONFIG_SIGNATURE_DEADLINE_MS)
     if (typeof timer === 'object' && 'unref' in timer) {
       timer.unref()
     }

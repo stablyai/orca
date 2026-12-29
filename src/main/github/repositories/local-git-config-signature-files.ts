@@ -3,14 +3,20 @@ import { access, readFile, realpath, stat } from 'node:fs/promises'
 import { delimiter, dirname, join, normalize, win32 } from 'node:path'
 import { resolveWindowsPathExecutableDetailedAsync } from '@orca/process-host/windows-path-executable'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { findEnclosingGitDir, hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
+import {
+  findEnclosingGitDir,
+  hasRelocatingGitEnv,
+  inspectEnclosingGitDir
+} from '../../git/source-control/resolve-git-dir'
 import {
   gitHomeDirectories,
   hasRelativeConfigEnvOverride
 } from '../../git/source-control/input-stamps/stamped-git-config-parser'
 import { getDiscoveredSystemConfigFiles } from '../../git/source-control/input-stamps/discovered-system-git-config'
 import { DIFF_STAMP_RACY_WRITE_MARGIN_MS } from '../../git/source-control/input-stamps/worktree-diff-stamp'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 
 const MAX_RACY_CONFIG_HASH_BYTES = 64 * 1024
 
@@ -178,17 +184,72 @@ export function gitConfigEnvSignatureKey(): string {
   ])
 }
 
+// Records the latest completed `resolveRepoLocalGitConfigRoots` walk per host path.
+// Updated only on completion (never cleared mid-walk) with monotonic sequence guards so
+// concurrent callers resuming from a non-git walk do not race into spawning Git, while an
+// older walk cannot overwrite a newer walk that discovered `.git`.
+let nonGitHostDirWalkSeq = 0
+const nonGitHostDirWalkState = new BoundedMap<string, { confirmed: boolean; seq: number }>({
+  maxEntries: 256
+})
+
+function normalizeNonGitHostDirKey(repoPath: string): string {
+  const normalized = normalizeConfigPathKey(repoPath)
+  if (process.platform === 'win32') {
+    return normalized.length > 3 ? normalized.replace(/\\+$/, '') : normalized
+  }
+  return normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized
+}
+
+function recordNonGitHostDirWalk(pathKey: string, seq: number, confirmed: boolean): void {
+  const current = nonGitHostDirWalkState.get(pathKey)
+  if (current && current.seq > seq) {
+    return
+  }
+  nonGitHostDirWalkState.set(pathKey, { confirmed, seq })
+}
+
+/** Clear any prior non-git confirmation for `repoPath` when a signature walk times out. */
+export function invalidateConfirmedNonGitHostDirectory(repoPath: string): void {
+  recordNonGitHostDirWalk(normalizeNonGitHostDirKey(repoPath), ++nonGitHostDirWalkSeq, false)
+}
+
+/** True when the latest completed repo config root walk confirmed `repoPath` is a non-git host directory. */
+export function isConfirmedNonGitHostDirectory(repoPath: string): boolean {
+  if (hasRelocatingGitEnv()) {
+    return false
+  }
+  return nonGitHostDirWalkState.get(normalizeNonGitHostDirKey(repoPath))?.confirmed === true
+}
+
 /** Resolve repo-local config roots only (`commonDir/config` and `gitDir/config.worktree`). */
 export async function resolveRepoLocalGitConfigRoots(
   repoPath: string
 ): Promise<{ headPath: string; configPaths: readonly string[] } | null> {
-  const located = await findEnclosingGitDir(repoPath, {})
-  if (!located) {
+  const pathKey = normalizeNonGitHostDirKey(repoPath)
+  const walkSeq = ++nonGitHostDirWalkSeq
+  const inspection = await inspectEnclosingGitDir(repoPath, {})
+  if (inspection.status !== 'found') {
+    const confirmed =
+      inspection.status === 'not-a-repo' &&
+      !hasRelocatingGitEnv() &&
+      !wslDistroForCommand(repoPath) &&
+      !repoPath.startsWith('\\\\') &&
+      !repoPath.startsWith('//') &&
+      (await stat(repoPath).then(
+        (entry) => entry.isDirectory(),
+        () => false
+      ))
+    recordNonGitHostDirWalk(pathKey, walkSeq, confirmed)
     return null
   }
+  recordNonGitHostDirWalk(pathKey, walkSeq, false)
   return {
-    headPath: join(located.gitDir, 'HEAD'),
-    configPaths: [join(located.commonDir, 'config'), join(located.gitDir, 'config.worktree')]
+    headPath: join(inspection.location.gitDir, 'HEAD'),
+    configPaths: [
+      join(inspection.location.commonDir, 'config'),
+      join(inspection.location.gitDir, 'config.worktree')
+    ]
   }
 }
 

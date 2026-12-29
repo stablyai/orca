@@ -3,6 +3,7 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
+import { isConfirmedNonGitHostDirectory } from '../../github/repositories/local-git-config-signature-files'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
 import { withRepositoryGitCause } from '../repository-git-cause'
@@ -136,6 +137,13 @@ async function readSignedRemoteUrl(
   const configSignatureBefore = context.wslDistro
     ? undefined
     : (providedSignature ?? (await readLocalGitConfigSignature(context)))
+  if (
+    !context.wslDistro &&
+    configSignatureBefore === undefined &&
+    isConfirmedNonGitHostDirectory(context.repoPath)
+  ) {
+    throw new Error('fatal: not a git repository')
+  }
   const cached = remoteUrlCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
     if (configSignatureBefore !== undefined && configSignatureBefore === cached.configSignature) {

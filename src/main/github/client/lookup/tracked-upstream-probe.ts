@@ -8,6 +8,7 @@ import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-a
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { withRepositoryGitCause } from '../../../git/repository-git-cause'
+import { isConfirmedNonGitHostDirectory } from '../../repositories/local-git-config-signature-files'
 import {
   TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
   getTrackedUpstreamRoute,
@@ -53,6 +54,19 @@ export async function probeTrackedUpstreamSnapshot(
   const startingGitConfigSignature = await readTrackedUpstreamConfigSignature(repoPath, route)
   if (!routeIsCurrent()) {
     return TRACKED_UPSTREAM_ROUTE_CHANGED
+  }
+  if (
+    route.signed &&
+    startingGitConfigSignature === undefined &&
+    isConfirmedNonGitHostDirectory(repoPath)
+  ) {
+    return {
+      expiresAt: 0,
+      cacheable: false,
+      coherent: true,
+      probeFailed: true,
+      upstreamsByBranchName: EMPTY_UPSTREAMS_MAP
+    }
   }
   const gitOptions = {
     ...localGitOptions,
