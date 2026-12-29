@@ -14,6 +14,7 @@ import {
   CODEX_RESTORE_MAX_BYTES,
   CODEX_RESTORE_MAX_OPERATIONS
 } from '../journal/codex-structured-journal-translation-restore'
+import { savedCodexItemCheck, type SavedCodexRows } from './codex-kept-saved-items'
 
 const LIST_ITEMS = 'thread/items/list'
 type Request = (method: string, params: Record<string, unknown>) => Promise<Record<string, unknown>>
@@ -48,7 +49,11 @@ async function latestTurn(request: Request) {
   return { id, status, startedAt, completedAt, error, revision: page.itemsRevision }
 }
 
-async function readItems(request: Request, turnId: string): Promise<CodexThreadItem[]> {
+async function readItems(
+  request: Request,
+  turnId: string,
+  itemSaved?: (item: CodexThreadItem) => Promise<boolean>
+): Promise<CodexThreadItem[]> {
   const items: CodexThreadItem[] = []
   const ids = new Set<string>()
   const cursors = new Set<string>()
@@ -87,6 +92,9 @@ async function readItems(request: Request, turnId: string): Promise<CodexThreadI
         throw new Error('Invalid kept Codex turn item')
       }
       ids.add(item.id)
+      if (itemSaved && !(await itemSaved(item))) {
+        throw new Error('Missing saved item in running oversized Codex turn')
+      }
       const kept = replayItem(item)
       bytes += Buffer.byteLength(JSON.stringify(kept))
       items.push(kept)
@@ -114,6 +122,7 @@ export async function readOversizedPrimaryTurn(
     threadId: string
     signal?: AbortSignal
     timeoutMs: number
+    savedRows?: SavedCodexRows
   },
   deadline: number
 ): Promise<Record<string, unknown>> {
@@ -134,7 +143,12 @@ export async function readOversizedPrimaryTurn(
   }
   let first = await latestTurn(request)
   for (let attempt = 0; ; attempt++) {
-    const items = await readItems(request, first.id)
+    // A shared server replays nothing, so an item that finished unseen would never reach the chat.
+    const itemSaved =
+      connection.relay?.rebuilt && first.status === 'inProgress'
+        ? savedCodexItemCheck(input.savedRows, threadId, first.id)
+        : undefined
+    const items = await readItems(request, first.id, itemSaved)
     const last = await latestTurn(request)
     if (first.id === last.id && first.status === last.status && first.revision === last.revision) {
       // Only a verified turn may claim a shared server's helpers or follow them into their history.

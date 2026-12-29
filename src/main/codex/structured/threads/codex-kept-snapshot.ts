@@ -4,6 +4,7 @@ import { readCodexTurnStatus } from '../../app-server/codex-structured-thread-fa
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { codexTurnOutcome } from '../journal/codex-structured-journal-translation-turns'
 import { readOversizedPrimaryTurn } from './codex-kept-turn-pages'
+import type { SavedCodexRows } from './codex-kept-saved-items'
 import {
   loadedChildren,
   loadedThreadIds,
@@ -70,6 +71,7 @@ export async function readKeptThread(input: {
   source?: ChildSource | null
   savedTurn?: SavedTurnTiming
   savedRunning?: ReadonlySet<string>
+  savedRows?: SavedCodexRows
   timeoutMs: number
   signal?: AbortSignal
   onError: (threadId: string, error: unknown) => void
@@ -186,6 +188,7 @@ export async function readKeptCodexSnapshot(input: {
   ownServer: boolean
   savedTurn?: SavedTurnTiming
   savedRunning?: ReadonlySet<string>
+  savedRows?: SavedCodexRows
   timeoutMs: number
   signal?: AbortSignal
   onError: (threadId: string, error: unknown) => void
@@ -240,6 +243,7 @@ export async function readKeptCodexSnapshot(input: {
       ...(source !== undefined ? { source } : {}),
       ...(threadId === input.threadId && input.savedTurn ? { savedTurn: input.savedTurn } : {}),
       ...(input.savedRunning ? { savedRunning: input.savedRunning } : {}),
+      ...(input.savedRows ? { savedRows: input.savedRows } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
       timeoutMs,
       onError: input.onError
@@ -354,7 +358,9 @@ export async function openKeptCodexState(input: {
   translator.seedSavedRows(saved?.historyRows)
   const snapshot = await readKeptCodexSnapshot({
     ...input,
-    ...(journal ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey) } : {}),
+    ...(journal
+      ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey), savedRows: journal.reads }
+      : {}),
     ...(saved ? { savedRunning: saved.running } : {}),
     carriedThreadIds: [...keptCodexThreadIds(connection.relay), ...(saved?.helpers ?? [])],
     ownServer: connection.relay?.ownServer === true

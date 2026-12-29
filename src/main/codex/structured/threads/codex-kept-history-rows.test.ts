@@ -49,7 +49,12 @@ it('commits a split history page in order only if both halves still match discov
 })
 
 /** Streams `turn-0` live until its reply holds `partial`, then stops listening. */
-async function streamRunningTurn(c: Chat, clock: { now: number }, partial: string) {
+async function streamRunningTurn(
+  c: Chat,
+  clock: { now: number },
+  partial: string,
+  completes = false
+) {
   const body: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
@@ -91,6 +96,9 @@ async function streamRunningTurn(c: Chat, clock: { now: number }, partial: strin
   const reply = { type: 'agentMessage', id: 'a-0', text: '' }
   send('item/started', { turnId, item: reply })
   send('item/agentMessage/delta', { turnId, itemId: reply.id, delta: partial })
+  if (completes) {
+    send('item/completed', { turnId, item: { ...reply, text: partial } })
+  }
   translator.flush()
   await c.deferred.drained()
   translator.dispose()
@@ -119,7 +127,14 @@ it('settles a streamed running reply only from a terminal Codex history turn', a
 })
 
 /** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */
-async function reopenKept(c: Chat, turns: unknown[]) {
+async function reopenKept(
+  c: Chat,
+  turns: unknown[],
+  request: Parameters<typeof openKeptCodexState>[0]['connection']['request'] = async () => ({
+    data: turns,
+    nextCursor: null
+  })
+) {
   const translator = createCodexJournalTranslator({
     sink: c.deferred.sink,
     sessionId: SESSION,
@@ -127,7 +142,7 @@ async function reopenKept(c: Chat, turns: unknown[]) {
   })
   await openKeptCodexState({
     connection: {
-      request: async () => ({ data: turns, nextCursor: null }),
+      request,
       relay: {
         reattached: false,
         rebuilt: true,
@@ -300,3 +315,39 @@ it('restores a large command output once, then picks up its late reply', async (
   expect((await c.texts()).at(-1)).toBe('assistant:answer 0')
   expect(await tool()).toEqual(saved)
 })
+
+it.each([
+  ['every finished item is saved', true, [], null],
+  ['a reply was cut while streaming', false, [], 'Missing saved item'],
+  [
+    'a reply finished unseen',
+    true,
+    [{ type: 'agentMessage', id: 'a-1', text: 'unseen' }],
+    'Missing saved item'
+  ],
+  [
+    'a command finished unseen',
+    true,
+    [{ type: 'commandExecution', id: 'cmd-1', command: 'ls', cwd: '/w', status: 'completed' }],
+    'Missing saved item'
+  ]
+])(
+  'reattaches an oversized running turn on a shared server only without losing items: %s',
+  async (_name, replySaved, unseen, failure) => {
+    const clock = { now: STARTED_AT * 1000 + 125 }
+    const c = await chat(clock)
+    const { prompt, reply } = await streamRunningTurn(c, clock, 'answer', replySaved)
+    const items = [prompt, { ...reply, text: replySaved ? 'answer' : 'answer 0' }, ...unseen]
+    const header = { id: 'turn-0', status: 'inProgress', startedAt: STARTED_AT }
+    const reopened = reopenKept(c, [], async (method, params) => {
+      if (method === 'thread/items/list') {
+        return { data: items.map((item) => ({ turnId: 'turn-0', item })), nextCursor: null }
+      }
+      if (params?.itemsView === 'full') {
+        throw new CodexAppServerFrameSizeError(method, 200, 150)
+      }
+      return { data: [header], nextCursor: null }
+    })
+    await (failure ? expect(reopened).rejects.toThrow(failure) : reopened)
+  }
+)
