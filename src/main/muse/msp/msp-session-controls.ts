@@ -140,7 +140,6 @@ export function createMuseSessionTranslators(ctx: {
   onApprovalModeChanged: (mode: string | undefined) => void
   onSkillsChanged: () => void
   onViewCursor: (cursor: string) => void
-  onNotification: (method: string, params: unknown) => void
 }) {
   const lane = createMuseMspTimelineLane({
     sessionId: ctx.orcaSessionId,
@@ -173,14 +172,13 @@ export function createMuseSessionTranslators(ctx: {
     onNameChanged: (name) => ctx.onNameChanged?.(ctx.orcaSessionId, name),
     onSkillsChanged: ctx.onSkillsChanged,
     onViewCursor: ctx.onViewCursor,
-    onViewGap: (after, next, replayTodos) =>
+    onViewGap: (after, next, onNotification) =>
       void fillMuseViewGap({
         connection: ctx.connection,
         mspSessionId: ctx.mspSessionId,
         after,
         next,
-        replayTodos,
-        onNotification: ctx.onNotification
+        onNotification
       }),
     onAsyncEvents: (events) => lane.apply(events)
   })
