@@ -124,7 +124,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       "One --once wait (see `orca automations create --help`) on github.ci_finished (ci_passed and ci_failed where the bot's Orca Cloud doesn't send it yet), pr_conflicted, pr_merged, pr_closed, review, review_comment and comment for that pull request. It runs once, on the first of them, and is then deleted; to keep watching, run watch-pr again.",
       'It also runs at its deadline if nothing came first: 2 hours after it is made, unless --by <ISO time> or --for <length> (45m, 2h, 1h30m, up to a year) says otherwise. That run is told the deadline came, and to read the pull request fresh before acting.',
       "With --runs-in chat or no run target, the wait stays in the bot chat that made it and falls back to the bot's Home Chat if needed.",
-      'The name defaults to "PR <owner/repo#n>". Without --prompt, the run follows the steps in `orca skills get orca-cli --reference automations`: it says when the pull request is merged, closed or ready, and gets a failed check, conflict or requested change fixed, at most twice.'
+      'The name defaults to "PR <owner/repo#n>". Without --prompt, the run reads the pull request and says what it needs next.'
     ],
     examples: [
       'orca automations watch-pr stablyai/orca#482 --bot ranger --prompt "Fix what fails, then say when it is ready to merge"',

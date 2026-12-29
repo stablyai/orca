@@ -9,8 +9,6 @@ import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { WAIT_MAX_DEADLINE_MS } from '../../shared/automation-once'
 import { parseGitHubPrRefOrLink } from '../../shared/bots/items/bot-items'
-import { defaultWatchPrPrompt } from '#shared/bots/settings/bot-work-choice-texts'
-import type { HostBot } from '../bots/bot-client'
 
 type Flags = Map<string, string | boolean>
 
@@ -75,17 +73,15 @@ function watchDeadline(flags: Flags, now: number): string {
   return new Date(now + ms).toISOString()
 }
 
-/** The create flags a watch stands for: a --once wait with a deadline on each of its events. */
-export function watchPrCreateFlags(
-  flags: Flags,
-  now: number,
-  bot: Pick<HostBot, 'id' | 'codeWork' | 'workChoiceDefaults' | 'githubCiFinished'>
-): Flags {
+/** The create flags a watch stands for: a --once wait with a deadline on each of its events.
+ *  ciFinished: the bot's Orca Cloud sends github.ci_finished. */
+export function watchPrCreateFlags(flags: Flags, now: number, ciFinished: boolean): Flags {
   const pr = parseWatchedPr(getRequiredStringFlag(flags, 'pr'))
-  const steps =
-    getOptionalPromptFlag(flags) ??
-    defaultWatchPrPrompt(bot.codeWork ?? bot.workChoiceDefaults?.codeWork ?? 'workers', pr, bot.id)
-  const prompt = `${steps}\n\n${deadlineLine(pr)}`
+  const asked = getOptionalPromptFlag(flags)
+  // The default already reads it fresh, so only a caller's own prompt gets the deadline line.
+  const prompt = asked
+    ? `${asked}\n\n${deadlineLine(pr)}`
+    : `Pull request ${pr}: whether an event or the deadline woke you, read it fresh with gh (state, mergeable, checks, unresolved review threads), then say what it needs next.`
   const created = new Map(flags)
   for (const own of ['pr', 'for']) {
     created.delete(own)
@@ -94,7 +90,7 @@ export function watchPrCreateFlags(
   created.set('prompt', prompt)
   created.set(
     'on',
-    [...ciEvents(bot.githubCiFinished === true), ...WATCH_PR_EVENTS]
+    [...ciEvents(ciFinished), ...WATCH_PR_EVENTS]
       .map((event) => `github.${event} subject=${pr}`)
       .join(REPEATED_FLAG_SEPARATOR)
   )

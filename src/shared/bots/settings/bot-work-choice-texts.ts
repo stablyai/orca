@@ -4,6 +4,7 @@
 import { AGENT_STATUS_RULE, agentStatusRule } from '../../orchestration/mailbox/agent-status-rule'
 import { BOT_QUIET_MARKER } from '../../bot-quiet-result'
 import {
+  BOT_WORK_CHOICE_DEFAULTS,
   botWorkSettingsLink,
   type BotWorkChoices,
   type BotWorkTopic
@@ -15,8 +16,6 @@ type GuideNotes = Readonly<Record<string, string>>
 type CodeWorkTexts = {
   rule: (agent: string) => string
   pullRequests: string
-  /** What a wait on a pull request runs; the `automations` guide and `watch-pr` without --prompt share it. */
-  pullRequestPrompt: string
   /** The conversation's worker: `send` is the command that reaches it. */
   unreadableWorker: (send: string) => string
   knownWorker: (send: string, running: boolean) => string
@@ -79,28 +78,36 @@ const pullRequestPrompt = (own: {
 const WATCH_PR =
   'open guide `automations` first for the steps and the prompt, then use `orca automations watch-pr <owner/repo#n> --bot <you>`.'
 
-const WORKER_PULL_REQUEST_PROMPT = pullRequestPrompt({
-  what: 'worker dispatch:<id>',
-  fix: 'send it to the worker (`orca orchestration send --to dispatch:<id>`), say a fix is starting, and make this wait again with the next attempt once the worker reports its fix pushed (not before: the failed commit would wake it at once)',
-  givenUp: 'send nothing',
-  stranger: 'send the worker nothing, ',
-  question: 'pass any question to the worker'
-})
+const WORKER_PULL_REQUEST_NOTE = `For a pull request a worker opened, give \`watch-pr\` this prompt: "${pullRequestPrompt(
+  {
+    what: 'worker dispatch:<id>',
+    fix: 'send it to the worker (`orca orchestration send --to dispatch:<id>`), say a fix is starting, and make this wait again with the next attempt once the worker reports its fix pushed (not before: the failed commit would wake it at once)',
+    givenUp: 'send nothing',
+    stranger: 'send the worker nothing, ',
+    question: 'pass any question to the worker'
+  }
+)}"`
 
-const OWN_PULL_REQUEST_PROMPT = pullRequestPrompt({
-  what: 'worked on in <its full folder path>',
-  fix: 'fix it yourself in that folder, push, say in one line what you fixed, and make this wait again with the next attempt',
-  givenUp: 'change nothing',
-  stranger: '',
-  question: 'tell your owner about any question'
-})
+const OWN_PULL_REQUEST_NOTE = `For a pull request you opened, give \`watch-pr\` this prompt: "${pullRequestPrompt(
+  {
+    what: 'worked on in <its full folder path>',
+    fix: 'fix it yourself in that folder, push, say in one line what you fixed, and make this wait again with the next attempt',
+    givenUp: 'change nothing',
+    stranger: '',
+    question: 'tell your owner about any question'
+  }
+)}"`
+
+/** The notes that differ when Orca can't say how the reader works: both ways, each with its label. */
+const UNKNOWN_WORK_GUIDE_NOTES: GuideNotes = {
+  'orca-cli/automations': `${WORKER_PULL_REQUEST_NOTE} ${OWN_PULL_REQUEST_NOTE}`
+}
 
 const CODE_WORK: Readonly<Record<BotWorkChoices['codeWork'], CodeWorkTexts>> = {
   workers: {
     rule: (agent) =>
       `**Delegate code work to workers:** You are a coordinator: hand repo code work (bugs, file reads, builds/tests, scripts) to a worker unless \`SOUL.md\` says otherwise; vague bugs get an investigating worker, not questions. Check \`orca repo list\`/\`orca worktree ps\` (\`--environment <server>\`), \`orca bot work list\` (workers/PR links); without reading repo files (incl. \`ls\`/\`git log\`), continue a worker you started on that work (live/finished/closed) via \`orca orchestration send --to dispatch:<id> --subject '<title>' --body '...'\` (reopens saved chat; default/\`handoff\`, no \`--on\`), or start one (\`orca orchestration worker-start --worktree new-child --repo <project> --agent ${agent} --spec '...'\`, or \`--worktree <selector>\` omitting \`--repo\` for an existing workspace/PR with no worker to continue or named by owner/\`SOUL.md\`; \`--on <server>\` on a paired server; never touch unrelated active workspaces; \`orca skills get orchestration\`). Unrelated work, blind reviews, or fresh starts get a new worker. Ask one short question only if project is unclear (\`orca bot list\` first). Say what you started/sent in 1 line. End your turn. Do yourself: questions, quick service lookups/edits (\`orca\`, \`gh\`, \`linear\`, \`slack\`), your notes/skills, and small, clear local file edits or renames in a folder the user names (no repo lookup or worker message needed unless a live worker edits those files).`,
     pullRequests: `- PRs & \`watch-pr\`: whoever opens a PR owns it until ready to merge, unless SOUL.md ends the worker's task earlier (e.g. worker_done once the PR is open); put that one stopping point in the worker spec. Nothing wakes you about a PR without a wait. Watch one yourself only when asked or after its worker finishes: ${WATCH_PR}`,
-    pullRequestPrompt: WORKER_PULL_REQUEST_PROMPT,
     unreadableWorker: (send) =>
       `Unless \`SOUL.md\` has you do code work yourself, send code follow-ups on its work to it with ${send} rather than starting a second worker; handle quick questions or small, clear local file edits/renames yourself; a new, unrelated code task may start a new worker.`,
     knownWorker: (send) =>
@@ -115,14 +122,13 @@ const CODE_WORK: Readonly<Record<BotWorkChoices['codeWork'], CodeWorkTexts>> = {
       'I started a worker agent for this, so you can keep chatting with me. If you would rather have me do the work myself, you can change that in'
     ),
     guideNotes: {
-      'orca-cli/automations': `For a pull request a worker opened, give \`watch-pr\` this prompt: "${WORKER_PULL_REQUEST_PROMPT}"`
+      'orca-cli/automations': WORKER_PULL_REQUEST_NOTE
     }
   },
   self: {
     rule: () =>
       "**Do code work yourself:** Your owner wants you, not a worker, to do repo code work (bugs, file reads, builds/tests, scripts) unless `SOUL.md` says otherwise. Find the project with `orca repo list` (one short question only if it stays unclear), work in its folder by full path and follow its `AGENTS.md`/`CLAUDE.md`; never in your home. Never commit or push there without your owner's OK (asking you for a pull request is one). Before you edit, look at `git status` and `orca worktree ps`: if it has changes that aren't yours, or another chat works there, leave them and work in your own workspace (`orca worktree create --repo <project> --name <name>`). Your own subagents are fine. Start a worker (`orca orchestration worker-start --worktree new-child --repo <project> --spec '...'`, `--on <server>`; `orca skills get orchestration`) only when your owner asks for one or the project is on another computer. A worker still running finishes its work; follow-ups on that go to it: `orca orchestration send --to dispatch:<id> --subject '<title>' --body '...'`.",
     pullRequests: `- PRs & \`watch-pr\`: a PR you open is yours until it is ready to merge; nothing wakes you about a PR without a wait. To watch it, ${WATCH_PR}`,
-    pullRequestPrompt: OWN_PULL_REQUEST_PROMPT,
     unreadableWorker: (send) =>
       `Until you know it has ended, send follow-ups on its work to it with ${send}. Do other code work yourself.`,
     knownWorker: (send, running) =>
@@ -135,7 +141,7 @@ const CODE_WORK: Readonly<Record<BotWorkChoices['codeWork'], CodeWorkTexts>> = {
     linkedSkills: 'use them when they fit your work in that project.',
     introTip: null,
     guideNotes: {
-      'orca-cli/automations': `Your owner wants you to do code work yourself. For a pull request you opened, give \`watch-pr\` this prompt: "${OWN_PULL_REQUEST_PROMPT}"`,
+      'orca-cli/automations': `Your owner wants you to do code work yourself. ${OWN_PULL_REQUEST_NOTE} ${WORKER_PULL_REQUEST_NOTE}`,
       orchestration:
         'Your owner wants you to do code work yourself: start a worker only when they ask for one or the project is on another computer.'
     }
@@ -229,24 +235,18 @@ export const BOT_NOTED_GUIDES: ReadonlySet<string> = new Set(
   )
 )
 
-/** The prompt of a `watch-pr` wait made without one: the same steps, on their first attempt.
- *  Its command names the bot by id, which needs no quoting in any shell. */
-export function defaultWatchPrPrompt(
-  codeWork: BotWorkChoices['codeWork'],
-  pr: string,
-  botId: string
-): string {
-  const steps = botCodeWorkTexts(codeWork)
-    .pullRequestPrompt.replace('<owner/repo#n>', pr)
-    .replace('<k>', '1')
-  return `${steps}\n\nOrca wrote this prompt, so look up what stands in <...> (\`orca bot work list\` shows a pull request's worker). To make this wait again, run \`orca automations watch-pr ${pr} --bot ${botId} --prompt '...'\` with this whole prompt, its <...> filled in and the attempt it is then on.`
-}
-
-/** What a print of these guides starts with for a bot that works this way; null for nothing. */
-export function botGuideNote(choices: BotWorkChoices, guides: readonly string[]): string | null {
-  const { codeWork, questions } = botWorkChoiceTexts(choices)
+/** What a print of these guides starts with for a bot that works this way, or for a reader whose
+ *  way is unknown (null); null for nothing. */
+export function botGuideNote(
+  choices: BotWorkChoices | null,
+  guides: readonly string[]
+): string | null {
+  const { codeWork, questions } = botWorkChoiceTexts(choices ?? BOT_WORK_CHOICE_DEFAULTS)
+  const workNotes = choices
+    ? codeWork.guideNotes
+    : { ...codeWork.guideNotes, ...UNKNOWN_WORK_GUIDE_NOTES }
   const notes = guides
-    .flatMap((guide) => [codeWork.guideNotes[guide], questions.guideNotes[guide]])
+    .flatMap((guide) => [workNotes[guide], questions.guideNotes[guide]])
     .filter(Boolean)
   return notes.length > 0 ? `> ${notes.join(' ')}` : null
 }
