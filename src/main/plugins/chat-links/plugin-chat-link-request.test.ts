@@ -80,6 +80,14 @@ describe('requestPluginChatLink', () => {
     )
   })
 
+  it('fails the click when the reveal is refused', async () => {
+    const d = deps({ kind: 'panel', panel: 'tasks', reveal: { task: 12 } })
+    d.reveal.mockResolvedValue('too many posts')
+    await expect(requestPluginChatLink(d, KEY, OPEN)).rejects.toMatchObject({
+      code: 'rate_limited'
+    })
+  })
+
   it('refuses an answer over the panel post size before parsing it', async () => {
     const d = deps({ kind: 'panel', panel: 'tasks', reveal: 'x'.repeat(300 * 1024) })
     await expect(requestPluginChatLink(d, KEY, OPEN)).rejects.toMatchObject({ code: 'too_large' })
