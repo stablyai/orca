@@ -1,0 +1,1021 @@
+diff --git a/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-mail.ts b/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-mail.ts
+index 49d3140b954..bc4a1877e36 100644
+--- a/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-mail.ts
++++ b/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-mail.ts
+@@ -48,3 +48,13 @@ export function settleRefusedQueuedCard(
+     ? queuedMessages.returnStopped([messageId])
+     : queuedMessages.hold({ messageIds: [messageId], reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED })
+ }
++
++/** Whether a card may have to wait for a stopped distro, which only Windows has. */
++export async function hasQueuedAgentMail(
++  queuedMessages: Pick<SqlJournalQueuedMessages, 'list'>
++): Promise<boolean> {
++  return (
++    process.platform === 'win32' &&
++    (await queuedMessages.list()).some(({ body }) => isOrchestrationMessage(body.from))
++  )
++}
+diff --git a/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-messages.ts b/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-messages.ts
+index 97d1dc284ce..35a734b5992 100644
+--- a/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-messages.ts
++++ b/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-messages.ts
+@@ -22,7 +22,12 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
+ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+ import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
+ import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
+-import { admitQueuedMessage, settleRefusedQueuedCard } from './structured-agent-session-queued-mail'
++import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
++import {
++  admitQueuedMessage,
++  hasQueuedAgentMail,
++  settleRefusedQueuedCard
++} from './structured-agent-session-queued-mail'
+ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+ export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
+ 
+@@ -42,6 +47,8 @@ export type QueuedMessageDrainDeps = {
+   keptAgentPending?: (sessionId: string) => Promise<boolean>
+   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
+   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
++  /** Agent mail in this chat waits for its stopped distro; `run` is called once it may go. */
++  agentMailWaits?: (sessionId: string, run: () => void) => Promise<boolean>
+   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
+   /** Whether this start has carried on what a restart cut, so a group's waiting posts may go on. */
+   restartContinued?: () => boolean
+@@ -126,6 +133,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
+     if (isBotGroupMemberSession(sessionId) && this.deps.restartContinued?.()) {
+       await liftStructuredQueueRestartHold(journal, fence)
+     }
++    const mailWaits =
++      (await hasQueuedAgentMail(journal.queuedMessages)) &&
++      (await this.deps.agentMailWaits?.(sessionId, () => this.schedule(sessionId)))
+     // A guarded host claims only the card its guard passed, asked within the claim's lane.
+     let refused: { error: unknown; command: boolean } | undefined
+     const admit: JournalAutomaticAdmit | undefined = this.deps.assertQueuedMessageAllowed
+@@ -160,7 +170,10 @@ export class StructuredAgentSessionQueuedMessageDrain {
+         }
+         return selection
+       },
+-      (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
++      (source) => {
++        const owed = this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
++        return owed === 'owed' && mailWaits && isOrchestrationMessage(source) ? 'unavailable' : owed
++      },
+       this.deps.submissionReceipt?.(sessionId),
+       admit,
+       async () => {
+diff --git a/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring.ts b/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring.ts
+index ea5553bf91d..1f0c993e4d9 100644
+--- a/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring.ts
++++ b/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring.ts
+@@ -17,6 +17,7 @@ import {
+   captureQueuedLiveSelection,
+   sendAllQueuedStructuredAgentMessages
+ } from './structured-agent-session-queue-batch'
++import { holdMailForStoppedDistro } from '../../../runtime/orchestration/mailbox/delivery-hold/stopped-distro-mail-hold'
+ import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+ import {
+   holdQueuedStructuredAgentMessageEdit,
+@@ -99,6 +100,8 @@ export function wireStructuredAgentSessionQueuedMessages(
+     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
+     queuedAgentMessageOwed: (sessionId, from) =>
+       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
++    agentMailWaits: (sessionId, run) =>
++      holdMailForStoppedDistro(context().deps, sessionId, { name: 'queue', run }),
+     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
+     isProviderSwitchReleased: () =>
+       context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
+diff --git a/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-host.ts b/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-host.ts
+index 5dc4cc9fb9d..7ffb86e55c4 100644
+--- a/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-host.ts
++++ b/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-host.ts
+@@ -31,6 +31,7 @@ import {
+   type StructuredAgentSessionContinuationHost,
+   type StructuredAgentSessionContinuationOutcome
+ } from './structured-agent-session-restart-continuation'
++import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
+ import { restartContinuationId } from './structured-agent-session-restart-continuation-envelope'
+ import { createInterruptedContinuation } from './structured-agent-session-interrupted-continuation'
+ import {
+@@ -60,6 +61,7 @@ export function createStructuredAgentSessionRestartResume(
+     | 'agents'
+     | 'journalDatabase'
+     | 'ephemeralSession'
++    | 'resolveWorkspacePath'
+   >,
+   sessions: ReadonlyMap<string, LiveSession>,
+   surfaces: StructuredAgentSessionRestartResumeSurfaces
+@@ -165,13 +167,20 @@ export function createStructuredAgentSessionRestartResume(
+     const requested = new Set(sessionIds ?? markers.map((marker) => marker.sessionId))
+     const derived = await derive(markers, 'may-be-held')
+     retireSuperseded(derived.superseded)
+-    const eligible = restartRowsFor(derived.candidates, audience).filter(
++    const resumable = restartRowsFor(derived.candidates, audience).filter(
+       (candidate) =>
+         requested.has(candidate.sessionId) &&
+         candidate.recordedAt >= recordedSince &&
+         // Look around and Tidy-up are background runs, not interrupted user requests.
+         (!automatic || !deps.ephemeralSession?.(candidate.sessionId))
+     )
++    // An app start is no user action: a chat in a stopped distro keeps its offer for a click.
++    const asleep = automatic
++      ? await Promise.all(
++          resumable.map(({ sessionId }) => readBackgroundStartHold(deps, sessionId, 'restart'))
++        )
++      : []
++    const eligible = resumable.filter((_, index) => !asleep[index])
+     progress.skipExcluded(sessionIds ?? [], eligible)
+     if (eligible.length === 0) {
+       return null
+diff --git a/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-goal-resume.ts b/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-goal-resume.ts
+index 2cdb9dd1a0f..83dedbcca1e 100644
+--- a/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-goal-resume.ts
++++ b/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-goal-resume.ts
+@@ -1,7 +1,7 @@
+ import { createHash } from 'node:crypto'
+ import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+ import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+-import { isChatDistroAsleep } from '../../../runtime/agent-session/records/agent-session-passive-read-folder'
++import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
+ import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
+ import { refuseThreadGoalUnsupported } from '../operations/structured-agent-session-thread-goal'
+ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+@@ -27,23 +27,11 @@ const ACTIVE: AgentSessionThreadGoalChange = {
+ export function usageLimitContinueHostCalls(
+   host: GoalHost,
+   now: () => number,
+-  { store, resolveWorkspacePath, logger }: UsageLimitDistroReads
++  reads: UsageLimitDistroReads
+ ): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'distroAsleep'> {
+   return {
+-    distroAsleep: async (id) => {
+-      try {
+-        const record = store.getRecord(id)
+-        return record !== null && (await isChatDistroAsleep(record, resolveWorkspacePath))
+-      } catch (error) {
+-        // Unknown holds this chat only; the other due chats still go out.
+-        logger.warn('checking the distro of a usage-limited chat failed', {
+-          scope: 'usage-limit-continue',
+-          sessionId: id,
+-          error
+-        })
+-        return true
+-      }
+-    },
++    distroAsleep: async (id) =>
++      (await readBackgroundStartHold(reads, id, 'usage-limit-continue')) !== null,
+     send: (params) => host.send(CALLER, params),
+     resumeStoppedGoal: (id, continueId) =>
+       resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>
+diff --git a/src/main/runtime/agent-session/records/agent-session-background-start-hold.ts b/src/main/runtime/agent-session/records/agent-session-background-start-hold.ts
+new file mode 100644
+index 00000000000..2feff29673f
+--- /dev/null
++++ b/src/main/runtime/agent-session/records/agent-session-background-start-hold.ts
+@@ -0,0 +1,32 @@
++import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
++import type {
++  StructuredAgentSessionLogger,
++  StructuredAgentSessionLogFields
++} from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
++import type { BlockedWslDistro } from '../../../wsl/filesystem/wsl-path-blocked-distro'
++import { chatBlockedDistro } from './agent-session-passive-read-folder'
++
++/** `distro` is null when the check itself failed. */
++export type BackgroundStartHold = { distro: string | null; state: BlockedWslDistro['state'] }
++
++export type BackgroundStartHoldDeps = {
++  store: { getRecord: (sessionId: string) => AgentSessionRecord | null }
++  resolveWorkspacePath?: (workspaceId: string) => Promise<string>
++  logger: Pick<StructuredAgentSessionLogger, 'warn'>
++}
++
++/** Why work nobody asked for must not reach this chat now: it could boot a stopped distro. */
++export async function readBackgroundStartHold(
++  { store, resolveWorkspacePath, logger }: BackgroundStartHoldDeps,
++  sessionId: string,
++  scope: StructuredAgentSessionLogFields['scope']
++): Promise<BackgroundStartHold | null> {
++  try {
++    const record = store.getRecord(sessionId)
++    return record && (await chatBlockedDistro(record, resolveWorkspacePath))
++  } catch (error) {
++    // Unknown holds this chat only.
++    logger.warn('checking the distro of a chat failed', { scope, sessionId, error })
++    return { distro: null, state: 'unverifiable' }
++  }
++}
+diff --git a/src/main/runtime/agent-session/records/agent-session-passive-read-folder.ts b/src/main/runtime/agent-session/records/agent-session-passive-read-folder.ts
+index 3c64736d724..ded25df2ecc 100644
+--- a/src/main/runtime/agent-session/records/agent-session-passive-read-folder.ts
++++ b/src/main/runtime/agent-session/records/agent-session-passive-read-folder.ts
+@@ -2,7 +2,10 @@ import { stat } from 'node:fs/promises'
+ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+ import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
++import {
++  blockedWslDistroForPath,
++  type BlockedWslDistro
++} from '../../../wsl/filesystem/wsl-path-blocked-distro'
+ import { runAsWslMovedChat } from '../../../wsl/host-lifecycle/wsl-moved-chat-scope'
+ import { agentSessionPinnedLaunchDirectory } from './agent-session-record-launch-directory'
+ 
+@@ -26,13 +29,13 @@ export async function chatPassiveReadFolder(
+   return folder
+ }
+ 
+-/** Whether a turn nobody asked for would boot the stopped distro this chat runs in. */
+-export async function isChatDistroAsleep(
++/** The distro a turn nobody asked for would boot, or null when that turn may run. */
++export async function chatBlockedDistro(
+   record: Pick<AgentSessionRecord, 'launchDirectory' | 'location'>,
+   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+-): Promise<boolean> {
++): Promise<BlockedWslDistro | null> {
+   if (process.platform !== 'win32') {
+-    return false
++    return null
+   }
+   const { workspaceId, wslDistro } = record.location
+   const launchDirectory =
+@@ -42,10 +45,7 @@ export async function isChatDistroAsleep(
+     splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+   // Read as a pin, so a moved chat's drive letter that leads elsewhere now counts as its share.
+   const folder = agentSessionPinnedLaunchDirectory({ ...record, launchDirectory }) ?? ''
+-  const blocked = await runAsWslMovedChat(record.location, () =>
+-    blockedWslDistroForPath(folder, wslDistro)
+-  )
+-  return blocked !== null
++  return runAsWslMovedChat(record.location, () => blockedWslDistroForPath(folder, wslDistro))
+ }
+ 
+ /** Whether a chat's folder is still there. */
+diff --git a/src/main/runtime/orchestration/mailbox/delivery-hold/mailbox-delivery-hold.ts b/src/main/runtime/orchestration/mailbox/delivery-hold/mailbox-delivery-hold.ts
+index 7cf3ab656d2..c493add29e9 100644
+--- a/src/main/runtime/orchestration/mailbox/delivery-hold/mailbox-delivery-hold.ts
++++ b/src/main/runtime/orchestration/mailbox/delivery-hold/mailbox-delivery-hold.ts
+@@ -1,3 +1,4 @@
++import type { BackgroundStartHold } from '../../../agent-session/records/agent-session-background-start-hold'
+ import { orchestrationCheckMailboxFlag } from '../formatting/message-formatting'
+ import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
+ import type { AgentSessionUsageLimitContinue } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
+@@ -50,6 +51,8 @@ export type MailboxDeliveryHold =
+   | { kind: 'detached' }
+   /** The chat refuses new messages for now. */
+   | { kind: 'refused'; reason: string }
++  /** The chat runs in a WSL distro that mail must not start. */
++  | ({ kind: 'distro' } & BackgroundStartHold)
+   /** The chat's last turn failed; agent mail waits for its next turn. `usageLimit` is set when that
+    *  turn stopped at a usage limit, with Orca's automatic continue as the host publishes it. */
+   | { kind: 'failed-turn'; usageLimit?: UsageLimitHold }
+@@ -74,6 +77,7 @@ export type ChatMailAdmitFacts =
+       behindPrompt: boolean
+       /** A turn is running, read in the same snapshot; absent where the reader doesn't say. */
+       turnRunning?: boolean
++      distroHold?: BackgroundStartHold
+       /** Agent mail is held behind the chat's failed last turn (see `failed-turn`). */
+       failedTurn?: { usageLimit?: UsageLimitHold }
+     }
+@@ -95,6 +99,9 @@ export function chatMailHold(facts: ChatMailAdmitFacts): MailboxDeliveryHold | n
+   if (facts.refusal) {
+     return { kind: 'refused', reason: facts.refusal }
+   }
++  if (facts.distroHold) {
++    return { kind: 'distro', ...facts.distroHold }
++  }
+   if (facts.behindPrompt) {
+     return { kind: 'behind-prompt' }
+   }
+@@ -164,6 +171,8 @@ export function describeMailboxDeliveryHold(
+       return `Queued. ${recipient}'s chat is not attached to its agent; delivery waits until it is.`
+     case 'refused':
+       return `Queued. ${recipient}'s chat refuses new messages for now (${hold.reason}); delivery is retried when that changes.`
++    case 'distro':
++      return describeDistroHold(recipient, hold)
+     case 'failed-turn':
+       return describeFailedTurnHold(recipient, hold.usageLimit)
+   }
+@@ -210,6 +219,7 @@ const STATIC_IMMEDIATE_HOLD_REASONS = {
+   unsettled: 'it has not settled at its prompt',
+   unverified: 'Orca cannot verify that its agent is idle and taking input',
+   'behind-prompt': 'it is waiting behind an open prompt',
++  distro: 'it runs in a WSL distro that Orca cannot use for agent mail right now',
+   detached: 'it is not attached to a live session or terminal',
+   'failed-turn': 'its last turn failed or hit a usage limit'
+ } as const
+@@ -284,6 +294,15 @@ function mailboxOwnerRole(mailbox: string): string {
+       : 'only its own mail'
+ }
+ 
++function describeDistroHold(recipient: string, { distro, state }: BackgroundStartHold): string {
++  const where = distro ? `the WSL distro ${distro}` : 'a WSL distro'
++  if (state === 'offline') {
++    return `Queued. ${recipient} runs in ${where}, and its project is offline in Orca. Starting the distro does not change that; Orca delivers this once the project is back. If you need an answer sooner, tell the user.`
++  }
++  const why = state === 'stopped' ? 'is not running' : 'Orca cannot confirm is running'
++  return `Queued. ${recipient} runs in ${where}, which ${why}. Orca does not start a distro for agent mail; it delivers this once the distro runs. If you need an answer sooner, ask the user to start it.`
++}
++
+ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undefined): string {
+   if (!limit) {
+     return `Queued. ${recipient}'s last turn failed; delivery waits until a person continues the chat.`
+diff --git a/src/main/runtime/orchestration/mailbox/delivery-hold/stopped-distro-mail-hold.ts b/src/main/runtime/orchestration/mailbox/delivery-hold/stopped-distro-mail-hold.ts
+new file mode 100644
+index 00000000000..2eaacde5c30
+--- /dev/null
++++ b/src/main/runtime/orchestration/mailbox/delivery-hold/stopped-distro-mail-hold.ts
+@@ -0,0 +1,100 @@
++import {
++  readBackgroundStartHold,
++  type BackgroundStartHold,
++  type BackgroundStartHoldDeps
++} from '../../../agent-session/records/agent-session-background-start-hold'
++import {
++  deferUntilWslDistroRunning,
++  readConfirmedRunningWslDistros
++} from '../../../../wsl/discovery/wsl-background-distro-gate'
++
++/** A distro started outside Orca, or a failed check, reports nothing: look again while mail waits. */
++const RECHECK_MS = 30_000
++
++type MailHold = BackgroundStartHold & {
++  /** What waits for the distro, by name: a mailbox, or the chat's own queue. */
++  waiting: Map<string, () => void>
++  cancel: () => void
++}
++
++// Only a wait: the mail stays unread in its mailbox, or a card in the chat, across a restart.
++const holds = new Map<string, MailHold>()
++let recheck: ReturnType<typeof setTimeout> | null = null
++
++/** The last answer for a chat whose agent mail waits for its distro. */
++export function heldMailDistro(sessionId: string): BackgroundStartHold | undefined {
++  return holds.get(sessionId)
++}
++
++/** The chat's mail changed owner: each waiter looks again, and those still owed wait again. */
++export function recheckMailDistroHold(sessionId: string): void {
++  // After the caller, which may still be taking the chat's identity away.
++  setTimeout(() => release(sessionId), 0).unref()
++}
++
++/** Agent mail is no user action: true when it must wait, and then `run` is called once it may go. */
++export async function holdMailForStoppedDistro(
++  deps: BackgroundStartHoldDeps,
++  sessionId: string,
++  waiter: { name: string; run: () => void }
++): Promise<boolean> {
++  const answer = await readBackgroundStartHold(deps, sessionId, 'agent-mail')
++  const previous = holds.get(sessionId)
++  if (!answer) {
++    previous?.waiting.delete(waiter.name)
++    release(sessionId)
++    return false
++  }
++  previous?.cancel()
++  const waiting = (previous?.waiting ?? new Map<string, () => void>()).set(waiter.name, waiter.run)
++  holds.set(sessionId, {
++    ...answer,
++    waiting,
++    cancel: answer.distro
++      ? deferUntilWslDistroRunning(answer.distro, `agent-mail:${sessionId}`, () =>
++          release(sessionId)
++        )
++      : () => {}
++  })
++  armRecheck()
++  return true
++}
++
++function armRecheck(): void {
++  if (holds.size > 0) {
++    recheck ??= setTimeout(() => void recheckHolds(), RECHECK_MS).unref()
++  } else if (recheck) {
++    clearTimeout(recheck)
++    recheck = null
++  }
++}
++
++/** One list for every waiting chat: a confirmed one releases those whose distro runs. It boots none. */
++async function recheckHolds(): Promise<void> {
++  recheck = null
++  await readConfirmedRunningWslDistros({
++    startedAfter: performance.now(),
++    bypassFailureBackoff: true
++  })
++  for (const [sessionId, { distro }] of holds) {
++    if (distro === null) {
++      release(sessionId)
++    }
++  }
++  armRecheck()
++}
++
++/** Each one asks again before it sends, so a distro that stopped meanwhile holds it again. */
++function release(sessionId: string): void {
++  const hold = holds.get(sessionId)
++  hold?.cancel()
++  holds.delete(sessionId)
++  armRecheck()
++  for (const run of hold?.waiting.values() ?? []) {
++    try {
++      run()
++    } catch (error) {
++      console.warn('[orchestration] looking at held mail again failed', { sessionId, error })
++    }
++  }
++}
+diff --git a/src/main/runtime/orchestration/mailbox/structured-pointer/restored-mail-admission.ts b/src/main/runtime/orchestration/mailbox/structured-pointer/restored-mail-admission.ts
+index 211d5e3ab9f..9f9feab7480 100644
+--- a/src/main/runtime/orchestration/mailbox/structured-pointer/restored-mail-admission.ts
++++ b/src/main/runtime/orchestration/mailbox/structured-pointer/restored-mail-admission.ts
+@@ -3,6 +3,7 @@
+ // A later ordinary delivery to the mailbox (a new message, a check) may start one again, as before.
+ import { liftStructuredQueueRestartHold } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-pause'
+ import { rewindInDoubt } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
++import { holdMailForStoppedDistro } from '../delivery-hold/stopped-distro-mail-hold'
+ import type { StructuredMailboxPointerHost } from './structured-mailbox-pointer-host-contract'
+ import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+ import { holdsOnlyAgentMail } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-lease-release'
+@@ -223,6 +224,12 @@ export async function wakeStructuredMailQueue(
+     host?.queued.refresh(sessionId)
+     return
+   }
++  // Lifted now, a person's held card could go out too and boot the stopped distro.
++  const run = () => void wakeStructuredMailQueue(host, sessionId, mailboxHandle)
++  const waiter = { name: `wake:${mailboxHandle}`, run }
++  if (await holdMailForStoppedDistro(host.deps, sessionId, waiter)) {
++    return
++  }
+   try {
+     // Opened before the lane: an open takes the lane itself, and the lane is not re-entrant.
+     const { journal } = await host.conversation(sessionId)
+diff --git a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-card-admission.ts b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-card-admission.ts
+index 3bf1a816d8f..756cf14c1e1 100644
+--- a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-card-admission.ts
++++ b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-card-admission.ts
+@@ -244,6 +244,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
+     operationId,
+     expectedRuntimeFence: fence,
+     mailboxHandle,
++    distroRunning: () => (ctx.recheck ?? ctx.redeliver)(mailboxHandle),
+     body,
+     stillOwed: () => {
+       // Every message of the card, one by one: a check that took one makes the card obsolete.
+diff --git a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery.ts b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery.ts
+index c31c8a33d22..ad9c6223e48 100644
+--- a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery.ts
++++ b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery.ts
+@@ -21,6 +21,7 @@ import { ownerAdjustedOwed, selectOwnedMail } from '../../structured-mail-owner-
+ import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'
+ import { StructuredMailStartRetry } from '../structured-mail/structured-mail-start-retry'
+ import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
++import { recheckMailDistroHold } from '../delivery-hold/stopped-distro-mail-hold'
+ import * as mailCustody from '../structured-mail/structured-mail-custody'
+ import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
+ 
+@@ -62,25 +63,26 @@ export class OrchestrationStructuredMailboxPointerDelivery<
+   constructor(private readonly deps: StructuredPointerDeliveryDependencies<TWaiter>) {
+     const { getDb, resolveStructuredTarget: resolve, host, startRetryDelaysMs } = deps
+     this.authority = new mailCustody.StructuredMailAuthority({ ...deps, resolve })
+-    const recheck = (mailboxHandle: string) => {
+-      this.settledState.invalidate(mailboxHandle)
+-      this.deliverForHandle(mailboxHandle)
+-      return 'park' as const
+-    }
+-    this.overdue = new StructuredMailOverdue(recheck, getDb)
+-    this.startRetry = new StructuredMailStartRetry(recheck, startRetryDelaysMs, host, getDb)
++    this.overdue = new StructuredMailOverdue(this.recheck, getDb)
++    this.startRetry = new StructuredMailStartRetry(this.recheck, startRetryDelaysMs, host, getDb)
+     this.admission = {
+       deps,
+       authority: this.authority,
+       replyFollowUp: (db, message, sessionId) =>
+         deps.replyFollowUp?.(db, message, sessionId) ?? completionReportFollowUp(db, message),
+       redeliver: (mailboxHandle) => this.redeliver(mailboxHandle),
+-      recheck,
++      recheck: this.recheck,
+       startRetry: this.startRetry,
+       onQueued: this.hold.onQueued
+     }
+   }
+ 
++  private readonly recheck = (mailboxHandle: string) => {
++    this.settledState.invalidate(mailboxHandle)
++    this.deliverForHandle(mailboxHandle)
++    return 'park' as const
++  }
++
+   deliverForHandle(
+     mailboxHandle: string,
+     reservedTypes?: ReadonlySet<string>,
+@@ -153,6 +155,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
+     this.parking.forget(sessionId)
+     this.settledState.forgetSession(sessionId)
+     this.startRetry.forgetSession(sessionId)
++    recheckMailDistroHold(sessionId)
+     // Settlement can end the Dispatch a card still waits for: this session's mailboxes, by its index.
+     try {
+       this.withdrawStale(this.sends()?.getStructuredMailSendMailboxesForSession(sessionId) ?? [])
+@@ -187,7 +190,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
+     const owed = this.authority.owedNow(sessionId, from, db, claimedDeliveryId)
+     const notice = orchestrationMailNotice(from)
+     const ids = notice?.messages.map(({ messageId }) => messageId) ?? []
+-    return ownerAdjustedOwed(owed, this.deps.host, sessionId, ids, db, notice?.mailbox)
++    const { narrowBatch, ownerHoldsMail: mailHeld } = this.deps.host
++    return ownerAdjustedOwed(owed, { narrowBatch, mailHeld }, sessionId, ids, db, notice?.mailbox)
+   }
+ 
+   private deliver(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): Promise<void> {
+@@ -222,6 +226,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
+       // Earlier sends only when something they wait on moved: a fresh arrival or the next page
+       // finds them reserved (stamped delivered), so selection skips them anyway.
+       const owner = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId ?? null
++      if (owner) {
++        await this.deps.host.checkDistro?.(owner, mailboxHandle, () => this.recheck(mailboxHandle))
++      }
+       const { outstanding, resend, released } =
+         this.settledState.needsSettling(mailboxHandle, owner) || this.authority.ended(mailboxHandle)
+           ? await this.settledState.settle(mailboxHandle, owner, () =>
+diff --git a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract.ts b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract.ts
+index 7087bd472d9..f9e746ec258 100644
+--- a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract.ts
++++ b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract.ts
+@@ -43,6 +43,8 @@ export type StructuredMailboxPointerHost = {
+     stillOwed: () => boolean
+     /** Restored mail to it is refused at admission unless an agent is attached and answering. */
+     mailboxHandle?: string
++    /** Called once mail refused for a stopped distro may go. */
++    distroRunning?: () => void
+     /** The chat's journal has it: called as admission returns, before any wait for the agent. */
+     admitted?: () => void
+   }) => Promise<StructuredPointerSendOutcome>
+@@ -66,7 +68,12 @@ export type StructuredMailboxPointerHost = {
+   /** The session owner may narrow selected mail before it is sent, to mail one turn can carry;
+    *  `ended` is mail it will never carry, retired so selection moves past it. */
+   narrowBatch?: StructuredMailOwner['narrowBatch']
++  /** Its owner holds the chat's mail, or the chat's distro is stopped. */
+   mailHeld?: StructuredMailOwner['mailHeld']
++  /** The owner's part alone: a person may still send a card that waits for a distro. */
++  ownerHoldsMail?: StructuredMailOwner['mailHeld']
++  /** Holds the chat's mail while its distro is stopped; `run` is called once it may go. */
++  checkDistro?: (sessionId: string, mailboxHandle: string, run: () => void) => Promise<void>
+   /** The chat's agent is running, not still starting. */
+   agentReady?: (sessionId: string) => boolean
+   /** The operation id of the send its running agent was started for. */
+diff --git a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host.ts b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host.ts
+index 0b5be4efe6d..9aaedce0afd 100644
+--- a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host.ts
++++ b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host.ts
+@@ -8,6 +8,8 @@ import {
+   StructuredMailNoRunningAgentError,
+   wakeStructuredMailQueue
+ } from './restored-mail-admission'
++import { readBackgroundStartHold } from '../../../agent-session/records/agent-session-background-start-hold'
++import { heldMailDistro, holdMailForStoppedDistro } from '../delivery-hold/stopped-distro-mail-hold'
+ import type {
+   ChatMailAdmitFacts,
+   UsageLimitContinueOff
+@@ -85,6 +87,7 @@ export async function readStructuredMailAdmitFacts(
+       : null
+   }
+   const block = structuredAgentSessionSendBlock(host.deps.store.getRecord(sessionId))
++  const distroHold = await readBackgroundStartHold(host.deps, sessionId, 'agent-mail')
+   const failedTurn = work?.activeTurnId() ? null : await readFailedTurnHold(host, sessionId)
+   return {
+     attached: true,
+@@ -92,6 +95,7 @@ export async function readStructuredMailAdmitFacts(
+     refusal: block ? block.refusal.message : null,
+     behindPrompt: work?.hasActionablePrompt() === true,
+     ...(work ? { turnRunning: work.activeTurnId() !== null } : {}),
++    ...(distroHold ? { distroHold } : {}),
+     ...(failedTurn ? { failedTurn } : {})
+   }
+ }
+@@ -140,7 +144,15 @@ export function createStructuredMailboxPointerHost(
+ ): StructuredMailboxPointerHost {
+   return {
+     narrowBatch: owner?.narrowBatch,
+-    mailHeld: owner?.mailHeld,
++    mailHeld: (sessionId, mailbox) =>
++      owner?.mailHeld(sessionId, mailbox) === true || heldMailDistro(sessionId) !== undefined,
++    ownerHoldsMail: owner?.mailHeld,
++    async checkDistro(sessionId, mailboxHandle, run) {
++      const host = getStructuredAgentSessionHost()
++      if (host) {
++        await holdMailForStoppedDistro(host.deps, sessionId, { name: mailboxHandle, run })
++      }
++    },
+     agentReady(sessionId) {
+       const host = getStructuredAgentSessionHost()
+       return !!host && host.reads.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)
+@@ -278,6 +290,14 @@ export function createStructuredMailboxPointerHost(
+       if (!host) {
+         return { kind: 'unattached' }
+       }
++      // Even for a running agent: one on the Windows side outlives its distro.
++      const waits = await holdMailForStoppedDistro(host.deps, input.sessionId, {
++        name: input.mailboxHandle ?? input.operationId,
++        run: input.distroRunning ?? (() => {})
++      })
++      if (waits) {
++        return { kind: 'refused' }
++      }
+       let outcome: StructuredSessionTurnOutcome
+       try {
+         assertMailMaySettleRewind(host, input)
+diff --git a/src/main/runtime/orchestration/workers/turn-stops/chat-in-stopped-distro.test.ts b/src/main/runtime/orchestration/workers/turn-stops/chat-in-stopped-distro.test.ts
+new file mode 100644
+index 00000000000..868db1fd2e2
+--- /dev/null
++++ b/src/main/runtime/orchestration/workers/turn-stops/chat-in-stopped-distro.test.ts
+@@ -0,0 +1,210 @@
++import { afterEach, expect, it, vi } from 'vitest'
++import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
++import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
++import { HOST_TEST_LOCATION } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
++import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
++import {
++  createQueuedMessageTestRig,
++  type QueuedMessageTestRig
++} from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
++import type * as DistroCatalog from '../../../../wsl/discovery/distro-catalog'
++import { resolveRunningWslDistros } from '../../../../wsl/discovery/wsl-running-distro-cache'
++import {
++  continueStructuredAgentSessionsAtLaunch,
++  structuredAgentSessionLaunchContinuationDeps
++} from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
++import { OrchestrationDb } from '../../db/orchestration-db'
++import {
++  chatMailHold,
++  describeMailboxDeliveryHold
++} from '../../mailbox/delivery-hold/mailbox-delivery-hold'
++import { OrchestrationStructuredMailboxPointerDelivery } from '../../mailbox/structured-pointer/structured-mailbox-pointer-delivery'
++import {
++  createStructuredMailboxPointerHost,
++  readStructuredMailAdmitFacts
++} from '../../mailbox/structured-pointer/structured-mailbox-pointer-host'
++
++// One chat per case: what waits for a distro outlives the case that left it.
++const RUNNING = testOrcaSessionId('6a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
++const RESTING = testOrcaSessionId('7a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
++const UNANSWERED = testOrcaSessionId('9a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
++const OUTSIDE = testOrcaSessionId('5a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
++const CUT = testOrcaSessionId('8a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
++
++const list = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
++vi.mock('../../../../wsl/discovery/distro-catalog', async (importOriginal) => ({
++  ...(await importOriginal<typeof DistroCatalog>()),
++  listRunningWslDistrosAsync: (options: object) => resolveRunningWslDistros(list, options)
++}))
++
++const { platform } = process
++let db: OrchestrationDb | undefined
++let rig: QueuedMessageTestRig | undefined
++
++afterEach(async () => {
++  vi.useRealTimers()
++  Object.defineProperty(process, 'platform', { value: platform })
++  setStructuredAgentSessionHost(null)
++  await rig?.dispose()
++  db?.close()
++  rig = db = undefined
++})
++
++/** What any `wsl --list --running` in the app tells the parts that wait for a distro. */
++async function nowRunning(distros: string[]) {
++  list.mockResolvedValue(distros)
++  await resolveRunningWslDistros(list, {
++    startedAfter: performance.now(),
++    bypassFailureBackoff: true
++  })
++}
++
++async function chatIn(distro: string, sessionId: typeof RUNNING) {
++  const current = await createQueuedMessageTestRig({
++    sessionId,
++    restartable: true,
++    recoveryCapsule: true,
++    location: { ...HOST_TEST_LOCATION, wslDistro: distro }
++  })
++  rig = current
++  setStructuredAgentSessionHost(current.host)
++  await current.store.setSessionTabVisibility(sessionId, true)
++  await eventually(() =>
++    expect(current.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
++  )
++  return current
++}
++
++function mailTo(sessionId: typeof RUNNING) {
++  const mailbox = `orca_session_id:${sessionId}`
++  const database = new OrchestrationDb(':memory:')
++  db = database
++  const delivery = new OrchestrationStructuredMailboxPointerDelivery({
++    getDb: () => database,
++    getMessageWaiters: () => undefined,
++    resolveStructuredTarget: () => ({ sessionId, dispatchId: null }),
++    getCliCommand: () => 'orca',
++    senderSnapshot: () => ({ name: 'Other', agent: null }),
++    host: createStructuredMailboxPointerHost()
++  })
++  return {
++    database,
++    delivery,
++    pass: () =>
++      new Promise<void>((resolve) => delivery.deliverForHandle(mailbox, undefined, resolve)),
++    mail: () =>
++      database.messages.insertMessage({
++        from: 'term_other',
++        to: mailbox,
++        subject: 'Handoff',
++        body: 'Please continue',
++        type: 'handoff'
++      })
++  }
++}
++
++it.each([
++  { agent: 'running', sessionId: RUNNING },
++  { agent: 'resting', sessionId: RESTING }
++])(
++  'keeps agent mail unread while the distro is stopped, then delivers it once ($agent agent)',
++  async ({ agent, sessionId }) => {
++    const mailbox = `orca_session_id:${sessionId}`
++    const distro = `mail-${agent}`
++    const current = await chatIn(distro, sessionId)
++    if (agent === 'resting') {
++      await current.host.serialize(sessionId, () =>
++        current.host
++          .collaboratorsForTests()
++          .lifetime.stopAgent(sessionId, { cause: 'evict', resting: true })
++      )
++    }
++    const starts = current.starts.mock.calls.length
++    const { database, pass, mail } = mailTo(sessionId)
++    Object.defineProperty(process, 'platform', { value: 'win32' })
++
++    if (agent === 'running') {
++      // No answer about the distro counts as stopped.
++      list.mockRejectedValueOnce(new Error('wsl.exe did not answer'))
++    }
++    mail()
++    await pass()
++    await nowRunning([])
++    await pass()
++    expect(current.starts.mock.calls.length).toBe(starts)
++    expect(current.dispatch).not.toHaveBeenCalled()
++    expect(await current.drafts()).toEqual([])
++    expect(database.structuredMailSends.getStructuredMailSends(mailbox)).toEqual([])
++
++    const hold = chatMailHold((await readStructuredMailAdmitFacts(sessionId))!)
++    expect(hold && describeMailboxDeliveryHold('The worker', hold)).toContain(
++      `runs in the WSL distro ${distro}, which is not running`
++    )
++
++    await nowRunning([distro])
++    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
++    const sent = current.dispatch.mock.calls[0]![0]
++    expect(JSON.stringify(sent.body)).toContain('Please continue')
++    await current.settleAccepted(sent.clientMessageId, 'handoff')
++    await pass()
++    expect(current.dispatch).toHaveBeenCalledTimes(1)
++  }
++)
++
++it.each([
++  { found: 'after one failed list', sessionId: UNANSWERED },
++  { found: 'started outside Orca', sessionId: OUTSIDE }
++])('looks again by itself for a distro $found', async ({ found, sessionId }) => {
++  const distro = found.replaceAll(' ', '-')
++  const current = await chatIn(distro, sessionId)
++  const { delivery, pass, mail } = mailTo(sessionId)
++  await nowRunning([])
++  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
++  Object.defineProperty(process, 'platform', { value: 'win32' })
++  // Past the lease, so that the mail asks for a list of its own.
++  vi.advanceTimersByTime(20_000)
++  if (found === 'after one failed list') {
++    list.mockRejectedValueOnce(new Error('wsl.exe did not answer'))
++  }
++  mail()
++  await pass()
++  // Another mailbox of the chat settling must not end the wait.
++  delivery.forgetSession(sessionId)
++  await vi.advanceTimersByTimeAsync(1_000)
++  expect(current.dispatch).not.toHaveBeenCalled()
++
++  list.mockResolvedValue([distro])
++  // On a slow disk the mail starts to wait again only after this jump, so allow a second look.
++  await vi.advanceTimersByTimeAsync(30_000)
++  await vi.waitFor(async () => {
++    await vi.advanceTimersByTimeAsync(1_000)
++    expect(current.dispatch).toHaveBeenCalledTimes(1)
++  }, 20_000)
++})
++
++it('leaves a chat the restart cut to a click while its distro is stopped', async () => {
++  const current = await chatIn('cut-by-restart', CUT)
++  await current.workingSend()
++  await current.host.flushAllStreamedEvents({ trigger: 'quit' })
++  await current.crashRestartHostFromDisk()
++  setStructuredAgentSessionHost(current.host)
++  const starts = current.starts.mock.calls.length
++  expect(await current.restartOffers()).toHaveLength(1)
++
++  Object.defineProperty(process, 'platform', { value: 'win32' })
++  await nowRunning([])
++  await continueStructuredAgentSessionsAtLaunch({
++    ...structuredAgentSessionLaunchContinuationDeps(current.host, () => true)!,
++    startedAt: 0,
++    keptRunning: async () => new Set(),
++    previousRunStartedAt: async () => undefined
++  })
++  expect(current.starts.mock.calls.length).toBe(starts)
++  expect(await current.restartOffers()).toHaveLength(1)
++
++  const dispatches = current.dispatch.mock.calls.length
++  const clicked = current.host.restartResume.continueAfterRestart([CUT], 'click')
++  await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatches + 1))
++  await current.settleAccepted(current.dispatch.mock.calls.at(-1)![0].clientMessageId, 'go-on')
++  expect((await clicked).continued).toHaveLength(1)
++})
+diff --git a/src/main/runtime/orchestration/workers/turn-stops/chat-worker-idle-eviction.test.ts b/src/main/runtime/orchestration/workers/turn-stops/chat-worker-idle-eviction.test.ts
+index d99fde59cf2..b6945b2ced2 100644
+--- a/src/main/runtime/orchestration/workers/turn-stops/chat-worker-idle-eviction.test.ts
++++ b/src/main/runtime/orchestration/workers/turn-stops/chat-worker-idle-eviction.test.ts
+@@ -17,6 +17,8 @@ import {
+   type QueuedMessageTestRig
+ } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+ import { releaseStoredAgentSessionOwnerAfterSurfaceClose } from '../../../agent-session/ownership/agent-session-surface-release-transition'
++import type * as DistroCatalog from '../../../../wsl/discovery/distro-catalog'
++import { resolveRunningWslDistros } from '../../../../wsl/discovery/wsl-running-distro-cache'
+ import { OrcaRuntimeService } from '../../../orca-runtime'
+ import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
+ import { OrchestrationDb } from '../../db/orchestration-db'
+@@ -50,6 +52,13 @@ const HANDLE = mintStructuredWorkerHandle()
+ const IDLE_MS = 30 * 60_000
+ const DAY_MS = 24 * 60 * 60_000
+ 
++const { platform } = process
++const runningDistros = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
++vi.mock('../../../../wsl/discovery/distro-catalog', async (importOriginal) => ({
++  ...(await importOriginal<typeof DistroCatalog>()),
++  listRunningWslDistrosAsync: (options: object) => resolveRunningWslDistros(runningDistros, options)
++}))
++
+ let db: OrchestrationDb | undefined
+ let rig: QueuedMessageTestRig | undefined
+ let lane: AcpStructuredLane | undefined
+@@ -71,6 +80,7 @@ class MailRuntime extends OrcaRuntimeService {
+ }
+ 
+ async function cleanup() {
++  Object.defineProperty(process, 'platform', { value: platform })
+   runtime?.stopMail()
+   runtime = undefined
+   vi.useRealTimers()
+@@ -89,7 +99,7 @@ async function cleanup() {
+ 
+ afterEach(cleanup)
+ 
+-async function startWorker(options?: { asleep?: boolean }) {
++async function startWorker(options?: { asleep?: boolean; distro?: string }) {
+   await cleanup()
+   const database = new OrchestrationDb(':memory:')
+   db = database
+@@ -129,6 +139,7 @@ async function startWorker(options?: { asleep?: boolean }) {
+     restartable: true,
+     now: () => clock.now,
+     idleSweep: { idleMs: () => IDLE_MS },
++    ...(options?.distro ? { location: { ...HOST_TEST_LOCATION, wslDistro: options.distro } } : {}),
+     hostDeps: {
+       hasOpenDispatch: (record, _settlement, pastDecidedRests) =>
+         structuredWorkerOwesWork(database, record, pastDecidedRests)
+@@ -501,6 +512,82 @@ it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted dur
+   expect(passSettled).toBe(true)
+ })
+ 
++it.each(['in db', 'in journal'])(
++  'keeps mail restored at launch (%s) for a stopped distro, and hands it over once it runs',
++  async (where) => {
++    const distro = `restored-${where.replace(' ', '-')}`
++    const worker = await startWorker({ distro })
++    const { current, mailbox } = worker
++    if (where === 'in journal') {
++      current.adapter.steeringMode = () => 'queue'
++      worker.insertMail('Restored follow up')
++      const accepted = Promise.withResolvers<void>()
++      worker.createDelivery().deliverForHandle(mailbox, undefined, accepted.resolve)
++      await accepted.promise
++      expect((await current.drafts()).map((card) => card.state)).toEqual(['waiting'])
++      current.host.deps.queuedAgentMessageOwed = () => 'unavailable'
++    }
++    await worker.finishTurn('success')
++    await current.host.flushAllStreamedEvents({ trigger: 'quit' })
++    if (where === 'in db') {
++      worker.insertMail('Restored follow up')
++    }
++    await current.crashRestartHostFromDisk()
++    setStructuredAgentSessionHost(current.host)
++    structuredWorkerIdentities.forget(HANDLE)
++    const starts = current.starts.mock.calls.length
++    const dispatches = current.dispatch.mock.calls.length
++
++    Object.defineProperty(process, 'platform', { value: 'win32' })
++    const { offered, passes } = worker.runBootRedrive()
++    expect(offered).toEqual([mailbox])
++    await Promise.all(passes)
++    await current.host.queued.refresh.andDeliver(SESSION)
++    expect(current.starts.mock.calls.length).toBe(starts)
++
++    runningDistros.mockResolvedValue([distro])
++    await resolveRunningWslDistros(runningDistros, { startedAfter: performance.now() })
++    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatches + 1))
++    const sent = current.dispatch.mock.calls[dispatches]![0]
++    expect(JSON.stringify(sent.body)).toContain('Restored follow up')
++    await current.settleAccepted(sent.clientMessageId, 'restored')
++    await current.host.queued.refresh.andDeliver(SESSION)
++    expect(current.starts.mock.calls.length).toBe(starts + 1)
++    expect(current.dispatch.mock.calls.length).toBe(dispatches + 1)
++  }
++)
++
++it.each(['the distro runs', 'a person sends it'])(
++  'keeps a card waiting behind a turn when its distro stops, until %s',
++  async (until) => {
++    const distro = `card-until-${until.replaceAll(' ', '-')}`
++    const worker = await startWorker({ distro })
++    const { current } = worker
++    current.adapter.steeringMode = () => 'queue'
++    worker.insertMail('Waiting follow up')
++    const accepted = Promise.withResolvers<void>()
++    worker.createDelivery().deliverForHandle(worker.mailbox, undefined, accepted.resolve)
++    await accepted.promise
++    const [card] = await current.drafts()
++    expect(card?.state).toBe('waiting')
++
++    Object.defineProperty(process, 'platform', { value: 'win32' })
++    await worker.finishTurn('success')
++    await current.host.queued.refresh.andDeliver(SESSION)
++    expect(await current.drafts()).toEqual([card])
++    expect(current.dispatch).not.toHaveBeenCalled()
++
++    if (until === 'the distro runs') {
++      runningDistros.mockResolvedValue([distro])
++      await resolveRunningWslDistros(runningDistros, { startedAfter: performance.now() })
++    } else {
++      expect(await current.sendNow(card!.messageId)).toMatchObject({ ok: true })
++    }
++    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
++    expect(JSON.stringify(current.dispatch.mock.calls[0]![0].body)).toContain('Waiting follow up')
++  }
++)
++
+ it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-existing records without evictedIdle stopped at launch', async () => {
+   const assertRefusedAtLaunch = async (
+     worker: Awaited<ReturnType<typeof startWorker>>,
+diff --git a/src/main/runtime/rpc/methods/orchestration/messaging/send-delivery-hold.ts b/src/main/runtime/rpc/methods/orchestration/messaging/send-delivery-hold.ts
+index fa10843b237..dfcebaf0ff9 100644
+--- a/src/main/runtime/rpc/methods/orchestration/messaging/send-delivery-hold.ts
++++ b/src/main/runtime/rpc/methods/orchestration/messaging/send-delivery-hold.ts
+@@ -15,6 +15,7 @@ import {
+   type ChatMailAdmitFacts,
+   type MailboxDeliveryHold
+ } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
++import { heldMailDistro } from '../../../../orchestration/mailbox/delivery-hold/stopped-distro-mail-hold'
+ import {
+   armStrandedDispatchMail,
+   listActiveDispatchesWithUnreadMail
+@@ -174,12 +175,14 @@ function readPublishedChatMailAdmitFacts(sessionId: string): ChatMailAdmitFacts
+   const summary = host.readStatusSummary(sessionId)
+   const turnRunning = work ? work.activeTurn !== null : summary?.status === 'working'
+   const ul = summary?.usageLimitContinue
++  const distroHold = heldMailDistro(sessionId)
+   return {
+     attached: true,
+     fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
+     refusal: block ? block.refusal.message : null,
+     behindPrompt: work ? work.actionablePrompts.length > 0 : summary?.status === 'attention',
+     turnRunning,
++    ...(distroHold ? { distroHold } : {}),
+     // Only a usage-limit pause holds other agents' mail; ordinary failed turns let agent mail run.
+     ...(!turnRunning && ul ? { failedTurn: { usageLimit: ul } } : {})
+   }
+diff --git a/src/main/wsl/host-lifecycle/wsl-stopped-distro-recheck.ts b/src/main/wsl/host-lifecycle/wsl-stopped-distro-recheck.ts
+index 8cc467ad4a3..acaa18aaafa 100644
+--- a/src/main/wsl/host-lifecycle/wsl-stopped-distro-recheck.ts
++++ b/src/main/wsl/host-lifecycle/wsl-stopped-distro-recheck.ts
+@@ -8,8 +8,8 @@ import { peekConfirmedRunningWslDistrosObservation } from '../discovery/wsl-runn
+ // App focus and a user's calls share one read per window; a running list never boots a distro.
+ export const WSL_STOPPED_DISTRO_RECHECK_MS = 5_000
+ 
+-// Work a running answer resumes: liveness's stop of a connected host and a launch connect.
+-const RESUMABLE_DEFERRALS = ['wsl-orcad-liveness:', 'wsl-host-launch:']
++// Work a running answer resumes: liveness's stop of a connected host, a launch connect, agent mail.
++const RESUMABLE_DEFERRALS = ['wsl-orcad-liveness:', 'wsl-host-launch:', 'agent-mail:']
+ // A renderer's refused read (explorer, Git status, preflight), live or past its poll lifetime.
+ const READ_WAIT_DEFERRALS = ['renderer-reask:']
+ /** Focus lists for read waits at most this often (STA-25141), yet a return still recovers promptly. */
