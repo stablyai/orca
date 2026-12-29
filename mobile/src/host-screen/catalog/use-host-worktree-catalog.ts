@@ -333,6 +333,7 @@ export function useHostWorktreeCatalog(args: {
     revalidating: catalog.isRefetching && !catalog.isFetchedAfterMount,
     // When the shown rows were read, possibly at an earlier launch.
     readAt: catalog.data ? catalog.dataUpdatedAt : null,
+    launcherWorktrees: catalog.data?.worktrees ?? state.worktrees,
     localChatRows,
     serverChatRows,
     ...discovery
