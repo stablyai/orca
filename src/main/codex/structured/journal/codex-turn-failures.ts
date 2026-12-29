@@ -59,7 +59,7 @@ const REJECTED_MODEL =
 
 // Codex can wrap a refusal in a disconnect and send the final frame as "other".
 const WRAPPED_SAFETY_REFUSAL =
-  /^stream disconnected before completion: [\w.:/-]{1,128} refused this request \(safety filter: (?:cyber_policy|bio_policy)(?: — |\))/
+  /^stream disconnected before completion: [\w.:/-]{1,128} refused this request \(safety filter: (?:cyber_policy|bio_policy)(?: \u2014 |\))/
 
 function isWrappedSafetyRefusal(payload: unknown, code?: string): boolean {
   return (
