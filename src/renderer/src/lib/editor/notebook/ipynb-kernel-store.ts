@@ -90,11 +90,12 @@ export const store = createStore<{
 // Another window saved a choice: read it, or this window's next save would drop it.
 window.addEventListener('storage', ({ key }) => {
   if (key === ENVIRONMENTS_STORAGE_KEY) {
-    // A notebook with a live kernel keeps its entry: that kernel still runs the Python chosen here.
-    const live = Object.entries(store.getState().environments).filter(
-      ([filePath]) => getSession(filePath).status !== 'off'
-    )
-    store.setState({ environments: { ...loadEnvironments(), ...Object.fromEntries(live) } })
+    // A live kernel, or one waiting on ipykernel setup, still uses the Python chosen here.
+    const inUse = Object.entries(store.getState().environments).filter(([filePath]) => {
+      const { status, setup } = getSession(filePath)
+      return status !== 'off' || setup
+    })
+    store.setState({ environments: { ...loadEnvironments(), ...Object.fromEntries(inUse) } })
   }
 })
 
