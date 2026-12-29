@@ -1,5 +1,5 @@
 import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts/usage-limited-switch'
-import type { TabViewModeChange } from '../../../shared/workspace-layout/tab-view-mode-change'
+import type { TabViewModeChange } from '#shared/workspace-layout/tab-view-mode-change'
 import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type {
   RuntimeEditorTabReveal,

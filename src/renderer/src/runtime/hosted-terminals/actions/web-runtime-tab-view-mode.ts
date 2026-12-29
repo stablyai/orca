@@ -1,7 +1,6 @@
 import { useAppStore } from '../../../store/index'
 import { patchTab } from '../../../store/slices/tabs/tab-group-state'
 import { patchTerminalTabRow } from '../../../store/slices/tabs/tabs-host-mirroring'
-import { locateTerminalTab } from '../../../store/terminals/ownership/terminal-tab-location'
 import {
   latestSessionTabsSnapshotByWorktree,
   sessionTabsFreshnessKey
@@ -36,7 +35,7 @@ export function setWebRuntimeTabViewMode(args: {
         return
       }
       latestPickByTab.delete(tabId)
-      const row = locateTerminalTab(useAppStore.getState().tabsByWorktree, tabId)?.tab
+      const row = useAppStore.getState().tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
       // A host snapshot already moved the tab.
       if (!row || row.viewMode !== viewMode) {
         return

@@ -1,5 +1,5 @@
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
-import type { TabViewModeChange } from '../../../../shared/workspace-layout/tab-view-mode-change'
+import type { TabViewModeChange } from '#shared/workspace-layout/tab-view-mode-change'
 
 /** Hands a client's view switch, if any, to the window that owns the layout; throws when the window cannot take it. */
 export function forwardTabViewModeToWindow(
