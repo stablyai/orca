@@ -301,10 +301,13 @@ async function launchRelayed(
             [refusal.code, refusal.message].join(' ').trim()
           ),
           'refused' in spawned && spawned.refused === 'unavailable' ? spawned.noSpawn : undefined,
-          {
-            ...refusal,
-            absence: await providerRelaySpawnAbsence(refusal, launch.command, launch.cwd)
-          }
+          front === null
+            ? undefined
+            : {
+                ...refusal,
+                command: launch.command,
+                absence: await providerRelaySpawnAbsence(refusal, launch.command, launch.cwd)
+              }
         )
       }
       await relay.recordSpawn?.(spawned.relayId, spawned.pid)

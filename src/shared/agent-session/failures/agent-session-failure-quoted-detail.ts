@@ -36,7 +36,6 @@ export function agentSessionFailureDetailText(
   const detail = fact?.detail
   return detail &&
     fact.kind !== 'pluginInputRequired' &&
-    fact.startProblem?.reason !== 'other' &&
     !(detail.audience === 'log' && fact.kind === 'providerRetrying')
     ? detail.text
     : undefined

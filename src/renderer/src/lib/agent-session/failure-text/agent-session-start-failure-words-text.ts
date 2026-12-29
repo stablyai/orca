@@ -63,12 +63,13 @@ export const START_FAILURE_PIECES = {
     ),
   startNotAllowed: () =>
     translate('components.native-chat.failureWords.startNotAllowed', COPY.startNotAllowed),
-  startDiskFull: () =>
-    translate('components.native-chat.failureWords.startDiskFull', COPY.startDiskFull),
-  startFolderNotPrivate: () =>
+  startStorageFull: () =>
+    translate('components.native-chat.failureWords.startStorageFull', COPY.startStorageFull),
+  startFolderNotPrivate: (values) =>
     translate(
       'components.native-chat.failureWords.startFolderNotPrivate',
-      COPY.startFolderNotPrivate
+      COPY.startFolderNotPrivate,
+      values
     ),
   startNoAnswer: () =>
     translate('components.native-chat.failureWords.startNoAnswer', COPY.startNoAnswer),
@@ -77,8 +78,7 @@ export const START_FAILURE_PIECES = {
       'components.native-chat.failureWords.startServiceRestarted',
       COPY.startServiceRestarted
     ),
-  startOther: (values) =>
-    translate('components.native-chat.failureWords.startOther', COPY.startOther, values),
+  startOther: () => translate('components.native-chat.failureWords.startOther', COPY.startOther),
   startServerLog: () =>
     translate('components.native-chat.failureWords.startServerLog', COPY.startServerLog),
   mcpServerFailed: (values) =>

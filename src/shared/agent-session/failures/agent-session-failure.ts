@@ -210,7 +210,7 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   requestTimeout?: AgentSessionRequestTimeout
   /** On `startFailed`: the configured MCP server the agent's own start rejection blamed. */
   failedMcpServer?: string
-  /** On `startFailed`: why Orca's background service started no agent; `detail` holds its error. */
+  /** On `startFailed`: why Orca's background service started no agent; `detail` holds only an error code. */
   startProblem?: AgentSessionStartProblem
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
    *  running agent reported an older one. A fixed capability boundary, never the installed version. */

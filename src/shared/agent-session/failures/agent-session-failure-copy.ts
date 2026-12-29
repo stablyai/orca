@@ -45,14 +45,15 @@ export const AGENT_SESSION_FAILURE_COPY = {
   startProgramMissing:
     "A program it needs wasn't found on the computer running this chat. Check that {{agent}} starts in a terminal there.",
   startNotAllowed:
-    "Orca wasn't allowed to run a program or open a folder on the computer running this chat. Check the permissions there.",
-  startDiskFull: 'The disk on the computer running this chat is full. Free up some space.',
+    "Orca wasn't allowed to run a program or use a folder on the computer running this chat. Check the permissions there.",
+  startStorageFull:
+    'Orca has no storage space left on the computer running this chat: the disk is full or a storage quota is used up. Free up some space.',
   startFolderNotPrivate:
-    "The daemon/chat-relay folder in Orca's data folder isn't private. Let only the user who runs Orca own and open it.",
+    "The {{folder}} folder in Orca's data folder isn't private. Let only the user who runs Orca own and open it.",
   startNoAnswer:
-    'The computer running this chat took too long. It may be overloaded, or on Linux its user service (systemd) may not be answering. Restart that service or the computer.',
+    'The computer running this chat took too long. Check whether it is overloaded or, on Linux, whether its user service (systemd) answers.',
   startServiceRestarted: "Orca's background service restarted while this chat was starting.",
-  startOther: 'What went wrong: {{detail}}.',
+  startOther: 'The error code is under Details.',
   startServerLog:
     "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
   mcpServerFailed: 'The {{server}} MCP server failed to connect. Reconnect it or remove it.',
@@ -271,6 +272,7 @@ export type AgentSessionFailureCopyValues = {
   loginCommand?: string
   slashCommand?: string
   detail?: string
+  folder?: string
   /** The WSL distro a WSL host runs in, as its host record names it. */
   distro?: string
   /** A usage limit's name, from the `usageLimitWindow*` pieces. */

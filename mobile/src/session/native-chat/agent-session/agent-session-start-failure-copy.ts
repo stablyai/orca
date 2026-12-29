@@ -44,13 +44,13 @@ export function startFailureCopy(t: Translate) {
     startProgramMissing: (values) =>
       t('session.failure.startProgramMissing', COPY.startProgramMissing, values),
     startNotAllowed: () => t('session.failure.startNotAllowed', COPY.startNotAllowed),
-    startDiskFull: () => t('session.failure.startDiskFull', COPY.startDiskFull),
-    startFolderNotPrivate: () =>
-      t('session.failure.startFolderNotPrivate', COPY.startFolderNotPrivate),
+    startStorageFull: () => t('session.failure.startStorageFull', COPY.startStorageFull),
+    startFolderNotPrivate: (values) =>
+      t('session.failure.startFolderNotPrivate', COPY.startFolderNotPrivate, values),
     startNoAnswer: () => t('session.failure.startNoAnswer', COPY.startNoAnswer),
     startServiceRestarted: () =>
       t('session.failure.startServiceRestarted', COPY.startServiceRestarted),
-    startOther: (values) => t('session.failure.startOther', COPY.startOther, values),
+    startOther: () => t('session.failure.startOther', COPY.startOther),
     startServerLog: () => t('session.failure.startServerLog', COPY.startServerLog),
     cliTooOld: (values) =>
       t(

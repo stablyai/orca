@@ -7,7 +7,12 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
-import { providerRelayStartProblem, type ProviderRelayRefusal } from './provider-relay-refusal'
+import {
+  providerRelayRefusalCode,
+  providerRelayStartProblem,
+  startProblemServerLog,
+  type ProviderRelayRefusal
+} from './provider-relay-refusal'
 import type {
   ToolRelayFrontCaller,
   ToolRelayFrontGrant,
@@ -190,7 +195,10 @@ export type ProviderRelayNoSpawnReason = 'daemon-pre-spawn-refusal' | 'no-contro
 export class ProviderRelayFrontMovedError extends Error {
   constructor(
     readonly chatKey: string,
-    readonly startProblem: AgentSessionStartProblem = { reason: 'serviceRestarted' },
+    readonly startProblem: AgentSessionStartProblem = {
+      reason: 'serviceRestarted',
+      ...startProblemServerLog()
+    },
     readonly noSpawnReason?: ProviderRelayNoSpawnReason
   ) {
     super('agent_tool_front_moved')
@@ -214,7 +222,7 @@ function refusedFront(
   known?: ProviderRelayRefusal,
   noSpawnReason?: ProviderRelayNoSpawnReason
 ): Error {
-  const refusal = known ?? { code: 'background service unavailable' }
+  const refusal = known ?? { code: 'agent not under the background service' }
   if (!known) {
     traceProviderRelayLaunchFallback(refusal.code, noSpawnReason)
   }
@@ -224,7 +232,10 @@ function refusedFront(
     noSpawnReason
   )
   return withProviderSpawnAbsence(
-    withProviderDiagnostic(error, providerDiagnostic(refusal.message || refusal.code, 'log')),
+    withProviderDiagnostic(
+      error,
+      providerDiagnostic(providerRelayRefusalCode(refusal) ?? '', 'log')
+    ),
     refusal.absence ?? null
   )
 }
