@@ -72,10 +72,7 @@ function visibleAnchors(doc: Document): Element[] {
   }
   const hidden = '[hidden], script, style, template'
   const candidates = doc.querySelectorAll(`${hidden}, [style*="display" i]`)
-  if (candidates.length > MAX_ALIGNED_WALK_NODES) {
-    return Array.from(anchors)
-  }
-  for (const node of candidates) {
+  for (const node of Array.from(candidates).slice(0, MAX_ALIGNED_WALK_NODES)) {
     const display =
       node instanceof HTMLElement || node instanceof SVGElement ? node.style.display : ''
     // An inline display overrides the hidden attribute.
