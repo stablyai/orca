@@ -1,5 +1,7 @@
 export type DictationMeterState = {
   level: number
+  /** `level` before smoothing, which flattens syllables; for drawing the voice. */
+  rawLevel: number
   isSpeaking: boolean
   isClipping: boolean
 }
@@ -16,6 +18,7 @@ export type DictationMeterAnalyzerState = DictationMeterState & {
 
 export const DEFAULT_DICTATION_METER: DictationMeterState = {
   level: 0,
+  rawLevel: 0,
   isSpeaking: false,
   isClipping: false
 }
@@ -90,6 +93,7 @@ export function analyzeDictationAudioLevel(
 
   return {
     level: smoothedLevel,
+    rawLevel,
     peak,
     isSpeaking,
     isClipping: now <= clippingUntil,
@@ -106,6 +110,7 @@ export function toPublicDictationMeterState(
 ): DictationMeterState {
   return {
     level: Math.round(state.level * 100) / 100,
+    rawLevel: Math.round(state.rawLevel * 100) / 100,
     isSpeaking: state.isSpeaking,
     isClipping: state.isClipping
   }
@@ -117,12 +122,13 @@ export function dictationMeterStatesEqual(
 ): boolean {
   return (
     left.level === right.level &&
+    left.rawLevel === right.rawLevel &&
     left.isSpeaking === right.isSpeaking &&
     left.isClipping === right.isClipping
   )
 }
 
-// Desktop and phone draw the same nine dots so the meter looks alike in both apps.
+// The phone's meter; desktop draws DictationWaveform.
 export const DICTATION_GRAPES = [
   { base: 0.64, response: 0.45, lift: 1 },
   { base: 0.76, response: 0.75, lift: -1 },

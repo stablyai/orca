@@ -46,12 +46,12 @@ export async function observeAutomationChatRun(
   sentByRun = false,
   options?: ObserveAutomationChatRunOptions
 ): Promise<AutomationRunCompletionObservation> {
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host || !run.chatSessionId) {
     throw new Error('Chat session unavailable')
   }
-  const store = await runtime.openAgentSessionRecordStore()
+  const store = await runtime.parts.host.openAgentSessionRecordStore()
   const agent =
     tuiAgentDisplayName(store.getConversation(run.chatSessionId)?.provider ?? 'Agent') ?? 'Agent'
   const messageId = resolveAutomationChatRunMessageId(store, run, sentByRun)
@@ -64,8 +64,8 @@ export async function observeAutomationChatRun(
   const sessionId = run.chatSessionId
   const automation =
     options?.automation ??
-    runtime
-      .requireStore?.()
+    runtime.parts.host
+      .requireStore()
       .listAutomations()
       .find((entry) => entry.id === run.automationId)
   await ownerNoticeDatabaseLoading(run, automation, runtime.bots?.list() ?? [])

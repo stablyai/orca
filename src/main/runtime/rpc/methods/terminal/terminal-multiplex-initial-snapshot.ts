@@ -72,14 +72,14 @@ export async function publishMultiplexInitialSnapshot(
       discardPendingMultiplexOutput(stream)
     }
   }
-  const size = runtime.getTerminalSize(ptyId)
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
   const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
   const layoutSeq = runtime.parts.views.getLayout(ptyId)?.seq
   // Why: layout versions and output offsets are different sequence domains.
   const snapshotOutputSeq = serialized?.seq
   // Snapshot awaits may outlive the handle binding or the physical shell.
   if (
-    runtime.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
+    runtime.parts.records.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
     runtime.parts.launches.getPtyExecutionHostMetadata(ptyId).incarnationId !== incarnationId
   ) {
     throw new Error('terminal_handle_stale')

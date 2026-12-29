@@ -79,11 +79,13 @@ describe('decision gate resolution', () => {
     const task = db.tasks.createTask({ runId, spec: 'finished without the gate' })
     const gate = db.decisionGates.createGate({ taskId: task.id, question: 'Proceed?' })
     db.taskStatus.updateTaskStatus(task.id, 'completed', 'done')
+    const later = db.decisionGates.createGate({ taskId: task.id, question: 'Merge it?' })
 
     reblockTasksWithPendingGates(db)
     expect(db.tasks.getTask(task.id)).toMatchObject({ status: 'completed', result: 'done' })
 
     db.decisionGates.resolveGate(gate.id, 'yes')
+    db.decisionGates.resolveGate(later.id, 'yes')
     expect(db.tasks.getTask(task.id)).toMatchObject({ status: 'completed', result: 'done' })
     expect(db.decisionGates.getGate(gate.id)).toMatchObject({
       status: 'resolved',
