@@ -5,12 +5,10 @@ import { createGitHubTask, createGitLabTask } from './mobile-tasks-item-mapping'
 
 type GitLabHydratedStatus = Pick<GitLabWorkItem, 'reviewDecision' | 'reviewerCount'>
 
-function gitLabHydrationUnchanged(
-  source: GitLabWorkItem,
-  summary: ProviderCheckSummary,
-  status: GitLabHydratedStatus
+function sameChecks(
+  current: ProviderCheckSummary | null | undefined,
+  summary: ProviderCheckSummary
 ): boolean {
-  const current = source.checksSummary
   return (
     current?.state === summary.state &&
     current.total === summary.total &&
@@ -18,8 +16,24 @@ function gitLabHydrationUnchanged(
     current.failed === summary.failed &&
     current.cancelled === summary.cancelled &&
     current.pending === summary.pending &&
+    current.actionRequired === summary.actionRequired &&
     current.neutral === summary.neutral &&
-    current.scope === summary.scope &&
+    current.scope === summary.scope
+  )
+}
+
+/** A slow details read can end after a list read that already shows a newer version. */
+export function isOlderRead(read: string | undefined, shown: string | undefined): boolean {
+  return Date.parse(read ?? '') < Date.parse(shown ?? '')
+}
+
+function gitLabHydrationUnchanged(
+  source: GitLabWorkItem,
+  summary: ProviderCheckSummary,
+  status: GitLabHydratedStatus
+): boolean {
+  return (
+    sameChecks(source.checksSummary, summary) &&
     (status.reviewDecision === undefined || source.reviewDecision === status.reviewDecision) &&
     (status.reviewerCount === undefined || source.reviewerCount === status.reviewerCount)
   )
@@ -55,15 +69,23 @@ function withFieldsRead<Source extends object, Key extends keyof Source>(
 type HostedTask<Provider> = Extract<TaskItem, { provider: Provider }>
 type GitHubFieldsRead = Partial<
   Pick<GitHubWorkItem, (typeof ROW_FIELDS)[number] | (typeof GITHUB_MERGE_FIELDS)[number]>
->
+> & {
+  /** Counted from the listed checks, which cannot tell a cancelled run from a failed one. */
+  listedChecks?: ProviderCheckSummary
+}
 
 function gitHubTaskWithRead(
   task: HostedTask<'github'>,
   read: GitHubFieldsRead,
-  keys: readonly (keyof GitHubFieldsRead)[]
+  keys: readonly ((typeof ROW_FIELDS)[number] | (typeof GITHUB_MERGE_FIELDS)[number])[]
 ): HostedTask<'github'> {
-  const checksSummary =
-    read.checksSummary?.state === task.source.checksSummary?.state ? undefined : read.checksSummary
+  if (isOlderRead(read.updatedAt, task.source.updatedAt)) {
+    return task
+  }
+  const shown = task.source.checksSummary
+  const listed = read.listedChecks?.state === shown?.state ? undefined : read.listedChecks
+  const verified = read.checksSummary
+  const checksSummary = verified ? (sameChecks(shown, verified) ? undefined : verified) : listed
   const source = withFieldsRead(task.source, { ...read, checksSummary }, keys)
   return source === task.source
     ? task
@@ -93,7 +115,9 @@ export function refreshedGitLabTask(
   checksSummary: ProviderCheckSummary,
   status: GitLabHydratedStatus
 ): HostedTask<'gitlab'> {
-  const source = withFieldsRead(task.source, read, [...ROW_FIELDS, 'mergeable'])
+  const source = isOlderRead(read.updatedAt, task.source.updatedAt)
+    ? task.source
+    : withFieldsRead(task.source, read, [...ROW_FIELDS, 'mergeable'])
   return source === task.source && gitLabHydrationUnchanged(source, checksSummary, status)
     ? task
     : createGitLabTask(

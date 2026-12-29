@@ -9,6 +9,7 @@ import type { ItemDetailMetadataEffectsModel } from './use-mobile-tasks-item-det
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
 import { createJiraTask, createLinearTask } from './mobile-tasks-item-mapping'
 import {
+  isOlderRead,
   refreshedGitHubRow,
   refreshedGitHubTask,
   refreshedGitLabTask,
@@ -119,10 +120,10 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             checks: details.checks ?? [],
             files: details.files ?? []
           })
-          const checks = details.checks?.length
+          const listedChecks = details.checks?.length
             ? buildGitHubCheckSummary(details.checks)
             : undefined
-          const read = { ...details.item, checksSummary: checks }
+          const read = { ...details.item, listedChecks }
           hydrateActionItem((current) =>
             sameGitHubTask(current, actionItem) ? refreshedGitHubTask(current, read) : current
           )
@@ -233,7 +234,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
               row.provider === 'jira' &&
               row.source.key === issue.key &&
               row.source.siteId === issue.siteId &&
-              row.updatedAt !== issue.updatedAt
+              row.updatedAt !== issue.updatedAt &&
+              !isOlderRead(issue.updatedAt, row.updatedAt)
                 ? createJiraTask(issue)
                 : row
             )
@@ -300,7 +302,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           updateRows(rows, (row) =>
             row.provider === 'linear' &&
             row.source.id === issue.id &&
-            row.updatedAt !== issue.updatedAt
+            row.updatedAt !== issue.updatedAt &&
+            !isOlderRead(issue.updatedAt, row.updatedAt)
               ? refreshed(row)
               : row
           )
