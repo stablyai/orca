@@ -31772,6 +31772,7 @@
       "resultsToThreadUnsupported": "Le fil de l’événement (Orca Cloud ne le prend pas encore en charge)",
       "resultsToNone": "Nulle part",
       "channelPlaceholder": "#canal ou un lien Slack",
+      "anyChannelPlaceholder": "Nom d’un canal ou d’un groupe",
       "channelLabel": "Canal",
       "prompt": "Que doit-il faire ?",
       "when": "Quand",

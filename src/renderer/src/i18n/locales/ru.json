@@ -2011,7 +2011,9 @@
       "search": {
         "duration": "длительность"
       },
-      "runtimeWhere": "Выберите, где Orca ищет и запускает агентов."
+      "runtimeWhere": "Выберите, где Orca ищет и запускает агентов.",
+      "readyCount": "готово",
+      "otherBuiltInClis": "Другие встроенные CLI, которые не обнаружены"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "символическая ссылка",
@@ -7222,6 +7224,9 @@
         "sonner": {
           "closeToast": "Закрыть уведомление",
           "notifications": "Уведомления"
+        },
+        "dialog-parts": {
+          "cancel": "Отмена"
         }
       },
       "terminal": {
@@ -11399,6 +11404,7 @@
         "AgentsPane": {
           "d83834f5e6": "Поиск установленных агентов…",
           "024bd95089": "агенты",
+          "e8da2af684": "Доступно для установки",
           "ed3e110e61": "найдено",
           "03e1a5081a": "на {{value0}}",
           "25a41a9aad": "Заново найти агентов, установленных на этом сервере",
@@ -29351,7 +29357,9 @@
     "save": "Сохранить",
     "undo": "Отменить",
     "deleteNamed": "Удалить «{{name}}»?",
-    "back": "Назад"
+    "back": "Назад",
+    "edit": "Изменить",
+    "remove": "Удалить"
   },
   "terminal": {
     "recentImages": {
@@ -32286,6 +32294,7 @@
       "resultsToThreadUnsupported": "Обсуждение события (Orca Cloud пока не поддерживает это)",
       "resultsToNone": "Никуда",
       "channelPlaceholder": "#канал или ссылка на Slack",
+      "anyChannelPlaceholder": "Название канала или группы",
       "channelLabel": "Канал",
       "prompt": "Что он должен делать?",
       "when": "Когда",
