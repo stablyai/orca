@@ -1,4 +1,4 @@
-import { Folders } from 'lucide-react-native'
+import { Folders, MessageSquare } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -54,7 +54,11 @@ export function LauncherPickers(props: {
       <LauncherListPicker
         visible={view === 'project'}
         placeholder={t('newWorkspace.launcher.searchProjects', 'Search projects')}
-        items={[...props.projectPickerItems, ...groupPick.options]}
+        items={[
+          ...(groupPick.noProject ? [groupPick.noProject] : []),
+          ...props.projectPickerItems,
+          ...groupPick.options
+        ]}
         describe={(item) => item}
         filter={(items, query) => [
           ...props.projectSearch.filter(
@@ -74,7 +78,11 @@ export function LauncherPickers(props: {
         }
         renderIcon={(item) =>
           'group' in item ? (
-            <Folders size={18} color={colors.textSecondary} />
+            item === groupPick.noProject ? (
+              <MessageSquare size={18} color={colors.textSecondary} />
+            ) : (
+              <Folders size={18} color={colors.textSecondary} />
+            )
           ) : (
             <LauncherProjectDot color={getMobileWorkspaceRepoBadgeColor(item.repo)} />
           )
