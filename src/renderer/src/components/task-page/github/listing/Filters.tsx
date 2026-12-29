@@ -12,6 +12,7 @@ import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 import { TaskPageListBands, type TaskPageListBandsGroups } from '../../ListBands'
 import { TaskPageRepositoryScope } from '../../RepositoryScope'
 import { TaskPageGitHubViews } from './ModeControls'
+import { TaskPageGitHubSavedFilters } from './SavedFilters'
 import {
   getDefaultPresetForGitHubTaskKind,
   getGitHubTaskKind,
@@ -319,6 +320,7 @@ export function TaskPageGitHubListChrome({
       }
       controls={
         <>
+          <TaskPageGitHubSavedFilters groups={groups} />
           <PRFilterDropdowns
             parsed={appliedTaskQuery}
             defaultFilters={defaultFilters}

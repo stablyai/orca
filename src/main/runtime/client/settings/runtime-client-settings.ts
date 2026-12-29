@@ -47,6 +47,7 @@ import { projectClientReadableSettings } from './client-readable-settings'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
+import { saveGitHubSavedFilters } from '../../../ipc/settings/github-saved-filters-save'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
 export class RuntimeClientSettingsController {
@@ -136,11 +137,16 @@ export class RuntimeClientSettingsController {
         throw new Error('Artifact sharing is turned off by your team.')
       }
     }
+    const { githubSavedFilters, expectedGitHubSavedFilters, ...otherUpdates } = updates
+    if (githubSavedFilters !== undefined) {
+      // Why first: a refused list must reject the update before any of it is applied.
+      await saveGitHubSavedFilters(this.store, githubSavedFilters, expectedGitHubSavedFilters)
+    }
     const heldProof = hookReconcile.pendingBirthProof()
     const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
     const hooks = pending ? await pending : null
     let beforeSettings = this.store.getSettings()
-    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
+    const patch = buildRuntimeClientSettingsPatch(beforeSettings, otherUpdates, process.platform)
     if (hooks) {
       const saved = await hooks.saveAgentHookEdit(this.store, patch)
       hookReconcile.trackHookSetting(saved.before, saved.result, updates)

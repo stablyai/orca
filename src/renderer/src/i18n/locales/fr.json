@@ -31116,6 +31116,16 @@
     "pasteImageFile": "Collez l'image en tant que fichier pour la joindre sur GitHub.",
     "imageUploadFailed": "Impossible de joindre l'image : {{message}}",
     "imageUploadError": "GitHub n'a pas pu envoyer cette image.",
+    "savedFilters": {
+      "changed": "Les filtres enregistrés ont changé. Vérifiez la liste, puis réessayez.",
+      "hostNotLoaded": "Les filtres GitHub ne sont pas encore chargés depuis l’hôte associé. Réessayez.",
+      "saveFailed": "Impossible d’enregistrer les filtres GitHub.",
+      "createTitle": "Enregistrer le filtre GitHub",
+      "editTitle": "Modifier le filtre GitHub",
+      "description": "Nommez cette requête de recherche GitHub pour y accéder rapidement.",
+      "queryLabel": "Requête",
+      "queryTooLong": "Raccourcissez la requête de recherche."
+    },
     "waitForImageUploads": "Attendez la fin de l’envoi des images, puis relancez la création de la revue.",
     "hiddenComment": {
       "abuse": "Commentaire de {{author}} marqué comme abusif",

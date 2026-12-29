@@ -31,6 +31,7 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+import { saveGitHubSavedFilters } from './github-saved-filters-save'
 import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
@@ -50,7 +51,10 @@ export async function handleSettingsSet(
   store: Store,
   _agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
-  args: Partial<GlobalSettings>,
+  {
+    expectedGitHubSavedFilters,
+    ...args
+  }: Partial<GlobalSettings> & { expectedGitHubSavedFilters?: unknown },
   pendingRailSaves?: Set<Promise<GlobalSettings>>,
   hostEffects?: SettingsSetHostEffects
 ): Promise<{
@@ -59,7 +63,7 @@ export async function handleSettingsSet(
   result: GlobalSettings
   hookResult?: AgentHookEditResult
 }> {
-  const sanitizedArgs = sanitizeRendererSettingsUpdate(args)
+  const { githubSavedFilters, ...sanitizedArgs } = sanitizeRendererSettingsUpdate(args)
   // Generic settings writers cannot change the server preference owned by Advanced controls.
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
@@ -156,6 +160,15 @@ export async function handleSettingsSet(
       !(await hostEffects?.confirmDisablePasswordReauth?.()))
   ) {
     delete sanitizedArgs.browserPasswordsFillRequiresReauth
+  }
+  if (githubSavedFilters !== undefined) {
+    // Why first: a refused list must reject the update before any of it is applied.
+    await saveGitHubSavedFilters(
+      store,
+      githubSavedFilters,
+      expectedGitHubSavedFilters,
+      event.sender.id
+    )
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
   const proof =

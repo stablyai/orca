@@ -60,7 +60,7 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
   'terminalUseSeparateLightTheme'
 ]
 
-/** Paired web tabs merge generic settings.update replies into local settings. Only echo bots, themes, and chat naming when edited.
+/** Paired web tabs merge generic settings.update replies into local settings. Only echo bots, themes, chat naming, and GitHub filters when edited.
  *  Settings marked `leftOutOfUpdateReply` are read-only for paired clients, so web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
@@ -68,13 +68,18 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   | 'botsEnabled'
   | 'antigravityChatNaming'
   | 'chatNaming'
+  | 'githubSavedFilters'
   | SettingLeftOutOfUpdateReply
   | 'localWindowsRuntimeDefault'
 > &
   Partial<
     Pick<
       RuntimeClientSettings,
-      HostTerminalThemeSettingKey | 'botsEnabled' | 'antigravityChatNaming' | 'chatNaming'
+      | HostTerminalThemeSettingKey
+      | 'botsEnabled'
+      | 'antigravityChatNaming'
+      | 'chatNaming'
+      | 'githubSavedFilters'
     >
   >
 
@@ -99,6 +104,7 @@ export function projectRuntimeClientSettingsUpdateReply(
     botsEnabled,
     antigravityChatNaming,
     chatNaming,
+    githubSavedFilters,
     terminalThemeDark,
     terminalThemeLight,
     terminalUseSeparateLightTheme,
@@ -109,6 +115,7 @@ export function projectRuntimeClientSettingsUpdateReply(
     ...(updates.botsEnabled !== undefined ? { botsEnabled } : {}),
     ...(updates.antigravityChatNaming !== undefined ? { antigravityChatNaming } : {}),
     ...(updates.chatNaming !== undefined && chatNaming !== undefined ? { chatNaming } : {}),
+    ...(updates.githubSavedFilters !== undefined ? { githubSavedFilters } : {}),
     ...(HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)
       ? { terminalThemeDark, terminalThemeLight, terminalUseSeparateLightTheme }
       : {})
@@ -141,7 +148,7 @@ export function buildRuntimeClientSettingsPatch(
       Partial<GlobalSettings>,
       'workspaceCleanupPolicy' | 'notifications' | 'sourceControlAi' | 'commitMessageAi'
     >,
-  updates: RuntimeClientSettingsUpdate,
+  updates: Omit<RuntimeClientSettingsUpdate, 'githubSavedFilters' | 'expectedGitHubSavedFilters'>,
   platform: NodeJS.Platform
 ): Partial<GlobalSettings> {
   const {

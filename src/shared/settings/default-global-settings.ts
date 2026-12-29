@@ -241,6 +241,7 @@ export function buildDefaultSettings(args: {
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
+    githubSavedFilters: [],
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
     visibleTaskProvidersDefaultedForJira: true,

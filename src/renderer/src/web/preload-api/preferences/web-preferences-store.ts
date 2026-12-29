@@ -20,6 +20,7 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
+import * as savedFilters from './web-github-saved-filters-sync'
 import { seedBrowserCohortDefaults } from './web-defaults-cohort'
 import { republishWebKeybindingsForSettings } from '../keybindings/web-keybindings-api'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
@@ -156,6 +157,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   if (!requestedEnvironment) {
     return settingsForActiveVisibilityOwner(local)
   }
+  const filterRevision = savedFilters.revision()
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
     const result = await callRuntimeResult('settings.get', undefined, 15_000)
@@ -188,6 +190,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       )
     )
     chatSettings.publish(requestedEnvironment, result.settings)
+    savedFilters.read(result.settings, requestedEnvironment, filterRevision)
     return settingsForActiveVisibilityOwner(settleRuntimeSettings(runtimeSettings))
   } catch {
     // Why: unpaired/offline web clients keep a local settings fallback.
@@ -197,7 +200,8 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
 
 export function settingsForActiveVisibilityOwner(settings: GlobalSettings): GlobalSettings {
   const environment = requireActiveEnvironmentOrNull()
-  const ownedSettings = chatSettings.project(settingsForZcodePlanSiteOwner(settings, environment))
+  const siteSettings = settingsForZcodePlanSiteOwner(settings, environment)
+  const ownedSettings = chatSettings.project(savedFilters.project(siteSettings, environment))
   ownedSettings.skillsPageAvailable =
     skillsPageOwner !== null && zcodePlanSiteOwner(environment) === skillsPageOwner
   if (!environment) {
@@ -229,6 +233,7 @@ export async function syncRuntimeBackedSettings(
       runtimeUpdates.worktreeVisibilityDefaults = visibilityDefaults
     }
     Object.assign(runtimeUpdates, cardPreferences.updates(updates, requestedEnvironment.id))
+    Object.assign(runtimeUpdates, savedFilters.updates(updates, requestedEnvironment))
     if (typeof updates.minimaxGroupId === 'string') {
       runtimeUpdates.minimaxGroupId = updates.minimaxGroupId
     }
@@ -251,11 +256,15 @@ export async function syncRuntimeBackedSettings(
       await chatSettings.updates(updates, requestedEnvironment)
     )
     if (Object.keys(runtimeUpdates).length > 0) {
+      const mustReachHost =
+        hasWorkspaceDirUpdates ||
+        runtimeUpdates.githubSavedFilters !== undefined ||
+        typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
       try {
+        const settleFilters = savedFilters.startWrite(requestedEnvironment, runtimeUpdates)
         // Host-gated settings are written only to the host whose support was checked.
         const result =
-          hasWorkspaceDirUpdates ||
-          typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
+          mustReachHost ||
           typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean' ||
           typeof runtimeUpdates.experimentalWorktreeCardV2 === 'boolean'
             ? await chatSettings.call(requestedEnvironment, 'settings.update', runtimeUpdates)
@@ -279,17 +288,15 @@ export async function syncRuntimeBackedSettings(
           sameEnvironment
         )
         // Fallbacks for keys an older host omits belong to settings.get; tabs on other hosts share this record.
-        return settleRuntimeSettings(
+        const settled = settleRuntimeSettings(
           Object.fromEntries(
             Object.entries(kept).filter(([key]) => Object.hasOwn(result.settings, key))
           )
         )
+        await settleFilters(result.settings)
+        return settled
       } catch (error) {
-        if (
-          visibilityDefaults ||
-          hasWorkspaceDirUpdates ||
-          typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
-        ) {
+        if (visibilityDefaults || mustReachHost) {
           throw error
         }
         // Why: unpaired/offline web clients still need local settings persistence.

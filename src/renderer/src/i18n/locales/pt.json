@@ -31018,6 +31018,16 @@
     "imageUploadFailed": "Não foi possível anexar a imagem: {{message}}",
     "imageUploadError": "O GitHub não conseguiu enviar esta imagem.",
     "waitForImageUploads": "Aguarde o envio das imagens terminar e tente Criar PR novamente.",
+    "savedFilters": {
+      "changed": "Os filtros salvos foram alterados. Verifique a lista e tente novamente.",
+      "hostNotLoaded": "Os filtros do GitHub ainda não foram carregados do host pareado. Tente novamente.",
+      "saveFailed": "Não foi possível salvar os filtros do GitHub.",
+      "createTitle": "Salvar filtro do GitHub",
+      "editTitle": "Editar filtro do GitHub",
+      "description": "Dê um nome a esta consulta de pesquisa do GitHub para acessá-la rapidamente.",
+      "queryLabel": "Consulta",
+      "queryTooLong": "Encurte a consulta de busca."
+    },
     "hiddenComment": {
       "abuse": "Comentário de {{author}} marcado como abuso",
       "duplicate": "Comentário de {{author}} marcado como duplicado",

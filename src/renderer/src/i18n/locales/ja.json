@@ -30526,6 +30526,16 @@
     "imageUploadFailed": "画像を添付できませんでした: {{message}}",
     "imageUploadError": "GitHub はこの画像をアップロードできませんでした。",
     "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。",
+    "savedFilters": {
+      "changed": "保存済みフィルターが変更されました。一覧を確認して、もう一度お試しください。",
+      "hostNotLoaded": "ペアリング済みホストから GitHub フィルターがまだ読み込まれていません。もう一度お試しください。",
+      "saveFailed": "GitHubフィルターを保存できませんでした。",
+      "createTitle": "GitHub フィルターを保存",
+      "editTitle": "GitHub フィルターを編集",
+      "description": "すぐにアクセスできるよう、この GitHub 検索クエリに名前を付けてください。",
+      "queryLabel": "クエリ",
+      "queryTooLong": "検索クエリを短くしてください。"
+    },
     "hiddenComment": {
       "abuse": "{{author}} のコメントは不正利用としてマークされました",
       "duplicate": "{{author}} のコメントは重複としてマークされました",

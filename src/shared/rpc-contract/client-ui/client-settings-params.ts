@@ -4,6 +4,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTaskProvider } from '../../work-items/task-providers'
 import { TASK_VIEW_PRESET_IDS } from '../../work-items/task-preset-query'
+import { normalizeGitHubSavedFilters } from '../../work-items/github-saved-filters'
 import type { TaskProvider } from '../../work-items/task-providers'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { normalizeDisabledTuiAgents } from '../../agent-launch/catalog/tui-agent-selection'
@@ -145,6 +146,19 @@ export const SettingsUpdate = lazyZodSchema(() =>
       defaultTaskSource: TaskProviderParam.optional(),
       visibleTaskProviders: z.array(TaskProviderParam).optional(),
       defaultTaskViewPreset: z.enum(TASK_VIEW_PRESET_IDS).optional(),
+      expectedGitHubSavedFilters: z
+        .array(z.unknown())
+        .transform(normalizeGitHubSavedFilters)
+        .optional(),
+      // Why strict: the host replaces the whole list, so a malformed write must not clear or trim it.
+      githubSavedFilters: z
+        .array(z.unknown())
+        .refine(
+          (value) => normalizeGitHubSavedFilters(value).length === value.length,
+          'Invalid saved GitHub filters.'
+        )
+        .transform(normalizeGitHubSavedFilters)
+        .optional(),
       experimentalNewWorktreeCardStyle: z.boolean().optional(),
       experimentalWorktreeCardV2: z.boolean().optional(),
       worktreeCardDetailsRow: z.boolean().optional(),

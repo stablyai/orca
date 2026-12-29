@@ -1,3 +1,5 @@
+import { assertCurrentGitHubSavedFilters } from '#shared/work-items/github-saved-filters'
+import { onGitHubSavedFiltersChanged } from '@/lib/github-saved-filters-changed'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { legacyMatchTerminalSidebarWrite } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
@@ -11,6 +13,7 @@ import {
   isPerfNoticeOff,
   withPerfNoticeOff
 } from '../../../../../shared/perf-notices/perf-notice-settings'
+import * as savedFilters from './web-github-saved-filters-sync'
 import { mergeSettings, stripRetiredWebChatSettings } from './web-preference-normalization'
 import {
   getRuntimeBackedStoredSettings,
@@ -33,6 +36,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
   settings: Partial<WebSettingsApi>
 } {
   const settingsListeners = new Set<(updates: Partial<GlobalSettings>) => void>()
+  let stopFilters: (() => void) | undefined
   return {
     settings: {
       get: async () => getRuntimeBackedStoredSettings(),
@@ -49,9 +53,14 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         }
       },
       set: async (updates) => {
-        const sanitizedUpdates = stripRetiredWebChatSettings(updates)
+        const {
+          expectedGitHubSavedFilters,
+          ...patch
+        }: Partial<GlobalSettings> & { expectedGitHubSavedFilters?: unknown } = updates
+        const sanitizedUpdates = stripRetiredWebChatSettings(patch)
         const runtimeEnvironment = requireActiveEnvironmentOrNull()
         delete sanitizedUpdates.activeRuntimeEnvironmentId
+        savedFilters.assertStorable(sanitizedUpdates, runtimeEnvironment)
         if (
           'worktreeVisibilityDefaults' in sanitizedUpdates &&
           runtimeEnvironment &&
@@ -108,6 +117,10 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           )
         }
         const stored = getStoredSettings()
+        assertCurrentGitHubSavedFilters(
+          savedFilters.project(stored, runtimeEnvironment).githubSavedFilters,
+          expectedGitHubSavedFilters
+        )
         Object.assign(sanitizedUpdates, legacyMatchTerminalSidebarWrite(stored, sanitizedUpdates))
         const localUpdates = { ...sanitizedUpdates }
         delete localUpdates.nativeChatAutoContinueAfterUsageLimit
@@ -115,6 +128,10 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           delete localUpdates.worktreeVisibilityDefaults
           delete localUpdates.workspaceDir
           delete localUpdates.nestWorkspaces
+        }
+        // The host owns the list, so a rejected write must not look saved here.
+        if (savedFilters.hostStoresFilters(runtimeEnvironment)) {
+          delete localUpdates.githubSavedFilters
         }
         const next = mergeSettings(stored, localUpdates, {
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates
@@ -133,11 +150,35 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         writeStoredSettings(next, activeRuntimeEnvironmentId)
         return settingsForActiveVisibilityOwner(next)
       },
-      updatePRBotAuthorOverride: (args) => updateRuntimePRBotAuthorOverride(args),
+      updatePRBotAuthorOverride: async (args) =>
+        savedFilters.project(
+          await updateRuntimePRBotAuthorOverride(args),
+          requireActiveEnvironmentOrNull()
+        ),
       listFonts: () => Promise.resolve([]),
       onChanged: (listener) => {
         settingsListeners.add(listener)
-        return () => settingsListeners.delete(listener)
+        stopFilters ??= onGitHubSavedFiltersChanged((environmentId) => {
+          void savedFilters
+            .refresh(environmentId)
+            .then((patch) => {
+              if (patch) {
+                for (const notify of settingsListeners) {
+                  notify(patch)
+                }
+              }
+            })
+            .catch(() => {
+              // Keep the last list until the next event or settings read.
+            })
+        })
+        return () => {
+          settingsListeners.delete(listener)
+          if (!settingsListeners.size) {
+            stopFilters?.()
+            stopFilters = undefined
+          }
+        }
       }
     },
     agentAwake: {

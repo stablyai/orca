@@ -26,6 +26,7 @@ export type ClientReadableSettingKey =
   | 'terminalWordSeparator'
   | 'defaultTaskSource'
   | 'defaultTaskViewPreset'
+  | 'githubSavedFilters'
   | 'visibleTaskProviders'
   | 'defaultRepoSelection'
   | 'defaultLinearTeamSelection'

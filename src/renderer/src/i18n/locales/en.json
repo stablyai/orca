@@ -30988,6 +30988,16 @@
     "imageUploadFailed": "Could not attach image: {{message}}",
     "imageUploadError": "GitHub could not upload this image.",
     "waitForImageUploads": "Wait for images to finish uploading, then retry Create PR.",
+    "savedFilters": {
+      "changed": "The saved filters changed. Check the list and try again.",
+      "hostNotLoaded": "GitHub filters are not loaded from the paired host yet. Try again.",
+      "saveFailed": "Could not save GitHub filters.",
+      "createTitle": "Save GitHub filter",
+      "editTitle": "Edit GitHub filter",
+      "description": "Give this GitHub search query a name for quick access.",
+      "queryLabel": "Query",
+      "queryTooLong": "Shorten the search query."
+    },
     "hiddenComment": {
       "abuse": "Comment by {{author}} marked as abuse",
       "duplicate": "Comment by {{author}} marked as duplicate",
