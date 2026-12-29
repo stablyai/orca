@@ -175,6 +175,32 @@ describe('agent model catalog off-main persistence', () => {
     return { persistence, store, check }
   }
 
+  it.each(['chat', 'probe'])('retires a saved %s default on edit', async (source) => {
+    const dir = tempDir()
+    const { store, persistence } = await start(dir)
+    try {
+      const probe = { ...listing(['blue']), configured: { model: 'blue' } }
+      store.recordSuccess('list', 'muse', { models: probe.models, origin: 'live-session' }, 'live')
+      store.recordConfiguredDefault('list', { modelId: 'blue', effort: 'high' })
+      if (source === 'probe') {
+        store.recordSuccess('list', 'muse', probe, 'discovery')
+      }
+      expect(store.get('list')?.configured?.effort).toBe('high')
+    } finally {
+      await persistence.close()
+    }
+
+    const restored = new AgentModelCatalogStore()
+    restored.observeInputs('list', 'changed')
+    const second = createAgentModelCatalogFilePersistence(dir)
+    await restored.attachPersistence(second).finally(() => second.close())
+    expect(restored.get('list')?.configured).toBeNull()
+    const reopened = createAgentModelCatalogFilePersistence(dir)
+    const [saved] = await reopened.load().finally(() => reopened.close())
+    expect(saved?.configured).toBeNull()
+    expect(saved?.models.map((row) => [row.id, row.isDefault])).toEqual([['blue', false]])
+  })
+
   it.each([
     ['nothing else changed', undefined, ['opus', 'gateway']],
     ['the account settings changed', 'expireScopes', ['opus']],

@@ -212,7 +212,18 @@ export function getRegisteredWorktreeRootsRevision(repoId: string): number {
   return registeredWorktreeRootsRevisionByRepo.get(repoId) ?? baseRevision
 }
 
-export async function ensureAuthorizedRootsCache(store: Store): Promise<void> {
+export class PendingRootsRefresh extends Error {
+  constructor(readonly refresh: Promise<unknown>) {
+    super('Workspace roots pending')
+    // A cancelled reader may never reach the await outside its permit.
+    void refresh.catch(() => {})
+  }
+}
+
+export async function ensureAuthorizedRootsCache(
+  store: Store,
+  defer?: { listings: number }
+): Promise<void> {
   synchronizeOwners(store)
   // Follow one superseded refresh; continuous catalog churn must not pin authorization forever.
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -228,6 +239,10 @@ export async function ensureAuthorizedRootsCache(store: Store): Promise<void> {
       registeredWorktreeRootsRefresh = rebuildAuthorizedRootsCache(store, true).finally(() => {
         registeredWorktreeRootsRefresh = null
       })
+    }
+    if (defer) {
+      defer.listings++
+      throw new PendingRootsRefresh(registeredWorktreeRootsRefresh)
     }
     await registeredWorktreeRootsRefresh
   }

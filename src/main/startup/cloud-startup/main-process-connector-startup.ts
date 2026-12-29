@@ -93,7 +93,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     phoneSharesChanged: () => runtime.notifySharedBotsChanged(),
     ownAgents: () => ({
       bots: store.getBots(),
-      hostKey: runtime.botShareDevices?.getE2EEPublicKey() ?? null
+      hostKey: runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null
     }),
     onOwnKeyReady: (listener) => runtime.onBotShareHostKeyReady(listener)
   })

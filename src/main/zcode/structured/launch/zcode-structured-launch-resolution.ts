@@ -9,7 +9,7 @@ import type { AgentSessionProviderHandle } from '#shared/agent-session/lifecycle
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { zcodeBotMcpServers, type ZcodeSessionMcpServer } from '../../../bots/tools/bot-tools-zcode'
-import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
+import { SessionMcpTools, withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   resolveZcodeRuntime,
@@ -43,7 +43,6 @@ export type ZcodeStructuredResolvedLaunch = {
   cwd: string
   env: Record<string, string>
   envToDelete: string[]
-  commandEnv?: Record<string, string>
   resumeSessionId: string | null
   forkedFromSessionId: string | null
   initialModel?: string
@@ -66,7 +65,8 @@ export function zcodeStructuredLaunchPart() {
     const instructions = await basis.instructions()
     await (instructions ? writeZcodeInstructions(cwd, instructions) : clearZcodeInstructions(cwd))
 
-    const mcpServers = basis.readOnly ? [] : zcodeBotMcpServers(await basis.toolServers(false))
+    const tools = basis.readOnly ? SessionMcpTools.none : await basis.toolServers(false)
+    const mcpServers = zcodeBotMcpServers(tools)
 
     // Isolate tool-free (tidy-up) runs in a throwaway ZCODE_STORAGE_DIR so they never pollute user history.
     let scratchStorageDir: string | null = null
@@ -89,11 +89,14 @@ export function zcodeStructuredLaunchPart() {
               explicitSessionDb || join(accountHomePath, 'cli', 'db', 'db.sqlite')
           }
         : {}
-    const env: Record<string, string> = {
-      ...environment,
-      ...runtime.extraEnv,
-      ...storageEnv
-    }
+    const env = withSessionMcpToolsEnv(
+      {
+        ...environment,
+        ...runtime.extraEnv,
+        ...storageEnv
+      },
+      tools
+    )
 
     const head = agentSessionProviderHandleChainHead(basis.record.providerHandleChain)?.handle
     const pendingFork = basis.record.rewind?.providerFork

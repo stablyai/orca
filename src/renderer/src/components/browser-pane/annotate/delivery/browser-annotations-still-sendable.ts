@@ -18,6 +18,6 @@ export function browserAnnotationsStillSendable(
   return (
     pageActive &&
     sendable.length > 0 &&
-    sendable.every((annotation) => current.has(annotation) && !isNoteInFlight(annotation))
+    sendable.every((annotation) => current.has(annotation) && !isNoteInFlight(annotation.payload))
   )
 }
