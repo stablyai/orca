@@ -63,3 +63,9 @@ Two things were wrong with the reader comparison in the signed app. (a) The lab 
 Part 4 passed for the servers, but every daemon had already ended by itself when it was looked at, since it held no terminal. So nothing is known about its helper. Ten servers per way, each with two terminals open and the daemon's own helper running: the server is killed with `kill -9`, then the daemon with `kill -9` or with a normal stop. Its helper is looked up 2, 10 and 30 seconds after the daemon is gone. Passed as in part 4: none left at 10 and 30 seconds, one at 2 seconds is named, at least eight per way that count (daemon alive with a helper when it was ended).
 
 **Second try of the app part.** Run 52427410977 answered the timing part. In the app part the probe failed: the app keeps `node-pty` in `Resources/node_modules`, not in its archive, so again only the `/bin/ps` way was seen. The same rule applies; the script now stops if the probe fails.
+
+## 9. Does a server stop more slowly than on main? (added after the second Intel run 52422358335 was read)
+
+That run passed part 6, but one round could not start: the server of the round before, told to stop, was still shutting down 3 to 5 seconds later and held its data folder. The lab only waits 1.5 seconds, so this says something about the lab. But servers of `before` leave no trace in the leftover check (they have no helper), so it is unknown whether both stop equally fast.
+
+`before` and `final` side by side, both chips, five answered chats each, then a normal stop: at once, and after four minutes without use. Three servers per side stop at the same moment, 15 per side and case. Measured: signal to process gone, up to 60 seconds. Passed if no server of `final` takes over 60 seconds, its median is at most 0.5 s longer than on `before`, and its longest time at most 2 s longer than the longest on `before`.

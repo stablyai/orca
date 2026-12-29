@@ -9,9 +9,10 @@ import { homedir, userInfo } from 'node:os'
 const W = import.meta.dirname,
   Q = createRequire(import.meta.url)('./params.cjs'),
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
-  slot = join(W, 'slots/final'),
-  dir = join(slot, readdirSync(slot).find((d) => d.startsWith('orcad-'))),
-  node = join(slot, 'runtimes', readdirSync(join(slot, 'runtimes')).find((d) => d.startsWith('node-')), 'bin/node')
+  place = (side) => {
+    const slot = join(W, 'slots', side)
+    return { dir: join(slot, readdirSync(slot).find((d) => d.startsWith('orcad-'))), node: join(slot, 'runtimes', readdirSync(join(slot, 'runtimes')).find((d) => d.startsWith('node-')), 'bin/node') }
+  }
 // pid -> { ppid, id: pid and start time, args }
 const table = () => {
   const m = new Map()
@@ -25,7 +26,8 @@ const table = () => {
 }
 const helpersOf = (t, pid) => [...t.entries()].filter(([, v]) => v.ppid === pid && v.args.includes('/bin/orca-process-query')).map(([p, v]) => ({ pid: p, id: v.id }))
 const alive = (t, h) => t.get(h.pid)?.id === h.id
-async function boot(name, overSsh) {
+async function boot(name, overSsh, side = 'final') {
+  const { dir, node } = place(side)
   const root = join(W, 'runs/exits', name),
     h = join(root, 'h'),
     u = join(root, 'u'),
@@ -189,6 +191,38 @@ async function daemonOne(way, i) {
   }
   appendFileSync(OUT, `${JSON.stringify(row)}\n`)
   console.log(JSON.stringify(row))
+}
+/** Signal to process gone, both sides at the same moment. */
+if (process.env.STOPTIME) {
+  for (const [way, wait] of [['now', 0], ['idle', 240000]]) {
+    for (let b = 0; b < 5; b++) {
+      const xs = await Promise.all(['before', 'final', 'before', 'final', 'before', 'final'].map(async (side, i) => {
+        const x = await boot(`${way}-${b}-${i}`, false, side)
+        await Promise.all([1, 2, 3, 4, 5].map(() => x.chat())).catch(() => {})
+        for (let k = 0; k < 360 && x.turns() < 5; k++) {
+          await sleep(250)
+        }
+        return { x, side }
+      }))
+      await sleep(wait)
+      await Promise.all(xs.map(async ({ x, side }) => {
+        const row = { way, b, side, turns: x.turns() }
+        const t0 = Date.now()
+        const gone = new Promise((r) => x.client.once('exit', (code, signal) => r({ code, signal })))
+        kill(x.pid, 'SIGTERM')
+        const end = await Promise.race([gone, sleep(60000)])
+        Object.assign(row, { samePid: x.pid === x.client.pid, stopMs: end ? Date.now() - t0 : null, ...end })
+        appendFileSync(OUT, `${JSON.stringify(row)}\n`)
+        console.log(JSON.stringify(row))
+      }))
+      try {
+        execFileSync('/usr/bin/pkill', ['-9', '-f', `${join(W, 'runs/exits')}/`])
+      } catch {}
+      await sleep(1000)
+      rmSync(join(W, 'runs/exits'), { recursive: true, force: true, maxRetries: 5 })
+    }
+  }
+  process.exit(0)
 }
 for (const way of process.env.DAEMON ? ['daemonkill', 'daemonstop'] : ['stop', 'kill', 'busy', 'cut']) {
   for (const batch of [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]) {
