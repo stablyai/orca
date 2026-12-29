@@ -1,15 +1,16 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  EndpointProfileActiveIds,
-  EndpointProfileAgent,
-  EndpointProfileSummary,
-  EndpointProfileUpdateInput
+import {
+  ENDPOINT_PROFILE_AGENT_PROTOCOLS,
+  ENDPOINT_PROFILE_AGENTS,
+  type EndpointProfileActiveIds,
+  type EndpointProfileAgent,
+  type EndpointProfileSummary,
+  type EndpointProfileUpdateInput
 } from '../../../../../../shared/endpoint-profiles/endpoint-profile-types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { Switch } from '../../../ui/switch'
 import { useEndpointProfileAgentLabel } from './endpoint-profile-labels'
 
-const SELECTABLE_AGENTS: readonly EndpointProfileAgent[] = ['claude', 'qwen-code']
 const NO_MODEL = '__agent-default__'
 
 export function EndpointProfileUseControls({
@@ -27,7 +28,7 @@ export function EndpointProfileUseControls({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const agentLabel = useEndpointProfileAgentLabel()
-  const agents = SELECTABLE_AGENTS.filter((agent) => profile.agents.includes(agent))
+  const agents = ENDPOINT_PROFILE_AGENTS.filter((agent) => profile.agents.includes(agent))
   if (agents.length === 0 || active === undefined) {
     return null
   }
@@ -35,7 +36,7 @@ export function EndpointProfileUseControls({
   return (
     <div className="space-y-2">
       {agents.map((agent) => {
-        const needed = agent === 'claude' ? 'anthropic' : 'openai'
+        const needed = ENDPOINT_PROFILE_AGENT_PROTOCOLS[agent]
         const compatible = profile.protocol === needed
         return (
           <label key={agent} className="flex items-center gap-2 text-sm">

@@ -29042,7 +29042,7 @@
     },
     "endpointProfiles": {
       "title": "Endpoint profiles",
-      "searchDescription": "Save an OpenAI-compatible or Anthropic-compatible endpoint and API key, such as a QwenCloud Token Plan, for Claude Code or Qwen Code.",
+      "searchDescription": "Save an OpenAI-compatible or Anthropic-compatible endpoint and API key, such as OpenRouter or a QwenCloud Token Plan, for Claude Code, Qwen Code or Pi.",
       "kw": {
         "endpoint": "endpoint",
         "profile": "profile",
@@ -29058,7 +29058,8 @@
         "moonshot": "moonshot kimi",
         "groq": "groq",
         "together": "together ai",
-        "fireworks": "fireworks ai"
+        "fireworks": "fireworks ai",
+        "pi": "pi"
       },
       "preset": "Provider",
       "custom": "Custom",
@@ -29097,7 +29098,8 @@
       "defaultModel": "Default model",
       "agentDefaultModel": "First tested model",
       "allowAutomations": "Also use for automations and bots",
-      "baseUrlPlaceholder": "https://api.example.com/v1"
+      "baseUrlPlaceholder": "https://api.example.com/v1",
+      "agentPi": "Pi"
     }
   },
   "fileSearch": {

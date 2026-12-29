@@ -36,6 +36,8 @@ import {
 import { chatEndpointProfileEnv, endpointProfileLaunchEnv } from './endpoint-profile-launch-env'
 import { resetEndpointProfileSessionBindingsForTests } from './endpoint-profile-session-binding'
 import { runUnattendedLaunch } from './unattended-launch-scope'
+import { buildPiRpcLaunch } from '../pi/rpc/launch/rpc-launch'
+import { piEndpointProfileLaunch } from '../pi/rpc/launch/pi-endpoint-profile'
 
 const KEY = 'sk-sp-0123456789abcdef0123456789abcdef'
 const BASE_URL = 'https://token-plan.maas.qwencloudapi.com/compatible-mode/v1'
@@ -383,6 +385,40 @@ describe('endpoint profile launch env', () => {
       )
       expect(bot).toEqual({})
     })
+  })
+
+  it('gives a Pi chat the key only in its environment, never its arguments or a terminal', async () => {
+    const id = await addProfile({ agents: ['pi'] })
+    await selectEndpointProfile({ agent: 'pi', id }, selection)
+    const { env, profile } = await endpointProfileLaunchEnv('pi', settings)
+    expect(env).toEqual({
+      ORCA_ENDPOINT_PROFILE_NAME: 'Plan',
+      ORCA_ENDPOINT_PROFILE_BASE_URL: BASE_URL,
+      ORCA_ENDPOINT_PROFILE_API_KEY: KEY,
+      ORCA_ENDPOINT_PROFILE_MODELS: '["qwen3-coder-plus","qwen3-max"]',
+      ORCA_ENDPOINT_PROFILE_MODEL: 'qwen3-coder-plus'
+    })
+    expect(JSON.stringify(profile)).not.toContain(KEY)
+    const endpointProfile = await piEndpointProfileLaunch(env, userData)
+    const launch = buildPiRpcLaunch({
+      command: 'pi',
+      cwd: userData,
+      fullAccess: true,
+      env,
+      ...(endpointProfile ? { endpointProfile } : {})
+    })
+    expect(launch.args.slice(-4)).toEqual([
+      '--provider',
+      'orca-endpoint-profile',
+      '--model',
+      'qwen3-coder-plus'
+    ])
+    expect(launch.args.join(' ')).not.toContain(KEY)
+    expect(readFileSync(join(userData, 'orca-endpoint-profile.ts'), 'utf8')).not.toContain(KEY)
+
+    const terminal: Record<string, string> = { PATH: '/bin' }
+    await applyEndpointProfileEnvironment(terminal, { launchAgent: 'pi', settings })
+    expect(terminal).toEqual({ PATH: '/bin' })
   })
 
   it('skips automations and bots unless the profile allows them', async () => {

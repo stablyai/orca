@@ -17,12 +17,13 @@ import { parse, type ParseError } from 'jsonc-parser'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   ENDPOINT_PROFILE_ID_PATTERN,
+  ENDPOINT_PROFILE_PROVIDER_ID,
   type EndpointProfile
 } from '../../shared/endpoint-profiles/endpoint-profile-types'
 import { isPlainRecord } from '../../shared/validation/plain-record'
 import { qwenTrustConfigDir } from '../qwen-code/qwen-config-dir'
 
-const PROVIDER_ID = 'orca-endpoint-profile'
+const PROVIDER_ID = ENDPOINT_PROFILE_PROVIDER_ID
 const SHARED_FOLDERS = ['memory', 'skills', 'agents', 'commands'] as const
 
 export function endpointProfileQwenHomesRoot(): string {

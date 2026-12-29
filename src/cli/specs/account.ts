@@ -75,7 +75,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     path: ['account', 'profile', 'add'],
     summary: 'Save an endpoint profile (API base URL and key) on this Orca host',
     usage:
-      'orca account profile add (--preset <id> | --protocol openai|anthropic --base-url <url> --label <name>) --api-key-stdin [--label <name>] [--agent claude|qwen-code]... [--json] < key-file',
+      'orca account profile add (--preset <id> | --protocol openai|anthropic --base-url <url> --label <name>) --api-key-stdin [--label <name>] [--agent claude|qwen-code|pi]... [--json] < key-file',
     allowedFlags: [
       ...LOCAL_COMMAND_FLAGS,
       'preset',
@@ -121,16 +121,17 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     path: ['account', 'profile', 'select'],
     summary: 'Choose the endpoint profile an agent uses for new sessions on this Orca host',
     usage:
-      'orca account profile select --agent claude|qwen-code --profile <id|label|system> [--json]',
+      'orca account profile select --agent claude|qwen-code|pi --profile <id|label|system> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'profile'],
     notes: [
       '--profile takes an id or label from `orca account profile list`, or `system` to return the agent to its own configuration.',
-      'The profile must list the agent. New sessions use it; running ones keep what they started with. Claude Code runs on Anthropic-compatible profiles and Qwen Code on OpenAI-compatible ones.',
+      'The profile must list the agent. New sessions use it; running ones keep what they started with. Claude Code runs on Anthropic-compatible profiles; Qwen Code and Pi on OpenAI-compatible ones. Pi uses a profile in chats only, not in terminals.',
       'Automations and bots skip a profile unless it was opened to them with `orca account profile set --allow-automations yes`.'
     ],
     examples: [
       'orca account profile select --agent claude --profile "QwenCloud Token Plan (Anthropic-compatible)"',
       'orca account profile select --agent qwen-code --profile "QwenCloud Token Plan (OpenAI-compatible)"',
+      'orca account profile select --agent pi --profile "OpenRouter (OpenAI-compatible)"',
       'orca account profile select --agent qwen-code --profile system'
     ]
   },

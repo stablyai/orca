@@ -3,18 +3,25 @@ import type { SecretAtRestProtection } from '../secure-storage/secret-at-rest-pr
 export const ENDPOINT_PROFILE_PROTOCOLS = ['openai', 'anthropic'] as const
 export type EndpointProfileProtocol = (typeof ENDPOINT_PROFILE_PROTOCOLS)[number]
 
-export const ENDPOINT_PROFILE_AGENTS = ['claude', 'qwen-code'] as const
+export const ENDPOINT_PROFILE_AGENTS = ['claude', 'qwen-code', 'pi'] as const
 export type EndpointProfileAgent = (typeof ENDPOINT_PROFILE_AGENTS)[number]
 
 /** Orca generates every profile id with randomUUID; nothing else may name a profile or a folder under the managed homes root. */
 export const ENDPOINT_PROFILE_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Which agents can run on which wire protocol; Claude launch support arrives separately, Qwen Code speaks OpenAI only. */
+export function isEndpointProfileAgent(agent: string): agent is EndpointProfileAgent {
+  return ENDPOINT_PROFILE_AGENTS.some((candidate) => candidate === agent)
+}
+
+/** Which wire protocol each agent runs on. */
 export const ENDPOINT_PROFILE_AGENT_PROTOCOLS: Record<
   EndpointProfileAgent,
   EndpointProfileProtocol
-> = { claude: 'anthropic', 'qwen-code': 'openai' }
+> = { claude: 'anthropic', 'qwen-code': 'openai', pi: 'openai' }
+
+/** The provider id Qwen Code and Pi know a profile by; their model ids are `<this>/<model>`. */
+export const ENDPOINT_PROFILE_PROVIDER_ID = 'orca-endpoint-profile'
 
 export function endpointProfileSupportsAgent(
   profile: Pick<EndpointProfile, 'agents' | 'protocol'>,

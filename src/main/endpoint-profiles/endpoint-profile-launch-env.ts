@@ -1,7 +1,9 @@
-import { endpointProfileSupportsAgent } from '../../shared/endpoint-profiles/endpoint-profile-types'
+import {
+  endpointProfileSupportsAgent,
+  isEndpointProfileAgent
+} from '../../shared/endpoint-profiles/endpoint-profile-types'
 import type {
   EndpointProfile,
-  EndpointProfileAgent,
   EndpointProfileActiveIds
 } from '../../shared/endpoint-profiles/endpoint-profile-types'
 import { bindEndpointProfileSession } from './endpoint-profile-session-binding'
@@ -11,6 +13,7 @@ import {
 } from './endpoint-profile-qwen-home'
 import { readEndpointProfiles } from './endpoint-profile-store'
 import { isUnattendedLaunch } from './unattended-launch-scope'
+import { PI_ENDPOINT_PROFILE_ENV } from '../pi/rpc/launch/pi-endpoint-profile'
 
 export type EndpointProfileLaunchSettings = { activeEndpointProfileIds?: EndpointProfileActiveIds }
 
@@ -18,14 +21,39 @@ export type EndpointProfileLaunchEnv = {
   env: Record<string, string>
   /** Why the agent starts on its own configuration; safe to show, never names the key. */
   notice?: string
-  /** The profile the env belongs to, for a model picker; Claude Code only. Never holds the key. */
+  /** The profile the env belongs to, for a model picker. Never holds the key. */
   profile?: { id: string; models: string[]; defaultModel?: string }
 }
 
 const NONE: EndpointProfileLaunchEnv = { env: {} }
 
-function isProfileAgent(agent: string): agent is EndpointProfileAgent {
-  return agent === 'claude' || agent === 'qwen-code'
+function pickerProfile(profile: EndpointProfile): NonNullable<EndpointProfileLaunchEnv['profile']> {
+  const model = profile.defaultModel?.trim()
+  return { id: profile.id, models: profile.models ?? [], defaultModel: model || undefined }
+}
+
+/** Pi gets the profile through Orca's extension (`pi-endpoint-profile.ts`), which takes the key out of the environment its commands inherit. */
+function piEnv(profile: EndpointProfile): EndpointProfileLaunchEnv {
+  if (profile.protocol !== 'openai') {
+    return { env: {}, notice: `"${profile.label}" is not OpenAI-compatible, so Pi cannot use it.` }
+  }
+  const picker = pickerProfile(profile)
+  const model = picker.defaultModel ?? picker.models[0]
+  if (!model) {
+    return { env: {}, notice: `Test "${profile.label}" first so Orca knows its models.` }
+  }
+  return {
+    profile: picker,
+    env: {
+      [PI_ENDPOINT_PROFILE_ENV.name]: profile.label,
+      [PI_ENDPOINT_PROFILE_ENV.baseUrl]: profile.baseUrl,
+      [PI_ENDPOINT_PROFILE_ENV.apiKey]: profile.apiKey,
+      [PI_ENDPOINT_PROFILE_ENV.models]: JSON.stringify(
+        picker.models.includes(model) ? picker.models : [model, ...picker.models]
+      ),
+      [PI_ENDPOINT_PROFILE_ENV.model]: model
+    }
+  }
 }
 
 async function qwenCodeEnv(
@@ -43,7 +71,7 @@ async function qwenCodeEnv(
     const home = await prepareQwenEndpointProfileHome(profile, launchEnv ?? process.env, generation)
     // Qwen Code 0.29.x reads only QWEN_HOME; 1.0 reads QWEN_CONFIG_DIR first and ignores it then.
     return typeof home === 'string'
-      ? { env: { QWEN_CONFIG_DIR: home, QWEN_HOME: home } }
+      ? { env: { QWEN_CONFIG_DIR: home, QWEN_HOME: home }, profile: pickerProfile(profile) }
       : { env: {}, notice: home.notice }
   } catch {
     return {
@@ -61,9 +89,10 @@ function claudeCodeEnv(profile: EndpointProfile): EndpointProfileLaunchEnv {
       notice: `"${profile.label}" is not Anthropic-compatible, so Claude Code cannot use it.`
     }
   }
-  const model = profile.defaultModel?.trim()
+  const profileInfo = pickerProfile(profile)
+  const model = profileInfo.defaultModel
   return {
-    profile: { id: profile.id, models: profile.models ?? [], defaultModel: model || undefined },
+    profile: profileInfo,
     env: {
       ANTHROPIC_BASE_URL: profile.baseUrl,
       ANTHROPIC_AUTH_TOKEN: profile.apiKey,
@@ -84,7 +113,7 @@ function claudeCodeEnv(profile: EndpointProfile): EndpointProfileLaunchEnv {
   }
 }
 
-/** The env for a new `agent` session on this host. Qwen Code gets QWEN_CONFIG_DIR pointing at a managed folder; Claude Code gets the endpoint variables. Both are built from the sealed key in main only. Never throws: a profile that is gone or cannot be opened leaves the agent on its own configuration. */
+/** The env for a new `agent` session on this host. Qwen Code gets QWEN_CONFIG_DIR pointing at a managed folder; Claude Code gets the endpoint variables; Pi gets its extension's. All are built from the sealed key in main only. Never throws: a profile that is gone or cannot be opened leaves the agent on its own configuration. */
 export async function endpointProfileLaunchEnv(
   agent: string,
   settings: EndpointProfileLaunchSettings | undefined,
@@ -98,8 +127,8 @@ export async function endpointProfileLaunchEnv(
 ): Promise<EndpointProfileLaunchEnv> {
   const id =
     options.profileId ??
-    (isProfileAgent(agent) ? settings?.activeEndpointProfileIds?.[agent] : undefined)
-  if (!id || !isProfileAgent(agent)) {
+    (isEndpointProfileAgent(agent) ? settings?.activeEndpointProfileIds?.[agent] : undefined)
+  if (!id || !isEndpointProfileAgent(agent)) {
     return NONE
   }
   const generation = agent === 'qwen-code' ? qwenEndpointProfileHomeGeneration(id) : 0
@@ -118,7 +147,10 @@ export async function endpointProfileLaunchEnv(
   if ((options.unattended ?? isUnattendedLaunch()) && profile.allowAutomations !== true) {
     return NONE
   }
-  return agent === 'claude' ? claudeCodeEnv(profile) : qwenCodeEnv(profile, options.env, generation)
+  if (agent === 'claude') {
+    return claudeCodeEnv(profile)
+  }
+  return agent === 'pi' ? piEnv(profile) : qwenCodeEnv(profile, options.env, generation)
 }
 
 /** `resolveLaunchEnv` with the profile's env on top, for a launch whose async step can read it (a model listing). */
@@ -142,7 +174,9 @@ export async function chatEndpointProfileEnv(
     logger?: { warn: (message: string, fields: { scope: string; agent: string }) => void }
   }
 ): Promise<Record<string, string>> {
-  const selected = isProfileAgent(agent) ? settings?.activeEndpointProfileIds?.[agent] : undefined
+  const selected = isEndpointProfileAgent(agent)
+    ? settings?.activeEndpointProfileIds?.[agent]
+    : undefined
   const unattendedNow = options.bot || isUnattendedLaunch()
   const binding = options.sessionId
     ? await bindEndpointProfileSession(options.sessionId, () => ({

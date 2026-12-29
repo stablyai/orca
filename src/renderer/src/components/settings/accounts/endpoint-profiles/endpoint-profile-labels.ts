@@ -14,8 +14,14 @@ export function useEndpointProfileProtocolLabel(): (protocol: EndpointProfilePro
 
 export function useEndpointProfileAgentLabel(): (agent: EndpointProfileAgent) => string {
   const t = useTranslate()
-  return (agent) =>
-    agent === 'claude'
-      ? t('accounts.endpointProfiles.agentClaude', 'Claude Code')
-      : t('accounts.endpointProfiles.agentQwenCode', 'Qwen Code')
+  return (agent) => {
+    switch (agent) {
+      case 'claude':
+        return t('accounts.endpointProfiles.agentClaude', 'Claude Code')
+      case 'qwen-code':
+        return t('accounts.endpointProfiles.agentQwenCode', 'Qwen Code')
+      case 'pi':
+        return t('accounts.endpointProfiles.agentPi', 'Pi')
+    }
+  }
 }

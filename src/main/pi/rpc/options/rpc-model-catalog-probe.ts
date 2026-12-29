@@ -35,6 +35,8 @@ import { checkPiRpcVersion, resolvePiRpcInvocation } from '../launch/rpc-launch-
 import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './rpc-model-options'
 import { piRpcModelSchema } from './rpc-model-schema'
 import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
+import { endpointProfileLaunchEnv } from '../../../endpoint-profiles/endpoint-profile-launch-env'
+import { piEndpointProfileLaunch } from '../launch/pi-endpoint-profile'
 
 export type PiSessionlessProbeConnection = PiRpcRequester & { close(): Promise<unknown> }
 
@@ -55,6 +57,8 @@ export type PiModelCatalogProbeDeps = {
   probeVersion?: AgentCliVersionReader
   connect?: (launch: ProviderProcessLaunch) => PiSessionlessProbeConnection
   homePath?: string
+  /** Where the endpoint profile's extension is written; absent lists without a profile. */
+  dataDirectory?: string
 }
 
 export function connectPiSessionlessProbe(
@@ -102,10 +106,16 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
       resolveWorkingDirectory: () => cwd
     })
     assertStructuredAgentResolutionCurrent(operation)
+    // The listing runs on the endpoint profile new chats use, so its models are the profile's.
+    const endpoint = deps.dataDirectory
+      ? await endpointProfileLaunchEnv('pi', deps.resolveCommandSettings?.())
+      : { env: {} }
+    assertStructuredAgentResolutionCurrent(operation)
     return {
       identity: { command, prefixArgs, cwd },
       inputStamp: JSON.stringify(
         await Promise.all([
+          endpoint.profile ?? null,
           agentModelCatalogInputStamp({
             command,
             prefixArgs,
@@ -136,13 +146,16 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
         if (release.status === 'tooOld') {
           throw new Error(`pi at ${command} does not run structured chats`)
         }
+        const endpointProfile =
+          deps.dataDirectory && (await piEndpointProfileLaunch(endpoint.env, deps.dataDirectory))
         const launch = buildPiRpcLaunch({
           command,
           prefixArgs,
           cwd,
-          ...piRpcSessionlessEnvironment(env),
+          ...piRpcSessionlessEnvironment({ ...env, ...endpoint.env }),
           fullAccess: true,
-          tools: piSessionlessToolLimit(release, prefixArgs)
+          tools: piSessionlessToolLimit(release, prefixArgs),
+          ...(endpointProfile ? { endpointProfile } : {})
         })
         const success = await runAgentModelCatalogSession(
           () =>

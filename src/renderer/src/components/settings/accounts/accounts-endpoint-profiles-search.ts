@@ -10,7 +10,7 @@ export const getAccountsEndpointProfilesSearchEntries = createLocalizedCatalog((
     title: translate('accounts.endpointProfiles.title', 'Endpoint profiles'),
     description: translate(
       'accounts.endpointProfiles.searchDescription',
-      'Save an OpenAI-compatible or Anthropic-compatible endpoint and API key, such as a QwenCloud Token Plan, for Claude Code or Qwen Code.'
+      'Save an OpenAI-compatible or Anthropic-compatible endpoint and API key, such as OpenRouter or a QwenCloud Token Plan, for Claude Code, Qwen Code or Pi.'
     ),
     keywords: searchKeywords([
       ['accounts.endpointProfiles.kw.endpoint', 'endpoint'],
@@ -22,6 +22,7 @@ export const getAccountsEndpointProfilesSearchEntries = createLocalizedCatalog((
       ['accounts.endpointProfiles.kw.qwen', 'qwen'],
       ['accounts.endpointProfiles.kw.tokenPlan', 'token plan'],
       ['accounts.endpointProfiles.kw.claude', 'claude code'],
+      ['accounts.endpointProfiles.kw.pi', 'pi'],
       ['accounts.endpointProfiles.kw.custom', 'custom provider'],
       ['accounts.endpointProfiles.kw.openrouter', 'openrouter'],
       ['accounts.endpointProfiles.kw.moonshot', 'moonshot kimi'],
