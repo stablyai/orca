@@ -7,6 +7,7 @@ import {
   workerPromptMatch,
   type ThreadNotification
 } from '#shared/notifications/thread-snooze'
+import { isRetainedProgramResult } from '#shared/program-status/program-status-row'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -122,6 +123,10 @@ export function isSnoozedFinishBell(workspace: string, paneKey: string | undefin
   const app = useAppStore.getState()
   const entry = paneKey === undefined ? undefined : app.agentStatusByPaneKey.get(paneKey)
   if (paneKey === undefined || !entry || entry.state === 'working') {
+    return false
+  }
+  // Its program may have exited, so another one can be ringing.
+  if (isRetainedProgramResult(entry)) {
     return false
   }
   const now = Date.now()
