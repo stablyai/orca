@@ -24,25 +24,7 @@ it('never selects text that was not searched for when the editor has unsaved edi
   expect(locateDiskMatch(renamed, position, match)).toEqual({ line: 5, column: 10, matchLength: 0 })
 })
 
-it('locates a clipped CRLF match after unsaved lines shift it down', () => {
-  const fullLine = `${'x'.repeat(520)} return total`
-  const position = { line: 2, column: 529, matchLength: 5 }
-  const clipped = {
-    ...position,
-    lineContent: `…${'x'.repeat(486)} return total\r`,
-    displayColumn: 496,
-    displayMatchLength: 5
-  }
-
-  expect(
-    locateDiskMatch(['// a', '// b', 'function pay() {', fullLine, '}'], position, {
-      match: clipped,
-      fileMatches: [clipped]
-    })
-  ).toEqual({ line: 4, column: 529, matchLength: 5 })
-})
-
-it('preserves a literal trailing ellipsis on a clipped CRLF line', () => {
+it('follows a clipped CRLF match to its shifted line, keeping a literal trailing ellipsis', () => {
   const targetLine = `${'x'.repeat(520)} return total …`
   const otherLine = `${'x'.repeat(520)} return total next`
   const position = { line: 2, column: 529, matchLength: 5 }
