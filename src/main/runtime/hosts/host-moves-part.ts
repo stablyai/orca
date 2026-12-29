@@ -6,6 +6,7 @@ export class HostMovesPart implements HostMoves {
   readonly wslMoveTerminals = new RuntimeWslMoveTerminalFacts({
     getPty: (ptyId) => this.deps.records.ptysById.get(ptyId),
     paneKeyOf: (pty) => this.deps.records.paneOfPty(pty).paneKey,
+    surfaces: () => this.deps.mainSurfaces.publisher(),
     getResolvedWorktrees: () => this.deps.catalog.getResolvedWorktreeMap(),
     refreshPtyRecords: (worktrees, deadline) =>
       this.deps.registry().refreshPtyWorktreeRecordsFromController(worktrees, null, deadline),

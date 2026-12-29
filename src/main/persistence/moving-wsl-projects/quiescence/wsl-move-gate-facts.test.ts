@@ -120,3 +120,46 @@ it.each<[string, readonly string[] | null, string[]]>([
     panes.flatMap(({ foreground, paneKey }) => (foreground === 'unverifiable' ? paneKey : []))
   ).toEqual(unchecked)
 })
+
+it('an agent at rest in a PowerShell of a distro folder still blocks: the move could not resume it', async () => {
+  const gate = assessWslMoveTerminals(
+    await collectWslMoveGateInputs(
+      {
+        listTerminals: () => [
+          {
+            ptyId: 'p1',
+            workspaceId: 'wt',
+            paneKey: PANE,
+            wslDistro: 'Ubuntu',
+            foregroundAgent: 'claude'
+          }
+        ],
+        liveSessions: async () => ['p1'],
+        inspect: async () => ({
+          foregroundProcess: 'claude.exe',
+          hasChildProcesses: true,
+          childProcessEvidence: 'children'
+        }),
+        guestForegrounds: async () => new Map([[PANE, 'unverifiable']]),
+        agentRows: (paneKey) => [
+          {
+            paneKey,
+            state: 'done',
+            prompt: '',
+            agentType: 'claude',
+            providerSession: { key: 'session_id', id: '0b9f6c0e-52a1-4a5e-9d3e-6a1f0c2d7e11' },
+            receivedAt: 1,
+            stateStartedAt: 1,
+            connectionId: null
+          }
+        ],
+        scrollbackBytes: async () => 0,
+        chats: async () => [],
+        automationRuns: () => [],
+        dispatches: async () => []
+      },
+      { workspaceIds: ['wt'], workspaceKeys: new Set(['wt']) }
+    )
+  )
+  expect(gate).toMatchObject({ verdict: 'blocked', blockers: [{ kind: 'process-running' }] })
+})

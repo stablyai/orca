@@ -27,6 +27,7 @@ export function clearObservedPtyState(pty: RuntimePtyWorktreeRecord): void {
   pty.waitBlockedAt = null
   pty.tailWaitState = undefined
   pty.commandPaint = undefined
+  pty.lastTextOutputAt = undefined
 }
 
 export function clearObservedLeafState(leaf: RuntimeLeafRecord): void {

@@ -1,5 +1,7 @@
 import type { WslMoveLiveTerminal } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-gate-facts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { MainSurfacePublisher } from '../../terminal/surface/main-terminal-surface-publisher'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import type { WorktreeTerminalLeases } from '../../terminal/stop/worktree-terminal-leases'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../../terminal/lifecycle/pty-controller-inventory-budget'
@@ -11,6 +13,7 @@ const AFTER_SLEEP_CENSUS_RETRY_MS = 250
 export type RuntimeWslMoveTerminalHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   paneKeyOf(pty: RuntimePtyWorktreeRecord): string | null
+  surfaces(): Pick<MainSurfacePublisher, 'ownsWorkspace' | 'surfaces' | 'windowListsTab'>
   getResolvedWorktrees(): Promise<Map<string, ResolvedWorktree>>
   /** Null when the daemon's listing failed. */
   refreshPtyRecords(worktrees: ResolvedWorktree[], deadline: number): Promise<Set<string> | null>
@@ -25,6 +28,26 @@ export class RuntimeWslMoveTerminalFacts {
   paneKeyForPty(ptyId: string): string | null {
     const pty = this.host.getPty(ptyId)
     return pty ? this.host.paneKeyOf(pty) : null
+  }
+
+  hasPrintedText(ptyId: string): boolean {
+    return this.host.getPty(ptyId)?.lastTextOutputAt !== undefined
+  }
+
+  /** Main's layout holds every window's tabs in a workspace it owns; elsewhere it can't tell. */
+  hasNoTab(ptyId: string, paneKey: string): boolean {
+    const pty = this.host.getPty(ptyId)
+    const pane = parsePaneKey(paneKey)
+    const main = this.host.surfaces()
+    return (
+      pty !== undefined &&
+      pane !== null &&
+      main.ownsWorkspace(pty.worktreeId) &&
+      this.host.paneKeyOf(pty) === null &&
+      // A window can know a new tab before main's layout does.
+      !main.windowListsTab(pane.tabId) &&
+      !main.surfaces().leaves.some(({ leafId }) => leafId === pane.leafId)
+    )
   }
 
   /**

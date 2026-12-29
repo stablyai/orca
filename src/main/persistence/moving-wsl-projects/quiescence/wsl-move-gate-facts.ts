@@ -12,12 +12,7 @@ import {
   type AutomationRun
 } from '#shared/automations/history/automation-run'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
-import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
-import {
-  probePtyRunningWorkWithInspection,
-  type PtyRunningWorkProbe
-} from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
+import { probePtyRunningWorkWithInspection } from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { WslMoveUnverifiableReason } from '#shared/wsl-move/wsl-move-unverifiable-reason'
@@ -29,6 +24,12 @@ import {
   unlistedWslMovePanes,
   wslMoveTerminalCheck
 } from './wsl-move-unlisted-terminals'
+import {
+  explainUnreadableWslMovePane,
+  mayHideGuestWork,
+  runsWindowsProgram,
+  type WslMovePaneTraces
+} from './wsl-move-unreadable-pane'
 import { WSL_MOVE_LIVE_WORKER_STATES } from '../desktop-state/wsl-move-orchestration-history-rewrite'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -55,7 +56,7 @@ export type WslMoveDispatchRow = {
   chatAgent: 'running' | 'stopped' | null
 }
 
-export type WslMoveGateFactSources = {
+export type WslMoveGateFactSources = WslMovePaneTraces & {
   listTerminals: (workspaceIds: readonly string[]) => readonly WslMoveLiveTerminal[]
   /**
    * The pane a terminal is bound to, for one the runtime rediscovered after a relaunch and has not
@@ -116,6 +117,7 @@ export async function collectWslMoveGateInputs(
         : probe.verdict
     ])
   )
+  const windowsPrograms = new Set(probes.filter(runsWindowsProgram).map(({ ptyId }) => ptyId))
   const guest = await readGuestForegrounds(
     sources,
     terminals.filter((terminal) => verdicts.get(terminal.ptyId) !== 'exited')
@@ -132,7 +134,7 @@ export async function collectWslMoveGateInputs(
         : verdict === 'unverifiable' && guestAnswer && guestAnswer !== 'unverifiable'
           ? guestAnswer
           : null
-    const foreground =
+    const read =
       verdict === 'exited'
         ? 'shell-idle'
         : answer === null
@@ -140,23 +142,34 @@ export async function collectWslMoveGateInputs(
           : typeof answer === 'object'
             ? 'process-running'
             : answer
-    checks.push(wslMoveTerminalCheck(terminal.ptyId, verdict, guestAnswer, foreground))
-    const pane = terminal.paneKey ? parsePaneKey(terminal.paneKey) : null
-    if (!terminal.paneKey || !pane) {
+    const { ptyId, paneKey } = terminal
+    const pane = paneKey ? parsePaneKey(paneKey) : null
+    const cause =
+      paneKey && read === 'unverifiable'
+        ? explainUnreadableWslMovePane(sources, {
+            ptyId,
+            paneKey,
+            failure: failures.get(ptyId),
+            windowsProgram: windowsPrograms.has(ptyId)
+          })
+        : null
+    const foreground = cause === 'windows-program' ? 'process-running' : read
+    checks.push(wslMoveTerminalCheck(ptyId, verdict, guestAnswer, foreground))
+    if (!paneKey || !pane) {
       // A terminal with no pane cannot be restored on the host, so it can never pass as idle.
-      panes.push(uncheckableWslMovePane(`pty:${terminal.ptyId}`, 'no_pane'))
+      panes.push(uncheckableWslMovePane(`pty:${ptyId}`, 'no_pane'))
       continue
     }
+    // An agent on Windows gets no say: at rest it would let the terminal pass.
+    const agentRows = cause === 'windows-program' ? [] : sources.agentRows(paneKey)
     const agent = agentFacts(
-      sources.agentRows(terminal.paneKey),
+      agentRows,
       typeof answer === 'object' && answer !== null ? answer.agent : terminal.foregroundAgent
     )
     panes.push({
-      paneKey: terminal.paneKey,
+      paneKey,
       foreground,
-      ...(foreground === 'unverifiable'
-        ? { cause: failures.get(terminal.ptyId) ?? ('process_unread' as const) }
-        : {}),
+      ...(cause && cause !== 'windows-program' ? { cause } : {}),
       ...(agent ? { agent } : {}),
       scrollbackBytes: await sources.scrollbackBytes(pane.tabId, pane.leafId).catch(() => -1)
     })
@@ -177,17 +190,6 @@ export async function collectWslMoveGateInputs(
       )
       .map((row) => row.dispatchId)
   }
-}
-
-/** `exited` only means no Windows children: a lone wsl.exe can still run a program in its distro. */
-function mayHideGuestWork(
-  { foregroundProcess }: PtyRunningWorkProbe,
-  wslDistro: string | null
-): boolean {
-  // A Windows shell opened in a distro's folder carries the distro too, but has no guest.
-  return wslDistro
-    ? !isShellProcess(foregroundProcess ?? '')
-    : !foregroundProcess || isWslShellName(foregroundProcess)
 }
 
 /** Nothing settles such a row after a restart, and an agent left over is the pause's to find. */

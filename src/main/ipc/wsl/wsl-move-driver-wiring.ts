@@ -96,7 +96,7 @@ import {
 import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-table'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isWslDistroRegistered } from '../../wsl/discovery/wsl-distro-registry-id'
-import { ptyPaneKey } from '../../pty/pane/key-state'
+import { ptyPaneKey, reattachedPtys } from '../../pty/pane/key-state'
 import { tryGetProviderForPty } from '../../providers/pty/registry'
 const unsavedEditsKeeper =
   (store: Store, runtime: OrcaRuntimeService, userDataPath: string) =>
@@ -165,6 +165,11 @@ export function createWslMoveDriverDeps(
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
     liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope, use),
     paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
+    isStarting: (ptyId) =>
+      ptyPaneKey.has(ptyId) &&
+      !reattachedPtys.has(ptyId) &&
+      !wslMoveTerminals.hasPrintedText(ptyId),
+    hasNoTab: (ptyId, paneKey) => wslMoveTerminals.hasNoTab(ptyId, paneKey),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)
       if (!provider) {
@@ -183,6 +188,9 @@ export function createWslMoveDriverDeps(
             const rows = await readWslGuestProcessTable(distro)
             if (!rows) {
               console.warn('[wsl-move] Could not list processes in', distro)
+            }
+            // Empty means the distro still reads as stopped, not that a live terminal has no shell.
+            if (!rows?.length) {
               return new Map()
             }
             return new Map(paneKeys.map((key) => [key, classifyWslGuestPaneForeground(rows, key)]))

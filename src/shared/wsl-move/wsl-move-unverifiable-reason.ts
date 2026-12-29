@@ -3,7 +3,7 @@ export const WSL_MOVE_UNVERIFIABLE_REASON_VALUES = [
   /** The list of running terminals, or the chats, didn't answer in time. */
   'list_silent',
   'chats_unread',
-  /** The distro's process list failed or was cut off. */
+  /** The distro's process list failed or was cut off, or the distro still reads as stopped. */
   'distro_unread',
   /** Windows didn't say what the terminal runs, and there was no distro to ask. */
   'process_unread',
