@@ -5,7 +5,6 @@ import {
   OwnerMessagesRemove
 } from '#shared/rpc-contract/owner-messages/owner-messages-params'
 import { OWNER_MESSAGE_LIMITS } from '#shared/owner-messages/owner-message'
-import { isActivityInboxEnabled } from '#shared/settings/activity-inbox-enabled'
 import {
   createCanonicalSessionPaneResolver,
   readAgentSessionRecordStore
@@ -33,13 +32,6 @@ export const OWNER_MESSAGE_METHODS = [
     callers: CALLERS,
     params: OwnerMessagesAdd,
     handler: async ({ kind, title, body, callerProcessId }, context) => {
-      if (!isActivityInboxEnabled(context.runtime.parts.host.requireStore().getSettings())) {
-        throw new OrchestrationError(
-          'activity_off',
-          `Your owner has Activity turned off, so nobody would see this ${kind}. Tell them in your reply instead.`,
-          { effectsApplied: false }
-        )
-      }
       const verified = await authorOf(context, callerProcessId)
       const message = context.runtime.parts.orchestration
         .getOrchestrationDb()
