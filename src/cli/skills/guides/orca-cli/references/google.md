@@ -27,7 +27,7 @@ Google commands (Gmail, Calendar, Drive, Docs, Sheets, Contacts) act **as your o
 
 ## Large Drive uploads
 
-`ORCA drive upload` accepts up to 583,584 bytes per file, including with `--convert`. For a larger file, ask your owner to upload it directly to the destination folder in Google Drive using the same connected account and send you the Drive link. You can use that link as the file ID in Drive commands.
+`ORCA drive upload` accepts up to 583,584 bytes per file, including with `--convert`. For a larger file, ask your owner to upload it directly to the destination folder in Google Drive using the same connected account. If you need `--convert`, ask them to convert the upload to Docs, Sheets or Slides and send you the converted file’s Drive link. Otherwise, ask for the original upload’s link. You can use the link in place of a file ID in Drive commands.
 
 ## Attribution
 
