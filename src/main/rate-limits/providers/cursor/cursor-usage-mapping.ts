@@ -198,6 +198,18 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
   }
 }
 
+/** A missing bound stays usable; a supplied one must already have started or not yet ended. */
+function partialPeriodBoundUsable(value: unknown, nowMs: number, bound: 'start' | 'end'): boolean {
+  if (value == null) {
+    return true
+  }
+  const ms = parseCursorTimestampMs(value)
+  if (ms === null) {
+    return false
+  }
+  return bound === 'start' ? nowMs >= ms : nowMs < ms
+}
+
 function cursorPeriod(start: unknown, end: unknown): { startMs: number; endMs: number } | null {
   const startMs = parseCursorTimestampMs(start)
   const endMs = parseCursorTimestampMs(end)
@@ -260,6 +272,12 @@ export function mapCursorUsageStatus(
   }
   const usedPercent = clampPercent((usedCents / limitCents) * 100)
   if (monthly.periodStart == null || monthly.resetsAt == null) {
+    if (
+      !partialPeriodBoundUsable(monthly.periodStart, nowMs, 'start') ||
+      !partialPeriodBoundUsable(monthly.resetsAt, nowMs, 'end')
+    ) {
+      return null
+    }
     return summaryMonthly
       ? { ...summaryMonthly, usedPercent }
       : {

@@ -142,6 +142,41 @@ it('keeps the summary reset when v2 usage has no reset date', async () => {
   )
 })
 
+it('keeps the summary when a supplied v2 reset is already past', async () => {
+  install(teamSummary, 'current', {
+    availability: 'available',
+    monthlyUsage: {
+      usedCents: CURRENT_USED,
+      limitCents: CURRENT_LIMIT,
+      resetsAt: '2020-02-01T00:00:00.000Z'
+    }
+  })
+
+  const result = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+
+  expect(result.monthly?.usedPercent).toBe((STALE_USED / STALE_LIMIT) * 100)
+})
+
+it('keeps the fresh v2 percentage when only the reset is present and still current', async () => {
+  install(teamSummary, 'current', {
+    availability: 'available',
+    monthlyUsage: {
+      usedCents: CURRENT_USED,
+      limitCents: CURRENT_LIMIT,
+      resetsAt: RESETS_AT
+    }
+  })
+
+  const result = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+
+  expect(result.monthly?.usedPercent).toBe((CURRENT_USED / CURRENT_LIMIT) * 100)
+  expect(result.monthly?.resetsAt).toBe(1798761600000)
+})
+
 it('keeps the summary when the v2 period is not current', async () => {
   install(teamSummary, 'current', {
     availability: 'available',
