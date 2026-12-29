@@ -212,7 +212,17 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     ).toBe('please inspect this')
 
     // larkChatActions --download fetches the admitted screenshot, sniffs PNG, and stages bytes on disk.
-    const actCtx = { bot: bots[0]!, runtime: { larkHost: service }, wakingTarget: null }
+    const actCtx = {
+      bot: bots[0]!,
+      runtime: {
+        parts: {
+          bots: {
+            larkHost: service
+          }
+        }
+      },
+      wakingTarget: null
+    }
     const dlRes = await larkChatActions.act(
       { verb: 'read', ref: rootRef, args: { download: 'img_root_shot' } },
       actCtx
