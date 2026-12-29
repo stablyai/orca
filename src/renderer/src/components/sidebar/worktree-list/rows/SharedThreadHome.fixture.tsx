@@ -191,7 +191,14 @@ function list({
       useUnifiedThreads.setState({
         ...NO_UNIFIED_THREADS,
         projection: statuses.projection,
-        actions: { open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} },
+        actions: {
+          open: () => {},
+          archive: () => {},
+          restore: () => {},
+          remove: () => {},
+          snooze: async () => true,
+          wake: () => {}
+        },
         threadPanes: new Map([...statuses.keys()].map((key) => [key, 'open'])),
         terminalsByWorkspace: new Map(terminal ? [[homeIdentity, [shellThread]]] : [])
       })
