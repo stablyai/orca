@@ -1,63 +1,4 @@
 import type { AppState } from '@/store/types'
-import { collectPtyIdsForTab } from '@/store/terminals/retirement/terminal-tab-retirement'
-import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
-import {
-  terminalTreeHasLeaf,
-  type TerminalCloseMatch
-} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
-
-// A replacement or split can arrive after main admitted the stop but before this window acts.
-export function matchesTerminalClose(
-  state: AppState,
-  tabId: string,
-  expected?: TerminalCloseMatch,
-  leafId?: string
-): boolean {
-  if (!expected) {
-    return true
-  }
-  const tab = state.tabsByWorktree[expected.worktreeId]?.find((row) => row.id === tabId)
-  const incarnationId = expected.ptyId && getTerminalNoticeLifetime(expected.ptyId)?.incarnationId
-  if (
-    !tab ||
-    (incarnationId && expected.incarnationId && incarnationId !== expected.incarnationId)
-  ) {
-    return false
-  }
-  const layout = state.terminalLayoutsByTabId[tabId]
-  if (expected.ptyId === null) {
-    if (
-      layout?.ptyIdsByLeafId?.[expected.leafId] ||
-      !terminalTreeHasLeaf(layout?.root, expected.leafId)
-    ) {
-      return false
-    }
-    const ptys = collectPtyIdsForTab(state, tabId, tab.ptyId)
-    if (leafId === undefined) {
-      return layout?.root?.type === 'leaf' && ptys.length === 0
-    }
-    const bound = new Set(Object.values(layout?.ptyIdsByLeafId ?? {}))
-    return leafId === expected.leafId && ptys.every((ptyId) => bound.has(ptyId))
-  }
-  const bound = layout?.ptyIdsByLeafId?.[expected.leafId] === expected.ptyId
-  const live = state.ptyIdsByTabId[tabId]?.includes(expected.ptyId)
-  const deferred = expected.dormant && state.deferredSshSessionIdsByTabId[tabId] === expected.ptyId
-  if (expected.dormant && !deferred && (live || tab.ptyId === expected.ptyId)) {
-    return false
-  }
-  if (leafId !== undefined) {
-    return expected.leafId === leafId && bound
-  }
-  if (!bound && !live && !deferred) {
-    return false
-  }
-  const root = layout?.root
-  if (root && (root.type !== 'leaf' || root.leafId !== expected.leafId)) {
-    return false
-  }
-  const ptys = collectPtyIdsForTab(state, tabId, tab.ptyId)
-  return ptys.length === 1 && ptys[0] === expected.ptyId
-}
 
 /** Bound remote probe waits, then prompt: silence is unknown and must not authorize killing work (#10142). */
 export const RUNNING_CLOSE_PROBE_TIMEOUT_MS = 4_000
@@ -80,4 +21,16 @@ export function collectTabPtyIds(
     }
   }
   return [...ptyIds]
+}
+
+/** A split pane's PTYs. One no pane claims may be this pane's, so it counts too. */
+export function collectLeafPtyIds(
+  state: Pick<AppState, 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>,
+  terminalTabId: string,
+  leafId: string
+): string[] {
+  const { [leafId]: own, ...siblings } =
+    state.terminalLayoutsByTabId[terminalTabId]?.ptyIdsByLeafId ?? {}
+  const siblingPtyIds = new Set(Object.values(siblings))
+  return collectTabPtyIds(state, terminalTabId).filter((id) => id === own || !siblingPtyIds.has(id))
 }

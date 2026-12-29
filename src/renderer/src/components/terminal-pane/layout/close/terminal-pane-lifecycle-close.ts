@@ -1,8 +1,9 @@
 import type { CloseTerminalPaneDetail } from '@/constants/terminal'
+import type { PaneCloseOptions } from '@/lib/pane-manager/pane-manager-types'
 import type { TerminalTabCloseIntent } from '../../../terminal/tab-lifecycle/terminal-tab-close-intent'
 
 type TerminalPaneCloseManager = {
-  closePane: (paneId: number) => void
+  closePane: (paneId: number, options?: PaneCloseOptions) => void
   detachPaneForExternalMove: (paneId: number) => boolean
   retirePanePreservingPty: (paneId: number) => boolean
   getNumericIdForLeaf: (leafId: string) => number | null
@@ -18,10 +19,9 @@ export function applyTerminalPaneCloseRequest(args: {
   getPtyIdForLeaf?: (leafId: string) => string | undefined
 }): 'ignored' | 'pane' | 'tab' {
   if (
-    args.detail.expectedPtyId !== undefined &&
+    args.detail.expectedPtyId &&
     (!args.detail.leafId ||
-      !args.getPtyIdForLeaf ||
-      (args.getPtyIdForLeaf(args.detail.leafId) ?? null) !== args.detail.expectedPtyId)
+      args.getPtyIdForLeaf?.(args.detail.leafId) !== args.detail.expectedPtyId)
   ) {
     return 'ignored'
   }
@@ -46,7 +46,7 @@ export function applyTerminalPaneCloseRequest(args: {
       args.manager.detachPaneForExternalMove(paneRuntimeId)
     }
   } else {
-    args.manager.closePane(paneRuntimeId)
+    args.manager.closePane(paneRuntimeId, { equalize: args.detail.equalize })
   }
   return 'pane'
 }

@@ -49,8 +49,6 @@ export type MobileSessionTab =
           RuntimeMobileSessionTerminalTab,
           | 'parentTabId'
           | 'leafId'
-          | 'ptyId'
-          | 'incarnationId'
           | 'customTitle'
           | 'quickCommandLabel'
           | 'aiVaultTitle'

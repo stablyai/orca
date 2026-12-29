@@ -4,7 +4,12 @@ import {
 } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { createRuntimeFilePositionQueue } from './runtime-file-position'
 import { applyClosedTerminalLeafNotice } from '@/components/terminal-pane/layout/close/closed-terminal-leaf-notice'
-import { matchesTerminalClose } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
+import { terminalTreeHasLeaf } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
+import type { ConfirmedTerminal } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import {
+  collectLeafPtyIds,
+  collectTabPtyIds
+} from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
@@ -28,6 +33,27 @@ import {
   navigationTargetsHost,
   type RuntimeNavigationTarget
 } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+
+function stillShowsTerminal(
+  tabId: string,
+  confirmed: ConfirmedTerminal,
+  wholeTab: boolean
+): boolean {
+  const state = useAppStore.getState()
+  const { worktreeId, leafId, ptyId } = confirmed
+  const layout = state.terminalLayoutsByTabId[tabId]
+  if (
+    !state.tabsByWorktree[worktreeId]?.some((tab) => tab.id === tabId) ||
+    !layout ||
+    (layout.ptyIdsByLeafId?.[leafId] ?? null) !== ptyId ||
+    !terminalTreeHasLeaf(layout.root, leafId) ||
+    (wholeTab && layout.root?.type !== 'leaf')
+  ) {
+    return false
+  }
+  const ptys = wholeTab ? collectTabPtyIds(state, tabId) : collectLeafPtyIds(state, tabId, leafId)
+  return ptyId === null ? ptys.length === 0 : ptys.length === 1 && ptys[0] === ptyId
+}
 
 // A non-host target only adds the tab: this window's selection in that workspace, viewed or not, is
 // its own person's. files.open always names a target, so absence is only legacy switching.
@@ -173,20 +199,21 @@ export function registerMobileAndTerminalCloseIpcBridge(
 
   unsubs.push(
     window.api.ui.onCloseTerminal((target) => {
-      const { tabId, expectedTerminal } = target
-      const leafId = target.kind === 'pane' ? target.leafId : undefined
-      if (!matchesTerminalClose(useAppStore.getState(), tabId, expectedTerminal, leafId)) {
+      if (
+        target.confirmed &&
+        ((target.kind === 'pane' && target.leafId !== target.confirmed.leafId) ||
+          !stillShowsTerminal(target.tabId, target.confirmed, target.kind === 'tab'))
+      ) {
         return
       }
-      if (leafId !== undefined) {
-        applyClosedTerminalLeafNotice(tabId, leafId, 'requested', expectedTerminal?.ptyId)
+      if (target.kind === 'pane') {
+        applyClosedTerminalLeafNotice(target.tabId, target.leafId, 'requested', target.equalize)
       } else {
         // Why: the CLI/RPC caller is answered immediately, so it cannot wait on a modal.
-        closeTerminalTab(tabId, {
+        closeTerminalTab(target.tabId, {
           reason: 'requested',
           skipRunningProcessConfirm: true,
-          // A guarded advisory notice follows main's stop. Never stop the provider a second time.
-          ...(expectedTerminal ? { rejectPinned: true, localPtyTeardownOwnedExternally: true } : {})
+          ...(target.confirmed ? { localPtyTeardownOwnedExternally: true } : {})
         })
       }
     })
@@ -196,7 +223,7 @@ export function registerMobileAndTerminalCloseIpcBridge(
   if (window.api.ui.onTerminalTabCloseRequest) {
     unsubs.push(
       window.api.ui.onTerminalTabCloseRequest(
-        ({ requestId, tabId, localPtyTeardownOwnedExternally, force, expectedTerminal }) => {
+        ({ requestId, tabId, localPtyTeardownOwnedExternally, force, confirmed }) => {
           let responded = false
           const respond = (error?: string): void => {
             if (responded) {
@@ -205,8 +232,8 @@ export function registerMobileAndTerminalCloseIpcBridge(
             responded = true
             window.api.ui.respondTerminalTabClose({ requestId, ...(error ? { error } : {}) })
           }
-          if (!matchesTerminalClose(useAppStore.getState(), tabId, expectedTerminal)) {
-            respond('stale-terminal')
+          if (confirmed && !stillShowsTerminal(tabId, confirmed, true)) {
+            respond('terminal_pane_owner_changed')
             return
           }
           closeTerminalTab(tabId, {

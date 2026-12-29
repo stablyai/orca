@@ -6,8 +6,6 @@ import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSessionTabCloseReason
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
-import type { TerminalCloseMatch } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { PtyTabCloseSurfaces } from '../../session-tabs/terminal-retirement/pty-tab-close-surfaces'
 import {
@@ -50,7 +48,7 @@ type ListedAsk = TerminalAsk | DocumentAsk
 /** Reads what a close names, and refuses one that names something else by now or cannot authorize it. */
 export class TabCloseRefusals {
   constructor(
-    private readonly deps: Pick<SessionTabClosingDeps, 'records' | 'tabs' | 'tabEdits' | 'ptyHost'>,
+    private readonly deps: Pick<SessionTabClosingDeps, 'records' | 'tabs' | 'tabEdits'>,
     private readonly ptySurfaces: PtyTabCloseSurfaces
   ) {}
 
@@ -113,73 +111,20 @@ export class TabCloseRefusals {
     })
   }
 
-  /** Null refuses a stale handle. Only user closes carry a stop target to the window. */
-  expectedTerminal(ask: ListedAsk): TerminalCloseMatch | null | undefined {
-    const { worktreeId, observedPtyIds, options, snapshot, tab } = ask
+  holdsExpectedTerminal({ worktreeId, tabId, options, snapshot, tab }: ListedAsk): boolean {
     const { sessionRowTerminals } = this.deps.tabEdits
-    const { expectedTerminalHandle: handle } = options
-    if (handle === undefined) {
-      return undefined
-    }
-    const user = isUserClose(options.reason)
-    if (tab.type !== 'terminal' || (!user && typeof handle !== 'string')) {
-      return null
-    }
-    if (typeof handle !== 'string') {
-      if ('emptyLeafId' in handle) {
-        if (
-          tab.leafId !== handle.emptyLeafId ||
-          tab.ptyId ||
-          tab.incarnationId ||
-          tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]
-        ) {
-          return null
-        }
-        return { worktreeId, leafId: tab.leafId, ptyId: null, incarnationId: null }
-      }
-      const { dormantSshPtyId: ptyId } = handle
-      // Only the same dormant SSH binding can be stopped without a live handle.
-      if (tab.ptyId !== ptyId || !parseAppSshPtyId(ptyId) || observedPtyIds?.has(ptyId)) {
-        return null
-      }
-      const { records, tabs } = this.deps
-      const pty = records.ptysById.get(ptyId)
-      if (pty && !tabs.findPtyForMobileTerminalTab(worktreeId, tab)) {
-        return null
-      }
-      return {
-        worktreeId,
-        leafId: tab.leafId,
-        ptyId,
-        incarnationId: pty?.incarnationId ?? null,
-        dormant: true
-      }
-    }
-    if (user) {
-      // The mobile projection uses the live leaf while its published row catches up.
-      const { records, ptyHost } = this.deps
-      const ptyId = records.leaves.get(records.getLeafKey(tab.parentTabId, tab.leafId))?.ptyId
-      const current =
-        ptyId &&
-        ptyId !== tab.ptyId &&
-        (ptyHost.ptyController?.getPtyAvailability?.(ptyId) ??
-          records.ptysById.get(ptyId)?.connected)
-          ? { ...tab, ptyId }
-          : tab
-      return sessionRowTerminals.matchingTerminal(
-        worktreeId,
-        current,
-        handle,
-        snapshot.publicationEpoch?.startsWith('headless') === false
-      )
-    }
-    const retained = snapshot.tabs.some(
-      (row) =>
-        row.type === 'terminal' &&
-        row.parentTabId === tab.parentTabId &&
-        sessionRowTerminals.matchingTerminal(worktreeId, row, handle)
+    const { expectedTerminalHandle } = options
+    return (
+      expectedTerminalHandle === undefined ||
+      (tab.type === 'terminal' &&
+        snapshot.tabs.some(
+          (row) =>
+            row.type === 'terminal' &&
+            row.parentTabId === tab.parentTabId &&
+            (!isUserClose(options.reason) || row.id === tabId) &&
+            sessionRowTerminals.handleOf(worktreeId, row) === expectedTerminalHandle
+        ))
     )
-    return retained ? undefined : null
   }
 
   refuseStaleTerminal(worktreeId: string): MobileSessionTabCloseOutcome {

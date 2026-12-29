@@ -1,11 +1,21 @@
-import type { TerminalCloseMatch } from './terminal-tab-close'
-
 /** What an explicit terminal close removes. A pane close never stands in for its tab. */
 export type TerminalSurfaceCloseTarget =
-  | { kind: 'tab'; tabId: string; expectedTerminal?: TerminalCloseMatch }
-  | { kind: 'pane'; tabId: string; leafId: string; expectedTerminal?: TerminalCloseMatch }
+  | { kind: 'tab'; tabId: string }
+  | { kind: 'pane'; tabId: string; leafId: string }
 
 export type TerminalPaneCloseTarget = Extract<TerminalSurfaceCloseTarget, { kind: 'pane' }>
+
+export type ConfirmedTerminal = {
+  worktreeId: string
+  leafId: string
+  ptyId: string | null
+}
+
+/** Main has already sized the survivors when it sends this notice. */
+export type TerminalSurfaceCloseNotice = TerminalSurfaceCloseTarget & {
+  equalize?: boolean
+  confirmed?: ConfirmedTerminal
+}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0

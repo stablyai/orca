@@ -39,7 +39,7 @@ export function useMobileSessionBulkClose(
     retryPendingTerminalRecovery
   } = scope.tabReconciliation
   const { switchSessionTab } = scope.tabSwitching
-  const { handleCloseSessionTab, matching } = scope.closeActions
+  const { handleCloseSessionTab } = scope.closeActions
   const [answerBulkClose, setAnswerBulkClose] = useState<((confirmed: boolean) => void) | null>(
     null
   )
@@ -75,9 +75,7 @@ export function useMobileSessionBulkClose(
     orphanedMarkdownTabIdsRef,
     activeSessionTabIdRef,
     switchSessionTab,
-    matching,
-    closeSessionTab: (tab, confirmedStop) =>
-      handleCloseSessionTab(tab, undefined, { ignoreMissing: true, confirmedStop }),
+    closeSessionTab: (tab) => handleCloseSessionTab(tab, undefined, { ignoreMissing: true }),
     confirmBulkClose: (count) =>
       new Promise<boolean>((resolve) => {
         setBulkCloseCount(count)

@@ -1,4 +1,3 @@
-import { useAppStore } from '@/store/index'
 import { captureTerminalPaneNoticeRetirement } from '../../mounting/terminal-pane-notice-retirement'
 import { CLOSE_TERMINAL_PANE_EVENT, type CloseTerminalPaneDetail } from '@/constants/terminal'
 import { collapseParkedTerminalLeaf } from '../../parking/output-watchers/parked-terminal-leaf-collapse'
@@ -13,7 +12,7 @@ export function applyClosedTerminalLeafNotice(
   tabId: string,
   leafId: string,
   lastPaneCloseReason: TerminalTabCloseIntent,
-  expectedPtyId?: string | null
+  equalize?: boolean
 ): void {
   const captured = capturedPanesByTabId.get(tabId)
   const pane = captured?.panes.find((candidate) => candidate.leafId === leafId)
@@ -28,12 +27,9 @@ export function applyClosedTerminalLeafNotice(
     retireNotice()
   }
   if (isTerminalTabParked(tabId)) {
-    // A parked pane has no mounted close handler to release its binding before the next close.
-    if (collapseParkedTerminalLeaf(tabId, leafId) && expectedPtyId) {
-      useAppStore.getState().clearTabPtyId(tabId, expectedPtyId, { preserveSharedPtyState: true })
-    }
+    collapseParkedTerminalLeaf(tabId, leafId, undefined, equalize)
     return
   }
-  const detail: CloseTerminalPaneDetail = { tabId, leafId, lastPaneCloseReason, expectedPtyId }
+  const detail: CloseTerminalPaneDetail = { tabId, leafId, lastPaneCloseReason, equalize }
   window.dispatchEvent(new CustomEvent(CLOSE_TERMINAL_PANE_EVENT, { detail }))
 }

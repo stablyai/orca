@@ -1,15 +1,12 @@
-import type { TerminalCloseMatch } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
-import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
-import { captureTerminalStop } from './closed-tab-terminal'
+import { captureConfirmedStop, type ConfirmedStop } from './closed-tab-terminal'
 import type { HeadlessTabClose, HeadlessTabCloseOptions } from './headless-tab-close'
 import type { ListedDocumentClose } from './listed-document-close'
 import type { MainLayoutRowClose } from './main-layout-row-close'
 import {
   committedMobileSessionTabClose,
   delegatedMobileSessionTabClose,
-  refusedMobileSessionTabClose,
   type MobileSessionTabCloseOptions,
   type MobileSessionTabCloseOutcome
 } from './mobile-session-tab-close-outcome'
@@ -25,7 +22,7 @@ import {
   type TerminalAsk
 } from './tab-close-refusals'
 import type { TerminalPaneClose } from './terminal-pane-close'
-import { answersTabCloses, type WindowTabClose } from './window-tab-close'
+import type { WindowTabClose } from './window-tab-close'
 
 /** Closes a tab of the list a selector names, through whichever of main, a window or neither holds it. */
 export class ListedTabClose {
@@ -52,6 +49,7 @@ export class ListedTabClose {
   ): Promise<MobileSessionTabCloseOutcome> {
     const { window, catalog, browser, tabs } = this.deps
     const { refusals } = this
+    const { panes } = this.closes
     const rendererFence = options.clientNavigationId
       ? window.graphAuthority.captureRendererFence()
       : undefined
@@ -76,8 +74,7 @@ export class ListedTabClose {
         ? this.committed(worktreeId, [tabId])
         : refusals.answerAbsent(ask)
     }
-    const expectedTerminal = refusals.expectedTerminal(ask)
-    if (expectedTerminal === null) {
+    if (!refusals.holdsExpectedTerminal(ask)) {
       return refusals.refuseStaleTerminal(worktreeId)
     }
     if (isDocument(ask)) {
@@ -85,14 +82,31 @@ export class ListedTabClose {
       return (await closed) ? this.committed(worktreeId, [ask.tab.id]) : declined
     }
 
+    const { snapshot, tab } = ask
+    const closesTab = this.closesWholeTab(ask)
+    const closedIds = closesTab ? idsOfTerminalTab(snapshot, tab.parentTabId) : [tab.id]
+    const echoRefusal = isUserClose(options.reason) ? null : refusals.refuseEcho(ask, closesTab)
+    if (echoRefusal) {
+      return echoRefusal
+    }
+    const confirm = isUserClose(options.reason) && options.expectedTerminalHandle !== undefined
+    const stillCurrent =
+      closesTab && !confirm
+        ? undefined
+        : panes.capturePane(
+            worktreeId,
+            { tabId: tab.parentTabId, leafId: tab.leafId },
+            options.expectedTerminalHandle === null
+          )
+    const stop =
+      confirm && stillCurrent ? captureConfirmedStop(ask, this.deps, stillCurrent) : undefined
+    if (stop === null) {
+      return refusals.refuseStaleTerminal(worktreeId)
+    }
     try {
-      return await this.closeTerminal(ask, expectedTerminal)
+      return await this.closeTerminal(ask, closesTab, closedIds, stillCurrent, stop)
     } catch (error) {
-      if (
-        error instanceof Error &&
-        (error.message === 'stale-terminal' ||
-          (expectedTerminal && error.message === 'terminal_pane_owner_changed'))
-      ) {
+      if (error instanceof Error && error.message === 'terminal_pane_owner_changed') {
         return refusals.refuseStaleTerminal(worktreeId)
       }
       throw error
@@ -101,66 +115,36 @@ export class ListedTabClose {
 
   private async closeTerminal(
     ask: TerminalAsk,
-    expectedTerminal: TerminalCloseMatch | undefined
+    closesTab: boolean,
+    closedIds: string[],
+    stillCurrent?: ReturnType<TerminalPaneClose['capturePane']>,
+    stop?: ConfirmedStop
   ): Promise<MobileSessionTabCloseOutcome> {
+    const { worktreeId, tabId, tab, snapshot, options } = ask
     const { window } = this.deps
     const { refusals } = this
     const { panes, mainRows, headless } = this.closes
-    const { worktreeId, tabId, options, observedPtyIds, snapshot, tab } = ask
-    const closesTab = this.closesWholeTab(ask)
-    const closedIds = closesTab ? idsOfTerminalTab(snapshot, tab.parentTabId) : [tab.id]
-    const echoRefusal = isUserClose(options.reason) ? null : refusals.refuseEcho(ask, closesTab)
-    if (echoRefusal) {
-      return echoRefusal
-    }
-    const { parentTabId, leafId } = tab
-    const handle = options.expectedTerminalHandle
-    const stop = captureTerminalStop(this.deps.records, parentTabId, expectedTerminal, handle)
-    const stillCurrent = (wholeTab: boolean) => {
-      const latest = refusals.read(worktreeId, tabId, options, observedPtyIds)
-      if (!isListed(latest) || isDocument(latest) || latest.tab.id !== tab.id || !stop?.canStop()) {
-        return false
-      }
-      if (wholeTab) {
-        const session = this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
-        const saved = session?.remoteSessionIdsByTabId?.[parentTabId]
-        const split = latest.snapshot.tabs.some(
-          (row) =>
-            row.type === 'terminal' && row.parentTabId === parentTabId && row.leafId !== leafId
-        )
-        if (split || (saved && saved !== stop.terminal.ptyId && parseAppSshPtyId(saved))) {
-          return false
-        }
-      }
-      const current = refusals.expectedTerminal(latest)
-      const { ptyId, incarnationId } = stop.terminal
-      return current?.ptyId === ptyId && current.incarnationId === incarnationId
-    }
-    const guarded = stop && { ...stop, stillCurrent }
-    const main = await mainRows.close(worktreeId, tabId, tab, options, guarded)
-    if (main === 'stale-terminal' || (!main && expectedTerminal && !stillCurrent(closesTab))) {
-      return refusals.refuseStaleTerminal(worktreeId)
-    }
-    if (main) {
+    if (await mainRows.close(worktreeId, tabId, tab, options, stop)) {
       return this.committed(worktreeId, closedIds)
     }
+    if (stop && (!stop.canClose() || this.closesWholeTab(ask) !== closesTab)) {
+      return refusals.refuseStaleTerminal(worktreeId)
+    }
     if (!closesTab) {
-      await panes.closeListed(worktreeId, tab, stop)
+      await panes.closeListed(worktreeId, tab, stillCurrent, stop)
       return this.committed(worktreeId, closedIds)
     }
     const headlessClose = this.headlessCloseOptions(ask)
     if (headlessClose) {
       await headless.close(worktreeId, snapshot, tab, { ...headlessClose, stop })
-      headless.tellWindow(worktreeId, tab.parentTabId, expectedTerminal)
+      headless.tellWindow(worktreeId, tab.parentTabId, stop?.terminal)
       return this.committed(worktreeId, closedIds)
     }
     const { notifier } = window
-    if (!windowOwns(worktreeId) || !answersTabCloses(notifier)) {
-      return expectedTerminal
-        ? refusedMobileSessionTabClose('retirement-owner')
-        : this.leaveToWindow(ask)
+    if (!windowOwns(worktreeId) || !notifier) {
+      return stop ? refusals.refuseStaleTerminal(worktreeId) : this.leaveToWindow(ask)
     }
-    const windowClose = this.closes.windowTabs.begin(notifier, ask, stop)
+    const windowClose = this.closes.windowTabs.begin(notifier, ask, stop?.terminal)
     try {
       await windowClose.ask()
     } finally {
@@ -169,22 +153,25 @@ export class ListedTabClose {
     if (!windowClose.isSameTab()) {
       return refusals.refuseStaleTerminal(worktreeId)
     }
+    // The renderer may already have stopped the confirmed process.
+    const afterWindow = stop && { ...stop, canClose: stop.canRetire }
     const leftover = windowClose.findLeftover()
     if (leftover) {
       await headless.close(worktreeId, leftover.snapshot, leftover.row, {
-        stop,
         // The renderer may already have durably removed it.
         allowMissingPersistedTab: true,
+        stop: afterWindow,
         force: options.force,
         ...authorizedPtyOf(refusals.resolveAuthority(options))
       })
-      headless.tellWindow(worktreeId, tab.parentTabId, expectedTerminal)
+      headless.tellWindow(worktreeId, tab.parentTabId, stop?.terminal)
     } else if (windowClose.isStillSaved()) {
       // Cover acknowledged tabs absent from renderer inventory; concurrent durable removal is idempotent.
       await this.closes.saved.close(
         worktreeId,
         { kind: 'tab', tabId: tab.parentTabId },
-        { allowMissing: true, force: options.force }
+        { allowMissing: true, force: options.force },
+        afterWindow
       )
     }
     if (!windowClose.isSameTab()) {
@@ -198,7 +185,7 @@ export class ListedTabClose {
     return (
       options.expectedTerminalHandle === undefined &&
       options.expectedPtyCloseAuthority === undefined &&
-      (!windowOwns(worktreeId) || !this.deps.window.notifier?.closeSessionTab) &&
+      (!windowOwns(worktreeId) || !this.deps.window.notifier) &&
       isUserClose(options.reason)
     )
   }
@@ -237,11 +224,11 @@ export class ListedTabClose {
         ...authorizedPtyOf(authorized)
       }
     }
-    if (windowOwns(worktreeId) && answersTabCloses(window.notifier)) {
+    if (windowOwns(worktreeId) && window.notifier) {
       return null
     }
-    // Notifiers without acknowledged relay may offer raw close only; runtime parents still need kill and de-persist.
-    return !window.notifier?.closeTerminal ||
+    // A tab no window closes for us: runtime parents still need kill and de-persist.
+    return !window.notifier ||
       sessions.sessionPtyOwnership.isRuntimeOwnedHeadlessTab(worktreeId, tab)
       ? { force, ...authorizedPtyOf(authorized) }
       : null

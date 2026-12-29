@@ -1,22 +1,11 @@
+import type { ConfirmedTerminal } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  TerminalCloseMatch,
-  TerminalTabCloseOptions
-} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import type { TerminalStop } from './closed-tab-terminal'
 import type { MobileSessionTabCloseOptions } from './mobile-session-tab-close-outcome'
 import type { SavedTerminalClose } from './saved-terminal-close'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
-
-type AnsweringNotifier = RuntimeNotifier & Required<Pick<RuntimeNotifier, 'closeTerminalTab'>>
-
-/** Whether the window says when it closed a tab; some notifiers only pass the close on. */
-export function answersTabCloses(notifier: RuntimeNotifier | null): notifier is AnsweringNotifier {
-  return Boolean(notifier?.closeTerminalTab)
-}
 
 /** One close handed to the window that shows the tab. */
 export type WindowTabClosing = {
@@ -42,7 +31,7 @@ export class WindowTabClose {
   ) {}
 
   begin(
-    notifier: AnsweringNotifier,
+    notifier: Pick<RuntimeNotifier, 'closeTerminalTab'>,
     {
       worktreeId,
       tab: { parentTabId },
@@ -52,15 +41,15 @@ export class WindowTabClose {
       tab: RuntimeMobileSessionTerminalTab
       options: MobileSessionTabCloseOptions
     },
-    stop?: TerminalStop
+    confirmed?: ConfirmedTerminal
   ): WindowTabClosing {
     // Commit the acknowledged identity even if renderer flush rebased its omission.
     const acknowledged = this.saved.captureTabRetirement(worktreeId, parentTabId)
-    const relay = relayOptions(options, stop?.terminal)
     return {
       release: this.holdWindow(options),
-      ask: () => notifier.closeTerminalTab(parentTabId, worktreeId, ...relay),
-      isSameTab: () => (!stop || stop.canStop()) && acknowledged(stop?.terminal).matches,
+      ask: () =>
+        notifier.closeTerminalTab(parentTabId, worktreeId, ...relayOptions(options, confirmed)),
+      isSameTab: () => acknowledged().matches,
       isStillSaved: () => acknowledged().hasPersistedTab,
       findLeftover: () => this.findLeftover(worktreeId, parentTabId)
     }
@@ -100,15 +89,14 @@ export class WindowTabClose {
 /** A plain close passes no options at all. */
 function relayOptions(
   { localPtyTeardownOwnedExternally, force }: MobileSessionTabCloseOptions,
-  expectedTerminal?: TerminalCloseMatch
-): [TerminalTabCloseOptions?] {
-  const skipStop = localPtyTeardownOwnedExternally || expectedTerminal?.ptyId === null
-  return skipStop || force || expectedTerminal
+  confirmed?: ConfirmedTerminal
+): [Parameters<RuntimeNotifier['closeTerminalTab']>[2]?] {
+  return localPtyTeardownOwnedExternally || force || confirmed
     ? [
         {
-          ...(skipStop ? { localPtyTeardownOwnedExternally: true } : {}),
-          ...(force ? { force: true } : {}),
-          ...(expectedTerminal ? { expectedTerminal } : {})
+          ...(localPtyTeardownOwnedExternally ? { localPtyTeardownOwnedExternally: true } : {}),
+          ...(confirmed ? { confirmed } : {}),
+          ...(force ? { force: true } : {})
         }
       ]
     : []

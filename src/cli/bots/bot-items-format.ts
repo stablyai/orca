@@ -6,7 +6,8 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
-import { quotedBotItemQuestion, type BotItemShown } from '#shared/bots/items/bot-item-question-view'
+import { quotedBotItemQuestion } from '#shared/bots/items/bot-item-question-view'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
@@ -18,23 +19,11 @@ import {
   type BotItemStatus
 } from '../../shared/bots/items/bot-items'
 
-export type BotItemWriteView = {
-  item: BotItem
-  eventId: string | null
-  created?: boolean
-  unchanged?: boolean
-  advice?: { codes: string[]; tip: string }
-}
+type BotItemWriteView = RpcResultByMethod['bots.items.set']
 
-export type BotItemListView = {
-  botId: string
-  botName: string
-  items: BotItem[]
-  counts: Partial<Record<BotItemStatus, number>>
-  nextCursor?: string
-}
+type BotItemListView = RpcResultByMethod['bots.items.list']
 
-export type BotItemShowView = BotItemShown & { nextCursor?: string }
+type BotItemShowView = RpcResultByMethod['bots.items.show']
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -77,6 +66,9 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   ]
   if (view.advice) {
     lines.push(view.advice.tip)
+  }
+  if (view.intro) {
+    lines.push(view.intro)
   }
   return lines.join('\n')
 }
@@ -236,14 +228,14 @@ function eventLine(event: BotItemEvent): string | null {
   return words === null ? null : `${event.id}  ${who}${words}`
 }
 
-export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {
+export function formatBotItemShow(view: BotItemShowView, now = Date.now(), isHere = true): string {
   const { item } = view
   const until = snoozedUntil(item, now)
   const assignee = item.assignee?.kind === 'owner' ? ' · assignee owner' : ''
   const lines = [
     `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
     `Version: ${item.version}`,
-    `Link as: ${botItemReference(item.title, item.number)}`,
+    ...(isHere ? [`Link as: ${botItemReference(item.title, item.number)}`] : []),
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),

@@ -107,14 +107,6 @@ export function createTerminalPtyReleaseActions(
               }
             : {}),
           ptyIdsByTabId: nextPtyIdsByTabId,
-          ...(ptyId && s.deferredSshSessionIdsByTabId?.[tabId] === ptyId
-            ? {
-                deferredSshSessionIdsByTabId: replaceRecordEntries<string>(
-                  s.deferredSshSessionIdsByTabId,
-                  [[tabId, null]]
-                )
-              }
-            : {}),
           lastKnownRelayPtyIdByTabId: replaceRecordEntries(
             s.lastKnownRelayPtyIdByTabId,
             relayReplacements

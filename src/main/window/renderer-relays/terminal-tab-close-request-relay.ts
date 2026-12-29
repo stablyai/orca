@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
 import type {
-  TerminalTabCloseOptions,
   TerminalTabCloseRequest,
   TerminalTabCloseResponse
 } from '../../../shared/workspace-layout/terminal-surfaces/terminal-tab-close'
@@ -19,7 +18,10 @@ export async function requestTerminalTabCloseFromRenderer(
   mainWindow: RendererRelayWindow,
   tabId: string,
   replySource: RendererReplySource,
-  options: TerminalTabCloseOptions = {}
+  options: Pick<
+    TerminalTabCloseRequest,
+    'localPtyTeardownOwnedExternally' | 'force' | 'confirmed'
+  > = {}
 ): Promise<void> {
   if (mainWindow.isDestroyed()) {
     throw new Error('renderer_unavailable')

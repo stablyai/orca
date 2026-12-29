@@ -1,4 +1,5 @@
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
+import type { ConfirmedTerminal } from './terminal-surface-close-target'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 
 export type TerminalTabCloseRequest = {
@@ -7,17 +8,8 @@ export type TerminalTabCloseRequest = {
   localPtyTeardownOwnedExternally?: boolean
   force?: boolean
   originalSurface?: TerminalSurfaceCloseIdentity
-  expectedTerminal?: TerminalCloseMatch
+  confirmed?: ConfirmedTerminal
 }
-
-export type SessionTabCloseTerminal = string | { dormantSshPtyId: string } | { emptyLeafId: string }
-
-export type TerminalCloseMatch = Pick<
-  TerminalSurfaceCloseIdentity,
-  'worktreeId' | 'leafId' | 'incarnationId' | 'ptyId'
-> & { dormant?: true }
-
-export type TerminalTabCloseOptions = Omit<TerminalTabCloseRequest, 'requestId' | 'tabId'>
 
 export type TerminalTabCloseResponse = {
   requestId: string

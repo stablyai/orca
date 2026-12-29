@@ -94,10 +94,8 @@ export function MobileSessionHeaderMoreMenu({ controller, active, anchorRef, ali
   const { canSplitTerminals, terminalSplitActive } = controller.terminalWebview
   const { activeSessionTab } = controller.selection
   const { activeSessionTabId, sessionTabs } = controller.tabState
-  const { client, connState } = controller.connection
-  const rows = active ? [active] : []
-  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, rows)
-  const stopConfirm = useMobileSessionTabStopConfirm(controller, rows)
+  const { connState } = controller.connection
+  const { closeActions, confirm } = useHeaderClose(controller, active)
   const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
   const menu = resolveMobileSessionHeaderMenu({
     target: headerMoreActionsTarget,
@@ -154,7 +152,7 @@ export function MobileSessionHeaderMoreMenu({ controller, active, anchorRef, ali
             label: t('session.headerMoreActionsSheet.agentHistory', 'Agent history'),
             hint: t(
               'session.headerMoreActionsSheet.agentHistoryHint',
-              'Browse and resume agent sessions'
+              'Browse and resume agent threads'
             ),
             renderIcon: () => (
               <MobileAgentSessionHistoryIcon size={17} color={colors.textPrimary} strokeWidth={2} />
@@ -314,27 +312,7 @@ export function MobileSessionHeaderMoreMenu({ controller, active, anchorRef, ali
           : []
     }
   }
-  const closeActions = (tab: MobileSessionTab) => {
-    if (
-      tab.type === 'agent-session' &&
-      isOwnBotHome(controller.bot.routeBot?.bot ?? null, tab.sessionId)
-    ) {
-      return controller.bulkClose.bulkCloseActions(tab.id)
-    }
-    const stop = active?.tab.id === tab.id ? mobileSessionTabStopPrompt(rows) : null
-    if (!stop) {
-      return controller.bulkClose.closeWithBulkActions(tab)
-    }
-    // The keep-running flag can change without redrawing the menu.
-    return controller.bulkClose.closeWithBulkActions(tab, () => {
-      if (keepsRunningOnClose(tab)) {
-        void controller.closeActions.handleCloseSessionTab(tab)
-      } else {
-        stopConfirm.ask(stop)
-      }
-    })
-  }
-  const pullDown = (
+  const menuView = (
     <PullDownMenu
       visible={menu.visible}
       anchorRef={anchorRef}
@@ -351,8 +329,43 @@ export function MobileSessionHeaderMoreMenu({ controller, active, anchorRef, ali
   )
   return (
     <>
-      {pullDown}
-      {stopConfirm.confirm}
+      {menuView}
+      {confirm}
     </>
   )
+}
+
+function useHeaderClose(
+  controller: MobileSessionHeaderMoreMenuController,
+  active: MobileSessionTabSummary | undefined
+) {
+  const { client } = controller.connection
+  const rows = active ? [active] : []
+  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, rows)
+  const stopConfirm = useMobileSessionTabStopConfirm(
+    controller.closeActions.handleCloseSessionTab,
+    rows,
+    controller.tabState.activeSessionTabId
+  )
+  const closeActions = (tab: MobileSessionTab): ActionSheetAction[] => {
+    if (
+      tab.type === 'agent-session' &&
+      isOwnBotHome(controller.bot.routeBot?.bot ?? null, tab.sessionId)
+    ) {
+      return controller.bulkClose.bulkCloseActions(tab.id)
+    }
+    const stop = active?.tab.id === tab.id ? mobileSessionTabStopPrompt(rows) : null
+    if (!stop) {
+      return controller.bulkClose.closeWithBulkActions(tab)
+    }
+    return controller.bulkClose.closeWithBulkActions(tab, () => {
+      // The host can change this flag while the menu is open.
+      if (keepsRunningOnClose(tab)) {
+        void controller.closeActions.handleCloseSessionTab(tab, undefined, { confirmedStop: true })
+      } else {
+        stopConfirm.ask(stop)
+      }
+    })
+  }
+  return { closeActions, confirm: stopConfirm.confirm }
 }

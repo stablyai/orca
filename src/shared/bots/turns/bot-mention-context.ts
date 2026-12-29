@@ -109,24 +109,37 @@ export function botMentionTokens(text: string): BotMention[] {
   return splitBotMentions(text).filter((part) => typeof part !== 'string')
 }
 
+type PositionedBotMention = BotMention & { start: number; end: number }
+
+function readBotMention(found: RegExpExecArray): PositionedBotMention | undefined {
+  const [token, escapedName, botId, client, writtenServer, chatBotId, chatId] = found
+  const name = escapedName.replace(/\\(.)/g, '$1')
+  const at = { start: found.index, end: found.index + token.length }
+  if (!botId) {
+    return { name, id: chatBotId, chatId, ...at }
+  }
+  if (client) {
+    return { name, id: botId, client, ...at }
+  }
+  if (!writtenServer) {
+    return { name, id: botId, ...at }
+  }
+  const server = decodeServer(writtenServer)
+  return server === null ? undefined : { name, id: botId, server, ...at }
+}
+
+const MENTION_AT = new RegExp(MENTION.source, 'y')
+
+/** Read just the token at the Markdown cursor, skipping escaped openers elsewhere. */
+export function botMentionAt(text: string, start: number): PositionedBotMention | undefined {
+  MENTION_AT.lastIndex = start
+  const found = MENTION_AT.exec(text)
+  return found ? readBotMention(found) : undefined
+}
+
 /** Each bot token in `text` with where it sits: `start` and `end` offsets into `text`. */
-export function botMentionsAt(text: string): (BotMention & { start: number; end: number })[] {
-  return [...text.matchAll(MENTION)].flatMap((found) => {
-    const [token, escapedName, botId, client, writtenServer, chatBotId, chatId] = found
-    const name = escapedName.replace(/\\(.)/g, '$1')
-    const at = { start: found.index, end: found.index + token.length }
-    if (!botId) {
-      return { name, id: chatBotId, chatId, ...at }
-    }
-    if (client) {
-      return { name, id: botId, client, ...at }
-    }
-    if (!writtenServer) {
-      return { name, id: botId, ...at }
-    }
-    const server = decodeServer(writtenServer)
-    return server === null ? [] : { name, id: botId, server, ...at }
-  })
+export function botMentionsAt(text: string): PositionedBotMention[] {
+  return [...text.matchAll(MENTION)].flatMap((found) => readBotMention(found) ?? [])
 }
 
 /** `text` cut at each bot token, in order: the text between, and each token's name, id and chat. */

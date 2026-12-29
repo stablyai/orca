@@ -10,26 +10,6 @@ import {
 } from '../../terminal/layout/main-owned-workspace-runtime-fixture'
 
 describe('placement during a main-owned terminal close', () => {
-  it('leaves a replacement running when its PTY id is reused during a phone close', async () => {
-    const { runtime, handleOf, session, ptyRecord, stopped } = await setupMainOwnedWorkspace()
-    const { host, records, tabClose } = runtime.parts
-    const pty = ptyRecord(PTY_A)!
-    records.terminalIdentity.setPtyIncarnationId(pty, 'original')
-    host.store!.onWorkspaceSessionWritten(() => {
-      if (!session().tabsByWorktree[WORKTREE_ID]?.length) {
-        records.terminalIdentity.setPtyIncarnationId(pty, 'replacement')
-      }
-    })
-
-    await tabClose.closeMobileSessionTab(`id:${WORKTREE_ID}`, TAB_ID, {
-      person: 'owner',
-      expectedTerminalHandle: handleOf(PTY_A)
-    })
-
-    expect(pty.incarnationId).toBe('replacement')
-    expect(stopped).toEqual([])
-  })
-
   it.each(['refused stop', 'replacement incarnation'])(
     'keeps the closing PTY out of layout during a %s',
     async (outcome) => {
@@ -48,7 +28,7 @@ describe('placement during a main-owned terminal close', () => {
       })
       const stopStarted = Promise.withResolvers<void>()
       const stopResult = Promise.withResolvers<boolean>()
-      runtime.setPtyController({
+      runtime.parts.ptyHost.setPtyController({
         write: () => true,
         kill: () => false,
         getForegroundProcess: async () => null,
