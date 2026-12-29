@@ -18,8 +18,8 @@ async function statusView(
 ): Promise<Omit<GoogleStatusView, 'accounts'>> {
   return {
     client: await connect.client(),
-    bots: runtime.bots.enabled()
-      ? runtime.bots
+    bots: runtime.parts.bots.records.enabled()
+      ? runtime.parts.bots.records
           .list()
           .filter((bot) => bot.google === true)
           .map((bot) => ({
