@@ -137,7 +137,7 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context providing the runtime fields larkChatActions reads.
   const context = {
     bot: TEST_BOT,
-    runtime: { larkHost: host },
+    runtime: { parts: { bots: { larkHost: host } } },
     wakingTarget: null
   } as unknown as LocalActionContext
   return { client, host, context, stateStore }
@@ -409,7 +409,7 @@ describe('Feishu / Lark local actions', () => {
       { kind: 'chat', appId: APP_ID, chatId: CHAT_ID },
       'Ops Group',
       { filePath, text: 'Here is the report', postId: 'upload-503' },
-      { bot, runtime: {}, wakingTarget: null }
+      { bot, runtime: { parts: { bots: {} } }, wakingTarget: null }
     )
 
     expect(client.lastErrors()).toMatchObject([{ path: '/open-apis/im/v1/files', httpStatus: 503 }])
