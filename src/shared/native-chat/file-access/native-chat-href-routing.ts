@@ -60,12 +60,18 @@ export function decodeNativeChatLiteralFileHref(href: string): string | null {
   return decodeNativeChatFileHref(href, NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
 }
 
-export function parseNativeChatLineFragment(hash: string): LineHashLocation | null {
-  let decoded = hash
-  try {
-    decoded = decodeURIComponent(hash)
-  } catch {}
-  const match = /^(?:L|line-?)([1-9]\d*)(?:C(\d+))?\b/i.exec(decoded)
+export function isMarkdownFileLinkPath(pathText: string): boolean {
+  return /\.(?:md|mdx|markdown)$/i.test(pathText)
+}
+
+export function parseNativeChatLineFragment(
+  hash: string,
+  requireCompleteFragment = false
+): LineHashLocation | null {
+  const pattern = requireCompleteFragment
+    ? /^(?:L|line-?)([1-9]\d*)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?$/i
+    : /^(?:L|line-?)([1-9]\d*)(?:C(\d+))?\b/i
+  const match = pattern.exec(decodeURIComponentOrOriginal(hash))
   return match ? { line: Number(match[1]), column: Number(match[2]) || null } : null
 }
 
@@ -83,8 +89,21 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 }
 
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
-function toFileRoute(pathText: string, hash: string, includeAnchor: boolean): NativeChatHrefRoute {
-  const fragment = parseNativeChatLineFragment(hash)
+function toFileRoute(
+  pathText: string,
+  encodedPathText: string,
+  hash: string,
+  includeAnchor: boolean
+): NativeChatHrefRoute {
+  const requireCompleteFragment =
+    includeAnchor &&
+    hash !== '' &&
+    isMarkdownFileLinkPath(
+      decodeURIComponentOrOriginal(
+        parseFileLinkLocation(encodedPathText)?.pathText ?? encodedPathText
+      )
+    )
+  const fragment = parseNativeChatLineFragment(hash, requireCompleteFragment)
   if (!fragment) {
     return {
       kind: 'file',
@@ -157,7 +176,7 @@ function routeHref(href: string | null | undefined, includeAnchor: boolean): Nat
     if (!pathText) {
       return { kind: 'none' }
     }
-    return toFileRoute(pathText, url.hash.slice(1), includeAnchor)
+    return toFileRoute(pathText, url.pathname, url.hash.slice(1), includeAnchor)
   }
   const { pathText, hash } = stripQueryAndHash(trimmed)
   const decodedPathText = decodeURIComponentOrOriginal(pathText)
@@ -169,5 +188,7 @@ function routeHref(href: string | null | undefined, includeAnchor: boolean): Nat
   ) {
     return { kind: 'none' }
   }
-  return decodedPathText ? toFileRoute(decodedPathText, hash, includeAnchor) : { kind: 'none' }
+  return decodedPathText
+    ? toFileRoute(decodedPathText, pathText, hash, includeAnchor)
+    : { kind: 'none' }
 }
