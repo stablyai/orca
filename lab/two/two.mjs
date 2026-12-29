@@ -1,12 +1,17 @@
 /* oxlint-disable -- throwaway lab driver: one terminal, two viewers (rule.txt) */
 import { fork, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import { hostUp, sshWorks, hostState, hx, until, must, sleep, log, serveRelease, OUT } from '../ui/lib.mjs'
-const { SECOND, SERVER, ARM, LABHOME } = process.env, PAIR = JSON.parse(process.env.PAIR), SIZE = JSON.parse(process.env.SIZE)
+import path from 'node:path'
+import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { hostUp, sshWorks, hostState, hx, until, must, sleep, log, serveRelease, OUT, HOSTPORT } from '../ui/lib.mjs'
+const { SECOND, SERVER, ARM, LABHOME } = process.env, SIZE = JSON.parse(process.env.SIZE)
+const ALONE = SECOND === 'none'
+const PAIR = process.env.PAIR ? JSON.parse(process.env.PAIR) : { appVersion: process.env.VERSION, file: 'orcad-server.js', sha: createHash('sha256').update(fs.readFileSync(path.join(process.env.TEMPLATE, 'orcad-server.js'))).digest('hex') }
 const R = { arm: ARM, second: SECOND, server: SERVER, pair: PAIR, setup: {}, rounds: [], done: false }
 const save = () => fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(R, null, 1))
 function worker(name, file, env) {
-  const c = fork(new URL(file, import.meta.url), [], { env: { ...process.env, ...env }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
+  const c = fork(fileURLToPath(new URL(file, import.meta.url)), [], { env: { ...process.env, ...env }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
   let n = 0, ready
   const wait = new Map(), up = new Promise((r) => (ready = r))
   c.on('message', (m) => { if (m.ready) return ready(); const w = wait.get(m.id); wait.delete(m.id); m.error ? w[1](new Error(`${name} ${w[2]}: ${m.error}`)) : w[0](m.result) })
@@ -55,9 +60,9 @@ const flood = { paced: 'python3 /usr/local/bin/pace.py 1', slow: 'python3 /usr/l
 const faults = (r) => r.lines.repeats + r.lines.missing + r.lines.changed + (r.nearRepeats ?? 0) + (r.nearMissing ?? 0) + (r.nearEvicted ?? 0) + (r.nearBehind ?? 0) + (r.textRepeats ?? 0) + (r.textMissing ?? 0) + (r.textChanged ?? 0)
 let a, b, count = 0
 async function round(kind, output, { victim = null, act = null, cutsBoth = false } = {}) {
-  const n = ++count, id = `r${n}x${Date.now().toString(36)}`, typist = n % 2 || b.kind === 'phone' ? a : b
+  const n = ++count, id = `r${n}x${Date.now().toString(36)}`, typist = ALONE || n % 2 || b.kind === 'phone' ? a : b
   const r = { n, kind, victim, typist: typist.name, id, viewers: {} }
-  const vs = [a, b]
+  const vs = ALONE ? [a] : [a, b]
   try {
     for (const v of vs) await v.start()
     const t = Date.now()
@@ -76,12 +81,12 @@ async function round(kind, output, { victim = null, act = null, cutsBoth = false
     }
     // The terminal still takes a command from the other viewer, and both show it.
     const w = `ok-${id}`
-    await (typist === a && b.kind === 'window' ? b : a).type(`echo ${w}-$((40+2))`)
+    await (typist === a && b?.kind === 'window' ? b : a).type(`echo ${w}-$((40+2))`)
     r.after = (await Promise.all(vs.map((v) => v.seen(`${w}-42`, 15000).catch(() => false)))).every(Boolean)
   } catch (e) { r.error = String(e.message ?? e).slice(0, 600) }
   R.rounds.push(r); save()
   const s = (v) => { const x = r.viewers[v.name]; return x ? `${v.name}: faults ${x.faults} lost ${x.lost} pictures ${x.pictures} gaps ${x.gaps} pause ${x.pause}` : `${v.name}: nothing read` }
-  log(`round ${n} ${kind} ${victim ?? '-'} | ${s(a)} | ${s(b)} | after ${r.after} ${r.error ?? ''} ${r[`${a.name}NotShown`] ?? ''} ${r[`${b.name}NotShown`] ?? ''}`)
+  log(`round ${n} ${kind} ${victim ?? '-'} | ${vs.map(s).join(' | ')} | after ${r.after} ${r.error ?? ''} ${vs.map((v) => r[`${v.name}NotShown`] ?? '').join(' ')}`)
   if (cutsBoth) r.cutsBoth = true
   return r
 }
@@ -106,9 +111,9 @@ const leave = (v) => async (r, at) => {
 const release = await serveRelease()
 let ok = false
 try {
-  hostUp('h1')
+  if (!HOSTPORT) hostUp('h1')
   await until('ssh', () => sshWorks('h1'), 30000)
-  execFileSync('docker', ['cp', new URL('./pace.py', import.meta.url).pathname, 'h1:/usr/local/bin/pace.py'])
+  if (!HOSTPORT) execFileSync('docker', ['cp', new URL('./pace.py', import.meta.url).pathname, 'h1:/usr/local/bin/pace.py'])
   const bun = SERVER === 'bun', S = R.setup
   a = desktop('first', ':99')
   S.version = await a.launch(bun); must(S.version === PAIR.appVersion, `the app is ${S.version}`)
@@ -127,7 +132,7 @@ try {
     must((await b.launch(bun)) === PAIR.appVersion, 'the second app has another version')
     await b.addHost(); S.connect2 = await b.connect(); S.open2 = await b.open(); await b.meter()
     for (const v of [a, b]) v.back = async () => { await v.connect(); await v.open(); await v.meter() }
-  } else {
+  } else if (!ALONE) {
     b = phoneViewer()
     const o = await a.offer(); must(o.available, `no offer: ${JSON.stringify(o).slice(0, 200)}`)
     S.scope = await b.pair(o.pairingUrl, `runtime:${encodeURIComponent(S.connect.env)}`)
@@ -141,19 +146,21 @@ try {
       if (!(await b.pos()).live) { r.phoneCut = true; await b.close(); await until('the phone again', async () => { await b.open(); r.phoneBack = await b.subscribe(); return true }, 60000, 2000) }
     }
   }
+  if (!ALONE) {
   const tty = `t${Date.now().toString(36)}`
   await a.type(`echo ${tty}-$$-$(tty | tr / _)-$((40+2))`)
   S.same = [await a.seen(`${tty}.*-42`, 15000)]
   if (b.kind === 'window') { await b.see(`${tty}-\\d+-_dev_pts_\\d+-42`, 15000); S.same.push((await b.screen()).match(new RegExp(`${tty}-\\d+-_dev_pts_\\d+-42`))[0], (await a.screen()).match(new RegExp(`${tty}-\\d+-_dev_pts_\\d+-42`))[0]) }
   else S.same.push(await until('the same shell on the phone', async () => (await b.rows()).find((x) => x.startsWith(`${tty}-`)), 15000), (await a.screen()).match(new RegExp(`${tty}-\\d+-_dev_pts_\\d+-42`))[0])
   must(S.same[1] === S.same[2], `other shells: ${S.same}`)
+  }
   save()
-  for (const k of ['repeats', 'missing']) { const r = await round(`self-test ${k}`, k); for (const v of [a, b]) must(r.viewers[v.name]?.lines[k] === 1, `the ${k} check on ${v.name}: ${JSON.stringify(r).slice(0, 500)}`) }
+  for (const k of ['repeats', 'missing']) { const r = await round(`self-test ${k}`, k); for (const v of [a, b].filter(Boolean)) must(r.viewers[v.name]?.lines[k] === 1, `the ${k} check on ${v.name}: ${JSON.stringify(r).slice(0, 500)}`) }
   for (let i = 0; i < SIZE.control; i++) await round('nobody disturbed', 'paced')
-  for (const v of [a, b]) for (let i = 0; i < SIZE.still; i++) await round(i % 2 ? 'stands still over the end' : 'stands still', 'paced', { victim: v.name, act: standStill(v, i % 2) })
+  for (const v of [a, b].filter(Boolean)) for (let i = 0; i < SIZE.still; i++) await round(i % 2 ? 'stands still over the end' : 'stands still', 'paced', { victim: v.name, act: standStill(v, i % 2) })
   for (let i = 0; i < SIZE.natural; i++) await round('natural', 'natural')
-  for (const v of [a, b]) for (let i = 0; i < SIZE.resize; i++) await round('resized', 'paced', { victim: v.name, act: resizeTwice(v) })
-  for (const v of [b, a]) for (let i = 0; i < SIZE.leave; i++) await round('away and back', 'slow', { victim: v.name, act: leave(v), cutsBoth: v === a && b.kind === 'phone' })
+  for (const v of [a, b].filter(Boolean)) for (let i = 0; i < SIZE.resize; i++) await round('resized', 'paced', { victim: v.name, act: resizeTwice(v) })
+  for (const v of [b, a].filter(Boolean)) for (let i = 0; i < SIZE.leave; i++) await round('away and back', 'slow', { victim: v.name, act: leave(v), cutsBoth: v === a && b.kind === 'phone' })
   S.hostAfter = proof(); must(S.hostAfter.pid === S.host.pid, 'the server is another process')
   R.done = ok = true
 } catch (e) { R.fatal = String(e.stack ?? e).slice(0, 1500); log('FATAL', R.fatal); for (const v of [a, b]) if (v?.kind === 'window') await Promise.race([v.shot('fatal').catch(() => {}), sleep(12000)]) }

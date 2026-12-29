@@ -1,6 +1,7 @@
 /* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines, eslint/no-useless-escape, unicorn/prefer-array-find -- throwaway lab driver, never merged */
 // UI actions, each through the visible controls. window.api is only used to read.
-import { app, api, until, must, sleep, log, hx, hosts, HOME, rpc } from './lib.mjs'
+import path from 'node:path'
+import { app, api, until, must, sleep, log, hx, hosts, HOME, HOSTPORT, rpc } from './lib.mjs'
 const p = () => app.page
 export const env = {}
 export const id = (h) => env[h]
@@ -85,8 +86,8 @@ export async function addHost(h) {
     ['label', h],
     ['host', hosts[h]],
     ['username', 'tester'],
-    ['port', '22'],
-    ['identity-file', `${HOME}/key`]
+    ['port', HOSTPORT ?? '22'],
+    ['identity-file', path.join(HOME, 'key')]
   ]) {
     await p().locator(`#add-ssh-${k}`).fill(v)
   }

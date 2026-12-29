@@ -34,7 +34,11 @@ jobs:
           node config/scripts/native-build/build-orca-terminal-host.mjs
           node config/scripts/native-build/build-orca-sidecar.mjs
       - run: if [ -f .github/scripts/install-desktop-dependencies.sh ]; then bash .github/scripts/install-desktop-dependencies.sh; else pnpm install --frozen-lockfile; fi
+      - uses: ./.github/actions/install-mobile-dependencies
       - run: |
+          pnpm run build:packages
+          pnpm build:mobile-web
+          test -s out/mobile-web/manifest.json
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
           pnpm build:orcad-template --targets "$TARGET"
           grep -q recoveryRepeats out/orcad-template/orcad-server.js; tar -cf template.tar -C out orcad-template

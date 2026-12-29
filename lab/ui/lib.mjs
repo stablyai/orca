@@ -10,7 +10,11 @@ export const bunMode = MODE.startsWith('bun'),
   daemonMode = MODE.startsWith('bun-daemon')
 export const OUT = process.env.OUT,
   HOME = process.env.LABHOME,
-  UD = `${HOME}/.config/orca`
+  // HOSTPORT: the app runs on macOS or Windows with the runner's own profile, and the host is reached over SSH at that port.
+  HOSTPORT = process.env.HOSTPORT,
+  WIN = process.platform === 'win32',
+  MAC = process.platform === 'darwin',
+  UD = WIN ? path.join(process.env.APPDATA, 'orca') : MAC ? `${process.env.HOME}/Library/Application Support/orca` : `${HOME}/.config/orca`
 // OLDAPP: the published 1.4.323, which installs the first server; the driver changes to APPBIN later.
 export const RELEASE = process.env.RELEASE === '1'
 let APP = process.env.OLDAPP || process.env.APPBIN
@@ -51,12 +55,15 @@ export function must(c, m) {
   }
 }
 
-export const hosts = { h1: '172.30.0.11', h2: '172.30.0.12' }
+export const hosts = HOSTPORT ? { h1: '127.0.0.1' } : { h1: '172.30.0.11', h2: '172.30.0.12' }
+const sshArgs = ['-i', path.join(HOME, 'key'), '-p', HOSTPORT ?? '22', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=no', '-o', `UserKnownHostsFile=${WIN ? 'NUL' : '/dev/null'}`]
 export const hx = (h, cmd, { user = 'tester', ok = true } = {}) => {
-  const r = spawnSync('docker', ['exec', '-u', user, h, 'bash', '-c', cmd], {
-    encoding: 'utf8',
-    timeout: 60000
-  })
+  const r = HOSTPORT
+    ? spawnSync('ssh', [...sshArgs, `tester@${hosts[h]}`, 'bash -s'], { input: cmd, encoding: 'utf8', timeout: 60000 })
+    : spawnSync('docker', ['exec', '-u', user, h, 'bash', '-c', cmd], {
+        encoding: 'utf8',
+        timeout: 60000
+      })
   if (ok && r.status !== 0) {
     throw new Error(
       `host ${h}: exit ${r.status}: ${cmd.slice(0, 120)}: ${(r.stderr || '').slice(0, 300)}`
@@ -95,7 +102,7 @@ export function hostUp(h) {
     { input: fs.readFileSync(`${HOME}/key.pub`) }
   )
 }
-export const sshWorks = (h) =>
+export const sshWorks = (h) => HOSTPORT ? spawnSync('ssh', [...sshArgs, `tester@${hosts[h]}`, 'true']).status === 0 :
   spawnSync('ssh', [
     '-i',
     `${HOME}/key`,
@@ -199,7 +206,7 @@ export async function serveRelease() {
 }
 export const app = { page: null, browser: null, child: null, launches: 0, console: [] }
 const errs = `${OUT}/console-errors.txt`
-const appEnv = () => ({
+const appEnv = () => WIN || MAC ? { ...process.env, ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' } : ({
   HOME,
   PATH: '/usr/local/bin:/usr/bin:/bin',
   LANG: 'en_US.UTF-8',
@@ -221,7 +228,7 @@ export async function start() {
     t = Date.now()
   app.child = spawn(
     APP,
-    [
+    WIN || MAC ? ['--remote-debugging-port=0'] : [
       '--ozone-platform=x11',
       ...(process.env.FRAMES === 'on'
         ? [
@@ -285,7 +292,7 @@ export async function attach() {
   const { ORCA_BACKGROUND_LAUNCH: _hidden, ...userEnv } = appEnv()
   const opened = spawnSync(
     APP,
-    ['--ozone-platform=x11', '--disable-gpu', '--password-store=basic'],
+    WIN || MAC ? [] : ['--ozone-platform=x11', '--disable-gpu', '--password-store=basic'],
     { env: userEnv, cwd: HOME, encoding: 'utf8', timeout: 20000 }
   )
   await sleep(1500)

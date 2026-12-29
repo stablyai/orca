@@ -1,0 +1,68 @@
+# SCRATCH, never merged: the packaged app on macOS and Windows against a Linux host beside it (lab/two/rule.txt, part 2)
+name: scratch two os
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/two/os-run.json]
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: '${{ github.token }}', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', PW_TEST_SCREENSHOT_NO_FONTS_READY: '1', ORCA_BACKGROUND_LAUNCH: '1', MODE: node, SERVER: node, SECOND: none, ARM: both, HOSTPORT: '2222' }
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - name: The app and the host
+        run: |
+          set -euo pipefail
+          mkdir -p ~/out ~/app ~/lab; gh run download "$(jq -r .buildRun lab/two/os-run.json)" -R "$GITHUB_REPOSITORY" -n app-mac-both -D ~/app; tar -C ~/app -xzf ~/app/mac.tgz
+          brew install lima >/dev/null 2>&1; ssh-keygen -q -t ed25519 -N '' -f ~/lab/key; bash lab/two/host-mac.sh ~/lab/key.pub > ~/out/host.txt 2>&1 || { tail -40 ~/out/host.txt; exit 1; }
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
+          cd lab; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+      - name: Forced losses
+        run: |
+          set -euo pipefail
+          C=~/app/Orca.app/Contents; export APPBIN=$C/MacOS/Orca TEMPLATE=$C/Resources/orcad-template VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $C/Info.plist) LABHOME=$HOME/lab OUT=$HOME/out SIZE=$(jq -c .size lab/two/os-run.json)
+          cd lab/two; node two.mjs
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: two-mac, path: ~/out, retention-days: 14 }
+  win:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: "lab\n.github/actions", persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: ./.github/actions/setup-wsl-test-runtime
+      - name: The app and the host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $o = 'C:\lab'; New-Item -ItemType Directory -Force "$o\out", "$o\app" | Out-Null
+          gh run download (Get-Content lab/two/os-run.json | ConvertFrom-Json).buildRun -R $env:GITHUB_REPOSITORY -n app-win-both -D "$o\app"
+          if ($LASTEXITCODE -ne 0) { throw 'no build' }
+          $e = Get-ChildItem "$o\app\*.exe" | Select-Object -First 1
+          Start-Process $e.FullName -ArgumentList '/S' -Wait
+          ssh-keygen -q -t ed25519 -N '""' -f "$o\key"
+          & lab/two/host-win.ps1 "$o\key.pub"
+          Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" '127.0.0.1 raw.githubusercontent.com'
+          $x = (Get-ChildItem "$env:LOCALAPPDATA\Programs", 'C:\Program Files' -Recurse -Filter Orca.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (-not $x) { throw 'the app is not installed' }
+          # The installer can open the app; the test starts it by itself.
+          Start-Sleep 5; Get-Process Orca -ErrorAction SilentlyContinue | Stop-Process -Force
+          "APPBIN=$x", "TEMPLATE=$(Split-Path $x)\resources\orcad-template", "LABHOME=$o", "OUT=$o\out" | Add-Content $env:GITHUB_ENV
+          Set-Location lab; npm init -y | Out-Null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+      - name: Forced losses
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SIZE=$(jq -c .size lab/two/os-run.json) VERSION=$(jq -r .version lab/two/os-builds.json)
+          cd lab/two; node two.mjs
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: two-win, path: 'C:\lab\out', retention-days: 14 }
