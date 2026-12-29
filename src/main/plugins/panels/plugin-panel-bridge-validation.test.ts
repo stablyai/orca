@@ -25,3 +25,16 @@ describe('formatPluginJsonValidationError', () => {
     )
   })
 })
+
+it('retains nested paths from invalid union branches', () => {
+  expect(
+    formatPluginJsonValidationError('save', {
+      code: 'invalid_union',
+      path: [],
+      message: 'Invalid input',
+      errors: [[{ path: ['meta', 'assignee'], message: 'Invalid input: expected JSON value' }]]
+    })
+  ).toBe(
+    'save answered with a non-JSON value at input.meta.assignee: Invalid input: expected JSON value'
+  )
+})
