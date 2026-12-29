@@ -41,6 +41,8 @@ export type StructuredAgentSessionLatestRequest = {
   kind: 'turn' | 'refused-send'
   /** The turn's id, or the refused send's journal item key. Unique only within its kind. */
   id: string
+  /** A provider can reuse a turn ID after the prior turn has ended. */
+  startedAt?: number
   /** The turn's lifecycle state: what the host observed of it. Null for a refused send. */
   turnState: AgentJournalTurnLifecycleState | null
   /** The provider's verdict. Null while the turn runs, and for a turn whose end carried none. */
@@ -108,9 +110,11 @@ export function structuredAgentSessionRequestFromItem(
   }
   const turn = readAgentJournalTurn(item.body)
   if (turn) {
+    const startedAt = turn.startedAt ?? turn.requestedAt
     return {
       kind: 'turn',
       id: turn.turnId,
+      ...(startedAt !== undefined && { startedAt }),
       turnState: turn.state,
       outcome: readAgentJournalTurnOutcome(turn),
       settledAt: turn.state === 'running' ? undefined : turnEndedAt(item, turn),

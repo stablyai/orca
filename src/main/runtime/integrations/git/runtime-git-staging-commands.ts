@@ -8,7 +8,10 @@ import {
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
 import type { ConflictResolution } from '../../../../shared/source-control/listing/source-control-entry-actions'
-import type { BulkDiscardReply } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import {
+  keepDiscardDirectoryMarker,
+  type BulkDiscardReply
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
 
 export class RuntimeGitStagingCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -82,7 +85,9 @@ export class RuntimeGitStagingCommands {
       const result = await provider.discardStagedChanges(target.worktree.path, relativeStagedPaths)
       return { ok: true, discardedStaged: true, ...result }
     }
-    const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path, target))
+    const relativePaths = filePaths.map((path) =>
+      keepDiscardDirectoryMarker(path, normalizeRuntimeGitRelativePath(path, target))
+    )
     const { refused } = await provider.bulkDiscardChanges(target.worktree.path, relativePaths)
     return {
       ok: true,
@@ -95,7 +100,10 @@ export class RuntimeGitStagingCommands {
 
   async discardRuntimeGitPath(worktreeSelector: string, filePath: string): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
+    const relativePath = keepDiscardDirectoryMarker(
+      filePath,
+      normalizeRuntimeGitRelativePath(filePath, target)
+    )
     await requireRuntimeGitProvider(target).discardChanges(target.worktree.path, relativePath)
     return { ok: true }
   }
