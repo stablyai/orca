@@ -2631,6 +2631,7 @@
     "shell.uncConfirm.detail",
     "shell.uncConfirm.open",
     "shell.uncConfirm.title",
+    "sidebar.removeProject.onHostDescription",
     "sidebar.workspaceDelete.startFailed",
     "sidebar.workspaceDelete.startFailedDetail",
     "sourceControl.discard.delete",
