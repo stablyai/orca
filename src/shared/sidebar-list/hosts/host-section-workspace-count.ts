@@ -1,5 +1,6 @@
 import { folderWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import type { Row } from '../row-types'
+import { isLineageRange } from '../worktree-lineage-range'
 
 export function summarizeHostRows(rows: readonly Row[], collectHeaderKeys: boolean) {
   // Jump To needs the actual host copies, including headers placed by folder workspaces.
@@ -44,6 +45,17 @@ export function summarizeHostRows(rows: readonly Row[], collectHeaderKeys: boole
       if (!seenWorktreeIds.has(id)) {
         count += 1
         seenWorktreeIds.add(id)
+      }
+      // A collapsed parent hides its nested workspaces' rows, but the host still has them.
+      const nested = row.lineageCollapsed ? row.lineageDescendantIdentities : undefined
+      if (nested && isLineageRange(nested)) {
+        const { tree, index } = nested
+        for (const worktree of tree.worktrees.slice(index + 1, tree.ends[index])) {
+          if (!seenWorktreeIds.has(worktree.id)) {
+            count += 1
+            seenWorktreeIds.add(worktree.id)
+          }
+        }
       }
       pendingHeaderHadWorkspaces = pendingHeader !== null
     }
