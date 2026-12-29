@@ -6984,7 +6984,8 @@
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",
       "loadMoreGitHubTasksFailed": "Не удалось загрузить больше задач GitHub",
       "loadTasksFailed": "Не удалось загрузить задачи",
-      "updateIssueSourceFailed": "Не удалось обновить источник задач"
+      "updateIssueSourceFailed": "Не удалось обновить источник задач",
+      "selectLinearTeam": "Сначала выберите команду Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Не удалось добавить проект.",
@@ -10244,7 +10245,8 @@
     },
     "settingsView": {
       "sharing": "Общий доступ",
-      "sharingOn": "Включено"
+      "sharingOn": "Включено",
+      "effort": "Усилие"
     },
     "memory": {
       "cancel": "Отмена",
