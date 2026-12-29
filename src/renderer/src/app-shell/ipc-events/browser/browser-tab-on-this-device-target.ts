@@ -96,14 +96,21 @@ export function thisDeviceTargetForSelector(
   return match
 }
 
-/** The innermost workspace on the folder's own WSL host that contains it. */
+/** The innermost workspace on the folder's own WSL host that contains it. None leaves the page to the
+ * workspace the selector names, the caller's own, and is refused without one. */
 export function thisDeviceTargetForWslFolder(
   state: Pick<
     AppState,
     'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups' | 'runtimeEnvironments'
   >,
-  wslFolder: string
-): ThisDeviceTarget {
+  {
+    thisDeviceWslFolder: wslFolder,
+    thisDeviceSelector
+  }: Pick<BrowserTabCreateRequest, 'thisDeviceWslFolder' | 'thisDeviceSelector'>
+): ThisDeviceTarget | undefined {
+  if (!wslFolder) {
+    return undefined
+  }
   const folderOnHost = new Map<string, string>()
   for (const entry of state.runtimeEnvironments) {
     const folder = isWslHostRuntimeEnvironment(entry)
@@ -141,7 +148,7 @@ export function thisDeviceTargetForWslFolder(
     throw new Error('selector_ambiguous')
   }
   const [match] = matches.values()
-  if (!match) {
+  if (!match && !thisDeviceSelector) {
     throw new Error(
       translate(
         'browser.request.noWorkspaceForWslFolder',

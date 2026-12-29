@@ -99,9 +99,8 @@ export function createRequestedBrowserTab(
       data.fallbackWorktreeId && isKnownWorkspace(data.fallbackWorktreeId)
         ? data.fallbackWorktreeId
         : null
-    const named = data.thisDeviceWslFolder
-      ? thisDeviceTargetForWslFolder(store, data.thisDeviceWslFolder)
-      : thisDeviceTargetForSelector(store, data)
+    const named =
+      thisDeviceTargetForWslFolder(store, data) ?? thisDeviceTargetForSelector(store, data)
     const worktreeId =
       named?.worktreeId ??
       data.worktreeId ??

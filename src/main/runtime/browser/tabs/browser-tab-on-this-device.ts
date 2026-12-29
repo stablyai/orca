@@ -109,11 +109,17 @@ export async function resolveTabCreateWorkspace(
     }
   }
   assertOpensOnThisDevice(host, isPairedOrRemoteCaller)
+  const thisDeviceWslFolder = placement.wslFolder
   if (!worktree) {
-    return { onThisDevice: true, thisDeviceWslFolder: placement.wslFolder }
+    return { onThisDevice: true, thisDeviceWslFolder }
   }
   const { workspace, selector } = await resolveWorkspaceForThisDevice(host, worktree)
   // The window can close during the lookup; without one the page would open unseen.
   assertOpensOnThisDevice(host, isPairedOrRemoteCaller)
-  return { onThisDevice: true, worktree: workspace, thisDeviceSelector: selector }
+  return {
+    onThisDevice: true,
+    worktree: workspace,
+    thisDeviceSelector: selector,
+    thisDeviceWslFolder
+  }
 }

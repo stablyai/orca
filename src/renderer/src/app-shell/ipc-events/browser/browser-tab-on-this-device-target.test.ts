@@ -82,8 +82,11 @@ describe('the workspace a tab on this device opens in', () => {
       worktreesByRepo: { r1: [row(COPY), row(UBUNTU), nested] },
       runtimeEnvironments: [wslHost('Ubuntu'), wslHost('Copy')]
     })
-    const inFolder = (folder: string) =>
-      thisDeviceTargetForWslFolder(useAppStore.getState(), folder)
+    const inFolder = (thisDeviceWslFolder: string, thisDeviceSelector?: string) =>
+      thisDeviceTargetForWslFolder(useAppStore.getState(), {
+        thisDeviceWslFolder,
+        thisDeviceSelector
+      })
     const app = { worktreeId: ID, executionHostId: UBUNTU }
     expect(inFolder('\\\\wsl.localhost\\ubuntu\\home\\u\\app')).toEqual(app)
     expect(inFolder('\\\\wsl$\\Ubuntu\\home\\u\\app\\src')).toEqual(app)
@@ -94,6 +97,9 @@ describe('the workspace a tab on this device opens in', () => {
     for (const other of ['Ubuntu\\home\\u\\app2', 'Copy\\home\\u', 'Debian\\home\\u\\app']) {
       expect(() => inFolder(`\\\\wsl.localhost\\${other}`)).toThrow('no workspace that contains')
     }
+    // From another workspace's terminal: the folder's own first, else the terminal's.
+    expect(inFolder('\\\\wsl.localhost\\Ubuntu\\home\\u\\app', 'id:x')).toEqual(app)
+    expect(inFolder('\\\\wsl.localhost\\Ubuntu\\tmp', 'id:x')).toBeUndefined()
   })
 
   it('is refused on a WSL host that has not connected since Orca started', () => {
