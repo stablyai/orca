@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
 import {
@@ -9,6 +9,7 @@ import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { MarkdownCarouselImageContext } from '../../document-images/markdown-image-carousel-export'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 
+const MAX_IMAGE_SIZES = 512
 const imageSizes = new Map<string, ImageBox>()
 
 export type MarkdownPreviewImageContextValue = {
@@ -20,8 +21,15 @@ export const MarkdownPreviewImageContext = createContext<MarkdownPreviewImageCon
   imageContext: { filePath: '' }
 })
 
+// Chromium reports an image it still holds as complete at once, so that image sizes itself.
+function isImageAvailable(src: string): boolean {
+  const image = new Image()
+  image.src = src
+  return image.complete
+}
+
 export function MarkdownPreviewImage({
-  node: _node,
+  node,
   src,
   alt,
   ...props
@@ -39,42 +47,52 @@ export function MarkdownPreviewImage({
     imageContext.runtimeContext,
     documentResourceAccess(imageContext.filePath)
   )
+  // The same picture can have another size elsewhere in the document.
+  const sizeKey = cacheKey && `${cacheKey}\0${node?.position?.start.offset ?? ''}`
   // A failed IPC read never gives the image a src that could fire onError.
   useEffect(() => {
-    if (cacheKey && status === 'failed') {
-      imageSizes.delete(cacheKey)
+    if (sizeKey && status === 'failed') {
+      imageSizes.delete(sizeKey)
     }
-  }, [cacheKey, status])
+  }, [sizeKey, status])
+
+  const loadedImage = useRef<{ sizeKey: string; element: HTMLImageElement } | null>(null)
+  // The saved scroll offset belongs to the layout at unmount; natural sizes misjudge tables and SVGs.
+  useLayoutEffect(
+    () => () => {
+      const loaded = loadedImage.current
+      if (!loaded || loaded.element.naturalWidth === 0) {
+        return
+      }
+      const { width, height } = loaded.element.getBoundingClientRect()
+      if (width > 0 && height > 0) {
+        setWithLRU(imageSizes, loaded.sizeKey, { width, height }, MAX_IMAGE_SIZES)
+      }
+    },
+    []
+  )
 
   // A tab can outlive its cached blobs. Reserve their space before restoring the scroll offset.
   const [reserved, setReserved] = useState(() => {
-    const box = cacheKey ? imageSizes.get(cacheKey) : undefined
-    return box ? { cacheKey, box } : null
+    const box = sizeKey ? imageSizes.get(sizeKey) : undefined
+    return box && !(resolvedSrc && isImageAvailable(resolvedSrc)) ? { sizeKey, box } : null
   })
-  const reserve =
-    reserved &&
-    reserved.cacheKey === cacheKey &&
-    status !== 'failed' &&
-    props.width == null &&
-    props.height == null &&
-    !props.style
+  const reserve = reserved && reserved.sizeKey === sizeKey && status !== 'failed'
   return (
     <img
       {...props}
       src={resolvedSrc}
       alt={alt ?? ''}
-      style={reserve ? reservedImageBoxStyle(reserved.box) : props.style}
+      style={reserve ? { ...props.style, ...reservedImageBoxStyle(reserved.box) } : props.style}
       onLoad={(event) => {
-        const { naturalWidth: width, naturalHeight: height } = event.currentTarget
-        if (cacheKey && width && height) {
-          setWithLRU(imageSizes, cacheKey, { width, height })
-        }
+        loadedImage.current = sizeKey ? { sizeKey, element: event.currentTarget } : null
         setReserved(null)
         props.onLoad?.(event)
       }}
       onError={(event) => {
-        if (cacheKey) {
-          imageSizes.delete(cacheKey)
+        loadedImage.current = null
+        if (sizeKey) {
+          imageSizes.delete(sizeKey)
         }
         setReserved(null)
         props.onError?.(event)
