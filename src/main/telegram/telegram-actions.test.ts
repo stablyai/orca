@@ -644,6 +644,46 @@ describe('orca telegram actions via connector.act', () => {
     expect(looked).toEqual(['feishu:oc_private', 'C99999999', 'slack:T1:C99999999'])
   })
 
+  it('leads an older ref of a group to its new id, and one of a message nowhere', async () => {
+    const [now, old] = [-1009009, `telegram:${SCOUT}:${GROUP}`]
+    fake.setGroup(SCOUT_TOKEN, now, 'Launch', [Number(SCOUT)])
+    await host.stateStore.migrateChat(SCOUT, GROUP, now)
+    for (const target of [old, String(GROUP), `telegram:${SCOUT}:${now}`]) {
+      expect(await act('post', target, { text: 'hi' })).toMatchObject({ result: { ok: true } })
+    }
+    expect(sendCalls()).toMatchObject([{ chat_id: now }, { chat_id: now }, { chat_id: now }])
+    const noSlack = async () => {
+      throw new Error('looked in Slack')
+    }
+    // The owner isn't in it: only Who can ask, saved with the older id, allows it.
+    expect(await resultPlaceLookup(runtime)(bot, undefined, old, noSlack)).toMatchObject({
+      label: 'Launch (Telegram group)'
+    })
+    // Message 77 of before is another one there.
+    await host.router.routeUpdate(host.getCredential(SCOUT)!, {
+      update_id: 77,
+      message: {
+        message_id: 77,
+        chat: { id: now, type: 'supergroup', title: 'Launch' },
+        from: { id: OWNER, is_bot: false, first_name: 'Maya' },
+        date: 1_700_000_000,
+        document: { file_id: 'other', file_unique_id: 'AgAD_77', file_name: 'other.txt' }
+      }
+    })
+    for (const [verb, args] of [
+      ['post', { text: 'hi' }],
+      ['read', { download: 'AgAD_77' }]
+    ] as const) {
+      expect(await act(verb, `${old}:77`, args)).toMatchObject({
+        result: { ok: false, refusal: 'not_found' }
+      })
+    }
+    expect(sendCalls()).toHaveLength(3)
+    expect(await act('find', 'launch')).toMatchObject({
+      result: { result: { matches: [{ ref: `telegram:${SCOUT}:${now}` }] } }
+    })
+  })
+
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {
     wakingTarget = { key: { source: 'telegram', externalId: `telegram:${SCOUT}:${OWNER}:dm` } }
     expect(await act('post', 'owner', { text: 'dup' })).toMatchObject({
