@@ -2,9 +2,9 @@ import type {
   DiffComment,
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
+import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { AiReviewNoteTagSchema } from '../../../../../src/shared/ai-review/ai-review-schema'
-import { matchesDeliveredDiffComment } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { isRecord } from '../../../../../src/shared/validation/record'
 
 export type CreateMobileDiffCommentInput = {
@@ -137,11 +137,8 @@ export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
   delivered: readonly DiffComment[]
 ): DiffComment[] {
-  const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
-  return comments.filter((comment) => {
-    const snapshot = deliveredById.get(comment.id)
-    return !snapshot || !matchesDeliveredDiffComment(comment, snapshot)
-  })
+  const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
+  return comments.filter((comment) => !wasDelivered(comment))
 }
 
 export function sendableMobileDiffComments(

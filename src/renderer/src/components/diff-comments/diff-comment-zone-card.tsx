@@ -29,7 +29,7 @@ export function getRenderSignature(
     author: comment.author ?? null,
     aiReview: comment.aiReview ?? null,
     authorAvatarUrl: comment.authorAvatarUrl ?? null,
-    createdAtLabel: comment.createdAtLabel ?? null,
+    postedAt: comment.postedAt ?? null,
     url: comment.url ?? null,
     canDelete: comment.canDelete ?? null,
     canEdit: comment.canEdit ?? null,
@@ -97,7 +97,7 @@ export function renderDiffCommentZoneCard(
           sentAt={comment.sentAt}
           author={comment.author}
           aiReview={comment.aiReview}
-          createdAtLabel={comment.createdAtLabel}
+          postedAt={comment.postedAt}
           url={comment.url}
           onDelete={
             comment.canDelete === false ? undefined : () => onDeleteCommentRef.current(comment.id)

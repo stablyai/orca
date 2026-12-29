@@ -224,6 +224,11 @@ export function botShareUsable(share: BotShareAnswered): boolean {
   return share.declinedAt === undefined
 }
 
+/** Whether its teammate accepted it: an open invitation is usable, but nobody joined by it yet. */
+export function botShareJoined(share: BotShareAnswered & { acceptedAt?: number }): boolean {
+  return share.acceptedAt !== undefined && botShareUsable(share)
+}
+
 /** The share an accept names, while it is still that account's and usable. */
 export function botAccountShare(
   shares: readonly BotShare[] | undefined,

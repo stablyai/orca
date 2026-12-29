@@ -31,14 +31,11 @@ function LinearCustomViewTableSkeleton(): React.JSX.Element {
         <div
           key={index}
           className={cn(
-            'grid min-h-12 items-center gap-3 px-3 py-2 grid-cols-[minmax(220px,1.5fr)_120px_120px_120px_130px_60px]',
+            'grid gap-3 px-3 py-3 grid-cols-[minmax(220px,1.5fr)_120px_120px_120px_130px_60px]',
             LIST_TABLE_SPAN_TRACKS_CLASS
           )}
         >
-          <div className="min-w-0">
-            <div className="h-3.5 w-4/5 animate-pulse rounded bg-muted/70" />
-            <div className="mt-1 h-3 w-2/5 animate-pulse rounded bg-muted/50" />
-          </div>
+          <div className="h-4 w-4/5 animate-pulse rounded bg-muted/70" />
           <div className="h-4 w-20 animate-pulse rounded bg-muted/60" />
           <div className="h-4 w-20 animate-pulse rounded bg-muted/60" />
           <div className="h-4 w-20 animate-pulse rounded bg-muted/60" />

@@ -53,7 +53,7 @@ export function AccountSwitchRowItem({
         aria-current={active ? 'true' : undefined}
         data-current={active ? 'true' : undefined}
         variant="account-row"
-        className={cn('min-w-0 flex-1 data-[variant=account-row]:min-h-11', className)}
+        className={cn('min-w-0 flex-1', className)}
       >
         <span className={cn('flex w-4 shrink-0 justify-center', paused && 'opacity-60')}>
           {active ? (
@@ -80,7 +80,7 @@ export function AccountSwitchRowItem({
         {children ? (
           <div
             className={cn(
-              'pointer-events-auto @container/usage flex min-h-8 w-1/2 max-w-48 shrink-0 flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none',
+              'pointer-events-auto @container/usage w-1/2 max-w-48 shrink-0 text-xs',
               paused && 'opacity-60'
             )}
           >

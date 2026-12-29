@@ -24,7 +24,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
-import { effortSliderLevels } from './native-chat-effort-levels'
+import { effortSliderLevels } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { useEffortLabel } from './NativeChatEffortLabel'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'

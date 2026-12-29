@@ -44,7 +44,8 @@ export function sameNoteText(
   return (
     comment.id === snapshot.id &&
     comment.body === snapshot.body &&
-    comment.filePath === snapshot.filePath &&
+    // Moving a Markdown document during delivery does not edit its notes.
+    (comment.source === 'markdown' || comment.filePath === snapshot.filePath) &&
     comment.lineNumber === snapshot.lineNumber &&
     comment.startLine === snapshot.startLine &&
     comment.selectedText === snapshot.selectedText &&
@@ -228,6 +229,13 @@ export function mergeDiffCommentMutation(
       // A base without tags (an older phone) showed only the note's own finding: joined ones are handed over.
       const left = before.aiReview === undefined ? withoutPrimaryFinding(comment, takenIds) : null
       return left ? [left] : []
+    }
+    // Moving a file changes only the path, so the move and another window's edit both stay.
+    if (
+      after.filePath !== before.filePath &&
+      JSON.stringify({ ...before, filePath: after.filePath }) === JSON.stringify(after)
+    ) {
+      return [{ ...comment, filePath: after.filePath }]
     }
     if (editedSinceBase && after.updatedAt === before.updatedAt && !sameNoteText(after, before)) {
       return [comment]

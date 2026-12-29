@@ -22,7 +22,6 @@ import { SourceControlViewModeToggle } from './view-mode-toggle'
 import { SourceControlOperationRow } from './panel-operation-row'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
 import { AiReviewButton } from '@/components/ai-review/AiReviewButton'
-import { Collapse } from '@/components/ui/collapse'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { currentWorktreeId, model, worktreePath } = props
@@ -195,25 +194,20 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           </div>
         )}
 
-        <Collapse
-          open={Boolean(activeWorktreeId && worktreePath && diffCommentCount > 0)}
-          className="shrink-0"
-        >
-          {activeWorktreeId && worktreePath && diffCommentCount > 0 ? (
-            <SourceControlNotesShelf
-              activeWorktreeId={activeWorktreeId}
-              diffCommentsForActive={diffCommentsForActive}
-              diffCommentCount={diffCommentCount}
-              diffCommentsExpanded={diffCommentsExpanded}
-              setDiffCommentsExpanded={setDiffCommentsExpanded}
-              diffCommentsCopied={diffCommentsCopied}
-              handleCopyDiffComments={handleCopyDiffComments}
-              setPendingDiffCommentsClear={setPendingDiffCommentsClear}
-              deleteDiffComment={deleteDiffComment}
-              handleOpenComment={handleOpenComment}
-            />
-          ) : null}
-        </Collapse>
+        {activeWorktreeId && worktreePath && diffCommentCount > 0 && (
+          <SourceControlNotesShelf
+            activeWorktreeId={activeWorktreeId}
+            diffCommentsForActive={diffCommentsForActive}
+            diffCommentCount={diffCommentCount}
+            diffCommentsExpanded={diffCommentsExpanded}
+            setDiffCommentsExpanded={setDiffCommentsExpanded}
+            diffCommentsCopied={diffCommentsCopied}
+            handleCopyDiffComments={handleCopyDiffComments}
+            setPendingDiffCommentsClear={setPendingDiffCommentsClear}
+            deleteDiffComment={deleteDiffComment}
+            handleOpenComment={handleOpenComment}
+          />
+        )}
 
         <div
           ref={setFileListScrollElement}
@@ -233,7 +227,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
         </div>
 
-        <Collapse open={selectedKeys.size > 0} className="shrink-0">
+        {selectedKeys.size > 0 && (
           <BulkActionBar
             selectedCount={selectedKeys.size}
             stageableCount={bulkStagePaths.length}
@@ -243,7 +237,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             onClear={clearSelection}
             isExecuting={isExecutingBulk}
           />
-        </Collapse>
+        )}
       </div>
 
       <SourceControlPanelDialogs {...props} />

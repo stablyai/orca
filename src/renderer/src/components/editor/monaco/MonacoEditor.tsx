@@ -191,6 +191,7 @@ export default function MonacoEditor({
     onContentChange
   })
   const annotations = useMonacoMarkdownAnnotations({
+    viewStateKey,
     mountedEditor,
     editorContainerRef,
     relativePath,
@@ -304,6 +305,7 @@ export default function MonacoEditor({
       target.line,
       target.column,
       revealMatchLength ?? 0,
+      reveal?.diskMatch,
       () => {
         reveal?.onApplied?.()
         // Why: a newer request may arrive during the editor-owned reveal frames.

@@ -1,7 +1,6 @@
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { Collapse } from '@/components/ui/collapse'
 import {
   SendNotesButton,
   SendNotesSlot
@@ -217,11 +216,7 @@ export function PRCommentsList(
         </div>
       )}
       {/* One place, so a list that empties or fills keeps the typed text. */}
-      {onAddComment && (
-        <Collapse open={isAddingComment}>
-          {renderAddCommentComposer(comments.length === 0)}
-        </Collapse>
-      )}
+      {onAddComment && isAddingComment && renderAddCommentComposer(comments.length === 0)}
     </div>
   )
 }

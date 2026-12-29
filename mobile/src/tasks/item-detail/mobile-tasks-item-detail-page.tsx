@@ -39,7 +39,8 @@ import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/Li
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { formatUpdatedAt, taskStatusLabel } from './mobile-tasks-item-mapping'
+import { taskStatusLabel } from './mobile-tasks-item-mapping'
+import { useTaskAge } from './use-task-age'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
@@ -271,7 +272,7 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
   const t = useMobileTranslation()
   const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
-  const updated = formatUpdatedAt(item.updatedAt, t)
+  const updated = useTaskAge(item.updatedAt)
   return (
     <View style={styles.heading}>
       <Text style={styles.title} accessibilityRole="header">
@@ -412,7 +413,7 @@ function SubIssueList({
           title={child.title}
           navigates
           disabled={model.mutatingStatus}
-          onPress={() => void model.openLinearSubIssue(child, item.key, item.source.workspaceId)}
+          onPress={() => void model.openLinearSubIssue(child, item)}
         />
       ))}
     </ListGroup>

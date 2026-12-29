@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { SHARE_SELF } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod } from '../../core'
 import {
@@ -254,7 +255,10 @@ export const PAIRING_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: PairedDesktopCreateMobileOfferParamsSchema,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['pairing.pairedDesktop.createMobileOffer']> => {
       if (!ctx.pairedDesktopMobileOffers) {
         throw new Error('runtime_device_required')
       }
@@ -267,7 +271,7 @@ export const PAIRING_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: (_params, ctx) => {
+    handler: (_params, ctx): RpcResultByMethod['pairing.pairedDesktop.listMobile'] => {
       if (!ctx.pairedDesktopMobileOffers) {
         throw new Error('runtime_device_required')
       }
@@ -280,7 +284,7 @@ export const PAIRING_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: PairedDesktopRevokeMobileParamsSchema,
-    handler: ({ deviceId }, ctx) => {
+    handler: ({ deviceId }, ctx): RpcResultByMethod['pairing.pairedDesktop.revokeMobile'] => {
       if (!ctx.pairedDesktopMobileOffers) {
         throw new Error('runtime_device_required')
       }

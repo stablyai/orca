@@ -1,8 +1,6 @@
-import { useState } from 'react'
 import { Download } from 'lucide-react'
 import { useManagedRuntimeInstallCard } from '@/components/managed-runtime/use-managed-runtime-install-card'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatInstallTile } from './NativeChatInstallTile'
@@ -22,14 +20,6 @@ export function NativeChatInstallStrip(props: {
     'strip'
   )
   const { action, progress } = card
-  const [lastPercent, setLastPercent] = useState<number>(progress?.percent ?? 100)
-  if (progress && (progress.percent ?? 100) !== lastPercent) {
-    setLastPercent(progress.percent ?? 100)
-  }
-  const [lastRefusal, setLastRefusal] = useState<string | null>(refusal)
-  if (refusal && refusal !== lastRefusal) {
-    setLastRefusal(refusal)
-  }
   const status = progress
     ? [progress.detail, progress.percentText].filter(Boolean).join(' · ')
     : card.detail
@@ -54,25 +44,20 @@ export function NativeChatInstallStrip(props: {
             {status}
           </p>
         ) : null}
-        <Collapse open={Boolean(progress)}>
+        {progress ? (
           <Progress
-            value={progress ? (progress.percent ?? 100) : lastPercent}
+            value={progress.percent ?? 100}
             className="mt-2 h-1.5"
             aria-label={t('components.managed-runtime.progress', '{{agent}} download', {
               agent: agentLabel
             })}
           />
-        </Collapse>
-        <Collapse open={Boolean(refusal)}>
-          {lastRefusal ? (
-            <p
-              role={refusal ? 'alert' : undefined}
-              className="mt-1 break-words text-xs text-destructive"
-            >
-              {refusal ?? lastRefusal}
-            </p>
-          ) : null}
-        </Collapse>
+        ) : null}
+        {refusal ? (
+          <p role="alert" className="mt-1 break-words text-xs text-destructive">
+            {refusal}
+          </p>
+        ) : null}
       </div>
       {action ? (
         <Button

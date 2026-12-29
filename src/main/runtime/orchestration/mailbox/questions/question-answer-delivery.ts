@@ -1,5 +1,7 @@
 import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orchestration-ask-result'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
+import type { AgentMailPart } from '../agent-mail-part'
 import { OrchestrationError } from '../../orchestration-error'
 
 type QuestionState = {
@@ -24,18 +26,17 @@ function questionAnswerWaitHandle(question: { dispatch_id: string; message_id: s
 /** A waiting ask takes its own answer; otherwise the answer is Dispatch mail that wakes the worker.
  *  True when a waiter took it: the ask, or a `check --wait` on the Dispatch mailbox. */
 export function deliverQuestionAnswer(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'notifyMessageWaiters' | 'notifyMessageArrived' | 'hasMessageWaiterFor'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'notifyMessageWaiters'> & {
+    parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived' | 'hasMessageWaiterFor'> }
+  },
   question: { message_id: string; dispatch_id: string }
 ): boolean {
   if (runtime.notifyMessageWaiters(questionAnswerWaitHandle(question))) {
     return true
   }
   const dispatchMailbox = `dispatch:${question.dispatch_id}`
-  const dispatchWaiting = runtime.hasMessageWaiterFor(dispatchMailbox, 'status')
-  runtime.notifyMessageArrived(dispatchMailbox, 'status')
+  const dispatchWaiting = runtime.parts.mail.hasMessageWaiterFor(dispatchMailbox, 'status')
+  runtime.parts.mail.notifyMessageArrived(dispatchMailbox, 'status')
   return dispatchWaiting
 }
 
@@ -62,10 +63,12 @@ export function askedQuestionReceipt(
 
 /** The older waiting form of ask, kept for callers that still wait (older CLIs, --wait, --resume). */
 export async function waitForQuestionAnswer(args: {
-  runtime: Pick<
-    OrcaRuntimeService,
-    'waitForMessage' | 'getOrchestrationDb' | 'notifyMessageArrived'
-  >
+  runtime: Pick<OrcaRuntimeService, 'waitForMessage'> & {
+    parts: {
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+      mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+    }
+  }
   questionId: string
   readQuestion: () => QuestionState | undefined
   closedMessage: string
@@ -90,7 +93,7 @@ export async function waitForQuestionAnswer(args: {
     // A departed or replaced caller must not take the answer: leave it unread and wake the worker with it.
     const wakeWorker = (): void => {
       if (current?.status === 'answered' || (current && unreadNotice(args.runtime, current))) {
-        args.runtime.notifyMessageArrived(`dispatch:${current.dispatch_id}`, 'status')
+        args.runtime.parts.mail.notifyMessageArrived(`dispatch:${current.dispatch_id}`, 'status')
       }
     }
     if (args.signal?.aborted) {
@@ -110,7 +113,7 @@ export async function waitForQuestionAnswer(args: {
     if (current.status === 'answered') {
       // This caller shows the answer, so its Dispatch mail must not deliver it again.
       if (current.answer_message_id) {
-        args.runtime
+        args.runtime.parts.orchestration
           .getOrchestrationDb()
           .inbox.markAsReadAndDelivered([current.answer_message_id], { kind: 'orca' })
       }
@@ -129,7 +132,9 @@ export async function waitForQuestionAnswer(args: {
     // for a late answer.
     const notice = current.told ? unreadNotice(args.runtime, current) : undefined
     if (current.told && notice) {
-      args.runtime.getOrchestrationDb().inbox.markAsReadAndDelivered([notice.id], { kind: 'orca' })
+      args.runtime.parts.orchestration
+        .getOrchestrationDb()
+        .inbox.markAsReadAndDelivered([notice.id], { kind: 'orca' })
       return {
         ...unanswered,
         notice: notice.body,
@@ -153,10 +158,10 @@ export async function waitForQuestionAnswer(args: {
 
 /** The unread notice telling this question's worker it went unanswered. */
 function unreadNotice(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: { parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> } },
   question: QuestionState
 ): { id: string; body: string } | undefined {
-  const row = runtime
+  const row = runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
       `SELECT id, body FROM messages WHERE thread_id = ? AND to_handle = ? AND id <> ? AND read = 0

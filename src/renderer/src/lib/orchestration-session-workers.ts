@@ -7,8 +7,7 @@ import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-ca
 import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   sessionWorkerIsRunning,
-  type OrchestrationSessionWorker,
-  type OrchestrationSessionWorkersResult
+  type OrchestrationSessionWorker
 } from '../../../shared/orchestration-session-workers'
 
 const POLL_MS = 3_000
@@ -136,7 +135,7 @@ async function readFeed(feed: Feed, afterGap = false): Promise<void> {
   const stream = feed.streamGeneration
   let retry = false
   try {
-    const result = await callRuntimeRpc<OrchestrationSessionWorkersResult>(
+    const result = await callRuntimeRpc(
       feed.target,
       ORCHESTRATION_SESSION_WORKERS_METHOD,
       { session: feed.sessionId },

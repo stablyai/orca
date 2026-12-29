@@ -27,7 +27,7 @@ async function readCodexHistoryDiskUsage(
   consumerId: string | undefined,
   { runtime, connectionId, signal }: RpcContext
 ): ReturnType<typeof getCodexHistoryDiskUsage> {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   if (!consumerId) {
     return getCodexHistoryDiskUsage(settings)
   }
