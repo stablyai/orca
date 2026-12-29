@@ -27,7 +27,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
@@ -289,7 +289,7 @@ export async function createBotAutomation(
   }
   const item = await automationItemFlag(client, flags, bot.id)
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
-  const saved = await client.call<{ automation: Automation }>('automation.create', {
+  const saved = await client.call('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
     prompt: getPromptFlag(flags),
     precheck: getPrecheckFlag(flags),

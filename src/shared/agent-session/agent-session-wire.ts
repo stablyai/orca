@@ -315,6 +315,8 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
+  /** When a person last sent this chat a message, queued ones included. Older hosts omit it. */
+  personSentAt?: number
 } & AgentSessionHostExecutionFields &
   AgentSessionStatusPermissionFields
 

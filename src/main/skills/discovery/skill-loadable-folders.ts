@@ -1,3 +1,4 @@
+import { skillDirectoryName } from '#shared/native-chat/input/composer/native-chat-reported-skill'
 import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 
 // OpenCode's skill-scan.ts skips these and stops below a folder that holds a SKILL.md.
@@ -30,10 +31,13 @@ export function loadableSkillFolders(
   return loadable
 }
 
-/** Leaves out folders that only repeat the skill's name, which is what a missing list means. */
+/** Leaves out folders that only repeat the name and main folder, which is what a missing list means. */
 export function skillFoldersCopy(
-  name: string,
+  skill: Pick<DiscoveredSkill, 'name' | 'directoryPath'>,
   folders: DiscoveredSkill['skillFolders']
 ): Pick<DiscoveredSkill, 'skillFolders'> {
-  return folders?.some((folder) => folder.name !== name) ? { skillFolders: folders } : {}
+  const mainFolder = skillDirectoryName(skill)
+  return folders?.some(({ name }) => name !== skill.name || name !== mainFolder)
+    ? { skillFolders: folders }
+    : {}
 }

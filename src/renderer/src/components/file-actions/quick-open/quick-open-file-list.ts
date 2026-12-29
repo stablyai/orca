@@ -6,6 +6,7 @@ import {
   clearQuickOpenRecentCache,
   useQuickOpenRecentCache
 } from './quick-open-recent-validation'
+import { useStaleFileListReload } from './use-stale-file-list-reload'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -78,7 +79,9 @@ export function useRuntimeFileListForWorktree({
   whenCapped,
   recentPaths,
   refreshNonce = 0,
-  scopePath
+  scopePath,
+  hideDotfiles,
+  reloadWhenStale
 }: {
   enabled: boolean
   worktreeId: string | null
@@ -91,6 +94,9 @@ export function useRuntimeFileListForWorktree({
   refreshNonce?: number
   /** Root-relative folder a paired host's path search is limited to. */
   scopePath?: string
+  hideDotfiles?: boolean
+  /** Reload a reused local listing behind its current rows once typing pauses after its files changed. */
+  reloadWhenStale?: boolean
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
@@ -133,6 +139,7 @@ export function useRuntimeFileListForWorktree({
   const remoteQuery = usesRuntimePathSearch ? query.trim() : ''
   // Only a paired host applies the folder; elsewhere a new folder must not repeat the listing.
   const hostScopePath = usesRuntimePathSearch && runtimeEnvironmentId ? scopePath : undefined
+  const hostHideDotfiles = usesRuntimePathSearch && runtimeEnvironmentId ? hideDotfiles : undefined
   const remoteQueryTooLarge = usesRuntimePathSearch && isQuickOpenRemoteQueryTooLarge(remoteQuery)
   const includeIgnored = useAppStoreKey(
     'settings',
@@ -167,7 +174,7 @@ export function useRuntimeFileListForWorktree({
   })
   const eligibilityKey = `${listingKey}\n${recentKey}`
   const eligibleRecentCache = useQuickOpenRecentCache(enabled, eligibilityKey)
-  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}\n${hostScopePath ?? ''}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
+  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}\n${hostScopePath ?? ''}\n${hostHideDotfiles ?? false}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
   // Hide results immediately on request-key changes, before passive effects start the replacement request.
   const currentListing = listing.requestKey === requestKey ? listing : NO_LISTING
   const startsRequest =
@@ -178,7 +185,18 @@ export function useRuntimeFileListForWorktree({
   // In the same render/effect gap, report upcoming-request loading instead of a false no-results state.
   const loading = loadingRequest.requestKey === requestKey ? loadingRequest.loading : startsRequest
 
+  const { reloads, staleRef } = useStaleFileListReload({
+    enabled: reloadWhenStale && enabled && !usesRuntimePathSearch && !capped,
+    rootPath: worktreePath,
+    files: currentListing.files,
+    listed: currentListing !== NO_LISTING && !loading,
+    query
+  })
+  const startedReloadsRef = useRef(0)
   useEffect(() => {
+    // The request key stays the same, so the current rows stay until the new ones replace them.
+    const inBackground = startedReloadsRef.current !== reloads
+    startedReloadsRef.current = reloads
     if (!enabled) {
       setCappedListing(null)
       setLoadingRequest({ requestKey, loading: false })
@@ -205,7 +223,10 @@ export function useRuntimeFileListForWorktree({
       return
     }
 
-    setLoadingRequest({ requestKey, loading: true })
+    staleRef.current = false
+    if (!inBackground) {
+      setLoadingRequest({ requestKey, loading: true })
+    }
 
     const excludePaths = excludeRequest.paths.length > 0 ? excludeRequest.paths : undefined
     const requestToken = createBrowserUuid()
@@ -250,6 +271,7 @@ export function useRuntimeFileListForWorktree({
               limit: 32,
               excludePaths,
               scopePath: hostScopePath,
+              hideDotfiles: hostHideDotfiles,
               ...(connectionId ? { requestToken } : {}),
               refresh,
               signal: requestAbortController.signal
@@ -307,7 +329,9 @@ export function useRuntimeFileListForWorktree({
         if (!cancelled) {
           setLoadingRequest({ requestKey, loading: false })
         }
-        if (!cancelled && hostNameFilter) {
+        if (!cancelled && inBackground) {
+          staleRef.current = true
+        } else if (!cancelled && hostNameFilter) {
           // Why: a failed host scan falls back to filtering the capped listing, not an error.
           setCappedListing((current) => current && { ...current, failedListingKey: listingKey })
         } else if (!cancelled) {
@@ -353,7 +377,10 @@ export function useRuntimeFileListForWorktree({
     usesRuntimePathSearch,
     whenCapped,
     refreshNonce,
-    hostScopePath
+    reloads,
+    staleRef,
+    hostScopePath,
+    hostHideDotfiles
   ])
 
   const visibleLoadError =

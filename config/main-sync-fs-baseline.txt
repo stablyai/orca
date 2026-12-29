@@ -41,7 +41,6 @@
 4 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 1 src/main/browser/cookies/chromium/import-cookies.ts
 1 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
-1 src/main/browser/cookies/sources/browser-cookie-source-profiles.ts
 1 src/main/browser/downloads/browser-download-destination.ts
 2 src/main/browser/electron-fixtures/popup-identity-electron-probe.ts
 1 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
@@ -138,7 +137,7 @@
 1 src/main/daemon/daemon-entry.ts
 1 src/main/daemon/daemon-process-name.ts
 1 src/main/daemon/endpoint/identity/daemon-endpoint-incarnation.ts
-2 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
+1 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 2 src/main/daemon/endpoint/identity/daemon-pid-record-quarantine.ts
 3 src/main/daemon/endpoint/identity/daemon-process-start-time.ts # one-shot cached /proc/self/auxv AT_CLKTCK read replacing execFileSync('getconf', ['CLK_TCK'])
 1 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
@@ -337,8 +336,7 @@
 2 src/main/plugins/development/plugin-dev-watcher.ts
 1 src/main/plugins/installation/plugin-install.ts
 1 src/main/plugins/panels/plugin-source-transpile-client.ts
-3 src/main/plugins/storage/plugin-secrets-store.ts
-3 src/main/plugins/storage/plugin-storage-store.ts
+2 src/main/plugins/storage/plugin-storage-store.ts
 1 src/main/plugins/testing/plugin-editor-static-check.ts
 1 src/main/plugins/workers/parent-process/plugin-host-process.ts
 1 src/main/ports/port-scan-command-client.ts
@@ -415,6 +413,7 @@
 3 src/main/ssh/system-transport/file-transfer/system-ssh-sftp-transfer.ts
 2 src/main/ssh/system-transport/ssh-control-socket.ts
 3 src/main/ssh/system-transport/system-ssh-binary.ts
+1 src/main/startup/animation-offload/animation-offload-marker.ts # startup-only: one tiny file decides a Chromium feature before the settings Store loads
 3 src/main/startup/cli-launch/cli-launch-redirect.ts
 2 src/main/startup/configure-process.ts
 1 src/main/startup/desktop-core-owner-store.ts # one-shot pre-Store startup read of desktop-core-owner.json
@@ -457,7 +456,6 @@
 2 src/main/worker-threads/forked-child-entry-path.ts
 3 src/main/worker-threads/worker-large-send-log.ts
 3 src/main/workspace-hooks/hooks.ts
-3 src/main/workspace-hooks/issue-command-file.ts
 2 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/creation/local/create-local-worktree.ts
 3 src/main/workspaces/execution-host/project-runtime-git-router.ts

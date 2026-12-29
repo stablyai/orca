@@ -3,19 +3,26 @@ import type { FederationRelayDirection, FederationRelayItemRow } from '../orches
 import type { FederationRelayAcknowledgment } from '../../legacy-remote/federation-relay-report-acknowledgment'
 import { PEER_RUN_PROGRESS_ID_GLOB } from '../peer-runs/peer-run-queue-sql'
 
+type DirectedRelayItem<Direction> = FederationRelayItemRow & { direction: Direction }
+
 export class FederationRelayAckStore extends OrchestrationStore {
-  listPendingFederationRelay(
+  listPendingFederationRelay<Direction extends FederationRelayDirection>(
     dispatchId: string,
-    direction: FederationRelayDirection,
+    direction: Direction,
     limit = 50
-  ): FederationRelayItemRow[] {
+  ): DirectedRelayItem<Direction>[] {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects this table's rows of this direction only.
     return this.db
       .prepare(
         `SELECT * FROM federation_relay_items
        WHERE dispatch_id = ? AND direction = ? AND acked_at IS NULL
        ORDER BY sequence LIMIT ?`
       )
-      .all(dispatchId, direction, Math.min(Math.max(limit, 1), 50)) as FederationRelayItemRow[]
+      .all(
+        dispatchId,
+        direction,
+        Math.min(Math.max(limit, 1), 50)
+      ) as DirectedRelayItem<Direction>[]
   }
 
   acknowledgeFederationRelay(params: FederationRelayAcknowledgment): void {

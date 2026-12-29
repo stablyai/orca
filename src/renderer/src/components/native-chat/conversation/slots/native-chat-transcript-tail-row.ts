@@ -6,10 +6,10 @@ import type {
   AgentJournalSubmission
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-live-step'
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
-import type { NativeChatLiveStep } from '../turns/NativeChatLiveClock'
+import type { NativeChatLiveStep, NativeChatShownPauses } from '../turns/NativeChatLiveClock'
 import {
   nativeChatLiveTurnAnswered,
   nativeChatUnansweredPrompt
@@ -157,6 +157,10 @@ type LiveStepSource = {
   hostClockOffsetMs?: number
   /** A retry, compaction or other named activity takes the quiet line, whose clock starts after it. */
   heldUp: boolean
+  /** The pause's newest thought, while it is still open. */
+  openThoughtId?: string
+  /** False while the chat is hidden or behind its host. */
+  readCurrent?: boolean
 }
 
 /** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
@@ -203,5 +207,23 @@ export function useNativeChatLiveStep(
   }
   const call = tail.kind === 'running' ? tail.call : undefined
   const { startedAt } = step
-  return useMemo(() => ({ call, startedAt }), [call, startedAt])
+  // What another visit showed says nothing about this one.
+  const newVisit = () => ({ key: source.transcriptKey, shownPauses: new Map() })
+  const [visit, setVisit] = useState<{ key: string; shownPauses: NativeChatShownPauses }>(newVisit)
+  if (visit.key !== source.transcriptKey) {
+    setVisit(newVisit())
+  }
+  const { shownPauses } = visit
+  const heldThoughtId = source.heldUp ? source.openThoughtId : undefined
+  useEffect(() => {
+    const pause = heldThoughtId === undefined ? undefined : shownPauses.get(heldThoughtId)
+    if (pause) {
+      shownPauses.set(heldThoughtId!, { ...pause, heldUp: true })
+    }
+  }, [heldThoughtId, shownPauses])
+  const inView = source.readCurrent !== false
+  return useMemo(
+    () => ({ call, startedAt, shownPauses, inView }),
+    [call, startedAt, shownPauses, inView]
+  )
 }

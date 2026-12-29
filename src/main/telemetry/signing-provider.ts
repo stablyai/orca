@@ -2,6 +2,11 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { appOpenedSettingProps } from './app-opened-setting-props'
+import {
+  readLinuxAppOpenedProps,
+  stripNonLinuxAppOpenedProps,
+  type LinuxAppOpenedProps
+} from './linux-platform-props'
 import type { ActivityBarPosition } from '../../shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 
@@ -66,20 +71,71 @@ export function mergeAppOpenedProps(
   activityBarPosition: ActivityBarPosition | undefined
 ): Record<string, unknown> {
   return {
-    ...stripNonWindowsSigningProvider(callerProps),
+    ...stripNonLinuxAppOpenedProps(stripNonWindowsSigningProvider(callerProps)),
     ...appOpenedSettingProps(settings),
     activity_bar_position: activityBarPosition === 'side' ? 'side' : 'top'
   }
 }
 
-export function withAppOpenedSigningProvider(
-  emit: (extra: { signing_provider?: WindowsSigningProvider }) => void
-): void {
+type AppOpenedPlatformProps = Partial<LinuxAppOpenedProps> & {
+  signing_provider?: WindowsSigningProvider
+}
+
+function withAppOpenedPlatformProps(emit: (extra: AppOpenedPlatformProps) => void): void {
   if (process.platform === 'win32') {
     void readWindowsSigningProvider().then((provider) =>
       emit(provider ? { signing_provider: provider } : {})
     )
     return
   }
+  if (process.platform === 'linux') {
+    void readLinuxAppOpenedProps().then((linuxProps) => emit(linuxProps ?? {}))
+    return
+  }
   emit({})
+}
+
+/** Coordinates once-per-session async app_opened dispatch with a synchronous pre-shutdown fallback. */
+export function createAppOpenedTracker(
+  emit: (platformProps: AppOpenedPlatformProps) => boolean,
+  isShuttingDown: () => boolean
+): { trackOnce: () => void; flushPending: () => void; reset: () => void } {
+  let tracked = false
+  let pending: (() => void) | null = null
+
+  const run = (platformProps: AppOpenedPlatformProps): void => {
+    if (isShuttingDown() || tracked) {
+      return
+    }
+    tracked = emit(platformProps)
+  }
+
+  return {
+    trackOnce: () => {
+      if (isShuttingDown() || tracked || pending) {
+        return
+      }
+      const flushFallback = (): void => {
+        pending = null
+        run({})
+      }
+      pending = flushFallback
+      withAppOpenedPlatformProps((platformProps) => {
+        if (pending !== flushFallback) {
+          return
+        }
+        pending = null
+        run(platformProps)
+      })
+    },
+    flushPending: () => {
+      const flush = pending
+      pending = null
+      flush?.()
+    },
+    reset: () => {
+      tracked = false
+      pending = null
+    }
+  }
 }

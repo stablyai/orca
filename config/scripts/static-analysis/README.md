@@ -34,6 +34,21 @@ Locally, `react-compiler-compat` caches per-file results in the clone's Git dire
 `ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off. `lint:ast-grep-gates` does the same under
 `orca-cache/ast-grep-v1/`; `ORCA_AST_GREP_CACHE=0` turns that off.
 
+The grouped main-process blocking checks share parsed file facts under
+`orca-cache/event-loop-facts-shards/`. Each run resolves imports and traces callers again.
+Set `ORCA_EVENT_LOOP_FACTS_CACHE=0` to bypass it. CI and standalone checks always parse the sources.
+
+The local unused-export check shares file facts under `orca-cache/module-export-facts-v4-shards/`.
+Set `ORCA_MODULE_EXPORT_FACTS_CACHE=0` to bypass it. CI always reads the sources directly.
+Once no worktree uses the previous format, you can remove the old `orca-cache/module-export-facts-v4/`
+directory under `git rev-parse --git-common-dir`. Older versions rebuild it on demand.
+
+`older-host-reply` reuses a pass in the same checkout when the compiler still sees the same
+files, contents and resolution results for both versions. Each checkout's input log lives in its own
+file under `orca-cache/older-host-replies/`. The first hex digit selects one of 16 directories, each
+keeping four recent files. Set `ORCA_OLDER_HOST_REPLY_CACHE=0` to force a fresh comparison.
+CI always runs the comparison.
+
 When they run several ratchets, `run-ratchets.mjs` and `check:changed` read the tree once into a temporary
 file. Read sources through `readTrackedSources*` in `ratchet-baseline.mjs` to use it; the file is deleted when
 the run ends.
@@ -52,6 +67,7 @@ list and no `--prune`:
 | [`memo-translate-subscription`](ratchets/renderer-state/check-memo-translate-subscription-ratchet.mjs)   | a memoized component that would keep the old language after a switch                                            | call `useUiLanguageRevision()` in it, and add the result to the deps of a `useMemo` that builds labels     |
 | [`mobile-react-compiler-hazard`](ratchets/react-compiler/check-mobile-react-compiler-hazard-ratchet.mjs) | mobile code React Compiler would run differently                                                                | follow the failure message; for a theme or language, use its hook in the component and pass the value down |
 | [`render-path-translate`](ratchets/renderer-state/check-render-path-translate-ratchet.mjs)               | `translate()` or `getIntlLocale()` during render                                                                | `useTranslate()` or `useIntlLocale()`                                                                      |
+| [`render-write`](ratchets/renderer-state/check-render-write-ratchet.mjs)                                 | `if (value !== last) setLast(value)` in render when `value` is rebuilt each time (React #301)                   | compare an id or revision, keep the value in state, or use `CollapsePresence`                              |
 | [`runtime-electron`](process-boundaries/check-runtime-electron-ratchet.mjs)                              | importing `electron` from the runtime, the CLI or structured chat                                               | a port in `src/main/host/`                                                                                 |
 | [`tab-map-seam`](ratchets/renderer-state/check-tab-map-seam-ratchet.mjs)                                 | in the modules it pins: walking whole tab maps, or storing a hand-built copy of one                             | follow the failure message; the check lists what each reader may import                                    |
 | [`terminal-parking-ownership`](ratchets/renderer-state/check-terminal-parking-ownership-ratchet.mjs)     | reading whole tab and layout maps in terminal parking code, and changing them without saying which keys changed | read the entries by id; follow the failure message for a write                                             |

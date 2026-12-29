@@ -119,7 +119,11 @@ function phrasing(
       } else if (token.type === 'strong_open') {
         nodes.push({ type: 'strong', children: inner.nodes })
       } else if (token.type === 'em_open') {
-        nodes.push({ type: 'emphasis', children: inner.nodes })
+        nodes.push({
+          type: 'emphasis',
+          children: inner.nodes,
+          data: { starred: token.markup === '*' }
+        })
       } else if (token.type === 's_open') {
         nodes.push({ type: 'delete', children: inner.nodes })
       } else {

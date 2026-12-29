@@ -8,6 +8,7 @@ import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-ro
 type Box = { top: number; bottom: number }
 
 type Tagged = {
+  style?: { paddingTop: string }
   getBoundingClientRect: () => Box
   getAttribute: (name: string) => string | null
   querySelectorAll: (selector: string) => ArrayLike<Tagged>
@@ -224,6 +225,12 @@ export function measureMobileNativeChatRowHeightsFrom(
   return heights
 }
 
+// Older history can add inline padding above the first message without moving its content.
+function rowContentTop(node: Tagged, box: Box): number {
+  const gap = node.style?.paddingTop
+  return gap?.endsWith('px') ? box.top + Number.parseFloat(gap) : box.top
+}
+
 export function mobileNativeChatReadingPlace(
   scroller: MobileNativeChatScrollNode,
   { placement }: Keys,
@@ -248,15 +255,15 @@ export function mobileNativeChatReadingPlace(
     rect?: Box
   ): MobileNativeChatReadingUnit => ({
     key: id,
-    top: (rect ?? node.getBoundingClientRect()).top - view.top,
+    top: rowContentTop(node, rect ?? node.getBoundingClientRect()) - view.top,
     placed: placement(id)
   })
   const units = rows.slice(low, end).flatMap((node, idx) => {
     const id = rowIdOf(node)
-    if (id === undefined) {
+    const rowRect = visibleBoxes[idx]!
+    if (id === undefined || rowRect.bottom <= rowRect.top) {
       return []
     }
-    const rowRect = visibleBoxes[idx]!
     return unitsOf(node, view, unit({ id, node }, rowRect), rowRect)
   })
   // The nearest rows off screen stand in when the update takes away all that was on it.
@@ -299,7 +306,12 @@ export function mobileNativeChatReadingDrift(
   for (const unit of place) {
     const node = drawn(unit, rows, keys, roots)
     if (node) {
-      return node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - unit.top
+      const box = node.getBoundingClientRect()
+      if (box.bottom <= box.top) {
+        continue
+      }
+      const top = unit.member === undefined ? rowContentTop(node, box) : box.top
+      return top - scroller.getBoundingClientRect().top - unit.top
     }
   }
   return undefined
