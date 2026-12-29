@@ -3,6 +3,7 @@ import type { TextInputKeyPressEvent } from 'react-native'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
 import { readMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
+import { MobileNativeChatComposerHiddenContext } from '../MobileNativeChatComposerSlot'
 
 const NO_COUNTDOWN = () => null
 const NO_SUBSCRIPTION = () => () => {}
@@ -54,12 +55,13 @@ export function useMobileNativeChatSendWhenDictationEnds(
   sendHeld: boolean
 ): (intent?: MobileNativeChatSendIntent, keepFocus?: boolean) => void {
   const autoSend = useContext(MobileDictationLiveContext)?.autoSend ?? null
+  const hidden = useContext(MobileNativeChatComposerHiddenContext)
   const sendRef = useRef(onSend)
   useLayoutEffect(() => {
     sendRef.current = onSend
   })
   useEffect(() => {
-    if (!autoSend || !draftScopeKey || sendHeld) {
+    if (!autoSend || !draftScopeKey || sendHeld || hidden) {
       return
     }
     // Writes outside the field's own handlers, like a queued edit's returned text, take over too.
@@ -68,7 +70,7 @@ export function useMobileNativeChatSendWhenDictationEnds(
       () => sendRef.current(),
       () => readMobileNativeChatDraftText(draftScopeKey)
     )
-  }, [autoSend, draftScopeKey, sendHeld])
+  }, [autoSend, draftScopeKey, sendHeld, hidden])
   return (intent, keepFocus) => {
     autoSend?.withdraw()
     onSend(intent, keepFocus)
