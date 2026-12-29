@@ -1,10 +1,10 @@
 // Reopen on a workspace a server's frames draw: that server's main keeps the closed-tab stack and makes the tab.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   RuntimeReopenedClientBrowserTab,
   RuntimeSessionTabsReopenClosedResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { useAppStore } from '../../../store/index'
@@ -53,7 +53,7 @@ export async function reopenServerClosedTab(
       })
     )
   } catch (error) {
-    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_289)) {
       return 'unsupported'
     }
     console.warn('[closed-tab-reopen] server reopen failed:', error)
