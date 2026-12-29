@@ -95,7 +95,7 @@ export const TERMINAL_SEND_METHODS = [
           await runtime.parts.resume.wakeSleptAgentHandle(params.terminal, { signal })
         }
         // Reject stale handles before evaluating driver/lock state on the wrong PTY (#7718).
-        const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+        const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
         const driver = leaf?.ptyId ? runtime.parts.views.getDriver(leaf.ptyId) : null
         if (
           queryReplyClientId &&
@@ -190,7 +190,7 @@ export const TERMINAL_SEND_METHODS = [
                   runtime.parts.input.getTerminalPromptRequestBinding(handle),
                 readTerminal: (handle, options) =>
                   runtime.parts.queries.readTerminal(handle, options),
-                terminalRunFacts: runtime.terminalRunFacts
+                terminalRunFacts: runtime.parts.records.terminalRunFacts
               },
               params.terminal
             )

@@ -27,7 +27,7 @@ export async function linearCreateIssue(
 ): Promise<LinearCreateIssueResult> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRememberedRuntimeWrite<LinearCreateIssueResult>(target, 'linear.createIssue', args, {
+    ? callRememberedRuntimeWrite(target, 'linear.createIssue', args, {
         timeoutMs: 30_000
       })
     : window.api.linear.createIssue(args)
@@ -88,7 +88,7 @@ export async function linearAddIssueComment(
 ): Promise<LinearCommentResult> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRememberedRuntimeWrite<LinearCommentResult>(
+    ? callRememberedRuntimeWrite(
         target,
         'linear.addIssueComment',
         { issueId, body, workspaceId: workspaceId ?? undefined },

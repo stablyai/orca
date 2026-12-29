@@ -8,8 +8,9 @@ import { win32 } from 'node:path'
 import { parseWslUncPath, wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
-import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { isSameCloneRemote, normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import type { Repo } from '#shared/repository/repo-types'
+import { wslBridgeOfflineMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { WslProjectNeedsHostError } from '#shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
 import { resolveCreatePathAlias } from '../../workspaces/creation/worktree-create-in-flight'
 import { bridgeDistroOf, wslBridgeRefusesNewProjects } from './wsl-bridge-offline'
@@ -140,7 +141,11 @@ export async function admitClonePath(
   const { folder, saved } = await admitProjectFolder(store, destination, name)
   if (saved) {
     const origin = saved.gitRemoteIdentity
-    if (origin?.remoteName === 'origin' && origin.canonicalKey === normalizeGitRemoteUrl(url)) {
+    if (
+      origin?.remoteName === 'origin' &&
+      (origin.canonicalKey === normalizeGitRemoteUrl(url) ||
+        isSameCloneRemote(origin.remoteUrl, url))
+    ) {
       return { clonePath, saved }
     }
     assertNewProjectNotInOfflineWsl(saved)
@@ -178,4 +183,10 @@ export function assertNewProjectNotInOfflineWsl(repo: Repo): void {
   if (bridge) {
     throw refusalOf(bridge.sharePath, bridge.distro, bridge.drive)
   }
+}
+
+/** Why no folder workspace can be saved at `path`: inside an offline distro it couldn't open. */
+export function offlineWslFolderRefusal(path: string): string | null {
+  const bridge = wslBridgeRefusesNewProjects() ? bridgeDistroOf(path) : null
+  return bridge && wslBridgeOfflineMessage(bridge.distro, bridge.drive)
 }

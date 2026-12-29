@@ -12,6 +12,8 @@ import {
   type WslMoveLeftReason,
   type WslMoveStoppedReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+import type { WslBridgeHoldDetails } from '#shared/wsl-move/wsl-move-unverifiable-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
@@ -21,9 +23,11 @@ import { wslBridgeOffline, type WslBridgeOfflineRoot } from './wsl-bridge-offlin
 import { confirmedRunning, onlyRegistered } from './wsl-host-setup-distro-checks'
 import {
   ALL_MOVES,
+  detailsOf,
   driveKey,
   heldProjectDistros,
   isMoveKey,
+  isThisRun,
   knownIn,
   leftKey,
   lostKey,
@@ -31,14 +35,17 @@ import {
   openWorkKey,
   pathsOf,
   reasonsOf,
+  savedDetails,
+  type ThisRun,
   UNREADABLE,
   userCheckKey,
   userMoveKey
 } from './wsl-host-setup-hold-entries'
 import { readWslHostSetupFailures, writeWslHostSetupFailures } from './wsl-host-setup-failures-file'
-import { holdWslBridgeOnlineForSetup } from './wsl-bridge-offline-rollout'
+import { holdWslBridgeOnlineForSetup, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
 
 const FILE_NAME = 'wsl-host-setup-failures.json'
+const SAVE_WAIT_MS = 3000
 
 /** Add refusals before any connect. Not WSL 1: its projects are offered the conversion instead. */
 const LASTING_REFUSALS: ReadonlySet<string> = new Set([
@@ -69,9 +76,11 @@ export function wslHostFailureHolds(reason: WslHostFailureReason): boolean {
 }
 
 /** Why the host can't take its projects; a reason only a newer build knows holds as well. */
-type Hold =
+type Hold = (
   | { reason: WslBridgeHoldReason; paths?: readonly string[] }
-  | { reasons: readonly unknown[] }
+  | { reasons: readonly unknown[]; details?: WslBridgeHoldDetails }
+) &
+  ThisRun
 
 export type WslHostSetupAttempt = {
   /** An Add: no host is saved yet, even if its server came up. */
@@ -105,13 +114,23 @@ class WslHostSetupFailures {
   /** For telemetry: closed-list reasons only, of what holds the bridge or would. */
   async holdReasons(): Promise<WslBridgeHoldReason[]> {
     await this.loaded
-    const reasons = new Set<unknown>()
+    const reasons = new Set((await this.holding()).flatMap(reasonsOf))
+    return WSL_BRIDGE_HOLD_REASON_VALUES.filter((reason) => reasons.has(reason))
+  }
+
+  async holdDetails(): Promise<WslBridgeHoldDetails> {
+    await this.loaded
+    return detailsOf(...(await this.holding()))
+  }
+
+  private async holding(): Promise<unknown[]> {
+    const entries: unknown[] = []
     for (const [key, entry] of this.failed) {
       if (await this.holds([key])) {
-        reasonsOf(entry).forEach((reason) => reasons.add(reason))
+        entries.push(entry)
       }
     }
-    return WSL_BRIDGE_HOLD_REASON_VALUES.filter((reason) => reasons.has(reason))
+    return entries
   }
 
   async noteFailed(
@@ -182,17 +201,44 @@ class WslHostSetupFailures {
       return
     }
     // Told again with every change to any distro's move: only news is written.
-    const news = (entry: unknown): string => JSON.stringify([reasonsOf(entry), pathsOf(entry)])
+    const news = (entry: unknown): string =>
+      JSON.stringify([reasonsOf(entry), pathsOf(entry), isThisRun(entry), detailsOf(entry)])
     const told = news(this.failed.get(key)) === news(hold)
     if (!told) {
-      this.failed.set(key, { at: Date.now(), ...hold })
+      this.failed.set(key, { at: Date.now(), ...hold, details: savedDetails(hold).details })
     }
-    const saved = told ? null : this.save()
+    // Saved first, for a crash right after; a stuck disk must keep neither the bridge nor a dialog.
+    await withTimeout(told ? this.writing : this.save(), SAVE_WAIT_MS, undefined)
     // The registry read takes a moment: the hold may have ended meanwhile.
     if (wslBridgeOffline() && (await this.holds([key])) && this.failed.has(key)) {
       holdWslBridgeOnlineForSetup()
     }
-    await saved
+  }
+
+  /** Orca no longer tries this distro, so nothing would end the hold later. */
+  async endWithRun(distro: string): Promise<void> {
+    await this.loaded
+    const moveHold = reasonsOf(this.failed.get(moveKey(distro)))
+    // Any other reason there says the move itself fails, so a click couldn't bring the projects back.
+    const passes =
+      moveHold.length > 0 && moveHold.every((reason) => reason === 'window_unavailable')
+    const saved = [openWorkKey(distro), ...(passes ? [moveKey(distro)] : [])].flatMap((key) => {
+      const entry = this.failed.get(key)
+      return entry === undefined || isThisRun(entry) ? [] : [[key, entry] as const]
+    })
+    for (const [key, entry] of saved) {
+      this.failed.set(key, { ...entry, thisRun: true })
+    }
+    if (saved.length > 0) {
+      await this.save()
+    }
+  }
+
+  /** Whether the next launch goes offline again, as far as holds tell. */
+  async holdsThisRunOnly(): Promise<boolean> {
+    await this.loaded
+    const saved = [...this.failed].flatMap(([key, entry]) => (isThisRun(entry) ? [] : [key]))
+    return saved.length < this.failed.size && !(await this.holds(saved))
   }
 
   /** A result for the whole distro says anew what a damaged file no longer can. */
@@ -227,17 +273,22 @@ class WslHostSetupFailures {
 
   async addReason(key: string, reason: WslBridgeHoldReason): Promise<void> {
     await this.loaded
-    await this.put(key, { reasons: [...new Set([...reasonsOf(this.failed.get(key)), reason])] })
+    const entry = this.failed.get(key)
+    await this.put(key, {
+      reasons: [...new Set([...reasonsOf(entry), reason])],
+      ...savedDetails(entry)
+    })
   }
 
   async dropReason(key: string, passed: WslBridgeHoldReason): Promise<void> {
     await this.loaded
-    const reasons = reasonsOf(this.failed.get(key))
+    const entry = this.failed.get(key)
+    const reasons = reasonsOf(entry)
     const left = reasons.filter((reason) => reason !== passed)
     if (left.length === 0) {
       await this.remove([key])
     } else if (left.length < reasons.length) {
-      this.failed.set(key, { at: Date.now(), reasons: left })
+      this.failed.set(key, { at: Date.now(), reasons: left, ...savedDetails(entry) })
       await this.save()
     }
   }
@@ -273,7 +324,12 @@ class WslHostSetupFailures {
   }
 
   private save(): Promise<void> {
-    this.writing = this.writing.then(() => writeWslHostSetupFailures(this.path, this.failed))
+    this.writing = this.writing.then(() =>
+      writeWslHostSetupFailures(
+        this.path,
+        new Map([...this.failed].filter(([, entry]) => !isThisRun(entry)))
+      )
+    )
     return this.writing
   }
 
@@ -306,6 +362,11 @@ export async function noteWslMoveStopped(
   distro: string,
   reason: WslMoveStoppedReason
 ): Promise<void> {
+  if (reason === 'window_unavailable') {
+    // Says nothing about an earlier failure, which only a finished move ends.
+    await failures?.addReason(moveKey(distro), reason)
+    return
+  }
   await failures?.keep(moveKey(distro), { reason })
 }
 
@@ -324,9 +385,10 @@ export async function noteWslDriveConversion(
 
 export async function noteWslMoveLeftBehind(
   distro: string,
-  reasons: readonly WslMoveLeftReason[]
+  reasons: readonly WslMoveLeftReason[],
+  details: WslBridgeHoldDetails = {}
 ): Promise<void> {
-  await failures?.keep(leftKey(distro), { reasons: reasons.toSorted() })
+  await failures?.keep(leftKey(distro), { reasons: reasons.toSorted(), details })
   await failures?.noteKnown(distro)
 }
 
@@ -340,13 +402,29 @@ export async function noteWslMoveFinished(distro: string, whole = true): Promise
   await failures?.noteKnown(distro)
 }
 
-/** Null once a newer check finds none that only the user could end. */
+/** Until the move finishes. `thisRun`: until Orca restarts, for a distro it doesn't try itself. */
 export async function noteWslMoveOpenWork(
   distro: string,
-  reason: WslMoveStoppedReason | null
+  reasons: readonly WslMoveStoppedReason[],
+  thisRun = false,
+  details: WslBridgeHoldDetails = {}
 ): Promise<void> {
-  const key = openWorkKey(distro)
-  await (reason ? failures?.keep(key, { reason }) : failures?.drop([key]))
+  const hold = { reasons: reasons.toSorted(), details, ...(thisRun ? { thisRun } : {}) }
+  await failures?.keep(openWorkKey(distro), hold)
+}
+
+export async function noteWslMoveOpenWorkGone(distro: string): Promise<void> {
+  await failures?.drop([openWorkKey(distro)])
+}
+
+/** Orca waits for the user with this distro: what only kept its own move waiting ends with the run. */
+export async function noteWslMoveLeftToUser(distro: string): Promise<void> {
+  await failures?.endWithRun(distro)
+}
+
+/** The bridge is back only until Orca restarts. */
+export async function wslBridgeHeldThisRunOnly(): Promise<boolean> {
+  return wslBridgeOfflineState() === 'setup_hold' && ((await failures?.holdsThisRunOnly()) ?? false)
 }
 
 /** Beside what an earlier move left, which a check alone may not end. */
@@ -373,6 +451,10 @@ export async function noteWslMovesRead(unread: ReadonlySet<string> | 'all'): Pro
 
 export async function wslBridgeHoldReasons(): Promise<WslBridgeHoldReason[]> {
   return (await failures?.holdReasons()) ?? []
+}
+
+export async function wslBridgeHoldDetails(): Promise<WslBridgeHoldDetails> {
+  return (await failures?.holdDetails()) ?? {}
 }
 
 /** A connect's or an Add's final error, after its own second tries. */

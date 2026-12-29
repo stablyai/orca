@@ -4,10 +4,11 @@ import {
   toComposedSearchQuery
 } from '../../../../src/shared/quick-open/quick-open-path-search'
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
 const matchesRow = (row: Worktree, query: ComposedSearchQuery): boolean =>
   includesComposedSearchText(row.displayName.toLowerCase(), query) ||
-  includesComposedSearchText(row.branch.toLowerCase(), query) ||
+  includesComposedSearchText(shortBranchName(row.branch).toLowerCase(), query) ||
   includesComposedSearchText(row.repo.toLowerCase(), query)
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`

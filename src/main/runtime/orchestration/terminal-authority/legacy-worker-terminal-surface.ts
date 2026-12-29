@@ -86,7 +86,7 @@ export class LegacyWorkerTerminalRollback {
     }
     this.host
       .getNotifier()
-      ?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, 'rolled_back', candidate.ptyId)
+      ?.resolveLegacyWorkerTerminalRecovery(candidate.paneKey, 'rolled_back', candidate.ptyId)
   }
 }
 

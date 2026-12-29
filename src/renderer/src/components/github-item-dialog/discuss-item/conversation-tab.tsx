@@ -53,6 +53,7 @@ export function ConversationTab({
   bodyUnavailable = false,
   bodyImageUrls,
   comments,
+  commentsUnavailable = false,
   timelineItems,
   files,
   headSha,
@@ -77,6 +78,7 @@ export function ConversationTab({
   bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
+  commentsUnavailable?: boolean
   timelineItems?: GitHubIssueTimelineItem[]
   files: GitHubPRFile[]
   headSha: string | undefined
@@ -247,6 +249,7 @@ export function ConversationTab({
           <ConversationTabActivity
             item={item}
             comments={comments}
+            commentsUnavailable={commentsUnavailable}
             commentFilter={commentFilter}
             commentCounts={commentCounts}
             visibleComments={visibleComments}
