@@ -108,7 +108,7 @@ describe('group room seat automation caller authorization', () => {
   })
 
   /** Bots A and B, each seated in one room, with their chats' workspaces readable by session id. */
-  function groupRoomDispatcher(fields: Record<string, unknown>): RpcDispatcher {
+  function groupRoomDispatcher(automations: Record<string, unknown>): RpcDispatcher {
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
     const getConversation = (sessionId: string) => {
@@ -122,16 +122,17 @@ describe('group room seat automation caller authorization', () => {
       }
     } as unknown as StructuredAgentSessionHost
     setStructuredAgentSessionHost(host)
+    const orchestration = { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db }
+    const hostPart = { getRuntimeId: () => 'test-runtime' }
+    const lookAround = { botOfLook: () => null, botOfTidyUp: () => null }
+    const bots = {
+      lookAround,
+      records: { list: () => [BOT_A, BOT_B], shareRoles: { teamOf: () => undefined } }
+    }
+    const bare = { listRuns: () => [], ownerPrecondition: () => null }
+    const commands = { automations: { ...bare, ...automations } }
     const runtimeFields = {
-      bots: { list: () => [BOT_A, BOT_B] },
-      getRuntimeId: () => 'test-runtime',
-      parts: { browser: noClientBrowserPages },
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDb: () => db,
-      listAutomationRuns: () => [],
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      automationOwnerPrecondition: () => null,
-      ...fields
+      parts: { bots, host: hostPart, orchestration, browser: noClientBrowserPages, commands }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Exercises AUTOMATION_METHODS with a real BotGroupStore backed by OrchestrationDb.
     const runtime = runtimeFields as unknown as OrcaRuntimeService
@@ -183,15 +184,15 @@ describe('group room seat automation caller authorization', () => {
       }
     )
     const dispatcher = groupRoomDispatcher({
-      showAutomation: (id: string) => {
+      show: (id: string) => {
         const found = saved.get(id)
         if (!found) {
           throw new Error('Automation not found.')
         }
         return found
       },
-      createAutomation,
-      updateAutomation
+      create: createAutomation,
+      update: updateAutomation
     })
     const create = (
       params: {
@@ -474,8 +475,8 @@ describe('group room seat automation caller authorization', () => {
     controller.webhooks.set(webhooks)
 
     const dispatcher = groupRoomDispatcher({
-      showAutomation: (id: string) => controller.show(id),
-      updateAutomation: (
+      show: (id: string) => controller.show(id),
+      update: (
         id: string,
         updates: Parameters<RuntimeAutomationController['update']>[1],
         options?: AutomationUpdatePreconditions

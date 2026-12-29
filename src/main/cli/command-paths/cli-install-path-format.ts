@@ -38,7 +38,12 @@ export function samePathEntry(
   return platform === 'win32'
     ? normalizeWindowsPath(left, windowsEnvironment, expandWindowsVariables) ===
         normalizeWindowsPath(right, windowsEnvironment, expandWindowsVariables)
-    : left === right
+    : normalizePosixPath(left) === normalizePosixPath(right)
+}
+
+// Why not path.normalize: collapsing `..` can point elsewhere across a symlink.
+function normalizePosixPath(value: string): string {
+  return value.replace(/\/{2,}/g, '/').replace(/(?<=.)\/$/, '')
 }
 
 export function isPathInsideOrEqual(parentPath: string, childPath: string): boolean {

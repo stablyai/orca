@@ -12,6 +12,27 @@ import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
 
+// Classic 20+-char GitLab PATs (including trailing -/_) and GitLab 17.5+ routable PATs (.01.<crc>).
+const GITLAB_PAT_RE =
+  /(?<![A-Za-z0-9])glpat-([A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?)/g
+// xAI (Grok) API keys (`xai-` followed by 40+ alphanumeric chars).
+const XAI_API_KEY_RE = /(?<![A-Za-z0-9_-])xai-([A-Za-z0-9]{40,})(?![A-Za-z0-9_-])/g
+// Linear personal API keys (`lin_api_` followed by 40+ alphanumeric chars).
+const LINEAR_API_KEY_RE = /(?<![A-Za-z0-9_-])lin_api_([A-Za-z0-9]{40,})(?![A-Za-z0-9_-])/g
+
+// Require mixed case or letters with digits so worded/repeated placeholders stay readable.
+function hasMixedTokenChars(body: string): boolean {
+  const hasLower = /[a-z]/.test(body)
+  const hasUpper = /[A-Z]/.test(body)
+  const hasDigit = /\d/.test(body)
+  return (hasLower && hasUpper) || (hasDigit && (hasLower || hasUpper))
+}
+
+function replaceMixedToken(pattern: RegExp): (input: string, marker: string) => string {
+  return (input, marker) =>
+    input.replace(pattern, (match, body: string) => (hasMixedTokenChars(body) ? marker : match))
+}
+
 type ProviderPattern =
   | { tag: string; re: RegExp }
   | { tag: string; replace: (input: string, marker: string) => string }
@@ -20,9 +41,15 @@ type ProviderPattern =
 const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
+  { tag: 'xai-api-key', replace: replaceMixedToken(XAI_API_KEY_RE) },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
   { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
-  { tag: 'aws-access-key-id', re: /AKIA[0-9A-Z]{16}/g },
+  { tag: 'gitlab-token', replace: replaceMixedToken(GITLAB_PAT_RE) },
+  { tag: 'google-api-key', re: /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/g },
+  {
+    tag: 'aws-access-key-id',
+    re: /AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9])ASIA[0-9A-Z]{16}(?![A-Za-z0-9])/g
+  },
   {
     tag: 'aws-secret-access-key',
     re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
@@ -31,6 +58,8 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   // rescan of a long run from every "eyJ" inside it.
   { tag: 'jwt', replace: replaceJwts },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
+  { tag: 'slack-token', re: /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g },
+  { tag: 'linear-api-key', replace: replaceMixedToken(LINEAR_API_KEY_RE) },
   {
     tag: 'pem',
     // Keep complete blocks independent and remove unfinished secret suffixes.
@@ -39,7 +68,8 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 ]
 
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
-const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
+// After user: a raw delimiter still belongs to the password; before it, it ends the authority.
+const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
 // A quoted value spans lines only if its closing quote ends a line; otherwise stop at the line end.

@@ -1,7 +1,11 @@
 import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
+import {
+  CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
+  CLAUDE_ULTRACODE_ANY_LEVEL,
+  type ClaudeCliLaunch
+} from '../cli-capabilities/claude-cli-flag-support'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
@@ -12,6 +16,18 @@ import {
 } from '../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { runClaudeBackgroundAttempts } from '../../../shared/text-generation/launch/claude-background-run-isolation'
+import {
+  claudeLaunchExternalAuth,
+  claudeRoutesElsewhere
+} from '../structured/startup/claude-external-auth'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
+import { knownCliVersion } from '../../agent-cli-update/agent-cli-installed-version'
+import {
+  installedManagedAgentCommand,
+  installedManagedAgentVersion
+} from '../../managed-agent-cli/managed-agent-cli-registry'
+import { withPublishedClaudeModels } from './claude-published-models'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
 import { readClaudeCatalogObservation } from './claude-model-catalog-observation'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
@@ -35,6 +51,7 @@ import {
 } from '../structured/launch/claude-structured-launch-resolution'
 import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
 import {
+  claudeChildHomePath,
   resolveClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from '../structured/launch/claude-structured-child-env'
@@ -51,13 +68,15 @@ import {
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 
 export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
-  Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy'> & {
+  Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy' | 'cliFlags'> & {
     /** Existing captured environment only: saved preference reads never recover a missing CLI. */
     resolveSavedEnvironment?: () => Promise<Record<string, string>>
     resolveLaunchArgs?: () => Promise<string[]> | string[]
     /** Test seam; production runs the shared supervised listing. */
     runListing?: typeof runAgentModelCatalogListing
   }
+
+const NAMES_MODELS = ['availableModels', 'deniedModels', 'modelPicker', 'modelOverrides']
 
 function listingFailure(error: unknown) {
   if (error instanceof AgentModelCatalogProbeError) {
@@ -151,21 +170,8 @@ export function createClaudeModelCatalogProbe(
     launchDirectory = cwd
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
-    const configuredArgs = claudeStructuredLaunchArgs(
-      cwd ? ((await deps.resolveLaunchArgs?.()) ?? []) : []
-    )
+    const launchArgs = cwd ? ((await deps.resolveLaunchArgs?.()) ?? []) : []
     assertStructuredAgentResolutionCurrent(operation)
-    const userArgs = [
-      ...Object.entries(configuredArgs.extraArgs).flatMap(([key, value]) =>
-        value === null ? [`--${key}`] : [`--${key}`, value]
-      ),
-      ...configuredArgs.additionalDirectories.flatMap((directory) => ['--add-dir', directory])
-    ]
-    const argsFor = (strictMcp: boolean, sources: readonly string[]) => [
-      ...buildClaudeModelListArgs(strictMcp, userArgs),
-      ...(cwd ? ['--setting-sources', sources.join(',')] : []),
-      ...userArgs
-    ]
     const launchDeps = {
       ...deps,
       operation,
@@ -177,6 +183,18 @@ export function createClaudeModelCatalogProbe(
     }
     const sources = await resolveClaudeChildEnvSources(launchDeps)
     assertStructuredAgentResolutionCurrent(operation)
+    const configuredArgs = claudeStructuredLaunchArgs(launchArgs, claudeChildHomePath(sources))
+    const userArgs = [
+      ...Object.entries(configuredArgs.extraArgs).flatMap(([key, value]) =>
+        value === null ? [`--${key}`] : [`--${key}`, value]
+      ),
+      ...configuredArgs.additionalDirectories.flatMap((directory) => ['--add-dir', directory])
+    ]
+    const argsFor = (strictMcp: boolean, settingScopes: readonly string[]) => [
+      ...buildClaudeModelListArgs(strictMcp, userArgs),
+      ...(cwd ? ['--setting-sources', settingScopes.join(',')] : []),
+      ...userArgs
+    ]
     const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
     const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
       launchDeps,
@@ -194,15 +212,37 @@ export function createClaudeModelCatalogProbe(
     )
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
+    const settings: (Record<string, unknown> | null)[] = []
+    let file: string | null = null
+    const inputStamp = await claudeModelCatalogInputStamp({
+      command,
+      prefixArgs,
+      cwd: listIn ?? process.cwd(),
+      env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
+      configDir,
+      settings: configuredArgs.extraArgs.settings,
+      onSettings: (text) => settings.push(parseJsonObject(withoutByteOrderMark(text))),
+      onExecutable: (identity) => (file = identity && JSON.stringify(identity))
+    })
+    // Settings Orca can't read, or a --settings file (no stamp), may limit the models or the route.
+    const ownModels =
+      inputStamp === undefined ||
+      settings.some((own) => !own || NAMES_MODELS.some((key) => own[key] !== undefined)) ||
+      claudeRoutesElsewhere({
+        launch: claudeLaunchExternalAuth(env),
+        settings: { effective: { env: Object.assign({}, ...settings.map((own) => own?.env)) } }
+      })
     return {
-      inputStamp: await claudeModelCatalogInputStamp({
-        command,
-        prefixArgs,
-        cwd: listIn ?? process.cwd(),
-        env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configDir,
-        settings: configuredArgs.extraArgs.settings
-      }),
+      inputStamp,
+      withPublished: ownModels
+        ? undefined
+        : (listed: AgentModelCatalogSuccess['models']) =>
+            withPublishedClaudeModels(
+              listed,
+              command === installedManagedAgentCommand('claude')
+                ? installedManagedAgentVersion('claude')
+                : knownCliVersion(command, file)
+            ),
       identity: {
         command,
         prefixArgs,
@@ -218,6 +258,20 @@ export function createClaudeModelCatalogProbe(
       ): Promise<AgentModelCatalogSuccess> => {
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
+        // Read beside the listing, whose own replies never name the CLI's version.
+        let ultracodeAtAnyLevel = false
+        const versionRead = deps.cliFlags
+          ?.check(
+            CLAUDE_ULTRACODE_ANY_LEVEL,
+            { command, prefixArgs, cwd: listIn ?? process.cwd(), env },
+            CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS
+          )
+          .then(
+            (fact) => {
+              ultracodeAtAnyLevel = fact === 'supported'
+            },
+            () => {}
+          )
         const { env: listingEnv, deferred } = await claudeListingLogin(
           env,
           JSON.stringify([command, prefixArgs, args, listIn, configDir]),
@@ -275,7 +329,12 @@ export function createClaudeModelCatalogProbe(
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
-                    const observation = readClaudeCatalogObservation(replies, env, account)
+                    const observation = readClaudeCatalogObservation(
+                      replies,
+                      env,
+                      account,
+                      ultracodeAtAnyLevel
+                    )
                     publish?.(observation, observation.accountKnown)
                   }
                 },
@@ -301,7 +360,8 @@ export function createClaudeModelCatalogProbe(
           holdListingWithoutOwnLogin(deferred.launch)
           throw deferred.error
         }
-        return readClaudeCatalogObservation(replies, env, account)
+        await (versionRead && waitForPromiseWithSignal(versionRead, signal))
+        return readClaudeCatalogObservation(replies, env, account, ultracodeAtAnyLevel)
       }
     }
   }

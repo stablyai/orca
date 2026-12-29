@@ -1,5 +1,6 @@
 import { webContents as allWebContents } from 'electron'
 import { z } from 'zod'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   getChromeExtensionOrigin,
@@ -61,8 +62,8 @@ function requestedUrl(item: Electron.DownloadItem): string {
 function describeItem(id: number, item: Electron.DownloadItem, extensionId: string) {
   return {
     id,
-    url: requestedUrl(item),
-    finalUrl: item.getURL(),
+    url: redactKagiSessionToken(requestedUrl(item)),
+    finalUrl: redactKagiSessionToken(item.getURL()),
     referrer: '',
     filename: item.getSavePath(),
     incognito: false,

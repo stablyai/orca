@@ -81,6 +81,7 @@ export function installTerminalPaneMountEvents(args: {
         return
       }
       const splitOptions = {
+        equalize: detail.equalize,
         ...(detail.newLeafId ? { leafId: detail.newLeafId } : {}),
         ...(detail.ptyId ? { ptyId: detail.ptyId } : {}),
         ...(detail.activate === false ? { activate: false } : {})
@@ -101,6 +102,7 @@ export function installTerminalPaneMountEvents(args: {
       recordCreatedTerminalPaneSplit(createdPane, {
         source: detail.telemetrySource ?? 'command',
         direction: detail.direction,
+        equalize: detail.equalize,
         telemetrySuppressed
       })
     }

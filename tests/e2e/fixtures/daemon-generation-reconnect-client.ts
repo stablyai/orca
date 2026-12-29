@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { DaemonPtyAdapter } from '../../../src/main/daemon/providers/adapter/daemon-pty-adapter'
 import type { DaemonPtyRouter } from '../../../src/main/daemon/providers/routing/daemon-pty-router'
 import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
+import { quietRuntimeNotifier } from '../../../src/main/runtime/client/events/runtime-notifier.test-fixture'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { SESSION_TAB_METHODS } from '../../../src/main/runtime/rpc/methods/session-tabs/session-tabs'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -148,7 +149,7 @@ function createRuntimeClosePath(
     return { session, leafId, mobileTabId: `${PARENT_TAB_ID}::${leafId}` }
   })
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId, data) => {
       router.write(ptyId, data)
       return true
@@ -162,11 +163,13 @@ function createRuntimeClosePath(
     hasPty: (ptyId) => router.hasPty(ptyId),
     getForegroundProcess: (ptyId) => router.getForegroundProcess(ptyId)
   })
-  runtime.setNotifier({
-    closeTerminal: (tabId: string) => {
-      throw new Error(`Reconnect fixture unexpectedly fell back to renderer tab close: ${tabId}`)
-    }
-  } as never)
+  runtime.parts.window.setNotifier(
+    quietRuntimeNotifier({
+      closeTerminal: (tabId: string) => {
+        throw new Error(`Reconnect fixture unexpectedly fell back to renderer tab close: ${tabId}`)
+      }
+    })
+  )
   runtime.parts.graph.attachWindow(1)
   const snapshot: RuntimeMobileSessionTabsSnapshot = {
     worktree: WORKTREE_ID,
@@ -205,7 +208,7 @@ function createRuntimeClosePath(
     })),
     mobileSessionTabs: [snapshot]
   })
-  return runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`).then((accepted) => {
+  return runtime.parts.tabs.listMobileSessionTabs(`id:${WORKTREE_ID}`).then((accepted) => {
     const acceptedTerminalIds = accepted.tabs.flatMap((tab) =>
       tab.type === 'terminal' ? [tab.id] : []
     )
