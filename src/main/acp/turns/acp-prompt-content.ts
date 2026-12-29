@@ -86,10 +86,10 @@ async function imageBlock(
       throw attachmentProblem({ reason: 'totalTooLarge', limit: ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES })
     }
     const detected = detectImageFileSignature(Buffer.from(match[2].slice(0, 24), 'base64'))
-    if (!detected) {
-      throw attachmentProblem({ reason: 'unsupportedType' })
+    return {
+      block: { type: 'image', mimeType: detected?.mimeType ?? match[1], data: match[2] },
+      bytes
     }
-    return { block: { type: 'image', mimeType: detected.mimeType, data: match[2] }, bytes }
   }
   const path = hostImagePath(block)
   if (!path) {
@@ -125,14 +125,8 @@ async function imageBlock(
   if (data.byteLength === 0) {
     return fallback
   }
-  const detected = detectImageFileSignature(data)
-  if (!detected) {
-    return fallback
-  }
-  return {
-    block: { type: 'image', mimeType: detected.mimeType, data: data.toString('base64') },
-    bytes: data.length
-  }
+  const mimeType = detectImageFileSignature(data)?.mimeType ?? extensionMimeType
+  return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
 }
 
 /** The person's own text, without the context Orca prepended ahead of it. */
