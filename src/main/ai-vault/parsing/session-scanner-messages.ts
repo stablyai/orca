@@ -73,7 +73,7 @@ export function addDecodedSessionMessage(
   const textParts = display.blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []))
   const userPrompt = message.role === 'user' && options?.seedFirstUserPrompt !== false
   if (userPrompt && !accumulator.firstUserPrompt && shouldCaptureFullFirstUserPrompt()) {
-    accumulator.firstUserPrompt = extractFullFirstUserPromptText(textParts)
+    accumulator.firstUserPrompt = extractFullFirstUserPromptText(textParts, accumulator.agent)
   }
   if (accumulator.messages.active) {
     for (const transcript of transcriptMessagesFromDecodedMessage(message)) {

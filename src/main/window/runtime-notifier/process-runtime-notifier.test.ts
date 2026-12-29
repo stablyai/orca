@@ -96,7 +96,7 @@ it("sends a move's sleep notices to the owner and to a window with only a pulled
     raiseWindow: () => {}
   })
 
-  setNotifier.mock.calls[0]?.[0]?.workspaceSleepChanged?.({
+  setNotifier.mock.calls[0]?.[0]?.workspaceSleepChanged({
     worktreeId: WORKSPACE,
     phase: 'started',
     projectMovePauseId: 'move-1'
