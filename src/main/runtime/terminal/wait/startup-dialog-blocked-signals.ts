@@ -21,7 +21,7 @@ const ESC = 'enter to confirm \\u00B7 esc to '
 // Claude startup menus (2.1.316-2.1.358): [heading, narrowOption, keyRow, choices].
 // Leading `^` on heading scopes it to the card heading when wait rules match narrowOption instead.
 const CLAUDE_MENU_SPECS: readonly [string, string | null, string, number?][] = [
-  ['new mcp server found', 'use this mcp server', `${ESC}(?:cancel|reject)`, 3],
+  ['new mcp server found', 'continue without using this mcp server', `${ESC}(?:cancel|reject)`, 3],
   ['new mcp servers found', 'enable selected', 'space to select \\u00B7 esc to reject all'],
   ['detected a custom api key', null, `${ESC}cancel`, 2],
   ['running in bypass permissions mode', null, `${ESC}cancel`, 2],
@@ -41,8 +41,7 @@ export const CLAUDE_STARTUP_MENUS = CLAUDE_MENU_SPECS.map(([heading, option, key
     words(heading.startsWith('^') ? option! : option ? `${heading}|${option}` : heading),
     'g'
   ),
-  // Require the key row on its own final row(s) so inline prose and answered scrollback never block.
-  keyRow: new RegExp(`\\n[ \\t]*${words(keyRow)}\\s*$`),
+  keyRow: new RegExp(`${words(keyRow)}\\s*$`),
   choices
 }))
 const CLAUDE_STARTUP_MENU_FOOTER_RE = new RegExp(

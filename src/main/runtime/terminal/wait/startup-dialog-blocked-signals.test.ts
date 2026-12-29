@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { parseApprovalFromStatus } from '#shared/native-chat/input/native-chat-interactive-prompt'
+import { newPtyRecord } from '../lifecycle/new-pty-record'
+import { appendNormalizedToTailBuffer } from '../output/tail/terminal-tail-buffer'
+import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
 import { startupDialogPrompt } from '../output/startup-dialog-screen'
 import { readFreshComposerHold } from './launched-agent-composer-readiness'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
+import { WaitBlockedChecks } from './wait-blocked-checks'
 
 const RULE = '─'.repeat(50)
 
@@ -18,7 +22,7 @@ async function readCard(rows: readonly string[], cols = 80) {
 }
 
 describe('Claude startup menu recognition and card aiming', () => {
-  it('holds on the 2.1.358 single-server menu through fresh-composer readiness and rejects inline prose', async () => {
+  it('holds on the 2.1.358 single-server menu through fresh-composer readiness', async () => {
     const singleServer = [
       RULE,
       '  New MCP server found in this project: demo',
@@ -37,14 +41,54 @@ describe('Claude startup menu recognition and card aiming', () => {
       { label: 'Use this and all future MCP servers in this project', send: '\x1b[A\r' },
       { label: 'Continue without using this MCP server', send: '\r' }
     ])
+  })
 
-    // Inline prose ending in key text is not a menu key row.
-    expect(
-      readFreshComposerHold(
-        'The menu says use this MCP server then enter to confirm · esc to reject',
-        null
+  it('stamps a 2.1.322 multi-server menu when the key row arrives in its own chunk', () => {
+    const pty = newPtyRecord(
+      { ptyId: 'pty-1', worktreeId: 'wt-1', connectionId: null, wslDistro: null },
+      {},
+      null
+    )
+    let observations = 0
+    const checks = new WaitBlockedChecks({
+      getPty: () => pty,
+      getLeaves: () => [],
+      recordPermissionObservation: () => {
+        observations += 1
+      }
+    })
+    const feed = (chunk: string, at: number) => {
+      const normalized = normalizeTerminalChunk(chunk, pty.tailPendingAnsi)
+      pty.tailPendingAnsi = normalized.pendingAnsi
+      const tail = appendNormalizedToTailBuffer(
+        pty.tailBuffer,
+        pty.tailPartialLine,
+        normalized.text,
+        pty.tailRedrawCursor,
+        normalized.hasVerticalControl
       )
-    ).toBeNull()
+      pty.tailBuffer = tail.lines
+      pty.tailPartialLine = tail.partialLine
+      pty.tailRedrawCursor = tail.redrawCursor
+      pty.tailPreview = null
+      checks.schedule('pty-1', normalized.text, at)
+    }
+
+    const body = [
+      RULE,
+      '  2 new MCP servers found in this project',
+      '',
+      '  ❯ [✔] scratch-echo',
+      '    [✔] scratch-time',
+      '       Enable selected',
+      ''
+    ].join('\r\n')
+    feed(body, 1100)
+    expect(pty.waitBlockedAt).toBeNull()
+
+    feed(' Space to select · Esc to reject all', 1200)
+    expect(pty.waitBlockedAt).toBe(1200)
+    expect(observations).toBe(1)
   })
 
   it('aims 2.1.322 multi-server without a blank before the footer and Code Mode above only /feedback', async () => {

@@ -108,10 +108,22 @@ describe('terminal tail sentinel index carried window', () => {
   })
 
   it('ignores incidental picker wording such as "space to select" in the cheap sentinel', () => {
+    const matched = [
+      'Press space to select an item',
+      'No, start without it',
+      'Enable selected extensions',
+      'Yes, add it to the list',
+      'You can use this MCP server for search',
+      'yes, additional items',
+      'enter to confirm or esc to exit'
+    ].filter((line) => {
+      const sim = newSim()
+      feed(sim, `${line}\n`)
+      return tailMayContainBlockedSignal(sim.lines)
+    })
+    expect(matched).toEqual([])
     const sim = newSim()
-    feed(sim, 'Press space to select an item\nNo, start without it\n')
-    expect(tailMayContainBlockedSignal(sim.lines)).toBe(false)
-    feed(sim, '       Enable selected\n')
+    feed(sim, '  Space to select · Esc to reject all\n')
     expect(tailMayContainBlockedSignal(sim.lines)).toBe(true)
   })
 })
