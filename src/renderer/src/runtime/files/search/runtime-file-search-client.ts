@@ -27,6 +27,9 @@ import {
 } from './runtime-legacy-quick-open-inventory'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 
+// Why: the host stops at 15 s and sends the matches it has; giving up at 15 s would lose them.
+export const TEXT_SEARCH_REPLY_TIMEOUT_MS = 30_000
+
 export async function searchRuntimeFiles(
   context: RuntimeFileOperationArgs,
   options: SearchOptions,
@@ -65,7 +68,7 @@ export async function searchRuntimeFiles(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...runtimeOptions
     },
-    { timeoutMs: 15_000, signal }
+    { timeoutMs: 15_000, responseTimeoutMs: TEXT_SEARCH_REPLY_TIMEOUT_MS, signal }
   )
 }
 
