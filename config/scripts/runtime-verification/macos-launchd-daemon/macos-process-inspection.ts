@@ -44,6 +44,19 @@ export function codeIdentity(pid: number): Record<string, string | undefined> {
 }
 
 export function memoryMb(pid: number): { footprint: number; rss: number } {
+  if (process.env.ORCA_PROOF_NO_SUDO) {
+    // `top` prints the physical footprint and needs no password.
+    const mem = /(\d+(?:\.\d+)?)([KMG])/.exec(
+      run('/usr/bin/top', ['-l', '1', '-pid', String(pid), '-stats', 'mem'])
+        .split('\n')
+        .at(-1) ?? ''
+    )
+    const unit: Record<string, number> = { K: 1 / 1024, M: 1, G: 1024 }
+    return {
+      footprint: mem ? Number(mem[1]) * unit[mem[2]] : Number.NaN,
+      rss: Number(run('/bin/ps', ['-o', 'rss=', '-p', String(pid)])) / 1024
+    }
+  }
   const summary = run('sudo', ['/usr/bin/vmmap', '--summary', String(pid)])
   const match = /^Physical footprint:\s+([\d.]+)([KMG])/m.exec(summary)
   const scale: Record<string, number> = { K: 1 / 1024, M: 1, G: 1024 }

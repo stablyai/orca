@@ -1,0 +1,1016 @@
+// SCRATCH, CI only: bun-app.mjs <fresh|update|crash|frozen|reboot|downloads|freeze>. NEW is the signed adhoc build, OLD published 1.4.324.
+import { spawn as spawnLoad } from 'node:child_process'
+import { chmodSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { loadavg } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { chromium } from 'playwright-core'
+import { dump } from './inside.mjs'
+import * as m from './mac-app.mjs'
+const { LAB, UD, DOMAIN, WORK, asset, say, verdict, sh, until, exact, alive, terms, file, got } = m
+const OLD = '1.4.324',
+  NEW = process.env.NEW
+const served = NEW.includes('-')
+const good = served && readFileSync(join(LAB, 'dl', NEW, asset)),
+  sum = served && readFileSync(join(LAB, 'dl', NEW, `${asset}.sha256`))
+let mode = 'good',
+  asked = 0
+const srv = createServer((q, r) => {
+  asked++
+  if (mode === 'missing') {
+    r.statusCode = 404
+    return void r.end()
+  }
+  if (q.url.endsWith('.sha256')) {
+    return void r.end(sum)
+  }
+  if (mode === 'corrupt') {
+    const b = Buffer.from(good)
+    b[b.length >> 1] ^= 0xff
+    r.setHeader('content-length', b.length)
+    return void r.end(b)
+  }
+  r.setHeader('content-length', good.length)
+  if (mode === 'cut off') {
+    return void r.write(good.subarray(0, good.length >> 1), () =>
+      setTimeout(() => r.destroy(), 200)
+    )
+  }
+  r.end(good)
+})
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok))
+// A published release is fetched from its real address.
+if (served) {
+  m.serveHelper(`http://127.0.0.1:${srv.address().port}/${asset}`)
+}
+
+const markers = () => sh(`ls "${UD}/runtime/bun-aot-failures" 2>/dev/null`)
+const shells = () => Object.values(terms).map((x) => x.pid)
+const living = () => `${shells().filter(alive).length} of ${shells().length}`
+const project = () => m.cli(['repo', 'add', '--path', WORK, '--json'])
+async function on(runtime, why) {
+  const d = await m.only(runtime)
+  verdict(d.runtime === runtime, `${why}: the daemon runs on ${runtime}`, JSON.stringify(d))
+  return d
+}
+const marked = async (why) =>
+  verdict(
+    /macos-daemon-v4/.test((await until(markers, 15_000)) ?? ''),
+    `${why}: the marker is written`,
+    markers() || 'none'
+  )
+const unmarked = (why) => verdict(!markers(), `${why}: no marker`, markers() || 'none')
+/** A new profile whose terminals run on `runtime`; both have the helper on disk. */
+async function serveOn(runtime, names, settings = {}, env = {}) {
+  m.forget()
+  await m.profile(settings)
+  m.policy(1000, false)
+  await m.open(env)
+  project()
+  await m.term('first')
+  await on('node', 'before the download')
+  await m.download()
+  if (runtime === 'node') {
+    await m.quit()
+    m.policy(1001, true)
+    await m.open(env)
+  }
+  m.forget()
+  await m.restart()
+  for (const n of names) {
+    await m.term(n)
+  }
+  return on(runtime, 'start')
+}
+async function ctrlC(name, runtime, times = 20) {
+  const took = []
+  for (let n = 0; n < times; n++) {
+    await m.type(name, `/usr/bin/yes orca-${n}`)
+    await delay(1500)
+    const t = Date.now()
+    m.cli(['terminal', 'send', '--terminal', terms[name].handle, '--text', '\x03', '--json'])
+    const stopped = await until(
+      () => sh(`/usr/bin/pgrep -P ${terms[name].pid} -x yes`) === '',
+      5000,
+      50
+    )
+    if (stopped) {
+      took.push(Date.now() - t)
+    } else {
+      sh(`/usr/bin/pkill -P ${terms[name].pid} -x yes`)
+    }
+  }
+  const f = `ctrlc-${runtime}`
+  await m.type(name, `echo ok > ${file(f)}`)
+  verdict(
+    took.length === times && (await until(() => got(f), 30_000)),
+    `${runtime}: Ctrl+C stops endless output ${took.length} of ${times} times, then typing works`,
+    `${took.join(' ')} ms`
+  )
+}
+async function fresh() {
+  m.install(NEW)
+  await m.profile()
+  m.policy(1000, false)
+  await m.open()
+  project()
+  await m.term('a')
+  const node = await on('node', 'before the download')
+  await m.identity(node, 'node')
+  await m.heavy('a', 'node')
+  await ctrlC('a', 'node')
+  await m.download()
+  verdict((await m.only()).pid === node.pid, 'the download does not touch the running daemon')
+  await m.same('after the download')
+  m.forget()
+  verdict(await m.restart(), 'Restart terminals works')
+  for (const n of ['b', 'c']) {
+    await m.term(n)
+  }
+  const bun = await on('bun', 'after the restart')
+  await m.identity(bun, 'bun')
+  await m.heavy('b', 'bun')
+  await ctrlC('b', 'bun')
+  await m.quit()
+  await delay(20_000)
+  verdict(alive(bun.pid) && shells().every(alive), 'daemon and shells outlive the app')
+  await m.open()
+  await m.same('quit and reopen')
+  verdict((await m.only()).pid === bun.pid, 'the same Bun daemon serves on')
+  process.kill(exact(m.appPid()), 'SIGKILL')
+  await delay(3000)
+  await m.open()
+  await m.same('the app was killed')
+  unmarked('quit, reopen and a killed app')
+  await m.quit()
+  m.policy(1001, true)
+  await m.open()
+  await m.same('switch off')
+  verdict((await m.only()).pid === bun.pid, 'switch off keeps the running daemon')
+  m.forget()
+  await m.restart()
+  await m.term('e')
+  await on('node', 'switch off and a restart of terminals')
+  // A Bun copy that breaks after its checks.
+  await m.quit()
+  m.policy(1002, false)
+  await m.open()
+  await m.download()
+  await m.quit()
+  const copy = join(m.ready()[0], '..')
+  const exe = join(copy, 'app.noindex/Orca Agents.app/Contents/MacOS/Orca Agents')
+  writeFileSync(exe, '#!/bin/sh\ntrap "" TERM\nwhile :; do sleep 1; done\n')
+  chmodSync(exe, 0o755)
+  const s = statSync(exe)
+  const [v] = readFileSync(join(copy, 'ready-for'), 'utf8').split('\n')
+  writeFileSync(join(copy, 'ready-for'), `${v}\n${s.ino}-${s.size}-${s.mtimeMs}`)
+  await m.open()
+  m.forget()
+  const t = Date.now()
+  await m.restart()
+  await m.term('f')
+  await on('node', 'a Bun daemon that hangs at its start')
+  say(`hung start: ${Date.now() - t} ms with the restart and the terminal`)
+  await marked('hung start')
+  await m.quit()
+  await m.open()
+  await m.same('after the hung start')
+  m.forget()
+  await m.restart()
+  await m.term('g')
+  await on('node', 'hung start, after another app start')
+}
+async function update() {
+  m.install(OLD)
+  await m.profile()
+  await m.open()
+  project()
+  await m.term('a')
+  await m.term('b')
+  await m.identity(await on('node', OLD), `${OLD} node`)
+  await m.type('b', `for i in $(seq 1 100000); do echo $i > ${file('tick')}; sleep 1; done`)
+  await delay(3000)
+  const { b } = terms
+  delete terms.b
+  await m.quit()
+  m.policy(1000, false)
+  m.install(NEW)
+  const loop = async (why) => {
+    const n = Number(got('tick'))
+    await delay(4000)
+    verdict(
+      alive(b.pid) && Number(got('tick')) > n,
+      `${why}: a running loop goes on`,
+      `${n} then ${got('tick')}`
+    )
+  }
+  await m.open()
+  await m.same(`${OLD} to the new build`)
+  say('daemon after the update:', JSON.stringify(await m.only()))
+  await loop('update')
+  await m.download()
+  for (const n of [1, 2]) {
+    await m.quit()
+    await m.open()
+    await m.same(`start ${n} with the helper`)
+    say(`daemon at start ${n} with the helper:`, JSON.stringify(await m.only()))
+    await loop(`start ${n} with the helper`)
+  }
+  await m.term('new')
+  await m.heavy('new', 'updated')
+  unmarked('update')
+  m.forget()
+  await m.restart()
+  await m.term('z')
+  await on('bun', 'terminals restarted after the update')
+}
+/** One crash of the running daemon while the app is open. */
+async function crash() {
+  m.install(NEW)
+  for (const signal of ['SIGKILL', 'SIGSEGV']) {
+    for (const runtime of ['node', 'bun']) {
+      const d = await serveOn(runtime, ['k1', 'k2'])
+      const why = `${signal} of ${runtime}`
+      process.kill(exact(d.pid), signal)
+      const t = Date.now()
+      const next = await until(() => m.daemons().find((x) => x.pid !== d.pid), 60_000, 100)
+      verdict(next, `${why}: a daemon answers within 60 s`, `${Date.now() - t} ms`)
+      await delay(5000)
+      say(`${why}: shells alive ${living()}`)
+      m.forget()
+      await m.term('after')
+      await on('node', why)
+      await (runtime === 'bun' ? marked(why) : unmarked(why))
+      await m.quit()
+      await m.open()
+      await m.same(`${why}, app opened again`)
+      m.forget()
+      await m.restart()
+      await m.term('later')
+      await on('node', `${why}, after another app start`)
+      await m.quit()
+      await m.stopEverything()
+    }
+  }
+}
+async function frozen() {
+  m.install(NEW)
+  for (const runtime of ['node', 'bun']) {
+    const d = await serveOn(runtime, ['z1', 'z2'])
+    process.kill(exact(d.pid), 'SIGSTOP')
+    await delay(60_000)
+    say(`${runtime} frozen 60 s, app open: ${JSON.stringify(m.daemons())}, shells ${living()}`)
+    if (alive(d.pid)) {
+      process.kill(exact(d.pid), 'SIGCONT')
+    }
+    await delay(5000)
+    say(`${runtime} thawed: shells ${living()}, marker ${markers() || 'none'}`)
+    await m.same(`${runtime} thawed`)
+    await m.quit()
+    const last = await m.only()
+    process.kill(exact(last.pid), 'SIGSTOP')
+    const t = Date.now()
+    await m.open()
+    say(`${runtime} frozen, app closed: shells ${living()} after the start`)
+    m.forget()
+    await m.term('after')
+    verdict(
+      Date.now() - t < 90_000,
+      `${runtime} frozen: a terminal works within 90 s`,
+      `${Date.now() - t} ms`
+    )
+    verdict(!alive(last.pid), `${runtime} frozen: the old daemon is gone`, last.pid)
+    await on('node', `${runtime} frozen`)
+    if (runtime === 'bun') {
+      await marked('bun frozen')
+      await m.quit()
+      await m.open()
+      m.forget()
+      await m.restart()
+      await m.term('later')
+      await on('node', 'bun frozen, after another app start')
+    }
+    if (alive(last.pid)) {
+      process.kill(exact(last.pid), 'SIGKILL')
+    }
+    await m.quit()
+    await m.stopEverything()
+  }
+}
+async function reboot() {
+  m.install(NEW)
+  for (const how of ['orderly', 'power cut']) {
+    const d = await serveOn('bun', ['r1', 'r2'])
+    const old = shells()
+    if (how === 'orderly') {
+      await m.quit()
+      process.kill(exact(d.pid), 'SIGTERM')
+      verdict(await until(() => !alive(d.pid), 10_000, 50), 'orderly: the daemon ends on SIGTERM')
+    } else {
+      process.kill(exact(m.appPid()), 'SIGKILL')
+      process.kill(exact(d.pid), 'SIGKILL')
+    }
+    sh(`/bin/launchctl bootout ${DOMAIN}/${d.launchd} 2>/dev/null`)
+    await m.stopEverything()
+    old.filter(alive).forEach((p) => process.kill(exact(p), 'SIGKILL'))
+    const records = sh(`find "${UD}" -name 'bun-daemon-run-*.json'`).split('\n').filter(Boolean)
+    say(`${how}: run records left: ${records.length}`)
+    verdict(records.length === (how === 'orderly' ? 0 : 1), `${how}: the run record is as expected`)
+    for (const r of records) {
+      const run = JSON.parse(readFileSync(r, 'utf8'))
+      say(`${how}: boot id of the record: ${run.bootId}`)
+      writeFileSync(r, JSON.stringify({ ...run, bootId: '00000000-0000-4000-8000-000000000001' }))
+    }
+    await m.open()
+    m.forget()
+    await m.term('back')
+    await on('bun', `${how}, after the start`)
+    unmarked(how)
+    await m.quit()
+    await m.stopEverything()
+  }
+}
+async function downloads() {
+  m.install(NEW)
+  for (mode of ['missing', 'corrupt', 'cut off']) {
+    asked = 0
+    m.forget()
+    await m.profile()
+    m.policy(1000, false)
+    await m.open()
+    project()
+    await m.term('a')
+    await until(() => asked > 0, 150_000, 1000)
+    await delay(25_000)
+    const left = sh(`ls "${UD}/daemon-host/macos" | grep -i staging`)
+    verdict(
+      asked > 0 && !m.ready().length && !left,
+      `${mode} helper: nothing installed, nothing left`,
+      `${asked} requests ${left}`
+    )
+    await m.same(`${mode} helper`)
+    m.forget()
+    await m.restart()
+    await m.term('b')
+    await on('node', `${mode} helper`)
+  }
+}
+/** Does the end of a flood reach the screen? The window is really shown, so this is for CI only. */
+async function freeze() {
+  m.install(NEW)
+  const size = Number(process.env.FLOODS ?? 125),
+    count = { node: [0, 0], bun: [0, 0] }
+  const seen = `[...document.querySelectorAll('.xterm-rows')].filter((e) => e.checkVisibility()).map((e) => e.innerText.replaceAll('\\u00a0', ' ')).join('\\n')`
+  const wait = (text, ms) =>
+    m.page(
+      `new Promise((ok) => { const t = performance.now(); const look = () => { const s = ${seen}; if (s.includes(${JSON.stringify(text)})) return ok(Math.round(performance.now() - t)); if (performance.now() - t > ${ms}) return ok('LAST ' + s.trim().split('\\n').slice(-3).join(' / ')); setTimeout(look, 50) }; look() })`,
+      ms + 20_000
+    )
+  for (const [block, runtime] of ['node', 'bun', 'bun', 'node'].entries()) {
+    const d = await serveOn(
+      runtime,
+      ['flood'],
+      { terminalGpuAcceleration: 'off' },
+      { ORCA_BACKGROUND_LAUNCH: '' }
+    )
+    m.cli(['terminal', 'switch', '--terminal', terms.flood.handle, '--json'])
+    await delay(3000)
+    const shown = await m.page('document.visibilityState')
+    await m.type('flood', 'echo look-$((40+2))')
+    const first = await wait('look-42', 20_000)
+    if (
+      !verdict(
+        shown.value === 'visible' && typeof first.value === 'number',
+        `${runtime} block ${block}: the terminal is on screen`,
+        JSON.stringify([shown, first])
+      )
+    ) {
+      return
+    }
+    const ms = []
+    for (let i = 0; i < size; i++) {
+      const id = `${block}x${i}`
+      const begun = file(`begun-${id}`)
+      if (
+        !(await m.type(
+          'flood',
+          `echo > ${begun}; /usr/bin/seq -f %.0f 1 1000000; echo done-${id}-$((40+2))`
+        ))
+      ) {
+        say(`${runtime} HARNESS ${id}: not sent`)
+        continue
+      }
+      const r = await wait(`done-${id}-42`, 45_000)
+      count[runtime][0]++
+      if (typeof r.value === 'number') {
+        ms.push(r.value)
+        continue
+      }
+      if (sh(`ls ${begun} 2>/dev/null`) === '') {
+        count[runtime][0]--
+        say(`${runtime} HARNESS ${id}: never started ${JSON.stringify(r)}`)
+        continue
+      }
+      count[runtime][1]++
+      const held = JSON.stringify(
+        m.cli(['terminal', 'read', '--terminal', terms.flood.handle, '--limit', '5', '--json'])
+          .result ?? {}
+      )
+      const later = await wait(`done-${id}-42`, 15_000)
+      await m.type('flood', '')
+      const enter = await wait(`done-${id}-42`, 10_000)
+      say(
+        `${runtime} FROZEN ${id}: ${JSON.stringify({ r, read: held.includes(`done-${id}-42`), held: held.slice(-300), later, enter, seq: sh('/usr/bin/pgrep -x seq'), daemon: alive(d.pid) })}`
+      )
+    }
+    ms.sort((a, b) => a - b)
+    say(
+      `${runtime} block ${block}: ${ms.length} complete, median ${ms[ms.length >> 1]} ms, max ${ms.at(-1)} ms`
+    )
+    await on(runtime, `block ${block} end`)
+    await m.quit()
+    await m.stopEverything()
+  }
+  say(`FREEZE ${JSON.stringify(count)}`)
+}
+/** Turned off on the version that is running: when do live terminals leave Bun? */
+async function switchoff() {
+  m.install(NEW)
+  // In the running app, as the setting's own switch does; orca-data.json is only read on the first start.
+  const optOut = () =>
+    m.page(
+      'window.api.settings.set({ experimentalBunAotRuntime: false, experimentalBunAotRuntimeOptOut: true })'
+    )
+  for (const how of ['kill switch', 'opted out']) {
+    const bun = await serveOn('bun', ['s1', 's2'])
+    if (how === 'opted out') {
+      await optOut()
+      await delay(5000)
+      verdict((await m.only()).pid === bun.pid, `${how}, app still open: the same Bun daemon`)
+      await m.same(`${how}, app still open`)
+    }
+    await m.quit()
+    if (how === 'kill switch') {
+      m.policy(1001, true)
+    }
+    for (const n of [1, 2]) {
+      await m.open()
+      if (how === 'opted out') {
+        verdict(
+          (await m.page('window.api.settings.get()')).value?.experimentalBunAotRuntime === false,
+          `${how}: the app sees it`
+        )
+      }
+      await m.same(`${how}, app start ${n}`)
+      verdict(
+        (await m.only()).pid === bun.pid,
+        `${how}, app start ${n}: live terminals stay on the same Bun daemon`
+      )
+      await delay(70_000)
+      verdict(
+        alive(bun.pid) && shells().every(alive),
+        `${how}, app start ${n}: a clean-up later they still do`,
+        `Bun copies on disk ${m.ready().length}`
+      )
+      await m.quit()
+    }
+    // As after a restart of the computer: daemon and shells are gone, the app starts a new daemon.
+    process.kill(exact(bun.pid), 'SIGTERM')
+    await until(() => !alive(bun.pid), 10_000, 50)
+    sh(`/bin/launchctl bootout ${DOMAIN}/${bun.launchd} 2>/dev/null`)
+    shells()
+      .filter(alive)
+      .forEach((p) => process.kill(exact(p), 'SIGKILL'))
+    m.forget()
+    await m.open()
+    await m.term('fresh')
+    await on('node', `${how}, a new daemon after the old one ended`)
+    unmarked(how)
+    await delay(70_000)
+    verdict(!m.ready().length, `${how}: the unused Bun copy is deleted`, m.ready().join())
+    await m.same(`${how}, on Node`)
+    await m.quit()
+    await m.stopEverything()
+  }
+}
+const N = 12
+/** Lines of each long terminal that the renderer holds, by showing every one. */
+async function lines(why, wanted) {
+  const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+  const held = {}
+  try {
+    const p = browser
+      .contexts()[0]
+      .pages()
+      .find((x) => !/devtools/.test(x.url()))
+    const list = m.cli(['terminal', 'list', '--json']).result?.terminals ?? []
+    let last = `${list.length} listed`
+    for (const { handle } of list) {
+      m.cli(['terminal', 'switch', '--terminal', handle, '--json'])
+      await delay(2000)
+      const text = await until(
+        () =>
+          dump(p).then(
+            (d) => d.lines.map((l) => l[0]).join('\n'),
+            (e) => ((last = e.message), null)
+          ),
+        15_000
+      )
+      const rows = [...(text ?? '').matchAll(/T(\d+) row (\d+);/g)]
+      if (rows.length) {
+        held[rows[0][1]] = new Set(rows.map((r) => r[2])).size
+      }
+    }
+    if (Object.keys(held).length < N) {
+      say(`${why}: read ${Object.keys(held).length} of ${N}, last trouble: ${last}`)
+    }
+  } finally {
+    await browser.close()
+  }
+  const all = Object.values(held)
+  const short = all.filter((x) => x < 4900).length
+  const text = `${all.length} terminals, ${short} short: ${JSON.stringify(held)}`
+  if (wanted) {
+    verdict(
+      all.length === N && short === 0,
+      `${why}: all ${N} terminals have their full scrollback`,
+      text
+    )
+  } else {
+    say(`${why}: ${text}`)
+  }
+}
+/** The app's own updater with 12 long live terminals: Node to Bun, reopened twice, then back to Node. */
+async function updater() {
+  // CI only: hidden windows may hold back what a user would see.
+  const shown = { ORCA_BACKGROUND_LAUNCH: '' }
+  m.install(OLD)
+  await m.profile()
+  m.policy(1000, false, true)
+  await m.open(shown)
+  project()
+  for (let i = 0; i < N; i++) {
+    await m.term(`t${i}`)
+    await m.type(`t${i}`, `clear; seq -f "T${i} row %g;" 1 8000`)
+  }
+  await on('node', OLD)
+  await delay(5000)
+  await lines(`${OLD} before any restart`, true)
+  await delay(8000)
+  await m.quit()
+  await m.open(shown)
+  await m.same(`${OLD} reopened`)
+  await lines(
+    `${OLD} reopened (without the scrollback fix, only to see that short ones are noticed)`
+  )
+  await m.type('t0', `for i in $(seq 1 100000); do echo $i > ${file('tick')}; sleep 1; done`)
+  const loop = terms.t0
+  delete terms.t0
+  const ticks = async (why) => {
+    const n = Number(got('tick'))
+    await delay(4000)
+    verdict(
+      alive(loop.pid) && Number(got('tick')) > n,
+      `${why}: a running loop goes on`,
+      `${n} then ${got('tick')}`
+    )
+  }
+  const status = async () =>
+    JSON.stringify((await m.page('window.api.updater.getStatus()')).value ?? {})
+  await m.page('window.api.updater.check()')
+  let s = await until(
+    async () => {
+      const x = await status()
+      return /available|downloaded|error/.test(x) && !/checking/.test(x) && x
+    },
+    120_000,
+    2000
+  )
+  if (!verdict(s?.includes(NEW) && !/error/.test(s), `${OLD} offers ${NEW}`, s)) {
+    return
+  }
+  await m.page('window.api.updater.download()')
+  s = await until(
+    async () => {
+      const x = await status()
+      return /"downloaded"|error/.test(x) && x
+    },
+    900_000,
+    3000
+  )
+  if (!verdict(/"downloaded"/.test(s ?? ''), 'the update is downloaded', s)) {
+    return
+  }
+  const early = await until(
+    () => m.ready().find((r) => readFileSync(r, 'utf8').startsWith(NEW)),
+    180_000,
+    1000
+  )
+  verdict(early, `the Bun helper of ${NEW} is fetched from its real address before the update`)
+  await m.same('update downloaded')
+  const before = m.appPid()
+  say('install:', JSON.stringify(await m.page('window.api.updater.quitAndInstall()', 60_000)))
+  verdict(
+    await until(
+      () => sh(`/usr/bin/defaults read ${m.APP}/Contents/Info CFBundleShortVersionString`) === NEW,
+      300_000,
+      1000
+    ),
+    `the app replaced itself with ${NEW}`
+  )
+  await until(() => !alive(before), 60_000)
+  await delay(5000)
+  if (m.appPid()) {
+    say(`it reopened as ${m.appPid()}`)
+    await delay(10_000)
+    await m.quit()
+  } else {
+    say('it did not reopen by itself (started by a launchd job here)')
+  }
+  await m.open(shown)
+  const bun = await on('bun', 'the first start after the update')
+  await m.identity(bun, 'bun after the update')
+  await m.same('Node to Bun')
+  await ticks('Node to Bun')
+  await lines('Node to Bun', true)
+  for (const n of [1, 2, 3]) {
+    await delay(8000)
+    await m.quit()
+    await m.open(shown)
+    await m.same(`Bun, reopened ${n}`)
+    await lines(`Bun, reopened ${n}`, true)
+  }
+  verdict((await m.only()).pid === bun.pid, 'the same Bun daemon served all of it')
+  unmarked('the update')
+  await m.quit()
+  // Nobody here can sign a later version, so an older one takes the terminals back to Node.
+  m.policy(1001, true, true)
+  m.install(OLD)
+  await m.open(shown)
+  await on('node', `Bun to Node (${OLD}, switch off)`)
+  await m.same('Bun to Node')
+  await ticks('Bun to Node')
+  await delay(8000)
+  await m.quit()
+  m.install(NEW)
+  await m.open(shown)
+  await on('node', `${NEW} again, switch off`)
+  await m.same('back on the new version')
+  await ticks('back on the new version')
+  await lines('after Bun to Node, read by the new version', true)
+}
+/** The daemon dies at once (kill -9). What happens to its terminal host, shells and programs, on Node and on Bun? */
+async function hostcrash() {
+  m.install(NEW)
+  const ROUNDS = 3
+  const script = join(LAB, 'program.sh')
+  writeFileSync(
+    script,
+    'if [ "$2" = stubborn ]; then trap "" HUP TERM; fi\necho $$ > "$1"\nwhile :; do sleep 1; done\n'
+  )
+  const hosts = () =>
+    sh('/bin/ps axww -o pid=,etime=,args= | grep "[o]rca-terminal-host --listen"')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => Number(l.trim().split(/\s+/)[0]))
+  const load = async (tag) => {
+    m.forget()
+    const pids = {}
+    for (const kind of ['idle', 'program', 'stubborn']) {
+      const name = `${tag}-${kind}`
+      await m.term(name)
+      pids[`${kind} shell`] = terms[name].pid
+      if (kind !== 'idle') {
+        rmSync(file(`${name}-p`), { force: true })
+        await m.type(name, `/bin/sh ${script} ${file(`${name}-p`)} ${kind}`)
+        pids[kind] = Number(await until(() => got(`${name}-p`), 20_000)) || 0
+      }
+    }
+    return pids
+  }
+  /** Seconds after the crash at which each process was gone; null = still there at the end. */
+  const watch = async (pids, from, ms) => {
+    const gone = Object.fromEntries(Object.keys(pids).map((k) => [k, null]))
+    await until(
+      () => {
+        for (const [k, p] of Object.entries(pids)) {
+          if (gone[k] === null && !alive(p)) {
+            gone[k] = Math.round((Date.now() - from) / 1000)
+          }
+        }
+        return Object.values(gone).every((v) => v !== null)
+      },
+      ms,
+      500
+    )
+    return gone
+  }
+  // One crash sends the next daemon to Node; without its records the next round starts on Bun again.
+  const forgive = () =>
+    sh(
+      `find "${UD}" -name 'bun-daemon-run-*.json' -delete; rm -rf "${UD}/runtime/bun-aot-failures"`
+    )
+  const rows = []
+  const note = (row) => (rows.push(row), say(`HOST ${JSON.stringify(row)}`))
+  for (const runtime of ['node', 'bun']) {
+    await serveOn(runtime, ['start'])
+    await m.quit()
+    for (let i = 0; i < ROUNDS * 3; i++) {
+      const how = ['app stays closed', 'app opened 5 s later', 'app open'][i % 3]
+      forgive()
+      await m.open()
+      const d = await m.only()
+      if (d.runtime !== runtime) {
+        await m.restart()
+      }
+      const pids = await load(`${runtime}${i}`)
+      const daemon = await on(runtime, `${how}, before the crash`)
+      const before = hosts()
+      verdict(before.length === 1 && Object.values(pids).every(alive), `${how}: one host, all running`)
+      if (how !== 'app open') {
+        await m.quit()
+      }
+      const from = Date.now()
+      process.kill(exact(daemon.pid), 'SIGKILL')
+      const all = { host: before[0], ...pids }
+      const row = { runtime, how }
+      if (how === 'app stays closed') {
+        row.gone = await watch(all, from, 240_000)
+      } else {
+        const watching = watch(all, from, 240_000)
+        if (how === 'app opened 5 s later') {
+          await delay(5000)
+          await m.open()
+        }
+        m.forget()
+        await m.term(`${runtime}${i}-next`)
+        row.usableAfterS = Math.round((Date.now() - from) / 1000)
+        const next = await m.only()
+        row.next = next.runtime
+        row.sameHost = hosts().includes(before[0])
+        row.gone = await watching
+        row.hostsAtEnd = hosts().length
+        row.marker = markers() !== ''
+      }
+      note(row)
+      await m.quit()
+      await m.stopEverything()
+    }
+    // Crash after crash: does anything pile up?
+    const seen = []
+    const counts = []
+    for (let i = 0; i < 10; i++) {
+      forgive()
+      await m.open()
+      if ((await m.only()).runtime !== runtime) {
+        await m.restart()
+      }
+      const pids = await load(`${runtime}-pile${i}`)
+      const daemon = await on(runtime, `crash ${i + 1} of 10`)
+      seen.push(...Object.values(pids), ...hosts())
+      await m.quit()
+      process.kill(exact(daemon.pid), 'SIGKILL')
+      counts.push([hosts().length, [...new Set(seen)].filter(alive).length])
+    }
+    await delay(120_000)
+    note({
+      runtime,
+      how: '10 crashes in a row',
+      hostsAndAllAfterEach: counts,
+      hosts2MinLater: hosts().length,
+      all2MinLater: [...new Set(seen)].filter(alive).length
+    })
+    await m.stopEverything()
+  }
+  const of = (runtime, how) => rows.filter((r) => r.runtime === runtime && r.how === how)
+  const latest = (list) => Math.max(...list.flatMap((r) => Object.values(r.gone).map((v) => v ?? 999)))
+  for (const how of ['app stays closed', 'app opened 5 s later', 'app open']) {
+    const [n, b] = [latest(of('node', how)), latest(of('bun', how))]
+    verdict(b <= n + 10, `${how}: Bun leaves nothing longer than Node does`, `last gone: Node ${n} s, Bun ${b} s`)
+  }
+  const [n, b] = ['node', 'bun'].map((r) => of(r, '10 crashes in a row')[0])
+  verdict(
+    b.hosts2MinLater <= n.hosts2MinLater && b.all2MinLater <= n.all2MinLater,
+    'after 10 crashes Bun leaves no more than Node',
+    `Node ${n.hosts2MinLater}/${n.all2MinLater}, Bun ${b.hosts2MinLater}/${b.all2MinLater}`
+  )
+}
+/** A Mac that comes from 1.4.320, opts in, downloads the helper and starts again: does the terminal service start, and what if launchctl is slow? */
+async function startfail() {
+  const { spawn } = await import('node:child_process')
+  const holder = join(LAB, 'hold'), seen = join(LAB, 'bootstraps.txt'), log = join(LAB, 'app-log.txt')
+  say(sh(`/usr/bin/clang -O2 -o ${holder} lab/macd/hold.c 2>&1`) || 'hold built')
+  let watcher
+  const hold = async (ms, before = 0) => {
+    watcher?.kill('SIGKILL')
+    watcher = spawn(holder, [String(ms), String(before), seen], { stdio: 'ignore' })
+    await delay(500)
+  }
+  const size = (f) => { try { return statSync(f).size } catch { return 0 } }
+  let logAt = 0, seenAt = 0
+  const mark = () => ((logAt = size(log)), (seenAt = size(seen)))
+  const since = (f, at) => { try { return readFileSync(f).subarray(at).toString() } catch { return '' } }
+  const lines = () => since(log, logAt).split('\n').filter((l) => /\[daemon\]|STARTUP FAILED|launchctl/.test(l)).map((l) => l.slice(0, 260))
+  /** One app start, then a new terminal; what the user gets and what the app logged. */
+  const start = async (row, name) => {
+    mark()
+    const t = Date.now()
+    await m.open()
+    const live = Object.keys(terms)
+    if (live.length) await m.same(`${row.what}: start`)
+    await m.term(name)
+    row.terminalAfterS = Math.round((Date.now() - t) / 1000)
+    await delay(2000)
+    row.log = lines()
+    row.failed = row.log.some((l) => /STARTUP FAILED/.test(l))
+    row.bootstraps = since(seen, seenAt).trim().split('\n').map((l) => l.replace(/^\d+ /, ''))
+    row.daemons = m.daemons().map((d) => `${d.runtime} ${d.launchd || 'fork'}`)
+    row.marker = markers()
+    row.kept = live.map((n) => alive(terms[n].pid))
+    say(`START ${JSON.stringify(row)}`)
+    return row
+  }
+  const VERSIONS = [NEW]
+  /** 1.4.320 with live terminals, then `v` with its own download. */
+  const arrive = async (v) => {
+    m.forget()
+    m.install('1.4.320')
+    await m.profile()
+    await m.open()
+    project()
+    await m.term('old1')
+    await m.term('old2')
+    await m.quit()
+    m.policy(1000, false)
+    m.install(v)
+  }
+  const lost = (r) => verdict(r.kept.every(Boolean), `${r.what}: no live terminal is lost`, JSON.stringify(r.kept))
+  for (const v of VERSIONS) {
+    // Exactly the user's path, on a slow disk.
+    for (let i = 0; i < 6; i++) {
+      await hold(0)
+      await arrive(v)
+      slow(true)
+      lost(await start({ v, what: `${v} natural ${i}, update from 1.4.320 with live terminals` }, `n${i}a`))
+      slow(false)
+      await m.download()
+      slow(true)
+      await m.quit()
+      lost(await start({ v, what: `${v} natural ${i}, start with the helper, live terminals` }, `n${i}b`))
+      slow(false)
+      await m.quit()
+      // No terminals left: the old daemon is gone and this start launches Bun for the first time.
+      for (const d of m.daemons()) process.kill(exact(d.pid), 'SIGTERM')
+      await until(() => !m.daemons().length, 15_000)
+      m.forget()
+      slow(true)
+      await delay(5000)
+      const r = await start({ v, what: `${v} natural ${i}, first Bun start, slow disk` }, `n${i}c`)
+      verdict(!r.failed, `${r.what}: the terminal service starts`, r.bootstraps.join(' '))
+      slow(false)
+      await m.quit()
+    }
+    // launchctl held past its 10 s, at once and just after it asked launchd.
+    for (const runtime of ['node', 'bun']) {
+      for (const before of [0, 8]) {
+        const what = `${v} ${runtime}, launchctl held ${before ? 'after' : 'before'} its request`
+        await m.stopEverything()
+        await serveHeld(v, runtime)
+        for (const d of m.daemons()) process.kill(exact(d.pid), 'SIGTERM')
+        await until(() => !m.daemons().length, 15_000)
+        m.forget()
+        await hold(14_000, before)
+        await start({ v, runtime, what: `${what}, no daemon running` }, 'h1')
+        await hold(0)
+        await delay(20_000)
+        say(`${what}: 20 s later daemons ${JSON.stringify(m.daemons())}`)
+        await m.quit()
+        say(`${what}: shells after the quit ${living()}`)
+        m.forget()
+        const again = await start({ v, runtime, what: `${what}, next app start` }, 'h2')
+        verdict(!again.failed && again.daemons.length === 1, `${what}: the next app start works`, again.daemons.join())
+        await m.quit()
+      }
+    }
+    // The update itself, with live terminals and launchctl held.
+    await arrive(v)
+    await hold(14_000)
+    lost(await start({ v, what: `${v} update from 1.4.320, live terminals, launchctl held` }, 'u1'))
+    await hold(0)
+    await m.quit()
+    lost(await start({ v, what: `${v} the start after that` }, 'u2'))
+    await m.quit()
+    await m.stopEverything()
+  }
+  async function serveHeld(v, runtime) {
+    m.forget()
+    m.install(v)
+    await m.profile()
+    m.policy(1000, false)
+    await m.open()
+    project()
+    await m.term('first')
+    await m.download()
+    await m.quit()
+    if (runtime === 'node') m.policy(1001, true)
+  }
+  watcher?.kill('SIGKILL')
+}
+/** Disk and processor load as in STARTFAIL. */
+let load = []
+const slow = (on) => {
+  load.forEach((c) => { try { process.kill(-c.pid, 'SIGKILL') } catch {} })
+  load = []
+  sh(`rm -f ${LAB}/fill-*`)
+  if (on) {
+    const run = (c) => load.push(spawnLoad('/bin/bash', ['-c', c], { stdio: 'ignore', detached: true }))
+    for (const i of [1, 2, 3]) run(`while :; do dd if=/dev/zero of=${LAB}/fill-${i} bs=1m count=1500 2>/dev/null; sync; done`)
+    for (const _ of [1, 2]) run('while :; do find /Applications /System/Library /usr -type f -exec cat {} + >/dev/null 2>&1; done')
+    run('while :; do sudo purge; sleep 2; done')
+    for (const _ of [1, 2]) run('yes >/dev/null')
+  }
+}
+/** Quit times at the step where all six quits of STARTFAIL were slow; QUITTIME in RULE.txt. */
+async function quittime() {
+  const log = join(LAB, 'app-log.txt'), root = join(UD, 'daemon-host/macos')
+  const ARMS = {
+    'a 1.4.326 no load': { v: NEW, load: false, optIn: true },
+    'b 1.4.326 load': { v: NEW, load: true, optIn: true },
+    'c 1.4.324 load': { v: OLD, load: true, optIn: true },
+    'd 1.4.326 load, opt-in off': { v: NEW, load: true, optIn: false }
+  }
+  const names = Object.keys(ARMS), rows = []
+  const staging = () => { try { return readdirSync(root).filter((n) => n.includes('staging')) } catch { return [] } }
+  const tools = () => sh(`/bin/ps axww -o pid=,ppid=,args= | awk '$2==${m.appPid() || -1}' | grep -v -- --type= | cut -c1-160`).split('\n').filter(Boolean)
+  for (let round = 0; round < 6; round++) {
+    for (let k = 0; k < 4; k++) {
+      const arm = names[(round + k) % 4], { v, load, optIn } = ARMS[arm]
+      m.forget()
+      m.install('1.4.320')
+      await m.profile({ experimentalBunAotRuntime: optIn })
+      await m.open()
+      project()
+      await m.term('old1')
+      await m.term('old2')
+      await m.quit()
+      m.policy(1000, false, v === OLD)
+      m.install(v)
+      const openedAt = Date.now()
+      slow(load)
+      await m.open()
+      await m.same(arm)
+      await m.term('new')
+      slow(false)
+      if (optIn) await m.download()
+      while (Date.now() - openedAt < 120_000) await delay(1000)
+      slow(load)
+      const pid = exact(m.appPid())
+      const row = { arm, round, order: k, ageS: Math.round((Date.now() - openedAt) / 1000), helperReady: m.ready().length, stagingAtQuit: staging(), childrenAtQuit: tools(), load1: loadavg()[0] }
+      let at = statSync(log).size, sampled = false
+      row.log = []
+      row.stagingDuringQuit = false
+      const t = Date.now()
+      process.kill(pid, 'SIGTERM')
+      while (alive(pid) && Date.now() - t < 600_000) {
+        row.stagingDuringQuit ||= staging().length > 0
+        const n = statSync(log).size
+        if (n > at) {
+          const text = readFileSync(log).subarray(at).toString()
+          at = n
+          for (const l of text.split('\n').filter(Boolean)) row.log.push(`${Date.now() - t} ms ${l.slice(0, 200)}`)
+        }
+        if (!sampled && Date.now() - t > 40_000) {
+          sampled = true
+          spawnLoad('/usr/bin/sample', [String(pid), '3', '-file', join(LAB, `sample-${round}-${k}.txt`)], { stdio: 'ignore' })
+        }
+        await delay(50)
+      }
+      row.quitMs = Date.now() - t
+      row.finished = !alive(pid)
+      slow(false)
+      row.kept = Object.values(terms).map((x) => alive(x.pid))
+      row.log = row.log.slice(0, 40)
+      rows.push(row)
+      say(`QUIT ${JSON.stringify(row)}`)
+    }
+  }
+  for (const arm of names) {
+    const q = rows.filter((r) => r.arm === arm).map((r) => r.quitMs).sort((x, y) => x - y)
+    say(`QUITS ${arm}: median ${(q[2] + q[3]) / 2} ms, all ${q.join(' ')}`)
+  }
+  verdict(rows.length === 24 && rows.every((r) => r.finished), 'all 24 quits finished within 10 minutes')
+  verdict(rows.every((r) => r.kept.length === 3 && r.kept.every(Boolean)), 'no live terminal is lost over a quit')
+  await m.stopEverything()
+}
+const part = process.argv[2]
+say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
+try {
+  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime }[part]()
+} catch (e) {
+  verdict(false, `${part} ended early`, e.stack)
+}
+await m.stopEverything()
+sh(`cp -R "${UD}/logs" "${LAB}/logs-${part}" 2>/dev/null`)
+say(`app ${part}: ${m.failures() ? `${m.failures()} FAILED` : 'all passed'}`)
+process.exit(m.failures() ? 1 : 0)

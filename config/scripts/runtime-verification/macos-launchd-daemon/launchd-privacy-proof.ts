@@ -61,6 +61,14 @@ export async function recordPrivacy(state: 'node' | 'bun-jit' | 'fallback'): Pro
   const askedAt = new Date()
   const status = await session.shell('privacy', `"${probe}" > "${answer}"; echo $?`)
   check(status === '0', `the terminal's probe ran (${status})`)
+  if (process.env.ORCA_PROOF_EXTRA) {
+    const extra = join(profile.userData, 'extra.txt')
+    await session.shell(
+      'privacy',
+      `/bin/sh "${process.env.ORCA_PROOF_EXTRA}" > "${extra}" 2>&1; echo $?`
+    )
+    report.extra = readFileSync(extra, 'utf8').split('\n')
+  }
   let asked = privacyLogBetween(askedAt)
   while (asked.length === 0 && Date.now() - askedAt.getTime() < 20_000) {
     await delay(1000)
