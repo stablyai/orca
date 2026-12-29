@@ -174,6 +174,19 @@ export class LarkRouter {
     await onUnaskedMessage({ app, bot, event, text: text ?? '' })
   }
 
+  /** Whether the word "stop" needs nothing more: it stopped the chain, or was said to a colleague. */
+  private async stopsChain(
+    asker: Parameters<typeof larkRoleNow>[1],
+    { appId, threadId }: LarkThreadRecord,
+    toAssistant: boolean
+  ): Promise<boolean> {
+    if (!larkRoleNow(this.deps, asker)) {
+      return false
+    }
+    const id = larkConversationExternalId(appId, threadId)
+    return Boolean(await this.deps.onStopRequested?.(appId, id)) || !toAssistant
+  }
+
   private async routeAdmitted(
     receivedBy: LarkAppCredential,
     event: LarkInboundMessageEvent,
@@ -195,11 +208,9 @@ export class LarkRouter {
     // in a thread, which never wakes a chat that was left nor answers a stranger.
     const quotedBot =
       inChain && !mentionedBot ? await this.deps.quotesAssistant?.(app, event) : undefined
-    const asker = { app, bot, event, isGroup, mentionedBot: true }
-    if (inChain && isLarkStopWord(text ?? '') && larkRoleNow(this.deps, asker)) {
-      const id = larkConversationExternalId(app.appId, inChain.threadId)
-      // To a colleague the word is no question, so it only stops.
-      if ((await this.deps.onStopRequested?.(app.appId, id)) || !(mentionedBot || quotedBot)) {
+    if (inChain && isLarkStopWord(text ?? '')) {
+      const asker = { app, bot, event, isGroup, mentionedBot: true }
+      if (await this.stopsChain(asker, inChain, mentionedBot || quotedBot === true)) {
         return
       }
     }

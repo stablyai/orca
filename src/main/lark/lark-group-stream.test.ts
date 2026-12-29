@@ -2,8 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
@@ -367,7 +367,7 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     messagesById[asked] = messageBy(asked, APP_SCOUT, 'app', 'Which day?')
     messagesById.om_book = messageBy('om_book', 'ou_owner_ada', 'user', 'book a table')
     const say = (id: string, parentId: string) =>
-      g.say({ id, text: 'Friday', rootId: 'om_book', parentId, createTime: `${Date.now() + 1000}` })
+      g.say({ id, text: 'Friday', rootId: 'om_book', parentId, createTime: '4000000000000' })
     // Said to the colleague who asked.
     await say('om_aside', 'om_book')
     await say('om_friday', asked)

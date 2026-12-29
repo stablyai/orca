@@ -1,6 +1,6 @@
 // Answers in a normal group's message stream: quoted there, one chat per chain of quotes, as in a Telegram group.
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import { isOwnLarkMessage } from './lark-action-context'
 import table from './lark-card-word-table.json'
 import type { LarkAppCredential } from './lark-credential-store'

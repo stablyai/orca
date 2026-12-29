@@ -1,5 +1,5 @@
 // What the Feishu/Lark reply drainer reads and calls.
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { LarkBackgroundWork } from './lark-group-stream'
 import type { LarkRestClient } from './lark-rest-client'
