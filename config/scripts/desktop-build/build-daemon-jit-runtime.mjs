@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
-import { bunAotDaemonTrimRemove, bunAotTrim, runBunAotBuild } from './bun-aot-compile.mjs'
+import { bunAotDaemonTrimRemove, runBunAotBuild } from './bun-aot-compile.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
 import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 import { assertMacBunUuid, compileWithBun } from './mac-bun-compiler.mjs'
@@ -32,7 +32,7 @@ const appVersion =
     : argv[versionIndex + 1]
 const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
 const recordOrder = argv.includes('--record-order')
-// macOS takes no startup order or strict eval ban: they are unproven there, and starts must not get slower.
+// macOS takes no trim, startup order or strict eval ban: trimmed builds start slower there (more __TEXT segments).
 const isMac = process.platform === 'darwin'
 const disableAotOrder = argv.includes('--no-aot-order')
 const orderFilePath = join(ROOT, 'config/scripts/desktop-build/orca-daemon-aot.order')
@@ -85,8 +85,12 @@ try {
         autoloadDotenv: false,
         autoloadBunfig: false,
         functionSource: false,
-        ...(isMac ? {} : { disallowCodeGenerationFromStrings: 'strict' }),
-        trim: bunAotTrim(process.platform, bunAotDaemonTrimRemove(process.platform))
+        ...(isMac
+          ? {}
+          : {
+              disallowCodeGenerationFromStrings: 'strict',
+              trim: { remove: bunAotDaemonTrimRemove(process.platform) }
+            })
       }
     },
     ROOT,
