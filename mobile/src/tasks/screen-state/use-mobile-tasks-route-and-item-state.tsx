@@ -48,7 +48,7 @@ import type {
   ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
-import { useTaskItemFailures } from '../item-detail/use-task-item-failures'
+import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
 import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
 import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
@@ -199,9 +199,9 @@ export function useMobileTasksRouteAndItemState() {
   const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
   // An item's failure is kept under its name; without an item the text is the list's own.
   const setError = useCallback(
-    (update: SetStateAction<string>, item?: ActionableTaskItem) => {
+    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
       if (item) {
-        failItem(item, typeof update === 'function' ? update('') : update)
+        failItem(item, typeof update === 'function' ? update('') : update, action)
       } else {
         setListError(update)
       }
@@ -213,16 +213,6 @@ export function useMobileTasksRouteAndItemState() {
     (item: ActionableTaskItem) => {
       setListError('')
       clearItemFailure(taskItemIdentity(item))
-    },
-    [clearItemFailure]
-  )
-  // For a failure beside the item's own actions, like copying its link: the page shows the newer one.
-  const setPageError = useCallback(
-    (text: string, item?: ActionableTaskItem) => {
-      if (item) {
-        clearItemFailure(taskItemIdentity(item))
-      }
-      setListError(text)
     },
     [clearItemFailure]
   )
@@ -372,7 +362,6 @@ export function useMobileTasksRouteAndItemState() {
     setTasksSupportState,
     error,
     setError,
-    setPageError,
     clearErrors,
     itemFailures,
     clearItemFailure,

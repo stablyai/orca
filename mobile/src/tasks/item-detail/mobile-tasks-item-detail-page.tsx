@@ -36,6 +36,7 @@ import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { GitHubReferenceLinks } from '../../components/markdown/links/GitHubReferenceLinks'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
@@ -123,7 +124,9 @@ export function MobileTasksItemDetailPage({
         automaticallyAdjustKeyboardInsets
       >
         <DetailHeading item={item} />
-        <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        <GitHubReferenceLinks url={item.source.url}>
+          <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        </GitHubReferenceLinks>
       </ScrollView>
       {keyboard > 0 ? null : (
         <StartWorkspaceBar

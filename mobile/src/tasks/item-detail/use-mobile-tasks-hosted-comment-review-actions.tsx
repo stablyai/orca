@@ -1,11 +1,17 @@
 import { translate } from '../../i18n/mobile-i18n'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import { refreshMobileTaskPRChecks } from '../hosted-review/mobile-task-pr-check-refresh'
-import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
+import {
+  githubTaskKey,
+  sameGitHubTask,
+  requireGitHubTaskTarget,
+  taskItemIdentity
+} from './github-task-identity'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import type { HostedMetadataActionsModel } from './use-mobile-tasks-hosted-metadata-actions'
 import { scheduleMobileTaskCopyFeedbackReset } from '../screen/mobile-task-copy-feedback-timer'
-import { useCallback } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import type { DetailComment, GitHubAssignableUser } from '../mobile-tasks-provider-detail-types'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
 import { splitReviewerList } from './mobile-tasks-reviewer-linear'
@@ -35,7 +41,7 @@ export type HostedCommentReviewActionsInput = Pick<
   | 'setCopiedLinkKey'
   | 'setDetailPayload'
   | 'setError'
-  | 'setPageError'
+  | 'clearItemFailure'
   | 'clearErrors'
   | 'setItemCommentDraft'
   | 'setItemReviewersDraft'
@@ -46,6 +52,7 @@ export function useMobileTasksHostedCommentReviewActions<
   Model extends HostedCommentReviewActionsInput
 >(model: Model) {
   // Use the native clipboard seam; iOS custom-scheme pages lack the secure context required by web clipboard APIs.
+  const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const {
     claimPublication,
@@ -59,7 +66,7 @@ export function useMobileTasksHostedCommentReviewActions<
     setCopiedLinkKey,
     setDetailPayload,
     setError,
-    setPageError,
+    clearItemFailure,
     clearErrors,
     setItemCommentDraft,
     setItemReviewersDraft,
@@ -182,43 +189,41 @@ export function useMobileTasksHostedCommentReviewActions<
     [claimPublication, client, itemCommentDraft, setItemCommentDraft, tryBeginMutation]
   )
 
-  const copyTaskLink = useCallback(
-    async (key: string, url: string, item?: ActionableTaskItem): Promise<void> => {
-      try {
-        await clipboard.writeText(url)
+  const pendingCopies = useRef(new Map<string, symbol>())
+  const copyActions = useMemo(() => {
+    const copy =
+      (fallback: () => string) =>
+      async (key: string, value: string, item?: ActionableTaskItem): Promise<void> => {
+        const target = item ? taskItemIdentity(item) : key
+        const attempt = Symbol()
+        pendingCopies.current.set(target, attempt)
+        let failure: string | undefined
+        try {
+          await clipboard.writeText(value)
+        } catch (err) {
+          failure = err instanceof Error ? err.message : fallback()
+        }
+        if (pendingCopies.current.get(target) !== attempt) {
+          return
+        }
+        pendingCopies.current.delete(target)
+        if (failure !== undefined) {
+          triggerError()
+          setCopiedLinkKey((current) => (current === key ? null : current))
+          setError(failure, item, 'copy')
+          return
+        }
+        if (item) {
+          clearItemFailure(taskItemIdentity(item), 'copy')
+        }
         setCopiedLinkKey(key)
         scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)
-      } catch (err) {
-        triggerError()
-        setPageError(
-          err instanceof Error
-            ? err.message
-            : translate('tasks.itemActions.copyLinkFailed', 'Failed to copy link'),
-          item
-        )
       }
-    },
-    [clipboard]
-  )
-
-  const copyTextToClipboard = useCallback(
-    async (key: string, value: string, item?: ActionableTaskItem): Promise<void> => {
-      try {
-        await clipboard.writeText(value)
-        setCopiedLinkKey(key)
-        scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)
-      } catch (err) {
-        triggerError()
-        setPageError(
-          err instanceof Error
-            ? err.message
-            : translate('tasks.itemActions.copyTextFailed', 'Failed to copy text'),
-          item
-        )
-      }
-    },
-    [clipboard]
-  )
+    return {
+      copyTaskLink: copy(() => t('tasks.itemActions.copyLinkFailed', 'Failed to copy link')),
+      copyTextToClipboard: copy(() => t('tasks.itemActions.copyTextFailed', 'Failed to copy text'))
+    }
+  }, [clipboard, copiedLinkResetTimerRef, setCopiedLinkKey, setError, clearItemFailure, t])
 
   const requestGitHubReviewers = useCallback(
     async (item: Extract<TaskItem, { provider: 'github' }>, logins?: string[]): Promise<void> => {
@@ -326,8 +331,7 @@ export function useMobileTasksHostedCommentReviewActions<
     ...model,
     commentSendNotice,
     addHostedItemComment,
-    copyTaskLink,
-    copyTextToClipboard,
+    ...copyActions,
     requestGitHubReviewers,
     refreshGitHubChecks: (item: Extract<TaskItem, { provider: 'github' }>) =>
       refreshMobileTaskPRChecks(model, item)

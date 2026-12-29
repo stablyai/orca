@@ -17,6 +17,7 @@ import { hasNewMessage, type SnoozeFields } from '../snooze/snooze-history'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import type { useThreadsEngine } from '../use-threads-engine'
 import { prepareArchiveClose } from './close-archived-pane'
+import { placeholderTabId } from './thread-archive-rule'
 import { shownThreadTitle } from './thread-list-title'
 import {
   openThreadIndex,
@@ -200,7 +201,10 @@ function threadCommands(profile: Owner['profile']) {
     }
     const matches = (row: SidebarThread) => row.paneKey === paneKey
     const thread = threads.find(matches) ?? terminals.find(matches) ?? doneThreads.find(matches)
-    const close = thread && !record.tabOnly ? prepareArchiveClose(thread, record) : undefined
+    const close =
+      thread && !record.tabOnly && !placeholderTabId(record.pane)
+        ? prepareArchiveClose(thread, record)
+        : undefined
     const request: PendingArchive = { restore: false }
     pending.set(record.key, request)
     try {

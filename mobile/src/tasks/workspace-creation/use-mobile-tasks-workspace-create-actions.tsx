@@ -32,6 +32,7 @@ import { createdSetupReviewPrompt } from '../../new-workspace/creation/created-w
 import { setupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
 import { shouldResolveHostedReviewStartPoint } from '../../new-workspace/creation/hosted-review-start-point'
 import { useCallback } from 'react'
+import { taskItemIdentity } from '../item-detail/github-task-identity'
 import type { TaskWorkspaceCreateRequest } from '../mobile-tasks-project-workspace-types'
 import type { RuntimeTaskSettings } from '../mobile-tasks-view-state-types'
 import {
@@ -56,7 +57,7 @@ export function useMobileTasksWorkspaceCreateActions(
     setActionItem,
     setCreatingKey,
     setError,
-    setPageError,
+    clearItemFailure,
     setOrcaYamlTrustPrompt,
     setRuntimeTaskSettings,
     setSetupPrompt,
@@ -88,6 +89,7 @@ export function useMobileTasksWorkspaceCreateActions(
       }
       setCreatingKey(item.key)
       setError('')
+      clearItemFailure(taskItemIdentity(item), 'create')
       try {
         const targetRepo = getWorkspaceTargetRepo(item, repoIdOverride)
         if (!targetRepo) {
@@ -297,11 +299,12 @@ export function useMobileTasksWorkspaceCreateActions(
         })
       } catch (err) {
         triggerError()
-        setPageError(
+        setError(
           err instanceof Error
             ? err.message
             : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace'),
-          item
+          item,
+          'create'
         )
       } finally {
         setCreatingKey(null)
