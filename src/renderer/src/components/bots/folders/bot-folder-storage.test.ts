@@ -16,7 +16,13 @@ import {
   stopReceivingBotFolds,
   withdrawBotFolderHandoff
 } from './bot-folder-handoff'
-import { readBotFolders, saveFolders, toggleBotFolder, unfoldBotFolder } from './bot-folder-storage'
+import {
+  foldsBeforeLaterClicks,
+  readBotFolders,
+  saveFolders,
+  toggleBotFolder,
+  unfoldBotFolder
+} from './bot-folder-storage'
 import {
   listBotFolders,
   readFolderLayout,
@@ -30,6 +36,46 @@ afterEach(() => {
   snapshotBotFolderHandoff(undefined)
   localStorage.removeItem(BOT_FOLDER_KEY)
 })
+
+it.each(['click', 'reveal'])(
+  'preserves the departure fold through ordinary saves after a %s until a descendant changes',
+  async (action) => {
+    vi.stubGlobal('navigator', {
+      locks: { request: (_: string, run: () => boolean) => Promise.resolve(run()) }
+    })
+    localStorage.setItem(
+      BOT_FOLDER_KEY,
+      JSON.stringify({
+        folders: [
+          { id: 'team', name: 'Team', keys: ['folder:api'], folded: true },
+          { id: 'api', name: 'API', keys: ['local/out', 'local/here'] }
+        ]
+      })
+    )
+    if (action === 'click') {
+      toggleBotFolder(readBotFolders()[0]!)
+    } else {
+      unfoldBotFolder('local/here', () => true)
+    }
+    await setImmediate()
+    expect(readBotFolders()[0]?.folded).toBe(false)
+    const prior = () => foldsBeforeLaterClicks('move:1:0').get('team')
+    expect(prior()).toBe(true)
+    await saveFolders(({ folders, loose }) => ({
+      folders: folders.map((f) =>
+        f.id === 'team' ? { ...f, name: 'New team' } : { ...f, keys: f.keys.toReversed() }
+      ),
+      loose
+    }))
+    expect(prior()).toBe(true)
+    await saveFolders(({ folders, loose }) => ({
+      folders: folders.map((f) => (f.id === 'api' ? { ...f, keys: ['local/out'] } : f)),
+      loose
+    }))
+    expect(prior()).toBeUndefined()
+    expect(readBotFolders()[0]?.folded).toBe(false)
+  }
+)
 
 it('keeps the tree, manual slots and direct members after an older client saves a fold', async () => {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
@@ -277,6 +323,33 @@ it('replays the open state from before a later click when the journal cannot be 
   await vi.waitFor(() => expect(received).toEqual([false]))
   expect(receivingBotFolderOrigins()).toEqual([])
 })
+
+it.each(['empty', 'candidate', 'displayed'])(
+  'retires a late %s transfer without adopting a more recent layout',
+  async (mode) => {
+    rejectHandoffWrites()
+    const transfer = 'missed:1:1'
+    const member = new Set(['team'])
+    snapshotBotFolderHandoff(transfer, member, ['crew'])
+    for (let i = 2; i <= 35; i++) {
+      snapshotBotFolderHandoff(`missed:${i}:${i}`, mode === 'empty' ? new Set() : member)
+    }
+    const updates: string[][] = []
+    followBotFolderHandoff(
+      transfer,
+      member,
+      (ids, done) => {
+        if (done) {
+          updates.push([...ids])
+        }
+      },
+      mode === 'displayed' ? new Map([['team', false]]) : undefined,
+      mode === 'candidate' ? new Map([['team', true]]) : undefined
+    )
+    await vi.waitFor(() => expect(updates).toEqual([[]]))
+    expect(receivingBotFolderOrigins()).toEqual([])
+  }
+)
 
 it('retires a failed parent before a late handoff without dropping the pending child', async () => {
   rejectHandoffWrites()

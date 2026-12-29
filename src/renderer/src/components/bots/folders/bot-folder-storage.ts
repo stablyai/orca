@@ -7,7 +7,8 @@ import { unfoldBotFolders } from './bot-folder-unfold'
 import { clearSettlements } from './bot-folder-settlement'
 import {
   finishFolderClick,
-  recentCompletions,
+  savedClicks,
+  withFoldHistory,
   sendFolderReversals,
   startFolderClick
 } from './bot-folder-clicks'
@@ -178,7 +179,8 @@ export function useBotFolders(enabled: boolean): FolderLayout {
         if (localStorage.getItem(key) !== snapshot.raw) {
           return false
         }
-        localStorage.setItem(key, serializeFolderLayout(snapshot.layout))
+        const layout = withFoldHistory(snapshot.raw, snapshot.layout, snapshot.layout)
+        localStorage.setItem(key, serializeFolderLayout(layout))
         notifyBotFolders(snapshot.raw)
         return true
       })
@@ -212,8 +214,14 @@ export function saveFolders(
   {
     recoverOnCreate = false,
     offerRetry = false,
+    foldedAt,
     onWrite
-  }: { recoverOnCreate?: boolean; offerRetry?: boolean; onWrite?: () => void } = {}
+  }: {
+    recoverOnCreate?: boolean
+    offerRetry?: boolean
+    foldedAt?: number
+    onWrite?: () => void
+  } = {}
 ): Promise<boolean> {
   const commit = (): boolean => {
     const raw = localStorage.getItem(key)
@@ -227,10 +235,11 @@ export function saveFolders(
       localStorage.setItem(`${key}.invalid`, raw)
       before = empty.layout
     }
-    const next = edit(before)
-    if (next === before) {
+    const edited = edit(before)
+    if (edited === before) {
       return false
     }
+    const next = withFoldHistory(raw, before, edited, foldedAt)
     if (next.folders.length || next.loose.length) {
       localStorage.setItem(key, serializeFolderLayout(next))
     } else {
@@ -277,35 +286,11 @@ async function withFolderLock(commit: () => boolean, offerRetry = false): Promis
 
 export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
 
-type SavedClick = [id: string, clickedAt: number, before: boolean]
-
-// A click and its prior value travel with the same successful layout write, even without the journal.
-// Ordinary layout edits decode only folders and loose, invalidating history for the old membership.
-function savedClicks(): SavedClick[] {
-  const { raw } = read()
-  if (!raw?.includes('"recentFolds"')) {
-    return []
-  }
-  const { recentFolds }: { recentFolds?: unknown } = JSON.parse(raw)
-  return Array.isArray(recentFolds)
-    ? recentFolds
-        .slice(-recentCompletions)
-        .filter(
-          (item): item is SavedClick =>
-            Array.isArray(item) &&
-            item.length === 3 &&
-            typeof item[0] === 'string' &&
-            Number.isFinite(item[1]) &&
-            typeof item[2] === 'boolean'
-        )
-    : []
-}
-
 export function foldsBeforeLaterClicks(transfer: string | undefined): Map<string, boolean> {
   const moved = Number(transfer?.split(':')[2])
   const earlier = new Map<string, boolean>()
   if (Number.isFinite(moved)) {
-    for (const [id, clickedAt, before] of savedClicks()) {
+    for (const [id, clickedAt, before] of savedClicks(read().raw)) {
       if (clickedAt > moved && !earlier.has(id)) {
         earlier.set(id, before)
       }
@@ -352,11 +337,8 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
     if (!current || pendingToggles.get(id)?.queue !== target.queue) {
       return layout
     }
-    const recentFolds = savedClicks()
-    recentFolds.push([id, target.clickedAt, current.folded])
     return {
       ...layout,
-      recentFolds: recentFolds.slice(-recentCompletions),
       folders: layout.folders.map((folder) =>
         folder.id === id ? { ...folder, folded: target.folded } : folder
       )
@@ -367,6 +349,7 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   void mirrorFolders()
   notifyBotFolders()
   void saveFolders(edit, {
+    foldedAt: target.clickedAt,
     onWrite: () => {
       finishFolderClick(target, target.folded)
       clearTarget()
@@ -479,19 +462,22 @@ export function unfoldBotFolder(
     return opensPins
   }
   let invalidated = false
-  void saveFolders((layout) => {
-    const path = displayedFolderPath(layout.folders, entryId)
-    if (
-      !current() ||
-      path.length !== original.length ||
-      path.some(({ id }, index) => id !== original[index]?.id)
-    ) {
-      invalidated = true
-      expectedFolder?.onFailure()
-      return layout
-    }
-    return unfoldBotFolders(layout, path)
-  }).then((saved) => {
+  void saveFolders(
+    (layout) => {
+      const path = displayedFolderPath(layout.folders, entryId)
+      if (
+        !current() ||
+        path.length !== original.length ||
+        path.some(({ id }, index) => id !== original[index]?.id)
+      ) {
+        invalidated = true
+        expectedFolder?.onFailure()
+        return layout
+      }
+      return unfoldBotFolders(layout, path)
+    },
+    { foldedAt: performance.timeOrigin + performance.now() }
+  ).then((saved) => {
     if (
       !saved &&
       !invalidated &&

@@ -1,7 +1,7 @@
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import type { Choice, Departure } from './bot-folder-publication'
 import type { FoldResults } from './bot-folder-settlement'
-import type { BotFolder } from './bot-sidebar-folders'
+import type { BotFolder, FolderLayout } from './bot-sidebar-folders'
 
 export const recentCompletions = 32
 
@@ -225,4 +225,61 @@ export function settleFolderClicks(
     })
   }
   return done
+}
+
+type SavedClick = [id: string, clickedAt: number, before: boolean]
+
+// A click and its prior value travel with the same successful layout write, even without the journal.
+export function savedClicks(raw: string | null): SavedClick[] {
+  if (!raw?.includes('"recentFolds"')) {
+    return []
+  }
+  const { recentFolds }: { recentFolds?: unknown } = JSON.parse(raw)
+  return Array.isArray(recentFolds)
+    ? recentFolds
+        .slice(-recentCompletions)
+        .filter(
+          (item): item is SavedClick =>
+            Array.isArray(item) &&
+            item.length === 3 &&
+            typeof item[0] === 'string' &&
+            Number.isFinite(item[1]) &&
+            typeof item[2] === 'boolean'
+        )
+    : []
+}
+
+// Fold-only writes preserve membership. Other editors must revalidate just the recorded branches.
+export function withFoldHistory(
+  raw: string | null,
+  before: FolderLayout,
+  next: FolderLayout,
+  foldedAt?: number
+): FolderLayout & { recentFolds?: SavedClick[] } {
+  let recentFolds = before.folders.length ? savedClicks(raw) : []
+  if (foldedAt === undefined && !recentFolds.length) {
+    return next
+  }
+  const previous = new Map(before.folders.map(({ id, folded }) => [id, folded]))
+  if (foldedAt !== undefined) {
+    for (const { id, folded } of next.folders) {
+      const prior = previous.get(id)
+      if (prior !== undefined && prior !== folded) {
+        recentFolds.push([id, foldedAt, prior])
+      }
+    }
+    recentFolds = recentFolds.slice(-recentCompletions)
+  } else if (next !== before) {
+    const saved = new Map(next.folders.map(({ id, folded }) => [id, folded]))
+    const original = branchReader(before.folders)
+    const current = branchReader(next.folders)
+    const unchanged = new Set(recentFolds.map(([id]) => id))
+    for (const id of unchanged) {
+      if (!saved.has(id) || previous.get(id) !== saved.get(id) || original(id) !== current(id)) {
+        unchanged.delete(id)
+      }
+    }
+    recentFolds = recentFolds.filter(([id]) => unchanged.has(id))
+  }
+  return recentFolds.length ? { ...next, recentFolds } : next
 }

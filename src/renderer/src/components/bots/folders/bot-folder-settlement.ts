@@ -39,6 +39,7 @@ export type FoldSettlement = FoldResults & {
   transfer: string
   pending: string[]
   saved: [string, boolean][]
+  expired?: true
 }
 export type Finished = FoldResults & {
   transfer: string
@@ -76,10 +77,31 @@ export function announceSettledFolds(
       recent.delete(transfer)
     }
   }
-  if (!settled.length) {
-    if (!recent.size) {
-      clearSettlements()
+  if (!active.size) {
+    clearSettlements()
+    return
+  }
+  // An empty replay buffer can still have late readers while the journal is unavailable.
+  sender ??= openChannel()
+  if (sender) {
+    sender.onmessage = ({ data }) => {
+      if (typeof data !== 'string') {
+        return
+      }
+      const previous = recent.get(data)
+      if (previous) {
+        // A late reader may already see a subsequent save. Preserve this move's result.
+        const layout = savedFolds()
+        sender?.postMessage({
+          ...previous,
+          saved: previous.saved.map(([id, folded]) => [id, layout.get(id) ?? folded])
+        })
+      } else if (Number.isFinite(Number(data.split(':')[2])) && expired(data)) {
+        sender?.postMessage({ transfer: data, pending: [], saved: [], expired: true })
+      }
     }
+  }
+  if (!settled.length) {
     return
   }
   const current = savedFolds()
@@ -101,27 +123,7 @@ export function announceSettledFolds(
       continue
     }
     recent.set(transfer, result)
-    sender ??= openChannel()
-    if (sender) {
-      sender.onmessage = ({ data }) => {
-        if (typeof data !== 'string') {
-          return
-        }
-        const previous = recent.get(data)
-        if (previous) {
-          // A late reader may already see a subsequent save. Preserve this move's result.
-          const layout = savedFolds()
-          sender?.postMessage({
-            ...previous,
-            saved: previous.saved.map(([id, folded]) => [id, layout.get(id) ?? folded])
-          })
-        } else if (Number.isFinite(Number(data.split(':')[2])) && expired(data)) {
-          // A timed move can outlive the replay buffer. Release it without replaying a newer fold.
-          sender?.postMessage({ transfer: data, pending: [], saved: [] })
-        }
-      }
-      sender.postMessage(result)
-    }
+    sender?.postMessage(result)
   }
 }
 
@@ -149,6 +151,13 @@ export function onSettledFolds(
         Array.isArray(data.pending) &&
         data.pending.every((id: unknown) => typeof id === 'string') &&
         validPairs(data.saved, 'boolean') &&
+        (data.expired === undefined ||
+          (data.expired === true &&
+            Number.isFinite(Number(data.transfer.split(':')[2])) &&
+            data.pending.length === 0 &&
+            data.saved.length === 0 &&
+            data.settled === undefined &&
+            data.branches === undefined)) &&
         (data.settled === undefined || validPairs(data.settled, 'boolean')) &&
         (data.branches === undefined || validPairs(data.branches, 'string'))
       ) {

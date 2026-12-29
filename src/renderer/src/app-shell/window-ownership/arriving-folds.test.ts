@@ -33,6 +33,7 @@ import type { Worktree } from '#shared/worktree/types'
 import { observeFolderMirror, queueFolderWrites } from './arriving-folds-test-support'
 import { applyOwnershipSnapshot } from './arriving-folds'
 import { restoreBotFolderOrigins } from './bot-folder-arrivals'
+import { takeDeferredCloses } from './deferred-bot-closes'
 
 const initial = useAppStore.getState()
 
@@ -612,6 +613,8 @@ it.each([true, false])(
     if (orderly) {
       window.dispatchEvent(new Event('pagehide'))
     }
+    // A renderer can read the pending close and die before the storage lock becomes available.
+    expect(takeDeferredCloses(owned([])).map(({ id }) => id)).toEqual(['reloaded'])
     publishBots([])
     setWindowOwnershipSnapshot(owned([]), { hydrated: false })
     applyOwnershipSnapshot(owned([]))
