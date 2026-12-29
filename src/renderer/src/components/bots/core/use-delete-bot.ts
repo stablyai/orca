@@ -7,6 +7,7 @@ import { deleteBot } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
+import { forgetBotChatFolders } from '../folders/bot-chat-folders'
 import { botErrorMessage, botFolderDisplay } from './bot-presentation'
 
 /** Deletes one already-confirmed bot and cleans up its home folder workspace. */
@@ -20,6 +21,7 @@ export async function deleteConfirmedBot(bot: Bot): Promise<boolean> {
     if (!home) {
       // No home record here (its folder workspace isn't loaded): the bot alone is removed.
       await deleteBot(bot)
+      forgetBotChatFolders(bot)
       return true
     }
     // The folder-workspace path guards unsaved files and clears the home's tabs; the bot owns the removal.
@@ -42,6 +44,9 @@ export async function deleteConfirmedBot(bot: Bot): Promise<boolean> {
     )
     if (deleted === false) {
       toast.error(botErrorMessage(removeError))
+    }
+    if (deleted === true) {
+      forgetBotChatFolders(bot)
     }
     return deleted === true
   } catch (error) {

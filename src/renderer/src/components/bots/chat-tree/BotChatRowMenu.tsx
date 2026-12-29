@@ -1,6 +1,7 @@
 // A bot chat row's menu, the same from its ⋯ and a right-click, in the Chats tab and the sidebar:
-// Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
-// Home, where the agent's mail and connectors land, has no Delete.
+// Open, Move to folder (sidebar only), then Delete chat (stopping it when it runs), off with the reason
+// while it can't go. The live Home, where the agent's mail and connectors land, has no Delete.
+import { useContext } from 'react'
 import type React from 'react'
 import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,9 @@ import {
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { BotChatFolderMenuContext } from '../folders/BotChatFolderProvider'
+import { FolderSubmenu } from '../folders/BotFolderMenu'
+import { botChatCanBeFiled, forgetFiledBotChat } from '../folders/bot-chat-folders'
 import {
   useDeleteOrcaChat,
   useOrcaChatDeleteHostReason
@@ -46,6 +50,7 @@ function BotChatMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteChat = useDeleteOrcaChat()
+  const folders = useContext(BotChatFolderMenuContext)
   const hostReason = useOrcaChatDeleteHostReason(bot.hostId)
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
@@ -56,6 +61,9 @@ function BotChatMenuItems({
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {folders && botChatCanBeFiled(chat) ? (
+        <FolderSubmenu menu={folders} keys={[chat.chatId]} kind={kind} />
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -63,7 +71,11 @@ function BotChatMenuItems({
             label={label}
             reason={hostReason}
             kind={kind}
-            onDelete={() => void deleteChat({ hostId: bot.hostId, sessionId: chat.chatId })}
+            onDelete={async () => {
+              if (await deleteChat({ hostId: bot.hostId, sessionId: chat.chatId })) {
+                forgetFiledBotChat(chat.chatId)
+              }
+            }}
           />
         </>
       ) : null}

@@ -89,6 +89,13 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger
+} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotFolder, FolderLayout } from './bot-sidebar-folders'
@@ -207,15 +214,21 @@ export type FolderAction =
   | { kind: 'new'; keys: readonly string[] }
   | { kind: 'rename' | 'icon' | 'delete' | 'add'; folder: BotFolder }
 
-export const FolderMenuContext = createContext<{
+export type FolderMoves = {
   layout: FolderLayout
-  rootIds: readonly string[]
-  manualOrder?: readonly string[]
   edit: (action: FolderAction) => void
   move: (keys: readonly string[], id: string | null) => void
-  newBot?: (folderId: string) => void
-  pins: PinMenu | null
-} | null>(null)
+}
+
+export const FolderMenuContext = createContext<
+  | (FolderMoves & {
+      rootIds: readonly string[]
+      manualOrder?: readonly string[]
+      newBot?: (folderId: string) => void
+      pins: PinMenu | null
+    })
+  | null
+>(null)
 
 /** Null where Pinned is not shown. */
 type PinMenu = {
@@ -256,7 +269,8 @@ export function movePinByKey(event: React.KeyboardEvent, pins: PinMenu | null, i
 
 /** One row's pin and folder items. A selection has no pin items. */
 export function MoveToBotFolder({ keys }: { keys: readonly string[] }) {
-  const pins = useContext(FolderMenuContext)?.pins
+  const menu = useContext(FolderMenuContext)
+  const pins = menu?.pins
   const t = useTranslate()
   const id = keys.length === 1 ? keys[0]! : ''
   const at = pins?.listed.indexOf(id) ?? -1
@@ -273,52 +287,73 @@ export function MoveToBotFolder({ keys }: { keys: readonly string[] }) {
       {id && <PinItem id={id} Item={ContextMenuItem} />}
       {at !== -1 && move(-1, <ArrowUp />, t('bots.folders.up', 'Move up'), '↑')}
       {at !== -1 && move(1, <ArrowDown />, t('bots.folders.down', 'Move down'), '↓')}
-      <FolderSubmenu keys={keys} />
+      {menu && <FolderSubmenu menu={menu} keys={keys} />}
     </>
   )
 }
 
-function FolderSubmenu({ keys }: { keys: readonly string[] }) {
-  const menu = useContext(FolderMenuContext)
+const contextParts = {
+  Sub: ContextMenuSub,
+  SubTrigger: ContextMenuSubTrigger,
+  SubContent: ContextMenuSubContent,
+  Item: ContextMenuItem,
+  Separator: ContextMenuSeparator
+}
+const dropdownParts = {
+  Sub: DropdownMenuSub,
+  SubTrigger: DropdownMenuSubTrigger,
+  SubContent: DropdownMenuSubContent,
+  Item: DropdownMenuItem,
+  Separator: DropdownMenuSeparator
+}
+
+export function FolderSubmenu({
+  menu,
+  keys,
+  kind = 'context'
+}: {
+  menu: FolderMoves
+  keys: readonly string[]
+  kind?: 'context' | 'dropdown'
+}) {
   const t = useTranslate()
-  if (!menu) {
-    return null
-  }
+  const { Sub, SubTrigger, SubContent, Item, Separator } =
+    kind === 'context' ? contextParts : dropdownParts
   const selected = new Set(keys)
   const inFolder = menu.layout.folders.some((f) => f.keys.some((key) => selected.has(key)))
   return (
-    <ContextMenuSub>
-      <ContextMenuSubTrigger>
+    <Sub>
+      <SubTrigger>
         <FolderInput />
         {t('bots.folders.move', 'Move to folder')}
-      </ContextMenuSubTrigger>
-      <ContextMenuSubContent className="w-52">
+      </SubTrigger>
+      <SubContent className="w-52">
         <div className="scrollbar-sleek max-h-80 overflow-y-auto">
-          <ContextMenuItem onSelect={() => menu.edit({ kind: 'new', keys })}>
+          <Item onSelect={() => menu.edit({ kind: 'new', keys })}>
             <FolderPlus />
             {t('bots.folders.new', 'New folder')}
-          </ContextMenuItem>
+          </Item>
           {inFolder && (
-            <ContextMenuItem onSelect={() => menu.move(keys, null)}>
+            <Item onSelect={() => menu.move(keys, null)}>
               <FolderMinus />
               {t('bots.folders.none', 'No folder')}
-            </ContextMenuItem>
+            </Item>
           )}
-          {menu.layout.folders.length > 0 && <ContextMenuSeparator className="mx-0" />}
+          {menu.layout.folders.length > 0 && <Separator className="mx-0" />}
           {menu.layout.folders.map((f) => {
             const current = f.keys.filter((key) => selected.has(key)).length === keys.length
             return (
-              <ContextMenuItem key={f.id} disabled={current} onSelect={() => menu.move(keys, f.id)}>
+              <Item key={f.id} disabled={current} onSelect={() => menu.move(keys, f.id)}>
                 <FolderGlyph folder={f} />
                 <span className="min-w-0 flex-1 truncate" title={f.name}>
                   {f.name}
                 </span>
                 {current && <Check />}
-              </ContextMenuItem>
+              </Item>
             )
           })}
         </div>
-      </ContextMenuSubContent>
-    </ContextMenuSub>
+      </SubContent>
+    </Sub>
   )
 }

@@ -26,13 +26,18 @@ export function withViewerChatTabs(
 }
 
 /** The chats the sidebar lists: Home, those with an open tab (an older host doesn't say, so its open
- *  chats all list), and the viewer's own side chats with an unfinished worker, tab or not. */
+ *  chats all list), the viewer's own side chats with an unfinished worker, and those in a chat folder,
+ *  tab or not. */
 export function botSidebarListedChats(
   chats: readonly BotChatTreeChat[],
-  ownChats?: readonly BotRowLineChat[]
+  ownChats?: readonly BotRowLineChat[],
+  filed?: { has: (chatId: string) => boolean }
 ): BotChatTreeChat[] {
   const ownPanes = new Set(ownChats?.map((chat) => chat.paneKey))
   return chats.filter((chat) => {
+    if (filed?.has(chat.chatId)) {
+      return true
+    }
     if (chat.closed) {
       return false
     }

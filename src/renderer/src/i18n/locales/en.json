@@ -35984,6 +35984,9 @@
         "ask": "Ask {{owner}} to sign in to Microsoft once. Until then {{name}} can’t answer in Teams.",
         "unnamed": "The owner of this bot has to sign in to Microsoft once. Until then {{name}} can’t answer in Teams."
       }
+    },
+    "chatFolders": {
+      "keep": "Delete “{{name}}”? No chat is deleted. Chats with a closed tab stay in the Chats panel."
     }
   },
   "plugins": {

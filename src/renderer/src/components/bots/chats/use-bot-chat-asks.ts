@@ -10,8 +10,33 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { needsYouLabel } from '../needs-you/needs-you-label'
 import { botChatTrailingText } from '../chat-tree/BotChatRowControls'
 
-/** What of a listed chat waits on this reader, with the row's words around it. Other people's chats
- *  and workers are listed, but wait on them. */
+/** How much of a listed chat waits on this reader. Other people's chats and workers are listed, but
+ *  wait on them. */
+export function countBotChatAsks(
+  bot: Bot,
+  { chat, trailing }: Pick<BotSidebarChatView<unknown>, 'chat' | 'trailing'>,
+  others: BotOthersWorkScope | null
+): number {
+  if (!others) {
+    return 0
+  }
+  const waits = chat.running.filter(({ state }) => state === 'needs-you')
+  const isTheirs = ({ paneKey, dispatchId, worktreeId, hostId }: BotChatTreeWorker): boolean =>
+    (paneKey !== undefined && others.hasPane(paneKey)) ||
+    (dispatchId !== undefined && others.hasDispatch(dispatchId)) ||
+    (worktreeId !== undefined &&
+      others.hasWorkspace(worktreeId, normalizeExecutionHostId(hostId) ?? undefined, bot.hostId))
+  // Unfolded, a worker's workspace row says it waits; one in the bot's own home has no such row.
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const workers =
+    trailing?.kind === 'summary'
+      ? trailing.counts.waiting - waits.filter(isTheirs).length
+      : waits.filter((worker) => (worker.worktreeId ?? home) === home && !isTheirs(worker)).length
+  const asks = chat.live === 'needs-you' && !others.hasChat(chat.chatId)
+  return Number(asks) + Math.max(0, workers)
+}
+
+/** What of a listed chat waits on this reader, with the row's words around it. */
 export function useBotChatAsks(
   bot: Bot,
   { chat, trailing }: Pick<BotSidebarChatView<unknown>, 'chat' | 'trailing'>,
@@ -29,22 +54,7 @@ export function useBotChatAsks(
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const counts = trailing?.kind === 'summary' ? trailing.counts : null
-  let waiting = 0
-  if (others) {
-    const waits = chat.running.filter(({ state }) => state === 'needs-you')
-    const isTheirs = ({ paneKey, dispatchId, worktreeId, hostId }: BotChatTreeWorker): boolean =>
-      (paneKey !== undefined && others.hasPane(paneKey)) ||
-      (dispatchId !== undefined && others.hasDispatch(dispatchId)) ||
-      (worktreeId !== undefined &&
-        others.hasWorkspace(worktreeId, normalizeExecutionHostId(hostId) ?? undefined, bot.hostId))
-    // Unfolded, a worker's workspace row says it waits; one in the bot's own home has no such row.
-    const home = folderWorkspaceKey(bot.folderWorkspaceId)
-    const workers = counts
-      ? counts.waiting - waits.filter(isTheirs).length
-      : waits.filter((worker) => (worker.worktreeId ?? home) === home && !isTheirs(worker)).length
-    const asks = chat.live === 'needs-you' && !others.hasChat(chat.chatId)
-    waiting = Number(asks) + Math.max(0, workers)
-  }
+  const waiting = countBotChatAsks(bot, { chat, trailing }, others)
   // The badge says what waits, which leaves the time when nothing runs.
   const time = chat.lastActiveAt > 0 ? ({ kind: 'time', at: chat.lastActiveAt } as const) : null
   const beside = useNowSnapshot(60_000, (now) =>
