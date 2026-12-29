@@ -28,6 +28,7 @@ export const BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL = 'system:resume' as const
 
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   ...BACKEND_RENDERER_NOTIFY_CHANNELS,
+  'app:publishStructuredAgentSessionsHeld',
   NOTIFICATION_PHONE,
   'window:visibility',
   'wsl:desktopState',

@@ -1,3 +1,4 @@
+import { syncBackendChats } from './backend-chat'
 import {
   installBackendBrowserLogin,
   installBackendCertificateHandler
@@ -104,10 +105,7 @@ import { createBackendProfileTelemetryOwnerSync } from './profile-startup/deskto
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
-/**
- * Starts desktop main when `ORCA_DESKTOP_CORE_OWNER=backend`: skips main's Store and runtime,
- * boots the runtime backend supervisor, forwards runtime RPC, and opens the window without waiting.
- */
+/** Opens the window without waiting for the backend runtime. */
 export async function initializeBackendOwnedMainProcessReady(
   options: MainProcessRuntimeLaunchOptions
 ): Promise<void> {
@@ -360,6 +358,8 @@ export async function initializeBackendOwnedMainProcessReady(
     if (!connected) {
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
+    } else {
+      syncBackendChats(backend, state.deepLinks)
     }
     nativeUiWrites.onConnectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)

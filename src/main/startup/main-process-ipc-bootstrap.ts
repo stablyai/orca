@@ -13,11 +13,8 @@ import {
   openAppViewInMainWindow,
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
-import {
-  onStructuredAgentSessionsHeldChanged,
-  structuredAgentSessionsHeld
-} from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { registerAgentSessionPresence } from '../ipc/agent-session-presence'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 
 async function restoreTerminals(sender: WebContents, step: TerminalRestoreStep): Promise<void> {
   const lifetime = state.backend?.role === 'runtime' ? abortWhenRendererGone(sender) : null
@@ -58,15 +55,9 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:prepareTerminalStartupRestoration', (event) =>
     restoreTerminals(event.sender, 'prepare')
   )
-  // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
-  ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
-  onStructuredAgentSessionsHeldChanged((held) => {
-    sendToAllFullWindows('app:structuredAgentSessionsHeldChanged', held)
-  })
-  // Draft restore checks pastes only once; notify when a later sweep removes them.
-  subscribeAgentSessionUploadRemoval((uploadDir) => {
-    sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
-  })
+  if (!isDesktopCoreOwnerBackend() || state.isServeMode) {
+    registerAgentSessionPresence(ipcMain, sendToAllFullWindows)
+  }
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (event, options) => {
     return restoreTerminals(
       event.sender,
@@ -92,7 +83,7 @@ export function registerMainProcessIpcHandlers(): void {
     return consumePendingOpenMainView(event.sender.id)
   })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
-  ipcMain.handle('ui:consumePendingBotLink', async () => {
+  ipcMain.handle('ui:consumePendingBotLink', async (event) => {
     const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings() ?? state.nativeSettings?.getSettings())) {
@@ -113,6 +104,19 @@ export function registerMainProcessIpcHandlers(): void {
     if (botShareId) {
       return { kind: 'bot-share', shareId: botShareId }
     }
+    if (state.backend?.role === 'runtime') {
+      const backend = state.backend
+      return state.deepLinks.resolveBotLink(async (link) => {
+        const lifetime = abortWhenRendererGone(event.sender)
+        try {
+          const { createBackendDesktopCoreCalls } =
+            await import('../ipc/runtime-client/backend-core-calls')
+          return await createBackendDesktopCoreCalls(backend).openBotDeepLink(link, lifetime.signal)
+        } finally {
+          lifetime.dispose()
+        }
+      })
+    }
     const link = state.deepLinks.consumeBotLink()
     if (!link) {
       return null
@@ -121,14 +125,7 @@ export function registerMainProcessIpcHandlers(): void {
       return { kind: 'missing' }
     }
     const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
-    return openBotDeepLink(state.store, link, async (sessionId) => {
-      if (!state.core.runtime) {
-        return []
-      }
-      const { readSessionWorkers } =
-        await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
-      return readSessionWorkers(state.core.runtime, sessionId, { connectorOnly: true })
-    })
+    return openBotDeepLink(state.store, link, state.core.runtime)
   })
   ipcMain.handle('ui:consumePendingQuitAndStopAllSessions', (event) =>
     consumeQuitAndStopAllSessionsRequest(event.sender.id)
