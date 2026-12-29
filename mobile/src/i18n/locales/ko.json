@@ -2233,20 +2233,14 @@
       "blankTerminal": "빈 터미널"
     },
     "newWorktreeFormSheet": {
-      "agent": "에이전트",
-      "connectTarget": "대상 연결",
-      "options": "옵션",
       "startFrom": "시작 기준",
       "loadingProjects": "프로젝트 불러오는 중…",
-      "newWorkspace": "새 워크스페이스",
-      "create": "생성",
-      "connectTargetFirst": "먼저 대상에 연결하세요",
       "noProjectsFound": "프로젝트를 찾을 수 없습니다.",
       "note": "메모",
       "notePlaceholder": "메모 쓰기",
-      "workspaceName": "워크스페이스 이름",
       "branchChoiceNeedsNewerOrca": "브랜치를 선택하려면 더 최신 버전이 필요합니다.",
-      "noProjectsYet": "아직 프로젝트가 없습니다"
+      "noProjectsYet": "아직 프로젝트가 없습니다",
+      "connectTargetFirst": "먼저 대상에 연결하세요"
     },
     "newWorktreeModal": {
       "remoteRepository": "원격 저장소",
@@ -2254,17 +2248,11 @@
       "agentDetectionPending": "설치된 에이전트 확인 중…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "에이전트",
-      "project": "프로젝트",
       "runOn": "실행 위치",
       "addProject": "프로젝트 추가…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "프로젝트",
-      "runOn": "실행 위치",
-      "selectProject": "프로젝트 선택",
-      "selectRunTarget": "실행 대상 선택",
-      "where": "위치"
+      "selectProject": "프로젝트 선택"
     },
     "prSidebar": {
       "loading": "PR 로드 중…",
@@ -2341,7 +2329,7 @@
       "branchName": "브랜치 이름",
       "derivedFromName": "이름을 바탕으로 생성",
       "name": "이름",
-      "workspaceName": "워크스페이스 이름"
+      "automaticName": "자동"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "소스를 검색하려면 저장소를 연결하세요.",
@@ -2356,8 +2344,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "선택한 소스 열기",
-      "searchPlaceholder": "이름 입력 또는 소스 검색",
-      "optionalLabel": "선택 사항",
       "clearSelectedSource": "선택한 소스 지우기"
     },
     "smartWorkspaceSourceRow": {
@@ -3309,7 +3295,10 @@
       "pinsNotSaved": "고정 항목을 저장하지 못했습니다",
       "unpinnedOne": "{{name}} 고정을 해제했습니다",
       "cantReachMany": "컴퓨터 {{count}}대에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
-      "allBots": "모든 봇"
+      "allBots": "모든 봇",
+      "viewAll": "모두 보기",
+      "viewAllNeedsYou": "{{title}} 모두 보기, {{asks}}, {{bots}}",
+      "searchNeedsYou": "확인 필요 항목 검색"
     },
     "computers": {
       "pairComputer": "컴퓨터 페어링"
@@ -3348,9 +3337,6 @@
       "removeComputerTitle": "컴퓨터 제거",
       "removeComputerMessage": "\"{{name}}\"을(를) 제거하시겠습니까? 나중에 다시 페어링할 수 있습니다.",
       "sameNetworkOnly": "같은 Wi-Fi 또는 Tailscale에서만 연결됩니다. 어디서나 연결하려면 컴퓨터의 Orca에서 로그인한 후 다시 페어링하세요."
-    },
-    "bottomBar": {
-      "newWorkspace": "새 워크스페이스"
     },
     "sections": {
       "tasks": "작업"
@@ -3396,19 +3382,20 @@
     "search": {
       "placeholder": "검색 또는 새로 시작",
       "start": "시작",
-      "newWorkspace": "새 워크스페이스",
       "newBot": "새 봇",
       "workspaces": "워크스페이스",
       "agents": "에이전트",
       "noResults": "“{{query}}” 검색 결과에 일치하는 Bots, 워크스페이스, 에이전트가 없습니다.",
-      "hint": "모든 컴퓨터의 Bots, 워크스페이스, 에이전트를 검색합니다."
+      "hint": "모든 컴퓨터의 Bots, 워크스페이스, 에이전트를 검색합니다.",
+      "newThreadOrWorkspace": "새 스레드 또는 워크스페이스"
     },
     "start": {
       "title": "시작",
       "sideChatWith": "사이드 채팅 시작",
       "allBots": "모든 Bots",
       "search": "검색",
-      "noBots": "봇 없음"
+      "noBots": "봇 없음",
+      "hold": "길게 눌러 봇 보기"
     },
     "more": {
       "tasksNeedsComputer": "컴퓨터를 연결하면 해당 컴퓨터의 작업을 볼 수 있습니다",
@@ -3440,6 +3427,9 @@
         "useTool": "{{tool}} 사용 요청"
       },
       "moreWaiting": "{{count}}개 더 대기 중"
+    },
+    "bottomBar": {
+      "new": "새로 만들기"
     }
   },
   "hooks": {
@@ -3711,7 +3701,7 @@
       "activeFilters_one": "워크스페이스 옵션 (필터 {{count}}개 적용 중)",
       "activeFilters_other": "워크스페이스 옵션 (필터 {{count}}개 적용 중)",
       "search": "검색",
-      "newWorkspace": "새 워크스페이스"
+      "new": "새로 만들기"
     },
     "identity": {
       "hostNotFound": "호스트를 찾을 수 없습니다"
@@ -3758,9 +3748,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "워크스페이스 생성 호스트"
-    },
     "loadingDrawer": {
       "downloadProgress": "다운로드 중… {{progress}}",
       "downloading": "다운로드 중",
@@ -3786,6 +3773,57 @@
     },
     "projectTargets": {
       "hostsConfigured": "호스트 {{count}}개 구성됨"
+    },
+    "hostPicker": {
+      "startOn": "시작할 위치"
+    },
+    "launcher": {
+      "draftLoadFailed": "초안을 불러올 수 없습니다",
+      "taskUnconfirmed": "작업이 전송되었는지 확인할 수 없습니다. 다시 보내기 전에 워크스페이스를 확인하세요.",
+      "draftSaveFailed": "초안 변경 사항을 저장하지 못했습니다. 다시 보내기 전에 워크스페이스를 확인하세요.",
+      "draftKept": "‘새 워크스페이스’를 다시 열면 초안을 확인할 수 있습니다.",
+      "promptNeedsUpdate": "시작할 때 작업을 보내려면 해당 컴퓨터의 Orca를 업데이트하세요.",
+      "taskNotSent": "작업이 전송되지 않았습니다. ‘새 워크스페이스’를 다시 열면 초안을 확인할 수 있습니다.",
+      "newWorkspace": "새 워크스페이스",
+      "messageBot": "{{name}}에게 메시지 보내기",
+      "terminalTakesNoTask": "빈 터미널을 엽니다",
+      "prompt": "작업을 설명하세요",
+      "promptOrBot": "작업을 설명하거나 @로 봇을 선택하세요",
+      "allProjects": "모든 프로젝트",
+      "placeGone": "워크스페이스 선택",
+      "noteTag": "메모: {{note}}",
+      "placeGoneNotice": "해당 워크스페이스가 더 이상 존재하지 않습니다. 시작할 위치를 선택하세요.",
+      "searchProjects": "프로젝트 검색",
+      "searchWorkspaces": "워크스페이스 검색",
+      "projectLabel": "프로젝트: {{name}}",
+      "runsOn": "{{name}}에서 실행",
+      "startIn": "시작 위치: {{name}}",
+      "detailsChanged": "워크스페이스 설정, 변경됨",
+      "details": "워크스페이스 설정",
+      "removeTag": "{{name}} 제거",
+      "add": "파일, 이슈 등 추가",
+      "gitlab": "GitLab 이슈 및 MR",
+      "branches": "브랜치",
+      "attachmentHostChanged": "다른 컴퓨터에 있는 파일입니다. 이전 컴퓨터로 전환하거나 첨부를 해제하고 다시 첨부하세요.",
+      "agent": "에이전트 및 모델: {{name}}",
+      "setupAsk": "설정 스크립트를 실행할까요?",
+      "setupRun": "실행",
+      "setupSkip": "건너뛰기",
+      "defaultBranch": "기본 브랜치",
+      "bot": "봇",
+      "searchModelsAndBots": "모델 및 봇 검색",
+      "searchModels": "모델 검색",
+      "bots": "봇",
+      "defaultModel": "기본 모델",
+      "noAgent": "에이전트 없음",
+      "noMatches": "“{{query}}”에 대한 검색 결과 없음",
+      "mainCheckout": "메인 체크아웃",
+      "projectFolder": "프로젝트 폴더",
+      "messageABot": "봇에게 메시지 보내기",
+      "threadNeedsNewerOrca": "기존 워크스페이스에서 에이전트를 시작하려면 더 최신 버전이 필요합니다.",
+      "botGone": "해당 봇을 더 이상 사용할 수 없습니다. 누구에게 맡길지 선택하세요.",
+      "mayHaveOpened": "이미 열렸을 수 있습니다. 다시 시도하기 전에 해당 워크스페이스를 확인하세요.",
+      "start": "시작"
     }
   },
   "notifications": {
@@ -7005,6 +7043,7 @@
       "loadMoreWorkspaces": "워크스페이스 더 불러오기",
       "installAndEnableAnAgentOnThisHostThenRetry": "이 호스트에 에이전트를 설치하고 활성화한 후 다시 시도하세요.",
       "loadingAutomations": "자동화 불러오는 중…",
+      "automationGone": "이 자동화가 더 이상 존재하지 않습니다",
       "recentRuns": "최근 실행",
       "outcome": "결과",
       "allOutcomes": "모든 결과",
@@ -9415,6 +9454,7 @@
       "hostOffline": "{{bot}}의 컴퓨터가 오프라인입니다",
       "errors": {
         "notFound": "이 웹훅은 삭제되었습니다.",
+        "goneOrNotShared": "이 웹훅은 삭제되었거나 귀하와 공유되지 않았습니다.",
         "unavailable": "지금은 웹훅을 사용할 수 없습니다."
       },
       "calls": {

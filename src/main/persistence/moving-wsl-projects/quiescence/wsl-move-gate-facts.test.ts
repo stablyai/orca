@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { collectWslMoveGateInputs, type WslMoveDispatchRow } from './wsl-move-gate-facts'
+import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
 import { assessWslMoveTerminals, type WslMoveChatFacts } from './wsl-move-terminal-gate'
 
 type ChatAgent = WslMoveDispatchRow['chatAgent']
@@ -49,4 +50,41 @@ it.each([
 ] as const)('a lost worker whose chat is %s still blocks', async (state, kind) => {
   const chat = { sessionId: 's1', workspaceId: 'wt-moving', title: null, state }
   await expect(blockers('ready', 'stopped', [chat])).resolves.toEqual([kind])
+})
+
+const PANE = 'f8768c74-9fdd-4a08-82c2-b68c9fbcb133:0b9f6c0e-52a1-4a5e-9d3e-6a1f0c2d7e11'
+
+// The daemon answers `no-children` for a wsl.exe alone in its job, whatever runs in the distro.
+it.each<[string, string | null, string | null, WslGuestPaneForeground | null, string[]]>([
+  ['a server in the distro', 'wsl.exe', 'Ubuntu', 'process-running', ['process-running']],
+  ['an idle guest shell', 'wsl.exe', 'Ubuntu', 'shell-idle', []],
+  ['no answer from the distro', 'wsl.exe', 'Ubuntu', null, ['unverifiable']],
+  ['an unnamed process', null, 'Ubuntu', 'process-running', ['process-running']],
+  ['an unknown distro', 'wsl.exe', null, null, ['unverifiable']],
+  ['no name and no distro', null, null, null, ['unverifiable']],
+  ['an idle PowerShell in a distro folder', 'powershell.exe', 'Ubuntu', null, []],
+  ['an idle PowerShell', 'powershell.exe', null, null, []]
+])('a childless terminal with %s', async (_name, foregroundProcess, wslDistro, guest, expected) => {
+  const gate = assessWslMoveTerminals(
+    await collectWslMoveGateInputs(
+      {
+        listTerminals: () => [
+          { ptyId: 'p1', workspaceId: 'wt', paneKey: PANE, wslDistro, foregroundAgent: null }
+        ],
+        inspect: async () => ({
+          foregroundProcess,
+          hasChildProcesses: false,
+          childProcessEvidence: 'no-children'
+        }),
+        guestForegrounds: async () => new Map(guest ? [[PANE, guest]] : []),
+        agentRows: () => [],
+        scrollbackBytes: async () => 0,
+        chats: async () => [],
+        automationRuns: () => [],
+        dispatches: async () => []
+      },
+      { workspaceIds: ['wt'], workspaceKeys: new Set(['wt']) }
+    )
+  )
+  expect(gate.verdict === 'blocked' ? gate.blockers.map(({ kind }) => kind) : []).toEqual(expected)
 })
