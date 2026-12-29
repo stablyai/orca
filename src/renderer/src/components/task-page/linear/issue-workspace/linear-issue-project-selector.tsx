@@ -183,7 +183,7 @@ export function LinearIssueProjectSelector({
                     ) : null}
                   </button>
                 ))
-              ) : failed ? null : (
+              ) : failed && query.trim() ? null : (
                 <div className="px-2 py-3 text-sm text-muted-foreground">
                   {query.trim()
                     ? t('auto.components.LinearIssueWorkspace.c11b4e3cc2', 'No projects found.')
