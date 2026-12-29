@@ -45,7 +45,14 @@ export type AgentShowResult = {
   places: AgentConversationRow[]
 }
 
-export type AgentReadTool = { name: string; state?: string }
+export type AgentReadTool = {
+  name: string
+  state?: string
+  command?: string
+  path?: string
+  exitCode?: number
+  result?: string
+}
 
 /** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole. */
 export type AgentReadEntry = AgentReadEntryBody & { shortened?: true }
