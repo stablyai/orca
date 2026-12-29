@@ -5,17 +5,19 @@ import {
   isSameWorktreeRow
 } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { worktreePinWrite } from '../host-screen-operations'
 import type { HostScreenState } from '../use-host-screen-state'
 import { worktreeReadStateWrite, worktreeStatusWrite } from './workspace-row-menu-operations'
 
-type RowPatch = Partial<Pick<Worktree, 'unread' | 'workspaceStatus'>>
+type RowPatch = Partial<Pick<Worktree, 'isPinned' | 'unread' | 'workspaceStatus'>>
 
-/** Read state and status, written at the row's owner as desktop does, drawn before the host answers. */
+/** Optimistic row edits written at the row's owner. */
 export function useHostWorktreeRowWrites(args: {
   clientForRow: (item: Worktree) => RpcClient | null
   state: Pick<HostScreenState, 'setServerWorkspaces' | 'setWorktrees' | 'setLastKnownWorktrees'>
+  updateLocalPins: (worktreeId: string, pinned: boolean) => void
 }) {
-  const { clientForRow, state } = args
+  const { clientForRow, state, updateLocalPins } = args
   const { setServerWorkspaces, setWorktrees, setLastKnownWorktrees } = state
   // Writes to one row field run in order; only the latest one's refusal puts the row back, to the
   // value the host last took.
@@ -33,8 +35,11 @@ export function useHostWorktreeRowWrites(args: {
       }
       setWorktrees(apply)
       setLastKnownWorktrees(apply)
+      if (patch.isPinned !== undefined) {
+        updateLocalPins(item.worktreeId, patch.isPinned)
+      }
     },
-    [setServerWorkspaces, setWorktrees, setLastKnownWorktrees]
+    [setServerWorkspaces, setWorktrees, setLastKnownWorktrees, updateLocalPins]
   )
 
   const write = useCallback(
@@ -107,5 +112,17 @@ export function useHostWorktreeRowWrites(args: {
     [write]
   )
 
-  return { setWorktreeUnread, setWorktreeStatus }
+  const setWorktreePin = useCallback(
+    (item: Worktree, isPinned: boolean, wasPinned: boolean) =>
+      write(item, { isPinned }, { isPinned: wasPinned }, async (client) => {
+        const reply = await worktreePinWrite.request(client, {
+          worktree: `id:${item.worktreeId}`,
+          isPinned
+        })
+        return worktreePinWrite.interpret(reply).accepted
+      }),
+    [write]
+  )
+
+  return { setWorktreePin, setWorktreeUnread, setWorktreeStatus }
 }
