@@ -116,7 +116,7 @@ export async function sleepChatWorkerForRelease(args: {
   const worktreeId = resource.worktree_id ?? structured.worktreeId
   if (
     !worktreeId ||
-    !startedForBot(db, dispatchId, (id) => botOfSession(runtime.bots, id) !== null) ||
+    !startedForBot(db, dispatchId, (id) => botOfSession(runtime.parts.bots.records, id) !== null) ||
     !workspaceMadeForWorker(db, dispatchId, worktreeId)
   ) {
     return 'not_applicable'

@@ -238,10 +238,8 @@ export async function applyClientLayoutCommand(
         refusedRenames = refused
       }
     } else if (command.type === 'moveTabToWorkspace') {
-      if (
-        !windowOwnsWorkspaceOrShare(deps, windowKey, command.workspace) ||
-        !windowOwnsWorkspaceOrShare(deps, windowKey, command.toWorkspace)
-      ) {
+      // A person may hand a tab to a workspace another window shows.
+      if (!windowOwnsWorkspaceOrShare(deps, windowKey, command.workspace)) {
         traceRejectedLayoutWrite(command.type, attribution)
         return { ok: false, code: 'window_not_owned' }
       }
