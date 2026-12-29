@@ -81,12 +81,12 @@ async function continueUnreadMail(
   }
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker && isEndedByStop(worker)) {
-    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
+    bounceStoppedWorkerUnreadMail(runtime.parts.mail, db, dispatchId)
     return
   }
   if (
     worker?.runtime_epoch &&
-    worker.runtime_epoch !== runtime.getRuntimeId() &&
+    worker.runtime_epoch !== runtime.parts.host.getRuntimeId() &&
     (worker.state === 'starting' || failedWorkerChatAttachment(worker))
   ) {
     if (worker.agent_terminal_handle) {
@@ -143,9 +143,13 @@ async function continueUnreadMail(
       outcome = plan
     }
   } catch (error) {
+    const claimed = plan?.kind === 'start' ? getFollowUpDispatch(db, plan.latest.id) : undefined
+    if (!claimed && unreadFollowUpMail(db, dispatchId).length === 0) {
+      // The worker read it meanwhile, as with `ask --resume`; the next pass clears the mark.
+      return
+    }
     // The mail stays unread and marked, so the next start, report replay or send retries it.
     noticeUnreadMailNotContinued(runtime, db, dispatchId, errorMessage(error))
-    const claimed = plan?.kind === 'start' ? getFollowUpDispatch(db, plan.latest.id) : undefined
     if (claimed) {
       markUnreadFollowUpMail(db, claimed.id)
     }
@@ -154,6 +158,11 @@ async function continueUnreadMail(
   const startedId = outcome?.kind === 'started' ? outcome.receipt.dispatchId : undefined
   const followUpId = outcome?.kind === 'steer' ? outcome.dispatchId : startedId
   if (typeof followUpId !== 'string') {
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+    if (dispatch && !plan && !['pending', 'dispatched'].includes(dispatch.status)) {
+      const reason = 'Orca did not start it, so message its chat or terminal directly'
+      noticeUnreadMailNotContinued(runtime, db, dispatchId, reason)
+    }
     return
   }
   if (outcome?.kind === 'started' && custodyOf(db, followUpId) === 'failed') {
@@ -201,7 +210,7 @@ export function passHeldWorkerMail(
   const lineageMailboxes = [...seen].map((id) => `dispatch:${id}`)
   const custody = custodyOf(db, followUpId)
   if (custody === 'starting') {
-    runtime.withdrawStaleChatMail(lineageMailboxes)
+    runtime.parts.mail.withdrawStaleChatMail(lineageMailboxes)
     // A start still waiting on its agent settles later, in the background: pass the mail on then.
     afterWorkerStartWait(followUpId, 'held-mail', () => passHeldWorkerMail(runtime, db, followUpId))
     return
@@ -226,7 +235,7 @@ export function passHeldWorkerMail(
           true
         )
         for (const type of custody === 'failed' ? [] : page.types) {
-          runtime.notifyMessageArrived(`dispatch:${followUpId}`, type)
+          runtime.parts.mail.notifyMessageArrived(`dispatch:${followUpId}`, type)
         }
       } while (page.hasMore)
     }
@@ -239,10 +248,10 @@ export function passHeldWorkerMail(
     // A follow-up that already finished holds this mail as any finished worker does.
     markUnreadFollowUpMail(db, followUpId)
   }
-  runtime.withdrawStaleChatMail(lineageMailboxes)
+  runtime.parts.mail.withdrawStaleChatMail(lineageMailboxes)
   if (custody === 'ready') {
     // Its Task is in: a chat's moved mail follows it, each message whole.
-    runtime.deliverPendingMessagesForHandle(`dispatch:${followUpId}`)
+    runtime.parts.mail.deliverPendingMessagesForHandle(`dispatch:${followUpId}`)
   }
   if (custody === 'reported') {
     continueUnreadWorkerMail(runtime, db, followUpId)
@@ -276,7 +285,7 @@ function noticeUnreadMailNotContinued(
       }),
       payload: { dispatchId, reason }
     },
-    (handle, type) => runtime.notifyMessageArrived(handle, type)
+    (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
   )
 }
 

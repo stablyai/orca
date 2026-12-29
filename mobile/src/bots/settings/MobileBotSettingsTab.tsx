@@ -82,7 +82,9 @@ export function MobileBotSettingsTab(props: {
   const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
-  const closePage = () => (props.pageOnly && props.onBack ? props.onBack.onPress() : setPage(null))
+  const target = typeof props.initialPage === 'object' ? props.initialPage : undefined
+  const pageOnly = props.pageOnly && target?.kind !== 'work-choice'
+  const closePage = () => (pageOnly && props.onBack ? props.onBack.onPress() : setPage(null))
   // Every page's own Back closes it, so none can miss the way back to the chat.
   const showPage = (next: SettingsRootPage | null) => (next ? setPage(next) : closePage())
   useBackClaim(
@@ -96,7 +98,7 @@ export function MobileBotSettingsTab(props: {
   const access = props.accessRequests
   const sharing = useMobileBotSharingSettings(props, offlineBanner)
   const backToSettings = {
-    label: props.pageOnly
+    label: pageOnly
       ? t('bots.settings.backToChat', 'Back to chat')
       : t('bots.lookAround.back', 'Back to Settings'),
     onPress: closePage
@@ -131,7 +133,7 @@ export function MobileBotSettingsTab(props: {
     locked,
     save,
     setSaving,
-    initialPage: typeof props.initialPage === 'object' ? props.initialPage : undefined
+    initialPage: target?.kind === 'work-choice' ? undefined : target
   })
   const knows = useBotSoulMemorySkills(props, offlineBanner, page, showPage, backToSettings, save)
   const schedule = useBotScheduleSettings(props, {
@@ -344,11 +346,13 @@ export function MobileBotSettingsTab(props: {
         hostName={props.hostName}
         online={props.online}
         locked={locked}
+        lit={target?.kind === 'work-choice' ? target.topic : undefined}
         open={setPage}
         setActive={(active) => void save({ paused: !active })}
         setNotification={(key, on) =>
           void save({ notifications: { ...bot.notifications, [key]: on } })
         }
+        setWorkChoice={(updates) => void save(updates)}
         onDelete={() => setDeleting(true)}
         rows={features.flatMap((feature) => feature.rows)}
         header={

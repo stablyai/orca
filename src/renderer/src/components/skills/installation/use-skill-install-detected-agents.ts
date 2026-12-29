@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useEffect, useRef, useState } from 'react'
 import { useSkillInstallHostBlock } from './use-skill-install-host-block'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -28,12 +29,12 @@ export function useSkillInstallDetectedAgents(target: {
     const probe = async (): Promise<readonly string[] | null> => {
       if (askWslHost) {
         // Background: choosing the host is a click, and a person's call may boot an idle host's distro.
-        return callRuntimeRpc<string[]>(
-          { kind: 'environment', environmentId },
-          'preflight.detectAgents',
-          undefined,
-          { background: true, wake: false }
-        )
+        return callRuntimeRpc<
+          Extract<RpcResultByMethod['preflight.detectAgents'], readonly unknown[]>
+        >({ kind: 'environment', environmentId }, 'preflight.detectAgents', undefined, {
+          background: true,
+          wake: false
+        })
       }
       if (environmentId !== 'local') {
         return null

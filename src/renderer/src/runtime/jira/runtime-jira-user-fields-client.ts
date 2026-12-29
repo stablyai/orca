@@ -32,7 +32,7 @@ export async function jiraCreateIssue(
     )
   }
   return target.kind === 'environment'
-    ? callRememberedRuntimeWrite<JiraCreateIssueResult>(target, 'jira.createIssue', args, {
+    ? callRememberedRuntimeWrite(target, 'jira.createIssue', args, {
         timeoutMs: 30_000
       })
     : window.api.jira.createIssue(args)

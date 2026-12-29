@@ -3,18 +3,14 @@ import { BRIDGE_PROTOCOL_VERSION } from '../../mobile-web-shell/bridge/protocol/
 import { METADATA_KEYS } from './browser-screencast-protocol'
 import {
   assembleMobileBrowserScreencastRequest,
-  desiredPaneDeviceScaleFactor,
-  MOBILE_VIEW_DEVICE_SCALE_FACTOR,
   shouldSizeDesktopBrowserToPane,
   type BrowserStreamLayout,
   type MobileBrowserScreencastRequest,
   type MobileBrowserViewMode
 } from './browser-screencast-request-parameters'
 
-// Worst-case quality 72 random-noise JPEG: real Page.startScreencast sweep (2026-09-20), 143 viewports from 320–1400×480–1600, 111 fit budget.
-// Measured 0.543986–0.552964 bytes/pixel; add 0.007036 (~1.3%) encoder-version margin. These are historical measurements, not a maintained encoder benchmark.
-// One large-frame sample understates small viewport costs. Known unswept device outlier: 1/41 dropped at 402×593 needs ~0.5649; shell still drops overflow.
-const WORST_CASE_JPEG_BYTES_PER_PIXEL = 0.56
+// Q72 noise reached 0.565 bytes/pixel on small viewports. Leave room for JPEG block rounding.
+const WORST_CASE_JPEG_BYTES_PER_PIXEL = 0.58
 
 // Bound widest finite double JSON: sign, 0., five zeros and 17 significant digits (-0.0000012345678901234567); exponential form is shorter.
 // Plausible widths are insufficient: underestimating metadata can push frame over cap.
@@ -41,27 +37,9 @@ function binaryEventEnvelopeBytes(): number {
   return skeleton + METADATA_KEYS.length * (WIDEST_JSON_DOUBLE_CHARS - NARROWEST_JSON_DOUBLE_CHARS)
 }
 
-// Derive area from bridge cap minus envelope: whole base64 groups→JPEG bytes→worst-case pixels, so cap changes cannot leave stale budget.
-function mobileBrowserFrameAreaBudget(): number {
-  const available = BRIDGE_MAX_MESSAGE_BYTES - binaryEventEnvelopeBytes()
-  // Round to whole base64 groups: 3k+1 bytes costs two more characters than 3/4 ratio predicts.
-  const imageBytes = Math.floor(available / 4) * 3
-  return Math.floor(imageBytes / WORST_CASE_JPEG_BYTES_PER_PIXEL)
-}
-
-// Budget density whenever the page knows its viewport; letterboxed phone web frames remain unpredictable and shell drops overflow.
-// Floor factor to two decimals to avoid rounding above cap; never exceed desired density or fall below 1 (device pixels per CSS pixel).
-function budgetedMobileViewDeviceScaleFactor(
-  layout: BrowserStreamLayout | null,
-  maxScale = MOBILE_VIEW_DEVICE_SCALE_FACTOR
-): number {
-  if (!layout || layout.width <= 0 || layout.height <= 0) {
-    return maxScale
-  }
-  const viewportArea = Math.round(layout.width) * Math.round(layout.height)
-  const budgeted = Math.sqrt(mobileBrowserFrameAreaBudget() / viewportArea)
-  return Math.max(1, Math.min(maxScale, Math.floor(budgeted * 100) / 100))
-}
+// Each whole base64 group carries three bytes. Keep the live stream safe even on older hosts.
+const MAX_IMAGE_BYTES = Math.floor((BRIDGE_MAX_MESSAGE_BYTES - binaryEventEnvelopeBytes()) / 4) * 3
+const LIVE_FRAME_AREA = Math.floor(MAX_IMAGE_BYTES / WORST_CASE_JPEG_BYTES_PER_PIXEL)
 
 /** Web sibling: the same request, with pane-sized views held inside the 640 KiB bridge frame cap. */
 export function buildMobileBrowserScreencastRequest(
@@ -72,15 +50,9 @@ export function buildMobileBrowserScreencastRequest(
 ): MobileBrowserScreencastRequest | null {
   const sizeDesktopToPane = viewMode === 'web' && shouldSizeDesktopBrowserToPane(layout, windowSize)
   const sizesViewportToPane = viewMode === 'mobile' || sizeDesktopToPane
-  const desiredScale = desiredPaneDeviceScaleFactor(pixelRatio, viewMode)
-  return assembleMobileBrowserScreencastRequest(
-    layout,
-    pixelRatio,
-    viewMode,
-    sizesViewportToPane ? budgetedMobileViewDeviceScaleFactor(layout, desiredScale) : desiredScale,
-    {
-      sizeDesktopToPane,
-      frameAreaBudget: sizesViewportToPane ? mobileBrowserFrameAreaBudget() : undefined
-    }
-  )
+  return assembleMobileBrowserScreencastRequest(layout, pixelRatio, viewMode, {
+    sizeDesktopToPane,
+    frameAreaBudget: sizesViewportToPane ? LIVE_FRAME_AREA : undefined,
+    maxStillFrameBytes: sizesViewportToPane ? MAX_IMAGE_BYTES : undefined
+  })
 }

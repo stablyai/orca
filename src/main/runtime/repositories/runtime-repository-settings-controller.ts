@@ -1,10 +1,10 @@
+import type { ProjectRemovalCaller } from '../../persistence/tracking-repos/project-removal-caller'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { RepoUpdate } from '../../../shared/rpc-contract/projects/repo-update'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { SetupAgentStartupPolicy } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -32,46 +32,6 @@ type RuntimeRepositorySettingsDependencies = {
   notifyWorktreesChanged: (repoId: string, options: { invalidateGitScans: false }) => void
 }
 
-type RepositoryUpdates = Partial<
-  Pick<
-    Repo,
-    | 'displayName'
-    | 'badgeColor'
-    | 'repoIcon'
-    | 'upstream'
-    | 'hookSettings'
-    | 'editorFormatter'
-    | 'worktreeBaseRef'
-    | 'worktreeBasePath'
-    | 'kind'
-    | 'symlinkPaths'
-    | 'dictationTerms'
-    | 'issueSourcePreference'
-    | 'defaultJiraProject'
-    | 'externalWorktreeVisibility'
-    | 'externalWorktreeVisibilityPromptDismissedAt'
-    | 'externalWorktreeInboxBaselinePaths'
-    | 'importedExternalWorktreePaths'
-    | 'agentWorktreeVisibility'
-    | 'customWorktreeVisibilitySources'
-    | 'worktreeVisibilitySourcePreferences'
-    | 'projectGroupId'
-  >
-> & {
-  projectGroupOrder?: number | null
-  sourceControlAi?: Repo['sourceControlAi'] | null
-  workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
-  externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
-  hiddenAt?: Repo['hiddenAt'] | null
-  /** Only `null` clears; `omitUndefined` drops a stripped (undefined) field so it never unbinds. */
-  ghAccount?: GhAccountBinding | null
-  browserProfileId?: string | null
-  /** Changes this one hook setting, keeping the rest of the saved row's. */
-  setupAgentStartupPolicy?: SetupAgentStartupPolicy
-  importedExternalWorktreePathsBase?: string[]
-  forgottenWorktreePathsRestore?: string[]
-}
-
 // Main computes each row's `visible` from these over cached raw Git scans, so re-list without rescanning.
 const WORKTREE_VISIBILITY_INPUTS = [
   'externalWorktreeVisibility',
@@ -80,7 +40,7 @@ const WORKTREE_VISIBILITY_INPUTS = [
   'worktreeBasePath',
   'customWorktreeVisibilitySources',
   'worktreeVisibilitySourcePreferences'
-] as const satisfies readonly (keyof RepositoryUpdates)[]
+] as const satisfies readonly (keyof RepoUpdate)[]
 
 function omitUndefined<T extends Record<string, unknown>>(value: T): Partial<T> {
   return Object.fromEntries(
@@ -127,7 +87,7 @@ export class RuntimeRepositorySettingsController {
     return updated
   }
 
-  async update(repoSelector: string, updates: RepositoryUpdates): Promise<Repo> {
+  async update(repoSelector: string, updates: RepoUpdate): Promise<Repo> {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
@@ -138,18 +98,6 @@ export class RuntimeRepositorySettingsController {
     }
     if ('worktreeBaseRef' in updates && updates.worktreeBaseRef === undefined) {
       sanitizedUpdates.worktreeBaseRef = undefined
-    }
-    if (
-      'externalWorktreeDiscoverySuppressedAt' in updates &&
-      updates.externalWorktreeDiscoverySuppressedAt === null
-    ) {
-      sanitizedUpdates.externalWorktreeDiscoverySuppressedAt = undefined
-    }
-    if ('hiddenAt' in updates && updates.hiddenAt === null) {
-      sanitizedUpdates.hiddenAt = undefined
-    }
-    if ('sourceControlAi' in updates && updates.sourceControlAi === null) {
-      sanitizedUpdates.sourceControlAi = null
     }
     const buildSetupHookSettings = setupAgentStartupPolicy
       ? (await import('../../../shared/workspace-setup/repo-hook-settings-defaults'))
@@ -199,6 +147,7 @@ export class RuntimeRepositorySettingsController {
   /** `repo.rm` names a selector; this desktop's own removal names the exact host row. */
   async remove(
     target: string | Repo,
+    caller?: ProjectRemovalCaller,
     confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
   ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
@@ -230,7 +179,7 @@ export class RuntimeRepositorySettingsController {
     // A re-add of this project during the teardown below waits for it before taking its chats.
     const removalSettled = beginProjectRemoval(repo)
     try {
-      store.removeProjectForHost(repo)
+      store.removeProjectForHost(repo, caller)
       // Retire confirmed local data before the second PTY wait, without spending its stop budget.
       if (confirmation) {
         const start = Date.now()

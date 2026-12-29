@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { holdWslDistroStopped } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import { sendDueUsageLimitContinues } from './structured-agent-session-usage-limit-send'
-import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
+import {
+  runUsageLimitContinueSweep,
+  updateUsageLimitCancel
+} from './structured-agent-session-usage-limit-sweep'
+import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -213,5 +217,40 @@ describe('superseded scheduled automation sessions', () => {
       publishScheduled: async () => {}
     })
     expect(records.get(id)?.usageLimitContinueCancel).toEqual(newer)
+  })
+})
+
+describe('updateUsageLimitCancel', () => {
+  it('stores wildcard reset 0 when cancelling a temporary resetFromSwitch cut', async () => {
+    const id = 'switched-cut'
+    const switchResetAt = RESET_AT - 500
+    const rawCut: HostUsageLimitCut = {
+      turnItemId: 't1',
+      turnEndedAt: RESET_AT - 1000,
+      chain: 0,
+      fence: 1
+    }
+    const cuts = new Map([[id, rawCut]])
+    const records = new Map([[id, makeRecord(id)]])
+    const { deps, cold, holds } = makeTestHarness({ records, cuts, superseded: new Set() })
+    holds.withSwitchReset = (_sessionId, cut) => ({
+      ...cut,
+      resetsAt: switchResetAt,
+      resetFromSwitch: true
+    })
+
+    await updateUsageLimitCancel({
+      deps,
+      holds,
+      cold,
+      activeCut: (_sessionId, read) => read,
+      input: { sessionId: id, turnItemId: 't1', resetsAt: switchResetAt },
+      write: deps.host.store.cancelUsageLimitContinue,
+      allowSwitch: false
+    })
+
+    const saved = records.get(id)?.usageLimitContinueCancel
+    expect(saved).toEqual({ turnItemId: 't1', resetsAt: 0 })
+    expect(cancelsCut(saved, { turnItemId: 't1', resetsAt: RESET_AT })).toBe(true)
   })
 })

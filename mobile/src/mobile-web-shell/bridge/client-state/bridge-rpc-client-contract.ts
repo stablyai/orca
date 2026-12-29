@@ -16,6 +16,10 @@ export type BridgeRpcClientOptions = {
   send: (json: string) => void
   onMessage: (handler: (json: string) => void) => () => void
   onDiagnostic?: (diagnostic: BridgeRpcClientDiagnostic) => void
+  /** Bytes `send` adds to every frame, which the app counts against its limit. */
+  frameOverheadBytes?: number
+  /** This document was loaded ahead of its screen, which will show `pathname`. */
+  onParked?: (pathname: string) => void
 }
 
 export type BridgeRpcClient = RpcClient &
