@@ -179,7 +179,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode; overl
       <View style={panel ? { display: 'none' } : { flex: 1 }}>{props.children}</View>
       {panel}
       {bar}
-      {!panel ? props.overlay : null}
+      {props.active && !panel ? props.overlay : null}
       {sheet}
     </>
   )

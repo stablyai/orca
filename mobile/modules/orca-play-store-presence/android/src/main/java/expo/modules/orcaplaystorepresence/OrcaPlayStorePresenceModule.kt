@@ -11,8 +11,76 @@ import expo.modules.kotlin.modules.ModuleDefinition
 private const val PLAY_STORE_PACKAGE = "com.android.vending"
 
 class OrcaPlayStorePresenceModule : Module() {
+  private val playUpdateLock = Any()
+  private var playUpdateInFlight = false
+  private var pendingPlayUpdatePromise: Promise? = null
+
+  private fun requestAvailablePlayUpdateVersionCode(promise: Promise) {
+    val context = appContext.reactContext
+    if (context == null) {
+      promise.reject("ERR_PLAY_UPDATE", "The app is not active.", null)
+      return
+    }
+    val superseded: Promise?
+    val shouldStart: Boolean
+    synchronized(playUpdateLock) {
+      superseded = pendingPlayUpdatePromise
+      pendingPlayUpdatePromise = promise
+      shouldStart = !playUpdateInFlight
+      if (shouldStart) {
+        playUpdateInFlight = true
+      }
+    }
+    superseded?.reject(
+      "ERR_PLAY_UPDATE_SUPERSEDED",
+      "Superseded by a newer Play update check.",
+      null
+    )
+    if (!shouldStart) {
+      return
+    }
+    try {
+      AppUpdateManagerFactory.create(context).appUpdateInfo.addOnCompleteListener { task ->
+        val current =
+          synchronized(playUpdateLock) {
+            playUpdateInFlight = false
+            val target = pendingPlayUpdatePromise
+            pendingPlayUpdatePromise = null
+            target
+          }
+        if (current == null) {
+          return@addOnCompleteListener
+        }
+        if (task.isSuccessful) {
+          val info = task.result
+          val available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
+          current.resolve(if (available) info.availableVersionCode() else null)
+        } else {
+          val error = task.exception
+          current.reject("ERR_PLAY_UPDATE", error?.message ?: "Play update check failed.", error)
+        }
+      }
+    } catch (error: Throwable) {
+      val current =
+        synchronized(playUpdateLock) {
+          playUpdateInFlight = false
+          val target = pendingPlayUpdatePromise
+          pendingPlayUpdatePromise = null
+          target
+        }
+      current?.reject("ERR_PLAY_UPDATE", error.message, error)
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("OrcaPlayStorePresence")
+
+    OnDestroy {
+      synchronized(playUpdateLock) {
+        playUpdateInFlight = false
+        pendingPlayUpdatePromise = null
+      }
+    }
 
     // Installed and enabled: a disabled Play Store cannot open the listing.
     Function("isPlayStoreInstalled") {
@@ -45,15 +113,7 @@ class OrcaPlayStorePresenceModule : Module() {
 
     // The newer versionCode Google Play offers, or null when up to date.
     AsyncFunction("getAvailablePlayUpdateVersionCode") { promise: Promise ->
-      val context = appContext.reactContext ?: error("The app is not active.")
-      AppUpdateManagerFactory.create(context).appUpdateInfo
-        .addOnSuccessListener { info ->
-          val available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
-          promise.resolve(if (available) info.availableVersionCode() else null)
-        }
-        .addOnFailureListener { error ->
-          promise.reject("ERR_PLAY_UPDATE", error.message, error)
-        }
+      requestAvailablePlayUpdateVersionCode(promise)
     }
   }
 }

@@ -90,9 +90,10 @@ export type AppUpdateCheckerDeps = {
 export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
   let prefs = EMPTY_APP_UPDATE_PREFERENCES
   let loaded: Promise<void> | null = null
+  let loadedDone = false
   let inFlight: Promise<AppUpdateCheckOutcome> | null = null
+  let lastAttemptAt = 0
   let nextDueAt = 0
-  let timer: TimerHandle | null = null
   let activeStarts = 0
   let snapshot = buildSnapshot()
   const listeners = createListenerSet()
@@ -124,28 +125,8 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
     listeners.notify()
   }
 
-  function clearScheduled(): void {
-    if (timer !== null) {
-      deps.clearTimer(timer)
-      timer = null
-    }
-  }
-
-  function schedule(dueAt: number): void {
-    nextDueAt = dueAt
-    clearScheduled()
-    if (activeStarts > 0) {
-      timer = deps.setTimer(
-        () => {
-          timer = null
-          // The timer is the due time; re-reading the wall clock would stall on a clock step back.
-          if (activeStarts > 0 && inFlight === null) {
-            void checkNow()
-          }
-        },
-        Math.max(0, dueAt - deps.now())
-      )
-    }
+  function isDue(now: number): boolean {
+    return now >= nextDueAt || now < lastAttemptAt
   }
 
   /** The stored state is read once; every check and dismissal waits for it, so none is overwritten. */
@@ -158,11 +139,12 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
       prefs = incompatibleLatest ? { ...stored, latest: null } : stored
       // A stored check time ahead of the clock (clock since corrected) or a release cached by a
       // different channel means this channel should check promptly.
+      const now = deps.now()
       const checkedAt = stored.lastCheckedAt
-      nextDueAt =
-        incompatibleLatest || checkedAt === null || checkedAt > deps.now()
-          ? 0
-          : checkedAt + APP_UPDATE_CHECK_INTERVAL_MS
+      const dueImmediately = incompatibleLatest || checkedAt === null || checkedAt > now
+      lastAttemptAt = dueImmediately ? 0 : checkedAt
+      nextDueAt = dueImmediately ? 0 : checkedAt + APP_UPDATE_CHECK_INTERVAL_MS
+      loadedDone = true
       publish()
       if (incompatibleLatest && checkedAt !== null) {
         return deps.saveCheck(checkedAt, null).catch(() => {})
@@ -173,8 +155,14 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
   }
 
   function runIfDue(): void {
+    if (loadedDone) {
+      if (activeStarts > 0 && inFlight === null && isDue(deps.now())) {
+        void checkNow()
+      }
+      return
+    }
     void ensureLoaded().then(() => {
-      if (activeStarts > 0 && inFlight === null && deps.now() >= nextDueAt) {
+      if (activeStarts > 0 && inFlight === null && isDue(deps.now())) {
         void checkNow()
       }
     })
@@ -200,11 +188,14 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
             }
           : null
       prefs = { ...prefs, lastCheckedAt: checkedAt, latest }
-      schedule(checkedAt + APP_UPDATE_CHECK_INTERVAL_MS)
+      lastAttemptAt = checkedAt
+      nextDueAt = checkedAt + APP_UPDATE_CHECK_INTERVAL_MS
       await deps.saveCheck(checkedAt, latest).catch(() => {})
       return latest ? 'available' : 'up-to-date'
     } catch {
-      schedule(deps.now() + APP_UPDATE_RETRY_INTERVAL_MS)
+      const failedAt = deps.now()
+      lastAttemptAt = failedAt
+      nextDueAt = failedAt + APP_UPDATE_RETRY_INTERVAL_MS
       return 'failed'
     } finally {
       deps.clearTimer(timeout)
@@ -233,8 +224,8 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
     activeStarts += 1
     const unsubscribe = deps.subscribeForeground(runIfDue)
     void ensureLoaded().then(() => {
-      if (active && inFlight === null) {
-        schedule(nextDueAt)
+      if (active && activeStarts > 0 && inFlight === null && isDue(deps.now())) {
+        void checkNow()
       }
     })
     return () => {
@@ -244,9 +235,6 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
       active = false
       activeStarts -= 1
       unsubscribe()
-      if (activeStarts === 0) {
-        clearScheduled()
-      }
     }
   }
 

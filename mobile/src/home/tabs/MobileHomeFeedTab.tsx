@@ -153,7 +153,7 @@ export function MobileHomeFeedTab(
   const updateToastBottom =
     Math.max(0, props.barHeight - BOTTOM_SEARCH_BAR_FADE_HEIGHT) + spacing.sm
   const updateToastOverlay =
-    props.barHeight > 0 ? (
+    props.active && props.barHeight > 0 ? (
       <View
         pointerEvents="box-none"
         style={[styles.updateToastSlot, { bottom: updateToastBottom }]}

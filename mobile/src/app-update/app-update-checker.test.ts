@@ -36,6 +36,8 @@ import { openAppUpdate } from './app-update-runtime'
 import { createPlayStoreUpdateSource, GOOGLE_PLAY_LISTING_URL } from './play-store-update-source'
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000
+const ONE_HOUR_MS = 60 * 60 * 1000
+const CHECK_TIMEOUT_MS = 8000
 
 function fakeTimerHandle(): ReturnType<typeof setTimeout> {
   const handle = setTimeout(() => {}, 0)
@@ -66,11 +68,81 @@ describe('createPlayStoreUpdateSource', () => {
 })
 
 describe('createAppUpdateChecker', () => {
-  it('uses a 6-hour cadence and rechecks on foreground once 6 hours have elapsed', async () => {
+  it('checks on foreground at 6h cadence with 0 idle background timer wakeups and 0 extra reads', async () => {
     let clock = 1_000_000
     const foregroundListeners: (() => void)[] = []
     const scheduledDelays: number[] = []
+    const clearedHandles: ReturnType<typeof setTimeout>[] = []
     const check = vi.fn(async () => ({ kind: 'current' as const }))
+    const loadPreferences = vi.fn(async () => ({
+      lastCheckedAt: clock,
+      latest: null,
+      dismissedVersion: null
+    }))
+
+    const checker = createAppUpdateChecker({
+      source: { check },
+      installedVersion: '0.0.87',
+      installedVersionCode: 51,
+      now: () => clock,
+      setTimer: (_run, delayMs) => {
+        scheduledDelays.push(delayMs)
+        return fakeTimerHandle()
+      },
+      clearTimer: (handle) => {
+        clearedHandles.push(handle)
+      },
+      subscribeForeground: (cb) => {
+        foregroundListeners.push(cb)
+        return () => {
+          const index = foregroundListeners.indexOf(cb)
+          if (index !== -1) {
+            foregroundListeners.splice(index, 1)
+          }
+        }
+      },
+      loadPreferences,
+      saveCheck: async () => {},
+      saveDismissedVersion: async () => {}
+    })
+
+    const stop = checker.start()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(scheduledDelays).toEqual([])
+    expect(check).not.toHaveBeenCalled()
+    expect(loadPreferences).toHaveBeenCalledTimes(1)
+
+    clock += SIX_HOURS_MS - 1
+    for (const listener of foregroundListeners) {
+      listener()
+    }
+    await Promise.resolve()
+    expect(check).not.toHaveBeenCalled()
+    expect(loadPreferences).toHaveBeenCalledTimes(1)
+    expect(scheduledDelays).toEqual([])
+
+    clock += 1
+    for (const listener of foregroundListeners) {
+      listener()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(loadPreferences).toHaveBeenCalledTimes(1)
+    // Only the 8s in-flight request timeout is created, and it is cleared on settle.
+    expect(scheduledDelays).toEqual([CHECK_TIMEOUT_MS])
+    expect(clearedHandles).toHaveLength(1)
+    stop()
+  })
+
+  it('retries failed checks on foreground after 1h without scheduling idle timers', async () => {
+    let clock = 2_000_000
+    const foregroundListeners: (() => void)[] = []
+    const scheduledDelays: number[] = []
+    const check = vi
+      .fn<() => Promise<{ kind: 'current' }>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ kind: 'current' })
 
     const checker = createAppUpdateChecker({
       source: { check },
@@ -92,7 +164,7 @@ describe('createAppUpdateChecker', () => {
         }
       },
       loadPreferences: async () => ({
-        lastCheckedAt: clock,
+        lastCheckedAt: null,
         latest: null,
         dismissedVersion: null
       }),
@@ -101,24 +173,32 @@ describe('createAppUpdateChecker', () => {
     })
 
     const stop = checker.start()
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(scheduledDelays).toContain(SIX_HOURS_MS)
-    expect(check).not.toHaveBeenCalled()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(scheduledDelays).toEqual([CHECK_TIMEOUT_MS])
 
-    clock += SIX_HOURS_MS - 1
+    clock += ONE_HOUR_MS - 1
     for (const listener of foregroundListeners) {
       listener()
     }
     await Promise.resolve()
-    expect(check).not.toHaveBeenCalled()
+    expect(check).toHaveBeenCalledTimes(1)
 
     clock += 1
     for (const listener of foregroundListeners) {
       listener()
     }
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(check).toHaveBeenCalledTimes(1)
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(scheduledDelays).toEqual([CHECK_TIMEOUT_MS, CHECK_TIMEOUT_MS])
+
+    // After recovery, the 6h cadence applies again on foreground.
+    clock += SIX_HOURS_MS - 1
+    for (const listener of foregroundListeners) {
+      listener()
+    }
+    await Promise.resolve()
+    expect(check).toHaveBeenCalledTimes(2)
     stop()
   })
 
