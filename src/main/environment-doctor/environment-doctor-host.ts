@@ -1,3 +1,4 @@
+import { claudeAuthStatusRenewalDue } from '../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { access, mkdtemp, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,6 +49,21 @@ export function createHostEnvironmentDoctorDeps(
     let env = options.guardGitPrompts
       ? { ...gitCredentialPromptGuardEnv(rawEnv), LC_ALL: 'C', LANGUAGE: 'C' }
       : rawEnv
+    // Even auth status can rotate a single-use login before the probe times out.
+    if (program === 'claude' && args[0] === 'auth' && args[1] === 'status') {
+      const deadline = AbortSignal.timeout(options.timeoutMs)
+      const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
+      try {
+        if (await claudeAuthStatusRenewalDue(env, options.cwd, signal)) {
+          return { code: null, stdout: '', stderr: '', timedOut: false, renewalDue: true }
+        }
+      } catch (error) {
+        if (!deadline.aborted) {
+          throw error
+        }
+        return { code: null, stdout: '', stderr: '', timedOut: true }
+      }
+    }
     const windows = process.platform === 'win32'
     const resolveAgent =
       program === 'claude'
