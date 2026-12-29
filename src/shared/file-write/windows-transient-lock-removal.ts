@@ -5,6 +5,7 @@ import { lstatSync, readdirSync, rmSync, unlinkSync } from 'node:fs'
 import { rm as nodeRm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { isDefinitiveAbsence } from '../errors/definitive-filesystem-absence'
 
 export const WINDOWS_RM_MAX_RETRIES = 8
 export const WINDOWS_RM_RETRY_DELAY_MS = 150
@@ -36,14 +37,20 @@ function sleepSync(ms: number): void {
 }
 
 function unlinkTreeLinks(path: string): void {
-  const stats = lstatSync(path, { throwIfNoEntry: false })
-  if (stats?.isSymbolicLink()) {
-    unlinkSync(path)
-  } else if (stats?.isDirectory()) {
-    for (const entry of readdirSync(path, { withFileTypes: true })) {
-      if (!entry.isFile()) {
-        unlinkTreeLinks(join(path, entry.name))
+  try {
+    const stats = lstatSync(path)
+    if (stats.isSymbolicLink()) {
+      unlinkSync(path)
+    } else if (stats.isDirectory()) {
+      for (const entry of readdirSync(path, { withFileTypes: true })) {
+        if (!entry.isFile()) {
+          unlinkTreeLinks(join(path, entry.name))
+        }
       }
+    }
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
     }
   }
 }

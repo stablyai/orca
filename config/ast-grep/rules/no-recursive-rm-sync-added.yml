@@ -18,4 +18,8 @@ rule:
         field: arguments
         has:
           kind: object
-          has: { kind: pair, has: { field: key, regex: '^recursive$' } }
+          has:
+            kind: pair
+            all:
+              - has: { field: key, regex: '^.?recursive.?$' }
+              - not: { has: { field: value, regex: '^false$' } }
