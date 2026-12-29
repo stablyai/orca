@@ -1,7 +1,8 @@
+import { assertActivityWindowRuntimeMethod } from '../activity-window-runtime-methods'
 import { worktreeSenderWindow } from './backend-worktree-visibility'
 import { senderIs, windowOfSender } from '../../window/app-window-registry'
 import { ACTIVITY_WINDOW_KEY } from '#shared/window-ownership/window-claim-types'
-import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import { sendToAllAppRendererWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
@@ -111,6 +112,7 @@ export function createBackendRuntimeForwarder(
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime RPC call must originate from the current main frame')
           }
+          assertActivityWindowRuntimeMethod(event.sender, args.method)
           if (event.sender.isDestroyed()) {
             return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
           }
@@ -146,6 +148,7 @@ export function createBackendRuntimeForwarder(
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime subscription must originate from the current main frame')
           }
+          assertActivityWindowRuntimeMethod(event.sender, args.method)
           const sender = event.sender
           const { subscriptionId } = args
           const windowKey =
@@ -256,9 +259,9 @@ export function createBackendRuntimeForwarder(
         catalogConnected = connected
       }
       if (reconnect) {
-        sendToAllFullWindows('repos:changed')
-        sendToAllFullWindows('bots:changed', {})
-        sendToAllFullWindows('automations:changed', {})
+        sendToAllAppRendererWindows('repos:changed')
+        sendToAllAppRendererWindows('bots:changed', {})
+        sendToAllAppRendererWindows('automations:changed', {})
       }
       return reconnect
     },

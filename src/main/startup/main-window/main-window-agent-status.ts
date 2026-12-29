@@ -7,7 +7,11 @@ import {
   focusedFullWindow,
   fullAppWindows
 } from '../../window/app-window-registry'
-import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
+import {
+  ownerOfTab,
+  sendToAllAppRendererWindows,
+  sendToMainWindow
+} from '../../window/app-window-routing'
 import { mainProcessState as state } from '../main-process-state'
 import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -290,7 +294,7 @@ export function installMainWindowAgentStatusListeners(
       clearClosedMainWorkingBaselineForPane(clear.paneKey)
       windowTitleStatus.clearWindowTitleAgentStatus(clear.paneKey)
     }
-    sendToAllFullWindows('agentStatus:clear', clear)
+    sendToAllAppRendererWindows('agentStatus:clear', clear)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)
   })
   setMigrationUnsupportedPtyListener((event) => {
@@ -303,9 +307,9 @@ export function installMainWindowAgentStatusListeners(
       return
     }
     if (event.type === 'set') {
-      sendToAllFullWindows('agentStatus:migrationUnsupported', event.entry)
+      sendToAllAppRendererWindows('agentStatus:migrationUnsupported', event.entry)
     } else {
-      sendToAllFullWindows('agentStatus:migrationUnsupportedClear', {
+      sendToAllAppRendererWindows('agentStatus:migrationUnsupportedClear', {
         ptyId: event.ptyId
       })
     }

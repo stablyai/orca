@@ -34,7 +34,7 @@ import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-cor
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
-import { sendToAllFullWindows } from '../window/app-window-routing'
+import { sendToAllAppRendererWindows } from '../window/app-window-routing'
 import { createBackendWindowHostBridge } from '../window/ownership/backend-window-host-bridge'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
@@ -258,8 +258,8 @@ export async function initializeBackendOwnedMainProcessReady(
       }
     } else if (next.incarnation) {
       clearClosedMainEffectDelegateState()
-      sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
-      sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
+      sendToAllAppRendererWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
+      sendToAllAppRendererWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
   const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)

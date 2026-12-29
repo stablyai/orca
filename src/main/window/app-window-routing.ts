@@ -100,18 +100,15 @@ export function sendToFocusedFullWindow(channel: string, ...args: unknown[]): bo
 /** Focused-window: route menu zoom to a focused companion directly, else to the focused full window. */
 export function routeMenuZoomToFocusedWindow(direction: UIZoomDirection): boolean {
   const focused = focusedWindow()
-  if (focused?.trust === 'companion') {
+  if (focused && focused.trust !== 'full') {
     zoomCompanionWindow(focused.window, direction)
     return true
-  }
-  if (focused?.trust === 'activity') {
-    return safeSend(focused.window.webContents, 'terminal:zoom', [direction])
   }
   return sendToFocusedFullWindow('terminal:zoom', direction)
 }
 
-/** All-window (full trust): broadcast to every live full app window. */
-export function sendToAllFullWindows(channel: string, ...args: unknown[]): number {
+/** All-window: broadcast to every live full app window and the Activity window. */
+export function sendToAllAppRendererWindows(channel: string, ...args: unknown[]): number {
   let sent = 0
   for (const entry of appRendererWindows()) {
     if (safeSend(entry.window.webContents, channel, args)) {
@@ -121,8 +118,8 @@ export function sendToAllFullWindows(channel: string, ...args: unknown[]): numbe
   return sent
 }
 
-/** All-window (full trust): broadcast to every live full app window except the originating sender. */
-export function sendToOtherFullWindows(
+/** All-window: broadcast to every live full app window and the Activity window except the originating sender. */
+export function sendToOtherAppRendererWindows(
   excludedWebContentsId: number | undefined,
   channel: string,
   ...args: unknown[]
@@ -139,8 +136,8 @@ export function sendToOtherFullWindows(
   return sent
 }
 
-/** Broadcast to every live full window, also covering an unregistered window passed directly in tests. */
-export function sendToAllFullWindowsOrFallback(
+/** Broadcast to every live full window and the Activity window, also covering an unregistered window passed directly in tests. */
+export function sendToAllAppRendererWindowsOrFallback(
   fallbackWindow: BroadcastableWindow | null | undefined,
   channel: string,
   ...args: unknown[]
@@ -164,7 +161,7 @@ export function sendToAllFullWindowsOrFallback(
   return sent
 }
 
-setFullWindowBroadcaster(sendToAllFullWindowsOrFallback)
+setFullWindowBroadcaster(sendToAllAppRendererWindowsOrFallback)
 setFullWindowLiveChecker(hasLiveRegisteredFullWindowOrFallback)
 setFullWindowVisibilityChecker(() => {
   try {

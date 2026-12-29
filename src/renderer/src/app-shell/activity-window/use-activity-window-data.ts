@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { syncZoomCSSVar } from '@/app-shell/chrome/ui-zoom'
 import { registerAgentStatusIpcBridge } from '@/app-shell/ipc-events/agent-status/agent-status-ipc-bridge'
+import { registerProjectCatalogIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/project-catalog-ipc-bridge'
+import { createWorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-catalog/worktree-event-runtime'
 import { useStartupActions } from '@/app-shell/startup/use-app-startup-actions'
 import { openAppStoreLayoutFrames } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
 import {
@@ -11,6 +13,8 @@ import { useAppStore } from '@/store/index'
 import { seedPendingRuntimeRepoRemovals } from '@/store/repos/pending-runtime-repo-removals'
 
 const drawsEveryWorkspace = () => () => true
+const isRuntimeEnvironmentActive = () => false
+const CATALOG_RETRY_MS = 5000
 
 export function useActivityWindowData(): boolean {
   const actions = useStartupActions()
@@ -32,16 +36,13 @@ export function useActivityWindowData(): boolean {
         }
       }
     })
-    const readCatalog = async (): Promise<void> => {
-      await actions.fetchReposForAllHosts({ remoteHosts: 'skip' })
-      await actions.awaitLocalRepoCatalogSettlement()
-      await actions.fetchProjectGroupsForAllHosts({ remoteHosts: 'skip' })
-      await actions.fetchFolderWorkspacesForAllHosts({ remoteHosts: 'skip' })
-      const results = await refreshStartupWorktrees(actions, () => disposed)
-      if (!disposed) {
-        finishStartupWorktreeHydration(results)
-      }
-    }
+    const worktreeRuntime = createWorktreeEventRuntime(unsubs, isRuntimeEnvironmentActive)
+    registerProjectCatalogIpcBridge(
+      unsubs,
+      worktreeRuntime.worktreeChangeRefreshQueue,
+      isRuntimeEnvironmentActive,
+      () => {}
+    )
     unsubs.push(
       window.api.settings.onChanged(
         () =>
@@ -51,13 +52,9 @@ export function useActivityWindowData(): boolean {
       ),
       window.api.ui.onStateChanged((ui) =>
         useAppStore.getState().hydratePersistedUI({ ...ui, activeView: 'terminal' }, 'sync')
-      ),
-      window.api.repos.onChanged(() => void readCatalog().catch(reportReadFailure)),
-      window.api.worktrees.onChanged(
-        () => void actions.fetchAllWorktrees().catch(reportReadFailure)
       )
     )
-    void (async () => {
+    const readCatalog = async (): Promise<void> => {
       void actions.fetchOrcaProfiles()
       void actions.fetchKeybindings().catch(() => {})
       await actions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
@@ -68,13 +65,20 @@ export function useActivityWindowData(): boolean {
       seedPendingRuntimeRepoRemovals(persistedUI.pendingRuntimeRepoRemovals)
       actions.hydratePersistedUI({ ...persistedUI, activeView: 'terminal' }, 'startup')
       syncZoomCSSVar()
-      await readCatalog()
-      if (!disposed) {
-        catalogRead = true
-        frames.start()
-        statuses.recheckReady()
+      await actions.fetchReposForAllHosts({ remoteHosts: 'skip' })
+      await actions.awaitLocalRepoCatalogSettlement()
+      await actions.fetchProjectGroupsForAllHosts({ remoteHosts: 'skip' })
+      await actions.fetchFolderWorkspacesForAllHosts({ remoteHosts: 'skip' })
+      const results = await refreshStartupWorktrees(actions, () => disposed)
+      if (disposed) {
+        return
       }
-    })().catch(reportReadFailure)
+      finishStartupWorktreeHydration(results)
+      catalogRead = true
+      frames.start()
+      statuses.recheckReady()
+    }
+    unsubs.push(retryUntilRead(readCatalog))
     return () => {
       disposed = true
       frames.close()
@@ -88,4 +92,22 @@ export function useActivityWindowData(): boolean {
 
 function reportReadFailure(error: unknown): void {
   console.error('[activity] could not read agents', error)
+}
+
+function retryUntilRead(read: () => Promise<void>): () => void {
+  let stopped = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+  const attempt = (): void => {
+    read().catch((error: unknown) => {
+      reportReadFailure(error)
+      if (!stopped) {
+        retry = setTimeout(attempt, CATALOG_RETRY_MS)
+      }
+    })
+  }
+  attempt()
+  return () => {
+    stopped = true
+    clearTimeout(retry)
+  }
 }

@@ -177,7 +177,7 @@ export function createElectronRuntimeNotifierWindows(
     fallbackFullWindow: trackedWindows.fallbackFullWindow,
     sendToWindow: (window, channel, payload) =>
       trackedWindows.sendToDeliveryWindow(window, channel, payload),
-    sendToAllFull: (channel, payload) => {
+    sendToAllAppRenderers: (channel, payload) => {
       let sent = 0
       for (const entry of appRendererWindows()) {
         if (trackedWindows.sendToDeliveryWindow(entry.window, channel, payload)) {

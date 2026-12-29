@@ -10,16 +10,16 @@ function resolveMenuTargetRenderer(targetWindow?: BrowserWindow | null): WebCont
     return undefined
   }
   const invokingWindow = targetWindow && !targetWindow.isDestroyed() ? targetWindow : undefined
-  const isCompanion =
-    invokingWindow && windowOfSender(invokingWindow.webContents)?.trust === 'companion'
-  if (invokingWindow && !isCompanion && !isNativeBrowserPopupWindow(invokingWindow)) {
+  const ownsNoApp =
+    invokingWindow && (windowOfSender(invokingWindow.webContents)?.trust ?? 'full') !== 'full'
+  if (invokingWindow && !ownsNoApp && !isNativeBrowserPopupWindow(invokingWindow)) {
     return invokingWindow.webContents
   }
   const fallback = focusedFullWindow()?.window ?? mainWindow()
   if (!fallback) {
     return undefined
   }
-  // Why: companion windows, browser popups, and windowless menu clicks need a full window.
+  // Why: companion and Activity windows, browser popups, and windowless menu clicks need a full window.
   safelyRevealWindow(fallback)
   return fallback.webContents
 }

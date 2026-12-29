@@ -28,7 +28,7 @@ import {
 import { beginSavedWindowRestore } from '../saved-window-restore'
 import { mainProcessState as state } from '../main-process-state'
 import { mainWindowWebContents } from '../../window/app-window-registry'
-import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
+import { sendToAllAppRendererWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import {
   installProcessWindowOwnershipAdapter,
@@ -129,7 +129,7 @@ function installRuntimeRpc(
   })
   // Pairing and revocation complete in main with no renderer call, so push them to open lists.
   runtimeRpc.setOnPairedDevicesChanged(() => {
-    sendToAllFullWindows('mobile:devicesChanged')
+    sendToAllAppRendererWindows('mobile:devicesChanged')
   })
   // Surface CLI-minted pairing offers and first-time device connections on desktop.
   if (!serveOptions) {

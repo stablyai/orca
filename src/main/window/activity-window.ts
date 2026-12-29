@@ -12,7 +12,12 @@ function hideWhileOrcaInactive(window: BrowserWindow): () => void {
   let settle: ReturnType<typeof setTimeout> | null = null
   const hide = (): void => {
     settle = null
-    if (window.isDestroyed() || !window.isVisible() || BaseWindow.getFocusedWindow()) {
+    if (
+      window.isDestroyed() ||
+      !window.isVisible() ||
+      window.isMinimized() ||
+      BaseWindow.getFocusedWindow()
+    ) {
       return
     }
     window.hide()
@@ -60,11 +65,6 @@ export function createOrFocusActivityWindow(
     getKeybindings,
     onOpened: (window) => {
       window.setAlwaysOnTop(true, 'floating')
-      window.on('focus', () => {
-        if (window.webContents.isCrashed()) {
-          window.webContents.reload()
-        }
-      })
       stops.push(
         hideWhileOrcaInactive(window),
         onAppWindowsChanged(({ type, entry }) => {
