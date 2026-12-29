@@ -97,17 +97,20 @@ export function nativeChatSetupAction(
   kind: string | undefined,
   setup: NativeChatHostSetup | null | undefined,
   t: Translate = translate
-): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
+):
+  | { label: string; busyLabel?: string; primary: true; disabled: boolean; onClick: () => void }
+  | undefined {
   const terminal = setup?.codexTerminal
   if (kind === 'codexClientUnsupported' && terminal) {
     return {
-      label: terminal.opening
-        ? t('components.native-chat.install.openingCodexTerminal', 'Opening Codex terminal…')
-        : t('components.native-chat.install.openCodexTerminal', 'Open Codex in terminal'),
+      label: t('components.native-chat.install.openCodexTerminal', 'Open Codex in terminal'),
+      busyLabel: t(
+        'components.native-chat.install.openingCodexTerminal',
+        'Opening Codex terminal…'
+      ),
       primary: true,
       disabled: terminal.opening,
-      // A bare agent lets the workspace host apply its command override. Never forward the prompt or error.
-      onClick: () => void terminal.open('codex')
+      onClick: () => void terminal.open({ agent: 'codex' })
     }
   }
   const signIn = setup?.signIn

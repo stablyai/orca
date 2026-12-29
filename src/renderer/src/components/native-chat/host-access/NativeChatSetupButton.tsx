@@ -34,7 +34,24 @@ function EligibleNativeChatSetupButton({
     : nativeChatSetupAction(failureKind, setup, t)
   return action ? (
     <NativeChatActionButton primary disabled={action.disabled} onClick={action.onClick}>
-      {action.label}
+      {action.busyLabel ? (
+        <span className="grid place-items-center">
+          <span
+            aria-hidden={action.disabled}
+            className="col-start-1 row-start-1 aria-hidden:opacity-0 aria-hidden:delay-200 transition-opacity duration-0"
+          >
+            {action.label}
+          </span>
+          <span
+            aria-hidden={!action.disabled}
+            className="col-start-1 row-start-1 aria-hidden:opacity-0 aria-hidden:delay-0 transition-opacity delay-200 duration-0"
+          >
+            {action.busyLabel}
+          </span>
+        </span>
+      ) : (
+        action.label
+      )}
     </NativeChatActionButton>
   ) : null
 }

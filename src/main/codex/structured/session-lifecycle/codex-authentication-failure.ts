@@ -10,6 +10,7 @@ import {
 } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 
+const MAX_ERROR_LENGTH = 8192
 const HTTP_ERROR_KINDS = [
   'httpConnectionFailed',
   'responseStreamConnectionFailed',
@@ -19,7 +20,7 @@ const HTTP_ERROR_KINDS = [
 
 // Unwrap Codex's HTTP error first. Only the provider's message can establish a client refusal.
 function rejectsClient(message: string | null): boolean {
-  if (!message || message.length > 8192) {
+  if (!message || message.length > MAX_ERROR_LENGTH) {
     return false
   }
   const reason = message
@@ -39,7 +40,7 @@ function rejectsClient(message: string | null): boolean {
   }
   return (
     typeof detail === 'string' &&
-    /^(?:(?:current )?client is not supported|unsupported client(?:: orca_desktop)?)\.?$/i.test(
+    /^(?:(?:(?:current|this) )?client is not supported|unsupported client(?:: orca_desktop)?)\.?$/i.test(
       detail.trim()
     )
   )
@@ -49,6 +50,10 @@ function rejectsClient(message: string | null): boolean {
 export function codexAccessFailure(payload: unknown, account?: AgentSessionAccountKind) {
   const info = readCodexErrorInfo(payload)
   const message = readCodexErrorMessage(payload)
+  const additional = readCodexErrorAdditionalDetails(payload)
+  const genericMessage =
+    !message ||
+    (message.length <= MAX_ERROR_LENGTH && /^(?:unauthorized|forbidden)?$/i.test(message.trim()))
   if (
     (!info ||
       info.error === 'other' ||
@@ -59,7 +64,7 @@ export function codexAccessFailure(payload: unknown, account?: AgentSessionAccou
       info.status === 400 ||
       info.status === 401 ||
       info.status === 403) &&
-    rejectsClient(message)
+    rejectsClient(genericMessage ? additional : message)
   ) {
     return agentSessionFailureFact('codexClientUnsupported')
   }
@@ -69,7 +74,6 @@ export function codexAccessFailure(payload: unknown, account?: AgentSessionAccou
   ) {
     return null
   }
-  const additional = readCodexErrorAdditionalDetails(payload)
   const text = [message, additional && additional !== message ? additional : null]
     .filter((part): part is string => part !== null)
     .join('\n')
