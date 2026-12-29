@@ -30106,11 +30106,11 @@
       "triesFailed": "Die letzten Versuche, Projekte auf den Host {{distro}} zu verschieben, sind fehlgeschlagen.",
       "moveToDrive": "Auf dein Windows-Laufwerk verschieben…",
       "workspaceMoveInSettings": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Um diesen Arbeitsbereich weiterzuverwenden, verschiebe ihn in den Projekteinstellungen unter „Projektlaufzeitumgebung“ auf dein Windows-Laufwerk. Du kannst den Ordner auch in einem WSL-Terminal öffnen oder aus Orca entfernen (seine Dateien bleiben in WSL).",
-      "mainWindowWhy": "Orca öffnet WSL-Projekte nicht mehr über Windows, und Verschiebungen zum {{distro}}-Host beginnen im Hauptfenster. Wähle zuerst „{{action}}“. Deine Dateien bleiben, wo sie sind.",
+      "mainWindowWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und Verschiebungen auf den Host {{distro}} beginnen im Hauptfenster. Wähle zuerst „{{action}}“. Deine Dateien bleiben, wo sie sind.",
       "notInstalledWhy": "WSL listet {{distro}} nicht mehr als installiert auf, daher kann Orca keine Projekte darin öffnen. Wenn du es erneut unter demselben Namen installierst, wähle „Erneut prüfen“. Andernfalls kannst du dies aus Orca entfernen.",
-      "driveProjectRefusalPaired": "Dieser Arbeitsbereich befindet sich in {{distro}} auf einem anderen Computer, wo Orca ihn nicht mehr über Windows öffnet. Entferne ihn dort aus Orca (seine Dateien bleiben in {{distro}}) oder öffne ihn über ein WSL-Terminal.",
-      "driveRefusalPaired": "Windows-Laufwerkprojekte, die über {{distro}} auf einem anderen Computer geöffnet wurden, sind offline. Öffne sie auf diesem Computer unter ihrem Windows-Laufwerkpfad oder entferne sie aus Orca.",
-      "refusalPaired": "Projekte in {{distro}}, die über Windows auf einem anderen Computer geöffnet wurden, sind offline. Verschiebe sie auf diesem Computer zum {{distro}}-Host oder entferne sie aus Orca. Wenn {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
+      "driveProjectRefusalPaired": "Dieser Arbeitsbereich befindet sich in {{distro}} auf einem anderen Computer, wo Orca ihn nicht mehr von Windows aus öffnet. Entferne ihn dort aus Orca (seine Dateien bleiben in {{distro}}) oder öffne ihn über ein WSL-Terminal.",
+      "driveRefusalPaired": "Windows-Laufwerkprojekte, die über {{distro}} auf einem anderen Computer geöffnet wurden, sind offline. Öffne sie dort unter ihrem Windows-Laufwerkspfad oder entferne sie dort aus Orca.",
+      "refusalPaired": "Projekte in {{distro}}, die auf einem anderen Computer von Windows aus geöffnet wurden, sind offline. Verschiebe sie dort auf den Host {{distro}} oder entferne sie dort aus Orca. Wenn {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
       "removeNotInstalled": "Dies entfernt nur {{name}} aus Orca. Seine Dateien lagen in {{distro}}, das WSL nicht mehr als installiert auflistet."
     },
     "typingLock": {
