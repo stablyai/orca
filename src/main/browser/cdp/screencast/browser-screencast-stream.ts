@@ -278,18 +278,20 @@ export async function startBrowserScreencast(
     await firstLane.start()
     // Hidden embedders may stop compositing; a page still awaiting its first response has nothing to paint yet.
     let noFrameTimer: ReturnType<typeof setTimeout> | undefined
-    void waitForBrowserGuestLoad(webContents)
-      .catch(() => {})
-      .then(() => {
-        if (closed || stopping) {
-          return
+    const loadSettled =
+      isInactive() || webContents.isDestroyed()
+        ? Promise.resolve()
+        : waitForBrowserGuestLoad(webContents).catch(() => {})
+    void loadSettled.then(() => {
+      if (closed || stopping) {
+        return
+      }
+      noFrameTimer = setTimeout(() => {
+        if (!closed && !stopping && ![firstLane, ...lanes].some((lane) => lane.getSeq() > 0)) {
+          options.onError?.(options.noFrameMessage?.() ?? 'Browser stream timed out.')
         }
-        noFrameTimer = setTimeout(() => {
-          if (!closed && !stopping && ![firstLane, ...lanes].some((lane) => lane.getSeq() > 0)) {
-            options.onError?.(options.noFrameMessage?.() ?? 'Browser stream timed out.')
-          }
-        }, NO_FRAME_TIMEOUT_MS)
-      })
+      }, NO_FRAME_TIMEOUT_MS)
+    })
     void done.then(() => clearTimeout(noFrameTimer))
   } catch (error) {
     if (deviceMetrics.isOverridden()) {
