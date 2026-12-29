@@ -207,7 +207,12 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
       throw error
     }
     const droppedWarning = formatDroppedInheritedLaunchWarning(args, error.message)
-    const nextLaunch = createPendingWorkerLaunchReceipt({ agent: fallbackReceipt.requested.agent })
+    const nextLaunch = {
+      ...createPendingWorkerLaunchReceipt({
+        agent: isTuiAgent(fallbackReceipt.requested.agent) ? fallbackReceipt.requested.agent : null
+      }),
+      ...(fallbackReceipt.routing ? { routing: fallbackReceipt.routing } : {})
+    }
     args.onFallback?.({ warning: droppedWarning, requestedLaunch: nextLaunch })
     return {
       result: await send({ model: undefined, effort: undefined }),

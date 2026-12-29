@@ -1,3 +1,4 @@
+import { launchRouting } from '#shared/orchestration/workers/worker-settings'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import {
@@ -38,8 +39,10 @@ type WorkerStartFields = {
   runCreated?: true
   state: string
   agent?: string
+  requestedAgent?: string
   model?: string
   effort?: string
+  routingReason?: string
   mode?: string
   modeDetail?: string
   terminal?: string
@@ -63,19 +66,24 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
     fields: (value) => {
       const effective = value.launch?.effective
       const requested = value.launch?.requested
+      const routing = launchRouting(value.launch)
       const fellBack = value.mode?.mode !== undefined && value.mode.mode !== value.mode.preferred
       const residual = (value.residualResources ?? []).map(describeEffect)
       const unobserved = isUnobservedTurnStart(value)
+      const safeAgent = (label: string | null | undefined): string | undefined =>
+        label ? toSafeDisplayLine(stripAnsiEscapeSequences(label)) || undefined : undefined
       return {
         dispatchId: value.dispatchId,
         taskId: value.taskId,
         runId: value.runId ?? value.run?.id,
         runCreated: value.run?.created ? true : undefined,
         state: value.state,
-        agent: effective?.agent ?? requested?.agent ?? undefined,
-        // Null unless requested or chosen by a fallback.
-        model: effective?.model ?? requested?.model ?? undefined,
-        effort: effective?.effort ?? requested?.effort ?? undefined,
+        // When effective is present it is authoritative; fall back to requested only while pending (effective === null).
+        agent: effective ? safeAgent(effective.agent) : safeAgent(requested?.agent),
+        requestedAgent: routing?.requestedAgent,
+        model: effective ? (effective.model ?? undefined) : (requested?.model ?? undefined),
+        effort: effective ? (effective.effort ?? undefined) : (requested?.effort ?? undefined),
+        routingReason: routing?.reason,
         mode: value.mode?.mode,
         modeDetail: fellBack ? value.mode?.detail : undefined,
         // Derived from effects so older runtimes show the handle a reuse needs.

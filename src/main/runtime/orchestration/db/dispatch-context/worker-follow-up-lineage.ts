@@ -156,6 +156,28 @@ export function readWorkerResumeSession(
   }
 }
 
+/** Convert an exact live provider session to a resumable session without writing to SQLite. */
+export function toWorkerResumeSession(
+  db: OrchestrationDb,
+  resourceId: string,
+  session: ExactWorkerProviderSession | null
+): WorkerResumeSession | null {
+  if (!session || !isTuiAgent(session.agent)) {
+    return null
+  }
+  const connectionId = isLocalHookConnectionId(session.connectionId)
+    ? null
+    : (session.connectionId ?? null)
+  const launchConfig =
+    session.launchConfig ?? recordedLaunchConfigOf(db, resourceId, session, connectionId)
+  return {
+    agent: session.agent,
+    providerSession: session.providerSession,
+    captureHostId: getConnectionExecutionHostId(connectionId),
+    ...(launchConfig ? { launchConfig } : {})
+  }
+}
+
 /** Keep the agent's conversation on its worker's row while hook rows still name it; they vanish with the pane. */
 export function recordWorkerResumeSession(
   db: OrchestrationDb,

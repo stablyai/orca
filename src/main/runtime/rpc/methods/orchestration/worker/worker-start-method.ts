@@ -39,6 +39,7 @@ import { snapshotCoordinatorChatPermission } from './start/worker-chat-permissio
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
 import { handoffOfWorkerStart } from './start/worker-handoff-link'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
+import { applyWorkerStartBeforePluginHook } from './start/worker-start-plugin-hook'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
   Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
@@ -111,18 +112,41 @@ export async function startWorker(
     coordinator,
     followUp?.of
   )
+  const hookedParams = await applyWorkerStartBeforePluginHook({
+    params: linkedParams,
+    existingTask,
+    coordinator,
+    callerSession: orchestrationCaller,
+    isFollowUp: Boolean(followUp),
+    reusesExistingSession: Boolean(
+      linkedParams.terminal ||
+      followUp?.reopen ||
+      followUp?.retainedChat ||
+      followUp?.reopensTerminal
+    )
+  })
+  // Close any leftover shell from a finished follow-up only after pre-dispatch hooks allow the start.
+  if (followUp?.releaseLeftoverShell) {
+    await followUp.releaseLeftoverShell()
+  }
   const handoffMessageId =
-    followUp || params.retryOf
+    followUp || hookedParams.retryOf
       ? undefined
       : await handoffOfWorkerStart(runtime, db, sessionCallerOf(orchestrationCaller)?.sessionId, {
           item: checked?.itemHandoff,
           named: startParams.origin !== undefined || startParams.forQuestion !== undefined
         })
-  const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
-  if (params.on) {
+  const { mode, chatLineage } = decideStartMode(
+    runtime,
+    db,
+    hookedParams,
+    orchestrationCaller,
+    followUp
+  )
+  if (hookedParams.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
-      params: linkedParams,
+      params: hookedParams,
       runtime,
       db,
       bindRunId: () => bindRun().run.id,
@@ -136,12 +160,12 @@ export async function startWorker(
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
-    return withLink(withRun(withKeepOpenDefault(runtime, params.worktree, placed)))
+    return withLink(withRun(withKeepOpenDefault(runtime, hookedParams.worktree, placed)))
   }
   const receipt = await startLocalWorker({
     params: {
-      ...linkedParams,
-      timeoutMs: resolveWorkerStartReadinessTimeoutMs(params.timeoutMs)
+      ...hookedParams,
+      timeoutMs: resolveWorkerStartReadinessTimeoutMs(hookedParams.timeoutMs)
     },
     runtime,
     db,
@@ -162,9 +186,9 @@ export async function startWorker(
     followUp
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
-  const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
+  const note = { itemUid: checked?.itemUid, chatLineage, terminal: hookedParams.terminal }
   void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
-  const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
+  const next = withKeepOpenDefault(runtime, hookedParams.worktree, withWorkerStartNext(receipt))
   const started = withTerminalUsage(runtime.parts.records, withLink(withRun(next)))
   return checked && started && typeof started === 'object'
     ? { ...started, linkedItem: checked.linkedItem }
@@ -217,6 +241,13 @@ export async function prepareWorkerStart(
     throw new OrchestrationError(
       'invalid_argument',
       'Only the paired Orca coordinating a Run stamps its agent owner on a worker workspace. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+  if (params.inheritedLaunchPreferences !== undefined && orchestrationCaller?.kind !== 'peer') {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Only the paired Orca coordinating a Run forwards inherited retry launch preferences. No effects were applied.',
       { effectsApplied: false }
     )
   }
@@ -312,13 +343,21 @@ export async function prepareWorkerStart(
       reopensTerminal,
       retainedChat,
       earlierWork,
+      releaseLeftoverShell,
       ...launchPlacement
     } = placement
     const spec = [params.spec, delivery === 'started_fresh' ? earlierWork : undefined]
       .filter(Boolean)
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
+    followUp = {
+      ...followUp,
+      reopen,
+      reopensTerminal,
+      retainedChat,
+      earlierWork,
+      releaseLeftoverShell
+    }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)

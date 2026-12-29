@@ -16,13 +16,37 @@ import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 
-export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
-  /** Set internally when `model`/`effort` were defaulted from `--retry-of` or a follow-up, never supplied by callers. */
+export type WorkerStartPolicyRouting = {
+  /** Pre-hook selection, preserved when `orchestration.workerStart.before` rewrites launch options. */
+  requested: {
+    agent: string | null
+    model: string | null
+    effort: string | null
+  }
+  /** Post-hook explicit model/effort overrides chosen for this start (distinct from chat defaults). */
+  selectedPreferences: {
+    model: string | null
+    effort: string | null
+  }
+  rewritten: boolean
+  /** True only when the hook explicitly changed `agent`. */
+  agentRewritten: boolean
+  reason?: string
+}
+
+export type WorkerStartInput = Omit<
+  z.infer<typeof WorkerStartParams>,
+  'inheritedLaunchPreferences'
+> & {
+  /** Set internally when `model`/`effort` were defaulted from `--retry-of` or a follow-up, or
+   *  forwarded by the paired Orca coordinating a cross-host retry. */
   inheritedLaunchPreferences?: boolean
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
   /** Set internally when `forQuestion` is the caller's only open question, never supplied by callers. */
   questionInferred?: boolean
+  /** Set internally when `orchestration.workerStart.before` rewrote launch options or recorded a reason. */
+  policyRouting?: WorkerStartPolicyRouting
 }
 
 export type LocalWorkerStartRequest = {

@@ -49,6 +49,8 @@ export type WorkerFollowUp = {
   answersDispatch?: string
   /** Appended to the Task when a reopen falls back to a fresh agent. */
   earlierWork?: string
+  /** Deferred close of an owned leftover shell, run only after pre-dispatch hooks allow the start. */
+  releaseLeftoverShell?: () => Promise<void>
 }
 
 /** `userOpened`: the user's own tab, which stays theirs and is never closed by Orca. */

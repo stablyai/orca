@@ -117,6 +117,7 @@ export type OrchestrationRpcResults = {
   'orchestration.dispatchShow': {
     dispatch: (DispatchSummary & { assignee_handle?: string | null }) | null
     preamble?: string
+    launch?: WorkerStartReceipt['launch']
   }
   'orchestration.federationAck': { dispatchId: string; acknowledgedThrough: number }
   'orchestration.federationFleetSnapshot': {

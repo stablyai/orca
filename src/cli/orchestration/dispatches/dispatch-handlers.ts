@@ -5,6 +5,7 @@ import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
+import { formatWorkerLaunchRouting } from '#shared/orchestration/workers/worker-settings'
 import { injectedSessionAddress } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
@@ -56,7 +57,9 @@ export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandH
       if (!value.dispatch) {
         return 'No dispatch context found.'
       }
-      return `${value.dispatch.id} task=${value.dispatch.task_id} [${value.dispatch.status}]`
+      const head = `${value.dispatch.id} task=${value.dispatch.task_id} [${value.dispatch.status}]`
+      const routingLine = formatWorkerLaunchRouting(value.launch)
+      return routingLine ? `${head}\n${routingLine}` : head
     })
   },
 

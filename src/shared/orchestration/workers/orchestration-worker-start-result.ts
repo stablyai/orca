@@ -6,6 +6,16 @@ type LaunchChoice = {
   effort?: string | null
 }
 
+type LaunchRouting = {
+  reason?: string
+  rewritten: boolean
+  agentRewritten?: boolean
+  preferences?: {
+    model: string | null
+    effort: string | null
+  }
+}
+
 export type WorkerStartReceipt = {
   /** A start on a paired server whose outcome is unknown names no Run here. */
   runId?: string
@@ -28,7 +38,11 @@ export type WorkerStartReceipt = {
   screen?: string
   setup?: { state: string }
   mode?: { mode?: string; preferred?: string; detail: string }
-  launch?: { requested?: LaunchChoice; effective?: LaunchChoice | null }
+  launch?: {
+    requested?: LaunchChoice
+    effective?: LaunchChoice | null
+    routing?: LaunchRouting
+  }
   warning?: string
   effects?: unknown[]
   residualResources?: unknown[]

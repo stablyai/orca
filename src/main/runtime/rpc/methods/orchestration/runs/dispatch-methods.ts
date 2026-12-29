@@ -1,5 +1,10 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { dispatchAccess } from '../access/run-access-rules'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { workerStartOptions } from '../../../../orchestration/workers/launch/worker-launch-observation'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { currentRemoteAttempt } from '../../../../orchestration/db/remote-owned/remote-placements'
 import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
@@ -297,6 +302,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         return { dispatch }
       }
       const ctx = db.dispatches.getDispatchContext(params.task)
+      const launch = ctx ? readDispatchLaunchReceipt(db, ctx.id) : undefined
 
       // Why: the preamble is derived from the current task spec, so it can be regenerated deterministically even after dispatch completes.
       if (params.preamble) {
@@ -323,12 +329,62 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             ? runtime.parts.orchestration.getTerminalOrchestrationCliTarget(workerHandle)
             : { cliCommand: localOrchestrationCliCommand() })
         })
-        return { dispatch: ctx ?? null, preamble }
+        return { dispatch: ctx ?? null, preamble, ...(launch ? { launch } : {}) }
       }
 
-      return { dispatch: ctx ?? null }
+      return { dispatch: ctx ?? null, ...(launch ? { launch } : {}) }
     }
   }),
 
   ORCHESTRATION_BRIEF_METHOD
 ]
+
+const DispatchLaunchSelectionSchema = lazyZodSchema(() =>
+  z.object({
+    agent: z.string().nullable().optional(),
+    model: z.string().nullable().optional(),
+    effort: z.string().nullable().optional()
+  })
+)
+
+const DispatchLaunchReceiptSchema = lazyZodSchema(() =>
+  z
+    .object({
+      requested: DispatchLaunchSelectionSchema.optional(),
+      effective: DispatchLaunchSelectionSchema.extend({
+        savedArguments: z.array(z.string()).optional()
+      })
+        .nullable()
+        .optional(),
+      effectiveSource: salvagedOptional('effectiveSource', z.enum(['session', 'unavailable'])),
+      routing: z
+        .object({
+          reason: z.string().optional(),
+          rewritten: z.boolean(),
+          agentRewritten: z.boolean().optional(),
+          preferences: z
+            .object({
+              model: z.string().nullable(),
+              effort: z.string().nullable()
+            })
+            .optional()
+        })
+        .optional()
+    })
+    .refine(
+      (value) =>
+        value.requested !== undefined ||
+        value.effective !== undefined ||
+        value.routing !== undefined,
+      'Empty launch receipt'
+    )
+)
+
+function readDispatchLaunchReceipt(db: OrchestrationDb, dispatchId: string) {
+  const raw = db.workerDispatches.getWorkerDispatch(dispatchId)?.start_options
+  if (!raw) {
+    return undefined
+  }
+  const parsed = DispatchLaunchReceiptSchema.safeParse(workerStartOptions(raw).launch)
+  return parsed.success ? parsed.data : undefined
+}

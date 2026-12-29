@@ -1,4 +1,7 @@
-import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
+import {
+  workerRouting,
+  workerSettings
+} from '../../../shared/orchestration/workers/worker-settings'
 import { renderOrchestrationArgv, type OrchestrationAgentView } from '../agent-view'
 import type { WorkerListRunScope } from './worker-list-run-scope'
 import { isActionableOrchestrationFleetAttention } from '../../../shared/orchestration/fleet/orchestration-fleet-attention'
@@ -16,6 +19,9 @@ import type {
 
 type WorkerShowFields = {
   settings?: ReturnType<typeof workerSettings>
+  agent?: string
+  requestedAgent?: string
+  routingReason?: string
   dispatchId: string
   taskId?: string
   runId?: string
@@ -51,6 +57,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
     const wait = value.observation?.agentWait
     // A handed-on terminal's row is its follow-up's; its release state is not this worker's.
     const ownTerminal = value.handedOnTo ? null : value.terminalResource
+    const routing = workerRouting(value.worker.startOptions)
     return {
       dispatchId: value.dispatch?.id ?? value.worker.dispatchId ?? 'unknown',
       taskId: value.dispatch?.taskId,
@@ -59,6 +66,9 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       followedBy: value.dispatch?.followedBy ?? undefined,
       state: value.worker.state,
       stage: value.worker.stage,
+      agent: routing?.effectiveAgent,
+      requestedAgent: routing?.requestedAgent,
+      routingReason: routing?.reason,
       settings: workerSettings(value.worker.startOptions),
       liveness: livenessField(value.projection),
       activity: knownActivity(value.projection),
