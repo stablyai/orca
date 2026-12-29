@@ -27,7 +27,7 @@ import {
   threadSnoozes
 } from '../push/notifications/thread-notification-snoozes'
 import { contentSnapshotId } from '../rpc/workspace-client-views/content-snapshot-id'
-import { withoutCountdowns } from '../rpc/workspace-client-views/worktree-catalog-snapshot'
+import { jsonWithoutCountdowns } from '../rpc/workspace-client-views/worktree-catalog-snapshot'
 import { isOwnerFiled } from '../terminal/records/pty-audience'
 import type { RuntimeWorktreeAgentSource } from '../workspaces/process-listing/runtime-worktree-agent-source'
 import {
@@ -188,6 +188,7 @@ export class ThreadsPart implements Threads {
       this.capture(row)
     }
     this.lastSeen.delete(row.paneKey)
+    this.news.delete(row.paneKey)
   }
 
   async listClosed(revision?: string): Promise<ThreadsListResult> {
@@ -228,7 +229,7 @@ export class ThreadsPart implements Threads {
       titleOf: this.titles(),
       snoozeOf: (record) => this.store.snoozeState(record, undefined, now)
     })
-    const next = contentSnapshotId(JSON.stringify(threads, withoutCountdowns))
+    const next = contentSnapshotId(jsonWithoutCountdowns(threads))
     return next === revision ? { revision: next, unchanged: true } : { revision: next, threads }
   }
 
