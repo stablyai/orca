@@ -17,6 +17,8 @@ export function useTabStripSlotProps(tabId: string, isActive: boolean): TabStrip
     className: cn(
       'flex h-full items-center',
       TAB_CONTAINER_WIDTH_CLASSES,
+      // Keep the selected title at its capped content width, even while dragging disables docking.
+      isActive && 'not-has-[[data-pinned=true]]:flex-none',
       TAB_RENAME_WIDTH_CLASSES
     ),
     'data-tab-strip-slot': tabId,
