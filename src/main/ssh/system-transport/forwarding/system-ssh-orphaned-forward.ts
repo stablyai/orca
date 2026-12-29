@@ -1,3 +1,4 @@
+/** Stop only standalone Orca SSH forwards whose owner is gone. Leave user SSH and live Orca tunnels alone. */
 import { readFile } from 'node:fs/promises'
 import { standaloneForwardPort } from '../system-ssh-args'
 import { parseWindowsCommandLine } from '@orca/process-host/windows-command-line'
@@ -62,6 +63,10 @@ function programName(executable: string): string {
 function splitExecutable(command: string): { name: string; rest: string } {
   const end = command.startsWith('"') ? command.indexOf('"', 1) + 1 : command.search(/\s|$/)
   return { name: programName(command.slice(0, end)), rest: command.slice(end).trim() }
+}
+
+function executableName(command: string): string {
+  return splitExecutable(command).name
 }
 
 // Orca's own options that older builds omitted: LogLevel=INFO (pre #24863), `-S none`, forward keepalives, and no FIDO keys on managed tunnels.
@@ -144,9 +149,6 @@ function parentIsGone(
   byPid: Map<number, SshForwardProcessRow>,
   platform: NodeJS.Platform
 ): boolean {
-  if (row.ppid === process.pid) {
-    return false
-  }
   const parent = byPid.get(row.ppid)
   if (platform === 'win32') {
     // Windows never reparents; a recycled pid shows up as a parent younger than its child.
@@ -157,15 +159,7 @@ function parentIsGone(
         parent.creationTimeMs > row.creationTimeMs)
     )
   }
-  if (!parent) {
-    return true
-  }
-  const { name, rest } = splitExecutable(parent.command)
-  // Linux provider launches adopt orphaned descendants until the CLI exits.
-  return (
-    REAPER_NAMES.has(name) ||
-    (platform === 'linux' && name === 'orca-provider-exec' && rest.startsWith('--cli-input-fd7 '))
-  )
+  return row.ppid <= 1 || !parent || REAPER_NAMES.has(executableName(parent.command))
 }
 
 export function findOrphanedOrcaSshForward(
@@ -228,20 +222,34 @@ export async function stopOrphanedOrcaSshForward(
 export async function stopLeftoverOrcaSshForwards(
   deps: OrphanedForwardDeps = DEFAULT_DEPS
 ): Promise<void> {
+  function parentGone(ppid: number, command?: string): boolean {
+    if (ppid === process.pid) {
+      return false
+    }
+    if (deps.platform === 'win32') {
+      return command === undefined
+    }
+    if (ppid <= 1) {
+      return !command || !/(?:^|[/("])(?:orca|electron)\b/i.test(command)
+    }
+    // A missing POSIX row proves nothing. Only known Linux subreapers adopt helpers here.
+    return (
+      deps.platform === 'linux' &&
+      command !== undefined &&
+      (/^\S*\/systemd --user(?: |$)/.test(command) ||
+        /^(?:\S*\/)?orca-provider-exec --cli-input-fd7 /.test(command))
+    )
+  }
+
   // POSIX start times come from a separate read. Reject PIDs born during the capture.
   const beforeCapture = Date.now() - PROCESS_START_TIME_TOLERANCE_MS
   const rows = await deps.listProcesses()
   const byPid = new Map(rows.map((row) => [row.pid, row]))
   const candidates = []
   for (const row of rows) {
-    if (!parentIsGone(row, byPid, deps.platform)) {
-      continue
-    }
-    // A missing POSIX parent row alone can be an incomplete capture.
-    if (deps.platform !== 'win32' && row.ppid !== 1 && !byPid.has(row.ppid)) {
-      continue
-    }
-    let args = sshArgv(row.command, deps.platform)
+    let args = parentGone(row.ppid, byPid.get(row.ppid)?.command)
+      ? sshArgv(row.command, deps.platform)
+      : null
     if (!args) {
       continue
     }
@@ -264,10 +272,10 @@ export async function stopLeftoverOrcaSshForwards(
   }
   for (const { row, port, started } of candidates) {
     const find = async (): Promise<SshForwardProcessRow | null> => {
-      const fresh = await deps.listProcesses()
-      const current = fresh.find((item) => item.pid === row.pid)
+      const fresh = new Map((await deps.listProcesses()).map((item) => [item.pid, item]))
+      const current = fresh.get(row.pid)
       return current?.command === row.command &&
-        parentIsGone(current, new Map(fresh.map((item) => [item.pid, item])), deps.platform)
+        parentGone(current.ppid, fresh.get(current.ppid)?.command)
         ? current
         : null
     }
