@@ -1309,6 +1309,7 @@
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
+1 src/main/runtime/rpc/methods/automations/result-place-askers.ts # readBotTurn: the same small read other bot commands make, once when an agent saves an automation with a channel
 2 src/main/runtime/rpc/methods/bots-update.ts
 3 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
