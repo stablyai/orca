@@ -12,13 +12,7 @@ import type { RpcResultByMethod } from '../../../../src/shared/rpc-contract/rpc-
 import type { LabAgentId, LabCommand, LabSendRequest } from '../scenarios/lab-contract'
 import { LAB_SCENARIOS } from '../scenarios/lab-scenarios'
 import type { LabAction, LabScenario } from '../scenarios/lab-script'
-import {
-  commandChat,
-  connectToHub,
-  handOverControls,
-  isAgentRunning,
-  setControls
-} from './lab-connection'
+import { commandChat, connectToHub, handOverControls, isAgentRunning } from './lab-connection'
 import { labOptions } from './lab-options'
 
 const LOCAL = { kind: 'local' } as const
@@ -124,8 +118,17 @@ async function startAgentWith(chatId: string, opening: Opening, command: LabComm
   await sendUserMessage({ chatId, ...opening })
 }
 
+let opened: Promise<void> = Promise.resolve()
+
+/** One at a time: opening a chat closes the ones before it, even one still being set up. */
+export function openLabChat(agent: LabAgentId, scenarioId: string): Promise<void> {
+  const next = opened.then(() => openChat(agent, scenarioId))
+  opened = next.catch(() => {})
+  return next
+}
+
 /** Opens a new chat the way the New tab menu does, closes the ones before it, and plays a scenario. */
-export async function openLabChat(agent: LabAgentId, scenarioId: string): Promise<void> {
+async function openChat(agent: LabAgentId, scenarioId: string): Promise<void> {
   const scenario = LAB_SCENARIOS.find((entry) => entry.id === scenarioId)
   if (!scenario) {
     throw new Error(
@@ -181,7 +184,6 @@ export function reportLabError(error: unknown): void {
 /** After a page reload Orca restores the open chat, so the launch scenario only plays once. */
 export async function startLab(): Promise<void> {
   connectToHub((request) => void sendUserMessage(request).catch(reportLabError))
-  setControls(null, { speed: labOptions.speed })
   try {
     await whenStore(() => useAppStore.getState().workspaceSessionReady)
     const { activeWorktreeId, unifiedTabsByWorktree } = useAppStore.getState()

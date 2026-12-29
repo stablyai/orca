@@ -43,7 +43,13 @@ export const CLAUDE_INITIALIZE = {
   available_output_styles: ['default']
 }
 
-export function claudeInit(permissionMode: string): JsonObject {
+/** The model a picked name stands for. */
+export function claudeModelId(picked: string): string {
+  const known = CLAUDE_INITIALIZE.models.find((entry) => entry.value === (picked || 'default'))
+  return typeof known?.resolvedModel === 'string' ? known.resolvedModel : picked
+}
+
+export function claudeInit(model: string, permissionMode: string): JsonObject {
   return {
     cwd: process.cwd(),
     tools: [],
@@ -51,7 +57,7 @@ export function claudeInit(permissionMode: string): JsonObject {
       { name: 'design-notes', status: 'connected' },
       { name: 'issue-tracker', status: 'needs-auth' }
     ],
-    model: CLAUDE_MODEL,
+    model,
     permissionMode,
     slash_commands: CLAUDE_INITIALIZE.commands.map((command) => command.name),
     apiKeySource: 'none',

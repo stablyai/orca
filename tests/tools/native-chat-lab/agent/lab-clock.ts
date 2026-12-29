@@ -4,18 +4,24 @@ type Sleeper = { remaining: number; wake: () => void }
 
 const TICK_MS = 16
 /** A sleep this long only ends by hand. */
-export const NEVER_MS = 1e12
+export const NEVER_MS = Number.POSITIVE_INFINITY
 
 /** Simulated time: every pause in a script goes through here, so speed, pause and step apply to all. */
 export class LabClock {
   speed: LabSpeed = 1
   paused = false
+  /** Overrides `speed` while history is built, so a speed picked meanwhile is kept. */
+  catchingUp = false
   #sleepers = new Set<Sleeper>()
   #timer: NodeJS.Timeout | null = null
   #last = 0
 
+  get instant(): boolean {
+    return this.catchingUp || this.speed === 'instant'
+  }
+
   sleep(ms: number, signal?: AbortSignal): Promise<void> {
-    if (signal?.aborted || (this.speed === 'instant' && !this.paused)) {
+    if (signal?.aborted || (this.instant && !this.paused && ms !== NEVER_MS)) {
       return Promise.resolve()
     }
     return new Promise((resolve) => {
@@ -55,6 +61,9 @@ export class LabClock {
     // A copy: a woken script may sleep again at once, and that sleep starts after this step.
     const waiting = [...this.#sleepers]
     for (const sleeper of waiting) {
+      if (sleeper.remaining === NEVER_MS) {
+        continue
+      }
       sleeper.remaining -= ms
       if (sleeper.remaining <= 0) {
         sleeper.wake()
@@ -76,7 +85,9 @@ export class LabClock {
         this.#timer = null
         return
       }
-      this.#advance(this.speed === 'instant' ? Number.POSITIVE_INFINITY : passed * this.speed)
+      const { speed } = this
+      const instant = this.catchingUp || speed === 'instant'
+      this.#advance(instant ? Number.POSITIVE_INFINITY : passed * speed)
     }, TICK_MS)
   }
 }

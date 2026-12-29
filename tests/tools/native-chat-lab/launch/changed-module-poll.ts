@@ -28,9 +28,15 @@ export function pollLoadedModules(server: ViteDevServer): void {
       })
     )
   }
+  let closed = false
   let timer = setTimeout(async function next() {
     await poll()
-    timer = setTimeout(next, POLL_MS)
+    if (!closed) {
+      timer = setTimeout(next, POLL_MS)
+    }
   }, POLL_MS)
-  server.httpServer?.once('close', () => clearTimeout(timer))
+  server.httpServer?.once('close', () => {
+    closed = true
+    clearTimeout(timer)
+  })
 }

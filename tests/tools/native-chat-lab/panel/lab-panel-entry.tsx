@@ -6,6 +6,7 @@ import './lab-panel.css'
 import { startLab } from './lab-chats'
 import { labOptions } from './lab-options'
 import { LabPanel } from './LabPanel'
+import { applyChatWidth } from './use-chat-width'
 
 const hot = import.meta.hot
 const container = document.getElementById('chat-lab') ?? document.createElement('aside')
@@ -27,5 +28,6 @@ if (labOptions.panel) {
   hot?.dispose(() => root.unmount())
 } else {
   document.documentElement.dataset.chatLabPanel = 'hidden'
+  applyChatWidth(labOptions.width)
 }
 void startLab()

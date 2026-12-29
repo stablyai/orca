@@ -74,7 +74,10 @@ export function writeLabWorkspace(directory) {
       cwd: directory,
       stdio: 'ignore',
       env: {
-        ...process.env,
+        // A caller's GIT_DIR would send this commit to the caller's repository.
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('GIT_'))
+        ),
         GIT_CONFIG_GLOBAL: path.join(directory, '.none'),
         GIT_CONFIG_NOSYSTEM: '1'
       }

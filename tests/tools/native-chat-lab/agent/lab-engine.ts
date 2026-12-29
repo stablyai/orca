@@ -131,7 +131,7 @@ export class LabEngine {
         this.#releaseHold?.()
         break
       case 'auto-finish':
-        this.#items.autoFinish = command.on
+        this.#items.setAutoFinish(command.on)
         break
       case 'reply-with':
         this.#replyWith = command.actionId
@@ -162,10 +162,9 @@ export class LabEngine {
       wake: (reply) => this.#runTurn(null, reply),
       wait: (ms) => this.#clock.sleep(ms),
       instantly: async (script) => {
-        const { speed } = this.#clock
-        this.#clock.setSpeed('instant')
+        this.#clock.catchingUp = true
         await script()
-        this.#clock.setSpeed(speed)
+        this.#clock.catchingUp = false
       }
     }
     scenario
@@ -300,7 +299,7 @@ export class LabEngine {
         return
       }
       const stream = lane[kind]()
-      if (this.#clock.speed === 'instant') {
+      if (this.#clock.instant) {
         stream.append(text)
       } else {
         for (const chunk of chunksOf(text)) {

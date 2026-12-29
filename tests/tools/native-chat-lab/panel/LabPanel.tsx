@@ -11,12 +11,14 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useAppStore } from '@/store/index'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { LAB_ACTIONS } from '../scenarios/lab-actions'
 import type { LabAgentId, LabSpeed } from '../scenarios/lab-contract'
 import { LAB_SCENARIOS } from '../scenarios/lab-scenarios'
 import { openLabChat, reportLabError, runLabAction } from './lab-chats'
 import { commandChat, setControls, useLabControls, useRunningAgent } from './lab-connection'
 import { labOptions } from './lab-options'
+import { recallPanel, rememberPanel } from './lab-panel-memory'
 import { LabRunningItems } from './LabRunningItems'
 import { LabRow, LabSection } from './LabSection'
 import { useChatWidth } from './use-chat-width'
@@ -35,6 +37,10 @@ function useActiveChatId(): string | null {
     const worktreeId = state.activeWorktreeId
     const tabs = worktreeId ? state.unifiedTabsByWorktree[worktreeId] : undefined
     const chats = tabs?.filter((tab) => tab.contentType === 'agent-session') ?? []
+    const focused = worktreeId ? selectActiveTabForWorktree(state, worktreeId) : null
+    if (focused?.contentType === 'agent-session') {
+      return focused.entityId
+    }
     const active = new Set(
       (worktreeId ? (state.groupsByWorktree[worktreeId] ?? []) : []).map(
         (group) => group.activeTabId
@@ -48,17 +54,20 @@ function LabSelect<Value extends string>({
   label,
   value,
   options,
+  disabled,
   onChange
 }: {
   label: string
   value: Value
   options: readonly { value: Value; label: string }[]
+  disabled?: boolean
   onChange: (value: Value) => void
 }): React.JSX.Element {
   return (
     <LabRow label={label}>
       <Select
         value={value}
+        disabled={disabled}
         onValueChange={(next) => {
           const option = options.find((entry) => entry.value === next)
           if (option) {
@@ -82,8 +91,8 @@ function LabSelect<Value extends string>({
 }
 
 export function LabPanel(): React.JSX.Element {
-  const [agent, setAgent] = useState<LabAgentId>(labOptions.agent)
-  const [scenario, setScenario] = useState(labOptions.scenario)
+  const [agent, setAgent] = useState<LabAgentId>(() => recallPanel().agent ?? labOptions.agent)
+  const [scenario, setScenario] = useState(() => recallPanel().scenario ?? labOptions.scenario)
   const [opening, setOpening] = useState(false)
   const [width, setWidth] = useChatWidth()
   const theme = useAppStore((state) => state.settings?.theme ?? 'dark')
@@ -95,6 +104,7 @@ export function LabPanel(): React.JSX.Element {
   const open = (nextAgent: LabAgentId, nextScenario: string): void => {
     setAgent(nextAgent)
     setScenario(nextScenario)
+    rememberPanel({ agent: nextAgent, scenario: nextScenario })
     setOpening(true)
     void openLabChat(nextAgent, nextScenario)
       .catch(reportLabError)
@@ -123,6 +133,7 @@ export function LabPanel(): React.JSX.Element {
             label="Agent"
             value={agent}
             options={AGENTS.map(({ id, label }) => ({ value: id, label }))}
+            disabled={opening}
             onChange={(next) => open(next, scenario)}
           />
           <div className="grid grid-cols-2 gap-1">

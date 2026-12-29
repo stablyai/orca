@@ -151,11 +151,21 @@ export function createGrokChat(
       const held = prompts.get(current)
       prompts.delete(current)
       if (end.outcome === 'failed') {
-        held?.fail(
-          end.failure
-            ? GROK_FAILURES[end.failure]()
-            : new RpcError(-32603, 'The simulated agent failed.')
-        )
+        const error = end.failure
+          ? GROK_FAILURES[end.failure]()
+          : new RpcError(-32603, 'The simulated agent failed.')
+        if (held) {
+          held.fail(error)
+          return
+        }
+        // A turn Grok started itself has no prompt to answer, so only a notice can end it.
+        notice({
+          sessionUpdate: 'turn_completed',
+          prompt_id: current,
+          stop_reason: 'error',
+          agent_result: error.message,
+          elapsed_ms: Date.now() - startedAt
+        })
         return
       }
       const stopReason = end.outcome === 'completed' ? 'end_turn' : 'cancelled'
@@ -365,7 +375,16 @@ export function createGrokChat(
           options: options.map(({ label, description }) => ({ label, description }))
         }))
       })
-      const chosen = Object.values(asObject(reply.answers)).flat().map(String)
+      const notes = asObject(reply.annotations)
+      // A typed answer arrives as "Other", with its words in the notes.
+      const chosen = Object.entries(asObject(reply.answers)).flatMap(([question, answer]) =>
+        [answer]
+          .flat()
+          .map(
+            (label) =>
+              (label === 'Other' && asText(asObject(notes[question]).notes)) || String(label)
+          )
+      )
       return chosen.length > 0 ? chosen.join(', ') : null
     },
     proposePlan: async (markdown) => {
@@ -413,7 +432,7 @@ export function createGrokChat(
         sessionUpdate: 'goal_updated',
         goal_id: `goal-${sessionId}`,
         objective: goal,
-        status: objective ? 'active' : 'complete',
+        status: objective ? 'active' : 'cleared',
         tokens_used: 0,
         elapsed_ms: 0
       })

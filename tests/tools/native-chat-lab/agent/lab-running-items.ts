@@ -6,14 +6,28 @@ export type ItemOutcome = 'done' | 'failed' | 'stopped'
 /** Everything in progress. The panel lists it, and can end any of it early. */
 export class LabRunningItems {
   /** Off: work runs until the panel or the turn ends it. */
-  autoFinish = true
+  #autoFinish = true
   #clock: LabClock
   #changed: () => void
-  #items = new Map<string, LabItem & { settle: (outcome: ItemOutcome) => void }>()
+  #items = new Map<
+    string,
+    LabItem & { settle: (outcome: ItemOutcome) => void; retime: () => void }
+  >()
 
   constructor(clock: LabClock, changed: () => void) {
     this.#clock = clock
     this.#changed = changed
+  }
+
+  get autoFinish(): boolean {
+    return this.#autoFinish
+  }
+
+  setAutoFinish(on: boolean): void {
+    if (this.#autoFinish !== on) {
+      this.#autoFinish = on
+      this.#items.forEach((item) => item.retime())
+    }
   }
 
   list(): LabItem[] {
@@ -27,7 +41,7 @@ export class LabRunningItems {
   /** Listed until it is answered, which only Orca or the turn's end can do. */
   async waitingOnUser<T>(label: string, asked: Promise<T>): Promise<T> {
     const id = `prompt-${crypto.randomUUID()}`
-    this.#items.set(id, { id, kind: 'prompt', label, settle: () => {} })
+    this.#items.set(id, { id, kind: 'prompt', label, settle: () => {}, retime: () => {} })
     this.#changed()
     const answer = await asked
     this.#items.delete(id)
@@ -53,10 +67,17 @@ export class LabRunningItems {
     if (signal?.aborted) {
       stop()
     }
-    this.#items.set(item.id, { ...item, settle })
+    let retimed = new AbortController()
+    this.#items.set(item.id, { ...item, settle, retime: () => retimed.abort() })
     this.#changed()
-    const scheduled = this.autoFinish || this.#clock.speed === 'instant'
-    await this.#clock.sleep(scheduled ? ms : NEVER_MS, over.signal)
+    do {
+      retimed = new AbortController()
+      const scheduled = this.#autoFinish || this.#clock.catchingUp
+      await this.#clock.sleep(
+        scheduled ? ms : NEVER_MS,
+        AbortSignal.any([over.signal, retimed.signal])
+      )
+    } while (retimed.signal.aborted && !over.signal.aborted)
     signal?.removeEventListener('abort', stop)
     this.#items.delete(item.id)
     this.#changed()

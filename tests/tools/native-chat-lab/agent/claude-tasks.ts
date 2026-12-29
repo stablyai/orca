@@ -2,13 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ClaudeFrames } from './claude-frames.ts'
-import { CLAUDE_MODEL } from './claude-session-facts.ts'
 import type { JsonObject } from './json-lines.ts'
 import type { LabWire } from './lab-wire.ts'
 
 /** Sub-agents and background commands. `scratch` is where Claude Code writes a command's output. */
 export function createClaudeTasks(
-  { send, system, assistant, toolResult, nextToolId, lane }: ClaudeFrames,
+  { context, send, system, assistant, toolResult, nextToolId, lane }: ClaudeFrames,
   scratch: string
 ): Pick<LabWire, 'subagent' | 'background'> {
   /** Everything running in the background; each notice lists all of it. */
@@ -100,7 +99,7 @@ export function createClaudeTasks(
           toolResult(null, toolId, [{ type: 'text', text: summary }], end !== 'completed', {
             agentId: taskId,
             status: end,
-            resolvedModel: CLAUDE_MODEL,
+            resolvedModel: context.model,
             totalTokens: used,
             totalToolUseCount: toolUses,
             content: [{ type: 'text', text: summary }]

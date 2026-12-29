@@ -46,13 +46,18 @@ if (values.width !== 'full' && !(Number(values.width) >= 280)) {
   console.error('[chat-lab] --width must be "full" or a number of pixels, 280 or more')
   process.exit(2)
 }
-if (values.speed !== 'instant' && !(Number(values.speed) > 0)) {
+if (
+  values.speed !== 'instant' &&
+  !(Number(values.speed) > 0 && Number.isFinite(Number(values.speed)))
+) {
   console.error('[chat-lab] --speed must be "instant" or a positive number')
   process.exit(2)
 }
 
-// A Unix socket path is limited to about 100 bytes, so the run folder's name stays short.
-const cacheRoot = path.join(os.homedir(), '.cache', 'orca-chat-lab')
+// macOS limits a Unix socket path to 103 bytes, which a long home folder can use up.
+const homeCache = path.join(os.homedir(), '.cache', 'orca-chat-lab')
+const socketFits = Buffer.byteLength(path.join(homeCache, 'run-XXXXXX', 'hub.sock')) <= 103
+const cacheRoot = socketFits ? homeCache : path.join(os.tmpdir(), 'orca-chat-lab')
 mkdirSync(cacheRoot, { recursive: true })
 const runDir = realpathSync(mkdtempSync(path.join(cacheRoot, 'run-')))
 const home = path.join(runDir, 'home')

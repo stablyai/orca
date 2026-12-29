@@ -8,8 +8,8 @@ export type ClaudeFrames = ReturnType<typeof createClaudeFrames>
 
 /** The stream-json lines every part of a Claude session is written with. */
 export function createClaudeFrames(sessionId: string) {
-  /** What the conversation holds; every message reports it. */
-  const context = { tokens: 24_000 }
+  /** The model and what the conversation holds; every message reports them. */
+  const context = { tokens: 24_000, model: CLAUDE_MODEL }
 
   const send = (frame: JsonObject): void =>
     writeJsonLine({ ...frame, uuid: frame.uuid ?? randomUUID(), session_id: sessionId })
@@ -26,7 +26,7 @@ export function createClaudeFrames(sessionId: string) {
   const assistant = (
     parent: string | null,
     content: JsonObject[],
-    { id = `msg_${randomUUID()}`, model = CLAUDE_MODEL, ...extra }: JsonObject = {}
+    { id = `msg_${randomUUID()}`, model = context.model, ...extra }: JsonObject = {}
   ): void =>
     send({
       type: 'assistant',
@@ -72,7 +72,7 @@ export function createClaudeFrames(sessionId: string) {
           id,
           type: 'message',
           role: 'assistant',
-          model: CLAUDE_MODEL,
+          model: context.model,
           content: [],
           usage: usage()
         }

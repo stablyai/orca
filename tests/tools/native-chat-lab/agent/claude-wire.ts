@@ -7,8 +7,8 @@ import { CLAUDE_FAILURES, claudeToolUse } from './claude-tools.ts'
 import {
   CLAUDE_CONTEXT_WINDOW,
   CLAUDE_INITIALIZE,
-  CLAUDE_MODEL,
-  claudeInit
+  claudeInit,
+  claudeModelId
 } from './claude-session-facts.ts'
 import {
   asObject,
@@ -42,6 +42,8 @@ function createClaudeWire(host: WireHost, args: string[], scratch: string): LabW
   const answers = new Map<string, (response: JsonObject) => void>()
   const queuedIds: string[] = []
   let permissionMode = flag('--permission-mode') ?? 'default'
+  let effort = flag('--effort') ?? 'medium'
+  context.model = claudeModelId(flag('--model') ?? '')
   let openedBy: IncomingMessage | null = null
   let restarting = false
   let todoCount = 0
@@ -71,7 +73,7 @@ function createClaudeWire(host: WireHost, args: string[], scratch: string): LabW
       num_turns: 1,
       result: '',
       usage: usage(),
-      modelUsage: { [CLAUDE_MODEL]: { contextWindow: CLAUDE_CONTEXT_WINDOW } },
+      modelUsage: { [context.model]: { contextWindow: CLAUDE_CONTEXT_WINDOW } },
       permission_denials: [],
       ...(openedBy ? { user_message_uuid: openedBy.id, user_message_uuids: [openedBy.id] } : {}),
       ...fields
@@ -121,7 +123,7 @@ function createClaudeWire(host: WireHost, args: string[], scratch: string): LabW
     switch (body.subtype) {
       case 'initialize':
         reply({ ...CLAUDE_INITIALIZE, current_permission_mode: permissionMode })
-        system('init', claudeInit(permissionMode))
+        system('init', claudeInit(context.model, permissionMode))
         break
       case 'list_models':
         reply({ models: CLAUDE_INITIALIZE.models })
@@ -130,7 +132,7 @@ function createClaudeWire(host: WireHost, args: string[], scratch: string): LabW
         reply({
           effective: {},
           sources: [],
-          applied: { model: CLAUDE_MODEL, effort: 'medium', advisor: null, ultracode: false }
+          applied: { model: context.model, effort, advisor: null, ultracode: false }
         })
         break
       case 'mcp_status':
@@ -143,7 +145,7 @@ function createClaudeWire(host: WireHost, args: string[], scratch: string): LabW
         break
       case 'get_context_usage':
         reply({
-          model: CLAUDE_MODEL,
+          model: context.model,
           totalTokens: context.tokens,
           maxTokens: CLAUDE_CONTEXT_WINDOW,
           rawMaxTokens: CLAUDE_CONTEXT_WINDOW,
@@ -161,6 +163,14 @@ function createClaudeWire(host: WireHost, args: string[], scratch: string): LabW
         permissionMode = asText(body.mode) || permissionMode
         reply({})
         system('status', { status: null, permissionMode })
+        break
+      case 'set_model':
+        context.model = claudeModelId(asText(body.model))
+        reply({})
+        break
+      case 'apply_flag_settings':
+        effort = asText(asObject(body.settings).effortLevel) || effort
+        reply({})
         break
       case 'stop_task':
         reply({})
@@ -239,7 +249,7 @@ function createClaudeWire(host: WireHost, args: string[], scratch: string): LabW
         }
         lifecycle(message.id, 'started')
       }
-      system('init', claudeInit(permissionMode))
+      system('init', claudeInit(context.model, permissionMode))
       system('status', { status: 'requesting' })
       if (message) {
         echo(message)

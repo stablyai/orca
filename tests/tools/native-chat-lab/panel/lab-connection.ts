@@ -9,6 +9,8 @@ import {
   type LabState,
   type PanelToHub
 } from '../scenarios/lab-contract'
+import { labOptions } from './lab-options'
+import { recallPanel, rememberPanel } from './lab-panel-memory'
 
 /** What the panel's switches say; carried over to the next chat. */
 export type LabControls = Pick<
@@ -21,8 +23,8 @@ type LabSnapshot = { running: ReadonlyMap<string, LabState>; controls: LabContro
 
 let snapshot: LabSnapshot = {
   running: new Map(),
-  controls: {
-    speed: 1,
+  controls: recallPanel().controls ?? {
+    speed: labOptions.speed,
     paused: false,
     holdTurn: false,
     autoFinish: true,
@@ -93,6 +95,7 @@ function controlCommands(controls: Partial<LabControls>): LabCommand[] {
 
 export function setControls(chatId: string | null, controls: Partial<LabControls>): void {
   update({ controls: { ...snapshot.controls, ...controls } })
+  rememberPanel({ controls: snapshot.controls })
   if (chatId) {
     controlCommands(controls).forEach((command) => commandChat(chatId, command))
   }
