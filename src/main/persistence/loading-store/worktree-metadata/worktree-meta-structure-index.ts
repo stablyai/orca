@@ -296,8 +296,9 @@ export function invalidateLocalTaskFolderRootsIndex(meta: Metadata): void {
 
 export function getIndexedCatalogWorktreeIds(
   meta: Metadata,
-  target: ParsedWorktreeId
+  target: ParsedWorktreeId,
+  taskFolderRoot?: string
 ): string[] | null {
   const repos = readPathIndex(meta, workspaceCatalogPathIndexByMeta, indexCatalogPaths)
-  return repos ? catalogMatches(repos, target) : null
+  return repos ? catalogMatches(repos, target, taskFolderRoot) : null
 }

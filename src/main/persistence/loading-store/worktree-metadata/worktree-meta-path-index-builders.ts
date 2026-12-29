@@ -85,16 +85,32 @@ export function indexCatalogPaths(meta: Metadata): Map<string, RepoPaths> {
   return repos
 }
 
-export function catalogMatches(repos: Map<string, RepoPaths>, target: ParsedWorktreeId): string[] {
+export function catalogMatches(
+  repos: Map<string, RepoPaths>,
+  target: ParsedWorktreeId,
+  taskFolderRoot?: string
+): string[] {
   const paths = repos.get(target.repoId)
-  if (!paths) {
+  if (!paths && !taskFolderRoot) {
     return []
   }
   const key = normalizeRuntimePathForComparison(target.worktreePath)
-  const hits = new Set(paths.descendants.get(key))
+  const hits = new Set(paths?.descendants.get(key))
   for (const path of [key, ...collectStrictAncestorPaths(key)]) {
-    for (const entry of paths.exact.get(path) ?? []) {
+    for (const entry of paths?.exact.get(path) ?? []) {
       hits.add(entry)
+    }
+  }
+  if (taskFolderRoot) {
+    // A sibling checkout from another repo can own a cwd under the Task Folder.
+    const root = normalizeRuntimePathForComparison(taskFolderRoot)
+    for (const repo of repos.values()) {
+      for (const entry of repo.descendants.get(root) ?? []) {
+        hits.add(entry)
+      }
+      for (const entry of repo.exact.get(root) ?? []) {
+        hits.add(entry)
+      }
     }
   }
   return Array.from(hits)

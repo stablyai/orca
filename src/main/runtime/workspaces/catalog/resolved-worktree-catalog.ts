@@ -161,7 +161,8 @@ export class ResolvedWorktreeCatalog {
       return [targetWorktree]
     }
     const allMeta = this.store.getAllWorktreeMeta()
-    const indexed = getIndexedCatalogWorktreeIds(allMeta, target)
+    const { taskFolderRoot } = targetWorktree
+    const indexed = getIndexedCatalogWorktreeIds(allMeta, target, taskFolderRoot)
     const worktreeIds = new Set(indexed)
     if (!indexed) {
       for (const worktreeId in allMeta) {
@@ -169,11 +170,16 @@ export class ResolvedWorktreeCatalog {
           continue
         }
         const parsed = splitWorktreeIdForFilesystem(worktreeId)
-        if (
-          parsed?.repoId === target.repoId &&
-          Boolean(parsed.worktreePath) &&
+        if (!parsed?.repoId || !parsed.worktreePath) {
+          continue
+        }
+        const overlapsCheckout =
+          parsed.repoId === target.repoId &&
           (isPathInsideOrEqual(target.worktreePath, parsed.worktreePath) ||
             isPathInsideOrEqual(parsed.worktreePath, target.worktreePath))
+        if (
+          overlapsCheckout ||
+          (taskFolderRoot && isPathInsideOrEqual(taskFolderRoot, parsed.worktreePath))
         ) {
           worktreeIds.add(worktreeId)
         }

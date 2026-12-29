@@ -3,6 +3,7 @@ import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
@@ -30,6 +31,13 @@ export type LiveSessionPlace = {
   worktreeInferredFromCwd: boolean
   /** The saved pane this very process ran in, when it is known to be the same one. */
   restoredSurface: { tabId: string; paneKey: string } | null
+}
+
+// Rank both WSL spellings by the same length so a wsl.localhost parent cannot beat its wsl$ child.
+function cwdCandidate(row: ResolvedWorktree, path = row.path): ResolvedWorktree {
+  const wsl = parseWslUncPath(path)
+  const candidate = wsl ? toWindowsWslUncPath(wsl.linuxPath, wsl.distro) : path
+  return candidate === row.path ? row : { ...row, path: candidate }
 }
 
 /** Decides which workspace each listed session belongs to, from what the host, the saved session and the records say. */
@@ -76,16 +84,18 @@ export class LiveSessionWorkspaces {
     }
     if (!this.cwdCandidatesByHost) {
       const rows = this.request.resolvedWorktrees
-      this.cwdCandidatesByHost = Map.groupBy(rows, (row) => row.hostId ?? LOCAL_EXECUTION_HOST_ID)
+      const candidates = rows.map((row) => cwdCandidate(row))
       // Append Task Folder roots so an actual checkout at the same path still wins an unscoped tie.
       for (const row of rows) {
         const root = row.taskFolderRoot
         if (root && root !== row.path) {
-          this.cwdCandidatesByHost
-            .get(row.hostId ?? LOCAL_EXECUTION_HOST_ID)
-            ?.push({ ...row, path: root })
+          candidates.push(cwdCandidate(row, root))
         }
       }
+      this.cwdCandidatesByHost = Map.groupBy(
+        candidates,
+        (row) => row.hostId ?? LOCAL_EXECUTION_HOST_ID
+      )
     }
     return findResolvedWorktreeIdForPath(
       this.cwdCandidatesByHost.get(hostId) ?? [],
