@@ -207,7 +207,11 @@ export type BrowserSlice = {
     options?: { leg?: BrowserPageConversionLeg }
   ) => BrowserPage | null
   reopenClosedBrowserPage: (workspaceId: string) => BrowserPage | null
-  setActiveBrowserPage: (workspaceId: string, pageId: string) => void
+  setActiveBrowserPage: (
+    workspaceId: string,
+    pageId: string,
+    options?: { notifyActivation?: boolean }
+  ) => void
   // Focus that never yanks the user across worktrees: per-worktree slots always update, globals only when targeting the active worktree.
   focusBrowserTabInWorktree: (
     worktreeId: string,
