@@ -68,6 +68,9 @@ it("never leaves a Windows shell's unmatched distro folder to the workspace on s
     await expect(getBrowserWorktreeSelector(new Map(), 'D:\\other', client)).resolves.toBe(
       undefined
     )
+    // The floating terminal has no workspace: it keeps acting on the one on screen.
+    vi.stubEnv('ORCA_WORKTREE_ID', 'global-floating-terminal')
+    await expect(getBrowserWorktreeSelector(new Map(), moved, client)).resolves.toBe(undefined)
   } finally {
     vi.unstubAllEnvs()
   }

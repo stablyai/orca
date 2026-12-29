@@ -16,6 +16,7 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { CatalogRow } from './workspace-catalog-row'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   getCallerExecutionHostId,
@@ -165,7 +166,13 @@ export async function getBrowserWorktreeSelector(
     : getCallerWorkspaceIds().length > 0
       ? selectCallerTerminalWorkspace(catalog, hostId)
       : await selectCallerChatWorkspace(catalog, hostId, client)
-  if (own === undefined && unmatchedWslFolder === 'refuse' && callerWslFolder(cwd)) {
+  // The floating terminal has no workspace of its own, so it acts on the one on screen.
+  if (
+    own === undefined &&
+    unmatchedWslFolder === 'refuse' &&
+    !isFloatingWorkspaceId(process.env.ORCA_WORKTREE_ID) &&
+    callerWslFolder(cwd)
+  ) {
     // A project that moved to its WSL host is not listed here under its old folder.
     throw new RuntimeClientError(
       'selector_not_found',
