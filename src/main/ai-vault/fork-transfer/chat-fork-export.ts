@@ -13,7 +13,8 @@ import { admitStructuredAgentSessionFork } from '../../native-chat/agent-session
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { findClaudeTerminalTranscript } from '../terminal-chat-fork-cut'
 import { findResumeOwnership } from '../structured-sessions/structured-session-ownership'
-import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
+import { hasPersistedStructuredAgentSessionDatabaseFile } from '../../runtime/agent-session/records/persisted-agent-session-database-file'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { ChatForkTransferStore } from './chat-fork-transfer-store'
 import { ChatForkTransferError } from './chat-fork-transfer-ownership'
 
@@ -75,7 +76,13 @@ async function terminalSource(
     throw new ChatForkTransferError('chat_fork_source_unavailable')
   }
   // The host decides the kind: a chat's transcript goes only through the chat's own admission.
-  await ensurePersistedStructuredAgentSessionHostUnlessRefused(ensureStructuredHost)
+  // With a chat store, a refused chat host refuses too: unknown ownership is not unowned.
+  if (
+    getStructuredAgentSessionHost() ||
+    (await hasPersistedStructuredAgentSessionDatabaseFile(getProfileUserDataPath()))
+  ) {
+    await ensureStructuredHost()
+  }
   if (
     findResumeOwnership({ agent: 'claude', sessionId: request.sessionId, filePath: sourcePath })
   ) {
