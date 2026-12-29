@@ -6,9 +6,9 @@ import { isNotificationAttentionAcknowledgement } from '../../../../../shared/no
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
 import { admitSshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
-import { getRuntimeEnvironmentRevision } from '../environment-revisions/runtime-environment-revision'
-import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-environment-pairing-refresh'
-import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
+import { getRuntimeEnvironmentRevision } from '../../../runtime/rpc/environment-revisions/runtime-environment-revision'
+import { subscribeRuntimeEnvironment } from '../../../runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { answerBrowserClientHostRequest } from '../../../runtime/browser/client-hosting/browser-client-host-request-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
@@ -17,7 +17,7 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import {
   beginSleptRemoteMirroredPtyDropBatch,
   flushSleptRemoteMirroredPtyDropBatch
-} from '../../web-session-tabs-sync/snapshots/slept-remote-pty-drop-batch'
+} from '../../../runtime/web-session-tabs-sync/snapshots/slept-remote-pty-drop-batch'
 
 const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
 export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
