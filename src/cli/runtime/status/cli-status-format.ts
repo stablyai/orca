@@ -1,5 +1,7 @@
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type { CliStatusCaller } from '#shared/orchestration/orchestration-caller-status'
 import type { CliStatusResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { readOrcaCliVersion } from '../../cli-version'
 
 export function formatCliStatus(status: CliStatusResult): string {
   return [
@@ -15,9 +17,30 @@ export function formatCliStatus(status: CliStatusResult): string {
     `runtimeConnectionState: ${status.runtime.connectionState ?? 'unknown'}`,
     `runtimeId: ${status.runtime.runtimeId ?? 'none'}`,
     `graphState: ${status.graph.state}`,
+    ...serverVersionWarning(status),
     ...(status.runtime.degradations ?? []).map((degradation) => `degraded: ${degradation.message}`),
     ...(status.caller === undefined ? [] : [`orcaSessionId: ${formatStatusCaller(status.caller)}`])
   ].join('\n')
+}
+
+function serverVersionWarning(status: CliStatusResult): string[] {
+  const { appVersion, reachable } = status.runtime
+  if (status.target?.kind !== 'environment' || !reachable || typeof appVersion !== 'string') {
+    return []
+  }
+  const serverVersion = appVersion.trim()
+  const cliVersion = readOrcaCliVersion()?.trim()
+  if (!cliVersion) {
+    return []
+  }
+  const skew = compareAppVersions(serverVersion, cliVersion)
+  if (skew === 0) {
+    return []
+  }
+  const relation = skew < 0 ? 'older' : 'newer'
+  return [
+    `warning: The server runs Orca ${serverVersion}, ${relation} than this CLI (${cliVersion}).`
+  ]
 }
 
 function formatStatusCaller(caller: CliStatusCaller): string {
