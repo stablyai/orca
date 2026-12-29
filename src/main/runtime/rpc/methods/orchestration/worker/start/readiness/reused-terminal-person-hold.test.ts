@@ -36,6 +36,8 @@ const CLAUDE_REST_TITLE = '\x1b]0;\u2733 Claude Code\x07'
 const CLAUDE_REST = '\x1b[H\x1b[2J\x1b[20;1H\u276f '
 const CLAUDE_QUESTION =
   '\x1b[H\x1b[2J  Which color do you prefer?\r\n  \u276f 1. Red\r\n    2. Blue\r\n  Enter to select \u00b7 Esc to cancel'
+const CLAUDE_REWIND_MENU =
+  '\x1b[H\x1b[2J  \u276f 1. Restore code and conversation\r\n    2. Never mind\r\n  enter to confirm \u00b7 esc to go back'
 const SETUP = {
   requested: 'not_applicable',
   effective: 'not_applicable',
@@ -476,6 +478,31 @@ it('types the brief once after Esc closes a Claude question, which moves no hook
   await vi.advanceTimersByTimeAsync(DEADLINE_MS)
   expect(briefsTyped(worker)).toBe(1)
 })
+
+it.each(['all', 'part'])(
+  'never types the brief into a menu open in a resting Claude, holding %s of its screen',
+  async (held) => {
+    const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_REWIND_MENU, true, 'claude', 'done')
+    let hostScreen = CLAUDE_REWIND_MENU
+    if (held === 'part') {
+      vi.spyOn(worker.runtime.parts.screens, 'prefersProviderSnapshot').mockReturnValue(true)
+      Object.assign(worker.runtime.parts.ptyHost.ptyController ?? {}, {
+        serializeProviderBuffer: async () => ({
+          data: hostScreen,
+          cols: 100,
+          rows: 30,
+          seq: worker.runtime.parts.output.getPtyOutputSequence(PTY_ID)
+        })
+      })
+    }
+    await vi.advanceTimersByTimeAsync(35 * 60_000)
+    expect(worker.write).not.toHaveBeenCalled()
+    hostScreen = CLAUDE_REST
+    await worker.paint(CLAUDE_REST)
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+    expect(briefsTyped(worker)).toBe(1)
+  }
+)
 
 it.each(['can', 'cannot'])(
   'never types under a Claude question it %s read when the rest title came after its hook',
