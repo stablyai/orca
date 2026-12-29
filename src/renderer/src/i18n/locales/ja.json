@@ -37006,6 +37006,14 @@
     "stopUnconfirmed": "Agent の停止を確認できませんでした。スレッドの削除をもう一度お試しください。",
     "closeError": "スレッドを閉じられませんでした。",
     "deleteError": "スレッドを削除できませんでした。",
+    "deleteMenu": "スレッドを削除",
+    "deleteCountMenu": "{{count}} 件のスレッドを削除",
+    "deleteCount": "{{count}} 件のスレッドを削除",
+    "deleteCountTitle": "{{count}} 件のスレッドを削除しますか？",
+    "deleteWorkspace": "すべてのタブを閉じ、実行中のタスクを停止し、未送信のメッセージを破棄します。保存済みのセッションは残ります。",
+    "filesKept": "ここで作成されたファイルは残ります。",
+    "showFiles": "ファイルを表示",
+    "filesStayOnHost": "{{hosts}} 上のファイルは残ります。",
     "doneError": "スレッドの状態を保存できませんでした。",
     "closed": "閉じています",
     "open": "開いています",
@@ -37259,10 +37267,12 @@
     "taskPlaceholderFiles": "タスクを入力（@ でファイル）",
     "baseBranchLookupFailedHelp": "もう一度試すか、オプションで別の開始ブランチを選択してください。",
     "missingBaseBranchHelp": "最初のコミットを作成するか（例: main）、オプションで別の開始ブランチを選択してからもう一度お試しください。",
+    "moreProjects": "他 {{count}} 件",
     "projectOrFolder": "プロジェクトまたはフォルダー",
     "clearProject": "プロジェクトなしで作業",
     "startFrom": "開始元",
     "whereSearch": "ワークスペースを検索",
+    "recentPlaces": "最近",
     "namedPlace": "{{place}}「{{name}}」",
     "findSource": "Issue、PR、ブランチを検索",
     "findGroupSource": "Issue と PR を検索",
@@ -37305,5 +37315,13 @@
     "noTypedSources": "Issue や PR はまだありません",
     "alwaysStartNew": "常に新規ワークスペースで開始しますか？",
     "alwaysStartLast": "常に前回のワークスペースで開始しますか？"
+  },
+  "tabMove": {
+    "busy": "このタブはまだ起動中です。しばらくしてからもう一度お試しください。",
+    "stays": "このタブは元のワークスペースから移動できません。",
+    "unsaved": "別のウィンドウに移動する前に、このファイルを保存してください。",
+    "alreadyOpen": "このファイルはそのワークスペースですでに開いています。",
+    "failed": "タブをそのワークスペースに移動できませんでした。",
+    "otherHost": "タブを移動できるのは同じホスト上のワークスペース間だけです。"
   }
 }

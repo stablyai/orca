@@ -91,6 +91,7 @@ export type UISliceContextual = {
     | 'create-worktree'
     | 'edit-meta'
     | 'delete-worktree'
+    | 'delete-thread'
     | 'preserved-branch-review'
     | 'forget-ssh-workspace'
     | 'wsl-drive-unc-convert'
