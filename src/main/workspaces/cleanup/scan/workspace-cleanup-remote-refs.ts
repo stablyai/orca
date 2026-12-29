@@ -41,8 +41,6 @@ export class WorkspaceCleanupRemoteRefCache {
       return cached.result
     }
 
-    // Share the pending read, including failures: a null fingerprint uses the existing
-    // read budget instead of lending an old fingerprint to fresh evidence.
     const result = readWorkspaceCleanupRemoteRefs(repoPath, signal)
     const listing = { startedAt: now, result, branches: 0 }
     this.listings.set(key, listing)
@@ -50,11 +48,12 @@ export class WorkspaceCleanupRemoteRefCache {
       if (this.listings.get(key) !== listing) {
         return
       }
-      if (signal?.aborted || (refs && refs.oidsByBranch.size > MAX_BRANCHES)) {
+      // A failed listing is retried next pass: without it no row can reuse its evidence.
+      if (!refs || refs.oidsByBranch.size > MAX_BRANCHES) {
         this.listings.delete(key)
         return
       }
-      listing.branches = refs?.oidsByBranch.size ?? 0
+      listing.branches = refs.oidsByBranch.size
       this.trim()
     })
     return result
