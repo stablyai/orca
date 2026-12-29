@@ -40,6 +40,7 @@ const RUNTIME_FAILURES: ReadonlyMap<string, Failure> = new Map([
   ['terminal_tab_pinned', ['conflict', "the terminal's tab is pinned; unpin it in Orca first"]],
   ['renderer_unavailable', NO_WINDOW],
   ['client_disconnected', ['unavailable', 'the host that owns this is not connected']],
+  ['remote_runtime_unavailable', ['unavailable', 'the selected host is offline']],
   ['runtime_unavailable', ['unavailable', 'this Orca host cannot run workspace actions now']],
   ['runtime_manually_disconnected', ['unavailable', 'the selected host is offline']],
   ['runtime_retired', ['unavailable', 'the selected host is offline']],

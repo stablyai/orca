@@ -1,4 +1,5 @@
 import type { PluginPairedRuntimeHosts } from '../workers/host-api/plugin-paired-runtime-hosts'
+import { WORKTREE_CREATE_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
 
 function remoteFailure(error: { code: string; message: string }): Error {
   return Object.assign(new Error(error.message), { code: error.code })
@@ -52,12 +53,16 @@ export function createDesktopPluginPairedRuntimeHosts(
     async effect(environmentId, method, params, { signal, beforeEffect }) {
       const { callRuntimeEnvironment } =
         await import('../../runtime/environments/requests/runtime-environment-transport-routing')
+      const timeoutMs =
+        method === 'worktree.create' || method === 'agent.launch'
+          ? WORKTREE_CREATE_TIMEOUT_MS
+          : undefined
       const response = await callRuntimeEnvironment(
         userDataPath,
         environmentId,
         method,
         params,
-        undefined,
+        timeoutMs,
         undefined,
         undefined,
         {

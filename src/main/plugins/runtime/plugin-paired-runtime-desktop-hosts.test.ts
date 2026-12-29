@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 const listEnvironments = vi.hoisted(() => vi.fn())
 const gatedOff = vi.hoisted(() => vi.fn())
+const callRuntimeEnvironment = vi.hoisted(() => vi.fn())
 
 vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   listEnvironments
@@ -15,6 +16,9 @@ vi.mock('../../runtime/environments/connectivity/runtime-environment-manual-disc
 vi.mock('../../runtime/environments/connections/runtime-environment-request-connections', () => ({
   getRuntimeEnvironmentStatusSnapshot: () => undefined
 }))
+vi.mock('../../runtime/environments/requests/runtime-environment-transport-routing', () => ({
+  callRuntimeEnvironment
+}))
 
 import { createDesktopPluginPairedRuntimeHosts } from './plugin-paired-runtime-desktop-hosts'
 
@@ -26,6 +30,7 @@ beforeEach(() => {
       { id: 'wsl:Ubuntu', orcadDeployment: { kind: 'wsl' } }
     ])
   gatedOff.mockReset().mockReturnValue(false)
+  callRuntimeEnvironment.mockReset()
 })
 
 it('lists an enabled WSL runtime beside paired servers', async () => {
@@ -40,4 +45,63 @@ it('leaves out a WSL runtime gated off for this launch', async () => {
   await expect(createDesktopPluginPairedRuntimeHosts('/profile').list()).resolves.toEqual([
     { environmentId: 'paired-server', offline: false }
   ])
+})
+
+it('allows long workspace effects without extending other remote mutations', async () => {
+  vi.useFakeTimers()
+  callRuntimeEnvironment.mockImplementation(
+    async (
+      _userDataPath: string,
+      _environmentId: string,
+      method: string,
+      _params: unknown,
+      timeoutMs?: number
+    ) =>
+      new Promise((resolve) => {
+        // ast-grep-ignore: test-no-real-time-wait -- fake clock drives the delayed host reply.
+        setTimeout(() => resolve({ id: method, ok: true, result: { completed: method } }), 15_001)
+        // ast-grep-ignore: test-no-real-time-wait -- fake clock models the transport deadline.
+        setTimeout(
+          () =>
+            resolve({
+              id: method,
+              ok: false,
+              error: { code: 'runtime_timeout', message: 'The host did not answer in time.' }
+            }),
+          timeoutMs ?? 15_000
+        )
+      })
+  )
+
+  try {
+    const hosts = createDesktopPluginPairedRuntimeHosts('/profile')
+    const effects = Promise.all(
+      ['worktree.create', 'agent.launch'].map((method) =>
+        hosts.effect('wsl:orca-lab', method, {}, { beforeEffect: () => {} })
+      )
+    )
+    const settled = effects.then(
+      (value) => ({ ok: true, value }),
+      (error: unknown) => ({ ok: false, error })
+    )
+    const otherEffect = hosts
+      .effect('wsl:orca-lab', 'repo.update', {}, { beforeEffect: () => {} })
+      .then(
+        (value) => ({ ok: true, value }),
+        (error: unknown) => ({ ok: false, error })
+      )
+
+    await vi.advanceTimersByTimeAsync(15_001)
+    await expect(settled).resolves.toEqual({
+      ok: true,
+      value: [{ completed: 'worktree.create' }, { completed: 'agent.launch' }]
+    })
+    await expect(otherEffect).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'runtime_timeout' }
+    })
+  } finally {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+  }
 })

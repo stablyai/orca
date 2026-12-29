@@ -483,13 +483,26 @@ it('rechecks plugin approval after a created WSL workspace becomes listed', asyn
 })
 
 it('reports an offline selected host as retryably unavailable', async () => {
+  const worktrees: unknown[] = []
+  let createAttempts = 0
   const paired: PluginPairedRuntimeHosts = {
-    list: async () => [{ environmentId: 'offline', offline: true }],
-    call: async () => {
-      throw new Error('offline')
-    },
-    effect: async () => {
-      throw new Error('connect failed')
+    list: async () => [{ environmentId: 'offline', offline: false }],
+    call: async () => ({ repos: [] }),
+    effect: async (_environmentId, method, _params, options) => {
+      options.beforeEffect()
+      if (method === 'repo.list') {
+        return { repos: [repo('project')] }
+      }
+      if (method === 'worktree.list') {
+        return { worktrees }
+      }
+      if (method === 'worktree.create') {
+        createAttempts += 1
+        throw Object.assign(new Error('The paired Orca server is not connected.'), {
+          code: 'remote_runtime_unavailable'
+        })
+      }
+      throw new Error(`unexpected ${method}`)
     }
   }
 
@@ -503,5 +516,11 @@ it('reports an offline selected host as retryably unavailable', async () => {
       services: unusedServices({ pairedRuntimes: paired }),
       audit: { record: async () => {} }
     })
-  ).resolves.toMatchObject({ ok: false, code: 'unavailable' })
+  ).resolves.toEqual({
+    ok: false,
+    code: 'unavailable',
+    error: 'the selected host is offline'
+  })
+  expect(worktrees).toEqual([])
+  expect(createAttempts).toBe(1)
 })
