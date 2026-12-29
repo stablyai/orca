@@ -29865,7 +29865,15 @@
       "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen.",
       "windowNotPaused": "Es wurde nichts verschoben, weil Orca sein Fenster „{{window}}“ nicht pausieren konnte. Versuche es erneut. Wenn das weiterhin passiert, schließe zuerst dieses Fenster.",
       "distroReplaced": "{{distro}} wurde seit der letzten Verwendung durch Orca ersetzt, wiederhergestellt oder erneut importiert, daher wurde nichts verschoben. Um mit dem aktuellen Stand fortzufahren, wähle in den Einstellungen beim Host {{distro}} „Auf Host verschieben“.",
-      "distroUnverified": "Orca konnte mit Windows nicht prüfen, ob {{distro}} noch dieselbe Distribution ist, daher wurde nichts verschoben. Versuche es erneut."
+      "distroUnverified": "Orca konnte mit Windows nicht prüfen, ob {{distro}} noch dieselbe Distribution ist, daher wurde nichts verschoben. Versuche es erneut.",
+      "tooLargeRunHistory": "Der Ausführungsverlauf der Automatisierungen dieser Projekte ist zu groß für einen einzelnen Verschiebevorgang ({{size}}, Limit {{limit}}).",
+      "tooLargeProjects_one": "Die gespeicherten Zustandsdaten dieses Projekts sind zu groß für einen einzelnen Verschiebevorgang ({{size}}, Limit {{limit}}).",
+      "tooLargeProjects_other": "Die gespeicherten Zustandsdaten dieser {{count}} Projekte sind zu groß für einen einzelnen Verschiebevorgang ({{size}}, Limit {{limit}}).",
+      "tooLargeMostlyRunHistory": "Das meiste davon ist der Ausführungsverlauf von Automatisierungen.",
+      "tooLargeRunHistoryStep": "Weniger Projekte auf einmal verschieben oder nicht mehr benötigte Automatisierungen löschen: Ihr Ausführungsverlauf wird mitgelöscht.",
+      "tooLargeDetailsStep": "Das meiste davon sind Arbeitsbereichsdetails wie Notizen und Review-Kommentare. Weniger Projekte auf einmal verschieben oder zuerst nicht mehr benötigte Arbeitsbereiche löschen.",
+      "tooLargeTabsStep": "Weniger Projekte auf einmal verschieben oder zuerst nicht verwendete Tabs schließen und alten Terminalverlauf löschen.",
+      "tooLargeStep": "Weniger Projekte auf einmal verschieben."
     },
     "step": {
       "preparing": "Vorbereiten",
@@ -37089,7 +37097,7 @@
     "fewer": "Weniger anzeigen",
     "showMore": "Mehr anzeigen",
     "moreInHistory": "{{count}} weitere im Sitzungsverlauf",
-    "hostPending": "Bis Orca diesen Host überprüft hat, warten, dann erneut versuchen.",
+    "hostPending": "Warten, bis Orca diesen Host überprüft hat, dann erneut versuchen.",
     "snooze": {
       "until": "Zurückstellen bis",
       "time": "Uhrzeit",
