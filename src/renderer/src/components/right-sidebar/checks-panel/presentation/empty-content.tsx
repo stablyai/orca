@@ -64,14 +64,20 @@ export function ChecksPanelEmptyContent({
       review.prRefreshState?.retryDisabledUntil !== undefined
   )
   const { activeWorktree, activeWorktreeId, branch, detachedHeadDisplay } = workspace
-  const hasCommits = useAppStoreKey(
-    'gitStatusHeadByWorktree',
-    (heads) => !activeWorktreeId || heads[activeWorktreeId] !== '(initial)'
+  const storeHead = useAppStoreKey('gitStatusHeadByWorktree', (heads) =>
+    activeWorktreeId ? heads[activeWorktreeId] : undefined
   )
   const { panelContextKey } = panel
   const { emptyRefreshing, setEmptyRefreshing } = refreshState
   const { createPrError, isCreatingPr } = creation
-  const { conflictOperation, isPublishingBranch, isRemoteOperationActive } = gitStatus
+  const { conflictOperation, gitStatusSnapshot, isPublishingBranch, isRemoteOperationActive } =
+    gitStatus
+  // The store learns of the first commit later than this panel's own status read.
+  const snapshotHead =
+    gitStatusSnapshot?.contextKey === panelContextKey
+      ? gitStatusSnapshot.gitIdentity?.head
+      : undefined
+  const hasCommits = (snapshotHead ?? storeHead) !== '(initial)'
   const {
     activeReview,
     isFolder,
