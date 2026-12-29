@@ -4,14 +4,27 @@ import type { ControlValue } from './testing-value-controls'
 const isUnder = (element: TestElement, parent: TestElement): boolean =>
   element.path.startsWith(`${parent.path}/`)
 
-/** The Tab elements directly inside `tabs`. */
-export function tabsOf(tabs: TestElement, elements: readonly TestElement[]): TestElement[] {
+/** Slot children (`Tab`, `ListItem`) directly inside `parent`: validation makes each a direct child
+ *  of its container, so only a nearer container of `parent`'s type means nesting; `/` in a key does not. */
+export function directSlotChildren(
+  parent: TestElement,
+  elements: readonly TestElement[],
+  childType: string
+): TestElement[] {
+  const nested = elements.filter(
+    (element) => element !== parent && element.type === parent.type && isUnder(element, parent)
+  )
   return elements.filter(
     (element) =>
-      element.type === 'Tab' &&
-      isUnder(element, tabs) &&
-      !element.path.slice(tabs.path.length + 1).includes('/')
+      element.type === childType &&
+      isUnder(element, parent) &&
+      !nested.some((container) => isUnder(element, container))
   )
+}
+
+/** The Tab elements directly inside `tabs`. */
+export function tabsOf(tabs: TestElement, elements: readonly TestElement[]): TestElement[] {
+  return directSlotChildren(tabs, elements, 'Tab')
 }
 
 /** The tab Orca shows: the value when one of the tabs has it, else the first enabled tab. */
