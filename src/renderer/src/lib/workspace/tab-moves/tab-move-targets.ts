@@ -32,7 +32,11 @@ function* targetsFrom(
     !isWorktreeRetiredByRemoval(row) &&
     !isTopLevelBotWorkspace(row) &&
     !isWorkspacePausedForMove(row.id) &&
-    !getDeleteStateForWorktreeHost(row, state.deleteStateByWorktreeId)?.isDeleting &&
+    !getDeleteStateForWorktreeHost(
+      // A folder's own row does not name the host its project gives it.
+      { id: row.id, hostId: from.hostId },
+      state.deleteStateByWorktreeId
+    )?.isDeleting &&
     !findPendingWorktreeCreationId(state.pendingWorktreeCreations, row.id)
   for (const rows of Object.values(selectWorktreesByRepo(state))) {
     for (const row of rows) {
@@ -84,7 +88,8 @@ export function listTabMoveTargets(worktreeId: string, tabId: string): TabMoveTa
     ])
   )
   const visits = state.lastVisitedAtByWorktreeId
-  const visitedAt = (row: Worktree): number => getWorktreeVisitTimestamp(visits, row) ?? 0
+  const visitedAt = ({ id }: Worktree): number =>
+    getWorktreeVisitTimestamp(visits, { id, hostId: from.hostId }) ?? 0
   const targets = new Map(
     [...targetsFrom(state, from, tabId)].map((row): [string, TabMoveTarget] => {
       const project = names.get(row.repoId) ?? groupNames.get(groupOfFolder.get(row.id) ?? '')

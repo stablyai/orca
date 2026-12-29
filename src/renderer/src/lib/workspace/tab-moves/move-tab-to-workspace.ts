@@ -1,8 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
-import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
   captureWorkspaceSelection,
@@ -10,12 +8,18 @@ import {
 } from '@/lib/workspace/ownership/active-workspace-host'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import { workspaceRefForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  getWindowOwnershipSnapshot,
+  splitWindowsElsewhere,
+  workspaceRefForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { notifyBlockedFolderWorkspacePath } from '@/lib/workspace/paths/folder-workspace-path-status'
 import type { WindowRefusalCode } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
+import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
 import { drawWorkspaceFromNextFrame } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { selectRevealedTabInWorktree } from '@/lib/workspace/ownership/select-revealed-tab'
 import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
 import { useAppStore } from '@/store/index'
 import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
@@ -176,9 +180,7 @@ function showMovedTab(
   focusOtherWindow: boolean
 ): void {
   const { hostId, workspaceKey } = workspace
-  const tab = findTab(useAppStore.getState(), workspaceKey, tabId)
-  if (inOtherWindow || !tab) {
-    // Another window draws it, a tab window of this workspace included.
+  if (inOtherWindow || isHeldByTabWindow(workspace, tabId)) {
     void window.api?.ownership?.select(workspace, {
       focus: inOtherWindow && focusOtherWindow,
       tabId,
@@ -191,18 +193,25 @@ function showMovedTab(
     // The tab is all a workspace opened for it gets.
     providesInitialSurface: true
   })
-  if (!opened) {
-    return
+  if (opened) {
+    // A workspace this window never opened, as on an SSH host, draws the tab only from here on.
+    selectRevealedTabInWorktree(workspaceKey, tabId)
   }
-  if (tab.contentType === 'agent-session') {
-    activateStructuredAgentSessionTab({ worktreeId: workspaceKey, tabId })
-    return
+}
+
+/** Whether the tab landed in a group that a separate tab window shows. */
+function isHeldByTabWindow({ hostId, workspaceKey }: WindowWorkspaceRef, tabId: string): boolean {
+  const splits = splitWindowsElsewhere(workspaceKey, hostId)
+  if (splits.length === 0) {
+    return false
   }
-  const { focusGroup, activateTab } = useAppStore.getState()
-  focusGroup(workspaceKey, tab.groupId)
-  activateTab(tabId, { worktreeId: workspaceKey })
-  if (tab.contentType === 'terminal') {
-    const layout = useAppStore.getState().terminalLayoutsByTabId[tab.entityId]
-    focusTerminalTabSurface(tab.entityId, layout?.activeLeafId)
-  }
+  const groupId =
+    layoutFrameWorkspace(workspaceKey)?.groups.find(({ tabIds }) => tabIds.includes(tabId))?.id ??
+    findTab(useAppStore.getState(), workspaceKey, tabId)?.groupId
+  // By group: the windows' tab lists can still be from before the move.
+  return getWindowOwnershipSnapshot().claims.some(
+    ({ windowKey, claims }) =>
+      splits.some((split) => split.windowKey === windowKey) &&
+      claims.some((claim) => claim.kind === 'group' && (!groupId || claim.groupId === groupId))
+  )
 }
