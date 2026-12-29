@@ -113,17 +113,19 @@ export function readJournalSqlStatusState(
       ? selects({ kind: 'turns', floor })[Symbol.iterator]().next().value?.item
       : undefined
   const timestampItems = status === 'attention' ? pending : latestTurn ? [latestTurn] : []
-  const quietStartedAt =
+  const statusStartedAt = structuredAgentSessionStatusStartedAt(
+    status,
+    timestampItems,
+    submissions,
+    currentFence,
+    request
+  )
+  const shownReplyAt =
     turnOutcome === 'success' ? quietFallbackStartedAt(state, requests) : undefined
-  const statusStartedAt =
-    quietStartedAt ??
-    structuredAgentSessionStatusStartedAt(
-      status,
-      timestampItems,
-      submissions,
-      currentFence,
-      request
-    )
+  const attentionTurnAt =
+    shownReplyAt !== undefined && statusStartedAt !== undefined && shownReplyAt < statusStartedAt
+      ? shownReplyAt
+      : undefined
   const personSentAt = readJournalDomainPersonSentAt(
     state.scope,
     state.queueRevision,
@@ -168,6 +170,7 @@ export function readJournalSqlStatusState(
         : {}),
       ...(turnOutcome ? { turnOutcome } : {}),
       ...(statusStartedAt !== undefined ? { statusStartedAt } : {}),
+      ...(attentionTurnAt !== undefined ? { attentionTurnAt } : {}),
       ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...(openAsyncQuestion ? { openAsyncQuestion } : {}),
       ...awaited
@@ -175,7 +178,7 @@ export function readJournalSqlStatusState(
   }
 }
 
-/** A quiet answer keeps its older preview's date, so a reply already read stays read. */
+/** When the turn of the older reply that a quiet answer still shows ended. */
 function quietFallbackStartedAt(
   state: JournalSqlStatusContext,
   {

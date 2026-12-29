@@ -201,7 +201,7 @@ it('alerts with a reply whose turn end was never observed before the next turn r
   }
 })
 
-it('dates a quiet bot follow-up from the prior visible turn end', () => {
+it('keeps a quiet follow-up on its own clock and names the reply unread is judged by', () => {
   const db = new Database(':memory:')
   try {
     migrateJournalDomainSchema(db)
@@ -253,7 +253,8 @@ it('dates a quiet bot follow-up from the prior visible turn end', () => {
     )
     expect(afterFirstQuiet.quietAnswer).toBe(true)
     expect(afterFirstQuiet.summary.lastAssistantMessage).toBe('Old visible reply')
-    expect(afterFirstQuiet.summary.statusStartedAt).toBe(100)
+    expect(afterFirstQuiet.summary.statusStartedAt).toBe(200)
+    expect(afterFirstQuiet.summary.attentionTurnAt).toBe(100)
 
     write('turn-3', completedTurn('turn-3', 'turn-3', 300))
     write('reply-3', message('assistant', 'NO_REPLY'), 'turn-3')
@@ -266,7 +267,8 @@ it('dates a quiet bot follow-up from the prior visible turn end', () => {
     )
     expect(afterSecondQuiet.quietAnswer).toBe(true)
     expect(afterSecondQuiet.summary.lastAssistantMessage).toBe('Old visible reply')
-    expect(afterSecondQuiet.summary.statusStartedAt).toBe(100)
+    expect(afterSecondQuiet.summary.statusStartedAt).toBe(300)
+    expect(afterSecondQuiet.summary.attentionTurnAt).toBe(100)
   } finally {
     db.close()
   }
@@ -349,6 +351,7 @@ it('preserves a newer failed or interrupted turn clock after an earlier quiet tu
     )
     expect(afterFailure.summary.turnOutcome).toBe('failure')
     expect(afterFailure.summary.statusStartedAt).toBe(300)
+    expect(afterFailure.summary.attentionTurnAt).toBeUndefined()
 
     write(
       'turn-4',
@@ -370,6 +373,7 @@ it('preserves a newer failed or interrupted turn clock after an earlier quiet tu
     )
     expect(afterInterruption.summary.turnOutcome).toBe('interruption')
     expect(afterInterruption.summary.statusStartedAt).toBe(400)
+    expect(afterInterruption.summary.attentionTurnAt).toBeUndefined()
   } finally {
     db.close()
   }
