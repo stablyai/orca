@@ -20,7 +20,10 @@ import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/m
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
-import { useMobileMarkdownHeadingAnchors } from './links/use-mobile-markdown-heading-anchors'
+import {
+  useMobileMarkdownHeadingAnchors,
+  type PendingHeading
+} from './links/use-mobile-markdown-heading-anchors'
 import { useMobileMarkdownWordFade } from './parsing/mobile-markdown-word-fade'
 import { MobileMarkdownSlackPeopleContext } from './parsing/mobile-markdown-mentions'
 import {
@@ -74,7 +77,7 @@ type Props = {
   slackMentions?: boolean
   /** The scroll view the text is drawn in: in-page links (`#install`) scroll it to their heading. */
   scrollView?: RefObject<ScrollViewInstance | null>
-  initialAnchor?: string
+  initialAnchor?: RefObject<PendingHeading | undefined>
 }
 
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
@@ -203,11 +206,12 @@ function MobileMarkdownContent({
     renderImage: renderImage ?? (autoLoadRemoteImages ? renderRemoteImage : renderGatedRemoteImage),
     documentImages,
     mermaidOccurrences: new Map(),
-    ...anchors
+    headingRef: anchors.headingRef,
+    onOpenAnchor: anchors.onOpenAnchor
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
   return (
-    <View style={styles.root}>
+    <View style={styles.root} onLayout={anchors.onLayout}>
       {renderBlocks(root.children, ctx, {
         style: [
           styles.paragraph,
