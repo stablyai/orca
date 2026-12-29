@@ -118,7 +118,8 @@ export function bindBotAutomations(
   bindGoogleTriggersToAutomations(service, store, runtime)
   const unbindFleet = bindFleetTriggersToAutomations({
     automations: () => store.listAutomations(),
-    runForEvent: (automationId, event) => runtime.runAutomationForEvent(automationId, event)
+    runForEvent: (automationId, event) =>
+      runtime.parts.commands.automations.runForEvent(automationId, event)
   })
   const stop = service.stop.bind(service)
   service.stop = () => {
