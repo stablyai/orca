@@ -14,7 +14,10 @@ import type {
   PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
+import type {
+  CodexPaneAccountRecord,
+  CodexPaneHomeRoute
+} from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { StablePaneOwner } from '../pane/stable-owner'
@@ -93,6 +96,7 @@ export type RuntimePtySpawnState = {
   env: Record<string, string> | undefined
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
+  codexLaunchAccount: CodexPaneAccountRecord | null
   codexResumeHomeSelected: boolean
   agentResumeUnavailable: boolean
   codexResumeArgvDropped: boolean
@@ -256,6 +260,7 @@ export function createRuntimePtySpawnState(
     env: undefined,
     requestedAgentTeamsPath: undefined,
     selectedCodexHomePath: null,
+    codexLaunchAccount: null,
     codexResumeHomeSelected: false,
     agentResumeUnavailable: false,
     codexResumeArgvDropped: false,

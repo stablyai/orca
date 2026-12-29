@@ -380,6 +380,13 @@ export const automaticAccountSwitchEventSchemas = {
       })
       .strict()
   ),
+  claude_login_save_on_close: lazyZodSchema(() =>
+    z.strictObject({
+      outcome: z.enum(['saved', 'gave_up', 'exited', 'limit', 'unverified']),
+      wait: z.enum(['<1s', '1-10s', '10-30s', '30s+']),
+      moment: z.enum(['starting', 'renewing'])
+    })
+  ),
   account_sign_in_result: accountSignInResultSchema,
   codex_restart_result: codexRestartResultSchema
 } as const
