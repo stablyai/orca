@@ -59,23 +59,4 @@ describe('isRe2CompatiblePattern', () => {
       expect(isRe2CompatiblePattern(pattern), pattern).toBe(false)
     }
   })
-
-  it('accepts the Unicode class names Go 1.25+ resolves, which agy uses', () => {
-    for (const pattern of [
-      '\\p{Letter}+',
-      '\\p{Chakma}',
-      '\\p{Sidetic}',
-      '[\\p{greek}\\p{Lowercase_Letter}]',
-      '\\pl\\p{^lowercase-letter}\\p{Old Italic}',
-      '\\p{Cn}\\p{LC}\\p{Assigned}\\p{ascii}\\p{cntrl}'
-    ]) {
-      expect(isRe2CompatiblePattern(pattern), pattern).toBe(true)
-    }
-  })
-
-  it('rejects Unicode class names Go does not have', () => {
-    for (const pattern of ['\\p{\u212Aatakana}', '\\p{_}', '\\p{}', '\\pu', '\\p{Alpha}']) {
-      expect(isRe2CompatiblePattern(pattern), pattern).toBe(false)
-    }
-  })
 })

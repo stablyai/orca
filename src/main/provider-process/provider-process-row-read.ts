@@ -6,7 +6,7 @@ import {
   registerNativeRequest,
   isNativeReaderHealthy
 } from '../../shared/process-observation/darwin/libproc-native-reads'
-import { monotonicNow, DEADLINE_PASSED } from '../../shared/concurrency/deadline-settle-notifier'
+import { DEADLINE_PASSED, monotonicNow } from '../../shared/concurrency/deadline-settle-notifier'
 import {
   inProcessSliceMs,
   runPsInProcess
@@ -30,6 +30,18 @@ export type ProviderProcessRowReader = (
   pid: number,
   resolution?: ProviderProcessRow['startResolution']
 ) => Promise<ProcessRowRead>
+
+/** Undefined for Linux clock ticks, which mean nothing without the boot time. */
+export function providerProcessStartTimeMs(row: ProviderProcessRow): number | undefined {
+  if (row.startResolution === 'clock-tick') {
+    return undefined
+  }
+  const micros = /^microsecond:(\d+):(\d+)$/.exec(row.startedAt)
+  const startTimeMs = micros
+    ? Number(micros[1]) * 1000 + Math.floor(Number(micros[2]) / 1000)
+    : Date.parse(row.startedAt)
+  return Number.isFinite(startTimeMs) ? startTimeMs : undefined
+}
 
 /** Older native readers can omit a PID when inspection fails; only ESRCH proves absence. */
 export function providerOwnerPidAbsent(pid: number): boolean {
@@ -92,7 +104,13 @@ async function readDarwinProcessRow(pid: number, preciseOnly: boolean): Promise<
         registerNativeRequest(),
         preciseOnly ? monotonicNow() + inProcessSliceMs(PROCESS_ROW_TIMEOUT_MS) : deadline
       )
-      if (rows !== DEADLINE_PASSED && rows !== 'stalled' && rows !== null) {
+      if (
+        rows === 'helper-stalled' ||
+        (rows === DEADLINE_PASSED && addon.isOutOfProcessHelper && !addon.isTableWarmingUp?.())
+      ) {
+        return 'unverifiable'
+      }
+      if (Array.isArray(rows)) {
         const row = rows.find((entry) => entry.pid === pid)
         if (!row && (!preciseOnly || providerOwnerPidAbsent(pid))) {
           return null
@@ -110,6 +128,9 @@ async function readDarwinProcessRow(pid: number, preciseOnly: boolean): Promise<
     } catch {
       // Older native readers still have the bounded ps fallback.
     }
+  }
+  if (addon?.isTableStalled?.()) {
+    return 'unverifiable'
   }
   return preciseOnly ? readProviderExecProcessRow(pid, deadline) : readPsProcessRow(pid)
 }
@@ -132,15 +153,18 @@ async function readPsProcessRow(pid: number): Promise<ProcessRowRead> {
         timeoutMs: PROCESS_ROW_TIMEOUT_MS,
         maxOutputBytes: 4096
       }))
+    if (result.timedOut || result.signal !== null || result.outputTruncated) {
+      return 'unverifiable'
+    }
     const row = parseProcessTable(result.stdout).find((entry) => entry.pid === pid)
-    if (row) {
+    if (result.code === 0 && row) {
       const startedAtMs = Date.parse(`${row.startedAt} UTC`)
       return Number.isFinite(startedAtMs)
         ? { ...row, startedAt: new Date(startedAtMs).toISOString(), startResolution: 'second' }
         : 'unverifiable'
     }
     // ps exits 1 with no rows for a pid that does not exist; anything else is a failed read.
-    return !result.timedOut && result.code === 1 ? null : 'unverifiable'
+    return result.code === 1 && !result.stdout.trim() ? null : 'unverifiable'
   } catch {
     return 'unverifiable'
   }

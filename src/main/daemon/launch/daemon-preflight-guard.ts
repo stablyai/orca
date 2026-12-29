@@ -4,13 +4,11 @@ import {
   type DaemonPidOwner
 } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'
-import {
-  cleanupFailedChildLease,
-  launchedDaemonHandle,
-  type LaunchedDaemonChild
-} from './daemon-launched-child'
+import { launchedDaemonHandle, type LaunchedDaemonChild } from './daemon-launched-child'
+import { cleanupFailedChildLease } from './daemon-failed-child-lease'
 import type { DaemonProcessHandle } from './daemon-spawner'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
 
@@ -99,6 +97,16 @@ export function assertNoLiveGuardBeforeSpawn(
   }
 }
 
+/** Only a staged macOS handover can decline, so any other launch has a child. */
+export function requireLaunchedDaemonChild(
+  spawned: { kind: 'child'; launched: LaunchedDaemonChild } | { kind: 'declined' }
+): LaunchedDaemonChild {
+  if (spawned.kind === 'declined') {
+    throw new Error('A daemon launch was declined outside a staged macOS handover')
+  }
+  return spawned.launched
+}
+
 export async function leaseOrCleanupLaunchedChild(params: {
   launched: LaunchedDaemonChild
   pidPath: string
@@ -143,6 +151,66 @@ export function createProbeOwnerTracker(
     }
   }
   return { owners, note }
+}
+
+export function mayReplacePreflightIncumbent(
+  aborted: boolean,
+  options: {
+    restartOwner?: DaemonPidOwner | null
+    restartOwnerStopped?: boolean
+    isRestartInFlight?: () => boolean
+  },
+  incumbent: DaemonPidOwner | null,
+  onBlockedByRestart: () => void
+): boolean {
+  if (aborted) {
+    return false
+  }
+  if (options.restartOwner === undefined) {
+    if (options.isRestartInFlight?.() === true) {
+      onBlockedByRestart()
+      return false
+    }
+    return true
+  }
+  return (
+    !options.restartOwnerStopped &&
+    !!options.restartOwner &&
+    !!incumbent &&
+    sameEndpointIdentity(options.restartOwner, incumbent)
+  )
+}
+
+export async function canRecoverProvenDeadObserved(
+  mayReplace: boolean,
+  attributedReason: unknown,
+  socketPath: string
+): Promise<boolean> {
+  return (
+    mayReplace &&
+    attributedReason !== null &&
+    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))
+  )
+}
+
+export function markObservedOwnersUnproven(
+  owners: readonly (DaemonPidOwner | null | undefined)[],
+  onIncumbentReplaced?: OnIncumbentReplacedCallback
+): void {
+  for (const owner of owners) {
+    if (owner) {
+      onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
+    }
+  }
+}
+
+export function allObservedMatchIncumbent(
+  incumbent: DaemonPidOwner | null,
+  owners: readonly (DaemonPidOwner | null | undefined)[]
+): boolean {
+  return (
+    incumbent !== null && owners.every((owner) => !owner || sameEndpointIdentity(incumbent, owner))
+  )
 }
 
 export function retainDifferingObservedOwners(

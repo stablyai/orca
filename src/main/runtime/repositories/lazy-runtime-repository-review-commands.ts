@@ -20,6 +20,7 @@ export type HostedReviewCommandName =
 
 export type GitHubRepositoryQueryCommandName =
   | 'listRepoWorkItems'
+  | 'listRepoWorkItemsBatch'
   | 'listRepoIssues'
   | 'getRepoWorkItem'
   | 'getRepoWorkItemByOwnerRepo'
@@ -110,6 +111,10 @@ export class LazyRuntimeGitHubRepositoryQueryCommands implements RuntimeGitHubRe
 
   listRepoWorkItems: RuntimeGitHubRepositoryQuerySurface['listRepoWorkItems'] = async (...args) =>
     (await this.load()).listRepoWorkItems(...args)
+
+  listRepoWorkItemsBatch: RuntimeGitHubRepositoryQuerySurface['listRepoWorkItemsBatch'] = async (
+    ...args
+  ) => (await this.load()).listRepoWorkItemsBatch(...args)
 
   listRepoIssues: RuntimeGitHubRepositoryQuerySurface['listRepoIssues'] = async (...args) =>
     (await this.load()).listRepoIssues(...args)

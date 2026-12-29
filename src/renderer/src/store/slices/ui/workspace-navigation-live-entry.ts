@@ -10,7 +10,7 @@ import {
 
 type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
 
-/** True when a workspace history entry still exists and is owned by the current window (W28). */
+/** True when a workspace history entry still exists and is owned by the current window. */
 export function isLiveWorkspaceHistoryEntry(
   entry: string,
   state: WorkspaceCatalog,

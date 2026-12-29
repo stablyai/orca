@@ -1,3 +1,4 @@
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { backgroundWaitReportDeps } from './worker-background-wait-rows'
 import {
   ChatWorkerUsageLimitStalls,
@@ -11,15 +12,12 @@ export function hostWorkerTurnStopDeps(
   deps: () => WorkerTurnStopReportDeps
 ): Pick<
   WorkerTurnStopReportDeps,
-  'chatWaitsOnBackground' | 'backgroundStopRequestedSince' | 'usageLimitStall'
+  | 'chatWaitsOnBackground'
+  | 'chatRunsInTurnBackgroundCommand'
+  | 'backgroundStopRequestedSince'
+  | 'usageLimitStall'
 > {
   return { ...backgroundWaitReportDeps(), usageLimitStall: usageLimitStallTimers(deps) }
-}
-
-function unrefTimer(run: () => unknown, delayMs: number): { cancel: () => void } {
-  const timer = setTimeout(run, delayMs)
-  timer.unref?.()
-  return { cancel: () => clearTimeout(timer) }
 }
 
 /** This process's stall timers; `deps` is read once, at the first arm. */
@@ -29,7 +27,7 @@ export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): Usa
   const get = () =>
     (stalls ??= new ChatWorkerUsageLimitStalls({
       ...deps(),
-      setTimer: unrefTimer,
+      setTimer: startUnrefTimeout,
       now: Date.now,
       startedAt
     }))

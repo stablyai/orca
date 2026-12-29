@@ -13,7 +13,7 @@ import {
 import {
   hasEditorFrameFlush,
   hasPendingEditorBufferChange
-} from '../editor/save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { EditorRevealFlash } from './editor-reveal/EditorRevealFlash'
 import { PaneCard } from './panel/PaneCard'
 import { useUnparkedEditorSlotPresence } from '../terminal/workbench/unparked-editor-slot-presence'

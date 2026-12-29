@@ -1,3 +1,4 @@
+import type { AgentHookWriteTarget } from './agent-hook-consent'
 // Shared renderer IPC/install contract; keep one protocol version for server and per-agent services.
 
 export const AGENT_HOOK_TARGETS = [
@@ -43,7 +44,7 @@ export type AgentHookInstallSkipReason =
   | 'not_consented'
 
 export type AgentHookInstallStatus = {
-  agent: AgentHookTarget
+  agent: AgentHookWriteTarget
   state: AgentHookInstallState
   configPath: string
   /** Other files carrying this agent's managed hooks; configPath is the one state and detail describe. */

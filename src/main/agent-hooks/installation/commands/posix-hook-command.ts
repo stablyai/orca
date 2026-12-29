@@ -1,5 +1,5 @@
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
-import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { ORCA_SCRUB_SAFE_PANE_ENV } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_DRAIN_COMMAND

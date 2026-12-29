@@ -21,6 +21,7 @@ export type CommitMessageGenerationRecord = {
   hydrated: boolean
 }
 
+/** Keyed by the commit draft each message is written for. */
 export type CommitMessageGenerationRecords = Record<string, CommitMessageGenerationRecord>
 
 export type CommitMessageGenerationSlice = {
@@ -33,16 +34,6 @@ export type CommitMessageGenerationSlice = {
     updater: (record: CommitMessageGenerationRecord | null) => CommitMessageGenerationRecord | null
   ) => void
   pruneCommitMessageGenerationRecords: (liveWorktreeKeys: ReadonlySet<string>) => void
-}
-
-export function getCommitMessageGenerationRecordKey(
-  worktreeId: string | null | undefined,
-  worktreePath: string | null | undefined
-): string | null {
-  if (worktreeId) {
-    return worktreeId
-  }
-  return worktreePath?.trim() ? worktreePath : null
 }
 
 export function createRunningCommitMessageGenerationRecord(
@@ -170,11 +161,7 @@ export const createCommitMessageGenerationSlice: StateCreator<
       let changed = false
       const nextRecords: CommitMessageGenerationRecords = {}
       for (const [key, record] of Object.entries(state.commitMessageGenerationRecords)) {
-        const worktreeKey = getCommitMessageGenerationRecordKey(
-          record.context.worktreeId,
-          record.context.worktreePath
-        )
-        if (worktreeKey && liveWorktreeKeys.has(worktreeKey)) {
+        if (liveWorktreeKeys.has(record.context.worktreeId)) {
           nextRecords[key] = record
         } else {
           changed = true

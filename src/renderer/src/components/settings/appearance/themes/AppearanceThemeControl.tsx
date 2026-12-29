@@ -30,7 +30,7 @@ import { useCatalogAppThemes, type CatalogAppTheme } from './use-catalog-app-the
 import {
   disambiguatedContentPluginNames,
   disambiguatedPluginContentLabels
-} from '../../../plugins/presentation/plugin-name-disambiguation'
+} from '@/lib/plugins/plugin-name-disambiguation'
 
 type BuiltInTheme = GlobalSettings['theme']
 

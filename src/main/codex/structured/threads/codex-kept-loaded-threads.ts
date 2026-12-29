@@ -2,7 +2,7 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-request-error'
 import { codexSubagentParentThreadId } from '../../app-server/shared-servers/codex-shared-server-frames'
-import { codexSubagentPathLabel } from '../../../../shared/agent-hook-listener/providers/codex/codex-agent-path'
+import { codexSubagentPathLabel } from '#shared/agent-hook-listener/providers/codex/codex-agent-path'
 
 /** The chat's own thread and the children a reattach follows; past it the rest are logged. */
 export const MAX_SNAPSHOT_THREADS = 65
@@ -159,10 +159,16 @@ export function selectPrioritizedCodexSpawns<TSpawn extends { threadId: string }
   spawned: ReadonlyMap<string, TSpawn>
   working: ReadonlyMap<string, string | null | undefined>
   followedChildren: readonly string[]
-}): [string, TSpawn][] {
+  saved: (spawn: TSpawn) => boolean
+  held?: (id: string) => boolean
+}) {
   const active = new Set<string>([...input.working.keys(), ...input.followedChildren])
   active.delete(input.primary)
   for (const child of active) {
+    if (input.held?.(child)) {
+      active.delete(child)
+      continue
+    }
     const parent = input.spawned.get(child)?.threadId ?? input.working.get(child)
     if (parent && parent !== input.primary) {
       active.add(parent)
@@ -170,7 +176,15 @@ export function selectPrioritizedCodexSpawns<TSpawn extends { threadId: string }
   }
   const activeSpawns: [string, TSpawn][] = []
   const historicalSpawns: [string, TSpawn][] = []
+  const saved: [string, TSpawn][] = []
   for (const entry of input.spawned) {
+    if (input.held?.(entry[0])) {
+      continue
+    }
+    if (!active.has(entry[0]) && input.saved(entry[1])) {
+      saved.push(entry)
+      continue
+    }
     ;(active.has(entry[0]) ? activeSpawns : historicalSpawns).push(entry)
   }
   let unspawnedActive = 0
@@ -184,5 +198,19 @@ export function selectPrioritizedCodexSpawns<TSpawn extends { threadId: string }
     historicalSpawns.length > room
       ? historicalSpawns.slice(historicalSpawns.length - room)
       : historicalSpawns
-  return [...activeSpawns, ...keptHistorical]
+  return {
+    current: [...activeSpawns, ...keptHistorical],
+    queued(chains: string[][] = [], add: (child: string, parent: string, spawn?: TSpawn) => void) {
+      for (const chain of chains) {
+        if (input.held && chain.some(input.held)) {
+          continue
+        }
+        for (let i = chain.length - 1; i >= 0; i--) {
+          const child = chain[i]!
+          add(child, chain[i + 1] ?? input.primary, input.spawned.get(child))
+        }
+      }
+    },
+    replay: (slots: number) => saved.slice(Math.max(0, saved.length - slots))
+  }
 }

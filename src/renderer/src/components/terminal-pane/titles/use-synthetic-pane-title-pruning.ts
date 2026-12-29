@@ -3,31 +3,23 @@ import {
   isSyntheticSinglePaneTitle,
   sanitizeTerminalLayoutPaneTitles
 } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
-import type { TerminalPaneStartupController } from '../controller/use-terminal-pane-startup-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useSyntheticPaneTitlePruning({
-  managerRef,
-  paneCount,
-  paneTitles,
-  paneTitlesRef,
-  savedLayout,
-  setPaneTitles,
-  setTabLayout,
-  tabId,
-  terminalTab,
+  tabSurface,
+  paneHost,
+  titles,
+  savedTab,
+  storeActions,
   persistLayoutSnapshot
-}: Pick<
-  TerminalPaneStartupController,
-  | 'managerRef'
-  | 'paneCount'
-  | 'paneTitles'
-  | 'paneTitlesRef'
-  | 'savedLayout'
-  | 'setPaneTitles'
-  | 'setTabLayout'
-  | 'tabId'
-  | 'terminalTab'
-> & { persistLayoutSnapshot: () => void }) {
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'titles' | 'savedTab' | 'storeActions'> & {
+  persistLayoutSnapshot: () => void
+}) {
+  const { tabId } = tabSurface
+  const { managerRef, paneCount } = paneHost
+  const { paneTitles, paneTitlesRef, setPaneTitles } = titles
+  const { savedLayout, terminalTab } = savedTab
+  const { setTabLayout } = storeActions
   useEffect(() => {
     if (!terminalTab) {
       return

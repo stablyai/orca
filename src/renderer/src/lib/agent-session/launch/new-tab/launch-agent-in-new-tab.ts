@@ -12,8 +12,8 @@ import {
   notifyAgentLaunchFailure
 } from '@/lib/agent-session/launch/failure/agent-launch-failure'
 import { planLaunchAgentStartupPrompt } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
+import { promptWithImagePaths } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
-import '@/diagnostics/telemetry/telemetry'
 import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
 import { seedNativeChatLaunchDraftForAgentTab } from '@/lib/agent-session/launch/prompt/agent-launch-prompt-delivery'
 import { pasteAgentLaunchPromptOnceReady } from '@/lib/agent-session/launch/prompt/launch-agent-tab-prompt-paste'
@@ -29,7 +29,6 @@ import {
   resolveAgentLaunchExecutionContext
 } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-structured-route'
-import '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { launchOnceHostAnswered, routeNewTabLaunch } from './launch-agent-in-new-tab-host-agents'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
@@ -96,6 +95,7 @@ function openAgentInNewTab(
     selectedExecutionHostId: args.selectedExecutionHostId,
     workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
     prompt: trimmedPrompt,
+    ...(args.promptAttachments ? { promptAttachments: args.promptAttachments } : {}),
     promptDelivery: routePromptDelivery,
     tuiCustomization: { cwd: initialCwd },
     ...(sessionOptions ? { launchOptions: sessionOptions } : {}),
@@ -121,6 +121,7 @@ function openAgentInNewTab(
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
+      ...(args.opensChatBehind ? { activate: false as const } : {}),
       ...(args.onStructuredHostDeclined ? { onHostDeclined: args.onStructuredHostDeclined } : {}),
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
       openTerminal: (terminalPlan, terminalActivate) =>
@@ -130,7 +131,12 @@ function openAgentInNewTab(
             beforeSurfaceOpen: undefined,
             // A terminal opened behind the visible chat leaves its refusal to that chat's notice.
             ...(terminalActivate === false
-              ? { prompt: undefined, activate: false, presentsRefusal: true as const }
+              ? {
+                  prompt: undefined,
+                  promptAttachments: undefined,
+                  activate: false,
+                  presentsRefusal: true as const
+                }
               : {}),
             requestId: undefined,
             agentSessionLaunchPlan: terminalPlan
@@ -143,6 +149,15 @@ function openAgentInNewTab(
       return null
     }
     return structured
+  }
+
+  if (args.promptAttachments?.length) {
+    const named = promptWithImagePaths(trimmedPrompt, args.promptAttachments)
+    return openAgentInNewTab(
+      { ...args, prompt: named, promptAttachments: undefined },
+      notifyFailure,
+      notify
+    )
   }
 
   const executionContext = resolveAgentLaunchExecutionContext(store, {

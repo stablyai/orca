@@ -5,12 +5,13 @@ import {
   trackBrowserExtensionDocument,
   type FrameContext
 } from './browser-extension-frame-lifetime'
-import type { BrowserExtensionEventPayload } from '../../../../shared/browser/extensions/browser-extension-channels'
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import type { BrowserExtensionEventPayload } from '#shared/browser/extensions/browser-extension-channels'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import {
   deliverActiveBrowserExtensionTabIds,
   dispatchBrowserExtensionEvent as dispatchEvent,
   eventKey,
+  sameTabIds,
   type BrowserExtensionEventArgs,
   type BrowserExtensionEventTarget
 } from './browser-extension-event-dispatch'
@@ -56,6 +57,19 @@ export function setBrowserExtensionActiveTabsReader(reader: ActiveTabsReader | n
 
 export function readBrowserExtensionActiveTabIds(sess: Electron.Session): number[] {
   return activeTabsReader ? activeTabsReader(sess) : []
+}
+
+/** Reads current active tab ids for a newly subscribed context and invalidates drifted dedup state. */
+export function seedBrowserExtensionActiveTabIds(
+  sess: Electron.Session,
+  state: HostSessionState
+): number[] {
+  const activeTabIds = readBrowserExtensionActiveTabIds(sess)
+  if (state.lastActiveTabIds !== undefined && !sameTabIds(state.lastActiveTabIds, activeTabIds)) {
+    // Active tabs drifted before a sync ran; keep dedup unset until a sync broadcasts to all subscribers.
+    state.lastActiveTabIds = undefined
+  }
+  return activeTabIds
 }
 
 export function syncBrowserExtensionActiveTabs(onlySession?: Electron.Session): void {

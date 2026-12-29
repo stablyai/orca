@@ -23,10 +23,15 @@ import {
   storageReadResultSchema
 } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import {
+  BRIDGE_CHAT_DISMISS_ZONE_GRANT,
   BRIDGE_CONNECTOR_RETURN_GRANT,
   BRIDGE_HOST_CATALOGS_GRANT,
   bridgeExternalLinkMaxChars
 } from '../src/mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import {
+  publishChatDismissZonePublisher,
+  syncSettledKeyboardInset
+} from '../src/mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import {
   emitPageConnectorReturnWaitStart,
   onPageConnectorReturn,
@@ -74,6 +79,7 @@ import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
+import { startAnsweringStatusBarTaps } from '../src/platform/status-bar/status-bar-tap.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
 import { RpcClientProvider } from '../src/transport/connection/client-context.web'
 import { OrcaQueryProvider } from '../src/query/orca-query-provider.web'
@@ -251,6 +257,11 @@ bootstrapShellPage({
       onPageConnectorReturn(deliverConnectorReturn)
       publishPageConnectorReturnWaiting(hasWaitingConnectorReturn)
     }
+    if (session.grants.native.includes(BRIDGE_CHAT_DISMISS_ZONE_GRANT)) {
+      publishChatDismissZonePublisher(client.publishChatDismissZone)
+      syncSettledKeyboardInset(session.keyboardInset)
+      client.onKeyboardInsetUpdate((height) => syncSettledKeyboardInset(height, true))
+    }
     // Expose shell keyboard height to hooks and plain functions.
     publishShellKeyboardSource({
       read: () => client.getShellSession()?.keyboardInset ?? 0,
@@ -258,6 +269,7 @@ bootstrapShellPage({
     })
     startBlurringOnKeyboardClose()
     startKeepingArrowKeysInTextFields()
+    startAnsweringStatusBarTaps()
     // Without a host in init, leave every storage key unwritable for older shells.
     publishPageStorage(
       session.storage,
@@ -272,8 +284,10 @@ bootstrapShellPage({
             ).value
         : null
     )
-    // An open-target boot paints the shell's target first, so that is the screen to preload and restore.
-    const route = bootRoute(session.route?.params?.[BRIDGE_OPEN_ROUTE_PARAM])
+    // The shell's target or the top of a rebuilt stack paints first, so that is the screen to preload and restore.
+    const route = bootRoute(
+      session.route?.params?.[BRIDGE_OPEN_ROUTE_PARAM] ?? session.route?.trail?.at(-1)
+    )
     const queryClient = createOrcaQueryClient()
     // One store read for the first screen's stored data, alongside the catalog and route loads.
     const firstPaintRestore = startPageQueryPersistence(

@@ -1,7 +1,11 @@
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getProjectIdForProviderIdentity } from '../../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { githubAvatarIcon, githubAvatarSlug } from '../../../shared/repository/appearance/repo-icon'
-import { probeRepoUpstream } from '../../github/client/fetch/repo-slug-upstream'
+import {
+  probeRepoUpstream,
+  type RepoUpstreamProbe
+} from '../../github/client/fetch/repo-slug-upstream'
 import { GhExecutableAbsenceBatch } from '../../git/command-runner/hosted-cli/gh-executable-absence-batch'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { canProbeRepositoryMetadata } from './repository-fork-backfill-candidate'
@@ -89,6 +93,16 @@ export class RuntimeRepositoryForkBackfill {
     this.drain()
     await job.done
     return true
+  }
+
+  /** Unlike `resolve`, ignores the saved upstream; unavailable evidence is never proof. */
+  async proveOriginIsNotFork(repo: Repo, projectId: string): Promise<boolean> {
+    const result = await this.probeUpstream(this.getStore(), repo, () => true)
+    return (
+      result?.upstream === null &&
+      result.origin !== null &&
+      getProjectIdForProviderIdentity({ provider: 'github', ...result.origin }) === projectId
+    )
   }
 
   private key(repo: Repo): string {
@@ -198,32 +212,39 @@ export class RuntimeRepositoryForkBackfill {
     job.finish(changed)
   }
 
-  private async probe(job: MetadataJob): Promise<boolean> {
-    const { store, repo } = job
-    let current = this.current(store, repo)
-    if (!current) {
-      return false
+  private async probeUpstream(
+    store: RuntimeStore | null,
+    repo: Repo,
+    needsParent: (current: Repo) => boolean
+  ): Promise<RepoUpstreamProbe | undefined> {
+    if (!this.current(store, repo)) {
+      return undefined
     }
     // Unprobed, not proved empty: a later run probes it once its distro runs.
     if (wslGitDistroForPath(repo.path) && (await blockedWslGitForPath(repo.path))) {
-      return false
+      return undefined
     }
-    current = this.current(store, repo)
+    const current = this.current(store, repo)
     if (!current) {
-      return false
+      return undefined
     }
     // The router runs its Git in the project's distro; admission refuses it if that stopped since.
     // A refused read comes back as upstream undefined, which writes nothing.
-    const result = await probeRepoUpstream(
+    return probeRepoUpstream(
       repo.path,
       null,
       isLocalGitRuntimeRouterInstalled()
         ? { localGitExecOptions: { admissionTier: 'background' } }
         : {},
-      current.upstream === undefined
+      needsParent(current)
     )
-    current = this.current(store, repo)
-    if (!current) {
+  }
+
+  private async probe(job: MetadataJob): Promise<boolean> {
+    const { store, repo } = job
+    const result = await this.probeUpstream(store, repo, (row) => row.upstream === undefined)
+    const current = this.current(store, repo)
+    if (!result || !current) {
       return false
     }
     const updates: Partial<Repo> = {}

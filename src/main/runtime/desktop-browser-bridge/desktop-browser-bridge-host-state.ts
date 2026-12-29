@@ -6,10 +6,10 @@ import {
   type DesktopBrowserBridgeEvent,
   type DesktopBrowserBridgeResultParams,
   type DesktopBrowserBridgeUnroutedReason
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { StagedResultChunks } from '../browser-host/commands/staged-result-chunks'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
 export type DesktopBrowserBridgeForward = {
   method: string
@@ -151,17 +151,18 @@ export function createAttachmentPeerResolver(input: {
   return () => peer
 }
 
-export function matchPinnedAttachments<T extends { pairedDeviceId: string }>(
+export function matchPinnedAttachments<T extends { pairedDeviceId: string; attachedSeq?: number }>(
   resolved: readonly ({ entry: T } & DesktopBrowserBridgeAttachmentPeer)[],
   pinnedPeer: string,
-  knownInstancePeers: ReadonlySet<string>,
+  knownInstancePeers: { has(key: string): boolean },
   unrouted: {
     latestReason(
       peerKey?: string,
       options?: { exact?: boolean }
     ): DesktopBrowserBridgeUnroutedReason | null
   },
-  allowLegacyFallback = true
+  allowLegacyFallback = true,
+  minLegacyAttachedSeq?: number
 ): { entry: T; peerKey: string }[] {
   const slash = pinnedPeer.indexOf('/')
   if (slash === -1) {
@@ -170,13 +171,16 @@ export function matchPinnedAttachments<T extends { pairedDeviceId: string }>(
   const exact = resolved.filter(
     (item) => item.peerKey === pinnedPeer || item.declaredPeerKey === pinnedPeer
   )
+  if (exact.length > 0) {
+    // Entries matched on one qualified installation pin represent the same desktop across relaunch/upgrade overlap.
+    return exact.map((item) => ({ entry: item.entry, peerKey: pinnedPeer }))
+  }
   if (
     !allowLegacyFallback ||
-    exact.length > 0 ||
     knownInstancePeers.has(pinnedPeer) ||
     unrouted.latestReason(pinnedPeer, { exact: true }) !== null
   ) {
-    return exact
+    return []
   }
   // Older desktops attach with a per-launch random bridgeClientId; allow matching undeclared ones on the same row.
   const device = pinnedPeer.slice(0, slash)
@@ -184,7 +188,9 @@ export function matchPinnedAttachments<T extends { pairedDeviceId: string }>(
     (item) =>
       !item.matchesInstanceId &&
       item.entry.pairedDeviceId === device &&
-      (!item.declaredPeerKey || item.declaredPeerKey === pinnedPeer)
+      (!item.declaredPeerKey || item.declaredPeerKey === pinnedPeer) &&
+      (minLegacyAttachedSeq === undefined ||
+        (item.entry.attachedSeq !== undefined && item.entry.attachedSeq > minLegacyAttachedSeq))
   )
 }
 

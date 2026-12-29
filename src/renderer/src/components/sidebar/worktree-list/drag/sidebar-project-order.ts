@@ -16,7 +16,10 @@ import { planRootProjectDrop, type RootProjectDrop } from './root-project-order-
 type Catalog = Pick<RepoSlice, 'repos' | 'projectGroups'>
 type Drop =
   | { kind: 'repo'; project: Repo; order: number }
-  | { kind: 'group'; groupId: string; tabOrder: number; ownerHostId?: ExecutionHostId | null }
+  | {
+      kind: 'group'
+      ranks: ReadonlyMap<string, { tabOrder: number; ownerHostId?: ExecutionHostId | null }>
+    }
   | { kind: 'root'; drop: RootProjectDrop }
 type Preview = (drop: Drop, save: () => Promise<boolean>) => void
 
@@ -37,11 +40,12 @@ function previewOrder(catalog: Catalog, move: Drop): Catalog {
   if (move.kind === 'group') {
     return {
       repos,
-      projectGroups: projectGroups.map((group) =>
-        group.id === move.groupId && getRepoExecutionHostId(group) === move.ownerHostId
-          ? { ...group, tabOrder: move.tabOrder }
+      projectGroups: projectGroups.map((group) => {
+        const update = move.ranks.get(group.id)
+        return update && getRepoExecutionHostId(group) === update.ownerHostId
+          ? { ...group, tabOrder: update.tabOrder }
           : group
-      )
+      })
     }
   }
   const { groupUpdates, repoUpdates } = planRootProjectDrop(catalog, move.drop)

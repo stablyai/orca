@@ -1,11 +1,11 @@
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeProviderSearchQueryWithinLimit } from '@/runtime/issue-search/runtime-provider-search-bounds'
-import { withCurrentSprintClause } from '../../../../../../shared/jira/jira-jql-predicate'
 import {
   buildJiraStatusCatalog,
   getJiraStatusCatalogScopeKey
 } from '../filters/task-page-jira-status-catalog'
-import type { TaskPageLinearCollectionEffectsModel } from '../../linear/projects/use-task-page-linear-collection-effects'
 import { useEffect, useMemo, useRef } from 'react'
 import {
   getSingleJiraProjectScope,
@@ -14,55 +14,67 @@ import {
   loadTaskPageJiraProjectStatusOrder
 } from '@/components/task-page/jira/listing/task-page-jira-status-order'
 import { createTaskPageJiraLoadFailureState } from '@/components/task-page/jira/listing/task-page-jira-load-state'
-import { searchJiraIssuesByInput } from '../../../../../../shared/jira/jira-issue-input-search'
+import { searchScopedTaskPageJiraIssues } from '@/components/task-page/jira/listing/task-page-jira-scoped-search'
+import { isBareJiraIssueNumber } from '../../../../../../shared/jira/jira-search-input-jql'
 import { JIRA_ITEM_LIMIT } from '../../task-page-source-context'
 import { useTaskSearchDebouncedApply } from '../../use-task-search-debounced-apply'
 import { readLinkedJiraIssues } from './task-page-jira-linked-issues'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { searchJiraPreset } from '../../../../../../shared/jira/jira-preset-jql'
 import { restrictJiraQueryToProject } from '../../../../../../shared/jira/jira-project-reference'
-export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffectsModel) {
+export function useTaskPageJiraListEffects(
+  groups: Pick<
+    TaskPageGroups,
+    | 'providerStatus'
+    | 'accountScope'
+    | 'sourceState'
+    | 'sourceHosts'
+    | 'resumeState'
+    | 'jiraDetail'
+    | 'jiraSavedFilterState'
+    | 'jiraFavouriteState'
+    | 'jiraQuickFilterState'
+    | 'jiraSearch'
+    | 'jiraView'
+    | 'jiraLoad'
+    | 'jiraProjectList'
+    | 'jiraProjectPick'
+    | 'jiraListing'
+  >
+) {
+  const { jiraConnected } = groups.providerStatus
+  const { selectedJiraSiteId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { accountBackedTaskSourceHostId, jiraTaskSourceContext, jiraTaskSourceScopeKey } =
+    groups.sourceHosts
+  const { jiraSearchPersistReadyRef, taskResumeApplied } = groups.resumeState
+  const { selectedJiraIssueKey, setSelectedJiraIssue } = groups.jiraDetail
+  const { jiraActiveSavedFilterId, jiraSavedFilters, jiraSavedFiltersLoading } =
+    groups.jiraSavedFilterState
+  const { jiraFavouriteFilter } = groups.jiraFavouriteState
+  const { selectedJiraStatuses, jiraQuickFiltersLoading, setJiraStatusCatalog } =
+    groups.jiraQuickFilterState
   const {
-    accountBackedTaskSourceHostId,
     jiraHasWorkspace,
-    linkedJiraIssueRefs,
-    linkedJiraIssueRefsSignature,
-    setTaskResumeState,
-    searchJiraIssues,
-    listJiraIssues,
-    jiraConnected,
-    selectedJiraSiteId,
-    taskSource,
-    jiraTaskSourceContext,
-    jiraTaskSourceScopeKey,
-    jiraSearchPersistReadyRef,
-    taskResumeApplied,
-    selectedJiraIssueKey,
-    setSelectedJiraIssueKey,
-    selectedJiraIssueFallback,
-    setSelectedJiraIssueFallback,
+    jiraSearchInput,
+    appliedJiraSearch,
+    setAppliedJiraSearch,
+    activeJiraPreset,
+    jiraCurrentSprint
+  } = groups.jiraSearch
+  const { setJiraProjectStatusOrder } = groups.jiraView
+  const {
     setJiraIssues,
     setJiraLoading,
     setJiraError,
     setJiraErrorDetailsOpen,
     setJiraJqlRejection,
-    jiraSearchInput,
-    appliedJiraSearch,
-    setAppliedJiraSearch,
-    activeJiraPreset,
-    jiraCurrentSprint,
-    jiraProjectFilter,
-    jiraRefreshNonce,
-    jiraActiveSavedFilterId,
-    jiraSavedFilters,
-    jiraSavedFiltersLoading,
-    selectedJiraStatuses,
-    jiraQuickFiltersLoading,
-    jiraFavouriteFilter,
-    setJiraStatusCatalog,
-    setJiraProjectStatusOrder,
-    displayedJiraIssues
-  } = model
+    jiraRefreshNonce
+  } = groups.jiraLoad
+  const { availableJiraProjects, jiraProjectsLoading } = groups.jiraProjectList
+  const { jiraProjectFilter } = groups.jiraProjectPick
+  const { linkedJiraIssueRefs, linkedJiraIssueRefsSignature } = groups.jiraListing
+  const { setTaskResumeState, searchJiraIssues, listJiraIssues } = appStoreActions
   const statusOrderOwner = useMemo(
     () =>
       ipcOrRuntimeTargetForHostId(jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId),
@@ -85,6 +97,10 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
   }, [appliedJiraSearch, setTaskResumeState, taskResumeApplied, jiraSearchPersistReadyRef])
   const favourite = jiraHasWorkspace ? null : jiraFavouriteFilter
   const jiraRemoteSearch = jiraHasWorkspace ? '' : (favourite?.jql ?? appliedJiraSearch)
+  // Why: only bare-number searches use the project list, so its reloads don't refetch other searches.
+  const jiraKeyLookupProjects =
+    !jiraProjectFilter && isBareJiraIssueNumber(jiraRemoteSearch) ? availableJiraProjects : null
+  const waitingForJiraProjects = jiraKeyLookupProjects !== null && jiraProjectsLoading
   const previousJiraRefreshNonceRef = useRef(jiraRefreshNonce)
   useEffect(() => {
     if (!taskResumeApplied) {
@@ -96,18 +112,21 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     if (!jiraConnected || jiraSavedFiltersLoading || jiraQuickFiltersLoading) {
       return
     }
-    const force = previousJiraRefreshNonceRef.current !== jiraRefreshNonce
-    previousJiraRefreshNonceRef.current = jiraRefreshNonce
-    let cancelled = false
-    let queryTooLong = false
     setJiraLoading(true)
     setJiraError(null)
     setJiraJqlRejection(null)
     setJiraErrorDetailsOpen(false)
+    if (waitingForJiraProjects) {
+      return
+    }
+    const force = previousJiraRefreshNonceRef.current !== jiraRefreshNonce
+    previousJiraRefreshNonceRef.current = jiraRefreshNonce
+    let cancelled = false
+    let queryTooLong = false
     const trimmed = jiraRemoteSearch.trim()
     const savedFilter = jiraSavedFilters.find((filter) => filter.id === jiraActiveSavedFilterId)
     const exactSavedJql = savedFilter?.jql === trimmed
-    const searchWithinLimit = async (query: string) => {
+    const searchWithinLimit = async (query: string, siteId?: string) => {
       if (
         favourite &&
         (!jiraTaskSourceContext ||
@@ -131,23 +150,24 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
           ? { siteId: favourite.siteId }
           : jiraProjectFilter
             ? { siteId: jiraProjectFilter.siteId }
-            : {}),
+            : siteId
+              ? { siteId }
+              : {}),
         force
       })
     }
     const request = jiraHasWorkspace
       ? readLinkedJiraIssues(linkedJiraIssueRefs, searchJiraIssues, jiraTaskSourceContext, force)
       : trimmed.length > 0
-        ? searchJiraIssuesByInput(
+        ? searchScopedTaskPageJiraIssues(
             trimmed,
-            async (jql) => {
-              const sprintJql = jiraCurrentSprint ? withCurrentSprintClause(jql) : jql
-              const query = jiraProjectFilter
-                ? restrictJiraQueryToProject(sprintJql, jiraProjectFilter)
-                : sprintJql
-              return searchWithinLimit(query)
-            },
-            favourite || exactSavedJql ? 'jql' : 'input'
+            searchWithinLimit,
+            favourite || exactSavedJql ? 'jql' : 'input',
+            jiraCurrentSprint,
+            jiraProjectFilter,
+            jiraKeyLookupProjects,
+            selectedJiraSiteId,
+            JIRA_ITEM_LIMIT
           ).then((result) => ({ ...result, error: null }))
         : jiraProjectFilter
           ? // Why: site authType is optional from older runtimes, so this path can't tell Server from
@@ -244,6 +264,8 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     linkedJiraIssueRefsSignature,
     jiraCurrentSprint,
     jiraProjectFilter,
+    jiraKeyLookupProjects,
+    waitingForJiraProjects,
     jiraRefreshNonce,
     jiraActiveSavedFilterId,
     jiraSavedFilters,
@@ -258,37 +280,13 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     statusOrderRuntimeScopeKey
   ])
   useEffect(() => {
-    if (!taskResumeApplied || taskSource !== 'jira') {
+    // Only a just-created issue is selected here, and the current list may not include it, so the
+    // list never closes it. A disconnect does, also when the new issue's read lands after it.
+    if (!taskResumeApplied || taskSource !== 'jira' || jiraConnected || !selectedJiraIssueKey) {
       return
     }
-    if (!jiraConnected || displayedJiraIssues.length === 0) {
-      if (selectedJiraIssueKey !== null) {
-        setSelectedJiraIssueKey(null)
-      }
-      if (selectedJiraIssueFallback !== null) {
-        setSelectedJiraIssueFallback(null)
-      }
-      return
-    }
-    if (
-      selectedJiraIssueKey &&
-      !displayedJiraIssues.some((issue) => issue.key === selectedJiraIssueKey)
-    ) {
-      setSelectedJiraIssueKey(null)
-      setSelectedJiraIssueFallback(null)
-    }
-  }, [
-    displayedJiraIssues,
-    jiraConnected,
-    selectedJiraIssueFallback,
-    selectedJiraIssueKey,
-    taskResumeApplied,
-    taskSource,
-    setSelectedJiraIssueFallback,
-    setSelectedJiraIssueKey
-  ])
+    setSelectedJiraIssue(null)
+  }, [jiraConnected, selectedJiraIssueKey, setSelectedJiraIssue, taskResumeApplied, taskSource])
 
   // Linear string IDs need the provider-generic numeric placeholder 0.
-  return model
 }
-export type TaskPageJiraListEffectsModel = ReturnType<typeof useTaskPageJiraListEffects>

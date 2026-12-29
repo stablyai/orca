@@ -1,5 +1,5 @@
-import { isWslHostRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { OrcadDeploymentLink } from '../../../shared/remote-runtime/host-catalog/runtime-environment-schemas'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { OrcadDeploymentLink } from '#shared/remote-runtime/host-catalog/runtime-environment-schemas'
 
 /** A WSL distro here in mirrored mode shares Windows loopback; NAT keeps forwards, as a Windows app may hold the port. */
 export async function wslHostSharesLoopback(args: {

@@ -1,7 +1,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { useState } from 'react'
 import { ExperimentalPane } from './ExperimentalPane'
+import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
 import { getOptInOnlyExperimentVisibility } from './experimental-search'
 
 function Pane({ settings }: { settings: GlobalSettings }): React.JSX.Element {
@@ -74,5 +76,29 @@ export const activityCenterAppRailConfirm = defineFixture({
     document
       .querySelector<HTMLButtonElement>('#experimental-activity-center [role="switch"]')
       ?.click()
+  }
+})
+
+function MacTerminalHostIdentity(): React.JSX.Element {
+  const [current, setCurrent] = useState(newUserSettings)
+  return (
+    <MacTerminalHostIdentitySetting
+      settings={current}
+      updateSettings={(updates) => setCurrent((previous) => ({ ...previous, ...updates }))}
+    />
+  )
+}
+
+export const macTerminalHostIdentityOff = defineFixture({
+  width: 760,
+  render: () => <MacTerminalHostIdentity />
+})
+
+/** Turned on, but the running terminal service still has the old behaviour. */
+export const macTerminalHostIdentityNeedsRestart = defineFixture({
+  width: 760,
+  render: () => <MacTerminalHostIdentity />,
+  interact: () => {
+    document.querySelector<HTMLButtonElement>('[role="switch"]')?.click()
   }
 })

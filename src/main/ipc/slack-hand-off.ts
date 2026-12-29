@@ -3,13 +3,13 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import { withBotsCloudClient } from '../connector-cloud/bots-cloud-client'
 import type {
   BotSlackResult,
   ConnectorBotSlackAppResponse
-} from '../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 
 // The cloud's own bound on a code.
 const RedeemArgs = lazyZodSchema(() => z.object({ code: z.string().min(1).max(128) }))

@@ -6,8 +6,8 @@ import {
 } from '@/components/cmd-j/palette-extra-results'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { BOT_TEMPLATES } from '../../../../../shared/bots/bot-templates'
-import { botTemplateWord } from '../../../../../shared/bots/bot-template-text'
+import { BOT_TEMPLATES } from '../../../../../shared/bots/create/bot-templates'
+import { botTemplateWord } from '../../../../../shared/bots/create/bot-template-text'
 import { BotTemplateMascot } from './BotTemplateMascot'
 import { openBotTemplates } from './bot-templates-open'
 

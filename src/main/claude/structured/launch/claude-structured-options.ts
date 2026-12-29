@@ -171,10 +171,8 @@ export async function setClaudeStructuredOption(
       `claude stream-json has no session option named ${input.key}`
     )
   }
-  if (input.key === 'fastMode') {
-    if (typeof fastMode !== 'boolean') {
-      throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
-    }
+  if (input.key === 'fastMode' && typeof fastMode !== 'boolean') {
+    throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
   }
   const mutationSequence = beginClaudeInputWrite(session, input.key, input.value)
   // Read with the fence bump, so a write that lands after an earlier one's bookkeeping compares against it.

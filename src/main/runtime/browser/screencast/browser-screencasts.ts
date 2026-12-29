@@ -152,7 +152,7 @@ export class RuntimeBrowserScreencasts {
         format: params.format,
         ...budget,
         ...viewport,
-        holdPaint: () => browserManager.holdPaintForCapture(guest.id),
+        holdPaint: () => browserManager.paintHolds.holdPaintForCapture(guest.id),
         setHostViewport: (size, opts) =>
           browserManager.setScreencastViewportInPane?.(browserPageId, guest.id, size, opts) ??
           Promise.resolve(false),
@@ -302,6 +302,7 @@ export class RuntimeBrowserScreencasts {
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
         ...(subscriber.frameCredit ? { frameAck: true as const } : {}),
+        ...(params.positionedWheel === 1 ? { positionedWheel: true as const } : {}),
         ...(binaryControlRegistered ? { binaryControl: true as const } : {}),
         ...(subscriber.pointerEvents ? { pointer: active.pointer() } : {}),
         ...(subscriber.contextMenus ? { contextMenus: true as const } : {})

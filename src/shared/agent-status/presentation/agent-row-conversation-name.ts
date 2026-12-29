@@ -6,22 +6,13 @@ import { formatAgentTypeLabel } from './agent-type-label'
 import { isJcodeIdentityTerminalTitle } from '../title/providers/jcode-terminal-title'
 import { SYNTHETIC_AGENT_TITLE_PROFILES } from '../title/synthetic-agent-title'
 import type { TerminalTab } from '../../workspace-layout/terminal-tab-types'
-import {
-  piTerminalTabLabel,
-  resolveTabNameSource
-} from '../../workspace-layout/tab-groups/tab-title-resolution'
+import { resolveTabNameSource } from '../../workspace-layout/tab-groups/tab-title-resolution'
 import { aiVaultTitleOfSession } from '../../ai-vault/contracts/ai-vault-session-title'
 
 export type ConversationNameTab = Pick<
   TerminalTab,
-  | 'customTitle'
-  | 'quickCommandLabel'
-  | 'aiVaultTitle'
-  | 'generatedTitle'
-  | 'title'
-  | 'defaultTitle'
-  | 'startupCwd'
-> & { worktreeId?: string }
+  'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title' | 'defaultTitle'
+>
 
 // Synthetic status labels describe state rather than a conversation name.
 const SYNTHETIC_STATUS_TITLES_LOWER: ReadonlySet<string> = new Set(
@@ -68,6 +59,16 @@ function isAgentIdentityStatusTitle(
     AGENT_IDENTITY_ALIASES_LOWER[agentType ?? '']?.some((identity) =>
       isIdentityStatusTitle(titleLower, identity)
     ) ?? false
+  )
+}
+
+/** A title that only says which agent runs, or its status: "Claude Code", "Codex ready". */
+export function isAgentOnlyTitle(title: string, agentType: AgentType | null | undefined): boolean {
+  const lower = stripLeadingAgentTitleDecorationOrEmpty(title.trim()).trim().toLowerCase()
+  return (
+    lower === FALLBACK_TAB_TITLE_LOWER ||
+    SYNTHETIC_STATUS_TITLES_LOWER.has(lower) ||
+    isAgentIdentityStatusTitle(lower, agentType, formatAgentTypeLabel(agentType).toLowerCase())
   )
 }
 
@@ -136,10 +137,6 @@ export function getAgentRowConversationName(
   }
   if (!liveTitle) {
     return null
-  }
-  const piTitle = piTerminalTabLabel(tab, agentType, liveTitle)
-  if (piTitle) {
-    return piTitle.folderOnly ? null : piTitle.label
   }
   return conversationNameFromLiveTitle(
     liveTitle,

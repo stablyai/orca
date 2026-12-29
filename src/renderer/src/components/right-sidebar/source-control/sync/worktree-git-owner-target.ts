@@ -1,4 +1,4 @@
-import { useSourceControlWatchConsumer } from '@/components/editor/external-changes/watching/source-control-watch-consumers'
+import { useSourceControlWatchConsumer } from '@/lib/editor/external-changes/watching/source-control-watch-consumers'
 import { attachedWorktreeOwnerKey } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 import type { SourceControlScope } from '../panel/worktree-scope'
 import { useMemo } from 'react'

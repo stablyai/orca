@@ -9,9 +9,9 @@ import {
   type LookupFailure
 } from './agent-session/open/open-located-agent-message-sender'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
-import { openAiVaultSessionLogInOrca } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-log-open'
-import { canOpenAiVaultSessionLogInOrca } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-path-actions'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
+import { openAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-log-open'
+import { canOpenAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-path-actions'
 import {
   isAiVaultAgent,
   type AiVaultSession
@@ -24,7 +24,7 @@ import {
   ORCHESTRATION_WORKER_TRANSCRIPT_METHOD,
   type OrchestrationWorkerTranscriptResult
 } from '../../../shared/orchestration/workers/orchestration-worker-transcript'
-import { revealTerminalPane } from './workspace/activation/reveal-terminal-pane'
+import { revealAgentPane } from './workspace/activation/reveal-agent-pane'
 import { activateAndRevealWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import {
   isWorkspaceOwnedByThisWindow,
@@ -44,7 +44,7 @@ export function revealWorkerPane(
 ): boolean | Promise<boolean> {
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (pane) {
-    return revealTerminalPane({
+    return revealAgentPane({
       worktreeId: workspaceId,
       tabId: pane.tabId,
       leafId: pane.leafId,
@@ -164,11 +164,9 @@ export async function openWorkerTranscript(
   if (target.kind === 'local') {
     let result: OrchestrationWorkerTranscriptResult | null = null
     try {
-      result = await callRuntimeRpc<OrchestrationWorkerTranscriptResult>(
-        target,
-        ORCHESTRATION_WORKER_TRANSCRIPT_METHOD,
-        { dispatch: dispatchId }
-      )
+      result = await callRuntimeRpc(target, ORCHESTRATION_WORKER_TRANSCRIPT_METHOD, {
+        dispatch: dispatchId
+      })
     } catch {
       // An older host has no transcript method; it falls through to noLog.
     }
@@ -184,10 +182,12 @@ export async function openWorkerTranscript(
             executionHostId: LOCAL_EXECUTION_HOST_ID
           }
         : null
-    if (log && canOpenAiVaultSessionLogInOrca(log)) {
-      if (await openAiVaultSessionLogInOrca(log, { notifyMissingWorkspace: false })) {
-        return true
-      }
+    if (
+      log &&
+      canOpenAiVaultSessionLogInOrca(log) &&
+      (await openAiVaultSessionLogInOrca(log, { notifyMissingWorkspace: false }))
+    ) {
+      return true
     }
   }
   return !signal?.aborted && (await noLog()) === true

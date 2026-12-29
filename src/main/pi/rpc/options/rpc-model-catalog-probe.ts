@@ -22,8 +22,10 @@ import type {
 } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { runAgentModelCatalogSession } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { modelCatalogWorkerSpawner } from '../../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
+import type { ProviderProcessSpawner } from '../../../provider-process/provider-process-spawn'
 import {
   buildPiRpcLaunch,
   piRpcSessionlessEnvironment,
@@ -56,22 +58,24 @@ export type PiModelCatalogProbeDeps = {
 }
 
 export function connectPiSessionlessProbe(
-  launch: ProviderProcessLaunch
+  launch: ProviderProcessLaunch,
+  spawnImpl?: ProviderProcessSpawner
 ): PiSessionlessProbeConnection {
-  const connection: JsonlRpcAgentConnection = new JsonlRpcAgentConnection(launch, {
+  const options = {
     // Cancel dialogs after binding; Pi cannot read replies to session_start dialogs before binding.
-    onRecord: (frame) => {
+    onRecord: (frame: Record<string, unknown>) => {
       if (
         frame.type === 'extension_ui_request' &&
         (typeof frame.id === 'string' || typeof frame.id === 'number')
       ) {
-        void connection
+        void conn
           .send({ type: 'extension_ui_response', id: frame.id, cancelled: true })
           .catch(() => undefined)
       }
     }
-  })
-  return connection
+  }
+  const conn: JsonlRpcAgentConnection = new JsonlRpcAgentConnection(launch, options, spawnImpl)
+  return conn
 }
 
 export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentModelCatalogProbe {
@@ -142,7 +146,7 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
         })
         const success = await runAgentModelCatalogSession(
           () =>
-            (deps.connect ?? connectPiSessionlessProbe)({
+            (deps.connect ?? ((l) => connectPiSessionlessProbe(l, modelCatalogWorkerSpawner())))({
               ...launch,
               args: [...launch.args, '--no-session']
             }),

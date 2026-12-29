@@ -4,6 +4,7 @@ import { isIP, type LookupFunction } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
 import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import { unrefTimer } from '../../timers/unref-timer'
+import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 const DEFAULT_PROXY_CONNECT_TIMEOUT_MS = 15_000
 const TARGET_TLS_KEYS = ['ca', 'cert', 'key', 'passphrase', 'pfx', 'checkServerIdentity'] as const
@@ -70,19 +71,11 @@ export function isValidPort(port: number): boolean {
   return Number.isInteger(port) && port >= 1 && port <= 65535
 }
 
-function decodeCredential(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
 export function buildProxyAuthorizationHeader(proxyUrl: URL): string | null {
   if (!proxyUrl.username && !proxyUrl.password) {
     return null
   }
-  const credentials = `${decodeCredential(proxyUrl.username)}:${decodeCredential(proxyUrl.password)}`
+  const credentials = `${decodeURIComponentOrOriginal(proxyUrl.username)}:${decodeURIComponentOrOriginal(proxyUrl.password)}`
   return `Basic ${Buffer.from(credentials).toString('base64')}`
 }
 

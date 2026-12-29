@@ -8,11 +8,11 @@ import type {
 } from './ssh-types'
 import { admitSshManagedServerStatus } from './ssh-managed-server-status-admission'
 import {
-  isNonNegativeSafeInteger,
   isSshRetainedIdentifier,
   SSH_CONNECTION_ERROR_MAX_UTF8_BYTES
 } from './ssh-retained-payload-limits'
 import { clampUtf8TextPrefix, measureUtf8ByteLength } from '../../text/utf8-byte-limits'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 export const SSH_PROVIDER_EPOCH_MAX_UTF8_BYTES = 128
 const SSH_PLAIN_SSH_REASON_MAX_UTF8_BYTES = 64
@@ -91,7 +91,10 @@ export function admitSshConnectionState(
       : {}),
     ...admitSshPlainSshMode(input.plainSsh),
     ...(input.hostNodeRuntime === true ? { hostNodeRuntime: true } : {}),
-    ...admitSshManagedServerStatus(input.managedServer)
+    ...admitSshManagedServerStatus(input.managedServer),
+    ...(isSshRetainedIdentifier(input.unmovedProjectsServerId)
+      ? { unmovedProjectsServerId: input.unmovedProjectsServerId }
+      : {})
   }
 }
 
@@ -137,7 +140,8 @@ export function admitSshConnectionStateForAuthorityReconciliation(
       remotePlatform: input.remotePlatform,
       plainSsh: input.plainSsh,
       hostNodeRuntime: input.hostNodeRuntime,
-      managedServer: input.managedServer
+      managedServer: input.managedServer,
+      unmovedProjectsServerId: input.unmovedProjectsServerId
     },
     expectedTargetId
   )

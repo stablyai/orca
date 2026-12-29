@@ -125,7 +125,7 @@ export function useGitLabPipelineActions(
           showGitLabMutationError(error)
         }
       } finally {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           setRetryingJobId(null)
         }
       }

@@ -24,7 +24,8 @@ const utf8Bytes = (text: string) => textEncoder.encode(text).byteLength
 // a turn typed in Orca, a conversation the chat no longer answers). Absent (an older machine) reads
 // 'conversation', as before; a value this cloud can't read reads 'orca', the most restrictive.
 // wokenBy: with 'orca', who woke the turn. open: the chat (and its item) an Orca link opens.
-// byReply: exactly one option-less free-text question, so the owner's reply can answer it.
+// byReply: answerable by replying in thread — either a single option-less free-text question or
+// a non-blocking question whose options can also be answered by button or thread reply.
 const PromptAudience = {
   raisedBy: z.enum(['conversation', 'orca']).optional().catch('orca'),
   wokenBy: z
@@ -37,7 +38,8 @@ const PromptAudience = {
     .object({ sessionId: OpaqueIdSchema, itemId: OpaqueIdSchema.optional() })
     .optional()
     .catch(undefined),
-  byReply: z.literal(true).optional().catch(undefined)
+  byReply: z.literal(true).optional().catch(undefined),
+  outlivesTurn: z.literal(true).optional().catch(undefined)
 }
 
 export const ConnectorPendingPromptSchema = z.discriminatedUnion('kind', [
@@ -183,6 +185,8 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
     prompt: ConnectorPendingPromptSchema,
     // The agent worked past this prompt in Orca; its card closes as answered there.
     answered: z.literal(true).optional(),
+    // With answered: no answer in the conversation is known. Only to a cloud listing prompts.closed.
+    closed: z.literal(true).optional().catch(undefined),
     // With answered: the option labels chosen in Orca; absent for free text or when unreadable.
     answeredWith: z
       .string()
@@ -208,9 +212,7 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
     stopReason: z.string().min(1).nullable(),
     lastAssistantMessage: z
       .string()
-      .refine(
-        (text) => utf8Bytes(text) <= CONNECTOR_LIMITS.maxLongAnswerBytes
-      )
+      .refine((text) => utf8Bytes(text) <= CONNECTOR_LIMITS.maxLongAnswerBytes)
       .optional(),
     // A chat turn's cause; someone typing in Orca ('local') is not mirrored back.
     origin: z.enum(['delivery', 'local']).optional(),

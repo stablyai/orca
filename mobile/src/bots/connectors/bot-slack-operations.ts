@@ -2,9 +2,9 @@
 import * as z from 'zod'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
-  ConnectorBotSlackAppResponse,
   ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
+  ConnectorBotSlackViaOrcaResponse,
   ConnectorSlackGrantResponse,
   sanitizeSlackRefusalDetail,
   slackFailureCarriesDetail
@@ -74,7 +74,7 @@ function slackWrite<
 }
 
 export const slackSaveGrant = slackWrite('bots.slack.saveGrant', ConnectorSlackGrantResponse)
-export const slackSetUpApp = slackWrite('bots.slack.setUpApp', ConnectorBotSlackAppResponse)
+export const slackSetUpApp = slackWrite('bots.slack.setUpApp', ConnectorBotSlackViaOrcaResponse)
 // The host's success carries no value, which JSON drops.
 export const slackRemove = slackWrite('bots.slack.remove', z.unknown().optional())
 // A cancel answers nothing; a change answers the install link its installer approves.

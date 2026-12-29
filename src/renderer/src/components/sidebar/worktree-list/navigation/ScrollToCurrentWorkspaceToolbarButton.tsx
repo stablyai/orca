@@ -20,10 +20,7 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
     case 'archived':
       return t('sidebar.revealCurrent.archived', 'Archived workspaces aren’t listed in the sidebar')
     case 'projects-hidden':
-      return t(
-        'sidebar.revealCurrent.projectsHidden',
-        'Show Projects and workspaces to reveal this workspace'
-      )
+      return t('sidebar.revealCurrent.projectsHidden', 'Show Projects to reveal this workspace')
     case 'bots-off':
       return t(
         'sidebar.revealCurrent.botsOff',

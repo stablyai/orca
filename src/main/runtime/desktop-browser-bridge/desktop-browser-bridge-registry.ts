@@ -6,14 +6,15 @@ import {
   type DesktopBrowserBridgeResultChunkParams,
   type DesktopBrowserBridgeResultParams,
   type DesktopBrowserBridgeUnroutedReason
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import { BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES } from '../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { StagedResultChunks } from '../browser-host/commands/staged-result-chunks'
 import type {
   DesktopBrowserBridgeDownloadAbortParams,
   DesktopBrowserBridgeDownloadWriteParams,
   DesktopBrowserBridgeFileReadParams
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+import type { RuntimeKey } from '../construction/runtime-key'
 import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
 import { DesktopBrowserBridgeHostDownloads } from './desktop-browser-bridge-host-downloads'
 import {
@@ -44,7 +45,7 @@ const MIN_DESKTOP_DEADLINE_MS = 1_000
 // Several commands can stage large results at once; bound their total, as page leases do.
 const MAX_STAGED_RESULT_BYTES = 2 * BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES
 
-type Attachment = DesktopBrowserBridgeAttachment
+type Attachment = DesktopBrowserBridgeAttachment & { attachedSeq: number }
 
 type PendingRequest = {
   attachmentId: string
@@ -66,20 +67,21 @@ export class DesktopBrowserBridgeRegistry {
   constructor(readonly routing = new DesktopBrowserBridgeRoutingState()) {}
 
   attach(
-    input: Omit<Attachment, 'attachmentId' | 'resolvePeer'> &
+    input: Omit<DesktopBrowserBridgeAttachment, 'attachmentId' | 'resolvePeer'> &
       Parameters<typeof createAttachmentPeerResolver>[0]
   ): { attachmentId: string; detach(): void } {
-    const attachment: Attachment = {
+    const resolvePeer = createAttachmentPeerResolver(input)
+    const attachmentId = randomUUID()
+    this.attachments.push({
       ...input,
-      resolvePeer: createAttachmentPeerResolver(input),
-      attachmentId: randomUUID()
-    }
-    this.attachments.push(attachment)
-    this.routing.noteAttachment(attachment.resolvePeer(), input.peerKeyMatchesInstanceId !== false)
-    return {
-      attachmentId: attachment.attachmentId,
-      detach: () => this.detach(attachment.attachmentId)
-    }
+      resolvePeer,
+      attachedSeq: this.routing.noteAttachment(
+        resolvePeer(),
+        input.peerKeyMatchesInstanceId !== false
+      ),
+      attachmentId
+    })
+    return { attachmentId, detach: () => this.detach(attachmentId) }
   }
 
   setUnroutedReason(
@@ -281,7 +283,12 @@ export class DesktopBrowserBridgeRegistry {
     if (index === -1) {
       return
     }
-    this.attachments.splice(index, 1)
+    const [removed] = this.attachments.splice(index, 1)
+    const peer = removed.resolvePeer()
+    this.routing.noteDetach(
+      peer,
+      this.attachments.some((entry) => entry.resolvePeer().peerKey === peer.peerKey)
+    )
     this.downloads.detach(attachmentId)
     for (const pending of this.pending.values()) {
       if (pending.attachmentId === attachmentId) {
@@ -314,9 +321,7 @@ export function peekDesktopBrowserBridgeRegistry(
   return registries.get(runtime)
 }
 
-export function getDesktopBrowserBridgeRegistry(runtime: {
-  getRuntimeId(): string
-}): DesktopBrowserBridgeRegistry {
+export function getDesktopBrowserBridgeRegistry(runtime: RuntimeKey): DesktopBrowserBridgeRegistry {
   let registry = registries.get(runtime)
   if (!registry) {
     registry = new DesktopBrowserBridgeRegistry(getDesktopBrowserBridgeRoutingState(runtime))

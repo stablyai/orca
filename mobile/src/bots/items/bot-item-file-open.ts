@@ -21,8 +21,8 @@ import {
 } from '../../../../src/shared/file-access/cross-platform-path'
 import type { Bot } from '../../../../src/shared/bot-types'
 import { resolveMobileMarkdownHostFileLink } from '../../files/markdown/mobile-markdown-host-file-link'
-import { readListedHostBots } from '../host-bot-store'
-import { botHomeWorktreeId, hostBotsKey } from '../host-bots-read'
+import { readListedHostBots } from '../core/host-bot-store'
+import { botHomeWorktreeId, hostBotsKey } from '../core/host-bots-read'
 import { resolveBotFolderFile } from './bot-item-file-resolve'
 
 // Only the latest tap's host answer opens or toasts, so a second tap while one is out doesn't stack previews.
@@ -92,7 +92,7 @@ export function openBotItemFile(
   // `notes.md:12` opens notes.md at line 12; `file:///` URIs decode once while preserving encoded colons.
   const parsedPath = splitFilePathLineSuffix(path)
   const { path: filePath, line, column } = parsedPath
-  const displayPath = /^file:\//i.test(path) ? filePath : path
+  const displayPath = line === null || /^file:\//i.test(path) ? filePath : path
   const openInFolder = (folderWorktreeId: string, relativePath: string): void =>
     navigateToMobileFilePreview(
       router,

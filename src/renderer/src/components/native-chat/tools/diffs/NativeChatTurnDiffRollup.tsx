@@ -74,7 +74,7 @@ function TurnDiffFileRow({
               {file.deleted ? (
                 <span>{t('components.native-chat.turnDiff.deleted', 'Deleted')}</span>
               ) : null}
-              <DiffLineCounts added={file.added} removed={file.removed} />
+              <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
             </>
           }
           action={openAction}
@@ -95,7 +95,8 @@ function TurnDiffFileRow({
         >
           <ChevronRight
             aria-hidden
-            className={cn('size-3.5', nativeChatTimelineChevronStateClass(open))}
+            // Always shown: hidden, its slot reads as lopsided padding beside the counts.
+            className={cn('size-3.5', nativeChatTimelineChevronStateClass(open, false))}
           />
         </Button>
       </div>
@@ -117,7 +118,7 @@ function TurnDiffFileList({ diff }: { diff: NativeChatTurnDiff }): React.JSX.Ele
     showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_SHOWN_FILES
   )
   return (
-    <div className="space-y-0.5 pt-1">
+    <div className="space-y-1.5">
       {files.map((file) => (
         <TurnDiffFileRow key={file.path} file={file} />
       ))}
@@ -157,7 +158,7 @@ export function NativeChatTurnDiffRollup({
   )
   if (diff.files.length === 1 && !diff.truncated) {
     return (
-      <div className={`${cardClassName} p-1`}>
+      <div className={`${cardClassName} px-1 py-1.5`}>
         <TurnDiffFileRow file={diff.files[0]} hideButton={hideButton} />
       </div>
     )
@@ -165,11 +166,17 @@ export function NativeChatTurnDiffRollup({
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
-      <div className={`${cardClassName} p-2`}>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-0.5">
+      <div className={`${cardClassName} px-2 py-3`}>
+        <div
+          className={cn(
+            'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-0.5',
+            open && 'pb-2'
+          )}
+        >
           <CollapsibleTrigger asChild>
             <button
               type="button"
+              data-native-chat-turn-diff-toggle
               className="group col-span-full row-start-1 grid h-6 min-w-0 cursor-pointer grid-cols-subgrid items-center rounded-md text-left hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip whitespace-nowrap px-1.5">
@@ -179,7 +186,7 @@ export function NativeChatTurnDiffRollup({
                     defaultValue_one: '{{count}} changed file'
                   })}
                 </span>
-                <DiffLineCounts added={diff.added} removed={diff.removed} />
+                <DiffLineCounts added={diff.added} removed={diff.removed} size="sm" />
                 {diff.truncated ? (
                   <span className="max-w-1/2 shrink-0 truncate">
                     {t('components.native-chat.turnDiff.partial', 'Partial diff')}

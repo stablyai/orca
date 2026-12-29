@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 export function getInsertFinalNewlineSearchEntry(t: Translate = translate) {
   return {
@@ -13,22 +13,21 @@ export function getInsertFinalNewlineSearchEntry(t: Translate = translate) {
       'settings.editorInsertFinalNewline.description',
       'End nonempty code files with a line break on save. Off by default.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'settings.editorInsertFinalNewline.keywordNewline',
-        'newline',
-        {
-          aliases: ['final newline', 'trailing newline']
-        },
-        t
-      ),
-      ...translateSearchKeyword(
-        'settings.editorInsertFinalNewline.keywordEndOfFile',
-        'end of file',
-        { aliases: ['eof', 'save'] },
-        t
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        [
+          'settings.editorInsertFinalNewline.keywordNewline',
+          'newline',
+          { aliases: ['final newline', 'trailing newline'] }
+        ],
+        [
+          'settings.editorInsertFinalNewline.keywordEndOfFile',
+          'end of file',
+          { aliases: ['eof', 'save'] }
+        ]
+      ],
+      t
+    )
   }
 }
 

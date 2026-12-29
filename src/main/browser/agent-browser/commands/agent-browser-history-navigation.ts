@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import type { BrowserBackResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import type { BrowserBackResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../browser-error'
 
 const HISTORY_NAVIGATION_TIMEOUT_MS = 5_000

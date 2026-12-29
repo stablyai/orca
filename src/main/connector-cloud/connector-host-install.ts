@@ -1,4 +1,5 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
+import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { BotAvatarSync } from './bot-avatar-sync'
 import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
 import { withBotsCloudClient } from './bots-cloud-client'
@@ -8,11 +9,17 @@ import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
-import { botAccessHost } from '../bots/bot-access-host'
-import { botAccessSeenFile, createBotAccessRequestWatch } from '../bots/bot-access-request-watch'
-import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
+import { botAccessHost } from '../bots/access/bot-access-host'
+import {
+  botAccessSeenFile,
+  createBotAccessRequestWatch
+} from '../bots/access/bot-access-request-watch'
+import {
+  notifyBotCouldNotFinish,
+  runtimeBotOwnerNotice
+} from '../bots/automations/bot-could-not-finish'
 import { WebhookHostService } from '../webhooks/webhook-host-service'
-import { installComposioUpkeep } from '../runtime/rpc/methods/bots-composio-upkeep'
+import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/composio-upkeep'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
@@ -23,10 +30,11 @@ import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
-import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
+import { splitBotsByOlderBuildSupport } from '../../shared/bots/sharing/bot-older-build-support'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { onOrcaCloudSessionInvalidated } from '../orca-profiles/cloud-session/profile-cloud-session-invalidation'
 
 const LINEAR_LOGIN_REFRESH_DELAY_MS = 30_000
 
@@ -115,7 +123,7 @@ export function installConnectorHost({
       runtime.runAutomationForEvent(automationId, event, gate)
   })
   const avatars = new BotAvatarSync({
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     cloud: () => runtime.getConnectorCloud()
   })
   runtime.setConnectorCloud(
@@ -145,6 +153,8 @@ export function installConnectorHost({
       () => composio.stop(),
       // A sign-in or sign-out writes an account; Google on, its accounts or a share is a bot write.
       onGoogleAccountWritten(() => void google.refresh()),
+      // A revoked sign-in runs no account hook, so clients would keep showing this host signed in.
+      onOrcaCloudSessionInvalidated(() => runtime.notifyConnectorStatusChanged()),
       onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => {
         connector.helloInputsChanged()
         runtime.notifyBotsChanged({ kinds: ['settings', 'bot'] })
@@ -170,14 +180,14 @@ export function installConnectorHost({
     const ids = gitHubInstallations.ids()
     for (const bot of store.getBots()) {
       if (withGitHubMembersTagged(bot, ids) !== bot) {
-        runtime.bots
+        runtime.parts.bots.records
           .update(bot.id, (saved) => ({ members: withGitHubMembersTagged(saved, ids).members }))
           .catch((error: unknown) => console.warn('[bots] could not tag GitHub people', error))
       }
     }
   })
   runtime.onBotsWritten(() => avatars.changed())
-  stops.push(runtime.bots.slackIcons.onStored((botId) => avatars.iconStored(botId)))
+  stops.push(runtime.parts.bots.records.slackIcons.onStored((botId) => avatars.iconStored(botId)))
   // Turning bots on or off runs a pass of the pictures.
   stops.push(
     store.onSettingsChanged((updates) => {
@@ -199,7 +209,7 @@ export function installConnectorHost({
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
     ...botAccessHost(runtime),
-    botsEnabled: () => runtime.bots.enabled(),
+    botsEnabled: () => runtime.parts.bots.records.enabled(),
     notify: runtimeBotOwnerNotice(runtime).notify,
     changed: () => runtime.notifyBotAccessRequestsChanged(),
     seen: botAccessSeenFile(userDataPath),
@@ -236,13 +246,18 @@ export function installConnectorHost({
     installLocalThreadMute('telegram', null)
     installLocalThreadMute('lark', null)
   })
+  const messageTriggers: LocalMessageTriggers = {
+    automations: () => store.listAutomations(),
+    run: (automationId, event, gate) => runtime.runAutomationForEvent(automationId, event, gate)
+  }
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
-      updateBot: (id, updater) => runtime.bots.update(id, updater),
+      updateBot: (id, updater) => runtime.parts.bots.records.update(id, updater),
+      messageTriggers,
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
     },
     onInstance: (service) => {
@@ -260,9 +275,10 @@ export function installConnectorHost({
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
+      messageTriggers,
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
       onOwnerPaired: async (botId, appId, ownerOpenId, metadata) => {
-        await runtime.bots
+        await runtime.parts.bots.records
           .update(botId, (saved) => ({
             larkApps: (saved.larkApps ?? []).map((entry) =>
               entry.appId === appId

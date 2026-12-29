@@ -4,6 +4,7 @@ import { extractExecError } from '../../../git/command-runner/process-capture/ex
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { revalidateGitHubRestJson } from '../../api/github-rest-revalidation'
 import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GhExecOptions } from '../github-exec-scope'
 import { assertRateLimitBudget } from '../lookup/pr-lookup-rate-limit'
@@ -50,6 +51,23 @@ const checkSuiteSchema = lazyZodSchema(() =>
 export type RestCheckRun = z.infer<typeof checkRunSchema>
 export type RestCommitStatus = z.infer<typeof commitStatusSchema>
 
+async function readPage(
+  repository: GitHubApiRepository,
+  options: GhExecOptions,
+  path: string,
+  noCache: boolean
+): Promise<string> {
+  if (noCache) {
+    return revalidateGitHubRestJson(repository, path, options)
+  }
+  const { stdout } = await ghExecFileAsync(['api', '--cache', '60s', path], {
+    ...options,
+    ...githubHostExecOptions(repository)
+  })
+  noteRepositoryRateLimitSpend(repository, 'core', 1, options)
+  return stdout
+}
+
 async function readPages<T>(
   repository: GitHubApiRepository,
   options: GhExecOptions,
@@ -68,12 +86,7 @@ async function readPages<T>(
     await assertRateLimitBudget('core', repository, options)
     const separator = endpoint.includes('?') ? '&' : '?'
     const path = `repos/${repository.owner}/${repository.repo}/${endpoint}${separator}per_page=100&page=${page}`
-    const { stdout } = await ghExecFileAsync(
-      ['api', ...(noCache ? [] : ['--cache', '60s']), path],
-      { ...options, ...githubHostExecOptions(repository) }
-    )
-    noteRepositoryRateLimitSpend(repository, 'core', 1, options)
-    const result = schema.parse(JSON.parse(stdout))
+    const result = schema.parse(JSON.parse(await readPage(repository, options, path, noCache)))
     const count = result.total_count
     const pageRows = z.array(row).parse(result[field])
     if (total !== undefined && total !== count) {

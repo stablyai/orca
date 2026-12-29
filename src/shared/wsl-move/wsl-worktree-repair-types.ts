@@ -3,7 +3,7 @@
  * `windows-git-worktrees` refusal (repaired by the WSL host's Git) and a C:\ project's
  * `wsl-authored-worktrees` blocker (repaired by Git for Windows). Desktop-only IPC.
  */
-/** A worktree record Repair can't fix; while any exists, Repair changes nothing. */
+/** A worktree record Repair can't fix; unless the project runs on Windows, one on a drive stops them all. */
 export type WslWorktreeRepairBlockedRecord = {
   /** The worktree folder as the Git that wrote the record names it. */
   path: string
@@ -20,6 +20,12 @@ export type WslWorktreeRepairResult =
       outcome: 'repaired'
       /** Worktrees whose links now name paths this Git can follow; 0 when nothing needed it. */
       repaired: number
+      /** Worktrees still linked for the other Git after some were repaired, as that Git names them. */
+      remaining?: string[]
+      /** Worktrees inside the distro, which Repair leaves alone: only a move brings them to Windows. */
+      skipped?: string[]
+      /** On Windows only, where these don't stop the others: worktrees Repair couldn't fix. */
+      notRepaired?: WslWorktreeRepairBlockedRecord[]
     }
   /** All or nothing: some record can't be repaired, so none was touched. */
   | {
@@ -35,6 +41,10 @@ export type WslWorktreeRepairResult =
   | { outcome: 'git-too-old'; distro: string | null; version: string }
   /** The distro isn't running; Repair never starts it. */
   | { outcome: 'distro-stopped'; distro: string }
+  /** The project is linked to another host, whose paths Repair never looks up on this computer. */
+  | { outcome: 'other-host' }
+  /** The repository's own worktree records at `path` couldn't be read, so nothing is known about them. */
+  | { outcome: 'records-unreadable'; path: string }
   /** `detail` is for logs, never shown. */
   | { outcome: 'failed'; detail: string }
 
@@ -52,15 +62,19 @@ export type WslDriveProjectWorktreeRepairRequest = {
 /** Git 2.31 added `worktree repair`'s backlink inference, which a link from the other side needs. */
 const WORKTREE_REPAIR_MIN = [2, 31] as const
 
-/** The version from `git --version` when it is older than 2.31; null when new enough or unknown. */
-export function gitTooOldForWorktreeRepair(versionOutput: string): string | null {
+export const gitTooOldForWorktreeRepair = (versionOutput: string): string | null =>
+  gitVersionOlderThan(versionOutput, WORKTREE_REPAIR_MIN)
+
+/** The version from `git --version` when it is older than `min`; null when new enough or unknown. */
+export function gitVersionOlderThan(
+  versionOutput: string,
+  min: readonly [major: number, minor: number]
+): string | null {
   const match = /git version (\d+)\.(\d+)(\S*)/.exec(versionOutput)
   if (!match) {
     return null
   }
   const [major, minor] = [Number(match[1]), Number(match[2])]
-  const old =
-    major < WORKTREE_REPAIR_MIN[0] ||
-    (major === WORKTREE_REPAIR_MIN[0] && minor < WORKTREE_REPAIR_MIN[1])
+  const old = major < min[0] || (major === min[0] && minor < min[1])
   return old ? `${match[1]}.${match[2]}${match[3]}` : null
 }

@@ -1,6 +1,5 @@
 import { createLegacyPrerequisites } from './structured-agent-session-launch-prerequisites'
 import type { LegacyPrerequisites } from './structured-agent-session-launch-prerequisites'
-import { useSyncExternalStore } from 'react'
 import { acceptedStructuredSessionSelectionOutcome } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { structuredSessionSelectionController } from '../options/structured-agent-session-selection-controller'
 import { structuredAgentSessionOptionPicks } from '../../../../../shared/agent-session/options/structured-agent-session-options'
@@ -14,7 +13,6 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   getStructuredLaunchStateBySessionId,
-  subscribeStructuredAgentLaunchStatus,
   type StructuredLaunchState
 } from './structured-agent-session-launch-state-store'
 
@@ -27,10 +25,6 @@ import type {
   SelectionOperation,
   SelectionOutcome
 } from '../../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
-import type {
-  AgentSessionMutationResult,
-  AgentSessionOptionResult
-} from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
@@ -135,9 +129,7 @@ export async function setStructuredSessionSelectionOption(
 ): Promise<SelectionOutcome> {
   const fields = { key, value }
   try {
-    const result = await callStructuredAgentSession<
-      AgentSessionMutationResult<AgentSessionOptionResult>
-    >(
+    const result = await callStructuredAgentSession(
       target,
       'agentSession.setOption',
       {
@@ -280,15 +272,4 @@ export function getStructuredAgentSessionLaunchSelection(
   sessionId: string
 ): StructuredLaunchSelection | null {
   return getStructuredLaunchStateBySessionId(sessionId)?.selection ?? null
-}
-
-/** The launch's selection while it is in the registry; null before and after. */
-export function useStructuredAgentSessionLaunchSelection(
-  sessionId: string
-): StructuredLaunchSelection | null {
-  return useSyncExternalStore(
-    subscribeStructuredAgentLaunchStatus,
-    () => getStructuredAgentSessionLaunchSelection(sessionId),
-    () => null
-  )
 }

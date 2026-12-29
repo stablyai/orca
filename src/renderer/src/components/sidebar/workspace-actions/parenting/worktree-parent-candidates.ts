@@ -135,6 +135,22 @@ function crossStoreParentEligibility(
   }
 }
 
+const rowsByIdentityCache = new WeakMap<readonly Worktree[], Map<string, Worktree>>()
+
+export function getCachedRowsByIdentity(
+  worktrees: readonly Worktree[]
+): ReadonlyMap<string, Worktree> {
+  let cached = rowsByIdentityCache.get(worktrees)
+  if (!cached) {
+    cached = new Map<string, Worktree>()
+    for (const row of worktrees) {
+      cached.set(getWorktreeHostIdentity(row), row)
+    }
+    rowsByIdentityCache.set(worktrees, cached)
+  }
+  return cached
+}
+
 /** A candidate already nested under the child in the resolved parent map would close a loop. */
 function closesResolvedLoop(
   child: Worktree,
@@ -145,9 +161,7 @@ function closesResolvedLoop(
     return () => false
   }
   const childIdentity = getWorktreeHostIdentity(child)
-  const rowsByIdentity = new Map<string, Worktree>(
-    worktrees.map((row) => [getWorktreeHostIdentity(row), row])
-  )
+  const rowsByIdentity = getCachedRowsByIdentity(worktrees)
   return (candidate) => {
     const seen = new Set<string>()
     let identity: string | undefined = getWorktreeHostIdentity(candidate)

@@ -1,23 +1,26 @@
-import type { HistoryChunk } from './journal-provider-history-pages'
-import type { JournalConversionStorage } from './journal-conversion-storage'
-import type { LegacyProofCursor, LegacyProofPage } from './journal-legacy-source-proof'
+import type { HistoryChunk } from './provider-history/journal-provider-history-pages'
+import type { JournalConversionStorage } from './conversion/journal-conversion-storage'
+import type {
+  LegacyProofCursor,
+  LegacyProofPage
+} from './legacy-retirement/journal-legacy-source-proof'
 import type {
   JournalForkPreparationInput,
   JournalForkPreparationResult
-} from './journal-fork-preparation'
+} from './forks/journal-fork-preparation'
 import type { JournalSqlFailure } from './journal-sql-failure'
 import type { JournalDomainImportHeader, JournalDomainImportPage } from './journal-domain-import'
 import type {
   JournalSqlDatabaseRead,
   JournalSqlDatabaseReadResult
-} from './journal-sql-database-read'
+} from './chat-reads/journal-sql-database-read'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type {
   JournalDomainHistoryFrame,
   JournalDomainHistoryRequest,
   JournalDomainHistoryWork
-} from './journal-domain-history-page'
-import type { JournalDomainImportState } from './journal-domain-import-rows'
+} from './history/journal-domain-history-page'
+import type { JournalDomainImportState } from './history-import/journal-domain-import-rows'
 
 /** A chat that can't be compared answers with its error. */
 export type JournalLegacyChatComparison = { revision: string; held: boolean } | { error: string }

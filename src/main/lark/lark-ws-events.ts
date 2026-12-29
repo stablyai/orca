@@ -22,6 +22,8 @@ export type LarkInboundMessageEvent = {
   senderType: string
   mentions: LarkMessageMention[]
   createTime?: string
+  /** Our own assistant wrote it for this person (lark-own-answers.ts). */
+  writtenFor?: { openId: string; appId: string; botName: string }
 }
 
 export type LarkCardActionEvent = {

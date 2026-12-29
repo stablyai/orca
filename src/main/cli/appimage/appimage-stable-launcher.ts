@@ -16,7 +16,7 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { LINUX_CLI_COMMAND_NAME } from '../packaged-assets/bundled-cli-launcher-path'
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
 
 const LAUNCHER_DIRECTORY_NAME = 'launcher'
 const LIVE_ENDPOINT_NAME = 'live'
@@ -90,7 +90,7 @@ function ensureAppImageStableLauncherFile(cacheRootPath: string): string | null 
   const launcherPath = resolveAppImageStableLauncherPath(cacheRootPath)
   const content = buildStableLauncherScript(cacheRootPath)
   try {
-    mkdirSync(dirname(launcherPath), { recursive: true })
+    mkdirSync(dirname(launcherPath), { recursive: true, mode: 0o700 })
     if (!installLauncher(launcherPath, content)) {
       return null
     }

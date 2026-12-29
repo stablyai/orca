@@ -3,18 +3,19 @@ import { getWorkspaceAttachments } from '../../../../../../shared/workspace-atta
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { getProvenWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getActiveWorkspaceReviewKey } from '../metadata/worktree-attachment-editing'
+import { getActiveWorkspaceReviewKey } from '@/lib/workspace/references/worktree-attachment-editing'
 import type {
+  WorktreeCardDetailsHoverProps,
   WorktreeCardIssueDisplay,
   WorktreeCardLinearIssueDisplay,
   WorktreeCardJiraIssueDisplay
 } from '../metadata/worktree-card-meta-types'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import {
   matchWorkspaceReferenceReview,
   type WorkspaceReferenceDetails,
   type WorkspaceReferenceDetailsMap
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 
 type LiveDetails = {
   issue?: WorktreeCardIssueDisplay | null
@@ -207,4 +208,26 @@ export function getUnstoredLiveReviewRow(
     live: review,
     liveTask: null
   }
+}
+
+/** Whether a hover card lists the linked items, or only the one review or task it was given. */
+export function showsAttachmentCollection(
+  { workspace, referenceDetails, ...live }: Omit<WorktreeCardDetailsHoverProps, 'children'>,
+  linkedItems: WorktreeCardDetailsHoverProps['linkedItems']
+): boolean {
+  const attachments = getWorkspaceAttachments(workspace ?? {})
+  if (!linkedItems) {
+    return false
+  }
+  if (linkedItems !== true) {
+    return attachments.some((item) => (item.type === 'issue') === (linkedItems === 'tasks'))
+  }
+  return (
+    attachments.length > 1 ||
+    (attachments.length === 1 &&
+      ((!live.issue && !live.linearIssue && !live.jiraIssue && !live.review) ||
+        // A stored review that is not the live one stays listed beside it.
+        (attachments[0].type !== 'issue' &&
+          getUnstoredLiveReviewRow(attachments, live.review, referenceDetails) !== null)))
+  )
 }

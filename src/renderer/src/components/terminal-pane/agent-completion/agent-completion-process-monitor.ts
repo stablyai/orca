@@ -84,21 +84,19 @@ export function createAgentCompletionProcessMonitor({
   function handleRecognizedProcess(process: RecognizedAgentProcess): void {
     state.pendingProcessExit = null
     if (state.lastForegroundAgent?.agent !== process.agent) {
-      if (state.lastForegroundAgent && state.hasAgentRunEvidence) {
-        if (
-          options.shouldSuppressProcessReplacementCompletion?.(
-            state.lastForegroundAgent,
-            process
-          ) !== true
-        ) {
-          dispatchCompletion('process-exit', state.lastForegroundAgent.processName, {
-            completionIdentity: {
-              source: 'process-exit',
-              identity: `${state.lastForegroundAgent.agent}:${state.lastForegroundAgent.processName}`,
-              agentIdentity: state.lastForegroundAgent.agent
-            }
-          })
-        }
+      if (
+        state.lastForegroundAgent &&
+        state.hasAgentRunEvidence &&
+        options.shouldSuppressProcessReplacementCompletion?.(state.lastForegroundAgent, process) !==
+          true
+      ) {
+        dispatchCompletion('process-exit', state.lastForegroundAgent.processName, {
+          completionIdentity: {
+            source: 'process-exit',
+            identity: `${state.lastForegroundAgent.agent}:${state.lastForegroundAgent.processName}`,
+            agentIdentity: state.lastForegroundAgent.agent
+          }
+        })
       }
       state.processSession += 1
     }

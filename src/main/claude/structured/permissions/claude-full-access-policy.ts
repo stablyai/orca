@@ -6,6 +6,7 @@ import {
   readClaudePermissionMode,
   readClaudeReportedPermissionMode
 } from '../startup/claude-structured-init-proof'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ClaudeFullAccessPolicy = {
   /** Each raw stdout chunk, no later than the SDK reads it. */
@@ -21,10 +22,6 @@ export type ClaudeFullAccessPolicy = {
   picked: (fullAccess: boolean) => void
   close: () => void
   retained: () => { partialChars: number; requests: number }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** Auto-approves exactly where the chat's latest pick is Full access and Claude, in wire order,
@@ -50,14 +47,16 @@ export function createClaudeFullAccessPolicy(
   // Plan keeps the mode it was entered from, as the interactive CLI keeps bypass in Plan.
   let beforePlan: string | null | undefined
   let reattached = live
+  // Until a frame names the launched session, a request may come from another one.
+  let sessionProven = false
   let closed = false
   let partial = ''
 
   const remember = (request: unknown): void => {
     if (
-      !isRecord(request) ||
+      !isPlainRecord(request) ||
       request.type !== 'control_request' ||
-      !isRecord(request.request) ||
+      !isPlainRecord(request.request) ||
       request.request.subtype !== 'can_use_tool'
     ) {
       return
@@ -66,18 +65,21 @@ export function createClaudeFullAccessPolicy(
     // A redelivered id keeps its first position.
     if (requestId && !modeAtRequest.has(requestId)) {
       const running = mode === 'plan' ? beforePlan : mode
-      const fullAccess = mode === undefined ? !reattached : running === 'full-access'
+      const fullAccess =
+        mode === undefined ? sessionProven && !reattached : running === 'full-access'
       modeAtRequest.set(requestId, picked && fullAccess && (mode === 'plan' ? 'plan' : true))
     }
   }
 
   const observeLine = (line: string): void => {
     // Each relevant key appears literally in its frame; anything else skips the parse. The opened
-    // mode matters only until Claude's first report, so later lines skip that scan.
+    // mode matters only until Claude's first report, and the session only until it is proven, so
+    // later lines skip those scans.
     if (
       !line.includes('"permissionMode"') &&
       !line.includes('"can_use_tool"') &&
-      (mode !== undefined || !line.includes('"current_permission_mode"'))
+      (mode !== undefined || !line.includes('"current_permission_mode"')) &&
+      (sessionProven || !line.includes('"session_id"'))
     ) {
       return
     }
@@ -87,7 +89,7 @@ export function createClaudeFullAccessPolicy(
     } catch {
       return
     }
-    if (!isRecord(frame)) {
+    if (!isPlainRecord(frame)) {
       return
     }
     if (frame.type === 'control_request') {
@@ -96,7 +98,7 @@ export function createClaudeFullAccessPolicy(
     }
     if (frame.type === 'control_response') {
       // Initialize's reply resends requests still waiting for an answer.
-      const response = isRecord(frame.response) ? frame.response : null
+      const response = isPlainRecord(frame.response) ? frame.response : null
       // Initialize's reply also names the mode Claude opened in, ahead of any Plan Orca restores.
       const opened = readClaudeOpenedPermissionMode(response?.response)
       if (mode === undefined && opened !== null && opened !== 'plan') {
@@ -114,6 +116,7 @@ export function createClaudeFullAccessPolicy(
     ) {
       return
     }
+    sessionProven = true
     // Absent keeps the last report; ask, dontAsk and unknown modes suspend Full access, and so
     // does Plan entered from them.
     const reported = readClaudeReportedPermissionMode(frame)

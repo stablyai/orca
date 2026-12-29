@@ -1,14 +1,14 @@
 import type { Stats } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import * as path from 'node:path'
-import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   fromWindowsWslNameChars,
   isWslUncPath,
   joinWslUncGitPath
-} from '../../../../shared/file-access/wsl-paths'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+} from '#shared/file-access/wsl-paths'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
 
@@ -65,7 +65,8 @@ export function worktreeHostPaths(
 /** Git restore force-removes whatever occupies a tracked path or its parent folders, including ignored files, so refuse unless this discard removes all of it anyway. */
 export function guardTrackedRestore(
   worktreePath: string,
-  indexFilePaths: Iterable<string>,
+  indexPaths: Iterable<string>,
+  nonGitlinkPaths: ReadonlySet<string>,
   discard: RestoreDiscardRequest,
   options: GitRuntimeOptions
 ): () => Promise<boolean> {
@@ -73,7 +74,7 @@ export function guardTrackedRestore(
   const toGitName = isWslUncPath(hostWorktree)
     ? fromWindowsWslNameChars
     : (name: string): string => name
-  const files = [...indexFilePaths]
+  const files = [...indexPaths]
   const requestedFiles = toGitPathSet(discard.requestedPaths, worktreePath, options)
   const cleanedTrees = toGitPathSet(discard.untrackedPaths, worktreePath, options)
 
@@ -115,6 +116,10 @@ export function guardTrackedRestore(
         if (!stats.isDirectory()) {
           return { gitPath: parent, isDirectory: false }
         }
+      }
+      // Git restores a submodule into its own folder; only its parents can be in the way.
+      if (!nonGitlinkPaths.has(file)) {
+        return undefined
       }
       const stats = await lstat(toHostPath(file)).catch(ignoreAbsence)
       return stats?.isDirectory() ? { gitPath: file, isDirectory: true } : undefined

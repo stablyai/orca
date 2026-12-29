@@ -1,5 +1,6 @@
 import type { SleepingAgentSessionRecord } from '../../agent-session/lifecycle/agent-session-resume'
 import { agentTurnEndedUncleanly } from '../../agent-status/lifecycle/agent-main-agent-verdict'
+import type { AgentSessionMovePauseRefusal } from '../../agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 
 export type SleepingAgentWakeRequest = {
@@ -33,6 +34,8 @@ export type WorkspaceSleepRequest = {
 export type WorkspaceChatStopReceipt = {
   executionHostId: ExecutionHostId
   stoppedSessionIds: string[]
+  /** For a project move: the stopped ones whose agent nothing proved gone. */
+  unprovenSessionIds?: string[]
 }
 
 export type WorkspaceSleepOutcome = {
@@ -43,6 +46,8 @@ export type WorkspaceSleepOutcome = {
   vmSuspendFailure?: string
   /** A host could not confirm a chat stopped; stopped terminals stay stopped. */
   chatFailed: boolean
+  /** For a project move: why each chat it could not pause was refused. */
+  chatMoveRefusals?: AgentSessionMovePauseRefusal[]
   receipts: WorkspaceChatStopReceipt[]
 }
 
@@ -96,14 +101,6 @@ export function workspaceWakeOwner(
     return 'main'
   }
   return record.origin === undefined ? 'window' : null
-}
-
-/** Whether phone open needs a window: only legacy originless running records cannot be resumed on tab open by main. */
-export function hasWindowOnlyWakeRecord(
-  records: Readonly<Record<string, SleepingAgentSessionRecord>> | undefined,
-  worktreeId: string
-): boolean {
-  return phoneWakeReport(records, worktreeId, false) === 'unsupported-headless'
 }
 
 /** Main wakes running sleep captures and non-tab-open-only running records in panes it holds; done hibernations wait for their tab. A headless host only fails on unheld legacy originless running records. */

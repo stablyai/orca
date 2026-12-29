@@ -82,6 +82,9 @@ export function formatCrashReportSignature(report: CrashSignatureSubject): strin
   if (attribution) {
     parts.push(attribution)
   }
+  if (report.details.mainProcessDiedAbruptly === true) {
+    parts.push('whole-app-abrupt-exit')
+  }
   return parts.join(' | ')
 }
 

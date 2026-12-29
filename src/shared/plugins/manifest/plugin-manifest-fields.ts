@@ -10,12 +10,6 @@ import {
 } from '../installation/plugin-id-format'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export {
-  isPluginManifestId,
-  isSafePluginId,
-  PLUGIN_ID_MAX_LENGTH
-} from '../installation/plugin-id-format'
-
 const RELATIVE_PATH_MESSAGE = 'must be a portable relative path inside the plugin directory'
 
 // Why regex then refine: the regex is the published `pattern`; the refine only adds the rule a

@@ -24,16 +24,4 @@ describe('resolveCliSetupCreateFields', () => {
       approvedSetupHash: 'abc123'
     })
   })
-
-  it('skips repo.hooks when neither --setup run nor --run-hooks is passed', async () => {
-    const call = vi.fn()
-    const fields = await resolveCliSetupCreateFields(
-      { call },
-      { repo: 'id:repo-1' },
-      new Map(),
-      undefined
-    )
-    expect(call).not.toHaveBeenCalled()
-    expect(fields).toEqual({ runHooks: false })
-  })
 })

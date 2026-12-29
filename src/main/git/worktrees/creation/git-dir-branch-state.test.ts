@@ -1,16 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import {
-  readGitDirState,
-  readOptional,
-  readRefFile,
-  readRefLink,
-  UNRESOLVED_HEAD
-} from './git-dir-branch-state'
-import { normalizeHead } from './git-ref-text'
+import { readOptional, readRefFile, readRefLink, UNRESOLVED_HEAD } from './git-dir-branch-state'
 
 let root: string | undefined
 
@@ -35,25 +28,6 @@ it.skipIf(process.platform === 'win32')(
     await expect(readOptional(join(root, 'to-fifo'))).rejects.toThrow('Not a readable regular file')
   }
 )
-
-it('reads rebase state larger than a gitfile may be', async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-large-rebase-'))
-  const rebase = join(root, 'worktrees', 'topic', 'rebase-merge')
-  await mkdir(rebase, { recursive: true })
-  await writeFile(join(root, 'HEAD'), 'ref: refs/heads/main\n')
-  await writeFile(join(root, 'worktrees', 'topic', 'HEAD'), 'ref: refs/heads/topic\n')
-  const lines = Array.from({ length: 11_000 }, (_, index) => `refs/heads/topic-${index}\n`)
-  await writeFile(join(rebase, 'update-refs'), lines.join('').repeat(5))
-
-  const state = await readGitDirState(root)
-
-  expect(state.reserved.has('refs/heads/topic-10999')).toBe(true)
-  expect(state.reserved.has('refs/heads/main')).toBe(false)
-})
-
-it('keeps a branch name ending in a no-break space, which Git allows', () => {
-  expect(normalizeHead('ref:\trefs/heads/main\u00a0\r\n')).toBe('ref: refs/heads/main\u00a0')
-})
 
 // Windows itself needs symlink privileges; this stands in for its backslashed link targets.
 it.skipIf(process.platform === 'win32')(

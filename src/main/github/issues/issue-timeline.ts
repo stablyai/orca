@@ -36,7 +36,6 @@ type RestTimelineEvent = {
   assignee?: RestTimelineUser | null
   created_at?: string | null
   source?: { issue?: RestTimelineIssue | null } | null
-  closer?: RestTimelineIssue | null
   state_reason?: string | null
   project_card?: {
     column_name?: string | null
@@ -48,13 +47,20 @@ type RestTimelineEvent = {
   previous_column_name?: string | null
 }
 
+export type GraphQLIssueClosedEvent = {
+  id?: string | null
+  stateReason?: string | null
+  /** Empty when a commit or project closed the issue. */
+  closer?: { number?: number; title?: string; url?: string } | null
+}
+
 function isSupportedTimelineEvent(
   eventName: string | null | undefined
 ): eventName is GitHubIssueTimelineItem['event'] {
+  // Not 'mentioned': its actor is the person who was mentioned, and the comment itself is already shown.
   return (
     eventName === 'assigned' ||
     eventName === 'unassigned' ||
-    eventName === 'mentioned' ||
     eventName === 'cross-referenced' ||
     eventName === 'closed' ||
     eventName === 'reopened' ||
@@ -104,15 +110,11 @@ function mapRestTimelineEvent(event: RestTimelineEvent): GitHubIssueTimelineItem
   if (eventName === 'assigned' || eventName === 'unassigned') {
     return { ...base, assignee: event.assignee?.login ?? undefined }
   }
-  if (eventName === 'mentioned' || eventName === 'cross-referenced') {
+  if (eventName === 'cross-referenced') {
     return { ...base, source: mapTimelineTarget(event.source?.issue) }
   }
   if (eventName === 'closed') {
-    return {
-      ...base,
-      stateReason: event.state_reason ?? null,
-      closer: mapTimelineTarget(event.closer ?? event.source?.issue)
-    }
+    return { ...base, stateReason: event.state_reason ?? null }
   }
   if (eventName === 'moved_columns_in_project') {
     return {
@@ -124,6 +126,26 @@ function mapRestTimelineEvent(event: RestTimelineEvent): GitHubIssueTimelineItem
     }
   }
   return base
+}
+
+/** REST never says which PR closed an issue, and leaves the reason null for "completed". */
+export function withIssueClosers(
+  items: GitHubIssueTimelineItem[],
+  closedEvents: (GraphQLIssueClosedEvent | null)[]
+): GitHubIssueTimelineItem[] {
+  const closedById = new Map(closedEvents.map((event) => [event?.id, event]))
+  return items.map((item) => {
+    const closed = item.event === 'closed' ? closedById.get(item.id) : undefined
+    if (!closed) {
+      return item
+    }
+    const { number, title = '', url } = closed.closer ?? {}
+    return {
+      ...item,
+      stateReason: item.stateReason ?? closed.stateReason?.toLowerCase() ?? null,
+      ...(number && url ? { closer: { type: 'pr', number, title, url } } : {})
+    }
+  })
 }
 
 function parseRestTimelineEventLines(stdout: string, strict = false): RestTimelineEvent[] {
