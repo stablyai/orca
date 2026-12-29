@@ -27,6 +27,10 @@ import { rawHtmlEnd, type RawHtmlCursor } from './markdown-raw-html'
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
 export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
 
+// The reader gives &copy; and &amp;copy; the same attribute value. Keep their spellings distinct on save.
+export const RAW_LINK_TARGET_ATTRIBUTE = 'data-raw-link-target'
+export const RAW_LINK_TITLE_ATTRIBUTE = 'data-raw-link-title'
+
 /** Holds the URL a bare-URL link was rendered from. */
 export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
 
@@ -51,12 +55,23 @@ export const LIST_RUN_ATTRIBUTE = 'data-list-run'
 
 export { UNDERSCORE_DELIMITER_ATTRIBUTE }
 
+function rawLinkAttribute(
+  value: string,
+  escaped: string,
+  attribute = RAW_LINK_TARGET_ATTRIBUTE
+): string {
+  return /&amp;[a-z][a-z0-9]*;/i.test(escaped) && !/[\r\n]/.test(value)
+    ? ` ${attribute}="${escapeLiteralHtml(value)}"`
+    : ''
+}
+
 function imageSourceAttribute(href: string): string {
   const name =
     routeMarkdownHref(decodeMarkdownEntities(href)).kind === 'file'
       ? WORKSPACE_IMAGE_PATH_ATTRIBUTE
       : 'src'
-  return `${name}="${escapeAttr(href)}"`
+  const address = escapeAttr(href)
+  return `${name}="${address}"${rawLinkAttribute(href, address)}`
 }
 
 function opensAngleBefore(text: string, index: number): boolean {
@@ -68,12 +83,13 @@ function opensAngleBefore(text: string, index: number): boolean {
 }
 
 /** A bare URL's link and the punctuation left after it, as the page holds them. */
-export function bareUrlHtml(url: string, tail: string): string {
+export function bareUrlHtml(url: string, tail: string, source?: string): string {
   const link = escapeLiteralHtml(url)
   const href = link.replace(/\r\n?|\n/g, ' ')
   const text = escapeLiteralHtml(tail)
   const tailAttribute = text ? ` ${BARE_URL_TAIL_ATTRIBUTE}="${text}"` : ''
-  return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}>${link}</a>${text}`
+  const raw = source ? rawLinkAttribute(source, link + text) : ''
+  return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}${raw}>${link}</a>${text}`
 }
 
 // Preserve an existing path's spelling unless the reader would take adjacent text into it.
@@ -81,7 +97,15 @@ export const OPEN_PATH_ATTRIBUTE = 'data-open-path'
 
 function linkTarget(target: string): [string, string] {
   const titled = target.match(/^(\S+)\s+"([^"]*)"$/)
-  return titled ? [titled[1]!, ` title="${escapeAttr(titled[2]!)}"`] : [target, '']
+  if (!titled) {
+    return [target, '']
+  }
+  const title = titled[2]!
+  const escaped = escapeAttr(title)
+  return [
+    titled[1]!,
+    ` title="${escaped}"${rawLinkAttribute(title, escaped, RAW_LINK_TITLE_ATTRIBUTE)}`
+  ]
 }
 
 function formatCodeSpan(rawCode: string): string {
@@ -207,11 +231,11 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       }
       emitBracket(start, link, () => {
         const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
+        const address = escapeAttr(href)
         const original =
-          href.includes('(') && !href.includes(')')
-            ? ` ${OPEN_PATH_ATTRIBUTE}="${escapeAttr(href)}"`
-            : ''
-        return `<a href="${escapeAttr(href)}"${title}${original}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
+          href.includes('(') && !href.includes(')') ? ` ${OPEN_PATH_ATTRIBUTE}="${address}"` : ''
+        const raw = rawLinkAttribute(href, address)
+        return `<a href="${address}"${title}${original}${raw}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)
@@ -228,7 +252,8 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         const exact = text.charCodeAt(urlEnd) === 62 && opensAngleBefore(text, start)
         const linkEnd = exact ? url.length : bareUrlLinkEnd(url)
         // The tail stays literal text, never delimiters: the rest of the line reads as it did with the tail in the link.
-        appendChunk(bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd)))
+        const source = rawUrl === url ? undefined : rawUrl
+        appendChunk(bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd), source))
       } else {
         appendChunk(escapeHtml(rawUrl))
       }

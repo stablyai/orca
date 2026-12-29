@@ -152,7 +152,7 @@ export function createRekeyOpenFilesAction(
   get: AppStoreGet
 ): Pick<EditorSlice, 'rekeyOpenFilesForPathChange'> {
   return {
-    rekeyOpenFilesForPathChange: ({ rekeys, moveOperationId }) => {
+    rekeyOpenFilesForPathChange: ({ rekeys, moveOperationId, renamedInOtherWindows }) => {
       if (rekeys.length === 0) {
         return { ok: true }
       }
@@ -163,7 +163,8 @@ export function createRekeyOpenFilesAction(
         get,
         rekeys,
         moveOperationId,
-        rekeyOpenFilesPatch
+        rekeyOpenFilesPatch,
+        renamedInOtherWindows
       )
     }
   }

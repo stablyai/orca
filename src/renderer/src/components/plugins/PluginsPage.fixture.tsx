@@ -7,6 +7,7 @@ import { AppRail } from '../app-rail/AppRail'
 import PluginsPage from './PluginsPage'
 import { PluginsSettingsSection } from './list/PluginsSettingsSection'
 import { ActiveSettingsSectionProvider } from '../settings/section-layout/SettingsSection'
+import { PickedSettingsHostProvider } from '../settings/host-scope/setting-scope-label'
 import { appStoreActions } from '@/store/actions'
 
 // Clearly invented plugins: the page's shape only, no product data.
@@ -124,6 +125,26 @@ export const settingsWide = defineFixture({
   width: 1040,
   setup,
   render: () => <SettingsPane width={910} />
+})
+
+export const settingsOtherHost = defineFixture({
+  width: 1040,
+  setup,
+  render: () => (
+    <PickedSettingsHostProvider value="Ubuntu (WSL)">
+      <SettingsPane width={720} />
+    </PickedSettingsHostProvider>
+  )
+})
+
+export const settingsOtherHostNarrow = defineFixture({
+  width: 520,
+  setup,
+  render: () => (
+    <PickedSettingsHostProvider value="Ubuntu (WSL)">
+      <SettingsPane width={415} />
+    </PickedSettingsHostProvider>
+  )
 })
 
 export const settingsNarrow = defineFixture({

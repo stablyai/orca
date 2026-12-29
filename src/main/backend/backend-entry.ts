@@ -218,6 +218,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
         ) {
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({
+            incarnation,
             config,
             control: control!,
             abortSignal: abort.signal,

@@ -6,18 +6,18 @@ import { initialContentForNewFile } from '../../../../../../shared/editor/notebo
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
 import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
-import { basename, dirname, joinPath } from '@/lib/path'
+import { basename, dirname, getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
 import {
   commitFileExplorerOp,
-  getFileExplorerHistoryMark
+  startFileExplorerOp
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   createRuntimePath,
-  deleteRuntimePath
+  discardRuntimePath
 } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import {
   captureFileExplorerOperationGuard,
@@ -95,9 +95,7 @@ async function assertCreatedPathUnchanged(
   if (
     !unchanged ||
     (kind === 'file' &&
-      getFileExplorerDeletionEditors(state, state.openFiles, path, context).some(
-        (file) => file.isDirty
-      ))
+      getFileExplorerDeletionEditors(state, path, context).some((file) => file.isDirty))
   ) {
     throw new Error(
       translate(
@@ -190,6 +188,11 @@ export function useFileExplorerInlineInput({
           ? renamedFileName(value, inlineInput.existingName ?? '')
           : value.trim()
       if (!inlineInput || !name || !activeWorktreeId || !worktreePath) {
+        // Enter closes the field from inside it; after a click elsewhere the focus belongs there.
+        const field = document.activeElement
+        if (field instanceof HTMLInputElement && scrollRef.current?.contains(field)) {
+          scheduleScrollFocus()
+        }
         setInlineInput(null)
         return
       }
@@ -210,7 +213,7 @@ export function useFileExplorerInlineInput({
           await renamed
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
-          const historyMark = getFileExplorerHistoryMark()
+          const started = startFileExplorerOp()
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,
@@ -238,11 +241,11 @@ export function useFileExplorerInlineInput({
             operationGuard.assertCurrent()
             await createRuntimePath(fileContext, fullPath, kind)
             const parentForRefresh = inlineInput.parentPath
-            commitFileExplorerOp(historyMark, {
+            commitFileExplorerOp(started, {
               undo: async () => {
                 const context = currentContext()
                 await assertCreatedPathUnchanged(context, fullPath, kind)
-                await deleteRuntimePath(context, fullPath, kind === 'directory')
+                await discardRuntimePath(context, fullPath, kind === 'directory')
                 await refreshDir(parentForRefresh)
               },
               redo: async () => {
@@ -258,10 +261,10 @@ export function useFileExplorerInlineInput({
                 cancelScrollFocusFrame()
                 scrollRef.current?.focus()
               }
-              openFile(
+              await openFile(
                 {
                   filePath: fullPath,
-                  relativePath: worktreePath ? fullPath.slice(worktreePath.length + 1) : name,
+                  relativePath: getRelativePathInsideRoot(fullPath, worktreePath) ?? name,
                   worktreeId: activeWorktreeId,
                   runtimeEnvironmentId: runtimeEnvironmentId ?? undefined,
                   language: detectLanguage(name),
@@ -275,7 +278,10 @@ export function useFileExplorerInlineInput({
                 }
               )
             }
+            started.end()
           } catch (err) {
+            // Why: ended in both branches, not in finally, which the React Compiler can't lower.
+            started.end()
             await refreshDir(inlineInput.parentPath)
             toast.error(
               stripIpcInvokeWrapper(

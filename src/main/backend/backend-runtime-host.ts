@@ -68,6 +68,7 @@ export type DesktopBackendRuntimeHost = {
 }
 
 export async function startDesktopBackendRuntimeHost(args: {
+  incarnation: string
   config: BackendBootstrap
   control: BackendPortRpc
   abortSignal: AbortSignal
@@ -133,7 +134,6 @@ export async function startDesktopBackendRuntimeHost(args: {
     {
       userDataPath: config.paths.userData,
       supervised: true,
-      initializeHomeWorkspace: true,
       desktopProfile: true,
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
@@ -231,7 +231,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (method === BACKEND_DOCUMENT_OPEN && senderId) {
           documentLifecycle.open(senderId, connectionId)
         } else {
-          runtime.cleanupSubscriptionsForConnection(connectionId)
+          runtime.parts.events.subscriptions.cleanupForConnection(connectionId)
           if (senderId) {
             documentLifecycle.close(senderId, connectionId)
           }
@@ -241,6 +241,14 @@ export async function startDesktopBackendRuntimeHost(args: {
       params = documentLifecycle.authorize(params)
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+        // Settings sends no owner. Quit Completely must never sweep a replacement backend.
+        if (
+          invoke.channel === 'pty:management:killAll' &&
+          invoke.args.length &&
+          invoke.args[0] !== args.incarnation
+        ) {
+          throw new Error('Backend changed during Quit Completely.')
+        }
         return coreIpcHost.invoke(invoke, signal)
       }
       if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
