@@ -134,7 +134,7 @@ async function firstConnect(quiet) {
     b = phoneViewer()
     b.arrive = async () => { await b.start(); const o = await a.offer(); await b.pair(o.pairingUrl, `runtime:${encodeURIComponent(R.setup.connect.env)}`); r0.phone = await b.subscribe((await b.list())[0].handle) }
   }
-  if (quiet) { await b.arrive(); await round('first connect, quiet', 'natural', { victim: b.name, by: a }) }
+  if (quiet) { await b.arrive(); await round('first connect, quiet', 'slow', { victim: b.name, by: a }) }
   else {
     late = b
     await round('first connect, while it runs', 'long', { victim: b.name, by: a, act: async (r, at) => { await at(3000); await b.arrive(); Object.assign(r, r0) } })

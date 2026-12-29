@@ -23,3 +23,9 @@ PART 2 on the new head, Node host:
   macOS, counted: 10 paced rounds in which the window stands still, 5 natural, the limits of rule.txt part 2, stretched 3.1 times. The second trial (run 52629035882) had 3 real losses in 2 forced rounds and 0 wrong lines, but the server on the small Linux machine
   was replaced once during the self-test, after a pause of 46 s in which nothing came. The app says "it had stopped without an idle-stop record". Why is not known, the host's logs were not kept. They are now. If the server is replaced again the half is not met.
   Windows, short repeat: 4 forced rounds and 2 natural; every forced round must have a real loss, 0 wrong lines. The counted Windows half of 52629116197 was made with the older head and is reported as such.
+
+AFTER THE TRIAL (run 52635972203, older builds, not counted), before any round with the fix. The trial shows the fault well: a repeated line that stayed on the screen in first connects on both builds, in a new window on main and on both and on a phone
+  with both, and repeats around the joint in reconnects of both builds. main shows the cause after reconnects. Two changes:
+  1. The phone has its own stream on the server, with the same fault, which 1e3b7836349 did not touch. #89021 now fixes both: b1a730c978d9dac6a1348c16ffc74b1c0dbfa9b3. "both" is this commit with #91471, merged as e4840eaff190f0b47dc7307a5cd76a0ce6fafec1. The builds are made again.
+  2. "First connect, quiet" used a flood at full speed. There pictures are normal also for the viewer that stayed, on main too, so "disturbed" said nothing. It uses the 0.35 MB/s flood now, as the reconnect rounds do. No limit moved.
+  Known and not covered: a phone that falls so far behind that it gets a recovery picture can still get output again that this picture shows. The rounds here do not force that.

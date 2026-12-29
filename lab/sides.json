@@ -1,7 +1,7 @@
 {
   "commit": "c8f48c7bbe9a2557ec6bcf64a98cb702d411ea3e",
   "version": "1.4.327-hourly.202612290600",
-  "revision": 14,
+  "revision": 15,
   "sides": [
     "main",
     "both"
@@ -12,6 +12,6 @@
   ],
   "commits": {
     "main": "c8f48c7bbe9a2557ec6bcf64a98cb702d411ea3e",
-    "both": "3ebcb1ce5faa6419dc95906077d9c3940a68e8da"
+    "both": "e4840eaff190f0b47dc7307a5cd76a0ce6fafec1"
   }
 }
