@@ -324,7 +324,7 @@ export function CsvGrid({
           }}
           aria-rowcount={rowCount + 1}
           aria-colcount={columnCount + 1}
-          className="relative min-w-full"
+          className="relative min-w-full outline-none"
           style={{ width: totalWidth }}
         >
           <div
