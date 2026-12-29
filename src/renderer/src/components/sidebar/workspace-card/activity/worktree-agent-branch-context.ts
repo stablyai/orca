@@ -1,5 +1,6 @@
 import type { useWorktreeAgentDisplay } from './use-worktree-agent-display'
 
+import type { ThreadRowLook } from './worktree-card-thread-row'
 import type { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 
 export type SendTarget = { status: 'eligible' | 'disabled' | 'sending'; disabledReason?: string }
@@ -19,4 +20,6 @@ export type BranchContext = {
   toggleLineage: (paneKey: string) => void
   toggleIdle: (paneKey: string) => void
   now: number
+  /** Draws each root as a card of its own, for a shared folder that has no card. */
+  threads?: ThreadRowLook
 }

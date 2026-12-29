@@ -963,6 +963,11 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   --toaster-z-index: 60;
 }
 
+/* Close, quit and other confirmations that open over menus sit at z-80. */
+body[data-modal-overlay-open] [data-toasts-raised='above-menus'] [data-sonner-toaster] {
+  --toaster-z-index: 81;
+}
+
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
   align-items: flex-start;
   flex-wrap: wrap;
@@ -4148,6 +4153,59 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
 }
 
+/* The braille loader's 20 frames on the 12 Hz spinner clock, in a grid of four rows of five: each stop pair steps along one row, and the last frame holds until the next row starts. */
+/* Three loops make the iteration whole seconds, so it never drifts off the rings. Stops stay within the six digits the CSS build keeps. */
+@keyframes agent-working-braille-step {
+  0%,
+  33.3334%,
+  66.6667% {
+    transform: translate(0, 0);
+  }
+  8.3333%,
+  41.6666%,
+  75% {
+    transform: translate(-80%, 0);
+    animation-timing-function: step-end;
+  }
+  8.3334%,
+  41.6667%,
+  75.0001% {
+    transform: translate(0, -25%);
+  }
+  16.6666%,
+  50%,
+  83.3333% {
+    transform: translate(-80%, -25%);
+    animation-timing-function: step-end;
+  }
+  16.6667%,
+  50.0001%,
+  83.3334% {
+    transform: translate(0, -50%);
+  }
+  25%,
+  58.3333%,
+  91.6666% {
+    transform: translate(-80%, -50%);
+    animation-timing-function: step-end;
+  }
+  25.0001%,
+  58.3334%,
+  91.6667% {
+    transform: translate(0, -75%);
+  }
+  33.3333%,
+  66.6666%,
+  100% {
+    transform: translate(-80%, -75%);
+    animation-timing-function: step-end;
+  }
+}
+
+.agent-working-braille-frames {
+  animation: agent-working-braille-step 5s steps(5, jump-none) infinite;
+}
+
 /* The rings' cadence and clock: a smooth spin made the GPU present every refresh; these steps land on the rings' frames. */
 .loading-spinner {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
@@ -4286,6 +4344,7 @@ html.native-shell body > .status-bar-change-notice-card {
 }
 
 .agent-working-spinner[data-animation-offscreen],
+[data-animation-offscreen] .agent-working-braille-frames,
 .agent-working-pulse[data-animation-offscreen],
 .loading-spinner[data-animation-offscreen],
 [data-animation-offscreen] .stale-review-shimmer {
@@ -4329,6 +4388,7 @@ svg.stale-review-shimmer {
 /* Generic spinners and pulses hold still under reduced motion even where a caller forgot motion-reduce:. */
 @media (prefers-reduced-motion: reduce) {
   .agent-working-spinner,
+  .agent-working-braille-frames,
   .agent-working-pulse,
   .loading-spinner,
   .animate-spin,
@@ -5789,6 +5849,12 @@ details[open]::details-content {
 .cli-tip-orchestration-frame .feature-wall-agent-status [aria-label] > span {
   height: 6px;
   width: 6px;
+}
+
+/* Braille dots need the whole slot; at 6px they are specks. */
+.cli-tip-orchestration-frame .feature-wall-agent-status [aria-label] > [data-agent-spinner] {
+  height: 10px;
+  width: 10px;
 }
 
 .cli-tip-orchestration-frame .feature-wall-agent-status .agent-working-spinner {
