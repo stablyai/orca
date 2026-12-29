@@ -138,3 +138,6 @@ Added before any of its sessions: the Mac once more without the trace, rounds 51
 - The same PASS for the fix: no repeat, no missing line.
 - It counts as proof on the Mac only if main repeats in at least 5 of its 20. Otherwise "no harm shown" is all it says. No further lot.
 - Both lots are reported.
+
+arm64 Mac without the trace (52559004266), 20 of each: no repeat and no missing line in main or the fix. Main needed 5, so this is
+"no harm shown", not proof. The trace is therefore not what hides the bug there; the reason is not known. No further lot.
