@@ -90,6 +90,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   codexSystemDefaultHomeSelected: NonNullable<StructuredHostDeps['codexSystemDefaultHomeSelected']>
   onStructuredRequestFailureForErrorMail: NonNullable<StructuredHostDeps['onRequestFailure']>
   onStructuredTokensSpent: NonNullable<StructuredHostDeps['onTokensSpent']>
+  structuredChatLimitsTokens: NonNullable<StructuredHostDeps['limitsTokens']>
   chatLaunch: () => Promise<StructuredAgentSessionLaunchContinuation>
   onStructuredIdleProviderDeathForMail: NonNullable<StructuredHostDeps['onIdleProviderDeath']>
   onStructuredUserClosedProviderForMail: NonNullable<StructuredHostDeps['onUserClosedProvider']>
@@ -201,7 +202,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
-      onTokensSpent: (sessionId, tokens) => context.onStructuredTokensSpent(sessionId, tokens),
+      onTokensSpent: (sessionId, spend) => context.onStructuredTokensSpent(sessionId, spend),
+      limitsTokens: (sessionId) => context.structuredChatLimitsTokens(sessionId),
       onKeptAgentGone: (id, fence, journal) => {
         void reportKeptWorkerExit(
           context.workerTurnStopReportDeps,

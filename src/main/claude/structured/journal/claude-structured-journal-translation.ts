@@ -186,9 +186,9 @@ export function createClaudeJournalTranslator(
       taskAnswers.observe(event.message, at)
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
       promptCache.observe(event)
-      const tokens = tokenSpend.observe(event.message)
-      if (tokens > 0) {
-        deps.sink.addTokenSpend?.(tokens)
+      const spend = tokenSpend.observe(event.message, event.from)
+      if (spend) {
+        deps.sink.addTokenSpend?.(spend)
       }
       usageLimits.observe(event.message, at, turn.usageLimitAttempt, event.startedSend)
       if (absorbClaudeCommandFrame(messageContext, event.message, at)) {

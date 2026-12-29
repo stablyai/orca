@@ -168,7 +168,11 @@ async function stopLocalWorker(
   options: WorkerStopOptions
 ): Promise<WorkerStopReceipt> {
   const awaitingAgent = isWorkerAwaitingAgent(db.workerDispatches.getWorkerDispatch(dispatchId))
-  const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId(), options)
+  const begun = db.workerStops.beginWorkerStop(
+    dispatchId,
+    runtime.parts.host.getRuntimeId(),
+    options
+  )
   cancelWorkerStartWait(dispatchId)
   if (begun.disposition === 'already_settled') {
     return settledReceipt(dispatchId, begun.worker.state)

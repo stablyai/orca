@@ -1,6 +1,7 @@
 import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { ClaudeStreamJsonConnectionHandlers } from '../../claude-stream-json-connection'
 import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
 import { allowedClaudeLaunchOptions } from '../launch/claude-structured-permission-options'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
@@ -79,7 +80,7 @@ export async function acquireClaudeSession(
   const handlePluginUi = ui.claudePluginUiRecovery(delivery, () => liveSession)
   const deliver = (payload: unknown, run: () => void): void =>
     callbacks.deliver(attempt, sessionId, run, payload)
-  const onMessage = (message: Record<string, unknown>): void => {
+  const onMessage: ClaudeStreamJsonConnectionHandlers['onMessage'] = (message, from) => {
     if (
       attempt.cancelled ||
       ui.ignoresClaudeRetiredConnection(liveSession, sessions.get(sessionId), exits.get(sessionId))
@@ -164,7 +165,8 @@ export async function acquireClaudeSession(
             ...(turnOrigin?.clientMessageId ? { clientMessageId: turnOrigin.clientMessageId } : {}),
             ...sendFacts,
             ...(commandAnswer && { commandAnswer }),
-            ...observedAt
+            ...observedAt,
+            ...(from ? { from } : {})
           })
           // Final snapshots and the turn settlement must reach the journal before its leaf can move.
           recordTurnEnd(liveSession, message, leafAtFrame)

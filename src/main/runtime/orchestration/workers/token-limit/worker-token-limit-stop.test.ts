@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import type { AgentTokenSpend } from '#shared/agent-session/agent-token-spend'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { workerTokenLimit } from '#shared/orchestration/workers/worker-token-limit'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -54,8 +55,12 @@ function startWorker(startOptions: Record<string, unknown>, ready = true) {
     }
     return { state: db.workerStops.settleWorkerStop(id).state, alreadySettled: false }
   }
-  const spend = (tokens: number, stopWorker = stop) =>
-    spendWorkerTokens(WORKER, tokens, { db, stopWorker, notify: () => {} })
+  const spend = (used: number | AgentTokenSpend, stopWorker = stop) =>
+    spendWorkerTokens(WORKER, typeof used === 'number' ? { tokens: used } : used, {
+      db,
+      stopWorker,
+      notify: () => {}
+    })
   const worker = () => db.workerDispatches.getWorkerDispatch(dispatch.id)!
   const mail = () =>
     db.db
@@ -95,6 +100,29 @@ it('stops a worker once at its limit and tells the coordinator why', async () =>
       }
     }
   ])
+})
+
+it('does not count output replayed after a restart again', async () => {
+  const h = startWorker({ tokenLimit: { max: 1000, used: 0 } })
+  const from = (position: number, stream = 'relay-1') => ({ stream, position })
+  await h.spend({ tokens: 300, from: from(7) })
+  await h.spend({ tokens: 300, from: from(9) })
+  await h.spend({ tokens: 300, from: from(7) })
+  await h.spend({ tokens: 300, from: from(9) })
+  expect(h.stops).toEqual([])
+  await h.spend({ tokens: 100, from: from(3, 'relay-2') })
+  expect(workerTokenLimit(JSON.parse(h.worker().start_options))?.used).toBe(700)
+  await h.spend({ tokens: 300, from: from(10) })
+  expect(h.stops).toEqual([h.dispatch.id])
+})
+
+it('stops a worker whose session total passed the limit unseen', async () => {
+  const h = startWorker({ tokenLimit: { max: 1000, used: 0 } })
+  await h.spend(400)
+  await h.spend({ tokens: 0, sessionTotal: 300 })
+  expect(workerTokenLimit(JSON.parse(h.worker().start_options))?.used).toBe(400)
+  await h.spend({ tokens: 0, sessionTotal: 1000 })
+  expect(h.worker().state).toBe('stopped')
 })
 
 it('tries again after an unproven stop, and escalates only once', async () => {

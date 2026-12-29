@@ -1,5 +1,5 @@
 import { ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'

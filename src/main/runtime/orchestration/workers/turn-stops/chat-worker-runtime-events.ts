@@ -1,6 +1,7 @@
 import { ChatWorkerMoves } from './chat-worker-move'
+import type { AgentTokenSpend } from '#shared/agent-session/agent-token-spend'
 import type { AccountMove } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
-import { escalateChatWorkerError } from './chat-worker-error-escalation'
+import { chatWorkerDispatches, escalateChatWorkerError } from './chat-worker-error-escalation'
 import type {
   StructuredAgentSessionIdleDeath,
   StructuredAgentSessionRequestFailure
@@ -10,6 +11,8 @@ import {
   reportChatWorkerProviderDeath
 } from './chat-worker-provider-death'
 import { spendWorkerTokens, type StopLimitedWorker } from '../token-limit/worker-token-limit-stop'
+import { workerStartOptions } from '../launch/worker-launch-observation'
+import { workerTokenLimit } from '#shared/orchestration/workers/worker-token-limit'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
@@ -111,12 +114,24 @@ export class ChatWorkerRuntimeEvents {
   }
 
   /** Counts toward the limit of the worker this chat runs, and stops it there. */
-  tokensSpent(sessionId: string, tokens: number): void {
-    void spendWorkerTokens(sessionId, tokens, {
+  tokensSpent(sessionId: string, spend: AgentTokenSpend): void {
+    void spendWorkerTokens(sessionId, spend, {
       db: this.host.getOrchestrationDb(),
       stopWorker: this.host.stopWorker,
       notify: this.host.getTurnStopReportDeps().notify
     })
+  }
+
+  /** Whether this chat runs a worker with a token limit. */
+  limitsTokens(sessionId: string): boolean {
+    const db = this.host.getOrchestrationDb()
+    return (
+      db !== null &&
+      chatWorkerDispatches(sessionId, db).some(({ dispatch }) => {
+        const worker = db.workerDispatches.getWorkerDispatch(dispatch.id)
+        return worker && workerTokenLimit(workerStartOptions(worker.start_options)) !== undefined
+      })
+    )
   }
 
   /** A chat worker whose provider died between turns tells the Run that dispatched it. */

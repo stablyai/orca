@@ -186,13 +186,9 @@ function createCodexTranslation(
           const capturedAt = event.observedAt ?? deps.now?.() ?? Date.now()
           const { threadId, params } = event
           compactions.observeUsage(threadId, params)
-          const tokens = tokenSpend.observe(
-            threadId,
-            params,
-            activeTurns.current(threadId) !== null
-          )
-          if (tokens > 0) {
-            deps.sink.addTokenSpend?.(tokens)
+          const spend = tokenSpend.observe(threadId, params, activeTurns.current(threadId) !== null)
+          if (spend) {
+            deps.sink.addTokenSpend?.(spend)
           }
           contextUsage.recordPrimary(primaryThreadId, {
             activeTurns,

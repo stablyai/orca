@@ -1,6 +1,8 @@
 import type { AgentSessionTokenUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentTokenSpend } from '#shared/agent-session/agent-token-spend'
 import { claudeRecord, claudeText } from '../structured/journal/claude-structured-item-translation'
-import { claudeTokenUsage } from './claude-context-usage'
+import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
+import { claudeTokenUsage, positiveCount } from './claude-context-usage'
 
 type Fields = Record<string, unknown>
 type CountedResponse = { id: string | null; usage: AgentSessionTokenUsage | null; open: boolean }
@@ -11,7 +13,15 @@ export class ClaudeTokenSpend {
   // Per agent, not per ID: gateways reuse an ID for later responses.
   private readonly scopes = new Map<string, ScopeResponses>()
 
-  observe(message: Fields): number {
+  observe(message: Fields, from?: AgentTokenSpend['from']): AgentTokenSpend | null {
+    const tokens = this.streamed(message)
+    const sessionTotal = claudeSessionTokens(message)
+    return tokens > 0 || sessionTotal > 0
+      ? { tokens, ...(sessionTotal ? { sessionTotal } : {}), ...(from ? { from } : {}) }
+      : null
+  }
+
+  private streamed(message: Fields): number {
     const key = claudeText(message.parent_tool_use_id) ?? ''
     if (message.type === 'assistant') {
       const response = claudeRecord(message.message)
@@ -85,6 +95,23 @@ export class ClaudeTokenSpend {
       : usage
     return total(response.usage) - (before ? total(before) : 0)
   }
+}
+
+/** A result's total for the session, a resumed one's earlier turns and Workflow agents included. */
+function claudeSessionTokens(message: Fields): number {
+  if (message.type !== 'result' || !isRootClaudeFrame(message)) {
+    return 0
+  }
+  return Object.values(claudeRecord(message.modelUsage) ?? {}).reduce<number>((sum, value) => {
+    const usage = claudeRecord(value)
+    return (
+      sum +
+      positiveCount(usage?.inputTokens) +
+      positiveCount(usage?.cacheCreationInputTokens) +
+      positiveCount(usage?.cacheReadInputTokens) +
+      positiveCount(usage?.outputTokens)
+    )
+  }, 0)
 }
 
 function total(usage: AgentSessionTokenUsage): number {

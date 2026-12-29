@@ -260,7 +260,7 @@ async function runAttachUnderAbort(
             context.subscribers.promptSuggestions.publish(sessionId, suggestion),
           publishContextUsage: (usage) =>
             context.subscribers.contextUsage.publish(sessionId, usage),
-          tokensSpent: (tokens) => context.deps.onTokensSpent?.(sessionId, tokens),
+          tokensSpent: (spend) => context.deps.onTokensSpent?.(sessionId, spend),
           liveTextReaders: () => context.subscribers.liveTextReaders(sessionId),
           publishLiveText: (read) => {
             if (context.sessions.get(sessionId)?.journal === journal) {

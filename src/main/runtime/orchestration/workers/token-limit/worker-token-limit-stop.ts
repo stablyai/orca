@@ -1,9 +1,10 @@
 import {
-  addWorkerTokens,
+  spendWorkerTokenLimit,
   workerTokenLimit,
   type WorkerTokenLimit
 } from '#shared/orchestration/workers/worker-token-limit'
 import type { WorkerStopReceipt } from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
+import type { AgentTokenSpend } from '#shared/agent-session/agent-token-spend'
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
@@ -28,7 +29,7 @@ type TokenLimitDeps = {
 /** Adds what a chat just used to its limited worker, and stops that worker at its limit. */
 export async function spendWorkerTokens(
   sessionId: string,
-  tokens: number,
+  spend: AgentTokenSpend,
   deps: TokenLimitDeps
 ): Promise<void> {
   const { db } = deps
@@ -38,7 +39,7 @@ export async function spendWorkerTokens(
   try {
     await Promise.all(
       chatWorkerDispatches(sessionId, db).map(async ({ dispatch, from }) => {
-        const limit = recordTokens(db, dispatch.id, tokens)
+        const limit = recordSpend(db, dispatch.id, spend)
         // A start still settling cannot be stopped; stopStartedWorkerAtLimit does it afterwards.
         if (
           limit?.reached &&
@@ -73,17 +74,18 @@ export async function stopStartedWorkerAtLimit(
   }
 }
 
-function recordTokens(
+function recordSpend(
   db: OrchestrationDb,
   dispatchId: string,
-  tokens: number
+  spend: AgentTokenSpend
 ): WorkerTokenLimit | undefined {
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
-  const limit = worker && workerTokenLimit(workerStartOptions(worker.start_options))
+  const options = worker && workerStartOptions(worker.start_options)
+  const limit = workerTokenLimit(options)
   if (!limit) {
     return undefined
   }
-  const next = addWorkerTokens(limit, tokens)
+  const next = spendWorkerTokenLimit(options?.tokenLimit, limit, spend)
   db.workerDispatches.mergeWorkerStartOptions(dispatchId, (json) =>
     JSON.stringify({ ...workerStartOptions(json), tokenLimit: next })
   )
