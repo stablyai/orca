@@ -42,19 +42,27 @@ export type RuntimeRpcClientActivity = {
 /** The runtime's RPC server: its public face, over the parts that listen, admit, pair and dispatch. */
 export class OrcaRuntimeRpcServer implements BotShareDevices {
   protected readonly parts: RuntimeRpcParts
+  private startEnded = false
 
   constructor(options: OrcaRuntimeRpcServerOptions) {
     const { runtime, userDataPath } = options
     this.parts = createRuntimeRpcParts(options)
-    runtime.configureNotificationDismissalStore(userDataPath)
-    runtime.setHasPairedRemoteClients?.(this.parts.identity.hasPairedRemoteClients)
+    runtime.parts.events.mobileNotifications.configureDismissalStore(userDataPath)
+    runtime.parts.host.setHasPairedRemoteClients(this.parts.identity.hasPairedRemoteClients)
     // Its share device store owns teammates' devices; the share list and connector reach them here.
-    runtime.botShareDevices = this
+    runtime.parts.host.botShareDevices = this
     this.parts.sharingCutoff.follow()
   }
 
   start(): Promise<void> {
-    return this.parts.lifecycle.start()
+    return this.parts.lifecycle.start().finally(() => {
+      this.startEnded = true
+    })
+  }
+
+  /** Whether a missing device list is final for now: it could not be loaded, or never will be. */
+  pairedDevicesSettled(): boolean {
+    return this.startEnded || this.getDeviceRegistry() !== null
   }
 
   stop(): Promise<void> {

@@ -25,6 +25,7 @@ import {
   ClientIpRateLimiter,
   readClientIp
 } from './http/client-ip-rate-limit.js'
+import { AlertTextMemory } from './delivery/alert-text-memory.js'
 import { HostPacedPushStore } from './delivery/host-paced-push-store.js'
 import { DurablePushWorker } from './delivery/durable-push-worker.js'
 import type { PushConfig } from './config.js'
@@ -92,7 +93,8 @@ export function createPushServer(
   const deliveryStore = new HostPacedPushStore(
     shared,
     now,
-    reserveRequestConnection(shared, config.databasePoolMax)
+    reserveRequestConnection(shared, config.databasePoolMax),
+    new AlertTextMemory()
   )
   const apnsTransport = options.apnsTransport ?? (config.apns ? createApnsHttp2Transport() : null)
   const apnsToken = config.apns && new ApnsAuthenticationToken(config.apns, now)
@@ -283,11 +285,14 @@ export function createPushServer(
     const hostFingerprint = context.get('hostFingerprint')
     const registrationId = context.req.param('registrationId')
     // Told of every delete, and first: a host that has left the edge can still have alerts queued there.
-    const told = edge?.deleteDevice(hostFingerprint, registrationId)
-    if (context.get('onEdge') && !(await told)) {
+    const onEdge = context.get('onEdge')
+    if (onEdge && !(await edge?.deleteDevice(hostFingerprint, registrationId))) {
       return context.json({ error: 'session_expired' }, 401)
     }
     const deleted = await devices.deleteOwned(hostFingerprint, registrationId)
+    if (!onEdge) {
+      void edge?.deleteDeviceEventually(hostFingerprint, registrationId)
+    }
     if (!deleted) return context.json({ error: 'not_found' }, 404)
     observability.record('device_deleted')
     return context.body(null, 204)

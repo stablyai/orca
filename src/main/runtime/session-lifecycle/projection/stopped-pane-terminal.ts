@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 /** The terminal service refuses to reattach a terminal it was told to kill, so the pane's row
  *  stops naming it, as the saved layout already does. Null when no row names it. */

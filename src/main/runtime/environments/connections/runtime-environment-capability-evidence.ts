@@ -1,5 +1,5 @@
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { pairedRuntimeConnectionIdentity } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { pairedRuntimeConnectionIdentity } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 
 export type RuntimeEnvironmentCapabilityVerdict = 'capable' | 'absent'
 

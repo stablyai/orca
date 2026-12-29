@@ -6,9 +6,13 @@ const LOOK = '22222222-2222-4222-8222-222222222222'
 const TIDY = '33333333-3333-4333-8333-333333333333'
 
 const runtime = {
-  lookAround: {
-    botOfLook: (id: string) => (id === LOOK ? 'bot-1' : null),
-    botOfTidyUp: (id: string) => (id === TIDY ? 'bot-1' : null)
+  parts: {
+    bots: {
+      lookAround: {
+        botOfLook: (id: string) => (id === LOOK ? 'bot-1' : null),
+        botOfTidyUp: (id: string) => (id === TIDY ? 'bot-1' : null)
+      }
+    }
   }
 }
 

@@ -290,6 +290,57 @@
   }
 }
 
+/* Only when several panes are on screen: a lone pane needs no locating. */
+.unified-pane-focus-rim-flash:where(
+    [data-retained-pane-host]:not([data-single-group-frame])
+  )::before,
+:where(
+    [data-retained-pane-host]:not([data-single-group-frame]),
+    .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
+  )
+  .unified-pane-focus-rim-flash::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: 30;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
+  border-radius: 2px;
+  animation: unified-pane-focus-rim-flash 0.7s ease-out forwards;
+}
+
+.pane-card.unified-pane-focus-rim-flash::before,
+.terminal-pane-root:not([data-pane-zoomed]) .unified-pane-focus-rim-flash::before {
+  inset: 0;
+  border-radius: var(--pane-rim-top-left, 0) var(--pane-rim-top-right, 0)
+    var(--pane-rim-bottom-right, 0) var(--pane-rim-bottom-left, 0);
+}
+
+/* A split pane touches only some of the card's corners, so its rim stays square. */
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
+  .unified-pane-focus-rim-flash::before {
+  border-radius: 0;
+}
+
+@keyframes unified-pane-focus-rim-flash {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unified-pane-focus-rim-flash::before {
+    animation-timing-function: step-end;
+  }
+}
+
 .is-pane-dragging .pane {
   pointer-events: none;
 }
@@ -626,6 +677,11 @@
   pointer-events: auto;
 }
 
+/* Keep the transcript scrollbar outside the actions' hit area even when the thumb is hidden. */
+.pane-title-bar[data-chromeless] .pane-title-actions:has(> [data-chat-settings]) {
+  margin-right: 12px;
+}
+
 .pane-title-bar[data-chromeless] .pane-title-split-trigger,
 .pane-title-bar[data-chromeless] .pane-title-close {
   position: relative;
@@ -758,6 +814,16 @@
 
 .pane-title-input:focus-visible {
   border-color: var(--ring);
+}
+
+/* A drag from the padding around the terminal must not select text in the rest of the window. */
+.pane {
+  user-select: none;
+}
+
+/* Zero specificity, so a pane child's own user-select still wins. */
+:where(.pane > :not(.xterm-container)) {
+  user-select: text;
 }
 
 /* Use CSS variables for Ghostty-imported window padding; fallbacks mirror DEFAULT_TERMINAL_PADDING_X/Y. */

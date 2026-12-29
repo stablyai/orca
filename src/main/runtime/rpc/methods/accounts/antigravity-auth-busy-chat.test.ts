@@ -2,13 +2,13 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type {
   AgentJournalMessageItem,
   AgentJournalTurnLifecycle
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { AcpStructuredSessionAdapter } from '../../../../acp/session/acp-structured-session-adapter'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { AcpScriptedAgent } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
@@ -295,7 +295,7 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
   }
   const rpcContext: RpcContext = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tested RPC methods only read and update settings via requireStore().
-    runtime: { requireStore: () => store } as unknown as RpcContext['runtime'],
+    runtime: { parts: { host: { requireStore: () => store } } } as unknown as RpcContext['runtime'],
     caller: { kind: 'local-cli' }
   }
 

@@ -1,6 +1,7 @@
 // The notes a bot chat's turn carries beside its files, and the one on items nothing runs for.
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotItemInChat } from '../chats/bot-active-work'
+import { parseBotItemEventId } from '#shared/bots/items/bot-items'
+import type { BotIdleItemInChat } from '../chats/bot-active-work'
 
 const IDLE_MEMO_MAX = 500
 
@@ -45,23 +46,27 @@ function parseIdleMemo(raw?: string | null): Map<number, string> {
   }
 }
 
-/** The note on idle items this chat hasn't heard of in their current state; null when none. `memo`
- *  holds, per chat, each idle item's state last said, recorded only once the note is delivered. */
+/** The note on idle items this chat hasn't heard of since they went In progress; null when none. `memo`
+ *  holds, per chat, each idle item's newest event when last said, recorded only once the note is delivered. */
 export function botIdleItemsNote(
   memo: Map<string, Map<number, string>>,
   sessionId: string,
-  idle: readonly BotItemInChat[],
+  idle: readonly BotIdleItemInChat[],
   sessionForChat: (chatId: string) => string | null,
-  recordedIdle?: string | null
+  recordedIdle: string | null | undefined,
+  /** Its last way out: how this bot asks its owner. */
+  askOwner: string
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
   const said = memo.get(sessionId) ?? parseIdleMemo(recordedIdle)
-  const fresh = own.filter((item) => said.get(item.number) !== item.key).map((item) => item.number)
+  const fresh = own
+    .filter(({ number, since }) => (parseBotItemEventId(said.get(number) ?? '') ?? -1) < since)
+    .map((item) => item.number)
   if (fresh.length === 0) {
     return null
   }
   const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
-  const fix = `Otherwise start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, link that agent with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\`.`
+  const fix = `Otherwise start the work, set Waiting with what wakes you, or ${askOwner}. If an agent already running in a terminal is doing it, link that agent with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\`.`
   const text =
     fresh.length === 1
       ? `[Orca: Item ${fresh[0]} is In progress with no live worker or wake-up linked. If you are doing it in this chat, carry on. ${fix}]`
