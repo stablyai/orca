@@ -197,10 +197,12 @@ export async function startOrcadAgentSessionRecordStoreOpen(
 }
 
 /** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
-export async function stopOrcadStructuredAgentSessions(): Promise<void> {
+export async function stopOrcadStructuredAgentSessions(
+  reason: 'quit' | 'update' = 'quit'
+): Promise<void> {
   const { stopHostStructuredAgentSessionsWithRelayHandback } =
     await import('../../provider-relay/host-daemon-provider-relay-route')
-  await stopHostStructuredAgentSessionsWithRelayHandback()
+  await stopHostStructuredAgentSessionsWithRelayHandback(reason)
 }
 
 export async function startOrcadWithLifecycle<T extends object>(

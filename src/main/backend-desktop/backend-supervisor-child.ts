@@ -344,14 +344,15 @@ export function spawnBackendChild(args: {
     bootstrapFailed,
     args.windowRestoresTerminals
   )
-  const stop = (deadlineMs: number): Promise<void> =>
+  const stop = (deadlineMs: number, reason: 'quit' | 'update'): Promise<void> =>
     stopBackendUtilityChild({
       child,
       control,
       closeOwnerWatch,
       exited,
       isCurrentChild: args.isCurrent,
-      deadlineMs
+      deadlineMs,
+      reason
     })
   return { child, control, ready, exited, stop }
 }

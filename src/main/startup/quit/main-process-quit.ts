@@ -255,7 +255,15 @@ function installWillQuitHandler(): void {
               checkpointDrainMs,
               state.backend
             )
-            await state.backend?.stop()
+            try {
+              await state.backend?.stop(updateQuitInProgress ? 'update' : 'quit')
+            } finally {
+              if (isBackendOwned && process.platform === 'win32') {
+                const { cleanUpGrokHooksOnWindows } =
+                  await import('../../core-desktop/desktop-core-shutdown')
+                await cleanUpGrokHooksOnWindows()
+              }
+            }
           })()
           coreTeardowns = [
             { name: 'backend', promise: backendStop },

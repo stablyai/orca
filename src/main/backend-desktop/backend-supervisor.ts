@@ -50,7 +50,8 @@ export class BackendSupervisor {
   private firstStart = true
   private startsWithoutReady = 0
   private readonly waitingReads = new Set<(retry: boolean) => void>()
-  private stopChild: ((deadlineMs: number) => Promise<void>) | null = null
+  private stopChild: ((deadlineMs: number, reason: 'quit' | 'update') => Promise<void>) | null =
+    null
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
   private incarnation: string | undefined
@@ -321,7 +322,7 @@ export class BackendSupervisor {
     })
   }
 
-  stop(): Promise<void> {
+  stop(reason: 'quit' | 'update' = 'quit'): Promise<void> {
     this.stopping ??= (async () => {
       this.desiredRunning = false
       this.waitingReads.forEach((finish) => finish(false))
@@ -339,7 +340,7 @@ export class BackendSupervisor {
         ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
       }
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
-      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000)
+      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000, reason)
     })()
     return this.stopping
   }

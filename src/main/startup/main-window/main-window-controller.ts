@@ -58,6 +58,7 @@ import {
   isWindowlessLaunch
 } from '../../window/activation/foreground-activation-policy'
 import { watchMainWindowLaunch } from './main-window-launch-watch'
+import { flushBackendOnSessionEnd } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { installedBundleRestart } from '../quit/installed-bundle-restart'
@@ -125,6 +126,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     getIsQuitting: () => state.isQuitting,
     onQuitAborted: abortMainProcessQuit,
     onSessionEnd: () => {
+      if (backendOwned) {
+        flushBackendOnSessionEnd(state.backend)
+      }
       freezeWindowOwnershipForQuit()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {

@@ -104,7 +104,7 @@ const bootstrapDeadline =
 
 const DOCUMENT_STOP_DRAIN_DEADLINE_MS = 1_500
 
-function stop(): Promise<void> {
+function stop(reason: 'quit' | 'update' = 'quit'): Promise<void> {
   stopping ??= (async () => {
     clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
@@ -115,7 +115,7 @@ function stop(): Promise<void> {
         : documents.closeAll()
       abort.abort(new Error('Backend is stopping.'))
       await startup?.catch(() => {})
-      await Promise.all([lifetime.stop(), draining])
+      await Promise.all([lifetime.stop(reason), draining])
       parent!.postMessage({ type: 'stopped', incarnation })
       clearTimeout(deadline)
       process.exit(0)
@@ -323,7 +323,7 @@ parent.on('message', (event) => {
   }
   if (message?.type === 'stop') {
     port?.close()
-    void stop()
+    void stop(message.reason === 'update' ? 'update' : 'quit')
     return
   }
   if (message?.type === 'bootstrap' && port && !stopping) {

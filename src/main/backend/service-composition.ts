@@ -1,6 +1,9 @@
 import { startOrcadEventLoopWatchdog } from '../orcad/diagnostics/orcad-event-loop-watchdog'
 
-export type BackendServiceCleanup = (state: { failed: boolean }) => void | Promise<void>
+export type BackendServiceCleanup = (state: {
+  failed: boolean
+  reason?: 'quit' | 'update'
+}) => void | Promise<void>
 
 /** A service keeps its ownership fence until all accepted work and writers have retired. */
 export class BackendServiceLifetime {
@@ -16,12 +19,12 @@ export class BackendServiceLifetime {
     this.cleanups.push(cleanup)
   }
 
-  stop(): Promise<void> {
+  stop(reason: 'quit' | 'update' = 'quit'): Promise<void> {
     this.stopping ??= Promise.resolve().then(async () => {
       const errors: unknown[] = []
       for (const cleanup of this.cleanups.splice(0).toReversed()) {
         try {
-          await cleanup({ failed: errors.length > 0 })
+          await cleanup({ failed: errors.length > 0, reason })
         } catch (error) {
           errors.push(error)
         }
