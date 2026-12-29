@@ -7,6 +7,9 @@ import {
 import { gitReportedPath } from '../git-pathspec'
 import { listIntentToAddPaths } from '../mutations/intent-to-add-discard'
 
+// Looking for edits inside a submodule fails the whole scan when its repository is missing.
+const WORKTREE_COMPARISON = ['--ignore-submodules=dirty']
+
 export async function readStagedRenameSource(
   worktreePath: string,
   filePath: string,
@@ -16,22 +19,39 @@ export async function readStagedRenameSource(
   return readRenameSource(worktreePath, filePath, options, env, ['--cached'])
 }
 
-/** Compares the worktree with the index, or with `base`. Only an intent-to-add path can be a new name here. */
+/** The index path an intent-to-add file was moved from. */
 export async function readUnstagedRenameSource(
   worktreePath: string,
   filePath: string,
   options: GitRuntimeOptions,
-  env?: NodeJS.ProcessEnv,
-  base?: 'HEAD'
+  env?: NodeJS.ProcessEnv
 ): Promise<string | undefined> {
   if ((await listIntentToAddPaths(worktreePath, [filePath], options)).size === 0) {
     return undefined
   }
-  // Looking for edits inside a submodule fails the whole scan when its repository is missing.
-  return readRenameSource(worktreePath, filePath, options, env, [
-    '--ignore-submodules=dirty',
-    ...(base ? [base] : [])
+  return readRenameSource(worktreePath, filePath, options, env, WORKTREE_COMPARISON)
+}
+
+/** The HEAD path of a file whose index entry is empty: intent-to-add, or staged with no content. */
+export async function readEmptyEntryHeadSource(
+  worktreePath: string,
+  filePath: string,
+  options: GitRuntimeOptions,
+  env?: NodeJS.ProcessEnv
+): Promise<string | undefined> {
+  if ((await listIntentToAddPaths(worktreePath, [filePath], options)).size === 0) {
+    return readStagedRenameSource(worktreePath, filePath, options, env)
+  }
+  const direct = await readRenameSource(worktreePath, filePath, options, env, [
+    ...WORKTREE_COMPARISON,
+    'HEAD'
   ])
+  if (direct) {
+    return direct
+  }
+  // Staged and unstaged edits together can differ too much from HEAD for Git to pair them directly.
+  const moved = await readRenameSource(worktreePath, filePath, options, env, WORKTREE_COMPARISON)
+  return moved && ((await readStagedRenameSource(worktreePath, moved, options, env)) ?? moved)
 }
 
 // A pathspec for the destination alone would hide the deletion Git needs to recognize a rename.
