@@ -56,6 +56,8 @@ export type WslMoveBlocker = {
   actions: WslMoveBlockerAction[]
   /** Set when the ids are native chats. A field, not a kind: an older Orca reads the saved list. */
   chats?: WslMoveBlockingChat[]
+  /** The `ids` of `agent-working` whose agent waits for the user; the rest work. */
+  waitingIds?: string[]
 }
 
 export type WslMoveRefusalCode =
@@ -111,6 +113,7 @@ export type WslMovePreview =
       refused: WslMoveRefusedProject[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
+      usableUntilRestart?: true
       /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
       /** A phone reaches this computer through another one, which won't show it the host. */
@@ -130,6 +133,8 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_manifest_too_large` and `connect_failed`. */
   message?: string
   blockers?: WslMoveBlocker[]
+  /** With `blockers`: they brought offline projects back for this run, as Orca won't try the move itself. */
+  usableUntilRestart?: true
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string

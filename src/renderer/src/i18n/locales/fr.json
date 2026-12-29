@@ -31179,7 +31179,8 @@
       "title": "Avant que ces projets puissent être déplacés",
       "inProjects": "Dans {{names}}",
       "skipOne": "Ignorer {{name}}",
-      "skipMany": "Ignorer {{n}} projets"
+      "skipMany": "Ignorer {{n}} projets",
+      "usableUntilRestart": "Vous pouvez utiliser ces projets jusqu’au redémarrage d’Orca. Une fois ce travail terminé, choisissez à nouveau Déplacer."
     },
     "repair": {
       "action": "Réparer",

@@ -24,6 +24,7 @@ import {
   driveKey,
   heldProjectDistros,
   isMoveKey,
+  isThisRun,
   knownIn,
   leftKey,
   lostKey,
@@ -31,12 +32,13 @@ import {
   openWorkKey,
   pathsOf,
   reasonsOf,
+  type ThisRun,
   UNREADABLE,
   userCheckKey,
   userMoveKey
 } from './wsl-host-setup-hold-entries'
 import { readWslHostSetupFailures, writeWslHostSetupFailures } from './wsl-host-setup-failures-file'
-import { holdWslBridgeOnlineForSetup } from './wsl-bridge-offline-rollout'
+import { holdWslBridgeOnlineForSetup, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
 
 const FILE_NAME = 'wsl-host-setup-failures.json'
 
@@ -69,9 +71,11 @@ export function wslHostFailureHolds(reason: WslHostFailureReason): boolean {
 }
 
 /** Why the host can't take its projects; a reason only a newer build knows holds as well. */
-type Hold =
+type Hold = (
   | { reason: WslBridgeHoldReason; paths?: readonly string[] }
   | { reasons: readonly unknown[] }
+) &
+  ThisRun
 
 export type WslHostSetupAttempt = {
   /** An Add: no host is saved yet, even if its server came up. */
@@ -182,7 +186,8 @@ class WslHostSetupFailures {
       return
     }
     // Told again with every change to any distro's move: only news is written.
-    const news = (entry: unknown): string => JSON.stringify([reasonsOf(entry), pathsOf(entry)])
+    const news = (entry: unknown): string =>
+      JSON.stringify([reasonsOf(entry), pathsOf(entry), isThisRun(entry)])
     const told = news(this.failed.get(key)) === news(hold)
     if (!told) {
       this.failed.set(key, { at: Date.now(), ...hold })
@@ -193,6 +198,23 @@ class WslHostSetupFailures {
       holdWslBridgeOnlineForSetup()
     }
     await saved
+  }
+
+  /** Orca no longer tries this distro, so nothing would end the hold later. */
+  async endWithRun(key: string): Promise<void> {
+    await this.loaded
+    const entry = this.failed.get(key)
+    if (entry !== undefined && !isThisRun(entry)) {
+      this.failed.set(key, { ...entry, thisRun: true })
+      await this.save()
+    }
+  }
+
+  /** Whether the next launch goes offline again, as far as holds tell. */
+  async holdsThisRunOnly(): Promise<boolean> {
+    await this.loaded
+    const saved = [...this.failed].flatMap(([key, entry]) => (isThisRun(entry) ? [] : [key]))
+    return saved.length < this.failed.size && !(await this.holds(saved))
   }
 
   /** A result for the whole distro says anew what a damaged file no longer can. */
@@ -273,7 +295,12 @@ class WslHostSetupFailures {
   }
 
   private save(): Promise<void> {
-    this.writing = this.writing.then(() => writeWslHostSetupFailures(this.path, this.failed))
+    this.writing = this.writing.then(() =>
+      writeWslHostSetupFailures(
+        this.path,
+        new Map([...this.failed].filter(([, entry]) => !isThisRun(entry)))
+      )
+    )
     return this.writing
   }
 
@@ -340,13 +367,28 @@ export async function noteWslMoveFinished(distro: string, whole = true): Promise
   await failures?.noteKnown(distro)
 }
 
-/** Null once a newer check finds none that only the user could end. */
+/** Until the move finishes. `thisRun`: until Orca restarts, for a distro it doesn't try itself. */
 export async function noteWslMoveOpenWork(
   distro: string,
-  reason: WslMoveStoppedReason | null
+  reasons: readonly WslMoveStoppedReason[],
+  thisRun = false
 ): Promise<void> {
-  const key = openWorkKey(distro)
-  await (reason ? failures?.keep(key, { reason }) : failures?.drop([key]))
+  const hold = { reasons: reasons.toSorted(), ...(thisRun ? { thisRun } : {}) }
+  await failures?.keep(openWorkKey(distro), hold)
+}
+
+export async function noteWslMoveOpenWorkGone(distro: string): Promise<void> {
+  await failures?.drop([openWorkKey(distro)])
+}
+
+/** The user keeps this distro from Orca's own moves: open work found before holds no longer than this run. */
+export async function noteWslMoveLeftToUser(distro: string): Promise<void> {
+  await failures?.endWithRun(openWorkKey(distro))
+}
+
+/** The bridge is back only until Orca restarts. */
+export async function wslBridgeHeldThisRunOnly(): Promise<boolean> {
+  return wslBridgeOfflineState() === 'setup_hold' && ((await failures?.holdsThisRunOnly()) ?? false)
 }
 
 /** Beside what an earlier move left, which a check alone may not end. */

@@ -24,12 +24,17 @@ import {
   noteWslHostAddResult,
   noteWslHostSetupError,
   noteWslMoveOpenWork,
+  noteWslMoveOpenWorkGone,
   noteWslMoveStopped,
   wslBridgeHoldReasons,
   type WslHostSetupAttempt
 } from './wsl-host-setup-failures'
-import type { WslMoveOrchestratorState } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type {
+  WslMoveOrchestratorRecord,
+  WslMoveOrchestratorState
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import type {
+  WslMoveBlocker,
   WslMoveBlockerAction,
   WslMoveBlockerKind,
   WslMoveRefusal
@@ -40,7 +45,7 @@ import type {
 } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import { notingGivenBack, notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
 import { noteDriveConversionResult } from '../../ipc/wsl/wsl-drive-conversion-refused-hold'
-import { noteUserMoveResult } from '../../ipc/wsl/wsl-move-user-failed-hold'
+import { holdingForOpenWork, noteUserMoveResult } from '../../ipc/wsl/wsl-move-user-failed-hold'
 import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
 import {
   fakePorts,
@@ -307,8 +312,8 @@ it("ends every hold once the user's own moves or a removal leave no project", as
 
   userMoves('a')
   // Writes queue: once these two are saved, anything the move ended is too.
-  await noteWslMoveOpenWork('Ubuntu', 'stuck')
-  await noteWslMoveOpenWork('Ubuntu', null)
+  await noteWslMoveOpenWork('Ubuntu', ['stuck'])
+  await noteWslMoveOpenWorkGone('Ubuntu')
   expect(savedFailures()).toContain('left:ubuntu')
   await launch(100, roots)
   expect(wslBridgeOfflineState()).toBe('setup_hold')
@@ -364,8 +369,8 @@ it('stays online while Windows has not said where a project drive leads', async 
   await launch()
   await noteWslMoveStopped('Ubuntu', 'stuck')
   notingLeftBehind('Ubuntu', moved('a'), false)
-  await noteWslMoveOpenWork('Ubuntu', 'stuck')
-  await noteWslMoveOpenWork('Ubuntu', null)
+  await noteWslMoveOpenWork('Ubuntu', ['stuck'])
+  await noteWslMoveOpenWorkGone('Ubuntu')
   expect(savedFailures()).toContain('move:ubuntu')
 
   const stateWith = async (answer: () => unknown) => {
@@ -481,6 +486,7 @@ it('stays online for a move Orca stopped trying, until one finishes', async () =
 it.each<WslMoveOrchestratorState>([
   { kind: 'parked', reason: 'path-conflict' },
   { kind: 'parked', reason: 'stuck' },
+  { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_window_unavailable', waits: 30 },
   // An older build's record, which counted only its backoff.
   { kind: 'backoff', nextAttemptAt: NOW, reason: 'broken', retries: 4 }
 ])('comes back online for a move in %j', async (state) => {
@@ -493,6 +499,8 @@ it.each<WslMoveOrchestratorState>([
 it.each<WslMoveOrchestratorState>([
   { kind: 'parked', reason: 'declined' },
   { kind: 'parked', reason: 'not-now', until: NOW + DAY },
+  { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_window_unavailable', waits: 29 },
+  { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_already_in_flight', waits: 40 },
   { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_host_update_required', retries: 1 }
 ])('stays offline for a move in %j', async (state) => {
   projects = [REPO]
@@ -504,7 +512,7 @@ it.each<WslMoveOrchestratorState>([
 })
 
 // A lasting hold for a passing state would keep an install on the bridge for good.
-it('holds for open work and for unreadable Git only until a newer check finds neither', async () => {
+it('holds for open work until the move finishes, and for unreadable Git until a newer check', async () => {
   projects = [REPO]
   await launch()
   const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
@@ -520,7 +528,13 @@ it('holds for open work and for unreadable Git only until a newer check finds ne
   work('unverifiable', 'wait', 'skip-project')
   await reasons('blocked_unverifiable')
   expect(wslBridgeOfflineState()).toBe('setup_hold')
-  work('agent-working', 'wait', 'end', 'skip-project')
+  work('process-running', 'end', 'skip-project')
+  await reasons('blocked_process_running')
+  // The move starts, but nothing says yet that it gets through.
+  moves.save(moveIn({ kind: 'moving' }))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', moved('a'))
   await reasons()
 
   const refused = ['git-unreadable', 'mixed-locations'].map((reason) => ({
@@ -538,6 +552,40 @@ it('holds for open work and for unreadable Git only until a newer check finds ne
   notingLeftBehind('Ubuntu', ready('Ubuntu'))
   await reasons()
 })
+
+// Orca never tries such a distro, so a saved hold would keep the install on the bridge for good.
+it.each<Partial<WslMoveOrchestratorRecord>>([
+  { answer: { choice: 'not-asked' } },
+  { answer: { choice: 'not-now', until: NOW + DAY } },
+  { state: { kind: 'parked', reason: 'declined', cause: 'removed' } }
+])(
+  'holds for open work only for this run once Orca leaves the move to the user: %j',
+  async (left) => {
+    projects = [REPO]
+    await launch()
+    const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+    const blockers: WslMoveBlocker[] = [
+      { kind: 'process-running', ids: ['a'], actions: ['end', 'skip-project'] }
+    ]
+    const [[key, own]] = moveIn({ kind: 'deferred', rechecks: 0, blockers })
+    const record = { ...own, ...left }
+    const check = { ...ready('Ubuntu'), blockers }
+    expect(await holdingForOpenWork('Ubuntu', check, record)).toHaveProperty('usableUntilRestart')
+    expect(wslBridgeOfflineState()).toBe('setup_hold')
+    await launch()
+    expect(wslBridgeOfflineState()).toBe('on')
+
+    // Found by Orca's own check, before the user answered.
+    moves.save(new Map([[key, own]]))
+    await vi.waitFor(() => expect(savedFailures()).toContain('blocked_process_running'))
+    expect(await holdingForOpenWork('Ubuntu', check, own)).not.toHaveProperty('usableUntilRestart')
+    moves.save(new Map([[key, record]]))
+    await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+    expect(wslBridgeOfflineState()).toBe('setup_hold')
+    await launch()
+    expect(wslBridgeOfflineState()).toBe('on')
+  }
+)
 
 it('stays offline for a stopped move of a distro that is not installed', async () => {
   projects = [REPO, REPO.replace('Ubuntu', 'Debian')]
