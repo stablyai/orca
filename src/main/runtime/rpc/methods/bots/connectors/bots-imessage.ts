@@ -10,7 +10,7 @@ export const BOT_IMESSAGE_SETUP = defineMethod({
   callers: { phone: 'execution-host', teammate: 'accountWide' },
   params: BotIMessageSetup,
   handler: async (action, ctx): Promise<RpcResultByMethod['bots.imessage.setup']> => {
-    const host = ctx.runtime.imessageHost
+    const host = ctx.runtime.parts.bots.imessageHost
     if (!host) {
       return { ok: false, error: 'unavailable' }
     }

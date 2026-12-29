@@ -14,6 +14,7 @@ import {
   readWorkspaceSetupInspection
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 
 type CheckPhase = 'background' | 'submit'
 type KeptChoice = { repoId: string; decision: 'run' | 'skip' }
@@ -57,6 +58,8 @@ export function useSetupScript({
     () => (selectedRepo && support === 'supported' ? getSetupConfig(selectedRepo, hooks) : null),
     [hooks, selectedRepo, support]
   )
+  // By value: any save to the project replaces its row, and with it the config.
+  const setupKey = JSON.stringify([selectedRepo && getRepoRowIdentity(selectedRepo), setupConfig])
   const {
     setupPolicy,
     requiresExplicitSetupChoice,
@@ -127,7 +130,7 @@ export function useSetupScript({
   // A new script or policy drops a choice that is not kept, also when the default stays the same.
   useEffect(() => {
     setDecision(keptDecision ?? defaultDecision)
-  }, [keptDecision, defaultDecision, setupConfig, setupPolicy, shouldWaitForSetupCheck])
+  }, [keptDecision, defaultDecision, setupKey, setupPolicy, shouldWaitForSetupCheck])
 
   const chooseDecision = useCallback(
     (choice: 'run' | 'skip'): void => {

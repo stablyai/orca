@@ -14,6 +14,7 @@ import { asJsonRecord, readNonEmptyString } from '../../app-server/zcode-json-re
 import { buildZcodeProviderRuntimeHeadersReply } from '../credentials/zcode-account-config-push'
 import { zcodeSessionStorage } from '../launch/zcode-session-storage'
 import { resolveZcodeAppServer } from '../launch/zcode-app-server-launch'
+import { zcodeRuntimePreferences } from '../launch/zcode-runtime-preferences'
 
 const FORK_TIMEOUT_MS = 30_000
 
@@ -70,7 +71,8 @@ async function withDisposableZcodeBackend<T>(
     args,
     env: serverEnv,
     envToDelete,
-    account
+    account,
+    unknownPreferences
   } = await resolveZcodeAppServer(baseEnv, commandSettings)
 
   const env = { ...serverEnv, ...zcodeSessionStorage(accountHome, baseEnv) }
@@ -86,14 +88,7 @@ async function withDisposableZcodeBackend<T>(
     {
       onRequest: (method, params, id) => {
         if (method === 'session/requestRuntimePreferences') {
-          connection.respond(id, {
-            askUserQuestionAutoResolutionEnabled: false,
-            memoryEnabled: false,
-            nativeSearchEnhancementsEnabled: false,
-            toolSearchMode: 'off',
-            totalTokensReminderEnabled: false,
-            agentAlwaysBackgroundEnabled: true
-          })
+          connection.respond(id, zcodeRuntimePreferences(unknownPreferences))
           return
         }
         if (method === 'session/readReplyLanguage') {

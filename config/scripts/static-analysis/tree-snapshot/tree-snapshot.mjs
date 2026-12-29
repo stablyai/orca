@@ -74,7 +74,7 @@ function readFileOrNull(file) {
 }
 
 /** The runner's snapshot of `root`, or null when there is none. */
-export function openTreeSnapshot(root) {
+export function openTreeSnapshot(root, { readMissing = readFileOrNull } = {}) {
   const directory = process.env[SNAPSHOT_VARIABLE]
   if (!directory) {
     return null
@@ -129,7 +129,7 @@ export function openTreeSnapshot(root) {
       try {
         for (const file of files) {
           const location = locations.get(file)
-          const bytes = location ? load(location) : readFileOrNull(path.join(root, file))
+          const bytes = location ? load(location) : readMissing(path.join(root, file))
           if (bytes && matches(bytes)) {
             yield [file, bytes.toString('utf8')]
           }
