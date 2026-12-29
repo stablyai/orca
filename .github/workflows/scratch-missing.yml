@@ -1,0 +1,72 @@
+# SCRATCH, never merged: a host whose server program is missing (lab/rel327/rule-missing.txt), with the packages of scratch-rel327-build.yml
+name: scratch missing program
+on:
+  push:
+    branches: [nwparker/scratch-rel327]
+    paths: [lab/rel327/missing.json]
+permissions: { contents: read, actions: read }
+concurrency: { group: 'scratch-missing-${{ github.sha }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { jobs: '${{ steps.m.outputs.jobs }}', at: '${{ steps.m.outputs.at }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/rel327, persist-credentials: false }
+      - id: m
+        run: jq -r '"jobs=\(.jobs|tojson)", "at=\(.atOnce)"' lab/rel327/missing.json >> "$GITHUB_OUTPUT"
+  ssh:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: '${{ fromJSON(needs.plan.outputs.at) }}', matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
+    name: ${{ matrix.job.arch }} ${{ matrix.job.mode }} ${{ matrix.job.from }} ${{ matrix.job.part }}
+    runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 200
+    env: { GH_TOKEN: '${{ github.token }}', ARCH: '${{ matrix.job.arch }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', PART: '${{ matrix.job.part }}', RELEASE: '1', VERSION: '1.4.328-hourly.202612291200', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/rel327, persist-credentials: false }
+      - name: The builds
+        run: |
+          set -euo pipefail
+          D=amd64; X=x64; if [ "$ARCH" = arm64 ]; then D=arm64; X=arm64; fi; test "$(dpkg --print-architecture)" = $D
+          mkdir -p ~/pkg ~/rel ~/out; b=$(jq -r .buildRun lab/rel327/missing.json)
+          gh run download $b -R stablyai/orca -n app-$X -D ~/pkg; gh run download $b -R stablyai/orca -n bun-server-$X -D ~/rel
+          cd ~/rel; head -n 1 *.sha256 | sha256sum --check --strict; mkdir x; tar --zstd -xf orca-server-bun-linux-$X.tar.zst -C x; f=$(find x -type f -name orcad); test -n "$f"
+          echo "SERVER_SHA=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_ENV"; cat x/*/VERSION | tee ~/out/VERSION.txt
+          grep -qx 'runtime standalone-bun' ~/out/VERSION.txt; grep -qx "target linux-$X-glibc" ~/out/VERSION.txt; grep -qx "orca $VERSION" ~/out/VERSION.txt; rm -rf x
+          mv orca-server-bun-linux-$X.tar.zst good.tar.zst; sed "s/orca-server-bun-linux-$X/good/" orca-server-bun-linux-$X.tar.zst.sha256 > good.tar.zst.sha256; cat good.tar.zst.sha256
+          echo "GOODFILE=http://127.0.0.1:18080/good.tar.zst" >> "$GITHUB_ENV"
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox zstd ~/pkg/*.deb > ~/out/apt.log 2>&1
+          # The live switch-board is out of reach, so the test's own copy stays in force. The release's files stay reachable.
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          mkdir -p ~/lab/run; chmod 700 ~/lab/run; ssh-keygen -q -t ed25519 -N '' -f ~/lab/key
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/rel327/ui
+          if [ "$MODE" = bun-hosts ]; then for h in hmusl hglibc hrocky; do docker build -q -t $h -f lab/rel327/hosts/$h.Dockerfile lab/rel327/hosts; done; fi
+          cd lab/rel327/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          if [ "$MODE" = bun-files ]; then node makefiles.mjs ~/rel ~/rel/other.zst; ls -l ~/rel; cat ~/rel/*.sha256; fi
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Drive the app
+        run: |
+          set -euo pipefail
+          export PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 REL="$HOME/rel" APPBIN=/opt/Orca/orca-ide
+          cd lab/rel327/ui
+          if [ "$MODE" = floods ]; then
+            i=0; for arm in node bun bun node; do i=$((i+1)); L=~/lab-$i; O=~/out/$i-$arm; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
+              MODE=$arm-ab REPEATS=60 LABHOME=$L OUT=$O timeout 3000 node drive.mjs || echo "session $i $arm ended with $?"; pkill -f orca-ide || true; sleep 3; rm -rf $L; done
+            test "$(cat ~/out/[0-9]*/results.json | jq -s '[.[].results[]|select(.step|startswith("paired flood"))|select((.notes.lines|length)==60)]|length')" = 4
+          else
+            if [ "$FROM" = 326 ]; then export OLDAPP=/pkg/326/orca-ide; test -x "$OLDAPP"; fi
+            LABHOME="$HOME/lab" OUT="$HOME/out" node drive.mjs
+            jq -e '.results | length > 5 and all(.ok)' "$HOME/out/results.json"
+          fi
+      - name: Logs
+        if: always()
+        run: |
+          for h in $(docker ps -a --format '{{.Names}}'); do docker logs $h > ~/out/sshd-$h.log 2>&1 || true; docker exec $h bash -c 'cd /home/tester/.orca-remote 2>/dev/null && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > ~/out/host-$h.tgz || true; done
+          cp -r ~/lab/.config/orca/logs ~/out/applogs 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.job.arch }}-${{ matrix.job.mode }}-${{ matrix.job.from }}-${{ matrix.job.part }}', path: ~/out, retention-days: 14 }

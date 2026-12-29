@@ -23,6 +23,17 @@ const DAMAGE = {
   'not executable': (s) => `chmod 644 '${s}/orcad'`,
   'whole folder gone': (s) => `rm -rf '${s}'`
 }
+/** Rule for #93699: nobody clicks, and a missing slot is made anew once. */
+const byItself = async (n, folder) => {
+  n.killed = !hx('h1', `ls -d /proc/${n.pid} 2>/dev/null`, { ok: false })
+  must(!n.byHand, 'no server came back by itself')
+  if (!folder) return
+  const born = () => r.root(`stat -c '%i %W' '${folder}' 2>/dev/null; ls -d '${folder}'* | wc -l`, { ok: false })
+  n.folder = [born()]
+  await sleep(180000)
+  n.folder.push(born())
+  must(n.folder[0] === n.folder[1], `the folder was made again: ${n.folder}`)
+}
 export default async function faults(ctx) {
   const { policies, want } = ctx
   await r.setUp(ctx)
@@ -120,6 +131,28 @@ export default async function faults(ctx) {
   const any = (s) => s.server !== 'none'
   const onNode = (s) => s.server === 'node'
 
+/** The folder of all servers can't be read for a while; nothing is missing, so nothing may be repaired. */
+const unreadable = (want) =>
+  step('the folder on the host cannot be read for two minutes', async (n) => {
+    const { serverPid } = r.facts()
+    const all = '/home/tester/.orca-remote', s = `${all}/orcad-${r.active()}`, file = want === 'bun' ? 'orcad' : 'orcad-server.js'
+    n.pid = serverPid
+    const look = () => r.root(`stat -c '%i %Y %s' '${s}' '${s}/${file}'; ls '${all}' | grep -v -e lock -e tmp | sort | tr '\n' ' '`)
+    n.before = look()
+    r.root(`stat -c %a '${all}' > /tmp/mode; chown root:root '${all}'; chmod 700 '${all}'; kill -9 ${serverPid}`)
+    must(hx('h1', `ls '${all}' >/dev/null 2>&1; echo $?`) !== '0', 'the folder can still be read')
+    await sleep(120000)
+    n.during = r.facts().server
+    n.inside = look()
+    r.root(`chown tester:tester '${all}'; chmod $(cat /tmp/mode) '${all}'`)
+    await settle(n, [serverPid], 300000, any)
+    n.after = look()
+    await ended(n, [want], 'unreadable')
+    must(n.inside === n.before, 'the folder changed while nobody could read it')
+    must(n.after.split('\n').slice(0, 2).join() === n.before.split('\n').slice(0, 2).join(), 'another file serves now')
+    if (want === 'bun') must(!n.record?.failed && !n.record?.crashes?.length, `held against Bun: ${JSON.stringify(n.record)}`)
+    await byItself(n)
+  })
   const part = process.env.PART ?? '1'
   if (part === '1') await step('one crash while idle', async (n) => {
     const { serverPid } = r.facts()
@@ -153,16 +186,21 @@ export default async function faults(ctx) {
     n.kills = old.length
     await ended(n, ['node'], 'crashes')
   })
-  if (!bunMode && part === '3')
-    await step("Node's own server files on the host: deleted (for comparison)", async (n) => {
+  if (!bunMode && part === '3') for (const how of ['deleted', 'whole folder gone'])
+    await step(`Node's own server files on the host: ${how}`, async (n) => {
       const { serverPid } = r.facts()
       const s = `/home/tester/.orca-remote/orcad-${r.active()}`
       n.files = r.root(`ls -l '${s}'/*.js | head -60`, { ok: false }).split('\n').map((l) => l.split('/').at(-1))
-      r.root(`rm -f '${s}/orcad-server.js' '${s}/orcad.js'; ls '${s}' > /tmp/left.txt`)
+      n.pid = serverPid
+      r.root(how === 'deleted' ? `rm -f '${s}/orcad-server.js' '${s}/orcad.js'` : `rm -rf '${s}'`)
+      n.gone = r.root(`ls '${s}/orcad-server.js' '${s}/orcad.js' 2>&1 | grep -c 'No such'`, { ok: false })
+      must(n.gone === '2', `still there: ${n.gone}`)
       r.root(`kill -9 ${serverPid}`)
       await settle(n, [serverPid], 300000, any)
-      await ended(n, ['node'], 'node-deleted')
+      await ended(n, ['node'], `node-${how.replaceAll(' ', '-')}`)
+      await byItself(n, s)
     })
+  if (!bunMode && part === '3') await unreadable('node')
   if (!bunMode) return
   for (const how of part === '1' ? ['idle', 'busy'] : [])
     await step(`hang while serving (${how})`, async (n) => {
@@ -212,7 +250,9 @@ export default async function faults(ctx) {
     await step(`the server's program on the host: ${name}`, async (n) => {
       await reset('bun', n)
       const { serverPid } = r.facts()
-      r.root(f(slot()))
+      n.pid = serverPid
+      const s = slot()
+      r.root(f(s))
       n.damaged = r.slotSha()
       n.mode = hx('h1', `ls -l "$(cat /var/lab/name)/orcad"`, { ok: false })
       must(n.damaged !== r.SHA || !/^-rwx/.test(n.mode), 'nothing was damaged')
@@ -220,6 +260,7 @@ export default async function faults(ctx) {
       await settle(n, [serverPid], 300000, any)
       // Bun is fine here only when its program is the published one again; allThere reads that from the running process.
       await ended(n, ['node', 'bun'], `damage-${name.replaceAll(' ', '-')}`)
+      await byItself(n, s)
     })
   if (part === '3') await step('the prepared program is damaged before the switch', async (n) => {
     await prepared(n)
@@ -231,6 +272,7 @@ export default async function faults(ctx) {
     await settle(n, [], 300000, any)
     await ended(n, ['node', 'bun'], 'damaged-before')
   })
+  if (part === '3') { await step('back on Bun', (n) => reset('bun', n)); await unreadable('bun') }
   fs.writeFileSync(`${OUT}/host-record.json`, JSON.stringify(r.record(), null, 1))
   log('faults done')
 }

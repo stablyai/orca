@@ -16,7 +16,7 @@ export const RELEASE = process.env.RELEASE === '1'
 let APP = process.env.OLDAPP || process.env.APPBIN
 export const newApp = () => (APP = process.env.APPBIN)
 export const oldApp = () => (APP = process.env.OLDAPP)
-export const extraEnv = {}
+export const extraEnv = process.env.GOODFILE ? { ORCA_BUN_LINUX_SERVER_URL: process.env.GOODFILE, ORCA_BUN_LINUX_SERVER_ARM64_URL: process.env.GOODFILE } : {}
 export const VERSION = process.env.VERSION,
   REL = process.env.REL
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
