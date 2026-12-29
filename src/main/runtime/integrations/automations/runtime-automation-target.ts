@@ -215,6 +215,7 @@ export function assertThreadReplies(
 ): void {
   if (
     next?.resultsTo === 'thread' &&
+    !next.chat &&
     current?.bot?.resultsTo !== 'thread' &&
     !hostAnswersThreads(on) &&
     !takesThreadReplies()
@@ -240,8 +241,12 @@ export function requireCreatableAutomationBot(
   return bot
 }
 
-/** One of a bot's chats that takes mail, by its id from `orca bot chats`; null when it is gone. */
-export type BotChatLookup = (bot: Bot, id: string) => Promise<{ title: string | null } | null>
+/** One of a bot's chats that takes mail, by its id from `orca bot chats`; null when it is gone.
+ *  inThread: it answers a thread in one of the bot's apps. */
+export type BotChatLookup = (
+  bot: Bot,
+  id: string
+) => Promise<{ title: string | null; inThread?: boolean } | null>
 
 export function botChatGone(botName: string, id: string): string {
   return `${botName} has no chat chat:${id} that takes mail, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(botName)}\` lists.`
@@ -264,22 +269,41 @@ export async function withCheckedBotChat(
   if (!target?.chat) {
     return target
   }
-  if (saved?.chat && target.chat.sessionId === saved.chat.sessionId) {
+  const toThread = target.resultsTo === 'thread'
+  if (
+    saved?.chat &&
+    target.chat.sessionId === saved.chat.sessionId &&
+    (!toThread || saved.chat.toConversation)
+  ) {
     // Clients can't send homeIfGone or toConversation, so the saved chat keeps the host's choice.
-    return { ...target, chat: saved.chat }
+    const { toConversation, ...chat } = saved.chat
+    // A person who chose the chat's thread turns that off with none; a wait's own thread stays.
+    const answersThere = toConversation && (target.resultsTo !== 'none' || chat.homeIfGone)
+    return {
+      ...target,
+      ...(toThread ? { resultsTo: 'chat' as const } : {}),
+      chat: { ...chat, ...(answersThere ? { toConversation } : {}) }
+    }
   }
   const { sessionId } = target.chat
   const chat = bot ? await lookup(bot, sessionId) : null
   if (!bot || !chat) {
     throw new Error(botChatGone(bot?.name ?? 'This bot', sessionId))
   }
+  if (toThread && !chat.inThread) {
+    throw new Error(
+      `chat:${sessionId} answers no thread, so its results can't go to one. Pick a chat that does, or another --results-to.`
+    )
+  }
   return {
     ...target,
+    // Saved the way a wait made in a thread is: the run's own answer goes to the chat's thread.
+    ...(toThread ? { resultsTo: 'chat' as const } : {}),
     chat: {
       sessionId,
       ...(chat.title ? { title: chat.title } : {}),
       ...(target.chat.homeIfGone ? { homeIfGone: true as const } : {}),
-      ...(target.chat.toConversation ? { toConversation: true as const } : {})
+      ...(toThread || target.chat.toConversation ? { toConversation: true as const } : {})
     }
   }
 }
