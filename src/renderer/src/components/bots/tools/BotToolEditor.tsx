@@ -267,7 +267,7 @@ export function BotToolEditor({
           {'folder' in context && !words ? (
             <BotToolExecutionContext context={context} host={host} />
           ) : null}
-          {!saved && (!heading || !expanded || unread || pending || pasteError || many) ? (
+          {!saved && (!expanded || unread || pending || pasteError || many) ? (
             <BotToolSourceField
               value={source}
               onChange={(text, pasted) => {
