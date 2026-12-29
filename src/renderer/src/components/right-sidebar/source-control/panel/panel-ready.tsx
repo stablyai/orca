@@ -221,7 +221,12 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             projectId={props.activeWorktree.projectId}
             hostId={props.activeWorktree.hostId}
           />
-          <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
+          <SourceControlPanelContent
+            {...props}
+            fileListHeader={fileListHeader}
+            graphSupport={graphSupport}
+            onOpenGitGraph={openGraph}
+          />
         </div>
 
         <Collapse open={selectedKeys.size > 0} className="shrink-0">
