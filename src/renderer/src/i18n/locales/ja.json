@@ -3494,6 +3494,7 @@
         "provisioningVm": "VMをプロビジョニング中…",
         "settingUpWorkspace": "ワークスペースをセットアップ中…",
         "preparingWorkspace": "ワークスペースを準備中…",
+        "creatingNewWorkspace": "新しいワークスペースを作成中",
         "creatingWorktree": "ワークツリーを作成中…",
         "fetchingBaseBranch": "ベースブランチを取得中…",
         "checkingVmEnvironment": "VM 環境を確認中…",
@@ -3823,7 +3824,8 @@
           "branch": "変更前: {{branch}}",
           "mr": "変更前: MR !{{number}}",
           "pr": "変更前: PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "セットアップスクリプトまたはその実行設定が別の場所で変更されました。確認してから、もう一度作成してください。"
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "ドロップされたファイルのアップロードに失敗しました。",
@@ -8217,10 +8219,6 @@
           "linkedWorkspaceWarning_one": "このプロジェクト内の {{count}} 件のワークスペースも Orca から削除されます。",
           "openTerminalWarning_one": "このプロジェクト内で開いている {{count}} 個のターミナルが閉じられます。"
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "サイドバーから非表示",
-          "88d402b71d": "オンボーディングチェックリスト"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "折りたたむ",
           "showMore_other": "さらに {{count}} 行を表示",
@@ -9524,8 +9522,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Orca を並列 Agent 作業に活用するためのコアワークフローを完了します。",
-            "48a9e5ef2d": "はじめる",
-            "f3b5ffb2a6": "チェックリストを非表示"
+            "48a9e5ef2d": "はじめる"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}}/{{value1}} のセットアップ手順が完了しました"
@@ -24525,7 +24522,10 @@
         "updateHostToSwitchAgents": "切り替えるには {{host}} を新しいバージョンに更新する必要があります",
         "hostOff": "{{host}} ではまだ Agent を切り替えられません",
         "serverOff": "このサーバーではまだ Agent を切り替えられません",
-        "hostUnreachable": "{{host}} に接続できないため、現在は Agent を切り替えられません"
+        "hostUnreachable": "{{host}} に接続できないため、現在は Agent を切り替えられません",
+        "clearUnconfirmed": "保留中の Agent 切り替えがクリアされたことを Orca が確認できませんでした。チャットを確認してください。",
+        "clearFailed": "保留中の Agent 切り替えをクリアできませんでした。",
+        "saveFailed": "Agent の切り替えを保存できませんでした。もう一度お試しください。"
       },
       "attachment": {
         "preview": "添付ファイルをプレビュー"
@@ -25117,6 +25117,7 @@
         "bareGitHubReferencesSearchPreview": "プレビュー"
       },
       "voice": {
+        "setupFailed": "音声入力を設定できませんでした。",
         "dictationLanguage": {
           "unsupported": "{{model}} は{{language}}に対応していないため、言語を自動で判定します。",
           "auto": "自動検出",
@@ -25198,6 +25199,7 @@
             "parakeetV3": "高速。ヨーロッパの {{languages}} 言語。",
             "parakeetV2": "高速。英語専用で、英語では最も正確です。",
             "parakeetUnifiedEn": "英語のみ。話すそばから文字が表示されます。",
+            "qwen3Asr": "広東語やヒンディー語を含む {{languages}} 言語を自動的に検出します。",
             "whisperTiny": "最小のダウンロード。音声入力のお試しに。",
             "whisperTurbo": "最多の約 100 言語。GPU がないと低速です。",
             "senseVoice": "高速。中国語、日本語、韓国語向け。",
@@ -30852,7 +30854,9 @@
       "autoMovedNoticeSkipped_other": "{{count}} 件のプロジェクトは、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
       "autoMovedNoticeSkippedNamed_one": "{{count}} 件のプロジェクト（{{names}}）は、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
       "autoMovedNoticeSkippedNamed_other": "{{count}} 件のプロジェクト（{{names}}）は、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} ほか {{others}} 件"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} ほか {{others}} 件",
+      "autoMovedNoticeChats_other": "開いているチャットは引き続きこのコンピュータにあります。サイドバーの「WSL ホストに移動済み」の下に表示されます。",
+      "showChats_other": "チャットを表示"
     },
     "bridgePrompt": {
       "label": "プロジェクトを {{distro}} ホストに移動",
@@ -34149,6 +34153,7 @@
       "hostNeedsUpdate": "{{bot}} がこれを行うには Orca の更新が必要です。",
       "errors": {
         "notFound": "この Webhook は削除されました。",
+        "goneOrNotShared": "この Webhook は削除されたか、あなたと共有されていません。",
         "unavailable": "Webhook は現在利用できません。",
         "signedOut": "Orca からサインアウトしているため一時停止中です。"
       },
@@ -35020,7 +35025,8 @@
         "settingUp": "セットアップ中",
         "reconnectAccount": "{{email}} を再接続",
         "chooseAccounts": "アカウントを選択…",
-        "accounts": "アカウント"
+        "accounts": "アカウント",
+        "whoNoteOwner": "{{name}} に質問できる人は誰でも、{{owner}} さんのメール、カレンダー、ファイルの閲覧や送信をボットに頼めます。"
       },
       "copied": "コピーしました。Google 管理者に送信してください。",
       "share": {
@@ -36054,6 +36060,11 @@
         "ask": "{{owner}} さんに、Microsoft に一度サインインするよう頼んでください。それまで {{name}} は Teams で回答できません。",
         "unnamed": "このボットのオーナーが Microsoft に一度サインインする必要があります。それまで {{name}} は Teams で回答できません。"
       }
+    },
+    "member": {
+      "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
+      "adminOnly": "この操作は管理者のみが行えます。",
+      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
     }
   },
   "speechModelUpdate": {
@@ -36066,6 +36077,11 @@
       "installTooltip": "1 回のみのダウンロード · {{size}} MB",
       "downloading": "音声入力を準備中",
       "downloadingTooltip": "{{done}} / {{size}} MB",
+      "english": "英語",
+      "european": "ヨーロッパ 25 言語",
+      "cjk": "CJK + 英語",
+      "allLanguages": "約 100 言語すべて",
+      "advanced": "設定 → 音声 · クラウドと詳細設定",
       "ready": "音声入力の準備ができました。<kbd></kbd> を押してください",
       "readyNoShortcut": "音声入力の準備ができました。",
       "failed": "ダウンロードが停止しました。接続を確認してください。",
