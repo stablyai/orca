@@ -57,4 +57,53 @@ describe('summarizeMcpServer', () => {
       NODE_ENV: 'production'
     })
   })
+
+  it('masks Google and Gemini API keys even under non-secret env key names', () => {
+    const googleKey = ['AIza', 'SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q'].join('')
+    const summary = summarizeMcpServer('gemini-tools', {
+      command: 'npx',
+      env: {
+        GEMINI_KEY: googleKey,
+        MAPS_ENDPOINT: `https://maps.googleapis.com/maps/api/place?key=${googleKey}`,
+        GEMINI_MODEL: 'gemini-2.5-pro'
+      }
+    })
+
+    expect(summary.status).toBe('enabled')
+    expect(summary.env).toEqual({
+      GEMINI_KEY: '••••••••',
+      MAPS_ENDPOINT: '••••••••',
+      GEMINI_MODEL: 'gemini-2.5-pro'
+    })
+  })
+
+  it('masks xAI (Grok) API keys without touching lookalikes', () => {
+    const key40 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-')
+    const key80 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'.repeat(2)].join('-')
+    const summary = summarizeMcpServer('grok-tools', {
+      command: 'npx',
+      env: {
+        XAI_KEY: key40,
+        GROK_CONFIG: `endpoint=https://api.x.ai/v1 key=${key80}`,
+        GROK_PACKAGE: '@xai-official/grok',
+        GROK_HEADER: 'xai-grok-cli',
+        SHORT_XAI: 'xai-short123',
+        PREFIXED_XAI: `my${key40}`,
+        SUFFIXED_XAI: `${key40}-suffix`,
+        GROK_MODEL: 'grok-4'
+      }
+    })
+
+    expect(summary.status).toBe('enabled')
+    expect(summary.env).toEqual({
+      XAI_KEY: '••••••••',
+      GROK_CONFIG: '••••••••',
+      GROK_PACKAGE: '@xai-official/grok',
+      GROK_HEADER: 'xai-grok-cli',
+      SHORT_XAI: 'xai-short123',
+      PREFIXED_XAI: `my${key40}`,
+      SUFFIXED_XAI: `${key40}-suffix`,
+      GROK_MODEL: 'grok-4'
+    })
+  })
 })

@@ -110,7 +110,8 @@ export type BrowserFillResult = { filled: string }
 export type BrowserTypeResult = { typed: boolean }
 export type BrowserSelectResult = { selected: string }
 export type BrowserScrollResult = { scrolled: 'up' | 'down' }
-export type BrowserBackResult = { url: string; title: string }
+/** `moved` is false when history had no page in that direction; older hosts never send it. */
+export type BrowserBackResult = { url: string; title: string; moved?: boolean }
 export type BrowserReloadResult = { url: string; title: string }
 export type BrowserStopResult = { url: string; title: string }
 export type BrowserFindInPageResult = { activeMatchOrdinal: number; matches: number }
@@ -169,7 +170,11 @@ export type BrowserScreencastResult =
   | BrowserScreencastViewportUpdateFailedResult
   | BrowserScreencastErrorResult
 
-export type BrowserEvalResult = { result: string; origin: string }
+export type BrowserEvalResult = {
+  result: string
+  origin: string
+  resultEncoding?: 'string' | 'json'
+}
 
 export type BrowserTabInfo = {
   generation?: number

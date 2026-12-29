@@ -114,7 +114,7 @@ export function captureGitHubImageUpload(
           signal
         )
       }
-      const result = await call<{ url: string }>(
+      const result = await call(
         'github.uploadAttachment',
         {
           uploadId,
