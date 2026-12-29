@@ -27,7 +27,11 @@ import {
 } from './git-blob-read'
 import { readWorktreeFile } from './worktree-file-read'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
-import { isUnfetchedBlobError, readStagedRenameSource } from './staged-rename-source'
+import {
+  isUnfetchedBlobError,
+  readStagedRenameSource,
+  readUnstagedRenameSource
+} from './staged-rename-source'
 import {
   findContainingSubmodule,
   listSubmodulePaths,
@@ -378,9 +382,38 @@ async function loadDiff(
         }
         // Neither rename settings nor the source path's attributes are in the destination stamp.
         checkedRenames = true
-        const source = await readStagedRenameSource(
+        const renameEnv = offlineGitEnv()
+        const onRenameError = (error: unknown): undefined => {
+          options.signal?.throwIfAborted()
+          if (isUnfetchedBlobError(error)) {
+            return undefined
+          }
+          throw new UnreadableGitBlobError(target, 'HEAD')
+        }
+        // `git add -N` renames are unstaged, so --cached rename detection misses them.
+        const source =
+          (await readStagedRenameSource(worktreePath, target, options, renameEnv).catch(
+            onRenameError
+          )) ??
+          (await readUnstagedRenameSource(worktreePath, target, options, renameEnv).catch(
+            onRenameError
+          ))
+        if (!source) {
+          return head
+        }
+        const original = blobConversion(worktreePath, source, options, 'checkout')
+        return readGitSide(worktreePath, 'HEAD', source, options, original, false)
+      }
+      // An intent-to-add entry at the destination holds the 0-byte blob; `git diff` compares the index source.
+      const readIndexSide = async (): Promise<GitBlobReadResult> => {
+        const index = await readIndexBlob(filePath)
+        if (index.content !== '' || index.failed || !index.exists) {
+          return index
+        }
+        checkedRenames = true
+        const source = await readUnstagedRenameSource(
           worktreePath,
-          target,
+          filePath,
           options,
           offlineGitEnv()
         ).catch((error: unknown) => {
@@ -388,17 +421,13 @@ async function loadDiff(
           if (isUnfetchedBlobError(error)) {
             return undefined
           }
-          throw new UnreadableGitBlobError(target, 'HEAD')
+          throw new UnreadableGitBlobError(filePath, 'HEAD')
         })
-        if (!source) {
-          return head
-        }
-        const original = blobConversion(worktreePath, source, options, 'checkout')
-        return readGitSide(worktreePath, 'HEAD', source, options, original, false)
+        return source ? readIndexBlob(source) : index
       }
       blobs = await Promise.all([
         // Only the editor names a file as the disk does; other callers pass Git's own spelling.
-        compareAgainstHead ? readHeadSide() : readIndexBlob(filePath),
+        compareAgainstHead ? readHeadSide() : readIndexSide(),
         readWorktreeFile(worktreePath, filePath, options)
       ])
     }
