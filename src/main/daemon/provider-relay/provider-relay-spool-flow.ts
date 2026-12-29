@@ -88,7 +88,10 @@ async function replaySpoolFileRecordsFlow(
   let highest = replay.after
   const sent: number[] = []
   const outcome = await replaySpoolFileFlow({
-    ...replay,
+    path: replay.path,
+    after: replay.after,
+    current: replay.current,
+    onCancel: replay.onCancel,
     deliver: (record) => {
       if (record.seq <= highest || !replay.index.has(record.seq)) {
         return true

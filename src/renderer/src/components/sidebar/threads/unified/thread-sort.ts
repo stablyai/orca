@@ -19,7 +19,12 @@ export function threadSortTime(
       return sent
     }
     const state = (present ? present(thread) : thread).currentAgentState
-    if (state && state !== 'blocked' && state !== 'waiting') {
+    if (
+      state &&
+      state !== 'blocked' &&
+      state !== 'waiting' &&
+      thread.waitingWorkers?.length !== 0
+    ) {
       // A subagent waiting for you brings its running parent back.
       return Math.max(sent, ...(thread.waitingWorkers ?? []).map((row) => row.latestTimestamp))
     }

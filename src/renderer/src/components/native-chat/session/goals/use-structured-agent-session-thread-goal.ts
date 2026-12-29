@@ -8,10 +8,7 @@ import {
   agentSessionThreadGoalReport
 } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-report'
 import type { AgentSessionOptionsResult } from '../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type {
-  AgentSessionThreadGoalChange,
-  AgentSessionThreadGoalResult
-} from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import {
   agentSessionThreadGoalFailureOutcome,
   type AgentSessionThreadGoalOutcome
@@ -82,11 +79,9 @@ export function useStructuredAgentSessionThreadGoal(args: {
       const isCurrent = capturePresentation()
       return await runWithFinally(
         async (): Promise<AgentSessionThreadGoalOutcome> => {
-          const outcome = await write<AgentSessionThreadGoalResult>(
-            'agentSession.threadGoal',
-            'agentSession.threadGoal',
-            { change: request }
-          )
+          const outcome = await write('agentSession.threadGoal', 'agentSession.threadGoal', {
+            change: request
+          })
           if (outcome.kind === 'done') {
             return 'accepted'
           }

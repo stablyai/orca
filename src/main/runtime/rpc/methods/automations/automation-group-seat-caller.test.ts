@@ -122,12 +122,11 @@ describe('group room seat automation caller authorization', () => {
       }
     } as unknown as StructuredAgentSessionHost
     setStructuredAgentSessionHost(host)
+    const orchestration = { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db }
+    const hostPart = { getRuntimeId: () => 'test-runtime' }
     const runtimeFields = {
       bots: { list: () => [BOT_A, BOT_B] },
-      getRuntimeId: () => 'test-runtime',
-      parts: { browser: noClientBrowserPages },
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDb: () => db,
+      parts: { host: hostPart, orchestration, browser: noClientBrowserPages },
       listAutomationRuns: () => [],
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       automationOwnerPrecondition: () => null,

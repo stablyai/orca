@@ -112,12 +112,17 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     return this.passes.whenIdle(mailboxHandle)
   }
 
-  /** The chat a pass would hand this mailbox's mail to now: it owns the mailbox, is attached, and
-   *  isn't holding agent mail. Null when a pass would park it instead. */
+  /** The chat a pass would hand this mailbox's mail to now: it owns the mailbox, is attached, still
+   *  has its workspace, and isn't holding agent mail. Null when a pass would park it instead. */
   receiving(mailboxHandle: string): string | null {
     const id = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId
     const { host } = this.deps
-    return id && host.currentFence(id) !== null && !host.mailHeld?.(id, mailboxHandle) ? id : null
+    return id &&
+      host.currentFence(id) !== null &&
+      !host.chatGone?.(id) &&
+      !host.mailHeld?.(id, mailboxHandle)
+      ? id
+      : null
   }
 
   /** A pass is handing this mailbox's mail to its chat now: what it sends isn't in the chat's

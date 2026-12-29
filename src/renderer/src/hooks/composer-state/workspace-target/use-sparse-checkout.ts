@@ -40,16 +40,6 @@ export function useSparseCheckout({
   const presets =
     (executionHostId && presetsByRepo[sparsePresetCacheKey(repoId, executionHostId)]) || NO_PRESETS
 
-  if (
-    initial &&
-    picked?.id === initial.presetId &&
-    executionHostId &&
-    presetsByRepo[sparsePresetCacheKey(repoId, executionHostId)] &&
-    !presets.some((preset) => preset.id === picked.id)
-  ) {
-    setPicked(null)
-  }
-
   // Load before a pick: the list in Advanced is always visible.
   useEffect(() => {
     if (!enabled || !repoId || !isGit || connectionId || !executionHostId) {

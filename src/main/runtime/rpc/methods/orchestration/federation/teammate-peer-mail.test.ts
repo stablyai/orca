@@ -210,7 +210,7 @@ describe("a teammate's bots and the agent shared with them", () => {
       params.waitMs = Math.min(Number(params.waitMs ?? 0), 100)
     }
     if (method === 'status.get') {
-      const status = owner.runtime.getStatus()
+      const status = owner.runtime.parts.host.getStatus()
       return {
         id: 'status',
         ok: true,
@@ -219,7 +219,7 @@ describe("a teammate's bots and the agent shared with them", () => {
           capabilities: ownerCapabilities(status.capabilities ?? []),
           hostDescriptor: { installationId: 'install_owner' }
         },
-        _meta: { runtimeId: owner.runtime.getRuntimeId() }
+        _meta: { runtimeId: owner.runtime.parts.host.getRuntimeId() }
       }
     }
     const principal = botSharePrincipalOf(shareDevice)
@@ -301,8 +301,8 @@ describe("a teammate's bots and the agent shared with them", () => {
 
   afterEach(async () => {
     await ownerServer?.stop()
-    dana.runtime.stopOrchestrationFederationRelay()
-    owner.runtime.stopOrchestrationFederationRelay()
+    dana.runtime.parts.orchestration.stopOrchestrationFederationRelay()
+    owner.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     dana.db.close()
     owner.db.close()
     setSharedHosts(null)
@@ -361,7 +361,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     call('pairedServerAsks.setServerAccess', { environmentId, allowed })
   /** Dana's computer listens to the share, as it does once one of her agents is active. */
   async function danaListens(count = 1): Promise<void> {
-    dana.runtime.ensureOrchestrationFederationRelay()
+    dana.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
     await vi.waitFor(() =>
       expect(listeningClients(owner.runtime, 'install_dana')).toHaveLength(count)
     )
