@@ -1,11 +1,8 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  parseOrcaChatLink,
-  type OrcaChatLink
-} from '../../../../../shared/native-chat/links/orca-chat-link'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { parseOrcaChatLink, type OrcaChatLink } from '#shared/native-chat/links/orca-chat-link'
 import {
   openDesktopStructuredSession,
   structuredSessionOpenFeedback

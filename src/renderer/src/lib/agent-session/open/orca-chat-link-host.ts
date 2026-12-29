@@ -1,10 +1,10 @@
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   runtimeHostContactForEntry,
   type RuntimeHostContact
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+} from '#shared/remote-runtime/host-status/runtime-host-contact'
 import { readLocalPeerFingerprint } from './remote-paired-server-redirect'
 
 /** At launch Orca loads its pairings and connects to them by itself; a link waits this long for it. */

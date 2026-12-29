@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { nativeChatMailItemId } from './native-chat-mail-item'
 
 function mail(itemId: string, ...messageIds: string[]): AgentJournalRenderItem {

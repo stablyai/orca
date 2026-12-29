@@ -2,10 +2,7 @@
 import type { ComponentPropsWithoutRef, ElementType, ReactNode } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import { openOrcaChatLink } from '@/lib/agent-session/open/open-orca-chat-link'
-import {
-  isOrcaChatLinkLike,
-  parseOrcaChatLink
-} from '../../../../../shared/native-chat/links/orca-chat-link'
+import { isOrcaChatLinkLike, parseOrcaChatLink } from '#shared/native-chat/links/orca-chat-link'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 // Sanitize drops `orca:` hrefs, so the target rides a span, as an item link's number does.

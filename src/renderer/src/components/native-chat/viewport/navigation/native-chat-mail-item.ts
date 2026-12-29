@@ -1,5 +1,5 @@
-import { orchestrationMailNotice } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** The loaded chat item that delivered one orchestration message; one item can carry several. */
 export function nativeChatMailItemId(
