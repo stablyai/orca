@@ -12,3 +12,8 @@ MUST HOLD in every case
   At most one reinstall for a missing program: the folder is created anew once and not again in the 3 minutes after.
 VOID: a case whose files were not really gone or changed, or whose server was not really killed.
 A failed case blocks. Judged once.
+
+VERDICT, run 52621023352: NOT MET.
+Held on x64 and arm64: all six Bun cases, and Node's server files deleted.
+Failed on x64 and arm64: Node, whole folder gone. No server for 5 minutes and the card said Connected; after a connect by hand Node was back in 3 seconds with nothing lost. It was the second loss on one SSH connection, and the fix reinstalls once per connection. The Bun cases each began with an app restart, so none of them met that limit.
+Unreadable folder: all four jobs are marked failed by a check stricter than the rule. It also compared the time stamp of the slot's folder, which changed after access came back. By the recorded values the rule holds: while unreadable nothing changed, afterwards the same slot folder and program file (inode, time, size) serve, nothing is held against Bun, and the server came back by itself. Files other than the program were not compared one by one.
