@@ -5,6 +5,7 @@ import { OWNER_MESSAGE_LIMITS, type OwnerMessage } from '#shared/owner-messages/
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { createOwnerMessageHostReads } from './owner-message-host-reads'
 import {
+  isOwnerMessageHostListingSettled,
   readOwnerMessageHosts,
   readUnreadableOwnerMessageHosts,
   retryOwnerMessageHostListing,
@@ -18,7 +19,7 @@ type OwnerMessagesSnapshot = {
   messages: readonly HostedOwnerMessage[]
   failedHosts: readonly OwnerMessageHost[]
   omitted: number
-  /** A listed host has not answered its first read yet. */
+  /** A host has not answered its first read yet, or the host list is still settling. */
   pending: boolean
 }
 
@@ -43,7 +44,7 @@ function publish(): void {
   const messages: HostedOwnerMessage[] = []
   const failedHosts: OwnerMessageHost[] = []
   let omitted = 0
-  let pending = false
+  let pending = !isOwnerMessageHostListingSettled()
   for (const host of readOwnerMessageHosts()) {
     const read = hostReads.reads.get(host.hostId)
     if (read?.failed) {
@@ -112,7 +113,6 @@ export function useOwnerMessageReadGaps(): Pick<
   return useSyncExternalStore(subscribe, readSnapshot)
 }
 
-/** Retry: lists the servers again, and reads again only the hosts whose read failed. */
 export function retryOwnerMessages(): void {
   retryOwnerMessageHostListing()
   for (const read of hostReads.reads.values()) {

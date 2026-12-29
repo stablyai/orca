@@ -22,7 +22,6 @@ export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
   return hasReadState(entry) && !entry.read
 }
 
-/** The fields counting and Unreads read; placeholder rows in fixtures carry only these. */
 export type ActivityInboxCountedRow = Pick<ActivityInboxEntry, 'gone' | 'openedOnly'> & {
   read?: boolean
   todo?: true
