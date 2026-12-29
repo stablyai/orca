@@ -1,7 +1,7 @@
 // The desktop's pending comments on an item: sent through the bot's host, a failure as a toast.
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botSharePersonName } from '../../../../../../shared/bots/chats/bot-home-of'
 import {
@@ -109,7 +109,8 @@ export function useBotItemPendingComments(
         name: botSharePersonName({ shareViewer }, shareViewer.accountId)
       }
     : undefined
-  return usePendingComments(`${botRefKey(bot)}\0${uid}`, events, {
+  // Not by bot: a comment sent as the item goes to another bot stays with the item.
+  return usePendingComments(`${bot.hostId}\0${uid}`, events, {
     prepareAttachments: (entry) => {
       if (
         !attachSession?.runtimeEnvironmentId ||
