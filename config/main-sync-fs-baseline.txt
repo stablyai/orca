@@ -26,6 +26,7 @@
 1 src/main/automations/external-managers/external-manager-discovery.ts
 2 src/main/bots/access/bot-access-request-watch.ts
 1 src/main/bots/look-around/bot-look-around-store.ts
+1 src/main/bots/team-share/bot-share-roles.ts # one read of one small file on first use; who may do what is asked on every call, which cannot wait
 2 src/main/bots/tools/bot-tool-credentials.ts
 1 src/main/bots/tools/bot-tool-secret-scrub.ts
 1 src/main/bots/tools/bot-tools-claude-sign-in-folder.ts # claudeSignInFolder moved from bot-tools-host.ts
