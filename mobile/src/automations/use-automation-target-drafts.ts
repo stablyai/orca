@@ -7,21 +7,22 @@ export function useAutomationTargetDrafts() {
       string,
       Pick<
         AutomationDraft,
-        'setupId' | 'workspaceMode' | 'workspaceId' | 'agentId' | 'reuseSession'
+        'setupId' | 'workspaceMode' | 'workspaceId' | 'agentId' | 'reuseSession' | 'baseBranch'
       >
     >()
   )
   return (current: AutomationDraft, patch: Partial<AutomationDraft>): AutomationDraft => {
     const key = (value: AutomationDraft, depth: number) =>
       JSON.stringify([value.setupId, value.workspaceMode, value.workspaceId].slice(0, depth))
-    const { setupId, workspaceMode, workspaceId, agentId, reuseSession } = current
+    const { setupId, workspaceMode, workspaceId, agentId, reuseSession, baseBranch } = current
     for (const depth of [1, 2, 3]) {
       targetDrafts.current.set(key(current, depth), {
         setupId,
         workspaceMode,
         workspaceId,
         agentId,
-        reuseSession
+        reuseSession,
+        baseBranch
       })
     }
     const next = { ...current, ...patch }
@@ -31,7 +32,10 @@ export function useAutomationTargetDrafts() {
       ...(key(next, 3) === key(current, 3)
         ? {}
         : (targetDrafts.current.get(key(next, depth)) ?? patch)),
-      ...(setupId !== next.setupId ? { baseBranch: '' } : {}),
+      baseBranch:
+        setupId === next.setupId
+          ? baseBranch
+          : (targetDrafts.current.get(key(next, 1))?.baseBranch ?? ''),
       targetEdited: true
     }
   }
