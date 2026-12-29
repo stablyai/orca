@@ -53,9 +53,9 @@ export const MANY_WORKSPACES = [
   ...WORKSPACES,
   ...[
     'fix-connectors-say-so-when-a-long-approval-is-waiting',
-    'cart-badge',
-    'payment-retries',
-    'mobile-nav',
+    'ana/cart-badge',
+    'ana/payment-retries',
+    'ana/mobile-nav',
     'invoice-export',
     'dark-mode',
     'rate-limits',
@@ -172,6 +172,7 @@ export function StartPage({
               options={options}
               value={place}
               workspaces={workspaces}
+              readLastUsed={() => workspaces[1] ?? null}
               isGit
               onChange={setPlace}
               onName={noop}
