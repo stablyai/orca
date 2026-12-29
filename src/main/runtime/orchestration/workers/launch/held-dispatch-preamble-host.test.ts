@@ -162,7 +162,7 @@ it('chooses the form inside the chat task send that follow-ups take (#45461)', a
   })
   const assignee = formatOrcaSessionAddress(SESSION_ID)
   const runtime = new OrcaRuntimeService(null)
-  vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
+  vi.spyOn(runtime.parts.orchestration, 'getTerminalOrchestrationCliTarget').mockReturnValue({
     cliCommand: 'orca',
     runsOnNativeWindows: false
   })
