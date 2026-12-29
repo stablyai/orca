@@ -1,9 +1,9 @@
-import { useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useAppScreenFocus, useAppScreenFocused } from '../navigation/use-app-screen-focus'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
@@ -25,12 +25,12 @@ import {
 import { hostEndpointLabel } from '../transport/hosts/host-endpoint-label'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
 import { removeHostAndCloseClient } from '../host-catalog/host-removal-lifecycle'
-import { loadHostCatalog } from '../host-catalog/host-store'
+import { loadHostCatalog, rereadHostCatalog } from '../host-catalog/host-store'
 import { canRemove, type HomeComputer } from '../account/computers/account-computers'
 import { useOpenMobileHostEdit } from '../host-screen/identity/use-open-mobile-host-edit'
 import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
-import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
+import { openPairingWithCode } from '../pairing/open-pairing-with-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import {
   usePhoneComputersState,
@@ -50,7 +50,7 @@ import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
-import { BotOpeningToast } from './bots/BotOpeningToast'
+import { HomeBottomNotices } from './HomeBottomNotices'
 import { botLinkPublishGeneration, subscribeToPendingBotLink } from '../bots/links/pending-bot-link'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
@@ -63,10 +63,8 @@ import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
 function useHomeFocus(cancelBot: () => void): boolean {
-  const [focused, setFocused] = useState(true)
-  useFocusEffect(
+  useAppScreenFocus(
     useCallback(() => {
-      setFocused(true)
       let generation = botLinkPublishGeneration()
       const unsubscribe = subscribeToPendingBotLink(() => {
         const latest = botLinkPublishGeneration()
@@ -78,11 +76,10 @@ function useHomeFocus(cancelBot: () => void): boolean {
       return () => {
         unsubscribe()
         cancelBot()
-        setFocused(false)
       }
     }, [cancelBot])
   )
-  return focused
+  return useAppScreenFocused()
 }
 
 export function MobileHomeScreen() {
@@ -112,6 +109,7 @@ export function MobileHomeScreen() {
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
+  const [botsSubViewOpen, setBotsSubViewOpen] = useState(false)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
   // An older tap cannot open a chat after leaving Home or making another choice.
   const botTap = useRef(0)
@@ -129,11 +127,14 @@ export function MobileHomeScreen() {
     [cancelBot, switchTab]
   )
   const focused = useHomeFocus(cancelBot)
-  // What Home's bottom chrome covers: the tab bar, plus the Feed, Agents or Bots bar above it.
+  const automationsHasFab =
+    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
+  // What Home's bottom chrome covers: the tab bar, plus the open tab's bar or button above it.
   const barHeights: Partial<Record<HomeTabId, number>> = {
     feed: data.hostCatalog.length ? feedBarHeight : 0,
     agents: agentsBarHeight,
-    bots: botsBarHeight
+    bots: botsBarHeight,
+    automations: automationsHasFab ? FAB_CLEARANCE : 0
   }
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
@@ -142,7 +143,7 @@ export function MobileHomeScreen() {
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(
-    focused && !atStart && (openingBot || tab !== 'feed')
+    focused && !atStart && (openingBot || (tab !== 'feed' && !(tab === 'bots' && botsSubViewOpen)))
       ? () => {
           if (openingBot) {
             cancelBot()
@@ -171,7 +172,7 @@ export function MobileHomeScreen() {
       } else if (missing) {
         router.push('/pair-scan')
       } else if (host.credentialStatus === 'temporarily-unavailable') {
-        void loadHostCatalog()
+        void rereadHostCatalog()
           .then(setHostCatalog)
           .catch(() =>
             Alert.alert(
@@ -198,8 +199,9 @@ export function MobileHomeScreen() {
     [setActionTarget, setConfirmRemove]
   )
 
-  const openAutomations = useCallback(
-    (hostId: string) => openMobileAutomations(hostId),
+  const openAutomation = useCallback(
+    (hostId: string, automation: string, run?: string) =>
+      openMobileAutomations(hostId, { automation, run }),
     [openMobileAutomations]
   )
 
@@ -225,8 +227,7 @@ export function MobileHomeScreen() {
   const pairDesktop = useCallback(() => router.push('/pair-scan'), [router])
   const pastePairingCode = useCallback(
     (code: string) => {
-      handOffPastedPairingCode(code)
-      router.push('/pair-scan')
+      openPairingWithCode(code, router)
     },
     [router]
   )
@@ -285,8 +286,6 @@ export function MobileHomeScreen() {
 
   const newWorkspace = () =>
     data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
-  const automationsHasFab =
-    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   if (atStart) {
@@ -328,6 +327,8 @@ export function MobileHomeScreen() {
                     data={data}
                     bottomInset={spacing.xl}
                     active={id === tab}
+                    screenFocused={focused}
+                    onSubViewOpenChange={setBotsSubViewOpen}
                     onBarHeightChange={setBotsBarHeight}
                     onPairDesktop={pairDesktop}
                     onReconnect={reconnectHost}
@@ -377,7 +378,7 @@ export function MobileHomeScreen() {
                     hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     bottomInset={automationsBottomInset}
-                    onOpenAutomations={openAutomations}
+                    onOpenAutomation={openAutomation}
                     onHostChange={setAutomationsHostId}
                   />
                 )}
@@ -482,7 +483,7 @@ export function MobileHomeScreen() {
           onCancel={() => setConfirmRemove(null)}
         />
       </SafeAreaView>
-      <BotOpeningToast
+      <HomeBottomNotices
         message={agentActions.message}
         onCancel={tab === 'bots' ? null : cancelOpening}
         bottomInset={bottomCovered}

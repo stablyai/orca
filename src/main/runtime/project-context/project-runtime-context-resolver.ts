@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { AGENT_OWN_FOLDER_ENV } from '../../ai-vault/scan-service/session-scanner-service-env'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -55,6 +56,22 @@ export type ResolvedProjectRuntimeContext = {
   instructionsPath: string | null
   primaryMemberRepoIds: string[]
 }
+
+// Projects share one config across hosts, and Codex refuses to start on a missing CODEX_HOME.
+const UNUSABLE_WITH_WINDOWS_PATH = new Set<string>([
+  ...AGENT_OWN_FOLDER_ENV,
+  'CODEX_SQLITE_HOME',
+  'MIMOCODE_HOME',
+  'OPENCODE_CONFIG_DIR',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR'
+])
+
+// Only `C:\x`, `C:/x` and `\\server\x`: a value starting with slashes is an ordinary POSIX path.
+const isWindowsPathOnPosix = (name: string, value: string): boolean =>
+  process.platform !== 'win32' &&
+  UNUSABLE_WITH_WINDOWS_PATH.has(name) &&
+  /^(?:[a-z]:[\\/]|\\\\)/i.test(value)
 
 const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
   project: null,
@@ -216,7 +233,7 @@ export async function resolveProjectRuntimeContext(
 
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key)) {
+    if (isAllowedProjectSecretEnvName(key) && !isWindowsPathOnPosix(key, value)) {
       env[key] = value
     }
   }

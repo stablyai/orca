@@ -32,22 +32,31 @@ export type GitPathMutationEditorScope = {
 export type StageEditorScope = Omit<GitPathMutationEditorScope, 'repoTarget'> & {
   runtimeEnvironmentId: string | null
   hostId: string | null
+  gitHostId: string
 }
 
 /**
  * Stage what the user sees: an unsaved edit must reach disk before git add reads it.
  * `all` is a stage Git scopes itself; files its capped listing hides are staged as they are on disk.
+ * `includeStaged` also saves files whose only change is in the index, unless the listing is capped:
+ * there, files that a saved `.gitignore` exposes would be staged unseen.
  */
 export async function saveEditorsBeforeStage(
   scope: GitPathMutationEditorScope & { connectionId: string | undefined },
-  stagedPaths: readonly string[] | 'all'
+  stagedPaths: readonly string[] | 'all',
+  { includeStaged = false } = {}
 ): Promise<void> {
   const state = useAppStore.getState()
   const entries = state.gitStatusByWorktree[scope.worktreeId] ?? []
+  const savesStaged = includeStaged && !state.gitStatusHugeByWorktree[scope.worktreeId]
   const absentPaths = getWorkingTreeAbsentPaths(entries)
   const staged = stagedPaths === 'all' ? null : new Set(stagedPaths)
   const savedPaths = entries
-    .filter(isStageableStatusEntry)
+    .filter(
+      (entry) =>
+        isStageableStatusEntry(entry) ||
+        (savesStaged && entry.area === 'staged' && entry.status !== 'deleted')
+    )
     .map((entry) => entry.path)
     .filter((path) => !absentPaths.has(path) && (staged === null || staged.has(path)))
   if (savedPaths.length === 0) {
@@ -59,9 +68,18 @@ export async function saveEditorsBeforeStage(
   const gitHostId = getConnectionExecutionHostId(scope.connectionId)
   const hostId =
     resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state).hostId ?? gitHostId
-  const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
+  const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId, gitHostId }
+  await saveOwnEditors(stageScope, savedPaths)
+  await saveEditorsInOtherWindows(stageScope, savedPaths)
+}
+
+/** Saves this window's unsaved edits of these files, in tabs and in combined diffs. */
+export async function saveOwnEditors(
+  { worktreeId, worktreePath, runtimeEnvironmentId, hostId, gitHostId }: StageEditorScope,
+  savedPaths: readonly string[]
+): Promise<void> {
   for (const [saveSections, diff] of shownCombinedDiffSaves) {
-    const owner = resolveEditorModelOwner(diff, state)
+    const owner = resolveEditorModelOwner(diff, useAppStore.getState())
     if (
       diff.worktreeId === worktreeId &&
       owner.environmentId === runtimeEnvironmentId &&
@@ -70,15 +88,7 @@ export async function saveEditorsBeforeStage(
       await saveSections(new Set(savedPaths))
     }
   }
-  await saveOwnEditors(stageScope, savedPaths)
-  await saveEditorsInOtherWindows(stageScope, savedPaths)
-}
-
-/** Saves this window's unsaved edits of these files. */
-export async function saveOwnEditors(
-  { worktreeId, worktreePath, runtimeEnvironmentId, hostId }: StageEditorScope,
-  savedPaths: readonly string[]
-): Promise<void> {
+  // Read after the saves above: a tab can turn dirty while they run.
   const state = useAppStore.getState()
   // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
   const dirtyFiles = state.openFiles.filter(

@@ -50,8 +50,8 @@ function startOrca(history: RunHistory) {
   const rows: AgentTurnStatusRow[] = []
   let idle = false
   const host: AutomationRunTerminalHost = {
-    getTerminalHandleForPaneKey: () => 'term-1',
     parts: {
+      records: { getTerminalHandleForPaneKey: () => 'term-1' },
       window: { canOpenRunTerminals: () => graphAvailable },
       queries: {
         readTerminal: async () => ({ tail: idle ? ['DONE', '$ '] : ['working'] })

@@ -101,8 +101,35 @@ describe('orca bot chats close', () => {
     /** What happens after the agent stopped, before its tab goes. */
     const beforeTabGoes: { run?: () => Promise<unknown> } = {}
     const runtime = asRuntime({
-      bots: { list: () => bots, assertEnabled: () => {} },
       parts: {
+        bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          getExternalConversationSeam: () => ({
+            linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
+          }),
+          botItems: {
+            itemWrites: new BotItemWriteRevisions(),
+            existingStore: async () => asyncItemsRemote(store)
+          },
+          records: { list: () => bots, assertEnabled: () => {} }
+        },
+        records: {
+          teammateOfTerminalHandle: (handle: string) =>
+            handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null
+        },
+        host: {
+          requireStore: () => ({
+            getWorkspaceSession: () => ({
+              unifiedTabs: {
+                [botLoc().workspaceId]: [...pinned].map((entityId) => ({
+                  contentType: 'agent-session',
+                  entityId,
+                  isPinned: true
+                }))
+              }
+            })
+          })
+        },
         orchestration: {
           getExistingOrchestrationDb: () => d,
           getOrchestrationDb: () => d
@@ -121,30 +148,8 @@ describe('orca bot chats close', () => {
             await beforeTabGoes.run?.()
             return { hostList: true }
           }
-        }
-      },
-      teammateOfTerminalHandle: (handle: string) =>
-        handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null,
-      requireStore: () => ({
-        getWorkspaceSession: () => ({
-          unifiedTabs: {
-            [botLoc().workspaceId]: [...pinned].map((entityId) => ({
-              contentType: 'agent-session',
-              entityId,
-              isPinned: true
-            }))
-          }
-        })
-      }),
-      listAutomations: () => automations,
-      listAutomationRuns: () => [],
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      getExternalConversationSeam: () => ({
-        linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
-      }),
-      botItems: {
-        itemWrites: new BotItemWriteRevisions(),
-        existingStore: async () => asyncItemsRemote(store)
+        },
+        commands: { automations: { list: () => automations, listRuns: () => [] } }
       }
     })
     /** Runs the command from `from` (else the owner's own terminal): each chat's status or reason. */

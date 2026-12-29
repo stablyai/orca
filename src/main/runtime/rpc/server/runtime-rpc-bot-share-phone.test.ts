@@ -78,7 +78,7 @@ beforeEach(async () => {
     ]
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share checks read only a bot's id and shares.
-  vi.spyOn(runtime.bots, 'list').mockImplementation(() => [bot] as unknown as Bot[])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => [bot] as unknown as Bot[])
   cloudCalls = []
   cloudAnswers = true
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the credential calls use only call.

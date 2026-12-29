@@ -96,7 +96,7 @@ async function readStdinWithinLimit(maxBytes: number): Promise<string> {
 async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
   let settings: { artifactSharingEnabled?: boolean; artifactSharingBlockedByTeam?: boolean }
   try {
-    const response = await ctx.client.call<{ settings?: typeof settings }>('settings.get')
+    const response = await ctx.client.call('settings.get')
     settings = response.result?.settings ?? {}
   } catch {
     return
