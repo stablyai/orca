@@ -1,4 +1,4 @@
-import type { Code, Construct, Extension, State } from 'micromark-util-types'
+import type { Attempt, Code, Construct, Effects, Extension, State } from 'micromark-util-types'
 import type { Processor } from 'unified'
 import type { VFile } from 'vfile'
 import {
@@ -217,6 +217,10 @@ function emphasizeCutUrl(
   split.splice(0, 2, emphasized(link, run.length))
 }
 
+function isConstruct(part: Parameters<Attempt>[0]): part is Construct {
+  return !Array.isArray(part) && typeof part.tokenize === 'function'
+}
+
 /** A bare-url rule that reads a prose mark as the end of the text, so the Markdown after the mark is still parsed. */
 function endAtProseMark(construct: Construct): Construct {
   return {
@@ -224,12 +228,41 @@ function endAtProseMark(construct: Construct): Construct {
     tokenize(effects, ok, nok) {
       let current: Code = null
       let isDone = false
-      const leave =
+      // Micromark expects the character it handed out back, not the end that the rule was told.
+      const giveBack =
         (state: State): State =>
-        () => {
+        () =>
+          state(current)
+      const leave = (state: State): State =>
+        giveBack((code) => {
           isDone = true
-          return state(current)
-        }
+          return state(code)
+        })
+      const nested =
+        (attempt: Attempt): Attempt =>
+        (part, onOk, onNok) =>
+          attempt(
+            isConstruct(part)
+              ? {
+                  ...part,
+                  tokenize(_, partOk, partNok) {
+                    return part.tokenize.call(
+                      this,
+                      ruleEffects,
+                      giveBack(partOk),
+                      giveBack(partNok)
+                    )
+                  }
+                }
+              : part,
+            onOk,
+            onNok
+          )
+      const ruleEffects: Effects = {
+        ...effects,
+        attempt: nested(effects.attempt),
+        check: nested(effects.check)
+      }
       const read =
         (state: State): State =>
         (code) => {
@@ -239,23 +272,24 @@ function endAtProseMark(construct: Construct): Construct {
           const next = state(isMark ? null : code)
           return isDone || !next ? next : read(next)
         }
-      return read(construct.tokenize.call(this, effects, leave(ok), leave(nok)))
+      return read(construct.tokenize.call(this, ruleEffects, leave(ok), leave(nok)))
     }
   }
 }
 
-/** The processor's own GFM url rules, tried first and ended at prose marks. An email rule keeps its place before them. */
-function proseUrlSyntax(extensions: readonly Extension[] = []): Extension {
-  const text: Record<number, Construct[]> = {}
+/** A copy of the extension, as GFM's is shared by processors, whose bare-url rules end at prose marks. */
+function endUrlsAtProseMarks(extension: Extension): Extension {
+  const text = { ...extension.text }
   for (const start of [72, 87, 104, 119]) {
-    text[start] = extensions
-      .flatMap((extension) => extension.text?.[start] ?? [])
-      .filter(({ name }) => name?.endsWith('Autolink'))
-      .map((construct) =>
-        construct.name === 'emailAutolink' ? construct : endAtProseMark(construct)
+    text[start] = [text[start] ?? []]
+      .flat()
+      .map((rule) =>
+        rule.name === 'protocolAutolink' || rule.name === 'wwwAutolink'
+          ? endAtProseMark(rule)
+          : rule
       )
   }
-  return { text }
+  return { ...extension, text }
 }
 
 // GFM stops bare URLs at whitespace and trims ASCII punctuation only; split prose punctuation so its own balanced-parenthesis rules exclude trailing )。 correctly.
@@ -263,7 +297,7 @@ export function remarkAutolinkLiteralProseBoundary(
   this: Processor
 ): (tree: MarkdownNode, file: VFile) => void {
   const data = this.data()
-  ;(data.micromarkExtensions ??= []).push(proseUrlSyntax(data.micromarkExtensions))
+  data.micromarkExtensions = data.micromarkExtensions?.map(endUrlsAtProseMarks)
 
   const parseInline = (text: string): MarkdownNode[] => {
     const tree: MarkdownNode = this.parse(text)
