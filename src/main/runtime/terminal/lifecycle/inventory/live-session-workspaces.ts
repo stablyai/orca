@@ -1,5 +1,10 @@
-import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  type ExecutionHostId,
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { worktreeIdsEqual } from '#shared/worktree/id'
@@ -32,6 +37,7 @@ export class LiveSessionWorkspaces {
   private readonly findResolvedWorktree: ReturnType<typeof createIncrementalResolvedWorktreeLookup>
   private readonly floatingPtyBindings: ReturnType<typeof indexFloatingSnapshotPtyBindings>
   private readonly persistedBindingsByHostId = new Map<string, PersistedPtyBindingIndexes>()
+  private cwdCandidatesByHost?: Map<ExecutionHostId, ResolvedWorktree[]>
 
   constructor(
     private readonly deps: Pick<PtyHostDeps, 'host' | 'records' | 'tabs'>,
@@ -51,13 +57,7 @@ export class LiveSessionWorkspaces {
       persisted.worktreeIdByPtyId.get(session.id)
     )
     const worktreeInferredFromCwd = boundWorktreeId === undefined
-    const worktreeId = worktreeInferredFromCwd
-      ? findResolvedWorktreeIdForPath(
-          this.request.resolvedWorktrees,
-          session.cwd,
-          this.request.targetWorktreeId
-        )
-      : boundWorktreeId
+    const worktreeId = boundWorktreeId ?? this.worktreeForCwd(session)
     const surface = persisted.surfaceByPtyId.get(session.id)
     const isRestored =
       surface &&
@@ -66,6 +66,32 @@ export class LiveSessionWorkspaces {
       worktreeId &&
       worktreeIdsEqual(surface.worktreeId, worktreeId)
     return { worktreeId, worktreeInferredFromCwd, restoredSurface: isRestored ? surface : null }
+  }
+
+  private worktreeForCwd(session: PtyProcessInfo): string | null {
+    const hostId =
+      getPtyExecutionHost(session.id) ?? getConnectionExecutionHostId(this.request.connectionId)
+    if (!session.cwd || hostId === 'foreign') {
+      return null
+    }
+    if (!this.cwdCandidatesByHost) {
+      const rows = this.request.resolvedWorktrees
+      this.cwdCandidatesByHost = Map.groupBy(rows, (row) => row.hostId ?? LOCAL_EXECUTION_HOST_ID)
+      // Append Task Folder roots so an actual checkout at the same path still wins an unscoped tie.
+      for (const row of rows) {
+        const root = row.taskFolderRoot
+        if (root && root !== row.path) {
+          this.cwdCandidatesByHost
+            .get(row.hostId ?? LOCAL_EXECUTION_HOST_ID)
+            ?.push({ ...row, path: root })
+        }
+      }
+    }
+    return findResolvedWorktreeIdForPath(
+      this.cwdCandidatesByHost.get(hostId) ?? [],
+      session.cwd,
+      this.request.targetWorktreeId
+    )
   }
 
   /** The workspace something names for the session; undefined when only its directory can tell. */
