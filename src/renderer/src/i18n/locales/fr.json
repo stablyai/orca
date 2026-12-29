@@ -34149,7 +34149,8 @@
       "yourComputer": "votre ordinateur",
       "reachDiscord": "Publier sur Discord en tant que {{name}}",
       "reachTelegram": "Publier sur Telegram en tant que {{name}}",
-      "reachLark": "Publier sur Feishu / Lark en tant que {{name}}"
+      "reachLark": "Publier sur Feishu / Lark en tant que {{name}}",
+      "reachTeams": "Publier dans Microsoft Teams en tant que {{name}}"
     },
     "accessRequest": {
       "toast": "{{person}} a demandé l’accès à {{name}}",
@@ -36546,6 +36547,7 @@
         "retry": "Réessayer",
         "details": "Détails",
         "waiting": "Terminez la connexion à Microsoft dans votre navigateur…",
+        "stoppedHelp": "Utilisez votre compte professionnel. Si Microsoft vous bloque encore, envoyez ce message à votre administrateur.",
         "nothingNew": "Rien de nouveau du côté de Teams pour l’instant."
       },
       "problem": {
@@ -36621,6 +36623,43 @@
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
         "unknownBot": "Orca Cloud ne connaît pas cet assistant. Réessayez dans une minute.",
         "otherHost": "Cet assistant appartient à un autre ordinateur. Connectez-le depuis celui-ci."
+      },
+      "status": {
+        "attention": "Requiert votre attention",
+        "waitingAdmin": "En attente de l’admin",
+        "making": "Configuration en cours"
+      },
+      "connection": {
+        "stopped": "{{name}} ne peut pas répondre dans Teams pour le moment.",
+        "connected": "connecté",
+        "connectedByYou": "connecté par vous",
+        "waitingAdmin": "Un administrateur de l’entreprise doit agir avant que {{name}} puisse répondre dans Teams.",
+        "openSetup": "Ouvrir la configuration",
+        "addCompany": "Ajouter à une autre entreprise",
+        "addCompanyShort": "Ajouter une entreprise"
+      },
+      "whoCanAsk": {
+        "place": "les équipes de {{name}}",
+        "noMatchDetail": "Seules les personnes d’une équipe que vous partagez avec {{name}} peuvent être ajoutées. Les autres reçoivent un message privé les invitant à s’adresser à vous.",
+        "outsiders": "Toutes les autres personnes de {{company}} reçoivent un message privé les invitant à s’adresser à vous.",
+        "outsidersUnnamed": "Toutes les autres personnes de votre entreprise reçoivent un message privé les invitant à s’adresser à vous.",
+        "notYet": "Terminez d’abord la configuration pour choisir qui peut solliciter {{name}} dans Teams."
+      },
+      "howToAsk": "Mentionnez <code>@{{name}}</code> dans un canal où il se trouve, ou envoyez-lui un message privé.",
+      "disconnect": {
+        "title": "Déconnecter {{name}} de {{company}} ?",
+        "unfinished": "Cela met fin à la configuration de {{name}} dans Teams.",
+        "note": "{{name}} cesse immédiatement de répondre dans Teams. Il reste dans la liste des applications Teams de votre entreprise jusqu’à ce qu’un administrateur l’y supprime.",
+        "confirm": "Déconnecter",
+        "from": "Déconnecter de {{company}}…",
+        "menu": "Déconnecter…"
+      },
+      "left": {
+        "title": "{{name}} est déconnecté",
+        "from": "de {{company}}",
+        "entries": "Il ne répond plus. Il reste deux éléments que seul un administrateur de {{company}} peut supprimer.",
+        "entriesUnnamed": "Il ne répond plus. Il reste deux éléments que seul un administrateur de votre entreprise peut supprimer.",
+        "message": "L’assistant {{name}} n’est plus utilisé dans Microsoft Teams.\nMerci de le supprimer dans le centre d’administration Teams, sous Gérer les applications, ainsi que son identité dans Microsoft Entra : {{link}}"
       }
     }
   },

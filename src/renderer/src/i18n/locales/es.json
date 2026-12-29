@@ -34621,7 +34621,8 @@
       "yourComputer": "tu equipo",
       "reachDiscord": "Publicar en Discord como {{name}}",
       "reachTelegram": "Publicar en Telegram como {{name}}",
-      "reachLark": "Publicar en Feishu / Lark como {{name}}"
+      "reachLark": "Publicar en Feishu / Lark como {{name}}",
+      "reachTeams": "Publicar en Microsoft Teams como {{name}}"
     },
     "accessRequest": {
       "toast": "{{person}} ha pedido acceso a {{name}}",
@@ -36546,6 +36547,7 @@
         "retry": "Reintentar",
         "details": "Detalles",
         "waiting": "Termina de iniciar sesión en Microsoft en tu navegador…",
+        "stoppedHelp": "Usa tu cuenta de trabajo. Si Microsoft te sigue bloqueando, envía este mensaje a tu administrador.",
         "nothingNew": "Aún no hay novedades de Teams."
       },
       "problem": {
@@ -36621,6 +36623,43 @@
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
         "unknownBot": "Orca Cloud no conoce este asistente. Inténtalo de nuevo en un minuto.",
         "otherHost": "Este asistente pertenece a otro ordenador. Conéctalo allí."
+      },
+      "status": {
+        "attention": "Requiere atención",
+        "waitingAdmin": "Esperando al administrador",
+        "making": "Configurando"
+      },
+      "connection": {
+        "stopped": "{{name}} no puede responder en Teams ahora mismo.",
+        "connected": "conectado",
+        "connectedByYou": "conectado por ti",
+        "waitingAdmin": "Un administrador de la empresa tiene que actuar antes de que {{name}} pueda responder en Teams.",
+        "openSetup": "Abrir configuración",
+        "addCompany": "Añadir a otra empresa",
+        "addCompanyShort": "Añadir empresa"
+      },
+      "whoCanAsk": {
+        "place": "los equipos de {{name}}",
+        "noMatchDetail": "Solo se puede añadir a personas de un equipo que compartes con {{name}}. Los demás reciben una nota privada para que te pregunten.",
+        "outsiders": "Los demás en {{company}} reciben una nota privada para que te pregunten.",
+        "outsidersUnnamed": "Los demás en tu empresa reciben una nota privada para que te pregunten.",
+        "notYet": "Termina primero la configuración para elegir quién puede preguntar a {{name}} en Teams."
+      },
+      "howToAsk": "Menciona a <code>@{{name}}</code> en un canal en el que esté o envíale un mensaje directo.",
+      "disconnect": {
+        "title": "¿Desconectar {{name}} de {{company}}?",
+        "unfinished": "Esto termina la configuración de {{name}} en Teams.",
+        "note": "{{name}} deja de responder en Teams al instante. Sigue en la lista de aplicaciones de Teams de tu empresa hasta que un administrador lo quite de allí.",
+        "confirm": "Desconectar",
+        "from": "Desconectar de {{company}}…",
+        "menu": "Desconectar…"
+      },
+      "left": {
+        "title": "{{name}} está desconectado",
+        "from": "de {{company}}",
+        "entries": "Ya no responde. Quedan dos entradas que solo un administrador de {{company}} puede eliminar.",
+        "entriesUnnamed": "Ya no responde. Quedan dos entradas que solo un administrador de tu empresa puede eliminar.",
+        "message": "El asistente {{name}} ya no se usa en Microsoft Teams.\nElimínalo en el centro de administración de Teams, en Administrar aplicaciones, y elimina su identidad en Microsoft Entra: {{link}}"
       }
     }
   },

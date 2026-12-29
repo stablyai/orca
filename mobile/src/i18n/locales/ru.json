@@ -9989,6 +9989,7 @@
       "separateBot": "Отдельный бот для команды получает своё разрешение, свой переключатель Google и свои инструменты. Он всё равно работает на {{computer}} от вашего имени.",
       "whatTheyCanDo": "Что сможет делать {{person}}",
       "reachDiscord": "Публиковать сообщения в Discord от имени {{name}}",
+      "reachTeams": "Публиковать сообщения в Microsoft Teams от имени {{name}}",
       "reachTelegram": "Публиковать сообщения в Telegram от имени {{name}}",
       "reachLark": "Публиковать сообщения в Feishu / Lark от имени {{name}}",
       "titleManyGroups": "Предоставить группам ({{count}}) доступ к {{name}}?",
