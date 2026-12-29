@@ -1,1 +1,1 @@
-export const OWNER_MESSAGES_RUNTIME_CAPABILITY = 'owner-messages.v1' as const
+export const OWNER_MESSAGES_RUNTIME_CAPABILITY = 'owner-messages.v2' as const

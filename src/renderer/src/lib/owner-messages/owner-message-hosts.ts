@@ -144,7 +144,6 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
   }
 }
 
-/** Whether the listing runs in a paired web window, which shows its server's messages alone. */
 export function isOwnerMessageWebClient(): boolean {
   return webClientListing
 }

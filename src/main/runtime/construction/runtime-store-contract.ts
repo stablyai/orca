@@ -133,8 +133,6 @@ export type RuntimeStore = {
     terminalEqualizeSplits?: boolean
     terminalEqualizeSplitsNoticePending?: boolean
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
-    experimentalAppRail?: GlobalSettings['experimentalAppRail']
-    experimentalActivityCenter?: GlobalSettings['experimentalActivityCenter']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
     telemetry?: GlobalSettings['telemetry']

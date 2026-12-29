@@ -47,7 +47,6 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   ...CONNECTOR_POST_METHOD_NAMES
 ])
 
-const OWNER_MESSAGE_CALLS: ReadonlySet<string> = new Set(OWNER_MESSAGE_AGENT_METHOD_NAMES)
 const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'automation.runNow',
   'folderWorkspace.delete',
@@ -59,7 +58,8 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'worktree.create',
   'worktree.rm',
   'bots.update',
-  'settings.update'
+  'settings.update',
+  ...OWNER_MESSAGE_AGENT_METHOD_NAMES
 ])
 
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
@@ -116,11 +116,6 @@ export class OrchestrationRequestEvidence {
     // A worker's own terminal or chat names itself, so the terminal it creates closes with it, and
     // so what only the owner may change is never taken for a call from the owner's shell.
     if (NAMES_ANY_CALLER.has(method) && !request.remote) {
-      return {
-        orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
-      }
-    }
-    if (OWNER_MESSAGE_CALLS.has(method) && !request.remote) {
       return {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }

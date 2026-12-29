@@ -64,12 +64,12 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   if (!stopReads) {
     hostReads.start()
-    window.addEventListener('focus', retryOwnerMessages)
-    window.addEventListener('online', retryOwnerMessages)
+    window.addEventListener('focus', hostReads.readAll)
+    window.addEventListener('online', hostReads.readAll)
     stopReads = () => {
       hostReads.stop()
-      window.removeEventListener('focus', retryOwnerMessages)
-      window.removeEventListener('online', retryOwnerMessages)
+      window.removeEventListener('focus', hostReads.readAll)
+      window.removeEventListener('online', hostReads.readAll)
     }
   }
   return () => {
@@ -122,8 +122,12 @@ export function clearOwnerMessages(refs: readonly OwnerMessageRef[]): void {
       }).then(
         () => settleClear(hostId, batch, true),
         (error: unknown) => {
-          console.warn('Failed to clear agent messages:', error)
-          settleClear(hostId, batch, false)
+          const alreadyCleared =
+            error instanceof Error && 'code' in error && error.code === 'owner_message_not_found'
+          if (!alreadyCleared) {
+            console.warn('Failed to clear agent messages:', error)
+          }
+          settleClear(hostId, batch, alreadyCleared)
         }
       )
     }
