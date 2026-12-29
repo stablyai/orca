@@ -5,7 +5,7 @@ import type { BotShareDevice, BotShareGrant } from './bot-share-device-store'
 import type { E2EEAuthenticatedDevice } from '../mobile-e2ee-authenticated-device'
 import { deviceTokenHashOf, hashPairingToken } from './device-token-hash'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import type { BotShareAccess } from '../../../../../shared/bots/sharing/bot-share-role'
+import type { BotShareAccess } from '#shared/bots/sharing/bot-share-role'
 import { unshippedTestSwitchOn } from '../../../../../shared/app-lifecycle/unshipped-test-switch'
 
 /** Socket revoke/close uses deviceId; per-client drivers, dictation and file grants use clientId. */
