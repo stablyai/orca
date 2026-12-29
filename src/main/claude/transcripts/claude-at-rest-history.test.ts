@@ -342,6 +342,23 @@ it.each(['peer', 'system'])(
   }
 )
 
+it('imports an injected image source with its prompt and leaves literal text as a new turn', async () => {
+  const source = '[Image: source: /a.png]'
+  const rows = [
+    claudePrompt('u1', 'd0', 10, 'Describe this'),
+    { ...claudePrompt('src', 'u1', 11, source), isMeta: true },
+    claudeReply('a1', 'src', 12, 'A circle'),
+    claudePrompt('u2', 'a1', 13, source),
+    claudeReply('a2', 'u2', 14, 'Second answer')
+  ]
+  const { turns, turnOf } = await importRows(rows)
+  expect([turnOf('A circle'), turnOf('Second answer')]).toEqual(turns)
+  expect(turnOf(source)).toBe(turns[0])
+  expect(scanClaudeUsageLimitProof(rows, TEST_PROVIDER, (id) => id === 'u1')?.at).toBe(
+    TEST_NOW + 12_000
+  )
+})
+
 it('imports a delivery Claude did not answer without a turn', async () => {
   const { turns, turnOf } = await importRows([
     claudePrompt('u1', 'd0', 10, 'Question'),

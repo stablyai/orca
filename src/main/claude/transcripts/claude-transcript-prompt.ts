@@ -1,6 +1,7 @@
 import { parseNativeChatCommandEnvelope } from '../../../shared/native-chat/transcript/messages/native-chat-command-envelope'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
+import { isImageSourceRecord } from '../../native-chat/transcript-decoding/transcript-record-blocks'
 import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { claudeEnvelopeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
 import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
@@ -60,6 +61,12 @@ export function claudeTranscriptPrompt(
   // A stop marker restates the chat's own interrupted turn, which its turn row already reads.
   return {
     decoded,
+    // Queued input and injected image paths stay visible inside the current turn.
+    continuesTurn:
+      row.type === 'attachment' ||
+      (envelope?.isInjectedUserTurn === true &&
+        decoded !== null &&
+        isImageSourceRecord(decoded.blocks)),
     ignored: prompt && (!decoded || decoded.role === 'system' || isCommandOutput(row)),
     internalTurnStart: candidate && isClaudeTaskNotificationTurnStart(row),
     hasWork: Boolean(envelope && (claudeOutputEnvelope(envelope).content.length || feedback))
