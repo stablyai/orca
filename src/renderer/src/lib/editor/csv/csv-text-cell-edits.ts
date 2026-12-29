@@ -85,28 +85,35 @@ export function editCsvTextCells(
   }
   parts.push(document.source.slice(previousEnd))
   const result = parts.join('')
-  const otherDelimiter = document.delimiter === ';' ? ',' : document.delimiter === ',' ? ';' : null
-  if (!otherDelimiter || bytes >= CSV_PAGED_PREVIEW_BYTES) {
+  // The .tsv extension fixes the separator even when the same text in a .csv would switch.
+  const tabPath = document.delimiter === '\t' ? document.filePath : ''
+  if (bytes >= CSV_PAGED_PREVIEW_BYTES) {
     return result
   }
 
+  const otherDelimiters = [',', ';', '\t'].filter((delimiter) => delimiter !== document.delimiter)
   const addsOtherDelimiter = ([row, values]: [number, string[]]): boolean =>
     values.some(
-      (value, column) => value !== document.rows[row]![column] && value.includes(otherDelimiter)
+      (value, column) =>
+        value !== document.rows[row]![column] &&
+        otherDelimiters.some((delimiter) => value.includes(delimiter))
     )
-  if (!entries.some(addsOtherDelimiter) || detectCsvDelimiter('', result) === document.delimiter) {
+  if (
+    !entries.some(addsOtherDelimiter) ||
+    detectCsvDelimiter(tabPath, result) === document.delimiter
+  ) {
     return result
   }
 
   // A delimiter the user picked by hand is no reason to requote data rows.
-  const wasDetected = detectCsvDelimiter('', document.source) === document.delimiter
+  const wasDetected = detectCsvDelimiter(tabPath, document.source) === document.delimiter
   let extra = 0
   const joinIfDetected = (): string | null => {
     if (bytes + extra >= CSV_PAGED_PREVIEW_BYTES) {
       return null
     }
     const candidate = parts.join('')
-    return detectCsvDelimiter('', candidate) === document.delimiter ? candidate : null
+    return detectCsvDelimiter(tabPath, candidate) === document.delimiter ? candidate : null
   }
   let sampled = 0
   let edited = 0
@@ -131,7 +138,7 @@ export function editCsvTextCells(
         document.delimiter,
         document.rows[row]!,
         csvRecordTokens(document, row),
-        { quoteIfContains: otherDelimiter }
+        { quoteIfContains: otherDelimiters }
       )
       // Only the extra ASCII quotes count toward the size limit.
       extra += parts[part].length - record.length

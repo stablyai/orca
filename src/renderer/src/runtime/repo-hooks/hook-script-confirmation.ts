@@ -311,5 +311,10 @@ export async function confirmScriptContent(
   }
   return decision === 'trust' && !versionOnly
     ? RUN_ANY
-    : approvedWithHashes(approvedOrcaHookContentHashes(postDecisionTrust, repoId, scriptKind))
+    : {
+        ...approvedWithHashes(approvedOrcaHookContentHashes(postDecisionTrust, repoId, scriptKind)),
+        ...(canUseRepoWideTrust(postDecisionTrust, trustRepos, repoId)
+          ? { repoWideTrusted: true as const }
+          : {})
+      }
 }

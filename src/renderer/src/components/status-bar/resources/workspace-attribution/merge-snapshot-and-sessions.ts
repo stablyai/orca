@@ -5,7 +5,7 @@ import type {
   MemorySnapshot,
   WorktreeMemory
 } from '../../../../../../shared/diagnostics/process-stats-types'
-import { parsePtySessionId } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type {
   MergeContext,
@@ -78,7 +78,7 @@ export function mergeSnapshotAndSessions(
       return {
         sessionId: s.sessionId,
         incarnationId: daemonSession?.incarnationId,
-        paneKey: s.paneKey,
+        paneKey: readOnly ? s.paneKey : (index.paneKeyByPtyId.get(s.sessionId) ?? s.paneKey),
         pid: s.pid,
         label: resolveSnapshotSessionLabel(s, placement.worktreeId, index, tabId),
         bound: ctx.workspaceSessionReady && boundPtyIds.has(s.sessionId),
@@ -198,7 +198,7 @@ export function mergeSnapshotAndSessions(
 
     // Prefer daemon metadata; older publishers may only encode the workspace in the session id.
     if (!worktreeId) {
-      worktreeId = session.worktreeId || parsePtySessionId(session.id).worktreeId
+      worktreeId = session.worktreeId || workspaceOfPtyId(session.id)
     }
 
     const isUnattributed = !worktreeId

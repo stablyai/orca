@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
@@ -65,15 +66,9 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
       const owner = createRuntimeEnvironmentStatusOwner(userDataPath, environment, {
         isReady: () => getRemoteRuntimeSharedControlDiagnostics(environment.id)?.state === 'ready',
         request: (signal) =>
-          sendRemoteRuntimeSharedControlRequest<RuntimeStatus>(
-            environment.id,
-            pairedConnection,
-            'status.get',
-            undefined,
-            15_000,
-            undefined,
-            signal
-          ),
+          sendRemoteRuntimeSharedControlRequest<
+            Extract<RpcResultByMethod['status.get'], RuntimeStatus>
+          >(environment.id, pairedConnection, 'status.get', undefined, 15_000, undefined, signal),
         establish: () => {
           ensureRemoteRuntimeSharedControlConnection(environment.id, pairedConnection)
           reconnectRemoteRuntimeSharedControlConnection(environment.id)

@@ -20,6 +20,16 @@ const PY_ABS_IMPORT = /^[^\S\r\n]*import\s+([^\n#]{1,512})/gm
 const JAVA_IMPORT =
   /^[^\S\r\n]*import\s+(static\s+)?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\.\*)?)\s*;/gm
 const CPP_LOCAL_INCLUDE = /^[^\S\r\n]*#\s*include\s*"([^"\n]{1,512})"/gm
+// Literals match before comments so comment markers inside them never hide a later `#include`; the lookbehind skips digit separators.
+const CPP_NON_CODE =
+  /\b(?:u8|[uUL])?R"([^\s()\\]{0,16})\([\s\S]*?(?:\)\1"|$)|"(?:\\[\s\S]|[^"\\\n])*"?|(?<!\b\d[\w.']{0,24})'(?:\\(?:\w{1,9}|[\s\S])|[^'\\\n]){1,4}'|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
+const CPP_COMMENT_OR_RAW_STRING = /^(?:\/|(?:u8|[uUL])?R")/
+
+function blankCppCommentsAndRawStrings(sourceText: string): string {
+  return sourceText.replace(CPP_NON_CODE, (match) =>
+    CPP_COMMENT_OR_RAW_STRING.test(match) ? match.replace(/[^\n]+/g, ' ') : match
+  )
+}
 
 const CPP_SOURCE_EXTS = new Set(['.c', '.cc', '.cpp', '.cxx'])
 const CPP_HEADER_EXTS = new Set(['.h', '.hh', '.hpp', '.hxx'])
@@ -105,6 +115,53 @@ export function findPythonAbsoluteSymbolImport(
     }
   }
   return null
+}
+
+/** Where a type named by `import b.B;` can be declared in any module, or null when the cursor is on another type's member, as in `Other.B`. */
+export function findJavaTypeImport({
+  sourceText,
+  lineText,
+  lineNumber,
+  column,
+  symbolName
+}: {
+  sourceText: string
+  lineText: string
+  lineNumber: number
+  column: number
+  symbolName: string
+}): {
+  isNamedLike: (relativePath: string) => boolean
+  isDeclaredIn: (fileText: string) => boolean
+} | null {
+  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (comment) =>
+    comment.replace(/[^\n]/g, ' ')
+  )
+  const imported = [...cleanText.matchAll(JAVA_IMPORT)].find(
+    (match) => !match[1] && match[2].endsWith(`.${symbolName}`)
+  )?.[2]
+  if (!imported) {
+    return null
+  }
+  const linesAbove = cleanText.split('\n').slice(0, lineNumber - 1)
+  const textBeforeCursor = [...linesAbove, lineText.slice(0, column - 1)].join('\n')
+  const isQualified = /\.\s*[\w$]*$/.test(textBeforeCursor)
+  if (isQualified && [...lineText.matchAll(JAVA_IMPORT)][0]?.[2] !== imported) {
+    return null
+  }
+  const parts = imported.split('.')
+  const typePaths = [parts]
+  // `import b.Outer.B;` is declared in `b/Outer.java`.
+  for (let end = parts.length - 1; end >= 1 && /^[A-Z]/.test(parts[end - 1]); end -= 1) {
+    typePaths.push(parts.slice(0, end))
+  }
+  const packageNames = typePaths.map((path) => path.slice(0, -1).join('.'))
+  return {
+    isNamedLike: (relativePath) =>
+      typePaths.some((path) => `/${relativePath}`.endsWith(`/${path.join('/')}.java`)),
+    // The path alone also matches `x/b/B.java`, which declares `x.b.B`.
+    isDeclaredIn: (fileText) => packageNames.includes(extractJavaPackageName(fileText) ?? '')
+  }
 }
 
 function inferJavaSourceRoots(currentRelativePath: string, packageName: string | null): string[] {
@@ -248,7 +305,7 @@ export function findCppLocalSymbolCandidates(
   }
 
   // 1. Explicit local `#include "..."` headers first so they are never truncated by speculative companions.
-  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+  const cleanText = blankCppCommentsAndRawStrings(sourceText)
   let includeCount = 0
   for (const match of cleanText.matchAll(CPP_LOCAL_INCLUDE)) {
     if (includeCount >= MAX_CPP_INCLUDES) {

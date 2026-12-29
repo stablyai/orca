@@ -8,7 +8,7 @@ import {
   notificationForSound,
   notificationWithAgentPrompt
 } from './push-dispatcher-prompt'
-import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 
 const prompt: MobilePushPrompt = {
   promptId: 'term:pty-1:0123456789abcdef0123',
