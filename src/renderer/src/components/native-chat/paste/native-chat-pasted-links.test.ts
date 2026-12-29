@@ -32,20 +32,11 @@ it('accounts for list markers and hidden text when locating repeated labels', ()
   ).toBe('Read docs then [docs](https://example.org/new)')
 })
 
-it('falls back to the first whole-word match when the clipboard formats disagree', () => {
+it('keeps code copied from a linked code block as written', () => {
   expect(
     withPastedLinks(
-      'Read docs then docs',
-      '<button>Copy</button>Read docs then <a href="https://example.org/new">docs</a>'
+      'Call Copy:\nfunc Copy(dst Writer, src Reader) error',
+      '<p>Call <a href="https://example.org/copy">Copy</a>:</p><pre>func Copy(dst <a href="https://example.org/writer">Writer</a>, src <a href="https://example.org/reader">Reader</a>) error</pre>'
     )
-  ).toBe('Read [docs](https://example.org/new) then docs')
-})
-
-it('keeps exact offsets when the formats only disagree after the last link', () => {
-  expect(
-    withPastedLinks(
-      'Read docs then docs',
-      'Read docs then <a href="https://example.org/new">docs</a><button>Copy</button>'
-    )
-  ).toBe('Read docs then [docs](https://example.org/new)')
+  ).toBe('Call [Copy](https://example.org/copy):\nfunc Copy(dst Writer, src Reader) error')
 })

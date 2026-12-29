@@ -1,9 +1,9 @@
 import type { AppState } from '../../../types'
 import type { projectHydratedBrowserSession } from './browser-hydration-state'
-import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 
-// The saved session skips hosted tabs. Keep the ones already drawn by the paired server.
+// The saved session skips hosted tabs and another desktop's. Keep the ones already drawn.
 export function liveHostedBrowserTabIds(
   state: AppState,
   keys: Iterable<string> | null
@@ -11,11 +11,15 @@ export function liveHostedBrowserTabIds(
   const ids = new Set<string>()
   for (const key of keys ?? []) {
     const environmentId = runtimeEnvironmentIdUnlessTwin(state, key)
-    if (!environmentId || !serverLayoutApplyRoute(environmentId, key)) {
+    if (!environmentId) {
       continue
     }
+    const isServerDrawn = isRemoteClientLayoutWorkspace(environmentId, key)
     for (const tab of state.browserTabsByWorktree[key] ?? []) {
-      if (tab.clientHost && !tab.clientHost.desktopOnly) {
+      if (
+        tab.isPairedDesktopPage ||
+        (isServerDrawn && tab.clientHost && !tab.clientHost.desktopOnly)
+      ) {
         ids.add(tab.id)
       }
     }

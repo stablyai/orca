@@ -1,18 +1,20 @@
 import { memo } from 'react'
 import { Text, View } from 'react-native'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
+import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import {
   agentRowSwipeActions,
   clearSwipeAction,
   type AgentListRowHandlers
-} from '../agents/MobileAgentListRows'
-import { agentStatusGroup } from '../agents/agent-list-rows'
+} from '../agents/agent-row-swipe-actions'
+import { agentStatusGroup, rowNeedsYou } from '../agents/agent-list-rows'
 import { agentListPreview } from '../agents/agent-list-row-text'
 import { AgentAgedPressable, AgentRelativeTime } from '../agents/presentation/AgentRelativeTime'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
-import { hostBotsKey } from '../bots/host-bots-read'
+import { hostBotsKey } from '../bots/core/host-bots-read'
 import { itemQuestionLine } from '../bots/items/MobileBotItemRow'
+import { feedAskLine } from '../home/feed-ask-line'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -56,7 +58,7 @@ function rowText(entry: ActivityEntry, project: ActivityProject | null, t: Trans
         person: accessRequestPerson(request),
         bot: bot.title
       }),
-      preview: [request.source === 'slack' ? 'Slack' : 'Linear', request.workspaceName]
+      preview: [CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
         .filter(Boolean)
         .join(' · '),
       source: bot.title,
@@ -71,12 +73,16 @@ function rowText(entry: ActivityEntry, project: ActivityProject | null, t: Trans
     // The dot's colour alone must not be what says a turn failed.
     preview: [
       failed ? agentStateLabel(row.dotState, t) : '',
-      agentListPreview(row.entry.agent, group, row.title)
+      // An ask reads the same here as on Feed.
+      rowNeedsYou(row)
+        ? feedAskLine(row.entry.agent, t)
+        : agentListPreview(row.entry.agent, group, row.title)
     ]
       .filter(Boolean)
       .join(' · '),
     source: [row.entry.bot?.name ?? project?.name, row.entry.executionHost?.label]
-      .filter(Boolean)
+      // A bot's chat is often titled with its name.
+      .filter((part) => part && part !== row.title)
       .join(' · '),
     failed
   }

@@ -1,7 +1,7 @@
 import type {
   AgentSessionRewindRecord,
   AgentSessionRewindResult
-} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 
 export function completedStructuredRewind(
   prior: AgentSessionRewindRecord | undefined,
@@ -17,7 +17,9 @@ export function completedStructuredRewind(
         epoch: prior.epoch,
         ...(prior.sequence !== undefined ? { sequence: prior.sequence } : {}),
         ...(prior.filesRestored !== undefined ? { filesRestored: prior.filesRestored } : {}),
-        ...(prior.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {})
+        ...(prior.filesKeptOfUnknownAge ? { filesKeptOfUnknownAge: true } : {}),
+        ...(prior.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {}),
+        ...(prior.filesPartlyRestored ? { filesPartlyRestored: prior.filesPartlyRestored } : {})
       }
     : null
 }

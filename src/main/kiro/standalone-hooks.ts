@@ -4,9 +4,12 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
+  hooksJsonErrorStatus,
   parseHooksJsonText,
-  readHooksJsonWithRaw
+  readHooksJsonWithRaw,
+  type HooksJsonSnapshot
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
@@ -31,10 +34,16 @@ function standaloneStatus(
 
 function getExistingFileStatus(
   configPath: string,
-  file: Record<string, unknown> | null
+  file: Record<string, unknown> | null,
+  unparsable = false
 ): AgentHookInstallStatus {
   if (!file) {
-    return standaloneStatus(configPath, 'error', 'Could not parse the Orca Kiro hooks file')
+    return hooksJsonErrorStatus(
+      'kiro',
+      configPath,
+      'Could not parse the Orca Kiro hooks file',
+      unparsable
+    )
   }
   const conflict = getKiroStandaloneHooksFileConflict(file)
   if (conflict) {
@@ -54,33 +63,32 @@ function getExistingFileStatus(
 
 function buildStandaloneHooksStatus(
   configPath: string,
-  raw: string | null,
-  config: Record<string, unknown> | null
+  { raw, config, unparsable }: HooksJsonSnapshot
 ): AgentHookInstallStatus {
   if (raw === null) {
     return config
       ? standaloneStatus(configPath, 'not_installed', null)
       : standaloneStatus(configPath, 'error', 'Could not read the Orca Kiro hooks file')
   }
-  return getExistingFileStatus(configPath, config)
+  return getExistingFileStatus(configPath, config, unparsable)
 }
 
 export function getKiroStandaloneHooksStatus(): AgentHookInstallStatus {
   const configPath = getKiroStandaloneHooksFilePath()
-  const { raw, config } = readHooksJsonWithRaw(configPath)
-  return buildStandaloneHooksStatus(configPath, raw, config)
+  return buildStandaloneHooksStatus(configPath, readHooksJsonWithRaw(configPath))
 }
 
 export function installKiroStandaloneHooks(command: string): AgentHookInstallStatus {
   const configPath = getKiroStandaloneHooksFilePath()
-  const { raw, config } = readHooksJsonWithRaw(configPath)
+  const snapshot = readHooksJsonWithRaw(configPath)
+  const { raw, config } = snapshot
   // A file someone else wrote at Orca's name keeps its hooks.
   if (config && (raw === null || getKiroStandaloneHooksFileConflict(config) === null)) {
     const next = buildKiroStandaloneHooksFile(command)
     writeHooksJson(configPath, next)
     return getExistingFileStatus(configPath, next)
   }
-  return buildStandaloneHooksStatus(configPath, raw, config)
+  return buildStandaloneHooksStatus(configPath, snapshot)
 }
 
 export async function installKiroStandaloneHooksRemote(
@@ -99,7 +107,7 @@ export async function installKiroStandaloneHooksRemote(
     await writeHooksJsonRemote(sftp, configPath, buildKiroStandaloneHooksFile(command))
     return standaloneStatus(configPath, 'installed', null, true)
   } catch (err) {
-    return standaloneStatus(configPath, 'error', err instanceof Error ? err.message : String(err))
+    return standaloneStatus(configPath, 'error', errorMessage(err))
   }
 }
 

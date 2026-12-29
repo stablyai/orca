@@ -14,14 +14,15 @@ type PendingCall = { resolve: (response: RpcResponse) => void; fail: (error: Err
  */
 export function createRelayCredentialCalls(
   deviceToken: string,
-  send: (payload: string) => boolean
+  send: (payload: string) => boolean,
+  prefix = CREDENTIAL_CALL_PREFIX
 ) {
   const pending = new Map<string, PendingCall>()
   let calls = 0
   const port: RelayRequestPort = {
     sendRequest: (method, params) =>
       new Promise((resolve, reject) => {
-        const id = `${CREDENTIAL_CALL_PREFIX}${++calls}`
+        const id = `${prefix}${++calls}`
         const timer = setTimeout(() => {
           pending.delete(id)
           reject(new Error(`${method} timed out`))
@@ -50,7 +51,7 @@ export function createRelayCredentialCalls(
     port,
     /** True when `plaintext` answered one of these calls; such frames are not the connection's. */
     answer(plaintext: string): boolean {
-      if (pending.size === 0 || !plaintext.includes(CREDENTIAL_CALL_PREFIX)) {
+      if (pending.size === 0 || !plaintext.includes(prefix)) {
         return false
       }
       let value: unknown

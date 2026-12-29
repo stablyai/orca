@@ -72,12 +72,6 @@ export const cardLayoutChoices = (t: Translate) =>
     compact: t('hostScreen.workspaceOptionControls.compact', 'Compact')
   })
 
-export const activityLayoutChoices = (t: Translate) =>
-  workspaceOptionChoices(viewOptions.WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES, {
-    compact: t('hostScreen.workspaceOptionControls.compact', 'Compact'),
-    full: t('hostScreen.workspaceOptionControls.fullList', 'Full list')
-  })
-
 export const cardPropertyChoices = (t: Translate) =>
   phoneCardPropertyChoices(
     workspaceOptionChoices(viewOptions.WORKSPACE_CARD_PROPERTY_CHOICES, {

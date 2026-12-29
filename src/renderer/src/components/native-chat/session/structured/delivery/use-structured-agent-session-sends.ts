@@ -5,8 +5,9 @@ import type {
 import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import type { StructuredAgentSessionSendRequest } from './structured-agent-session-send-slot'
+import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from 'react'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -18,14 +19,14 @@ import {
   sendStructuredAgentSessionMessage,
   settleStructuredAgentSessionSendsFromJournal,
   stopStructuredAgentSessionSends
-} from './structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
   structuredAgentSessionSendsHeld,
   subscribeToStructuredAgentSessionPendingSends
-} from './structured-agent-session-pending-sends'
-import { noteStructuredAgentSessionFence } from './structured-agent-session-send-attempt'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { recoverLegacyStructuredAgentSessionOutbox } from './structured-agent-session-legacy-outbox'
 import { pendingSendsOutsideQueuedCards } from '../../../queue/structured-agent-session-sending-queued-cards'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
@@ -39,6 +40,8 @@ export function useStructuredAgentSessionSends(args: {
   cursor?: AgentJournalCursor | null
   submissions: readonly AgentJournalSubmission[]
   queuedMessageIds: readonly string[]
+  /** The list those ids came from; its identity changes with each host publication. */
+  queuedMessages?: readonly AgentSessionQueuedMessage[] | null
   queue: StructuredAgentSessionQueueDelivery
   /** The chat's history has loaded, so its rows and cards can answer for a legacy copy. */
   historyLoaded: boolean
@@ -61,6 +64,7 @@ export function useStructuredAgentSessionSends(args: {
     isWorking = false,
     queue,
     queuedMessageIds,
+    queuedMessages,
     sendOptions,
     sendSelection,
     sessionId,
@@ -93,8 +97,14 @@ export function useStructuredAgentSessionSends(args: {
   }, [fence, sessionId])
 
   useEffect(() => {
-    settleStructuredAgentSessionSendsFromJournal(sessionId, submissions, queuedMessageIds, cursor)
-  }, [cursor, pending, queuedMessageIds, sessionId, submissions])
+    settleStructuredAgentSessionSendsFromJournal(
+      sessionId,
+      submissions,
+      queuedMessageIds,
+      cursor,
+      queuedMessages
+    )
+  }, [cursor, pending, queuedMessageIds, queuedMessages, sessionId, submissions])
 
   const recoverLegacy = historyLoaded && fence !== null
   // Why an event: once per open, from the first loaded history; later batches add nothing it needs.

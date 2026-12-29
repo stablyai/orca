@@ -19,6 +19,7 @@ import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profil
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
+import { installContextMenuWindowActivation } from './activation/context-menu-window-activation'
 import { installMainWindowCloseLifecycle } from './main-window/main-window-close-lifecycle'
 import type {
   CreateMainWindowOptions,
@@ -114,7 +115,7 @@ export function createMainWindow(
     browserManager.setDictationShortcutForwardingPredicate(() => {
       const voice = nativeSettings?.getSettings().voice
       // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
-      return voice?.enabled === true && voice.dictationMode !== 'hold'
+      return !voice?.enabled || voice.dictationMode !== 'hold'
     })
   )
   const windowMaterial = resolveWindowMaterial(
@@ -230,6 +231,7 @@ export function createMainWindow(
   })
   installMainWindowWebviewSecurity(mainWindow)
   installWebviewHtmlFullscreenEscape(mainWindow)
+  installContextMenuWindowActivation(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
   const activity = installMainWindowActivityRelay(mainWindow, initiallyShown)
   if (pumpHiddenFrames) {

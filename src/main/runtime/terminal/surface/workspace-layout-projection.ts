@@ -1,10 +1,10 @@
 // Reproject dirty Store partitions from the single shared saved-partition cache + thin runtime overlay, publishing each workspace only from its owning partition.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   diffTwinRouteListingTokens,
   MAX_INCREMENTAL_ROUTE_KEYS
@@ -127,13 +127,9 @@ export class WorkspaceLayoutProjection {
     refs?: ReadonlySet<string>
   ): void {
     const store = this.syncStore()
-    if (hostId !== null) {
-      const partitionIds: readonly WorkspaceSessionPartitionId[] | undefined =
-        store?.getAllWorkspaceSessionPartitionIds?.() ?? store?.getWorkspaceSessionHostIds?.()
-      if (store && partitionIds && !partitionIds.includes(hostId)) {
-        this.unwatchedOverlays.delete(hostId)
-        forgetSavedPartitionLayout(store, hostId)
-      }
+    if (hostId !== null && store && !store.getAllWorkspaceSessionPartitionIds().includes(hostId)) {
+      this.unwatchedOverlays.delete(hostId)
+      forgetSavedPartitionLayout(store, hostId)
     }
     if (hostId === null || this.stale === 'all') {
       this.stale = 'all'
@@ -141,7 +137,7 @@ export class WorkspaceLayoutProjection {
     }
     const pending = this.stale.get(hostId)
     const written = workspaces && savedPartitionRefHolders(store, hostId, workspaces, refs)
-    // Window-owned builds always reload whole partitions.
+    // A write that names no workspaces reloads the whole partition.
     if (!written || pending === 'whole') {
       this.stale.set(hostId, 'whole')
     } else {
@@ -166,12 +162,12 @@ export class WorkspaceLayoutProjection {
     changedKeys: ReadonlySet<string> | null
   } {
     const store = this.syncStore()
-    const rawHostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+    const rawHostIds = store?.getWorkspaceSessionHostIds() ?? []
     const hostIds = this.deps.isExcludedPartition
       ? rawHostIds.filter((hostId) => !this.deps.isExcludedPartition?.(hostId))
       : rawHostIds
     if (store) {
-      const allPartitionIds = store.getAllWorkspaceSessionPartitionIds?.() ?? rawHostIds
+      const allPartitionIds = store.getAllWorkspaceSessionPartitionIds()
       pruneSavedPartitionHosts(store, allPartitionIds)
       const active = new Set<WorkspaceSessionPartitionId>(allPartitionIds)
       for (const hostId of this.unwatchedOverlays.keys()) {
@@ -248,7 +244,7 @@ export class WorkspaceLayoutProjection {
     return store
   }
 
-  /** Read a workspace's writable dirty drafts from its cached owning partition (desktop windows only, H6). */
+  /** Read a workspace's writable dirty drafts from its cached owning partition (desktop windows only). */
   editorDraftsOf(key: string): Record<string, EditorDraft> | undefined {
     const home = this.homeOf(key, new Set())
     return home ? readPartitionEditorDrafts(this.partitions.get(home), key) : undefined
@@ -264,15 +260,14 @@ export class WorkspaceLayoutProjection {
     return readProjectedPartitionBrowserHydration(
       partition,
       key,
-      this.syncStore()?.getWorkspaceSession?.(home)
+      this.syncStore()?.getWorkspaceSession(home)
     )
   }
 
   private cachedPartition(hostId: WorkspaceSessionPartitionId): ProjectedPartition {
     const store = this.syncStore()
     if (this.stale === 'all') {
-      const partitionIds =
-        store?.getAllWorkspaceSessionPartitionIds?.() ?? store?.getWorkspaceSessionHostIds?.() ?? []
+      const partitionIds = store?.getAllWorkspaceSessionPartitionIds() ?? []
       this.stale = new Map(partitionIds.map((id) => [id, 'whole' as const]))
       this.partitions.clear()
       this.pendingRouteKeys.clear()

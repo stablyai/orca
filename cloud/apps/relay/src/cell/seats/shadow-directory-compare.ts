@@ -61,13 +61,21 @@ export function classifyShadowSeat(
         answer.assignmentEpoch
       ) ?? now)
     : now
-  if (!directory.isComplete()) return { class: 'map-incomplete', explained: true }
+  if (!directory.isComplete()) {
+    return { class: 'map-incomplete', explained: true }
+  }
   const seats = directory.seatsOf(identity.userId, identity.relayHostId)
   if (!answer) {
-    if (seats.length === 0) return { class: 'agree-absent', explained: true }
+    if (seats.length === 0) {
+      return { class: 'agree-absent', explained: true }
+    }
     const liveness = seats.map((seat) => directory.cellLiveness(seat.cellId, now))
-    if (liveness.includes('unlive')) return { class: 'map-only-cell-unlive', explained: true }
-    if (liveness.includes('unknown')) return { class: 'cell-unlive-pending', explained: true }
+    if (liveness.includes('unlive')) {
+      return { class: 'map-only-cell-unlive', explained: true }
+    }
+    if (liveness.includes('unknown')) {
+      return { class: 'cell-unlive-pending', explained: true }
+    }
     return { class: 'map-only', explained: false }
   }
   const answerStatus = directory.cellState(answer.cellId)?.status
@@ -92,7 +100,9 @@ export function classifyShadowSeat(
       seats.every((seat) => seat === current || seat.epoch < current.epoch) &&
       // A long-ago lower-epoch sighting dates the move to now; the join bounds the seat itself.
       now - current.joinedAt <= SHADOW_COMPARE_SUPERSEDED_CLOSE_MS
-    if (!supersededShape) return { class: 'duplicate-seat', explained: false }
+    if (!supersededShape) {
+      return { class: 'duplicate-seat', explained: false }
+    }
     const known = directory.databaseEpochOf(identity.userId, identity.relayHostId)
     if (!known) {
       // Later missing sightings can mean other instances served compares or eviction; keep supersedes unexplained.
@@ -137,7 +147,9 @@ function movedSince(
   answer: { assignmentEpoch: number },
   now: number
 ): number | undefined {
-  if (known.epoch > answer.assignmentEpoch) return undefined
+  if (known.epoch > answer.assignmentEpoch) {
+    return undefined
+  }
   // A lower recorded epoch: the move is this sighting.
   return known.epoch < answer.assignmentEpoch ? now : known.firstSeenAt
 }
@@ -150,7 +162,9 @@ function comparedCells(
   verdict: ShadowCompareVerdict
 ): Set<string> {
   const seats = directory.seatsOf(identity.userId, identity.relayHostId)
-  if (!answer) return new Set(seats.map((seat) => seat.cellId))
+  if (!answer) {
+    return new Set(seats.map((seat) => seat.cellId))
+  }
   const cells = new Set([answer.cellId])
   if (
     !verdict.explained &&
@@ -158,7 +172,9 @@ function comparedCells(
       verdict.class === 'duplicate-seat' ||
       verdict.class === 'superseded-unknown-age')
   ) {
-    for (const seat of seats) cells.add(seat.cellId)
+    for (const seat of seats) {
+      cells.add(seat.cellId)
+    }
   }
   return cells
 }
@@ -202,8 +218,12 @@ export class ShadowDirectoryCompare {
     for (const cellId of comparedCells(this.directory, identity, answer, verdict)) {
       entry.countByCell[cellId] = (entry.countByCell[cellId] ?? 0) + 1
     }
-    if (!verdict.explained) this.sample(route, identity, answer, verdict, now)
-    if (now - this.windowStartedAt >= SHADOW_COMPARE_FLUSH_MS) this.flush(now)
+    if (!verdict.explained) {
+      this.sample(route, identity, answer, verdict, now)
+    }
+    if (now - this.windowStartedAt >= SHADOW_COMPARE_FLUSH_MS) {
+      this.flush(now)
+    }
     return verdict
   }
 
@@ -236,7 +256,9 @@ export class ShadowDirectoryCompare {
     now: number
   ): void {
     const taken = this.samples.get(verdict.class) ?? 0
-    if (taken >= SHADOW_COMPARE_SAMPLES_PER_CLASS) return
+    if (taken >= SHADOW_COMPARE_SAMPLES_PER_CLASS) {
+      return
+    }
     this.samples.set(verdict.class, taken + 1)
     const seats = this.directory.seatsOf(identity.userId, identity.relayHostId)
     this.log(
