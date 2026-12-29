@@ -1,97 +1,300 @@
 name: Performance contracts
-
+run-name: Remeasure localization exclusions after source snapshot streaming landed
 on:
-  schedule:
-    - cron: '15 9 * * *'
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      # Ready PRs already run every contract on Linux in the full unit suite; this adds macOS and Windows.
-      - 'src/**/*.performance.test.*'
-      - '.github/workflows/performance-contracts.yml'
-      - 'config/vitest.performance.config.ts'
-      - 'config/oxlint-performance-audit.json'
-      - 'config/oxlint-plugins/*performance.mjs'
-      - 'config/oxlint-plugins/quadratic-buffer-concat.mjs'
-      - 'config/scripts/**/*.performance.test.*'
-      - 'tests/tools/**/*.performance.test.*'
 
 permissions:
   contents: read
 
-concurrency:
-  group: performance-contracts-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  contracts:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    name: contracts (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
+  compare:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
+    name: Preflight on ${{ matrix.os }} with ${{ matrix.order }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        # Unsharded macOS runs hit the 20-minute limit; shards keep each job well under it.
         include:
-          - { os: ubuntu-latest, shard: 1, shards: 1 }
-          - { os: macos-latest, shard: 1, shards: 3 }
-          - { os: macos-latest, shard: 2, shards: 3 }
-          - { os: macos-latest, shard: 3, shards: 3 }
-          - { os: windows-latest, shard: 1, shards: 3 }
-          - { os: windows-latest, shard: 2, shards: 3 }
-          - { os: windows-latest, shard: 3, shards: 3 }
-    # Operation-count and retention contracts, not wall-clock budgets: use the hosted images the cache warmers seed.
-    runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
-    timeout-minutes: 20
+          - os: ubuntu-24.04-arm
+            order: head-first
+          - os: ubuntu-24.04-arm
+            order: parent-first
+          - os: ubuntu-24.04
+            order: parent-first
+          - os: ubuntu-24.04
+            order: head-first
+          - os: macos-15
+            order: plan-only
+          - os: windows-2022
+            order: plan-only
+    timeout-minutes: 32
     env:
-      ORCA_INSTALL_PATHS: |
-        .github/actions
-        config
-        native
-        src/packages
-        src/shared
+      PAIR: ${{ matrix.order }}
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
     steps:
-      - name: Parallelize Windows checkout
-        if: runner.os == 'Windows'
-        shell: bash
-        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
-      - name: Complete checkout during dependency setup
-        id: full-source
-        if: github.event_name == 'pull_request' && !github.event.repository.private
-        background: true
-        shell: bash
-        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+
+          ref: 8b67e8cc5b928534d61bfd1d300e7d5f6527fcb1
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
-      - wait: full-source
-      # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
-      - name: Run operation-count and retention contracts
-        if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
-        env:
-          # Job-local reuse only. Each hosted OS benefited from a different layer.
-          NODE_COMPILE_CACHE: ${{ runner.os == 'macOS' && format('{0}/orca-contracts', runner.temp) || '' }}
-          ORCA_UNIT_MODULE_CACHE_PATH: ${{ runner.os == 'Windows' && format('{0}/vitest-temp', runner.temp) || '' }}
-        run: >-
-          pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }}
-          ${{ runner.os == 'macOS' && '--maxWorkers=3' || '' }}
-          --reporter=default --reporter=json --outputFile=performance-contracts.json
-      # Source-only scan: identical on every OS, so run it once.
-      - name: Audit production performance patterns
-        if: always() && matrix.os == 'ubuntu-latest'
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: node
+          node-version: '24'
+      - name: Check tracked files and plans then compare a first and three warm edits
         shell: bash
-        run: pnpm --silent audit:perf > performance-audit.json
-      - uses: actions/upload-artifact@v7
-        if: always() && (github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest')
-        with:
-          name: performance-contracts-${{ matrix.os }}-${{ matrix.shard }}-of-${{ matrix.shards }}
-          path: performance-contracts.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        if: always() && matrix.os == 'ubuntu-latest'
-        with:
-          name: performance-audit
-          path: performance-audit.json
-          if-no-files-found: error
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 8b67e8cc5b928534d61bfd1d300e7d5f6527fcb1
+          test "$(git rev-parse HEAD~1)" = b87162c9a05fecf2b8882888c5f17fdcc5e40de4
+          export RUNDIR="$RUNNER_TEMP/comparison"
+          mkdir -p "$RUNDIR"
+          cat > "$RUNDIR/route.mjs" <<'PROBE'
+          import {registerHooks}from'node:module'
+          import {execFileSync}from'node:child_process'
+          import {readFileSync}from'node:fs'
+          import path from 'node:path'
+          import {pathToFileURL}from'node:url'
+          import assert from 'node:assert/strict'
+          const root=process.cwd()
+          const file='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
+          const call=(...a)=>execFileSync('git',a,{encoding:'utf8',maxBuffer:24*1024*1024,timeout:19000})
+          let key=0
+          const load=async(f,source)=>{
+           const url=pathToFileURL(path.resolve(f)).href+'?reference='+key++
+           const hook=registerHooks({load(ref,ctx,next){
+            if(ref!==url)return next(ref,ctx)
+            return {format:'module',source,shortCircuit:true}
+           }})
+           try{return await import(url)}finally{hook.deregister()}
+          }
+          const selector=async s=>load(file,s+'\nexport {isSelected}')
+          const before=await selector(call('show',(process.argv[2]||'HEAD^')+':'+file))
+          const after=await selector(readFileSync(file,'utf8'))
+          const catalog='config/scripts/localization/catalog-validation/verify-localization-catalog-sources.mjs'
+          const {isSkippedFile:catalogSkips}=await load(catalog,readFileSync(catalog,'utf8')+'\nexport {isSkippedFile}')
+          const {isSkippedFile:coverageSkips}=await import(pathToFileURL(path.resolve('config/scripts/localization/source-extraction/audit-localization-coverage.mjs')))
+          const relevant=new Set(['localization catalogs','localization coverage','startup and worktree localization coverage','mobile localization','mobile localization coverage'])
+          const facts=mod=>mod.VERIFY_CHECKS.filter(c=>relevant.has(c.name))
+          assert.equal(facts(before).length,5);assert.equal(facts(after).length,5)
+          const files=call('ls-files','-z').split('\0').filter(Boolean)
+          const dropped=new Map()
+          const left=facts(before),right=facts(after)
+          let paths=0
+          for(const item of files){
+           let changed=false
+           const q=path.resolve(item)
+           for(const [i,c]of left.entries()){
+             const n=right[i]
+             assert.equal(c.name,n.name)
+             const x=before.isSelected(c,[item],{}),y=after.isSelected(n,[item],{})
+             if(x===y)continue
+             assert(x&&!y,item)
+             assert(catalogSkips(root,q)&&coverageSkips(root,q),item)
+             assert(/\.(test|spec)\.[cm]?[jt]sx?$/.test(item),item)
+             changed=true
+             dropped.set(c.name,(dropped.get(c.name)??0)+1)
+           }
+           if(changed)paths++
+          }
+          assert(paths>600)
+          const opts={scriptsDir:path.resolve('config/scripts'),listDirectory:()=>[]}
+          const projection=({checks,...p})=>({...p,checks:checks.map(c=>[c.name,c.args,c.runtime])})
+          const sample=['src/shared/bots/foo.test.ts','src/renderer/src/abc.spec.tsx','src/shared/worktree/path.test.ts','src/main/startup/abc.test.ts','mobile/web-entry/example.test.ts','mobile/app/a.test.tsx','mobile/src/test-item.spec.ts','src/shared/normal.test-fixture.ts','src/renderer/src/components/Thing.self-test.ts','src/shared/stubs.ts','config/scripts/localization/catalog-validation/verify-localization-catalog.mjs','mobile/locales/en.test.json','src/renderer/src/i18n/locales/strings.test.json','src/shared/plugins/languages/protected-copy-keys.json','config/mobile-localization-coverage-allowlist.json','package.json','pnpm-lock.yaml','config/scripts/preflight/changed-checks/check-changed.mjs']
+          let plans=0
+          for(const edit of sample){
+           for(const additional of [[],[edit.replace(/\.(?:test|spec)\./,'.')],['src/shared/bots/text.ts'],['mobile/src/text.ts']]){
+            const paths=[edit,...additional]
+            const a=projection(before.planChangedChecks(paths,opts)),b=projection(after.planChangedChecks(paths,opts))
+            a.checks=a.checks.filter(([n])=>!relevant.has(n)||paths.some(f=>!/\.(test|spec)\.[cm]?[jt]sx?$/.test(f)&&before.isSelected(facts(before).find(c=>c.name===n),[f],{}))||!/\.(test|spec)\.[cm]?[jt]sx?$/.test(edit))
+            assert.deepEqual(a,b,paths.join(', '))
+            plans++
+           }
+          }
+          console.log('PASS tracked',files.length,'affected test paths',paths,'full plans',plans,'verified exclusions by both scanners')
+          console.log('Omitted',JSON.stringify(Object.fromEntries(dropped)))
+          PROBE
+          cat > "$RUNDIR/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def process_role(p,role):
+              if role in ('MainThread','node','node-MainThread','bun.exe','bun'):
+                  args=(p/'cmdline').read_bytes().split(b'\x00')
+                  for val in args[:7]:
+                      if val.endswith((b'.js',b'.cjs',b'.mjs'))and b'/scripts/' in val:
+                          return val.rsplit(b'/',1)[1].decode('utf8','replace')[:56]
+              return role
+          def tree_pss(pid):
+              result=0
+              part={}
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      role=process_role(p,(p/'comm').read_text().strip()[:19])
+                      part[role]=part.get(role,0)+round(value/1024)
+                      result+=value
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024,part
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          role_high={};role_integral={}
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample,by_role=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              for k,v in by_role.items():
+                  role_high[k]=max(role_high.get(k,0),v)
+                  role_integral[k]=role_integral.get(k,0)+v*(stamp-lastTime)
+              if by_role.get('esbuild'):
+                  esbuildSeconds+=stamp-lastTime
+                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
+              lastTime=stamp; lastPss=sample
+              if sample>peak:peak=sample;roles=by_role
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.05)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,roleHigh=role_high,memoryByTask={k:round(v)for k,v in role_integral.items()},roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$RUNDIR/cycle.py" <<'PROBE'
+          from pathlib import Path
+          import sys,os,json,subprocess as sp,re,hashlib,shutil
+          d=Path(os.environ['RUNDIR'])
+          def git(*args):
+           return sp.check_output(['git',*map(str,args)],encoding='utf-8',timeout=25).strip()
+          real=git('rev-parse','HEAD')
+          parent=git('rev-parse','HEAD^')
+          assert real=='8b67e8cc5b928534d61bfd1d300e7d5f6527fcb1' and parent=='b87162c9a05fecf2b8882888c5f17fdcc5e40de4'
+          selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
+          assert git('diff','--name-only',parent,real)==selector
+          assert not git('status','--porcelain')
+          files=['src/shared/bots/items/bot-item-pr-url.test.ts']
+          initial={p:Path(p).read_text() for p in files}
+          def edit(phase):
+           file=files[0];value=initial[file]
+           assert value.count('/42')==2 and value.count('#42')==1
+           n=str(43+phases.index(phase))
+           Path(file).write_text(value.replace('/42','/'+n).replace('#42','#'+n))
+           assert git('diff','--name-only','HEAD')==file
+           assert not git('ls-files','--others','--exclude-standard')
+           return hashlib.sha256(Path(file).read_bytes()).hexdigest()
+          def reset():
+           for p,src in initial.items():Path(p).write_text(src)
+           assert not git('status','--porcelain')
+          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
+          def retire(label):
+           for p in cachepaths:
+            if p.exists():
+             dest=d/'discard'/label/p
+             dest.parent.mkdir(parents=True,exist_ok=True)
+             p.rename(dest)
+          env=os.environ.copy()
+          for k in ['CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED','FORCE_COLOR']:
+           env.pop(k,None)
+          env['NO_COLOR']='1'
+          def run(args,timeout=260):
+           return sp.run(args,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=timeout)
+          phases=['first','repeat1','repeat2','repeat3']
+          digest={}
+          tasks={}
+          retire('install')
+          order=[('before',parent),('after',real)]
+          if os.environ.get('PAIR')=='head-first':order.reverse()
+          for label,ref in order:
+           git('switch','--detach',ref)
+           assert not git('status','--porcelain')
+           temp=d/'work'/label/'tmp'
+           temp.mkdir(parents=True)
+           env['TMPDIR']=str(temp)
+           setup=run(['pnpm','run','build:packages'])
+           print('Developer dependencies ready',label,setup.stdout[-280:],flush=True)
+           setup.check_returncode()
+           retire(label+'-setup')
+           try:
+            for phase in phases:
+             fingerprint=edit(phase)
+             assert digest.setdefault(phase,fingerprint)==fingerprint
+             print('::group::'+label+' '+phase+' '+str(fingerprint),flush=True)
+             p=run([sys.executable,d/'meter.py',label,phase,'timeout','620s','pnpm','check:changed','--base=HEAD','--maxWorkers=2'],timeout=645)
+             print(p.stdout[-7600:],flush=True)
+             print('::endgroup::',flush=True)
+             p.check_returncode()
+             assert '1 changed file(s) since HEAD' in p.stdout and 'check(s) passed' in p.stdout
+             assert 'using pnpm v' not in p.stdout
+             tasknames=set(re.findall(r'^✓ (.+?) \([0-9.]+s\)$',p.stdout,re.M))
+             assert 'unit tests' in tasknames
+             assert any(t.startswith('typecheck (tsconfig.node')for t in tasknames),tasknames
+             tasks[label,phase]=tasknames
+           finally:reset()
+           retire(label)
+          assert len(set(digest.values()))==len(phases)
+          git('switch','--detach',real)
+          expected={'localization catalogs','localization coverage'}
+          metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
+          out=['### One shared test, four edits','','Both versions use the same two CPUs and run the actual preflight including tests and typechecking. Caches start empty for each version, then three edits reuse that version’s caches.','','| Edit | Version | Tasks | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for phase in phases:
+           before,after=(tasks[name,phase]for name in ('before','after'))
+           assert len(after)>=12 and not (after-before) and before-after==expected,(before-after,after-before)
+           print('PASS',phase,'identical edited test and retained tasks, only removed',sorted(before-after))
+           for label in ['before','after']:
+            r,=[m for m in metrics if m['kind']==label and m['label']==phase]
+            out.append(f'| {phase} | {label} | {len(tasks[label,phase])} | '+' | '.join(f'{r[k]:.3f}' for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          from statistics import mean
+          for label in ('before','after'):
+           repeats=[m for m in metrics if m['kind']==label and m['label'].startswith('repeat')]
+           assert len(repeats)==3
+           out.append('| Repeat mean | '+label+' | '+str(len(tasks[label,'repeat1']))+' | '+' | '.join(f'{mean(m[k]for m in repeats):.3f}' for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          for m in metrics:
+           print('Metric',json.dumps({k:round(v,3)if type(v)==float else v for k,v in m.items()}))
+          print(*out,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
+          PROBE
+          cat > "$RUNDIR/paired.sh" <<'PROBE'
+          set -euo pipefail
+          d="$RUNDIR"
+          node "$d/route.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$RUNNER_OS" = Linux ]];then
+           python3 -u "$d/cycle.py"
+          fi
+          PROBE
+
+          if [[ $RUNNER_OS = Linux ]];then
+            cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+            timeout 1700s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+          else
+            bash "$RUNDIR/paired.sh"
+          fi
