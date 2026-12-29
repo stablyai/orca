@@ -45,7 +45,10 @@ export class MobileDictationAutoSend {
     readonly conversation: string
     /** The app left the foreground since Start, and no tap has shown the user is back. */
     readonly away: boolean
+    /** The computer's switch, read again since Start, is still on. */
+    readonly confirmed: boolean
   } | null = null
+  private armings = 0
   private countdown: MobileDictationAutoSendCountdown | null = null
   private conversation: string | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -61,15 +64,38 @@ export class MobileDictationAutoSend {
     this.watches = watches
   }
 
-  /** Only a chat whose composer has a Send of its own arms; every other dictation keeps no state. */
-  arm(chatScope: string | null, delayMs: number | null): void {
+  /** Only a chat whose composer has a Send of its own arms; every other dictation keeps no state.
+   *  `readDelayMs` reads the computer's switch afresh: off, unreadable or not back by Stop keeps the draft. */
+  arm(
+    chatScope: string | null,
+    delayMs: number | null,
+    readDelayMs: () => Promise<number | null>
+  ): void {
     this.withdraw()
     const conversation = this.conversation
     this.armed =
       chatScope !== null && delayMs !== null && conversation !== null && this.senders.has(chatScope)
-        ? { scope: chatScope, delayMs, conversation, away: false }
+        ? { scope: chatScope, delayMs, conversation, away: false, confirmed: false }
         : null
     this.watchScreen()
+    if (this.armed) {
+      const arming = ++this.armings
+      void readDelayMs().then(
+        (fresh) => this.confirm(arming, fresh),
+        () => this.confirm(arming, null)
+      )
+    }
+  }
+
+  private confirm(arming: number, delayMs: number | null): void {
+    if (arming !== this.armings || !this.armed) {
+      return
+    }
+    if (delayMs === null) {
+      this.withdraw()
+    } else {
+      this.armed = { ...this.armed, delayMs, confirmed: true }
+    }
   }
 
   /** A tap on the page: the user is in front of it, whatever the app left for meanwhile. */
@@ -103,7 +129,7 @@ export class MobileDictationAutoSend {
     const draftOwner = armed && this.senders.get(armed.scope)
     // A failure that hands over the words heard so far leaves them a draft, and so does a dictation
     // that may have finished under the shade: the shell says when the app leaves, never when it is back.
-    if (partial || !armed || armed.away || !draftOwner) {
+    if (partial || !armed || armed.away || !armed.confirmed || !draftOwner) {
       this.watchScreen()
       return null
     }

@@ -108,6 +108,18 @@ export function useMobileSessionDictationSetup(
     return undefined
   }, [client, connState, setDictationMode, worktreeId])
 
+  // A countdown sends on its own, so each one reads the switch afresh instead of trusting the last read.
+  const readAutoSendDelayMs = useCallback(async (): Promise<number | null> => {
+    if (!client || connState !== 'connected') {
+      return null
+    }
+    try {
+      return mobileDictationAutoSendDelayMs(await fetchDictationSetup(client, worktreeId))
+    } catch {
+      return null
+    }
+  }, [client, connState, worktreeId])
+
   // The drawer's last answer can be stale. Let the host judge taps until the next read.
   const closeDictationSetup = useCallback(() => {
     refreshingClient.current = client
@@ -155,6 +167,7 @@ export function useMobileSessionDictationSetup(
     dictationTerms,
     silenceSeconds,
     autoSendDelayMs,
+    readAutoSendDelayMs,
     dictationNeedsSetupRef,
     closeDictationSetup
   }

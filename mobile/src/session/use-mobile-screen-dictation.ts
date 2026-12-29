@@ -209,6 +209,7 @@ export function useMobileScreenDictation(
     dictationTerms,
     silenceSeconds,
     autoSendDelayMs,
+    readAutoSendDelayMs,
     dictationNeedsSetupRef,
     closeDictationSetup
   } = useMobileSessionDictationSetup(scope, inFront || ownPageInFront)
@@ -244,7 +245,8 @@ export function useMobileScreenDictation(
     // Only a dictation started into a chat's draft sends itself; a terminal's or a non-chat box's never does.
     autoSend.arm(
       target?.field === 'chat' && !route.awayDraft ? target.scope : null,
-      autoSendDelayMs
+      autoSendDelayMs,
+      readAutoSendDelayMs
     )
     // A refused start comes back through this screen's reportFailure while it is shown, or the host's toast.
     void startHost({
@@ -274,6 +276,7 @@ export function useMobileScreenDictation(
   }, [
     autoSend,
     autoSendDelayMs,
+    readAutoSendDelayMs,
     computerName,
     hostId,
     activeHandle,
