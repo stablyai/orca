@@ -422,6 +422,9 @@ export class GroundRun {
       return x;
     }
     const start = this._csiCount === 2 ? 0 : x;
+    if (line.length > cols && start < cols) {
+      this._handler._trimErasedColumns(line, blank, false);
+    }
     line.replaceCells(start, cols, blank);
     if (start === 0) {
       buffer.setWrapped(buffer.ybase + buffer.y, false);
