@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Image, StyleSheet, View, type ImageLoadEvent } from 'react-native'
+import { Image, StyleSheet, View } from 'react-native'
 import { useMotionState } from './page-motion'
 import { MotionView } from './css-transition'
 import { EASE_OUT } from './sheet-motion-values'
@@ -16,22 +16,17 @@ export function ImageFadeIn({
   uri,
   aspectRatio,
   accessibilityLabel,
-  skipFade = false,
-  onLoad,
   onError
 }: {
   /** Not known yet: the box alone. */
   uri?: string
   aspectRatio?: number
   accessibilityLabel?: string
-  /** Already cached: show immediately without replaying the placeholder cross-fade. */
-  skipFade?: boolean
-  onLoad?: (event: ImageLoadEvent) => void
   onError?: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const [loadedUri, setLoadedUri] = useState<string | null>(null)
-  const loaded = uri !== undefined && (skipFade || loadedUri === uri)
+  const loaded = uri !== undefined && loadedUri === uri
   const placeholder = useMotionState({ opacity: loaded ? 0 : 1 }, FADE)
   const image = useMotionState({ opacity: loaded ? 1 : 0 }, FADE)
   return (
@@ -47,10 +42,7 @@ export function ImageFadeIn({
             accessibilityLabel={accessibilityLabel}
             resizeMode="contain"
             style={styles.image}
-            onLoad={(event) => {
-              setLoadedUri(uri)
-              onLoad?.(event)
-            }}
+            onLoad={() => setLoadedUri(uri)}
             onError={onError}
           />
         </MotionView>
