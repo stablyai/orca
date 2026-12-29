@@ -7,15 +7,13 @@ import {
   ConnectorBotSlackHandOffResponse,
   ConnectorBotSlackMembersResponse,
   slackMembersIncludeBots,
-  ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
   ConnectorBotSlackViaOrcaResponse,
   type SlackAdminRequest,
   ConnectorSlackGrantResponse,
   BOT_SLACK_SIGN_IN_OFF,
   type BotSlackResult,
-  type ConnectorBotAvatarRequest,
-  type ConnectorBotSlackPostAsRequest
+  type ConnectorBotAvatarRequest
 } from '../../shared/connector-bot-slack-contract'
 import {
   BOT_LINEAR_OFF,
@@ -129,18 +127,6 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           ConnectorBotSlackViaOrcaResponse,
           { timeoutMs: APP_SETUP_TIMEOUT_MS, beforeSend }
         )
-      ),
-    /** What messages typed at the bot's computer post as there, at once or once approved in Slack. */
-    setSlackPostAs: async (botId: string, request: ConnectorBotSlackPostAsRequest) =>
-      answer(
-        'cancel' in request
-          ? await cloud.call(`${botSlack(botId)}/post-as`, request, z.undefined())
-          : await cloud.call(
-              `${botSlack(botId)}/post-as`,
-              request,
-              ConnectorBotSlackPostAsResponse,
-              { timeoutMs: APP_SETUP_TIMEOUT_MS }
-            )
       ),
     /** A one-time code another signed-in Orca account redeems to create this bot's app with its own grant. */
     handOffSlackApp: async (botId: string, teamId: string) =>

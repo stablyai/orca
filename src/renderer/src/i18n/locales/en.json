@@ -32251,17 +32251,7 @@
         "anotherWay": "Set up another way"
       },
       "postAs": {
-        "orcaUser": "Orca user",
-        "thisComputer": "This computer",
-        "caption": "In this bot’s Slack threads",
-        "approve": "Approve in Slack",
-        "cancel": "Cancel",
-        "viaOrca": "{{name}} (via Orca)",
-        "app": "APP",
-        "sample": "Ship it after that",
-        "waitingOn": "Switching to {{name}} needs {{installer}} to approve in Slack.",
-        "waiting": "Switching to {{name}} needs approval in Slack.",
-        "replyAs": "Your replies post as"
+        "app": "APP"
       },
       "mentionLine": "Mention <code>@{{name}}</code> in a channel or DM",
       "reconnect": {

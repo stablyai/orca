@@ -34969,17 +34969,7 @@
         "anotherWay": "用其他方式设置"
       },
       "postAs": {
-        "orcaUser": "Orca 用户",
-        "thisComputer": "此电脑",
-        "caption": "在此 bot 的 Slack 话题中",
-        "approve": "在 Slack 中批准",
-        "cancel": "取消",
-        "viaOrca": "{{name}}（通过 Orca）",
-        "app": "应用",
-        "sample": "那之后就发布吧",
-        "waitingOn": "切换为 {{name}} 需要 {{installer}} 在 Slack 中批准",
-        "waiting": "切换为 {{name}} 需要在 Slack 中获得批准",
-        "replyAs": "你的回复发布身份"
+        "app": "应用"
       },
       "mentionLine": "在频道或私信中提及 <code>@{{name}}</code>",
       "reconnect": {

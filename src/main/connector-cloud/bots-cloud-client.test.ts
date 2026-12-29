@@ -20,7 +20,7 @@ function clientAnswering(status: number, body: unknown) {
 }
 
 describe('setting up an agent’s Slack app', () => {
-  it('keeps Slack’s reason on hand-off and post-as, and redacts any Slack token', async () => {
+  it('keeps Slack’s reason on hand-off, and redacts any Slack token', async () => {
     const reason =
       'invalid_manifest: The display_name cannot be converted to a username: `slackbot`'
     const handOff = await clientAnswering(502, {
@@ -29,12 +29,12 @@ describe('setting up an agent’s Slack app', () => {
     }).redeemSlackHandOff('code-1')
     expect(handOff).toStrictEqual({ ok: false, error: 'slack_refused', detail: reason })
 
-    const postAs = await clientAnswering(502, {
+    const redacted = await clientAnswering(502, {
       error: 'slack_refused',
       message:
         'bad token xoxe.xoxp-1-AbC123-def and xapp-1-A0-xyz and xwfp-1-Ab_c-9 and xoxb-1-abc_def_ghi'
-    }).setSlackPostAs('agent-1', { v: 1, teamId: 'T1', postAs: 'computer' })
-    expect(postAs).toStrictEqual({
+    }).redeemSlackHandOff('code-1')
+    expect(redacted).toStrictEqual({
       ok: false,
       error: 'slack_refused',
       detail: 'bad token [token] and [token] and [token] and [token]'

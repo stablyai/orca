@@ -81,12 +81,9 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
         installerName: state.installerName,
         updateNeeded: state.updateNeeded,
         updateAvailable: state.updateAvailable,
-        postAs: state.postAs,
-        postAsPending: state.postAsPending,
         poster: state.poster
           ? { name: state.poster.name, avatarUrl: state.poster.avatarUrl }
           : undefined,
-        computerName: state.computerName,
         needsOwner: state.needsOwner
       }
   }

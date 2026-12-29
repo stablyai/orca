@@ -11,7 +11,6 @@ import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fix
 import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { BotSlackSection } from '../slack/BotSlackSection'
-import { BotSlackSetupDialog } from '../slack/BotSlackSetupDialog'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 
 const google = vi.hoisted(() => {
@@ -81,13 +80,10 @@ const inSlack: Extract<ConnectorBotSlackState, { state: 'installed' }> = {
   appId: 'A1',
   botUserId: 'UB',
   installerUserId: 'U-ben',
-  installerName: 'Ben Park',
-  postAs: 'person',
-  computerName: 'Studio Mac'
+  installerName: 'Ben Park'
 }
 const scout = { ...makeBot(), slack: { appId: 'A1', teamId: 'T1' } }
 const LINK = { name: 'Link', description: 'Link your Slack account' }
-const REPLIES = { name: 'Your replies post as Studio Mac' }
 
 function stubSlack(slack: ConnectorBotSlackState): void {
   const answer = async () => ({ ok: true, value: slack })
@@ -112,44 +108,4 @@ it('asks the owner to link Slack only while linking is offered', () => {
 
   rerender(<BotSlackSection bot={scout} slack={{ ...inSlack, needsOwner: true }} />)
   expect(screen.getByRole('button', LINK)).toBeTruthy()
-})
-
-it('shows who replies post as only until a bot is back from the computer name', () => {
-  stubSlack(inSlack)
-  const computer = { ...inSlack, postAs: 'computer' as const }
-  const { rerender } = render(<BotSlackSection bot={scout} slack={computer} />, {
-    wrapper: ConfirmationDialogProvider
-  })
-  expect(screen.getByRole('button', REPLIES)).toBeTruthy()
-
-  rerender(<BotSlackSection bot={scout} slack={{ ...computer, postAsPending: 'person' }} />)
-  expect(screen.getByRole('button', REPLIES)).toBeTruthy()
-  expect(screen.getByRole('button', { name: /Approve in Slack/ })).toBeTruthy()
-
-  rerender(<BotSlackSection bot={scout} slack={inSlack} />)
-  expect(screen.queryByText('Your replies post as')).toBeNull()
-})
-
-// Its approval link still works in Slack, so the owner needs the way to cancel it.
-it('shows a switch to the computer name that still waits, with Cancel', async () => {
-  const waiting = { ...inSlack, poster: { name: 'Maya Chen' }, postAsPending: 'computer' as const }
-  stubSlack(waiting)
-  const setPostAs = vi.fn(async () => ({ ok: true, value: null }))
-  Reflect.set(Reflect.get(window.api, 'botSlack'), 'setPostAs', setPostAs)
-  render(<BotSlackSection bot={scout} slack={waiting} />, { wrapper: ConfirmationDialogProvider })
-  expect(screen.getByRole('button', { name: 'Your replies post as Maya Chen' })).toBeTruthy()
-  expect(
-    screen.getByText('Switching to Studio Mac needs Ben Park to approve in Slack.')
-  ).toBeTruthy()
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
-  expect(setPostAs).toHaveBeenCalledWith({ botId: scout.id, teamId: 'T1', cancel: true })
-})
-
-it('ends a new Slack setup without asking who replies post as', async () => {
-  stubSlack({ ...inSlack, needsOwner: true })
-  render(<BotSlackSetupDialog bot={scout} teamId="T1" open onOpenChange={() => {}} />, {
-    wrapper: ConfirmationDialogProvider
-  })
-  expect(await screen.findByRole('button', LINK)).toBeTruthy()
-  expect(screen.queryByText('Your replies post as')).toBeNull()
 })

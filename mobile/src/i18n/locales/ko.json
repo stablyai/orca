@@ -7876,17 +7876,6 @@
         "updatePermissions": "Slack 권한 업데이트…"
       },
       "mentionLinePlain": "채널이나 DM에서 @{{name}}을(를) 멘션하세요.",
-      "postAs": {
-        "title": "게시 이름",
-        "changeOn": "{{host}}에서 변경하세요",
-        "orcaUser": "Orca 사용자",
-        "viaOrca": "{{name}} (Orca 경유)",
-        "sample": "그다음에 배포해 주세요",
-        "linePlain": "Orca에서 Slack 스레드에 답글을 달면 {{name}}(으)로 게시됩니다.",
-        "approve": "Slack에서 승인",
-        "waitingOn": "{{name}}(으)로 바꾸려면 {{installer}}이(가) Slack에서 승인해야 합니다.",
-        "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다."
-      },
       "token": {
         "open": "구성 토큰 받기",
         "step1": "Slack 앱 설정에서 “Your App Configuration Tokens”를 찾아 Generate Token을 선택하세요.",

@@ -33561,17 +33561,7 @@
         "anotherWay": "用其他方式設定"
       },
       "postAs": {
-        "orcaUser": "Orca 使用者",
-        "thisComputer": "這台電腦",
-        "caption": "在此 bot 的 Slack 討論串中",
-        "approve": "在 Slack 中核准",
-        "cancel": "取消",
-        "viaOrca": "{{name}}（透過 Orca）",
-        "app": "APP",
-        "sample": "那之後就發布吧",
-        "waitingOn": "切換為 {{name}} 需要 {{installer}} 在 Slack 中核准。",
-        "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。",
-        "replyAs": "你的回覆發布身分"
+        "app": "APP"
       },
       "mentionLine": "在頻道或私訊中提及 <code>@{{name}}</code>",
       "reconnect": {

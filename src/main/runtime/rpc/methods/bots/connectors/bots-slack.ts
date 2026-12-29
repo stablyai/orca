@@ -360,20 +360,22 @@ export const BOT_SLACK_METHODS = [
       return removed
     }
   }),
-  // What messages typed at the bot's computer post as in Slack: at once for the after-install pick,
-  // else an install link whoever set the bot up approves.
+  // COMPAT(slack-post-as): released clients whose open page still shows the ended choice of a name;
+  // revisit 2027-06-30.
   defineMethod({
     name: 'bots.slack.setPostAs',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    // Gated on bots.slack-post-as.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackPostAs,
-    handler: async (
-      { botId, ...request },
-      context
-    ): Promise<RpcResultByMethod['bots.slack.setPostAs']> =>
-      withHostCloudClient(context, (client) => client.setSlackPostAs(botId, { v: 1, ...request }))
+    handler: (request): RpcResultByMethod['bots.slack.setPostAs'] =>
+      'postAs' in request && request.postAs === 'computer'
+        ? {
+            ok: false,
+            error: 'post_as_ended',
+            detail: 'Slack now always shows your own name for what you type in Orca.'
+          }
+        : { ok: true, value: { applied: true } }
   }),
   defineMethod({
     name: 'bots.slack.members',

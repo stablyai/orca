@@ -12,8 +12,7 @@ import {
   BOT_SLACK_DESKTOP_ERRORS,
   BOT_SLACK_REMOVE_TIMEOUT_MS,
   type BotSlackResult,
-  type ConnectorBotSlackViaOrcaResponse,
-  type SlackPostAs
+  type ConnectorBotSlackViaOrcaResponse
 } from '../../../shared/connector-bot-slack-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
 import {
@@ -151,12 +150,7 @@ export function botSlackCalls(hostId: ExecutionHostId) {
           : undefined
       ),
     members: (args: { botId: string; query: string; teamId?: string }) =>
-      call(hostId, 'bots.slack.members', args),
-    setPostAs: (
-      args:
-        | { botId: string; teamId: string; postAs: SlackPostAs }
-        | { botId: string; teamId: string; cancel: true }
-    ) => call(hostId, 'bots.slack.setPostAs', args)
+      call(hostId, 'bots.slack.members', args)
   }
 }
 

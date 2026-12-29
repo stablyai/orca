@@ -33489,17 +33489,7 @@
         "anotherWay": "Anders einrichten"
       },
       "postAs": {
-        "orcaUser": "Orca-Nutzer",
-        "thisComputer": "Dieser Computer",
-        "caption": "In den Slack-Threads dieses Bots",
-        "approve": "In Slack genehmigen",
-        "cancel": "Abbrechen",
-        "viaOrca": "{{name}} (über Orca)",
-        "app": "APP",
-        "sample": "Danach ausliefern",
-        "waitingOn": "Damit der Wechsel zu {{name}} möglich ist, muss {{installer}} ihn in Slack genehmigen.",
-        "waiting": "Für den Wechsel zu {{name}} ist eine Genehmigung in Slack nötig.",
-        "replyAs": "Deine Antworten erscheinen als"
+        "app": "APP"
       },
       "mentionLine": "Erwähne <code>@{{name}}</code> in einem Kanal oder einer DM",
       "reconnect": {

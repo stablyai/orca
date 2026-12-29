@@ -116,10 +116,6 @@ export const BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY = 'bots.avatar-revision.v3'
  *  (settings.update); an older host refuses both. */
 export const BOTS_WORK_CHOICES_RUNTIME_CAPABILITY = 'bots.work-choices.v1' as const
 
-// Host lets a phone change who Slack replies post as (bots.slack.setPostAs); an older host refuses it, so the
-// phone keeps the read-only row.
-export const BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY = 'bots.slack-post-as.v1' as const
-
 // Host lets a phone find people for Telegram, Discord and Feishu/Lark's Who can ask and read its iMessage link;
 // an older host refuses those calls, so the phone only lists and removes who is already there.
 export const BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY = 'bots.chat-app-people.v1' as const
@@ -219,7 +215,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SESSION_LINKS_RUNTIME_CAPABILITY,
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY,
-  BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
   BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY,
   BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,

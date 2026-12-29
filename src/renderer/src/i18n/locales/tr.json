@@ -34208,17 +34208,7 @@
         "anotherWay": "Başka bir yolla kur"
       },
       "postAs": {
-        "orcaUser": "Orca kullanıcısı",
-        "thisComputer": "Bu bilgisayar",
-        "caption": "Bu botun Slack yazışmalarında",
-        "approve": "Slack’te onayla",
-        "cancel": "İptal",
-        "viaOrca": "{{name}} (Orca aracılığıyla)",
-        "app": "UYGULAMA",
-        "sample": "Ondan sonra yayımla",
-        "waitingOn": "{{name}} adına gönderim yapabilmek için {{installer}} kullanıcısının Slack’te onay vermesi gerekiyor.",
-        "waiting": "{{name}} adına gönderim yapabilmek için Slack’te onay gerekiyor.",
-        "replyAs": "Yanıtlarınızda görünen ad"
+        "app": "UYGULAMA"
       },
       "mentionLine": "Bir kanalda veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin",
       "reconnect": {

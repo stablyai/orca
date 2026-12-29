@@ -33739,17 +33739,7 @@
         "anotherWay": "다른 방법으로 설정"
       },
       "postAs": {
-        "orcaUser": "Orca 사용자",
-        "thisComputer": "이 컴퓨터",
-        "caption": "이 봇의 Slack 스레드에서",
-        "approve": "Slack에서 승인",
-        "cancel": "취소",
-        "viaOrca": "{{name}} (Orca 경유)",
-        "app": "앱",
-        "sample": "그다음에 배포해 주세요",
-        "waitingOn": "{{name}}(으)로 바꾸려면 {{installer}}이(가) Slack에서 승인해야 합니다.",
-        "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다.",
-        "replyAs": "내 답글 게시자"
+        "app": "앱"
       },
       "mentionLine": "채널이나 DM에서 <code>@{{name}}</code>을(를) 멘션하세요",
       "reconnect": {

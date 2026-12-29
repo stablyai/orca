@@ -1,5 +1,5 @@
 // The Slack connector's section in the Connectors panel (350 and 280 px) and the after-install
-// dialog: Who can ask as one list, with the replies row of a bot set to its computer's name.
+// dialog: Who can ask as one list.
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
@@ -47,8 +47,6 @@ const installed = (fields: Record<string, unknown> = {}) => ({
   botUserId: 'UB',
   installerUserId: 'U-alice',
   installerName: 'Alice',
-  postAs: 'computer',
-  computerName: 'Work Mac',
   ...fields
 })
 
@@ -61,10 +59,6 @@ function host(bot: Bot, options: { requests?: boolean } = {}): void {
     state: async () => ({
       ok: true,
       value: installed({ poster: { name: 'Alice', avatarUrl: PHOTO } })
-    }),
-    setPostAs: async () => ({
-      ok: true,
-      value: { appId: 'A1', authorizeUrl: 'https://slack.com/oauth/v2/authorize?state=fixture' }
     })
   })
   const call = window.api.runtime.call
@@ -97,24 +91,6 @@ function host(bot: Bot, options: { requests?: boolean } = {}): void {
 }
 
 const openRow = () => clickWhenShown((button) => button.textContent?.startsWith('Slack') === true)
-const openPicker = async () => {
-  await settle(300)
-  await clickWhenShown((button) => button.textContent?.trim() === 'Work Mac')
-  await settle(100)
-  await Promise.all(
-    [...document.querySelectorAll<HTMLImageElement>('[role="radio"] img')].map((img) =>
-      img.decode().catch(() => {})
-    )
-  )
-}
-const pickPerson = async () => {
-  await openPicker()
-  await settle(200)
-  const option = document.querySelector<HTMLElement>('[role="radio"][aria-checked="false"]')
-  option?.click()
-  await settle(200)
-}
-
 const panel = (width: number, bot: Bot, extra?: () => Promise<void>, requests = false) =>
   defineFixture({
     width: width + 40,
@@ -130,13 +106,9 @@ const panel = (width: number, bot: Bot, extra?: () => Promise<void>, requests = 
 export const panel350OnlyYou = panel(350, builder)
 export const panel350OnePerson = panel(350, shared)
 export const panel350Request = panel(350, builder, undefined, true)
-export const panel350Picker = panel(350, builder, openPicker)
-export const panel350Approval = panel(350, builder, pickPerson)
 export const panel280OnlyYou = panel(280, builder)
 export const panel280OnePerson = panel(280, shared)
 export const panel280Request = panel(280, builder, undefined, true)
-export const panel280Picker = panel(280, builder, openPicker)
-export const panel280Approval = panel(280, builder, pickPerson)
 
 export const afterInstall = defineFixture({
   width: 1100,
