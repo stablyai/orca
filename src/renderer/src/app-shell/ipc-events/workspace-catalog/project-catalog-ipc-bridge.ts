@@ -73,6 +73,12 @@ export function registerProjectCatalogIpcBridge(
     )
   )
 
+  unsubs.push(
+    window.api.sparsePresets.onChanged(({ repoId }) => {
+      void useAppStore.getState().refreshLocalSparsePresets(repoId)
+    })
+  )
+
   if (window.api.worktrees.onMetadataSet) {
     unsubs.push(window.api.worktrees.onMetadataSet(applyLocalWorktreeMetadataSet))
   }
