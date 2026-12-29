@@ -23,9 +23,9 @@ export function createHostedBridge(
   openHostedSubscription: (
     request: { op: 'bridge'; environmentId: string },
     callbacks: RemoteRuntimeTransportSubscriptionCallbacks
-  ) => Promise<RemoteRuntimeTransportSubscription & { activate(): void }>
+  ) => Promise<RemoteRuntimeTransportSubscription & { activate(): void }>,
+  listen: (listener: ((event: HostedBridgeEvent) => void) | undefined) => void
 ) {
-  let manager: DesktopBrowserBridgeManager | undefined
   let targets = new Map<string, string>()
   let generation = 0
   function check(environmentId: string) {
@@ -64,46 +64,41 @@ export function createHostedBridge(
       return subscription
     }
   }
-  function receive(event: HostedBridgeEvent) {
-    if (!manager) {
-      return false
-    }
-    switch (event.op) {
-      case 'bridgeReconcile':
-        manager.reconcile()
-        break
-      case 'bridgeReset':
-        manager.resetEnvironment(event.environmentId)
-        break
-      case 'bridgeAllowed':
-        allowDesktopBrowserBridgeHost(event.targetId, event.revision)
-        break
-    }
-    return true
-  }
-  function bind(next: DesktopBrowserBridgeManager) {
-    manager = next
+  function bind(manager: DesktopBrowserBridgeManager) {
+    listen((event) => {
+      switch (event.op) {
+        case 'bridgeReconcile':
+          manager.reconcile()
+          break
+        case 'bridgeReset':
+          manager.resetEnvironment(event.environmentId)
+          break
+        case 'bridgeAllowed':
+          allowDesktopBrowserBridgeHost(event.targetId, event.revision)
+          break
+      }
+    })
     setDesktopBrowserBridgeControl({
-      reconcile: () => next.reconcile(),
-      resetEnvironment: (id) => next.resetEnvironment(id),
+      reconcile: () => manager.reconcile(),
+      resetEnvironment: (id) => manager.resetEnvironment(id),
       onStopped(targetId) {
         for (const [id, target] of targets) {
           if (target === targetId) {
-            next.resetEnvironment(id)
+            manager.resetEnvironment(id)
             return
           }
         }
         // A repeated Stop still advances the revision the core echoes on re-enable.
-        next.reconcile()
+        manager.reconcile()
       },
       dispose() {
-        manager = undefined
+        listen(undefined)
         targets.clear()
         setDesktopBrowserBridgeControl(null)
-        next.dispose()
+        manager.dispose()
       }
     })
-    next.reconcile()
+    manager.reconcile()
   }
-  return { deps, bind, receive }
+  return { deps, bind }
 }

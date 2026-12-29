@@ -1,4 +1,3 @@
-import { createHostedBridge } from './backend-hosted-bridge'
 import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
@@ -219,4 +218,20 @@ export async function openHostedSubscription(
   }
 }
 
-export const hostedBridge = createHostedBridge(queryHostedBridge, openHostedSubscription)
+let receiveBridgeEvent: ((event: HostedBridgeEvent) => void) | undefined
+
+export const hostedBridge = {
+  receive(event: HostedBridgeEvent) {
+    if (!receiveBridgeEvent) {
+      return false
+    }
+    receiveBridgeEvent(event)
+    return true
+  },
+  async create() {
+    const { createHostedBridge } = await import('./backend-hosted-bridge')
+    return createHostedBridge(queryHostedBridge, openHostedSubscription, (listener) => {
+      receiveBridgeEvent = listener
+    })
+  }
+}
