@@ -105,7 +105,9 @@ export function SessionActionMenuItems({
       {!resumeHidden ? (
         <Item disabled={resumeDisabled} onSelect={onResume}>
           <Play className="size-3.5" />
-          {resumeLabel}
+          <span className="min-w-0 max-w-64 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {resumeLabel}
+          </span>
         </Item>
       ) : null}
       <AiVaultSessionSurfaceSwitchMenuItems
