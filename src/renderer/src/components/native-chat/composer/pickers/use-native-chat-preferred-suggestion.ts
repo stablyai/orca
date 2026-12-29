@@ -2,10 +2,12 @@ import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateActio
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { preferredNativeChatPickerIndex } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 
-/** Highlight the best name match after every edit or caret move; arrow keys own it in between.
+/** Highlight the best match after every edit or caret move; arrow keys and hover own it in between.
  * Returns the setter for user navigation, which pins the highlight until the next edit. */
 export function useNativeChatPreferredSuggestion(
   autocomplete: ComposerAutocomplete,
+  /** The `@` rows, best match first. */
+  mentionRows: readonly string[],
   draft: string,
   caret: number,
   setActiveSuggestion: Dispatch<SetStateAction<number>>,
@@ -14,8 +16,12 @@ export function useNativeChatPreferredSuggestion(
 ): Dispatch<SetStateAction<number>> {
   const slash = autocomplete.mode === 'slash' ? autocomplete : null
   // Why draft+caret, not just query: edits that keep the query (e.g. deleting text after it) still reset the highlight to 0.
-  const editKey = slash && `${caret}\0${draft}`
-  const rowKey = slash ? slash.items.map((item) => `${item.name}\n${item.id}`).join('\0') : ''
+  const editKey = autocomplete.mode === 'none' ? null : `${autocomplete.mode}\0${caret}\0${draft}`
+  const rowKey = (
+    slash
+      ? slash.items.map((item) => `${item.name}\n${item.id}`)
+      : mentionRows.map((row) => `\n${row}`)
+  ).join('\0')
   const keepsRow = hasTopSection && slash?.query === ''
   const preferredIndex = slash ? preferredNativeChatPickerIndex(slash.items, slash.query) : 0
   const shownRef = useRef<{ editKey: string; rows: string[] } | null>(null)
@@ -35,7 +41,7 @@ export function useNativeChatPreferredSuggestion(
       setActiveSuggestion(preferredIndex)
       return
     }
-    // Rows changed with no edit (a catalog refresh): keep a row the user arrowed to, else follow the best match.
+    // Rows changed with no edit (a catalog refresh, a late file search): keep a row the user moved to, else follow the best match.
     setActiveSuggestion((current) => {
       const kept =
         navigatedRef.current || keepsRow ? findRow(rows, prev.rows[current], keepsRow) : -1

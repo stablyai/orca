@@ -11,7 +11,11 @@ export const hostedReviewEligibilitySchema = z.looseObject({
   reviewLookupOutcome: salvagedOptional('reviewLookupOutcome', z.string()),
   defaultBaseRef: salvagedOptional('defaultBaseRef', z.string().nullable()),
   title: salvagedOptional('title', z.string().nullable()),
-  body: salvagedOptional('body', z.string().nullable())
+  body: salvagedOptional('body', z.string().nullable()),
+  projectDefaults: salvagedOptional(
+    'projectDefaults',
+    z.object({ draft: z.boolean().nullable(), useTemplate: z.boolean().nullable() })
+  )
 })
 
 const hostedReviewSummarySchema = z.looseObject({ url: z.string(), number: z.number().optional() })

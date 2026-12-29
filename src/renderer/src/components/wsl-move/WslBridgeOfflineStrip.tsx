@@ -11,10 +11,21 @@ import { useOfflineWorkspaceWayOut } from '../wsl-drive-project/use-offline-work
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
 import { useWslBridgeHostSetup } from './wsl-bridge-host-setup'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
+import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
+import type { WslBridgeOfflineNextStep } from './wsl-bridge-offline'
 import { WslBridgeOfflineMenu, wslBridgeOfflineTitle } from './WslBridgeOfflineIndicator'
 import { useOfflineWorkspaceHostWayOut } from './use-offline-workspace-host-way-out'
 import { useNoteWslBridgeOfflineStrip } from './wsl-bridge-offline-strip-shown'
+
+/** Steps the user may not be able to take; an untried move doesn't need the way back yet. */
+const MAY_NOT_WORK: ReadonlySet<WslBridgeOfflineNextStep> = new Set([
+  'convert',
+  'drivePath',
+  'noDrivePath',
+  'cannotMove',
+  'none'
+])
 
 function StripFrame({
   title,
@@ -54,11 +65,18 @@ export function WslBridgeOfflineStrip({
   const t = useTranslate()
   const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
   const actions = useWslBridgeOfflineActions(step, project)
+  const wayBack = useWslBridgeWayBack()
   const [acting, setActing] = useState(false)
   const setup = useWslBridgeHostSetup(
     project.distro,
     useAppStoreFields(
-      ['activeView', 'activeWorktreeId', 'activePendingCreationId', 'pendingWorktreeCreations'],
+      [
+        'activeView',
+        'activeWorktreeId',
+        'activePendingCreationId',
+        'pendingWorktreeCreations',
+        'startPages'
+      ],
       (state) => selectWorkspaceShown(state, worktreeId)
     )
   )
@@ -110,6 +128,7 @@ export function WslBridgeOfflineStrip({
     >
       <p>{why}</p>
       {moveStatus ? <p>{moveStatus}</p> : null}
+      {MAY_NOT_WORK.has(step) || moveStatus ? <p>{wayBack}</p> : null}
       {setup.progress ? <p>{setup.progress}</p> : null}
     </StripFrame>
   )
@@ -131,7 +150,7 @@ export function WslBridgeOfflineDriveProjectStrip({
 }): React.JSX.Element {
   const t = useTranslate()
   const { why, openMove } = useOfflineWorkspaceWayOut(repo)
-  const { wayOutHint, wayOutActions } = useOfflineWorkspaceHostWayOut(distro, path)
+  const { wayOutHint, wayOutActions, wayBack } = useOfflineWorkspaceHostWayOut(distro, path)
   useNoteWslBridgeOfflineStrip(worktreeId, distro)
   return (
     <StripFrame
@@ -163,6 +182,7 @@ export function WslBridgeOfflineDriveProjectStrip({
     >
       <p>{why}</p>
       {wayOutHint ? <p>{wayOutHint}</p> : null}
+      {wayBack ? <p>{wayBack}</p> : null}
     </StripFrame>
   )
 }

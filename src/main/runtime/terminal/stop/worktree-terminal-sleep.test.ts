@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { setupTerminals } from '../layout/orca-runtime-layout-owner-start-fixture'
+import { tryLiveStatusEdit } from '../../../persistence/terminal-topology/command-application/live-status-record-edit'
+import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
+import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
+import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
+import { recordFreshLaunch } from '../launch/launch-evidence'
 
 const FIRST = 'repo-1::/workspace-a'
 const SECOND = 'repo-1::/workspace-b'
@@ -15,7 +20,7 @@ it('verifies a slept workspace although terminals of another one exit during eac
   let requested = 0
   let allRequested = (): void => {}
   const everyStopRequested = new Promise<void>((resolve) => (allRequested = resolve))
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -58,4 +63,106 @@ it('verifies a slept workspace although terminals of another one exit during eac
   ])
 
   expect(slept).toMatchObject([{ postStopVerified: true }, { postStopVerified: true }])
+})
+
+it("keeps a slept agent's settings through a window's late copy of the report it slept with", async () => {
+  const server = new AgentHookServer()
+  const { runtime, store, terminals } = await setupTerminals(
+    1,
+    agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
+  )
+  const ptyId = terminals[0]!.ptyId!
+  const tabId = terminals[0]!.tabId!
+  const paneKey = terminals[0]!.paneKey!
+  const providerSession = { key: 'session_id' as const, id: 'session-a' }
+  const config = { agentArgs: '--model opus', agentEnv: {} }
+  server.setTerminalPaneLifecycle({
+    ownsProcess: () => true,
+    isStopping: () => false,
+    isReversibleStop: () => true,
+    isPlaced: () => true
+  })
+  server.recordLaunchResumeIdentity({
+    paneKey,
+    worktreeId: WORKTREE_ID,
+    agentType: 'claude',
+    providerSession,
+    launchedAt: 1_000
+  })
+  recordFreshLaunch(runtime.parts.records.ptysById.get(ptyId)!, {
+    agent: 'claude',
+    token: 'launch-a',
+    config
+  })
+  let running = true
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    listProcesses: async () =>
+      running ? [{ id: ptyId, worktreeId: WORKTREE_ID, cwd: '', title: '' }] : [],
+    stopAndWait: async () => {
+      running = false
+      server.settleTerminalPaneSleep(paneKey, ptyId)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
+      return true
+    }
+  })
+  await runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
+  const saved = () => store.getWorkspaceSession().sleepingAgentSessionsByPaneKey?.[paneKey]
+  const slept = saved()!
+  expect(slept).toMatchObject({ origin: 'worktree-sleep', launchConfig: config })
+
+  const copyOf = (updatedAt: number): CommandOf<'sleep'> & { tabId: string } => ({
+    type: 'sleep',
+    workspace: WORKTREE_ID,
+    tabId,
+    paneKeys: [paneKey],
+    records: [
+      {
+        paneKey,
+        tabId,
+        worktreeId: WORKTREE_ID,
+        agent: 'claude',
+        providerSession,
+        prompt: '',
+        state: 'done',
+        capturedAt: updatedAt,
+        updatedAt,
+        origin: 'live'
+      }
+    ],
+    recordOnly: true
+  })
+  const deliver = (updatedAt: number) =>
+    runtime.parts.layout.splitWorkspaces.applyClient(copyOf(updatedAt), undefined, undefined)
+  const sleptRow = server.getStatusSnapshotForPane(paneKey)[0]!
+  await deliver(sleptRow.receivedAt)
+  expect(saved()).toEqual(slept)
+  const repeated = tryLiveStatusEdit(
+    ['local'],
+    copyOf(sleptRow.receivedAt),
+    false,
+    () => store.getWorkspaceSession(),
+    () => {
+      throw new Error('Repeated copy edited the session')
+    },
+    () => false
+  )
+  expect(repeated).toEqual({ value: { ok: true, result: { slept: [paneKey] } }, persist: false })
+
+  const session = store.getWorkspaceSession()
+
+  // A newer report without settings is an agent restarted by hand: the old ones must not return.
+  await deliver(sleptRow.receivedAt + 1)
+  expect(saved()).toMatchObject({ origin: 'live' })
+  expect(saved()).not.toHaveProperty('launchConfig')
+
+  // The replacement is connected but still marked as starting when the matching copy arrives.
+  store.parts.sessionSnapshots.setWorkspaceSession(session)
+  runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null)
+  runtime.parts.records.paneStarts.showRestored(paneKey, 'starting')
+  await deliver(sleptRow.receivedAt)
+  expect(saved()).toMatchObject({ origin: 'live' })
+  expect(saved()).not.toHaveProperty('launchConfig')
 })

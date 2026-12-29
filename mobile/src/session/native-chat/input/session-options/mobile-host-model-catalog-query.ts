@@ -1,13 +1,14 @@
 import { useMemo } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
+import type { ExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   hostReadsSavedModelCatalogsOnly,
   selectHostModelCatalogSnapshot,
   withHostModelCatalogAnswer,
   type HostModelCatalogSnapshot
 } from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
-import { defineHostQuery, useHostQuery } from '../../../../query/host-query'
+import { defineHostQuery, useHostQueries, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -28,7 +29,7 @@ const hostModelCatalogQuery = defineHostQuery({
     withHostModelCatalogAnswer(
       previous ?? undefined,
       null,
-      await callAgentSession<AgentSessionModelCatalogResult>(client, 'agentSession.modelCatalog', {
+      await callAgentSession(client, 'agentSession.modelCatalog', {
         agent,
         savedOnly: true
       })
@@ -90,4 +91,42 @@ export function useHostModelCatalogCache(args: {
       }
     }
   }, [agent, exec, hostId, queryClient])
+}
+
+export type HostModelList = { catalog: AgentSessionModelCatalogResult; pending: boolean }
+
+/** What a new chat with each agent could pick on one computer, in the order asked. */
+export function useHostModelCatalogs(args: {
+  hostId: string | undefined
+  client: RpcClient | null
+  exec: ExecutionHostId
+  agents: readonly string[]
+  /** Undefined until the computer has said whether it answers from its saved lists. */
+  savedOnly: boolean | undefined
+}): readonly HostModelList[] {
+  const { agents, savedOnly } = args
+  const inputs = useMemo(() => agents.map((agent) => ({ agent })), [agents])
+  const lists = useHostQueries(
+    hostModelCatalogQuery,
+    { hostId: args.hostId ?? '', client: args.hostId && savedOnly ? args.client : null },
+    { exec: args.exec },
+    inputs,
+    combineNewChatLists
+  )
+  return useMemo(
+    () => (savedOnly === undefined ? lists.map((list) => ({ ...list, pending: true })) : lists),
+    [lists, savedOnly]
+  )
+}
+
+function combineNewChatLists(
+  results: readonly { data?: HostModelCatalogSnapshot | null; isLoading: boolean }[]
+): HostModelList[] {
+  return results.map(({ data, isLoading }) => ({
+    catalog: selectHostModelCatalogSnapshot(data ?? undefined, {
+      newLaunch: true,
+      seedsModel: false
+    }) ?? { origin: 'unknown' },
+    pending: isLoading
+  }))
 }

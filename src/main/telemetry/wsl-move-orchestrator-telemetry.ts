@@ -2,14 +2,14 @@
  * The move orchestrator's telemetry: one enum-only row each time a distro's state changes,
  * so the rollout can see how many moves wait on busy terminals, back off or park, and why.
  */
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import { WSL_MOVE_REFUSAL_VALUES } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
-import type { WslMovePreview, WslMoveResult } from '../../shared/wsl-move/wsl-move-driver-types'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import { WSL_MOVE_REFUSAL_VALUES } from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorParkReason,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { track } from './client'
 import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
@@ -116,7 +116,11 @@ export function wslMoveOrchestratorEventProps(
         : 'none'
   return {
     trigger:
-      trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,
+      trigger === 'project-opened' || trigger === 'project-restored'
+        ? 'project_opened'
+        : trigger === 'launch-check'
+          ? 'launch_check'
+          : trigger,
     transition: event ? EVENT_TRANSITION[event.kind] : transition(record),
     ...(event?.kind === 'away-wait' ? { presence: PRESENCE[event.presence] } : {}),
     refusal,

@@ -5,8 +5,10 @@ import {
   mutateStoreTrustedOrcaHooks,
   updateStoreUIWithHookTrust
 } from './mutate-trusted-orca-hooks'
-import type { NativeChatPickerUseTarget } from '#shared/native-chat/input/composer/native-chat-picker-uses'
-import type { ChatPickerUses } from '../../persistence/applying-settings/chat-picker-use-recording'
+import type {
+  NativeChatPickerUses,
+  NativeChatPickerUseTarget
+} from '#shared/native-chat/input/composer/native-chat-picker-uses'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { PersistedTrustedOrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -58,7 +60,7 @@ export class RuntimeClientUi {
     return clientOnboardingUI(store.recordFeatureInteraction(id), this.host.getWindowId())
   }
 
-  readChatPickerUses(): ChatPickerUses {
+  readChatPickerUses(): NativeChatPickerUses {
     const preferences = this.host.getStore()?.parts.preferences
     if (!preferences?.readChatPickerUses) {
       throw new Error('runtime_unavailable')
@@ -66,7 +68,7 @@ export class RuntimeClientUi {
     return preferences.readChatPickerUses()
   }
 
-  recordChatPickerUse(target: NativeChatPickerUseTarget): ChatPickerUses {
+  recordChatPickerUse(target: NativeChatPickerUseTarget): NativeChatPickerUses {
     const preferences = this.host.getStore()?.parts.preferences
     if (!preferences?.recordChatPickerUse) {
       throw new Error('runtime_unavailable')

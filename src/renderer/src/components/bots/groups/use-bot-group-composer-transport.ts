@@ -114,19 +114,15 @@ export function useBotGroupComposerTransport(props: {
     images: readonly string[]
   ): Promise<BotGroupMessage | null> => {
     try {
-      const { message } = await callBotRpc<{ message: BotGroupMessage }>(
-        sendGroup,
-        'bots.groups.send',
-        {
-          groupId: sendGroup.id,
-          threadId: sendThreadId,
-          revision: sendGroup.revision,
-          messageId,
-          followUps,
-          text,
-          ...(images.length > 0 ? { images } : {})
-        }
-      )
+      const { message } = await callBotRpc(sendGroup, 'bots.groups.send', {
+        groupId: sendGroup.id,
+        threadId: sendThreadId,
+        revision: sendGroup.revision,
+        messageId,
+        followUps,
+        text,
+        ...(images.length > 0 ? { images } : {})
+      })
       onSent(message)
       onError(null)
       return message

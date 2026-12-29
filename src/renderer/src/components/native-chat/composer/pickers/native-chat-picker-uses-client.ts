@@ -2,10 +2,9 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import type {
   NativeChatPickerUse,
+  NativeChatPickerUses,
   NativeChatPickerUseTarget
 } from '#shared/native-chat/input/composer/native-chat-picker-uses'
-
-type ChatPickerUsesReply = { limit: number; uses: NativeChatPickerUse[] }
 
 type ComputerUses = {
   computer: string | null
@@ -40,7 +39,9 @@ export function latestNativeChatPickerUses(): {
 
 export function refreshNativeChatPickerUses(): Promise<void> {
   const state = usesOfComputer()
-  state.reading ??= request('ui.getChatPickerUses').finally(() => {
+  state.reading ??= request(() =>
+    callRuntimeRpc({ kind: 'local' }, 'ui.getChatPickerUses')
+  ).finally(() => {
     state.reading = null
   })
   return state.reading
@@ -52,26 +53,22 @@ export async function recordNativeChatPickerUse(
   computer: string | null
 ): Promise<void> {
   if (computer === nativeChatPickerUsesComputer()) {
-    await request('ui.recordChatPickerUse', target)
+    await request(() => callRuntimeRpc({ kind: 'local' }, 'ui.recordChatPickerUse', target))
   }
 }
 
 export async function clearNativeChatPickerUses(): Promise<void> {
   const state = usesOfComputer()
   const order = ++state.lastRequest
-  await callRuntimeRpc<{ ok: true }>({ kind: 'local' }, 'ui.clearChatPickerUses')
+  await callRuntimeRpc({ kind: 'local' }, 'ui.clearChatPickerUses')
   accept(state, order, [])
 }
 
-async function request(
-  method: 'ui.getChatPickerUses' | 'ui.recordChatPickerUse',
-  params?: NativeChatPickerUseTarget
-): Promise<void> {
+async function request(call: () => Promise<NativeChatPickerUses>): Promise<void> {
   const state = usesOfComputer()
   const order = ++state.lastRequest
   try {
-    const reply = await callRuntimeRpc<ChatPickerUsesReply>({ kind: 'local' }, method, params)
-    accept(state, order, reply.uses)
+    accept(state, order, (await call()).uses)
   } catch {
     // Counting is a convenience: a failed call leaves the menu in its usual order.
   }

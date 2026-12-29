@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { OrcaCloudAuthConfig } from '../../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { OrcaCloudRequestError } from '../../../orca-profiles/cloud-auth/profile-cloud-client'
+import { RELAY_HOST_CLOSE_REASON } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import type { RelayAccessTokenRefresh } from './relay-session-broker-contract'
 import {
@@ -99,7 +100,8 @@ async function renewUntilSuccess(
           fetch: auth.fetch,
           isCurrent: () => true
         },
-        origin.next(authOrigin)
+        origin.next(authOrigin),
+        undefined
       )
       origin.succeeded()
       return { attempts: attempt, renewal }
@@ -156,5 +158,64 @@ describe('relay token renewal with an authOrigin', () => {
       { url: PRIMARY_TOKEN_URL, redirect: 'error' },
       { url: DOOR_TOKEN_URL, redirect: 'error' }
     ])
+  })
+})
+
+describe('a relay-token 401 on renewal', () => {
+  // One bad minute at the auth server must not bring every desktop's sign-in refresh at once, and
+  // the wait must not cost a live control its relay token.
+  it.each([
+    { liveForMs: 100_000, refreshAfterMs: 27_000 },
+    { liveForMs: 20_000, refreshAfterMs: 5_000 },
+    { liveForMs: undefined, refreshAfterMs: 0 }
+  ])('refreshes after $refreshAfterMs ms with $liveForMs ms left', async (row) => {
+    vi.useFakeTimers({ now: 1_000_000 })
+    onTestFinished(() => void vi.useRealTimers())
+    const auth = fakeAuth({ relayToken: [401] })
+    const refreshedAt: number[] = []
+    const renewal = renewRelayAuthorization(
+      {
+        authConfig,
+        refreshAccessToken: async (rejected) => {
+          if (rejected === undefined) {
+            return { accessToken: 'stale' }
+          }
+          refreshedAt.push(Date.now() - 1_000_000)
+          return { accessToken: 'newer' }
+        },
+        keypair,
+        fetch: auth.fetch,
+        isCurrent: () => true,
+        random: () => 0.9
+      },
+      undefined,
+      row.liveForMs === undefined ? undefined : Date.now() + row.liveForMs
+    )
+    await vi.advanceTimersByTimeAsync(30_000)
+    await expect(renewal).resolves.toMatchObject({ kind: 'renewed' })
+    expect(refreshedAt).toEqual([row.refreshAfterMs])
+  })
+
+  // Phones must hear "signed out" now, not "offline" until the next renewal.
+  it('refuses the renewal when the refresh finds the sign-in revoked', async () => {
+    const auth = fakeAuth({ relayToken: [401] })
+    const renewal = await renewRelayAuthorization(
+      {
+        authConfig,
+        refreshAccessToken: async (rejected) =>
+          rejected === undefined
+            ? { accessToken: 'stale' }
+            : { accessToken: null, hostCloseReason: RELAY_HOST_CLOSE_REASON.SIGNED_OUT },
+        keypair,
+        fetch: auth.fetch,
+        isCurrent: () => true
+      },
+      undefined,
+      undefined
+    )
+    expect(renewal).toEqual({
+      kind: 'refused',
+      hostCloseReason: RELAY_HOST_CLOSE_REASON.SIGNED_OUT
+    })
   })
 })

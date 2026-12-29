@@ -8,6 +8,11 @@ import { automationDate } from './automation-run-presentation'
 type NextRunFields = Pick<MobileAutomation, 'enabled' | 'nextRunAt' | 'dtstart'> &
   Parameters<typeof waitRunsAt>[0]
 
+/** Why an automation that is on won't run, in the desktop list's words. */
+export function automationBotPausedLabel(bot: string, t: Translate): string {
+  return t('automations.botPaused', '{{bot}} is paused', { bot })
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 function localDay(timestamp: number): number {
@@ -20,10 +25,15 @@ export function automationNextRunShortLabel(
   automation: NextRunFields,
   t: Translate,
   intlLocale: string,
+  /** The paused bot stopping it. */
+  pausedBot?: string,
   now = Date.now()
 ): string {
   if (!automation.enabled) {
     return t('automations.mobile.noNextScheduledRun', 'No next scheduled run')
+  }
+  if (pausedBot) {
+    return automationBotPausedLabel(pausedBot, t)
   }
   // A wait or an events-only automation keeps a schedule no Orca reaches.
   const dueAt = hasAutomationSchedule(automation) ? automation.nextRunAt : waitRunsAt(automation)

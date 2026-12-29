@@ -30,6 +30,7 @@ import { searchSessionService } from '../../ai-vault-search/session-search-servi
 import { sessionSearchPolicy } from '../../ai-vault-search/session-search-policy'
 import { searchWithStructuredOwners } from '../../ai-vault/structured-sessions/structured-session-ownership'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 import { SESSION_SEARCH_LIMIT_MAX } from '../../../shared/ai-vault/search/ai-vault-search-limit'
 import {
   readBotChatTreeParts,
@@ -239,9 +240,8 @@ export async function searchBotChats(
 
 /** The bot home's native chats whose text matches, searched in the home's folder; none while the index is off. */
 export async function indexedChatMatches(
-  runtime: {
+  runtime: ChatHostRuntime & {
     listFolderWorkspaces: () => readonly Pick<FolderWorkspace, 'id' | 'folderPath'>[]
-    ensureStructuredAgentSessionHost: () => Promise<unknown>
   },
   bot: Bot,
   query: string
@@ -267,7 +267,10 @@ export async function indexedChatMatches(
         },
         'ipc'
       ),
-    { ensureHost: () => runtime.ensureStructuredAgentSessionHost(), opensChat: () => true }
+    {
+      ensureHost: () => runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
+      opensChat: () => true
+    }
   )
   return response.kind === 'results'
     ? response.hits.flatMap((hit) =>

@@ -2,21 +2,18 @@ import {
   nativeChatPickerUseKey,
   normalizeNativeChatPickerUses,
   recordNativeChatPickerUse,
-  type NativeChatPickerUse,
+  type NativeChatPickerUses,
   type NativeChatPickerUseTarget
 } from '#shared/native-chat/input/composer/native-chat-picker-uses'
 import { nativeChatPickerTopLimit } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
-
-/** `limit` is the rows the `/` menu's Top section shows; 0 when it is off. */
-export type ChatPickerUses = { limit: number; uses: NativeChatPickerUse[] }
 
 export type ChatPickerUseOperations = {
   state: PersistedState
   scheduleSave: (domains: readonly string[]) => void
 }
 
-export function readChatPickerUses(state: PersistedState): ChatPickerUses {
+export function readChatPickerUses(state: PersistedState): NativeChatPickerUses {
   return {
     limit: nativeChatPickerTopLimit(state.settings),
     uses: normalizeNativeChatPickerUses(state.ui?.chatPickerUses)
@@ -27,7 +24,7 @@ export function readChatPickerUses(state: PersistedState): ChatPickerUses {
 export function recordChatPickerUse(
   { state, scheduleSave }: ChatPickerUseOperations,
   target: NativeChatPickerUseTarget
-): ChatPickerUses {
+): NativeChatPickerUses {
   if (nativeChatPickerTopLimit(state.settings) > 0) {
     const key = nativeChatPickerUseKey(target)
     state.ui = {

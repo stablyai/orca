@@ -90,6 +90,7 @@ export function recordTidyUpEnd(
             error: _error,
             alerted: _alerted,
             asleep: _asleep,
+            usageLimited: _usageLimited,
             ...start
           } = entry
           return start
@@ -102,7 +103,8 @@ export function recordTidyUpEnd(
       tidyUpFailureIsQuiet(
         tidyUp,
         deps.bots().find((entry) => entry.id === bot.id) ?? bot,
-        sessionId
+        sessionId,
+        ended.usageLimited !== undefined
       )
     const ending = quiet ? { ...ended, alerted: false } : ended
     const closed = endTidyUp(tidyUp, sessionId, now, ending)
