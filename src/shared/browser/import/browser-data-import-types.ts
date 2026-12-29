@@ -1,4 +1,7 @@
-import type { BrowserCookieImportFailureParams } from '../cookies/browser-cookie-import-failure-copy'
+import type {
+  BrowserCookieImportFailure,
+  BrowserCookieImportFailureParams
+} from '../cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookieImportSummary,
   BrowserHistoryEntry
@@ -84,7 +87,4 @@ export type BrowserDataImportResult =
       profileLabel?: string
       categories: BrowserDataImportCategoryResults
     }
-  | {
-      ok: false
-      reason: string
-    }
+  | BrowserCookieImportFailure

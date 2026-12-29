@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { preflightProfileStateRuntime } from '../../persistence/profile-state/startup/profile-state-runtime-preflight'
 import {
+  ORCAD_ARTIFACT_IDENTITY_MESSAGE,
+  ORCAD_ARTIFACTS_ALTERED_MESSAGE,
   ORCAD_RECORD_STARTUP_QUALIFICATION_ENV,
   ORCAD_STARTUP_PREFLIGHT_FLAG,
   ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
@@ -128,9 +130,7 @@ async function runStartupPreflightChild(directory: string, identity: string): Pr
       identity
     )
   } catch (cause) {
-    throw new OrcadBundledRuntimeError('The bundled runtime returned invalid readiness identity', {
-      cause
-    })
+    throw new OrcadBundledRuntimeError(ORCAD_ARTIFACT_IDENTITY_MESSAGE, { cause })
   }
 }
 
@@ -157,7 +157,7 @@ export async function runOrcadProfilePreflight(
     try {
       artifactVersion = await readOrcadArtifactIdentity(directory)
     } catch (cause) {
-      throw new OrcadBundledRuntimeError('The bundled Orca artifacts are incomplete or altered', {
+      throw new OrcadBundledRuntimeError(ORCAD_ARTIFACTS_ALTERED_MESSAGE, {
         cause
       })
     }

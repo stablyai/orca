@@ -141,25 +141,30 @@ it('claims an item answer for the chat it actually mails and replays the same an
     caller: { kind: 'paired-device', deviceId: 'owner-phone' },
     pairedDeviceId: 'owner-phone',
     runtime: {
-      getOrchestrationDb: () => mail,
-      getExistingOrchestrationDb: () => mail,
-      ensureStructuredAgentSessionHost: async () => {},
       parts: {
-        chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' }
-      },
-      notifyMessageArrived: () => {},
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: {
-        list: () => [bot],
-        assertEnabled: () => {},
-        setHome: async () => bot,
-        workChoices: () => BOT_WORK_CHOICE_DEFAULTS
-      },
-      botItems: {
-        store: () => items,
-        openedStore: () => items,
-        changed: () => {},
-        sendOwedMail: async () => {}
+        bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          botItems: {
+            store: () => items,
+            openedStore: () => items,
+            changed: () => {},
+            sendOwedMail: async () => {}
+          },
+          records: {
+            list: () => [bot],
+            assertEnabled: () => {},
+            setHome: async () => bot,
+            workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+          }
+        },
+        host: { pairedDeviceAccount: () => undefined },
+        orchestration: {
+          getOrchestrationDb: () => mail,
+          getExistingOrchestrationDb: () => mail
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
+        mail: { notifyMessageArrived: () => {} }
       }
     }
   } as unknown as RpcContext

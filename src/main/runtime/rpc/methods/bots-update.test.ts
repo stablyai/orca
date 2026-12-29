@@ -51,10 +51,12 @@ function shellContext(caller: RpcContext['caller'], terminalHandle: string): Rpc
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only these runtime fields.
     runtime: {
       bots: { list: () => [], enabled: () => true },
-      getOrchestrationDb: () => ({
-        dispatchLookup: { getActiveDispatchForTerminal: () => undefined }
-      }),
       parts: {
+        orchestration: {
+          getOrchestrationDb: () => ({
+            dispatchLookup: { getActiveDispatchForTerminal: () => undefined }
+          })
+        },
         records: {
           getTerminalHandleForPaneKey: () => null,
           teammateOfTerminalHandle: () => null

@@ -11,6 +11,7 @@ import {
   TabBarStaticCreateMenu,
   type TabBarStaticCreateMenuActions
 } from './tab-bar-static-create-menu'
+import { EMPTY_MENU_OPTIONS } from '../create-entry/tab-create-entry-empty-options'
 import { NewTabMenuContent } from '../menu-fit/NewTabMenuContent'
 import {
   botHomeOffers,
@@ -176,7 +177,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             groupId={resolvedGroupId}
             excludedTabId={excludedTabId}
             menuOpen={newTabMenuOpen}
-            menuOptions={createMenuOptions}
+            menuOptions={workspaceTabs === 'none' ? EMPTY_MENU_OPTIONS : createMenuOptions}
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}
@@ -184,10 +185,14 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
               bot && botOffers && !terminalOnly ? { bot, agents: botOffers.searchAgents } : null
             }
             onLaunchAgentOption={launchAgentFromNewTabEntry}
-            onOpenDefaultTerminal={() => {
-              queueNewActiveTerminalFocusAfterNewTabMenuClose()
-              onNewTerminalTab()
-            }}
+            onOpenDefaultTerminal={
+              workspaceTabs === 'none'
+                ? undefined
+                : () => {
+                    queueNewActiveTerminalFocusAfterNewTabMenuClose()
+                    onNewTerminalTab()
+                  }
+            }
             onOpenEntry={onOpenEntry}
             onQueryChange={setCreateMenuQuery}
             onQueueSwitchFocus={queueFocusAfterNewTabMenuClose}
@@ -207,7 +212,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             model={agentMenu}
             runLaunch={launchAgentRow}
           />
-          <DropdownMenuSeparator />
+          {workspaceTabs === 'none' ? null : <DropdownMenuSeparator />}
         </>
       ) : null}
       {botGroup && !terminalOnly ? (
@@ -216,7 +221,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           {showStaticCreateMenuItems ? <DropdownMenuSeparator /> : null}
         </>
       ) : null}
-      {showStaticCreateMenuItems ? (
+      {showStaticCreateMenuItems && workspaceTabs !== 'none' ? (
         <TabBarStaticCreateMenu
           props={staticCreateMenuActions}
           groupId={resolvedGroupId}

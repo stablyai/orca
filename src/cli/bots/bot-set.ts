@@ -1,3 +1,5 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import {
   BOT_AGENTS,
   BOT_HELD_BACK_AGENTS,
@@ -19,7 +21,7 @@ import {
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots, findBot } from './bot'
+import { callBots, findBot } from './bot-client'
 import { readCallerBot } from './caller-bot'
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)
@@ -115,10 +117,10 @@ async function setWorkChoices(
     if (name || Object.values(choices).includes(null)) {
       invalid('--all-bots takes no --bot, and self|workers or chat|needs-you, not default.')
     }
-    const result = await client.call('settings.update', {
+    const result = await client.call<RpcResultByMethod['settings.update']>('settings.update', {
       botCodeWork: choices.codeWork,
       botQuestions: choices.questions
-    })
+    } satisfies RpcSendParamsExcept<'settings.update', 'botCodeWork' | 'botQuestions'>)
     printResult(result, json, () => savedChoices('every bot without its own answer', choices))
     return
   }
