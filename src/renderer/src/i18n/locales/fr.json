@@ -30313,6 +30313,9 @@
       "download": "Ouvrir les téléchargements"
     },
     "remoteUpdateBusy": "Ce serveur est déjà en cours de mise à jour. Vérifiez à nouveau une fois qu'elle sera terminée.",
+    "ready": {
+      "cliBusy": "En attente de la fin de la mise à jour de la CLI de l’agent local"
+    },
     "releaseNotReady": {
       "title": "Aucune mise à jour pour le moment"
     }
@@ -38027,6 +38030,7 @@
       "review": "Mettre à jour…",
       "firstDisconnects_one": "Peut déconnecter {{count}} terminal sur {{host}}",
       "firstDisconnects_other": "Peut déconnecter {{count}} terminaux sur {{host}}",
+      "firstDisconnects_many": "Peut déconnecter {{count}} terminaux sur {{host}}",
       "first": "Met à jour Orca sur {{host}} en premier",
       "updateForChat": "Mettre à jour pour discuter",
       "update": "Mettre à jour",
@@ -38036,11 +38040,12 @@
       "title": "Mettre à jour Orca sur {{host}}",
       "disconnects_one": "Orca redémarre sur cet hôte, ce qui peut déconnecter {{count}} terminal ouvert pendant un instant.",
       "disconnects_other": "Orca redémarre sur cet hôte, ce qui peut déconnecter {{count}} terminaux ouverts pendant un instant.",
+      "disconnects_many": "Orca redémarre sur cet hôte, ce qui peut déconnecter {{count}} terminaux ouverts pendant un instant.",
       "updateAnyway": "Mettre à jour quand même",
       "copyFailed": "Impossible de copier les étapes.",
       "copied": "Copié",
       "copySteps": "Copier les étapes",
-      "notSent": "Orca sur {{host}} est mis à jour, mais votre tâche n’a pas été envoyée. Vérifiez les choix ci-dessous, puis envoyez-la."
+      "notSent": "Orca sur {{host}} est mis à jour, mais votre tâche n’a pas été envoyée. Vérifiez les choix sous la tâche, puis envoyez-la."
     }
   },
   "tabMove": {
