@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import type {
+  ConnectorPluginClaim,
   ConnectorPluginRefusal,
   ConnectorPluginSignIn
 } from '#shared/connector-bot-plugin-contract'
 import { errorMessage } from '#shared/errors/error-message'
 import type { ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
-import type {
-  ChatSignedIn,
-  ChatSignInStep
+import {
+  CHAT_SIGN_IN_TIMEOUT_MS,
+  type ChatSignedIn,
+  type ChatSignInStep
 } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
 import { runningChatApp } from './chat-app-plugin-slot'
+
+/** After the time for the person there is a little for connecting. */
+const MOST_MS = CHAT_SIGN_IN_TIMEOUT_MS + 60_000
 
 /** What the window sent to connect. */
 export type ChatAppSignInInput = {
@@ -20,96 +25,124 @@ export type ChatAppSignInInput = {
   /** Of the account that gets a new login. */
   accountId?: string
 }
+/** `by`: whose window it is; nobody else can read, answer or stop it. */
+export type ChatAppSignInRef = { botId: string; by: string; signIn: string }
+type Outcome = ConnectorPluginClaim | ConnectorPluginRefusal
 
-type Open<Input> = {
-  input: Input
+type Attempt = Omit<ChatAppSignInRef, 'signIn'> & {
+  /** What it connects: there is one attempt for it at a time. */
+  target: string
   over: AbortController
+  clock?: ReturnType<typeof setTimeout>
   step?: ChatSignInStep
   ask?: { id: string; fields: NonNullable<ConnectorPluginSignIn['ask']>['fields'] } & {
     answer: (typed: ChatLogin) => void
+    drop: (why: Error) => void
   }
-  end?: ChatSignedIn | ConnectorPluginRefusal
+  end?: Outcome
+  /** The window heard how it ended, and takes care of the account. */
+  isTold?: true
+  /** Removes an account that this made. */
+  undo: (end: Outcome) => void
 }
 
-/** What a sign-in came to: `input` has the login of the plugin. */
-export type ChatAppSignedIn<Input> = { status: 'signed-in'; input: Input } & Pick<
-  ChatSignedIn,
-  'owner'
->
+/** The sign-ins under way, each from the first code to the connected account. Only the attempt itself
+ *  ever has the login; what it leaves here is how it ended. */
+export class ChatAppSignIns {
+  private readonly open = new Map<string, Attempt>()
 
-/** The sign-ins that a window waits for. Nothing of one is saved before its account is connected. */
-export class ChatAppSignIns<Input extends ChatAppSignInInput = ChatAppSignInInput> {
-  private readonly open = new Map<string, Open<Input>>()
-
-  /** Null when the plugin takes the fields as the login. */
-  begin(input: Input, name: string, before?: ChatLogin): ConnectorPluginSignIn | null {
-    const { pluginKey, app, login: fields } = input
+  /** Null when the plugin takes the fields as the login. `finish` connects the account, and saves
+   *  nothing once its signal fired. `undo` removes a new one that nobody waits for any more. */
+  begin(
+    input: ChatAppSignInInput,
+    { by, name, before }: { by: string; name: string; before?: ChatLogin },
+    finish: (signedIn: ChatSignedIn, signal: AbortSignal) => Promise<Outcome>,
+    undo: (accountId: string) => void
+  ): ConnectorPluginSignIn | null {
+    const { botId, pluginKey, app, accountId, login: fields } = input
     const plugin = runningChatApp(pluginKey, app)
     if (!plugin?.chat.signIns.includes(app)) {
       return null
     }
-    for (const [id, { input: other }] of this.open) {
-      // A window that was closed without a word.
-      if (other.botId === input.botId && other.pluginKey === pluginKey && other.app === app) {
-        this.stop(input.botId, id)
+    const target = JSON.stringify([botId, pluginKey, app, accountId])
+    // A window that was closed without a word.
+    this.open.forEach((old, id) => old.target === target && this.drop(id, old))
+    const signIn = randomUUID()
+    const attempt: Attempt = {
+      botId,
+      by,
+      target,
+      over: new AbortController(),
+      undo: (end) => {
+        if (accountId === undefined && end.status !== 'refused') {
+          undo(end.accountId)
+        }
       }
     }
-    const id = randomUUID()
-    const entry: Open<Input> = { input, over: new AbortController() }
-    this.open.set(id, entry)
+    this.open.set(signIn, attempt)
+    // Told or not, nothing of it stays for longer.
+    attempt.clock = setTimeout(() => {
+      attempt.isTold = true
+      this.drop(signIn, attempt)
+    }, MOST_MS)
+    attempt.clock.unref?.()
+    const { signal } = attempt.over
     const secretsOf = (login: ChatLogin = {}) =>
       plugin.secretKeys(Object.keys(login)).map((key) => login[key]!)
-    void plugin.chat
-      .signIn({
-        app,
-        name,
-        fields,
-        before,
-        secrets: [...secretsOf(fields), ...secretsOf(before)],
-        signal: entry.over.signal,
-        show: (step) => (entry.step = step),
-        ask: (asked) =>
-          new Promise((answer) => (entry.ask = { id: randomUUID(), fields: asked, answer }))
-      })
-      .then((signedIn) => (entry.end = signedIn))
-      .catch((error: unknown) => {
+    const run = async (): Promise<Outcome> => {
+      try {
+        const signedIn = await plugin.chat.signIn({
+          app,
+          name,
+          fields,
+          before,
+          secrets: [...secretsOf(fields), ...secretsOf(before)],
+          signal,
+          show: (step) => (attempt.step = step),
+          ask: (asked) => this.ask(attempt, asked)
+        })
+        signal.throwIfAborted()
+        return await finish(signedIn, signal)
+      } catch (error) {
         const code = error instanceof Error && 'code' in error ? error.code : null
         // Orca's own words are not the plugin's.
         const said =
           code === 'timeout' || code === 'unavailable' ? {} : { message: errorMessage(error) }
         const reason = code === 'unavailable' ? 'plugin-stopped' : 'failed'
-        entry.end = { status: 'refused', reason, ...said }
-      })
-    return { status: 'signing-in', signIn: id }
+        return { status: 'refused', reason, ...said }
+      }
+    }
+    void run().then((end) => {
+      attempt.end = end
+      attempt.step = undefined
+      attempt.ask?.drop(new Error('the sign-in is over'))
+      if (signal.aborted && !attempt.isTold) {
+        attempt.undo(end)
+      }
+    })
+    return { status: 'signing-in', signIn }
   }
 
-  /** How far it is. What it came to is told once: whoever reads it connects the account. */
-  read(
-    botId: string,
-    id: string,
-    answer?: { ask: string; typed: ChatLogin }
-  ): ConnectorPluginSignIn | ConnectorPluginRefusal | ChatAppSignedIn<Input> {
-    const entry = this.open.get(id)
-    if (!entry || entry.input.botId !== botId) {
-      return { status: 'refused', reason: 'gone' }
+  /** How far it is, and in the end what it came to. */
+  read(ref: ChatAppSignInRef, answer?: { ask: string; typed: ChatLogin }) {
+    const attempt = this.of(ref)
+    if (!attempt) {
+      return { status: 'refused', reason: 'gone' } as const
     }
-    const { end, input } = entry
-    if (end) {
-      this.open.delete(id)
-      return 'status' in end
-        ? end
-        : { status: 'signed-in', input: { ...input, login: end.login }, owner: end.owner }
+    if (attempt.end) {
+      attempt.isTold = true
+      return attempt.end
     }
-    if (answer && answer.ask === entry.ask?.id) {
-      const { fields, answer: tell } = entry.ask
-      entry.ask = undefined
+    if (answer && answer.ask === attempt.ask?.id) {
+      const { fields, answer: tell } = attempt.ask
+      attempt.ask = undefined
       tell(Object.fromEntries(fields.map(({ key }) => [key, answer.typed[key] ?? ''])))
     }
-    const { step, ask } = entry
+    const { step, ask } = attempt
     const { until, ...shown } = step ?? {}
     return {
       status: 'signing-in',
-      signIn: id,
+      signIn: ref.signIn,
       ...(step
         ? {
             step: {
@@ -119,19 +152,42 @@ export class ChatAppSignIns<Input extends ChatAppSignInInput = ChatAppSignInInpu
           }
         : {}),
       ...(ask ? { ask: { id: ask.id, fields: ask.fields } } : {})
-    }
+    } as const
   }
 
-  stop(botId: string, id: string): void {
-    const entry = this.open.get(id)
-    if (entry?.input.botId === botId) {
-      this.open.delete(id)
-      entry.over.abort()
+  stop(ref: ChatAppSignInRef): void {
+    const attempt = this.of(ref)
+    if (attempt) {
+      this.drop(ref.signIn, attempt)
     }
   }
 
   close(): void {
-    this.open.forEach(({ over }) => over.abort())
-    this.open.clear()
+    this.open.forEach((attempt, id) => {
+      attempt.isTold = true
+      this.drop(id, attempt)
+    })
+  }
+
+  private of({ signIn, botId, by }: ChatAppSignInRef): Attempt | undefined {
+    const attempt = this.open.get(signIn)
+    return attempt?.botId === botId && attempt.by === by ? attempt : undefined
+  }
+
+  /** A new question takes the place of the one before. */
+  private ask(attempt: Attempt, fields: NonNullable<Attempt['ask']>['fields']): Promise<ChatLogin> {
+    attempt.ask?.drop(new Error('another question took its place'))
+    return new Promise((answer, drop) => (attempt.ask = { id: randomUUID(), fields, answer, drop }))
+  }
+
+  private drop(id: string, attempt: Attempt): void {
+    this.open.delete(id)
+    clearTimeout(attempt.clock)
+    attempt.over.abort()
+    attempt.ask?.drop(new Error('the sign-in is over'))
+    attempt.step = undefined
+    if (attempt.end && !attempt.isTold) {
+      attempt.undo(attempt.end)
+    }
   }
 }

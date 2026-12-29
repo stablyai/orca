@@ -27,6 +27,7 @@ import {
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
 import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
+import type { ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ChatAppConnectInput } from '../../../../../plugins/chat-apps/chat-app-host-install'
 import type { ChatAppConnectionKeeper } from '../../../../../plugins/chat-apps/chat-app-connection-keeper'
 import { defineMethod, type RpcContext } from '../../../core'
@@ -52,17 +53,60 @@ async function connectAccount(
   ctx: RpcContext,
   running: SetupHost[0],
   recovery: SetupHost[1],
-  { accountId, replaceUnreadable: _replaceUnreadable, ...input }: ChatAppConnectInput,
-  owner?: ChatSignedIn['owner']
+  { accountId, replaceUnreadable, ...input }: ChatAppConnectInput,
+  { owner: by, signal }: { owner?: ChatSignedIn['owner']; signal?: AbortSignal } = {}
 ): Promise<ConnectorPluginClaim | ConnectorPluginRefusal> {
-  const lifecycle = ctx.runtime.parts.bots.chatAppHostLifecycle
+  if (running) {
+    return running.connectListed(input, accountId, { by, signal })
+  }
+  // Also when they became unreadable while somebody signed in: only the owner gives them up.
+  if (!replaceUnreadable) {
+    return { status: 'refused', reason: 'not-saved' }
+  }
   // Another copy of Orca may still read the old logins, so a wrong one must not cost them.
-  const refused = running ? null : await lifecycle!.checkLogin(input, accountId)
+  const refused = await ctx.runtime.parts.bots.chatAppHostLifecycle!.checkLogin(input, accountId)
   if (refused) {
     return refused
   }
-  const host = running ?? (await recovery!.overwriteAndStart(null))
-  return host.connectListed(input, accountId, owner)
+  if (signal?.aborted) {
+    return { status: 'refused', reason: 'gone' }
+  }
+  const host = await recovery!.overwriteAndStart(null)
+  return host.connectListed(input, accountId, { by, signal })
+}
+
+/** Whose window it is: a teammate's own is nobody else's. */
+const byOf = (ctx: RpcContext): string => botShareScopeOf(ctx)?.accountId ?? ''
+
+/** Signing in by itself connects the account, so no login waits for a window. Null when the plugin
+ *  takes the fields as the login. */
+function beginSignIn(
+  ctx: RpcContext,
+  input: ChatAppConnectInput,
+  before?: ChatLogin
+): ConnectorPluginSignIn | null {
+  const { botId } = input
+  const name = ctx.runtime.bots.list().find(({ id }) => id === botId)?.name ?? ''
+  return ctx.runtime.parts.bots.chatAppHostLifecycle!.signIns.begin(
+    input,
+    { by: byOf(ctx), name, before },
+    async ({ login, owner }, signal) => {
+      const answer = await pluginRpc.withSetupHost(ctx, async (running, recovery) => ({
+        ok: true,
+        value: await connectAccount(ctx, running, recovery, { ...input, login }, { owner, signal })
+      }))
+      return answer.ok ? answer.value : { status: 'refused', reason: 'not-saved' }
+    },
+    (accountId) =>
+      void pluginRpc
+        .withHost(ctx, async (host) => ({
+          ok: true,
+          value: await host.disconnectListed(botId, accountId)
+        }))
+        .catch((error: unknown) =>
+          console.warn('[chat-apps] could not take back an account that nobody waits for', error)
+        )
+  )
 }
 
 export const BOT_PLUGIN_METHODS = [
@@ -101,10 +145,11 @@ export const BOT_PLUGIN_METHODS = [
         if (!running && !replaceUnreadable) {
           return { ok: false, error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE }
         }
-        const { signIns } = ctx.runtime.parts.bots.chatAppHostLifecycle!
-        const name = ctx.runtime.bots.list().find(({ id }) => id === botId)?.name ?? ''
+        if (running && accountId !== undefined && !running.isListed(input, accountId)) {
+          return { ok: true, value: { status: 'refused', reason: 'gone' } }
+        }
         const before = accountId === undefined ? undefined : running?.loginOf(botId, accountId)
-        const value = signIns.begin(input, name, before)
+        const value = beginSignIn(ctx, input, before)
         return { ok: true, value: value ?? (await connectAccount(ctx, running, recovery, input)) }
       })
   }),
@@ -114,19 +159,12 @@ export const BOT_PLUGIN_METHODS = [
     share: 'not-shared',
     callers: TEAMMATE,
     params: BotPluginSignIn,
-    handler: ({ botId, signIn, answer }, ctx) =>
+    handler: ({ answer, ...signIn }, ctx) =>
       pluginRpc.withSetupHost<
         ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
-      >(ctx, async (running, recovery) => {
+      >(ctx, async () => {
         const { signIns } = ctx.runtime.parts.bots.chatAppHostLifecycle!
-        const now = signIns.read(botId, signIn, answer)
-        return {
-          ok: true,
-          value:
-            now.status === 'signed-in'
-              ? await connectAccount(ctx, running, recovery, now.input, now.owner)
-              : now
-        }
+        return { ok: true, value: signIns.read({ ...signIn, by: byOf(ctx) }, answer) }
       })
   }),
   defineMethod({
@@ -135,8 +173,8 @@ export const BOT_PLUGIN_METHODS = [
     share: 'not-shared',
     callers: TEAMMATE,
     params: BotPluginSignInRef,
-    handler: async ({ botId, signIn }, ctx) => {
-      ctx.runtime.parts.bots.chatAppHostLifecycle?.signIns.stop(botId, signIn)
+    handler: async (signIn, ctx) => {
+      ctx.runtime.parts.bots.chatAppHostLifecycle?.signIns.stop({ ...signIn, by: byOf(ctx) })
       return { ok: true as const, value: undefined }
     }
   }),

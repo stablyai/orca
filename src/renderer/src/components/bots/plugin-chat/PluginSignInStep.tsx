@@ -48,7 +48,7 @@ export function PluginSignInStep(p: {
                 />
               </div>
             ) : null}
-            {code ? <ConnectorSetupCode code={code} /> : null}
+            {code && !isOver ? <ConnectorSetupCode code={code} /> : null}
             {link && !isOver ? (
               <ButtonGroup>
                 <Button

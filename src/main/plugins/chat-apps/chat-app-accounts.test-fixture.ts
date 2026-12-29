@@ -8,6 +8,7 @@ import type {
   ChatDone,
   ChatSendResult
 } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { Bot } from '#shared/bot-types'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
 import type {
@@ -161,7 +162,7 @@ export class FakePlugin {
       history: async (...asked) => this.onHistory(...asked),
       openDirect: async () => ({ kind: 'unknown' }),
       find: async () => ({ kind: 'unknown' }),
-      canSee: async () => ({ kind: 'unknown' }),
+      isMember: async () => ({ kind: 'unknown' }),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()
@@ -181,6 +182,8 @@ class ChatAppTestWorld {
   plugin = new FakePlugin()
   readonly cleared: string[] = []
   clearFails = false
+  /** What the bot's record says. */
+  bot: Bot | undefined
   quitOrca: () => Promise<unknown> = async () => undefined
   readonly killed: string[] = []
 
@@ -192,6 +195,7 @@ class ChatAppTestWorld {
     this.plugin = new FakePlugin()
     this.cleared.length = 0
     this.clearFails = false
+    this.bot = undefined
   }
 
   async end(): Promise<void> {
@@ -238,7 +242,7 @@ class ChatAppTestWorld {
       store,
       botExists: (botId) => bots.includes(botId),
       botBeingDeleted: () => false,
-      bot: () => undefined,
+      bot: () => this.bot,
       listAccounts: async () => undefined,
       inbox: emptyInbox,
       outbox: emptyOutbox,

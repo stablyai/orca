@@ -102,11 +102,11 @@ export type PluginChatConnection = ChatConnected & {
     signal: AbortSignal
   ): Promise<ChatDone>
   /** `chat` in the result: the chat of two with somebody, also when it was there already. */
-  openDirect(person: string, signal: AbortSignal): Promise<ChatDone>
+  openDirect(asked: { person: string }, signal: AbortSignal): Promise<ChatDone>
   /** `people` and `chats` in the result, the best ones first. */
-  find(text: string, signal: AbortSignal): Promise<ChatDone>
-  /** `sees` in the result. */
-  canSee(person: string, chat: string, signal: AbortSignal): Promise<ChatDone>
+  find(asked: { text: string; want: 'people' | 'groups' }, signal: AbortSignal): Promise<ChatDone>
+  /** `member` in the result: whether the person is in the group now. */
+  isMember(asked: { person: string; chat: string }, signal: AbortSignal): Promise<ChatDone>
   /** Fires once the plugin has closed it or its process has ended. */
   gone: AbortSignal
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
@@ -289,9 +289,9 @@ export function createPluginWorkerChatConnections(
           busy: (at, on) => call(live, 'busy', at.chat, [at, on]),
           download: (file, signal) => call(live, 'download', file.at.chat, [file], signal),
           history: (from, limit, signal) => call(live, 'history', from.chat, [from, limit], signal),
-          openDirect: (person, signal) => call(live, 'openDirect', null, [person], signal),
-          find: (text, signal) => call(live, 'find', null, [text], signal),
-          canSee: (person, chat, signal) => call(live, 'canSee', chat, [person, chat], signal),
+          openDirect: (asked, signal) => call(live, 'openDirect', null, [asked], signal),
+          find: (asked, signal) => call(live, 'find', null, [asked], signal),
+          isMember: (asked, signal) => call(live, 'isMember', asked.chat, [asked], signal),
           gone: live.gone.signal,
           close: () => close(live)
         }
@@ -503,6 +503,9 @@ function createPostCalls(deps: {
     try {
       const said = request(name, params, timeoutMs, signal)
       const result = readChatSendResult(await (isPost ? posts.track(said) : said))
+      if (result.kind === 'never' && result.text !== undefined) {
+        return { ...result, text: live.ownerText(result.text) }
+      }
       if (result.kind !== 'moved') {
         return result
       }

@@ -17,7 +17,7 @@ import {
   type ChatSignedIn,
   type ChatSignInStep
 } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
-import { createOwnerText } from './plugin-chat-owner-text'
+import { createOwnerText, holdsSecret } from './plugin-chat-owner-text'
 import {
   requestError,
   sendPluginWorkerRequest,
@@ -97,13 +97,23 @@ export function createPluginWorkerChatSignIns(channel: PluginWorkerRequestChanne
     handleCall(method: string, params: unknown): Promise<PluginHostCallOutcome> | null {
       if (method === CHAT_SIGN_IN_HOST_METHODS.show) {
         return answer(chatSignInShowSchema, params, ({ input, secrets }, { step }) => {
-          const { text } = step
+          const { text, qr = '', link = '', code = '' } = step
+          if ([qr, link, code].some((shown) => holdsSecret(secrets, shown))) {
+            throw new Error('this would show a secret of the login')
+          }
           input.show(text === undefined ? step : { ...step, text: createOwnerText(secrets)(text) })
         })
       }
       if (method === CHAT_SIGN_IN_HOST_METHODS.ask) {
         return answer(chatSignInAskSchema, params, async ({ input, secrets }, { fields }) => {
-          const typed = await input.ask(fields)
+          const inWords = createOwnerText(secrets)
+          const typed = await input.ask(
+            fields.map(({ title, description, ...field }) => ({
+              ...field,
+              title: inWords(title),
+              ...(description === undefined ? {} : { description: inWords(description) })
+            }))
+          )
           secrets.push(...fields.flatMap(({ key, secret }) => (secret && typed[key]) || []))
           return typed
         })

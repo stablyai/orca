@@ -267,7 +267,7 @@ declare module 'orca/chat' {
   // with the new id, or as the answer to a call in that chat; as often as the app says it. Of these
   // calls Orca repeats only `send`, to the new id: the messages of before are not there. Threads keep
   // their ids; if one is not there any more, answer `gone`. Orca takes only a group that it had a
-  // message from, and only a new id that it never saw.
+  // message from, and only a new id that it never saw, at most 20 times for one group.
   // Orca does nothing yet when the bot joins or leaves.
 
   export interface Chat {
@@ -281,8 +281,10 @@ declare module 'orca/chat' {
   // Sign in with a QR code, a link or a code. The fields of the entry come first, if it has any.
   // `show` replaces what was shown, `ask` waits for the person: with no fields only for "Continue".
   // Both may stand there at once; what comes first counts, and an open `ask` ends with `signIn`.
-  // After 15 minutes, or when the window closes, `signal` fires and nothing is saved. What it throws
-  // is shown. Everything in the login is secret, except a field of the entry that is not.
+  // A new `ask` ends the one before with an error. After 15 minutes, or when the window closes,
+  // `signal` fires and nothing is saved. What it throws is shown. Everything in the login is secret,
+  // except a field of the entry that is not: never show or log it. At most 16 values of 8,192
+  // characters.
 
   export interface ChatApp {
     signIn?(input: {
@@ -294,7 +296,9 @@ declare module 'orca/chat' {
       signal: AbortSignal
     }): Promise<{
       login: Login // what `connect` gets
-      owner?: Person // who signed in, with the id they have as a sender; else a code asks for it
+      // Who signed in, with the id they have as a sender, never the bot; else a code asks for it.
+      // Orca believes the plugin here, and takes it only for an account without an owner.
+      owner?: Omit<Person, 'bot'>
     }>
   }
   export interface SignInStep {
@@ -302,7 +306,7 @@ declare module 'orca/chat' {
     link?: string // a web address
     code?: string // to type in on the phone
     text?: string
-    until?: number // when it runs out, in milliseconds since 1970; then show a new one
+    until?: number // when it runs out, in milliseconds since 1970; then Orca hides it, so show a new one
   }
 
   // The bot writes first: to the owner, to people on Who can ask, and to groups that the owner is in
@@ -314,23 +318,27 @@ declare module 'orca/chat' {
   export interface Connection {
     // The chat of two with somebody, also when it is there already. Leave it out if the bot can only
     // write to people who wrote first; Orca knows their chats. Answer `never` with a reason for one
-    // that cannot be opened.
-    openDirect?(person: string, signal: AbortSignal): Promise<Result<{ chat: string }>>
+    // that cannot be opened. The id is the one that messages from this chat have. In an app that knows
+    // it only after the first post, the id of the person can stand for the chat in both.
+    openDirect?(asked: { person: string }, signal: AbortSignal): Promise<Result<{ chat: string }>>
   }
 
-  // Find people and groups, and see who is in them. Each has 5 to 10 seconds.
+  // Find people and groups, and say who is in them. Each has 5 to 10 seconds. Whom the bot may write
+  // to and what somebody may see is for Orca to decide: answer what the app says.
 
   export interface Connection {
     // At most 50 of each, the best ones first, only groups that the bot is in, and the same ids as in
     // messages. Leave it out if the app cannot search: Orca knows whom it has seen.
-    find?(text: string, signal: AbortSignal): Promise<Result<{ people: Person[]; chats: Place[] }>>
-    // Whether the person is in the group now. `never` if the bot is not in it any more. Without it
-    // Orca goes by who wrote there; without a clear answer it posts nothing.
-    canSee?(
-      person: string,
-      chat: string,
+    find?(
+      asked: { text: string; want: 'people' | 'groups' },
       signal: AbortSignal
-    ): Promise<ChatResult<{ sees: boolean }>>
+    ): Promise<Result<{ people?: Person[]; chats?: (Place & { kind: 'group' })[] }>>
+    // Whether the person is in the group now. `never` if the bot is not in it any more. Without it, or
+    // without a clear answer, the bot writes first only in groups on Who can ask.
+    isMember?(
+      asked: { person: string; chat: string },
+      signal: AbortSignal
+    ): Promise<ChatResult<{ member: boolean }>>
   }
   export interface Person {
     handle?: string // such as @maya, to tell two Mayas apart

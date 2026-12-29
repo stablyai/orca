@@ -23,12 +23,16 @@ export type PostToOwnerInput = {
 }
 
 type LazyHost<THost> = { startIfConfigured(): Promise<THost | null> } | null | undefined
+/** `opens`: also a chat of two that is not there yet. */
+type PluginOwnerPlaceHost = {
+  ownerPlace(botId: string, opens?: boolean): Promise<OwnerPlaceTarget | null>
+}
 type OwnerPlaceHost = { ownerPlace(botId: string): Promise<OwnerPlaceTarget | null> }
 
 export type PostToOwnerRuntime = Omit<ReplyDrainers, 'parts'> & {
   /** Chat apps of plugins. */
   parts?: {
-    bots?: { chatAppHostLifecycle?: (OwnerPlaceHost & { repliesFilled(): void }) | null }
+    bots?: { chatAppHostLifecycle?: (PluginOwnerPlaceHost & { repliesFilled(): void }) | null }
   }
   larkHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
   larkHostLifecycle?: LazyHost<OwnerPlaceHost>
@@ -59,12 +63,14 @@ export async function ownerPostTarget(
   runtime: PostToOwnerRuntime,
   botId: string
 ): Promise<OwnerPlaceTarget | null> {
+  const plugins = runtime.parts?.bots?.chatAppHostLifecycle
   const places = (
     await Promise.all([
       hostOwnerPlace(runtime.larkHost, runtime.larkHostLifecycle, botId),
       hostOwnerPlace(runtime.telegramHost, runtime.telegramHostLifecycle, botId),
       runtime.imessageHost ? runtime.imessageHost.ownerPlace(botId) : null,
-      runtime.parts?.bots?.chatAppHostLifecycle?.ownerPlace(botId) ?? null
+      // A plugin in trouble holds back no post to another app.
+      plugins?.ownerPlace(botId).catch(() => null) ?? null
     ])
   ).filter((target): target is OwnerPlaceTarget => target !== null)
   return places.length === 0
@@ -77,7 +83,10 @@ export async function postToOwner(
   runtime: PostToOwnerRuntime,
   input: PostToOwnerInput
 ): Promise<PostToOwnerResult> {
-  const target = await ownerPostTarget(runtime, input.botId)
+  const target =
+    (await ownerPostTarget(runtime, input.botId)) ??
+    (await runtime.parts?.bots?.chatAppHostLifecycle?.ownerPlace(input.botId, true)) ??
+    null
   if (!target) {
     return {
       ok: false,
