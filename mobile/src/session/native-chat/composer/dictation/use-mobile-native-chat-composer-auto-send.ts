@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { useContext, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
 import { readMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
@@ -59,7 +59,8 @@ export function useMobileNativeChatSendWhenDictationEnds(
   useLayoutEffect(() => {
     sendRef.current = onSend
   })
-  useEffect(() => {
+  // A layout effect, so the commit that hides, holds or unmounts this composer also revokes its Send before any timer runs.
+  useLayoutEffect(() => {
     if (!autoSend || !draftScopeKey || sendHeld || hidden) {
       return
     }
