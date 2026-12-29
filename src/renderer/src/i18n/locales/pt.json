@@ -31060,7 +31060,6 @@
     "contactGroup": "Grupo de bots",
     "contactBot": "Bot",
     "reasoning": "Raciocínio",
-    "openInTerminal": "Abrir no terminal",
     "commandNotRunnable": "O comando não pode ser executado",
     "otherAgents": "Outros agentes",
     "terminalIgnoresModel": "{{agent}} usa o próprio modelo no terminal. Sua escolha se aplica aos chats.",
