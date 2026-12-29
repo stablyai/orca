@@ -6,13 +6,14 @@ import {
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { readShellApprovalDetail } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 
+export type ApprovalDetailKey = string | { sessionId: string }
+
 /** A quiet approval's clamped detail: a shell call's command, its other arguments, and whether Details shows. */
 export function useNativeChatApprovalQuietDetail(
   approval: ChatApproval,
   /** A quiet card clamps its detail; a full card shows none here. */
   quiet: boolean,
-  /** Names the prompt within its chat tab, so a released chat returns with its detail as the reader left it. */
-  memoryKey?: string
+  memoryKey?: ApprovalDetailKey
 ): {
   text: string | null
   otherArguments: string | null
@@ -22,11 +23,12 @@ export function useNativeChatApprovalQuietDetail(
   setOpen: (open: boolean) => void
   showsToggle: boolean
 } {
-  const [open, setOpen] = useNativeChatViewState(
-    memoryKey === undefined ? undefined : `approval-detail:${memoryKey}`,
-    false,
-    KEPT_PROMPT_VIEWS
-  )
+  // The prefix before ':' owns a retention budget. Worker prompts must not evict a session choice.
+  const key =
+    typeof memoryKey === 'string'
+      ? `approval-detail:${memoryKey}`
+      : memoryKey && `approval-session-detail:${memoryKey.sessionId}`
+  const [open, setOpen] = useNativeChatViewState(key, false, KEPT_PROMPT_VIEWS)
   const [clamped, setClamped] = useState(false)
   const detail = quiet ? (approval.detail ?? null) : null
   const { toolName, description } = approval
