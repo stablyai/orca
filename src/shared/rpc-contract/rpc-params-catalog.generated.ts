@@ -452,7 +452,7 @@ import {
   ScreencastUnsubscribe
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
-import { ChatMovePackParams, ChatMoveReadParams, ChatMoveStageParams } from './chat-move-params'
+import { ChatMoveDiscardParams, ChatMovePackParams, ChatMoveReadParams } from './chat-move-params'
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
@@ -1899,9 +1899,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'chatMove.discard': ChatMoveDiscardParams,
   'chatMove.pack': ChatMovePackParams,
   'chatMove.readChunk': ChatMoveReadParams,
-  'chatMove.stageChunk': ChatMoveStageParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,

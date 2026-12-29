@@ -1,7 +1,7 @@
 import {
+  ChatMoveDiscardParams,
   ChatMovePackParams,
-  ChatMoveReadParams,
-  ChatMoveStageParams
+  ChatMoveReadParams
 } from '#shared/rpc-contract/chat-move-params'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
@@ -11,9 +11,9 @@ import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import {
+  discardChatFile,
   packChat,
-  readChatChunk,
-  stageChatChunk
+  readChatChunk
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
 import { defineMethod, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
@@ -83,19 +83,16 @@ export const CHAT_MOVE_METHODS = [
       )
   }),
   defineMethod({
-    name: 'chatMove.stageChunk',
+    name: 'chatMove.discard',
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveStageParams,
-    handler: ({ file, offset, data }, ctx) =>
-      forPerson(ctx, async () =>
-        stageChatChunk(
-          (await requireInstalledStructuredHost(ctx)).deps.journalDatabase.stateDirectory,
-          file,
-          offset,
-          data
-        )
-      )
+    params: ChatMoveDiscardParams,
+    handler: ({ file }, ctx) =>
+      forPerson(ctx, async () => {
+        const { stateDirectory } = (await requireInstalledStructuredHost(ctx)).deps.journalDatabase
+        await discardChatFile(stateDirectory, file)
+        return {}
+      })
   })
 ]

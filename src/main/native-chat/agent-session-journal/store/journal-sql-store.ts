@@ -249,8 +249,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     copy: JournalSqlForkCopy,
     input: Omit<JournalForkStageBegin, 'target' | 'identity' | 'source'>
   ): Promise<JournalForkInstall> {
-    const source = copy.source
-    if ('capability' in source && source.capability === 'move') {
+    const { source } = copy.input
+    if (source.capability === 'move') {
       throw new Error('chat_move_requires_file')
     }
     return this.admit((writer) =>

@@ -6,6 +6,7 @@ import {
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   forkDependencies,
+  mapBodyLinks,
   omitForkPresentation
 } from '../../agent-session-wire/acquisition/structured-agent-session-fork-snapshot'
 import {
@@ -13,6 +14,7 @@ import {
   readJournalDomainStopStates,
   type JournalDomainItemTarget
 } from '../items/journal-domain-item-display'
+import { journalCanonicalItemId } from '../history/journal-sql-item-reads'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import { journalForkRowBytes } from './journal-fork-workspace'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../../agent-session-wire/publication/history/agent-session-item-presentation-contract'
@@ -22,6 +24,7 @@ import { JOURNAL_COMPRESSED_WIRE_VERSION } from '../items/journal-domain-item-wi
 export class JournalForkCapture {
   private after = 0
   private edges?: Generator<readonly [string, string]>
+  private keptName?: (id: string) => string
 
   constructor(
     private readonly db: Database.Database,
@@ -105,15 +108,23 @@ export class JournalForkCapture {
         } else if (omitForkPresentation(body) && !goal) {
           throw new Error('chat_move_busy')
         }
-        for (const [parent, child] of forkDependencies(item)) {
-          if (
-            child === item.itemId &&
-            !parent.startsWith('agent:') &&
-            !parent.startsWith('tool:') &&
-            !this.db.prepare('SELECT 1 FROM temp.fork_headers WHERE item_id=?').get(parent)
-          ) {
-            throw new Error('chat_move_missing_link')
-          }
+        // Aliases stay behind, so a link takes the kept row's name. One naming no row arrives as it is.
+        let renamed = false
+        const link = (id: string) => {
+          this.keptName ??= journalCanonicalItemId(this.db, prefix)
+          const kept = this.keptName(id)
+          renamed ||= kept !== id
+          return kept
+        }
+        const linked = {
+          ...item,
+          body: mapBodyLinks(body, link),
+          ...(item.turnScope?.kind === 'turn'
+            ? { turnScope: { ...item.turnScope, turnItemId: link(item.turnScope.turnItemId) } }
+            : {})
+        }
+        if (renamed) {
+          payload = JSON.stringify(linked)
         }
       }
       const mapped = agentJournalItemKey(

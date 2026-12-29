@@ -1,6 +1,5 @@
-import { packChat, readChatChunk, stageChatChunk, prepareMovedChat } from './chat-move-file'
-import { owedHistoryCatchUp } from '../../agent-session-wire/structured-agent-session-replacement-catch-up'
-import { mkdtemp, rm, truncate } from 'node:fs/promises'
+import { discardChatFile, packChat } from './chat-move-file'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -411,13 +410,12 @@ it('SqlAgentSessionJournal persists the right physical epoch across fork install
   }
 })
 
-it('moves the whole visible history without losing failed sends or publishing a damaged chat', async () => {
+it('packs the whole visible history with its failed sends and links to kept rows', async () => {
   const root = await mkdtemp(join(tmpdir(), 'move-source-'))
-  const dest = await mkdtemp(join(tmpdir(), 'move-target-'))
-  roots.push(root, dest)
+  roots.push(root)
   const sessionId = 'chat-move-source'
   const sourceStore = await openTestAgentSessionRecordStore(root)
-  const record = await createLiveRecord(sourceStore, sessionId, '2')
+  await createLiveRecord(sourceStore, sessionId, '2')
   const identity = {
     sessionId,
     workspaceId: WORKSPACE_ID,
@@ -441,7 +439,14 @@ it('moves the whole visible history without losing failed sends or publishing a 
     createdAt: BASE_TIME,
     updatedAt: BASE_TIME
   }
-  const stopped = { kind: 'turn', turnId: 'tip', state: 'interrupted', outcome: 'interrupted' }
+  const echo = 'claude:source-session:echo'
+  const stopped = {
+    kind: 'turn',
+    turnId: 'tip',
+    state: 'interrupted',
+    outcome: 'interrupted',
+    userItemId: echo
+  }
   const visible: [string, Record<string, unknown>][] = [
     ['orca:failed', textMessage('not sent\u2028or delivered\u2029')],
     ['orca:uncertain', textMessage('maybe sent')],
@@ -455,6 +460,8 @@ it('moves the whole visible history without losing failed sends or publishing a 
         blocks: [{ type: 'tool-result', callId: 'output', output: 'x'.repeat(3500000) }]
       }
     ],
+    ['orca:late', { ...stopped, turnId: 'late', userItemId: 'orca:old' }],
+    ['orca:asked', textMessage('asked')],
     ['orca:tip', stopped]
   ]
   const { db } = openJournalDomainDatabase(journalDomainDatabasePath(root))
@@ -517,6 +524,9 @@ it('moves the whole visible history without losing failed sends or publishing a 
         JSON.stringify(send)
       )
     }
+    db.prepare(
+      'INSERT INTO journal_item_aliases(session_id,epoch,provider_item_id,item_id) VALUES(?,?,?,?)'
+    ).run(sessionId, epoch, echo, 'orca:asked')
     db.prepare('UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?').run(
       rows.length,
       sessionId
@@ -526,73 +536,18 @@ it('moves the whole visible history without losing failed sends or publishing a 
   }
   const src = await openTestAgentSessionDatabase(root)
   const { file, cleared } = await packChat(src, sessionId, 'machine')
-  const changed = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
-  try {
-    changed
-      .prepare(
-        "UPDATE journal_items SET payload_json=json_set(payload_json,'$.body.userItemId','orca:old') WHERE item_id='orca:tip'"
-      )
-      .run()
-    await expect(packChat(src, sessionId, 'machine')).rejects.toThrow('chat_move_missing_link')
-  } finally {
-    changed.close()
-  }
   expect(cleared).toBe(true)
-  for (let offset = 0; offset < file.byteLength;) {
-    const { data } = await readChatChunk(root, file, offset)
-    offset = (await stageChatChunk(dest, file, offset, data)).size
-  }
-  await closeTestAgentSessionRecordStores()
-  const store = await openTestAgentSessionRecordStore(dest)
-  const database = await openTestAgentSessionDatabase(dest)
-  const movedFrom = { sessionId, installationId: 'machine', label: 'Laptop' }
-  const install = async (id: string, input = file) => {
-    const target = await SqlAgentSessionJournal.open({
-      database,
-      identity: { ...identity, sessionId: id }
-    })
-    openJournals.push(target)
-    const operation = {
-      callerKey: 'person',
-      operationId: `${BASE_TIME}-${'6'.repeat(32)}`,
-      fingerprint: 'move'
-    }
-    const request = {
-      sessionId: id,
-      location: record.location,
-      accountHome: record.accountHome,
-      provider: 'claude' as const,
-      operation,
-      expectedFence: null,
-      probe: { outcome: 'pid-absent' as const },
-      claimKeyId: 'key',
-      handoffOperationId: null,
-      spawnToken: '',
-      now: BASE_TIME
-    }
-    const copy = prepareMovedChat(database, input, movedFrom)
-    const forkInstall = await target.stageFork(copy, { ...operation, fence: 1 })
-    await target.write({ kind: 'fork-install' }, () => ({
-      forkInstall,
-      receipt: store.founding.receipt(request)
-    }))
-    return target
-  }
-  const target = await install('chat-move-target')
-  const saved = store.getRecord('chat-move-target')
-  expect(saved?.movedFrom).toEqual(movedFrom)
-  expect(owedHistoryCatchUp(saved)?.linkId).toBe('move-chat-move-target')
-  expect((await target.reads.submission('failed'))?.dispatchState).toBe('rejected')
-  expect((await target.reads.submission('uncertain'))?.dispatchState).toBe('unknown')
+  const text = await readFile(join(root, 'chat-moves', `out-${file.id}`), 'utf8')
+  const [header, ...lines] = text.trimEnd().split('\n')
+  const rows = lines.map((line) => JSON.parse(line))
   goal.status = 'paused'
-  const history = await target.reads.continuationContext()
-  expect(history.items.map(({ itemId, body }) => [itemId, body])).toEqual(visible)
-  const path = join(dest, 'chat-moves', `in-${file.id}`)
-  await expect(install('chat-move-damaged', { ...file, sha256: '0'.repeat(64) })).rejects.toThrow(
-    'chat_move_invalid_file'
-  )
-  await truncate(path, file.byteLength - 8)
-  await expect(install('chat-move-cut')).rejects.toThrow('chat_move_invalid_file')
-  expect(store.getRecord('chat-move-damaged')).toBeFalsy()
-  expect(store.getRecord('chat-move-cut')).toBeFalsy()
+  stopped.userItemId = 'orca:asked'
+  expect(JSON.parse(header!)).toEqual({ version: 1, sessionId, installationId: 'machine' })
+  expect(rows.pop()).toEqual({ rows: visible.length })
+  expect(rows.map(({ itemId, body }) => [itemId, body])).toEqual(visible)
+  expect(rows.map(({ submission }) => submission?.dispatchState).filter(Boolean)).toEqual([
+    'rejected',
+    'unknown'
+  ])
+  await discardChatFile(root, file)
 })

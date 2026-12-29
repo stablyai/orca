@@ -50,23 +50,11 @@ export class JournalForkPresentation {
       this.phase = 'output'
     }
   }
-  private movedSubmission(itemId: string) {
+  private movedSubmission(itemId: string): AgentJournalSubmission | undefined {
     const failed = this.db
       .prepare('SELECT payload FROM temp.move_failed WHERE item_id=?')
       .get(itemId)
-    if (failed) {
-      const submission: AgentJournalSubmission = JSON.parse(String(failed.payload))
-      for (const link of [submission.answeredInTurn, submission.usageLimitContinuation]) {
-        if (
-          link &&
-          !this.db.prepare('SELECT 1 FROM temp.fork_bodies WHERE item_id=?').get(link.turnItemId)
-        ) {
-          throw new Error('chat_move_missing_link')
-        }
-      }
-      return submission
-    }
-    return undefined
+    return failed ? JSON.parse(String(failed.payload)) : undefined
   }
   next(): JournalForkPreparationResult {
     const start = performance.now()

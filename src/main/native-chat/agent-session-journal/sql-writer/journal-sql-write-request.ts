@@ -108,10 +108,9 @@ export function journalSqlWriteDurability(
   if (
     requests.some(
       (request) =>
-        (request.command.type === 'write' && request.command.command.forkInstall?.move) ||
-        (request.command.type === 'maintenance' &&
-          request.command.operation.kind === 'legacy-retirement-save' &&
-          request.command.operation.durable)
+        request.command.type === 'maintenance' &&
+        request.command.operation.kind === 'legacy-retirement-save' &&
+        request.command.operation.durable
     )
   ) {
     return 'retirement'

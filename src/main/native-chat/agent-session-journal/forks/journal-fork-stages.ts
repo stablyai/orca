@@ -1,5 +1,3 @@
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
-import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { applyJournalForkStagePage } from './journal-fork-stage-page'
 import { registerJournalForkStages, type Stage } from './journal-fork-stage-state'
 import { randomUUID } from 'node:crypto'
@@ -18,23 +16,18 @@ export type JournalForkStageBegin = {
   fence: number
   operationId: string
   fingerprint: string
-  source: JournalForkSourceProof | { movedFrom: NonNullable<AgentSessionRecord['movedFrom']> }
+  source: JournalForkSourceProof
   historyOrigin?: NativeCopyOrigin
   sourceKeepsSchedules?: true
 }
-export type JournalForkInstall = {
-  move?: true
-  token: string
-  count: number
-  lastItemId: string | null
-}
+export type JournalForkInstall = { token: string; count: number; lastItemId: string | null }
 export type JournalForkStageOperation =
   | { kind: 'fork-stage-begin'; input: JournalForkStageBegin }
   | {
       kind: 'fork-stage-page'
       token: string
       ordinal: number
-      items: readonly (JournalReplacementItem & { submission?: AgentJournalSubmission })[]
+      items: readonly JournalReplacementItem[]
     }
   | { kind: 'fork-abort'; token: string }
   | { kind: 'fork-source-hold'; sessionId: string }
@@ -147,25 +140,19 @@ export class JournalForkStages {
       throw new Error('fork child changed before installation')
     }
     assertJournalFence(stage.fence, Number(head.highest_fence))
-    const movedFrom = 'movedFrom' in stage.source ? stage.source.movedFrom : undefined
-    if (!('movedFrom' in stage.source)) {
-      validateJournalForkSource(this.db, stage.source)
+    validateJournalForkSource(this.db, stage.source)
+    const forkedFrom = {
+      sessionId: stage.source.sessionId,
+      itemId: stage.source.throughItemId,
+      childBoundary:
+        stage.lastItemId === null
+          ? { kind: 'start' as const }
+          : { kind: 'item' as const, itemId: stage.lastItemId },
+      // New forks keep their source's name; the mark comes from this link, never a suffix.
+      plainName: true as const,
+      ...(stage.source.capability === 'portable' ? { portable: true as const } : {}),
+      ...(stage.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
     }
-    const forkedFrom =
-      'movedFrom' in stage.source
-        ? undefined
-        : {
-            sessionId: stage.source.sessionId,
-            itemId: stage.source.throughItemId,
-            childBoundary:
-              stage.lastItemId === null
-                ? { kind: 'start' as const }
-                : { kind: 'item' as const, itemId: stage.lastItemId },
-            // New forks keep their source's name; the mark comes from this link, never a suffix.
-            plainName: true as const,
-            ...(stage.source.capability === 'portable' ? { portable: true as const } : {}),
-            ...(stage.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
-          }
     let receipt = false
     const effects = command.effects?.map((effect) => {
       if (effect.kind !== 'store') {
@@ -188,19 +175,12 @@ export class JournalForkStages {
             ...effect.mutation,
             input: {
               ...mutation,
-              command: {
-                ...mutation.command,
-                request: { ...request, ...(movedFrom ? { movedFrom } : { forkedFrom }) }
-              }
+              command: { ...mutation.command, request: { ...request, forkedFrom } }
             }
           }
         }
       }
-      if (
-        forkedFrom &&
-        mutation.kind === 'fork-boundary' &&
-        mutation.sessionId === stage.target.sessionId
-      ) {
+      if (mutation.kind === 'fork-boundary' && mutation.sessionId === stage.target.sessionId) {
         receipt = true
         return { ...effect, mutation: { ...effect.mutation, input: { ...mutation, forkedFrom } } }
       }

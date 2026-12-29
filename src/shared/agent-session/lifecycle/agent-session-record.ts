@@ -169,7 +169,6 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
-  movedFrom?: { installationId: string; sessionId: string; label: string }
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
@@ -318,11 +317,6 @@ export function isPersistedAgentSessionObservationRecord(
       isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
     (record.conversationCommand === undefined ||
       isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
-    (record.movedFrom === undefined ||
-      (isRecord(record.movedFrom) &&
-        isAgentSessionId(record.movedFrom.sessionId) &&
-        isBoundedString(record.movedFrom.installationId, MAX_ID_LENGTH) &&
-        isBoundedString(record.movedFrom.label, MAX_ID_LENGTH))) &&
     hasValidOptionalConversationNamingFields(record) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
     hasValidOptionalProviderSwitchFields(record) &&

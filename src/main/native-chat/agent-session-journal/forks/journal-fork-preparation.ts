@@ -1,3 +1,4 @@
+import { ChatMoveWriter } from './chat-move-rows'
 import { JournalForkCapture } from './journal-fork-capture'
 import {
   createJournalForkWorkspace,
@@ -14,7 +15,9 @@ import type { JournalReplacementItem } from '../context-epochs/journal-epoch-rep
 import { validateJournalForkSource, type JournalForkSourceProof } from './journal-fork-source-proof'
 
 export type JournalForkPreparationInput = {
-  source: JournalForkSourceProof | { capability: 'move'; sessionId: string }
+  source:
+    | JournalForkSourceProof
+    | { capability: 'move'; sessionId: string; installationId: string; path: string }
   sourceThreadId?: string
   childThreadId?: string
 }
@@ -25,7 +28,12 @@ export type JournalForkPreparationResult =
       position?: { epoch: string; sequence: number; cleared: boolean }
     }
   | { kind: 'page'; ordinal: number; items: JournalReplacementItem[]; bytes: number }
-  | { kind: 'complete'; count: number; lastItemId: string | null }
+  | {
+      kind: 'complete'
+      count: number
+      lastItemId: string | null
+      file?: { byteLength: number; sha256: string }
+    }
 
 const MAX_ROWS = 64
 const MAX_BYTES = 1024 * 1024
@@ -49,6 +57,7 @@ export class JournalForkPreparation {
   private after = -1
   private end = Number.MAX_SAFE_INTEGER
   private captureState?: JournalForkCapture
+  private moveFile?: ChatMoveWriter
 
   constructor(
     private readonly db: Database.Database,
@@ -80,6 +89,7 @@ export class JournalForkPreparation {
           throw new Error('chat_move_busy')
         }
         db.exec('CREATE TEMP TABLE move_failed(item_id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+        this.moveFile = new ChatMoveWriter(input.source)
       } else {
         const validated = validateJournalForkSource(db, input.source)
         this.epoch = validated.epoch
@@ -118,7 +128,7 @@ export class JournalForkPreparation {
         this.db.exec('SAVEPOINT fork_presentation')
         const result = this.presentation.next()
         this.db.exec('RELEASE fork_presentation')
-        return result
+        return this.moveFile?.write(result) ?? result
       }
       return this.capture()
     } catch (error) {
@@ -316,6 +326,8 @@ export class JournalForkPreparation {
   }
 
   close(): void {
+    this.moveFile?.close()
+    this.moveFile = undefined
     try {
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')

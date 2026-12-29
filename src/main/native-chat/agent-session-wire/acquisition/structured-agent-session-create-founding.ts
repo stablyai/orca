@@ -67,9 +67,6 @@ export async function foundConversation(
   const { store } = deps
   const sessionId = params.envelope.sessionId
   const prior = store.getRecord(sessionId)
-  if (params.move && (prior || params.adopt || params.fork || options.firstMessage)) {
-    throw new Error('chat_move_invalid_create')
-  }
   if (params.envelope.expectedRuntimeFence !== null || params.agent !== params.provider) {
     return {
       ok: false,
@@ -255,14 +252,14 @@ export async function foundConversation(
         if (!sent.ok) {
           return sent
         }
-      } else if (installation) {
+      } else if (params.fork && installation) {
         const preparedFork = installation
-        const install = () =>
+        await params.fork.withAdmission(() =>
           session.journal.write({ kind: 'fork-install' }, () => ({
             receipt: store.founding.receipt(request),
             forkInstall: preparedFork
           }))
-        await (params.fork ? params.fork.withAdmission(install) : install())
+        )
       } else {
         await store.founding.commit(request)
       }
