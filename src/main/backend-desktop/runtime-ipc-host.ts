@@ -92,7 +92,11 @@ class RuntimeIpcChild extends EventEmitter {
           }
           break
         case 'stderr':
-          this.stderr.write(event.chunk)
+          this.stderr.write(event.chunk, () => {
+            if (worker.listenerCount('message', receive)) {
+              worker.postMessage({ type: 'stderr-read' } satisfies RuntimeIpcRequest)
+            }
+          })
           break
         case 'spawn':
           this.pid = event.pid

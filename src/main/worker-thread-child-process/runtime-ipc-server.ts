@@ -12,7 +12,10 @@ export type RuntimeIpcLaunch = {
   env: NodeJS.ProcessEnv
 }
 
-export type RuntimeIpcRequest = { type: 'send'; message: object } | { type: 'kill' }
+export type RuntimeIpcRequest =
+  | { type: 'send'; message: object }
+  | { type: 'kill' }
+  | { type: 'stderr-read' }
 export type RuntimeIpcEvent =
   | { type: 'idle' }
   | { type: 'stderr'; chunk: Uint8Array }
@@ -61,9 +64,10 @@ function launchChild(port: MessagePort, launch: RuntimeIpcLaunch, idle: () => vo
   }
   process.once('exit', stop)
   boundWorkerChildOutputAfterExit(child)
-  child.stderr
-    ?.on('error', reportError)
-    .on('data', (chunk: Buffer) => post({ type: 'stderr', chunk }))
+  child.stderr?.on('error', reportError).on('data', (chunk: Buffer) => {
+    post({ type: 'stderr', chunk })
+    child.stderr?.pause()
+  })
   child.on('error', reportError)
   child.on('message', (message) => post({ type: 'message', message }))
   // A descendant can keep stderr open after the supervised PID is gone.
@@ -77,7 +81,9 @@ function launchChild(port: MessagePort, launch: RuntimeIpcLaunch, idle: () => vo
     idle()
   })
   return (request: RuntimeIpcRequest) => {
-    if (request.type === 'kill') {
+    if (request.type === 'stderr-read') {
+      child.stderr?.resume()
+    } else if (request.type === 'kill') {
       stop()
     } else if (child.connected) {
       try {
