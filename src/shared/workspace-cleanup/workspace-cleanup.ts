@@ -243,6 +243,13 @@ export function needsWorkspaceCleanupRemovalApproval(
   )
 }
 
+/** When the workspace was last used, or 0 when nobody can say. */
+export function getKnownWorkspaceCleanupActivityAt(
+  candidate: Pick<WorkspaceCleanupCandidate, 'lastActivityAt' | 'activityUnreadable'>
+): number {
+  return candidate.activityUnreadable ? 0 : candidate.lastActivityAt
+}
+
 export function createWorkspaceCleanupFingerprint(args: {
   branch: string
   head: string

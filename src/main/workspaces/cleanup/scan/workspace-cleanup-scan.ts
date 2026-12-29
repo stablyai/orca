@@ -31,7 +31,8 @@ import {
 import { isWorkspaceCleanupLockedByGit } from './workspace-cleanup-git-lock'
 import {
   createCleanupRepoReads,
-  type CleanupRepoReads
+  type CleanupRepoReads,
+  readActivityWithCompanions
 } from './workspace-cleanup-companion-evidence'
 import {
   createWorkspaceCleanupProgressEmitter,
@@ -248,10 +249,11 @@ async function scanLocalRepoWorkspaces(
       )
       // Unasked reads must not boot a stopped distro; the row waits until it runs.
       const wslStopped = (await distroKeptStopped(worktree.path)) !== null
+      const companions = await args.repoReads.companionsOf(worktree)
       const { worktree: worktreeWithActivity, activityUnreadable } =
         wslStopped || (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
           ? { worktree: persistedActivityWorktree, activityUnreadable: false }
-          : await args.repoReads.forRepo(repo).readActivity(route, worktree)
+          : await readActivityWithCompanions(args.repoReads, route, { repo, worktree, companions })
       const isInactive = isWorkspaceInactiveForCleanup(worktreeWithActivity, scannedAt)
       if (!targetWorktreeIds && !includeAllWorkspaces && !isInactive) {
         return null
@@ -259,7 +261,6 @@ async function scanLocalRepoWorkspaces(
       if (!reportDiscoveredUpfront) {
         onWorktreesDiscovered?.(1)
       }
-      const companions = await args.repoReads.companionsOf(worktreeWithActivity)
       const lockedByGit =
         (await isWorkspaceCleanupLockedByGit(worktree, discovered, signal)) ||
         companions.some((companion) => companion.lockedByGit)

@@ -153,10 +153,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
-    // A folder Git confirms is gone has nothing left to read.
-    ...(args.activityUnreadable && !gitEvidence.missingCheckout
-      ? { activityUnreadable: true }
-      : {}),
+    ...(args.activityUnreadable && !worktree.isMainWorktree ? { activityUnreadable: true } : {}),
     localContext,
     git: {
       clean: gitEvidence.clean,

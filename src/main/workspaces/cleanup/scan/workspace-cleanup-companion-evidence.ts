@@ -1,6 +1,7 @@
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import type { PRCacheView } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
@@ -86,7 +87,7 @@ export function createCleanupRepoReads(
     if (!reads) {
       const repoRefs = createWorkspaceCleanupRepoRefs(repo, signal)
       const reuse = evidencePass?.forRepo(repo, prCache, repoRefs, signal)
-      reads = { repoRefs, reuse, readActivity: createActivityReader(reuse, signal) }
+      reads = { repoRefs, reuse, readActivity: createActivityReader(repo, reuse, signal) }
       readsByRepoId.set(repo.id, reads)
     }
     return reads
@@ -140,6 +141,7 @@ export function createCleanupRepoReads(
 }
 
 function createActivityReader(
+  repo: Repo,
   reuse: WorkspaceCleanupRepoEvidenceReuse | undefined,
   signal: AbortSignal | undefined
 ): RepoReads['readActivity'] {
@@ -157,8 +159,38 @@ function createActivityReader(
             reuse?.markFilesystemStalled()
           },
           signal,
-          fsActivityCache
+          fsActivityCache,
+          isFolderRepo(repo)
         )
+}
+
+/** A multi-repo workspace was last used when any of its checkouts was. */
+export async function readActivityWithCompanions(
+  repoReads: CleanupRepoReads,
+  route: WorkspaceCleanupGitRoute,
+  {
+    repo,
+    worktree,
+    companions
+  }: { repo: Repo; worktree: Worktree; companions: readonly CleanupCompanion[] }
+): Promise<WorkspaceCleanupActivity> {
+  const own = await repoReads.forRepo(repo).readActivity(route, worktree)
+  // Git calls a prunable folder gone, and the Git evidence confirms or refuses that itself.
+  let combined = { ...own, activityUnreadable: own.activityUnreadable && !worktree.prunable }
+  for (const { member, repo: memberRepo } of companions) {
+    // Reading would boot a stopped distro; that checkout already holds the row.
+    if (await distroKeptStopped(member.checkoutPath)) {
+      continue
+    }
+    const { worktree: used, activityUnreadable } = await repoReads
+      .forRepo(memberRepo)
+      .readActivity(route, { ...combined.worktree, path: member.checkoutPath })
+    combined = {
+      worktree: { ...combined.worktree, lastActivityAt: used.lastActivityAt },
+      activityUnreadable: combined.activityUnreadable || activityUnreadable
+    }
+  }
+  return combined
 }
 
 type CompanionEvidenceArgs = {
