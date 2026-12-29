@@ -170,6 +170,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
         ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
         ...(payload.replacedByRestart === true ? { replacedByRestart: true } : {}),
         ...(payload.hostLost === true ? { hostLost: true } : {}),
+        ...(payload.hostStopping === true ? { hostStopping: true } : {}),
         ...(primary ? { primary } : {}),
         sidecars: sidecars ? Array.from(sidecars) : []
       })
