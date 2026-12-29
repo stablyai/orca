@@ -588,8 +588,12 @@ it.each([
   if (used !== undefined) {
     t.readLive(used, UNTIL)
   }
-  await t.sweep()
-  await eventually(() => expect(t.sends()).toBe(sends))
+  // A chat still busy after its turn is skipped, which would hide the check under test.
+  await eventually(() => expect(t.host.usageLimitContinue['deps'].agentBusy?.(SESSION)).toBe(false))
+  await eventually(async () => {
+    await t.sweep()
+    expect(t.sends()).toBe(sends)
+  })
   await t.sweep()
   expect(t.sends()).toBe(sends)
   expect(t.record().launchedAccount?.accountId).toBe(sends ? 'b' : 'a')
