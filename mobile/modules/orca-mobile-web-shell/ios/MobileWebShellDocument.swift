@@ -223,6 +223,8 @@ protocol MobileWebShellDocumentSink: AnyObject {
 /// One WKWebView and every fence on it, apart from React. The view hosts it and lays it out.
 final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate {
   weak var sink: MobileWebShellDocumentSink?
+  /// One of the app's own screens, which leaves room for a page kept ready behind it.
+  var isAppPage = false
   let webView: WKWebView
 
   private let schemeHandler = MobileWebShellSchemeHandler()

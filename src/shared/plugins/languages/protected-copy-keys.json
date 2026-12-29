@@ -2812,6 +2812,7 @@
     "worktree.setupTrust.branchSetupScript",
     "worktree.setupTrust.runOnce",
     "wslMove.leftOut.removeFolderConfirm",
+    "wslMove.offline.removeNotInstalled",
     "wslMove.orchestrator.addOnHost",
     "wslMove.orchestrator.cancel",
     "wslMove.orchestrator.notAddedMany",
