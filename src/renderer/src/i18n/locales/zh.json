@@ -33228,7 +33228,8 @@
         "accounts": "账户",
         "chooseAccounts": "选择账户…",
         "reconnectAccount": "重新连接 {{email}}",
-        "settingUp": "正在配置"
+        "settingUp": "正在配置",
+        "whoNoteOwner": "任何可以向 {{name}} 提问的人，都能让它读取和发送 {{owner}} 的邮件、日历和文件"
       },
       "copied": "已复制。请发送给你的 Google 管理员",
       "share": {
@@ -35921,6 +35922,11 @@
         "ask": "请让 {{owner}} 登录一次 Microsoft。在此之前，{{name}} 无法在 Teams 中回答。",
         "unnamed": "这个 bot 的所有者需要登录一次 Microsoft。在此之前，{{name}} 无法在 Teams 中回答。"
       }
+    },
+    "member": {
+      "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
+      "adminOnly": "只有管理员可以执行此操作。",
+      "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。"
     }
   },
   "speechModelUpdate": {

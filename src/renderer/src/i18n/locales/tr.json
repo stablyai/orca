@@ -33839,7 +33839,8 @@
         "settingUp": "Kuruluyor",
         "reconnectAccount": "{{email}} hesabını yeniden bağla",
         "chooseAccounts": "Hesapları seç…",
-        "accounts": "Hesaplar"
+        "accounts": "Hesaplar",
+        "whoNoteOwner": "{{name}} botuna istekte bulunabilen herkes, {{owner}} adlı kişinin e-postalarını, takvimini ve dosyalarını bota okutabilir veya bunları bot aracılığıyla gönderebilir."
       },
       "copied": "Kopyalandı. Google yöneticinize gönderin.",
       "share": {
@@ -35772,6 +35773,11 @@
         "ask": "{{owner}} adlı kişiden Microsoft’ta bir kez oturum açmasını isteyin. O zamana kadar {{name}} Teams’te yanıt veremez.",
         "unnamed": "Bu botun sahibi Microsoft’ta bir kez oturum açmalı. O zamana kadar {{name}} Teams’te yanıt veremez."
       }
+    },
+    "member": {
+      "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
+      "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
+      "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz."
     }
   },
   "plugins": {
