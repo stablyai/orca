@@ -1,4 +1,5 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { isEphemeralBrowserPageId } from '#shared/browser/browser-blank-page'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import type { CommandHandler } from '../dispatch/dispatch'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -82,6 +83,10 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab create': async ({ flags, client, cwd, json }) => {
     const url = getOptionalStringFlag(flags, 'url')
+    const ephemeral = flags.has('ephemeral')
+    if (ephemeral && flags.has('url')) {
+      throw new RuntimeClientError('invalid_argument', 'Use --ephemeral without --url')
+    }
     // An empty value, like an unset shell variable, must fail: the host would create the tab in its default profile.
     const profileId = getPresentStringFlag(flags, 'profile')
     const split = getPresentStringFlag(flags, 'split')
@@ -96,6 +101,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       'browser.tabCreate',
       {
         url,
+        ...(ephemeral ? { ephemeral: true } : {}),
         worktree,
         profileId,
         ...(split ? { split, ...(callerTabId ? { splitFromTabId: callerTabId } : {}) } : {}),
@@ -105,6 +111,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       },
       { timeoutMs: 60_000 }
     )
+    if (ephemeral && !isEphemeralBrowserPageId(result.result.browserPageId)) {
+      console.warn('This host created a regular tab. Update Orca to use --ephemeral.')
+    }
     printBrowserResult(result, json, (v) => `Created tab ${v.browserPageId}`)
   },
   'tab close': async ({ flags, client, cwd, json }) => {

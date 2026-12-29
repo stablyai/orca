@@ -1,4 +1,5 @@
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
+import { isBlankBrowserUrl, isEphemeralBrowserPageId } from '#shared/browser/browser-blank-page'
 import type { ClientPageList } from './runtime-browser-client-page'
 import { batchBrowserPageInitializationNotifications } from './browser-page-initialization-notifications'
 import {
@@ -19,7 +20,10 @@ import type {
   BrowserClientHostLeaseAuthority
 } from '#shared/browser/client-hosting/browser-client-host-protocol'
 
-import { sameRuntimeBrowserPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
+import {
+  sameRuntimeBrowserPlacement,
+  type RuntimeBrowserPlacement
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import { isRestoredClientHostedBrowserPlacement } from './client-hosted-browser-page-persistence'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
 import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
@@ -89,7 +93,7 @@ export async function recoverUnavailableRuntimeBrowserClientPages(options: {
     return
   }
   const inventoryByPageId = new Map(inventory.map((page) => [page.browserPageId, page]))
-  const pages = options.pages
+  const candidates = options.pages
     .everyPage()
     .filter(
       (page) =>
@@ -104,6 +108,37 @@ export async function recoverUnavailableRuntimeBrowserClientPages(options: {
           )) &&
         !isActiveExactPage(page, inventoryByPageId.get(page.browserPageId), options.lease)
     )
+  const pages: RuntimeBrowserClientPage[] = []
+  for (const page of candidates) {
+    // Reconnecting with a surviving guest keeps the preview. Only its own desktop can report it gone.
+    if (
+      inventoryByPageId.has(page.browserPageId) ||
+      !isEphemeralBrowserPageId(page.browserPageId) ||
+      !isBlankBrowserUrl(page.url) ||
+      !options.releaseUnrecoverablePage
+    ) {
+      pages.push(page)
+      continue
+    }
+    if (options.signal?.aborted || !isRecoverableByLease(page, options.lease)) {
+      continue
+    }
+    try {
+      const placement = options.authority.getPlacement(page.browserPageId)
+      if (placement) {
+        if (!sameRuntimeBrowserPlacement(placement, page.placement)) {
+          continue
+        }
+        retireMissingPage(options.authority, page.browserPageId, placement)
+      }
+      options.releaseUnrecoverablePage(page)
+    } catch (error) {
+      console.warn('[browser-host-lease] preview retirement failed:', {
+        browserPageId: page.browserPageId,
+        error
+      })
+    }
+  }
   if (options.lease.hostCapabilities?.includes(BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY)) {
     batchBrowserPageInitializationNotifications(options.notifyPageList, (notifyPageList) => {
       for (const page of pages) {
@@ -200,10 +235,7 @@ async function recoverPage(
       assertInventoryAuthority(page, inventory, options.lease)
       await closeUnavailablePage(options.authority, page)
     } else {
-      const retirement = options.authority.beginPageRetirement(page.browserPageId, currentPlacement)
-      if (!options.authority.completePageRetirement(retirement)) {
-        throw new Error('browser_page_placement_stale')
-      }
+      retireMissingPage(options.authority, page.browserPageId, currentPlacement)
     }
   }
   const legacyRecovery = options.authority.claimLegacyClientPageRecovery(options.lease, {
@@ -276,7 +308,15 @@ async function closeUnavailablePage(
   if (!currentPlacement || !sameRuntimeBrowserPlacement(currentPlacement, page.placement)) {
     throw new Error('browser_page_placement_stale')
   }
-  const retirement = authority.beginPageRetirement(page.browserPageId, currentPlacement)
+  retireMissingPage(authority, page.browserPageId, currentPlacement)
+}
+
+function retireMissingPage(
+  authority: RecoveryAuthority,
+  browserPageId: string,
+  placement: RuntimeBrowserPlacement
+): void {
+  const retirement = authority.beginPageRetirement(browserPageId, placement)
   if (!authority.completePageRetirement(retirement)) {
     throw new Error('browser_page_placement_stale')
   }

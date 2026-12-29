@@ -273,10 +273,20 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['tab', 'create']],
     summary: 'Create a new browser tab in the current worktree',
     usage:
-      'orca browser tab create [--url <url>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'split', 'headless', 'focus'],
-    booleanFlags: ['headless'],
+      'orca browser tab create [--url <url> | --ephemeral] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless] [--focus] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'url',
+      'ephemeral',
+      'worktree',
+      'profile',
+      'split',
+      'headless',
+      'focus'
+    ],
+    booleanFlags: ['ephemeral', 'headless'],
     notes: [
+      'Use --ephemeral for an in-memory preview built with browser eval. The tab stays open while live. Orca skips it on restore if it is still blank. Navigating to a web address keeps the tab. Update both host and desktop to use this option.',
       "The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees. On a Linux server, WSL or SSH host, the tab opens on the Orca desktop that shows that host's tabs, and the command fails when none can. --headless opens it in the host's own headless browser instead, which no desktop or phone shows."
     ]
   },

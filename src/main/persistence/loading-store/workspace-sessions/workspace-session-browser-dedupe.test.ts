@@ -147,6 +147,49 @@ describe('saved workspace session browser deduplication on load', () => {
     })
   })
 
+  it('drops only the lost preview and keeps ordinary blanks and previews navigated to a site', () => {
+    const session = makeOldDuplicatedSession()
+    const preview = 'ephemeral-4bbbe672-142c-41b8-ac04-45989e435110'
+    const navigated = 'ephemeral-70be6c83-3f90-4ef3-b657-08070a22c6c0'
+    const page = session.browserPagesByWorkspace![PAGE_ID]![0]!
+    const blank = { ...page, url: 'about:blank' }
+    const scratch = {
+      ...blank,
+      id: preview,
+      workspaceId: STALE_WORKSPACE_ID,
+      remoteBrowserPageId: preview
+    }
+    const site = { ...page, id: navigated, workspaceId: navigated, remoteBrowserPageId: navigated }
+    session.browserPagesByWorkspace = {
+      [PAGE_ID]: [blank],
+      [STALE_WORKSPACE_ID]: [scratch],
+      [navigated]: [site]
+    }
+    session.browserTabsByWorktree = {
+      [WT]: [blank, scratch, site].map((entry) => ({
+        ...entry,
+        id: entry.workspaceId,
+        activePageId: entry.id,
+        pageIds: [entry.id]
+      }))
+    }
+
+    const { partitions, repaired } = parseWorkspaceSessionsByHostId(
+      { [HOST_ID]: session },
+      getDefaultWorkspaceSession()
+    )
+    const restored = partitions[HOST_ID]!
+    expect(repaired).toBe(true)
+    expect(restored.browserTabsByWorktree?.[WT]?.map((tab) => tab.id)).toEqual([PAGE_ID, navigated])
+    expect(Object.keys(restored.browserPagesByWorkspace!)).toEqual([PAGE_ID, navigated])
+    expect(restored.activeBrowserTabIdByWorktree?.[WT]).toBe(PAGE_ID)
+    expect(restored.tabGroups?.[WT]?.[0]).toMatchObject({
+      activeTabId: TERM_TAB,
+      tabOrder: [TERM_TAB, PAGE_ID],
+      recentTabIds: [PAGE_ID, TERM_TAB]
+    })
+  })
+
   it('is idempotent and never drops a unique page record across 4,000 fuzzed sessions including record-less rows', () => {
     let seed = 0x51a7_c0de
     const nextInt = (max: number): number => {

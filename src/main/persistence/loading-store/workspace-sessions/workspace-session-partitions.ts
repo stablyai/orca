@@ -1,7 +1,7 @@
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { parseWorkspaceSessionSalvaging } from '#shared/workspace-session/workspace-session-salvage'
-import { dedupeWorkspaceSessionBrowserWorkspaces } from '#shared/workspace-session/workspace-session-browser-dedupe'
+import { restoreBrowserWorkspaces } from './restore-browser-workspaces'
 import { withoutRedundantGlobalFields } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   isExecutionHostPartition,
@@ -67,14 +67,14 @@ export function parseWorkspaceSessionsByHostId(
     const cleaned = isExecutionHostPartition(hostId)
       ? withoutTeammateWorkspaces(result.value)
       : result.value
-    const deduped = dedupeWorkspaceSessionBrowserWorkspaces(cleaned)
-    if (deduped !== result.value) {
+    const restored = restoreBrowserWorkspaces(cleaned)
+    if (restored !== result.value) {
       repaired = true
     }
     // Drop redundant fields before defaults restore required map entries.
     partitions[hostId] = {
       ...defaults,
-      ...withoutRedundantGlobalFields(deduped, localSession)
+      ...withoutRedundantGlobalFields(restored, localSession)
     }
   }
   return { partitions, repaired }
