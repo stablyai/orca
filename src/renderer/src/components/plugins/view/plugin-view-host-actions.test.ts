@@ -25,7 +25,10 @@ function row(hostId: typeof UBUNTU | typeof COPY) {
   })
 }
 
-const openedOn = () => useAppStore.getState().openFiles.map((file) => file.runtimeEnvironmentId)
+// Every server a file opened on: with no main process here, some opens are taken back at once.
+let opened: (string | null | undefined)[] = []
+let stopWatching = () => {}
+const openedOn = () => opened.splice(0)
 const openFile = (worktreeId: string, wslHosts: typeof running | null = running) =>
   openWorkspaceFile({
     requestId: '1',
@@ -44,6 +47,12 @@ const openWorkspace = (workspaceId: string, wslHosts: typeof running) =>
 
 describe("a plugin's open on a WSL host", () => {
   beforeEach(() => {
+    opened = []
+    stopWatching = useAppStore.subscribe((state, before) => {
+      if (state.openFiles.length > before.openFiles.length) {
+        opened.push(state.openFiles.at(-1)?.runtimeEnvironmentId)
+      }
+    })
     vi.stubGlobal('window', globalThis)
     useAppStore.setState({
       worktreesByRepo: { r1: [row(COPY), row(UBUNTU)] },
@@ -52,6 +61,7 @@ describe("a plugin's open on a WSL host", () => {
     })
   })
   afterEach(() => {
+    stopWatching()
     useAppStore.setState(initialState, true)
     vi.unstubAllGlobals()
   })
@@ -73,6 +83,61 @@ describe("a plugin's open on a WSL host", () => {
     expect(openWorkspace(UBUNTU_ID, stopped)).toMatchObject({ code: 'action_failed' })
     expect(openedOn()).toEqual([])
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(COPY)
+  })
+
+  it("opens a moved project's file on its host, never at the old path left on the desktop", async () => {
+    const old = makeWorktree({
+      id: 'r1::\\\\wsl.localhost\\Ubuntu\\home\\u\\app',
+      repoId: 'r1',
+      path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\app',
+      instanceId: 'i1',
+      hostId: 'local',
+      identity: { key: 'wt2:local:i1', executionHostId: 'local', instanceId: 'i1' }
+    })
+    useAppStore.setState({
+      worktreesByRepo: { r1: [old, row(UBUNTU)] },
+      wslMovedProjects: [
+        { kind: 'repo', id: 'r1', displayName: 'app', path: old.path, distro: 'Ubuntu' }
+      ]
+    })
+    await openFile('identity:wt2:local:i1')
+    expect(openedOn()).toEqual(['wsl:Ubuntu'])
+    useAppStore.setState({ worktreesByRepo: { r1: [old] } })
+    expect(await openFile('identity:wt2:local:i1')).toMatchObject({ code: 'workspace_not_found' })
+    expect(openedOn()).toEqual([])
+  })
+
+  it('opens a moved folder on its host, and refuses a folder id two hosts share', async () => {
+    const folder = (folderPath: string, executionHostId?: typeof UBUNTU | typeof COPY) => ({
+      id: 'f1',
+      projectGroupId: 'g1',
+      name: 'group',
+      folderPath,
+      executionHostId,
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 1,
+      lastActivityAt: 0,
+      createdAt: 1,
+      updatedAt: 1
+    })
+    const old = folder('C:\\group')
+    useAppStore.setState({
+      folderWorkspaces: [old, folder('/home/u/group', UBUNTU)],
+      wslMovedProjects: [
+        { kind: 'folder', id: 'f1', displayName: 'group', path: old.folderPath, distro: 'Ubuntu' }
+      ]
+    })
+    await openFile('folder:f1')
+    expect(openedOn()).toEqual(['wsl:Ubuntu'])
+    useAppStore.setState({
+      folderWorkspaces: [folder('/home/u/group', COPY), folder('/home/u/group', UBUNTU)]
+    })
+    expect(await openFile('folder:f1')).toMatchObject({ code: 'action_failed' })
+    expect(openedOn()).toEqual([])
   })
 
   it("is not the user's own open, which would wake a host that stops meanwhile", () => {

@@ -1,3 +1,4 @@
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { PluginWslHosts } from '../workers/host-api/plugin-wsl-hosts'
 
 /** This computer's WSL hosts, as the desktop last saw them. Never starts, wakes or keeps one awake. */
@@ -20,6 +21,22 @@ export function createDesktopPluginWslHosts(userDataPath: string): PluginWslHost
             ]
           : []
       )
+    },
+    async movedTo(repoId) {
+      const { wslMoveHostDistro } =
+        await import('../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard')
+      const distro = wslMoveHostDistro({ repoId })?.toLowerCase()
+      if (!distro) {
+        return null
+      }
+      const { listRelayableEnvironments } =
+        await import('../../runtime/environments/mobile-relay/relayable-runtime-environments')
+      const host = (await listRelayableEnvironments(userDataPath)).find(
+        ({ environment }) =>
+          isWslHostRuntimeEnvironment(environment) &&
+          environment.orcadDeployment.distro.toLowerCase() === distro
+      )
+      return { environmentId: host?.environment.id ?? null }
     },
     async call(environmentId, method, params, { timeoutMs, signal }) {
       const { callRuntimeEnvironment } =

@@ -37,6 +37,7 @@ it('lists running WSL hosts under their own host, and never asks a stopped one',
           { environmentId: 'wsl:Old', running: true },
           { environmentId: 'wsl:Stopped', running: false }
         ],
+        movedTo: async () => null,
         call: async (environmentId, method) => {
           asked.add(environmentId)
           return answer(onHosts[environmentId], method)

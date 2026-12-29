@@ -57,6 +57,14 @@ function matchingWorkspaces(workspaceId: string): Match[] {
         root: entry.folderPath,
         hostId: getFolderWorkspaceHostId(entry, state.projectGroups)
       }))
+      .filter(
+        // The desktop can keep a moved folder's old row, which has the same id as the host's.
+        ({ hostId }) =>
+          parseExecutionHostId(hostId)?.kind === 'runtime' ||
+          !state.wslMovedProjects.some(
+            ({ kind, id }) => kind === 'folder' && id === scope.folderWorkspaceId
+          )
+      )
   }
   const identity = workspaceId.startsWith('identity:') ? workspaceId.slice(9) : null
   return Object.values(selectWorktreesByRepo(state))
@@ -102,14 +110,12 @@ export function resolvePluginHostWorkspace(
     return { id, root }
   }
   const wslHost = wslHosts?.find(({ environmentId }) => environmentId === host.environmentId)
-  const unknownWslHost =
-    wslHosts === null &&
-    useAppStore
-      .getState()
-      .runtimeEnvironments.some(
-        (entry) => entry.id === host.environmentId && isWslHostRuntimeEnvironment(entry)
-      )
-  if (unknownWslHost || wslHost?.running === false) {
+  const isWslHost = useAppStore
+    .getState()
+    .runtimeEnvironments.some(
+      (entry) => entry.id === host.environmentId && isWslHostRuntimeEnvironment(entry)
+    )
+  if ((isWslHost || wslHost) && !wslHost?.running) {
     return refusal(
       'action_failed',
       'That WSL host is not running; open the workspace in Orca to start it.'
