@@ -217,7 +217,7 @@ async function forgetDeletedHome(
   if (withoutBotHome(bot, deleted).shares === bot.shares) {
     return
   }
-  await runtime.bots
+  await runtime.parts.bots.records
     .update(bot.id, (saved) => withoutBotHome(saved, deleted))
     .catch((error: unknown) => console.warn('[chat-delete] could not forget a deleted Home', error))
 }
@@ -240,7 +240,7 @@ export async function deleteOrcaChat(
   if (chat.records.some((record) => isBotGroupMemberSession(record.sessionId))) {
     return { outcome: 'refused', reason: 'group' }
   }
-  const bot = botOfSession(runtime.bots, chat.root)
+  const bot = botOfSession(runtime.parts.bots.records, chat.root)
   // A managed agent's live Home is where its mail and connectors land; it is not deleted.
   if (chat.records.some((record) => record.sessionId === bot?.chatSessionId)) {
     return { outcome: 'refused', reason: 'home' }
@@ -281,7 +281,7 @@ export async function deleteOrcaChat(
   )
   if (bot) {
     await forgetDeletedHome(runtime, bot, chat.records)
-    const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
+    const currentBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id) ?? bot
     await handOverBotChatToHome(runtime, currentBot, {
       sessionIds: chat.records.map((r) => r.sessionId),
       chatId: chat.root,

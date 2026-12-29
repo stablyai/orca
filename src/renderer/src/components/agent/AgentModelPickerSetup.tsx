@@ -16,6 +16,8 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { agentPickBlocked } from './AgentLaunchOpenIn'
+import { AgentPickerCatalogStatus } from './AgentPickerCatalogStatus'
+import { terminalIgnoresModel } from './agent-model-start-detail'
 import { optionEdit } from './AgentLaunchSetupFooter'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
 import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
@@ -26,7 +28,7 @@ import {
   effortLevelUnderUltracode,
   effortSliderLevels,
   ULTRACODE_EFFORT
-} from '../native-chat/session/options/controls/native-chat-effort-levels'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor,
@@ -266,12 +268,15 @@ export function AgentModelPickerSetup({
   onDone: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { currentModel, models, optionRows } = useAgentLaunchSetupState(
-    entry,
-    draft,
-    disabled,
-    false
-  )
+  const state = useAgentLaunchSetupState(entry, draft, disabled, false)
+  const { currentModel, models } = state
+  const unavailable = !state.hasModels && entry.catalog.unavailable !== undefined
+  const modelIgnored =
+    draft.surface === 'terminal' &&
+    terminalIgnoresModel(entry.agent) &&
+    (state.hasModels || currentModel !== undefined)
+  // Nothing to tune while the agent can't start, or where its terminal takes no such choice.
+  const optionRows = unavailable || modelIgnored ? [] : state.optionRows
   const dwelt = useDwelt(`${entry.agent}\u0000${currentModel ?? ''}`, immediate)
   useDemandSetupModelEfforts(entry, dwelt ? currentModel : undefined)
   const model = models.find((candidate) => candidate.id === currentModel)
@@ -290,6 +295,10 @@ export function AgentModelPickerSetup({
     }
   }
   const note = chatNote(entry, t)
+  const catalogMessage =
+    !note && (unavailable || (!state.hasModels && entry.catalogRead === 'failed'))
+      ? state.catalogMessage
+      : null
   return (
     <div
       data-agent-model-setup=""
@@ -324,6 +333,24 @@ export function AgentModelPickerSetup({
           disabled={disabled || (draft.surface === 'terminal' && agentPickBlocked(entry, 'chat'))}
           onChange={(on) => onSurface(on ? 'terminal' : 'chat')}
         />
+      ) : null}
+      {modelIgnored ? (
+        <p className="pt-1 text-xs leading-4 text-muted-foreground">
+          {t(
+            'agentPicker.terminalIgnoresModel',
+            '{{agent}} uses its own model in the terminal. Your pick applies to chats.',
+            { agent: entry.label }
+          )}
+        </p>
+      ) : null}
+      {catalogMessage ? (
+        <div className="-mx-2.5">
+          <AgentPickerCatalogStatus
+            entry={entry}
+            message={catalogMessage}
+            retryable={state.catalogRetryable}
+          />
+        </div>
       ) : null}
       {note ? <p className="text-xs leading-4 text-muted-foreground">{note}</p> : null}
     </div>
