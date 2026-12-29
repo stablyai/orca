@@ -1,5 +1,5 @@
 // Fallback for mail outside a conversation. The turn checks isConversationReport first.
-import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { MailSourceMessage } from './structured-mail-sender-evidence'
 
 /** Mail Orca cannot read, or a bot answer not marked as staying in Orca, keeps the reply check. */

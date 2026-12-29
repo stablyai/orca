@@ -1,6 +1,6 @@
 // What the sender reads when the receiving bot answers its request, and whether that answer goes
 // beyond the sender's own chat as its final message.
-import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
+import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
 import { answerStaysOnCard, askersOf, type BotRequestRecord } from './bot-request-view'
 
 // The owner's own chat shows the answer on the request's card; the bot adds only what is new.
