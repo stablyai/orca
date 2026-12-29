@@ -32,10 +32,7 @@ import {
 } from '../environment-revisions/runtime-target-pairing'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
-import {
-  clearRuntimeCompatibilityCache,
-  getCachedRuntimeCompatibilityCheck
-} from '../compatibility/runtime-compatibility-cache'
+import { invalidateRuntimeCompatibilityStatusIfStale } from '../compatibility/runtime-compatibility-cache'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   relistRelayedWslHostAfterRefusal,
@@ -57,6 +54,8 @@ export type RuntimeRpcCallOptions = {
   admissionSignal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
+  /** Opt-in: refresh a stale cached compatibility status once when an explicit pin disagrees. */
+  refreshStaleCompatibilityOnPinMismatch?: boolean
   /** Pin the wire request and `beforeSend` to the runtime proved by compatibility admission. */
   pinCompatibilityRuntimeId?: boolean
   beforeSend?: (provenRuntimeId?: string) => void
@@ -126,14 +125,14 @@ export async function callRuntimeRpcResponse<TResult>(
           options.expectedEnvironmentPairingRevision ?? target[runtimeRequestGuard]?.revision
         )
       : undefined
-  const dispatch = { sent: false }
+  const attempt: RpcAttempt = { sent: false, refreshed: false }
   try {
     const response = await callRuntimeRpcResponseOnce<TResult>(
       target,
       method,
       params,
       { ...options, expectedEnvironmentPairingRevision, wake: person, personAsked },
-      dispatch
+      attempt
     )
     // Only a person's call follows a host awake: an automatic one that reached an idle host must
     // not set its streams and catalog reads to keep it up.
@@ -151,7 +150,7 @@ export async function callRuntimeRpcResponse<TResult>(
     const relayed = relayedRuntimeMoved(target, error)
     const inferred =
       !relayed &&
-      dispatch.sent &&
+      attempt.sent &&
       options.pinCompatibilityRuntimeId === true &&
       options.expectedEnvironmentRuntimeId === undefined &&
       ((error instanceof RuntimeRpcCallError && error.code === 'runtime_environment_changed') ||
@@ -160,8 +159,10 @@ export async function callRuntimeRpcResponse<TResult>(
       throw error
     }
     // Why: another window or wake moved this host's runtime before dispatch; refresh once here too.
-    clearRuntimeCompatibilityCache(target.environmentId)
-    if (relayed) {
+    const staleId = attempt.runtimeId ?? options.expectedEnvironmentRuntimeId
+    invalidateRuntimeCompatibilityStatusIfStale(target.environmentId, staleId)
+    if (relayed && !attempt.refreshed) {
+      attempt.refreshed = true
       await ensureRuntimeEnvironmentCompatible(target.environmentId, {
         timeoutMs: options.timeoutMs,
         expectedEnvironmentPairingRevision
@@ -227,25 +228,29 @@ function isPersonCall(
   )
 }
 
+type RpcAttempt = { sent: boolean; runtimeId?: string; refreshed: boolean }
+
 async function refreshExplicitPin(
   environmentId: string,
-  options: RuntimeRpcCallOptions,
-  expectedEnvironmentPairingRevision: number | undefined,
-  wake: boolean,
-  background: boolean,
-  hadCached: boolean
+  options: RuntimeRpcCallOptions & { wake: boolean; background: boolean },
+  staleRuntimeId: string,
+  reusedCached: boolean,
+  attempt?: RpcAttempt
 ): Promise<RuntimeStatus | null> {
-  if (!hadCached || !isSamePairing(environmentId, expectedEnvironmentPairingRevision)) {
+  if (
+    !options.refreshStaleCompatibilityOnPinMismatch ||
+    !reusedCached ||
+    attempt?.refreshed ||
+    !isSamePairing(environmentId, options.expectedEnvironmentPairingRevision)
+  ) {
     throw new RuntimeConnectionChangedBeforeSendError('Runtime connection changed; try again.')
   }
-  clearRuntimeCompatibilityCache(environmentId)
+  if (attempt) {
+    attempt.refreshed = true
+  }
+  invalidateRuntimeCompatibilityStatusIfStale(environmentId, staleRuntimeId)
   const refreshed = await waitForPromiseWithSignal(
-    ensureRuntimeEnvironmentCompatible(environmentId, {
-      ...options,
-      expectedEnvironmentPairingRevision,
-      wake,
-      background
-    }),
+    ensureRuntimeEnvironmentCompatible(environmentId, options),
     options.admissionSignal ?? options.signal
   )
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
@@ -262,7 +267,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
   method: string,
   params: unknown,
   options: RuntimeRpcCallOptions,
-  dispatch?: { sent: boolean }
+  attempt?: RpcAttempt
 ): Promise<RuntimeRpcSuccess<TResult>> {
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
@@ -280,11 +285,12 @@ async function callRuntimeRpcResponseOnce<TResult>(
           options.expectedEnvironmentPairingRevision ?? target[runtimeRequestGuard]?.revision
         )
       : undefined
-  const hadCached =
-    target.kind === 'environment' &&
-    method !== 'status.get' &&
-    options.skipCompatibilityCheck !== true &&
-    getCachedRuntimeCompatibilityCheck(target.environmentId, options) !== null
+  let reusedCached = false
+  const onAdmissionSource = options.refreshStaleCompatibilityOnPinMismatch
+    ? (fromCache: boolean) => {
+        reusedCached = fromCache
+      }
+    : undefined
   let compatibilityStatus =
     target.kind === 'environment' &&
     method !== 'status.get' &&
@@ -294,7 +300,8 @@ async function callRuntimeRpcResponseOnce<TResult>(
             ...options,
             expectedEnvironmentPairingRevision,
             wake,
-            background
+            background,
+            onAdmissionSource
           }),
           options.admissionSignal ?? options.signal
         )
@@ -310,11 +317,10 @@ async function callRuntimeRpcResponseOnce<TResult>(
   ) {
     compatibilityStatus = await refreshExplicitPin(
       target.environmentId,
-      options,
-      expectedEnvironmentPairingRevision,
-      wake,
-      background,
-      hadCached
+      { ...options, expectedEnvironmentPairingRevision, wake, background },
+      compatibilityStatus.runtimeId,
+      reusedCached,
+      attempt
     )
   }
   const selectedParams = options.paramsForStatus
@@ -330,8 +336,9 @@ async function callRuntimeRpcResponseOnce<TResult>(
       : undefined)
   target[runtimeRequestGuard]?.assertCurrent()
   options.beforeSend?.(pinnedRuntimeId)
-  if (dispatch) {
-    dispatch.sent = true
+  if (attempt) {
+    attempt.sent = true
+    attempt.runtimeId = compatibilityStatus?.runtimeId
   }
   const responseTimeoutMs = options.responseTimeoutMs ?? gitWriteRpcResponseTimeoutMs(method)
   const response =

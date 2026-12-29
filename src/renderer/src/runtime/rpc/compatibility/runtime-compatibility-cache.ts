@@ -175,6 +175,18 @@ export function clearRecentRuntimeCompatibilityFailure(
   }
 }
 
+export function invalidateRuntimeCompatibilityStatusIfStale(
+  environmentId: string,
+  staleRuntimeId?: string
+): void {
+  const trimmed = environmentId.trim()
+  const cached = trimmed ? runtimeCompatibilityChecks.get(trimmed) : undefined
+  if (cached?.provenCompatible && (staleRuntimeId ?? null) === (cached.status?.runtimeId ?? null)) {
+    runtimeCompatibilityChecks.delete(trimmed)
+    notifyRuntimeCompatibilityStatusChanged(trimmed)
+  }
+}
+
 export function clearRuntimeCompatibilityCache(environmentId?: string | null): void {
   const trimmed = environmentId?.trim()
   if (trimmed) {

@@ -210,6 +210,7 @@ export async function callRuntimeFileMutation<TResult>(
     timeoutMs,
     expectedEnvironmentPairingRevision: requestRevision,
     expectedEnvironmentRuntimeId: runtimeId,
+    refreshStaleCompatibilityOnPinMismatch: true,
     wake,
     personAsked: false,
     beforeSend: () => beforeSend?.(runtimeId)
