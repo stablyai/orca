@@ -18,6 +18,7 @@ import { readNativeChatVisualImageFile } from '../../../../../native-chat/conver
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { resolveChatScratchSelectorFolder } from '../../../../files/chat-scratch-file-root'
+import { folderConfinedTeammateOf } from '../../../../../bots/team-share/teammate-workspace-view'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 // Room in a reply for its fields besides the image's base64.
@@ -121,9 +122,7 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
       // Remote replies are capped, so large images go in pages; local callers take one.
       const budget =
         ctx.clientKind && ctx.requestId ? remoteRpcContentBudget(ctx.requestId) : undefined
-      const scratchOnly =
-        params.sharedCopy === true ||
-        (ctx.callerScope?.kind === 'bot-share' && !ctx.callerScope.workspaceTier)
+      const scratchOnly = params.sharedCopy === true || folderConfinedTeammateOf(ctx) !== null
       const windowBytes =
         budget === undefined ? undefined : Math.floor((budget - IMAGE_REPLY_FIELDS_BYTES) / 4) * 3
       const store = ctx.runtime.parts.host.requireStore()
