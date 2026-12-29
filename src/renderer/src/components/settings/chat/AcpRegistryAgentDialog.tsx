@@ -281,12 +281,7 @@ function AcpRegistryDialogBody({
             target={target}
             acpAtLimit={acpAtLimit}
             cliAtLimit={cliAtLimit}
-            onModeChange={(mode) => {
-              if (mode !== step.mode) {
-                setCustomDirty(false)
-              }
-              setStep({ kind: 'custom', mode })
-            }}
+            onModeChange={(mode) => setStep({ kind: 'custom', mode })}
             onSaveAgent={onSaveAgent}
             onSaveCliAgent={onSaveCliAgent}
             onBack={() => {
