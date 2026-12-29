@@ -33,6 +33,14 @@ type MobileStructuredSend = StructuredAgentSessionOptimisticMessage
 const NO_SENDS: readonly MobileStructuredSend[] = []
 const NO_IMAGE_PREVIEWS: Record<string, string[]> = {}
 
+function settleRecordedSend(id: string): void {
+  const entry = readMobileNativeChatInFlightSend(id)
+  if (entry) {
+    settleMobileNativeChatOfflineSend(entry.scope, id, true)
+  }
+  settleMobileNativeChatInFlightSend(id)
+}
+
 export type MobileStructuredSends = {
   optimistic: readonly StructuredAgentSessionOptimisticMessage[]
   imagePreviewsByMessageId: Record<string, string[]>
@@ -191,7 +199,7 @@ export function useMobileStructuredSends(args: {
         resolve([clientMessageId])
         if (onHost) {
           for (const id of inFlightIds()) {
-            settleMobileNativeChatInFlightSend(id)
+            settleRecordedSend(id)
           }
           forget(new Set([clientMessageId]))
         } else {
@@ -247,7 +255,7 @@ export function useMobileStructuredSends(args: {
     )) {
       const clientMessageId = send.clientMessageId ?? send.id
       if (recorded([clientMessageId]).has(clientMessageId)) {
-        settleMobileNativeChatInFlightSend(send.id)
+        settleRecordedSend(send.id)
         continue
       }
       hold(clientMessageId, () =>
@@ -295,12 +303,7 @@ export function useMobileStructuredSends(args: {
     noteEchoes(sends, settled)
     settle(settled)
     for (const id of mobileNativeChatInFlightSendIds(settled)) {
-      // The host can record a queued send before its reply. Don't save it as waiting again.
-      const entry = readMobileNativeChatInFlightSend(id)
-      if (entry) {
-        settleMobileNativeChatOfflineSend(entry.scope, id, true)
-      }
-      settleMobileNativeChatInFlightSend(id)
+      settleRecordedSend(id)
     }
     forget(settled)
   }, [asking, cursor, forget, holds, noteEchoes, recorded, sends, settle])
