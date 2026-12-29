@@ -141,15 +141,17 @@ export function installBrowserGuestMetadata({
     publish('navigation')
   }
   const onInPage = (_event: Electron.Event, url: string, isMainFrame: boolean): void => {
+    const index = guest.navigationHistory.getActiveIndex()
+    const keptEntry = index === entryIndex
+    // Subframe pushes move the shared index too, so track it before ignoring them.
+    entryIndex = index
     if (!isMainFrame || isChromiumInternalErrorUrl(url)) {
       return
     }
     committedUrl = redactKagiSessionToken(url)
     title = redactKagiSessionToken(guest.getTitle())
     navigationRevision++
-    const index = guest.navigationHistory.getActiveIndex()
-    replacedEntry = index === entryIndex
-    entryIndex = index
+    replacedEntry = keptEntry
     publish('in-page')
   }
   const onTitle = (_event: Electron.Event, nextTitle: string): void => {
