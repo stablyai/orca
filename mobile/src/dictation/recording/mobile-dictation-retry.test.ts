@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import {
   createFakeRpcClient,
   rpcSuccess
@@ -74,7 +75,7 @@ it('keeps a failed dictation available when Retry is refused for model setup', a
     },
     showEngine: () => {},
     closeDictationAudio: () => held.clear(),
-    reportError: (err: Error, kept = false) => failures.push({ message: err.message, kept })
+    reportError: (err: unknown, kept = false) => failures.push({ message: errorMessage(err), kept })
   })
   recording.keep({ data: Uint8Array.of(1, 0, 2, 0), droppedBytes: 0 })
   transcript.note('original', 'Keep these words', 9)
