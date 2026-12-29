@@ -129,3 +129,6 @@ ADDED TO THE MERGE CRITERION 2026-12-29 03:42 UTC, by decision of the coordinato
 b. also needs: the old app's answers are no worse than main within 5 points, as in limit 2 above (all 24 jobs, upper end of the one-sided 95% interval). A program that no longer gets an answer it used to
    get is a regression, whichever side drops it.
 c. If the larger run is unclear too, b is not met. There is no third run.
+
+PART 1 JUDGED 2026-12-29 04:44 UTC (runs 52433348830 without its first Bun job, 52442767784, 52442660512; 24 jobs). forced.py stopped with an error when a record ended in the very output that the app drew over a
+picture. It was corrected in two places, after a few of its lines had been printed: that case is read, and one such output can prove only one repeat. No limit and no other count was touched.

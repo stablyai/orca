@@ -7,7 +7,7 @@ SETS = {'forced': {'main', 'fix', 'oldapp', 'oldserver'}, 'forcedold': {'main', 
 def proven(log, i):
     """Before entry i the app drew held output over a newer picture. Gives the position where that output starts, but only if the record shows that the server sent all of
     that spot once and in order: from the first block drawn that the picture already showed, up to i, each block starts where the last one or a picture ended. Else None."""
-    pic = next((k for k in range(i, -1, -1) if log[k][1] == 'picture'), None)
+    pic = next((k for k in range(i - 1, -1, -1) if log[k][1] == 'picture'), None)
     if pic is None or not isinstance(log[pic][2], int): return None
     over = [x[2] for x in log[pic:i] if x[1] == 'held, now drawn' and isinstance(x[2], int) and x[2] <= log[pic][2] and not (x[3] is not None and x[3] >= x[2])]
     first = next((k for k in range(pic) if over and log[k][1] == 'output' and log[k][3] == over[0]), None)
@@ -27,7 +27,7 @@ def proven(log, i):
 def proven_at_end(r, log, made_up=None):
     """How many of the repeats that the rows showed after the end are proven to be such held output: the number at which the second copy starts must stand where that output starts."""
     held = [k for k, x in enumerate(log) if x[1] == 'held, now drawn']
-    starts = [s for s in (proven(log, k + 1) for k in held if k + 1 not in held) if s is not None]
+    starts = [s for s in {proven(log, k + 1) for k in held if k + 1 not in held} if s is not None]
     end = max((x[3] for x in log if x[1] in ('output', 'across', 'gaps', 'shown')), default=None)
     n = 0
     for k, i, rows in r['first']:
