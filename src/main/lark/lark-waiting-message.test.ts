@@ -18,6 +18,7 @@ import {
   createTopicHarness,
   type TopicHarnessTracker
 } from './__tests__/lark-topic-test-harness'
+import { LarkRestClient } from './lark-rest-client'
 
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 const FOLDER = 'folder-scout'
@@ -206,4 +207,22 @@ describe('a Lark message that waits to start', () => {
       expect(w.taken).toEqual([])
     }
   )
+
+  it('never posts a file whose app is disconnected during its upload', async () => {
+    const w = await world()
+    const { uploadFile } = LarkRestClient.prototype
+    vi.spyOn(LarkRestClient.prototype, 'uploadFile').mockImplementation(async function (
+      this: LarkRestClient,
+      input
+    ) {
+      const uploading = uploadFile.call(this, input)
+      await w.service.disconnectApp(APP_SCOUT, { deleteCredentials: true })
+      return uploading
+    })
+    const file = { path: import.meta.filename, name: 'report.txt', isImage: false }
+    const result = await w.service.bridge.sendFiles(`${APP_SCOUT}:oc_dm`, 'reply_1', [file])
+    expect(result).toEqual({ sent: 0, failed: 'unreachable' })
+    expect(w.server.uploads).toHaveLength(1)
+    expect(w.server.ops).toEqual([])
+  })
 })

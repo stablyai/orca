@@ -98,6 +98,9 @@ export async function sendLarkFiles(input: {
       let phase: 'upload' | 'send' = 'upload'
       try {
         const key = await uploadLarkFileKey(client, file, asImage)
+        if (input.getClient(parsed.appId) !== client) {
+          return 'unreachable'
+        }
         if (!key) {
           return 'rejected'
         }
