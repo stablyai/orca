@@ -11,7 +11,7 @@ import type { PreparationRearmHolder } from '../../../workspaces/creation/prepar
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import type { RuntimeWorkspaceCreateEvents } from '../../../workspaces/creation/workspace-create-telemetry'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { assertWorkspaceCreateNotInOfflineWsl } from '../../../wsl/host-lifecycle/wsl-offline-project-admission'
 import type { WorkspaceCreationHandle } from '../lifecycle/workspace-lifecycle-creations'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -67,7 +67,7 @@ export class ManagedWorktreeCreation {
     const repo = await this.host.resolveRepo(args.repoSelector)
     // Before the plugin hook, the first thing a create runs.
     assertWslMoveRepoWritable(store, repo)
-    assertWslBridgePathOnline(repo.path)
+    assertWorkspaceCreateNotInOfflineWsl(repo, store.getSettings())
     return withProjectWorktreeCreate(repo, async () => {
       const { applyWorkspaceCreatePluginHook } =
         await import('../../../plugins/hooks/workspace-create-plugin-hook')

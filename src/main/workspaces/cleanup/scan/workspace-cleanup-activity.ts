@@ -9,6 +9,7 @@ import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   WorkspaceCleanupScanCancelledError,
+  throwIfWorkspaceCleanupScanAborted,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
 
@@ -18,6 +19,12 @@ type ReadTextFile = (targetPath: string, options?: { tailBytes?: number }) => Pr
 
 // Read only the newest reflog entry; full histories can span megabytes per checkout.
 const REFLOG_TAIL_BYTES = 8192
+
+// Git never writes a tab or NUL into a message; either one means a damaged line.
+const REFLOG_ENTRY =
+  /^(?:[0-9a-f]{40} [0-9a-f]{40}|[0-9a-f]{64} [0-9a-f]{64}) [^<>\t\0]*<[^<>\t\0]*> (\d{1,11}) [-+]\d{4}(?:\t([^\t\0]*)|\r?)$/
+// In a message, this may be an entry Git appended to a cut-off line.
+const REFLOG_HEADER_END = /> \d+ [-+]\d{4}/
 
 export function resolvePersistedWorkspaceCleanupActivityWorktree(worktree: Worktree): Worktree {
   const persistedActivityAt = getPersistedWorkspaceCleanupActivityAt(worktree)
@@ -41,7 +48,8 @@ export async function resolveWorkspaceCleanupActivityWorktree(
   readTextFile: ReadTextFile = readLocalTextFile,
   // Folder workspace instances share filesystem probes; cache by path for this scan.
   fsActivityCache?: WorkspaceCleanupFsActivityCache,
-  isFolder = false
+  isFolder = false,
+  signal?: AbortSignal
 ): Promise<WorkspaceCleanupActivity> {
   const { at, unreadable } = await resolveWorkspaceCleanupActivityAt(
     route,
@@ -49,7 +57,8 @@ export async function resolveWorkspaceCleanupActivityWorktree(
     statPath,
     readTextFile,
     isFolder,
-    fsActivityCache
+    fsActivityCache,
+    signal
   )
   return {
     worktree: at <= worktree.lastActivityAt ? worktree : { ...worktree, lastActivityAt: at },
@@ -92,7 +101,8 @@ async function resolveWorkspaceCleanupActivityAt(
   statPath: StatPath,
   readTextFile: ReadTextFile,
   isFolder: boolean,
-  fsActivityCache?: WorkspaceCleanupFsActivityCache
+  fsActivityCache?: WorkspaceCleanupFsActivityCache,
+  signal?: AbortSignal
 ): Promise<FsActivity> {
   const persistedActivityAt = getPersistedWorkspaceCleanupActivityAt(worktree)
   // Remote paths cannot establish activity through this client's local filesystem.
@@ -106,7 +116,8 @@ async function resolveWorkspaceCleanupActivityAt(
       worktree.path,
       statPath,
       readTextFile,
-      isFolder
+      isFolder,
+      signal
     )
     fsActivityCache?.set(worktree.path, filesystemActivity)
   }
@@ -118,7 +129,8 @@ async function getNewestLocalWorktreeActivityAt(
   worktreePath: string,
   statPath: StatPath,
   readTextFile: ReadTextFile,
-  isFolder: boolean
+  isFolder: boolean,
+  signal?: AbortSignal
 ): Promise<FsActivity> {
   const failures: unknown[] = []
   const noteFailure: NoteFailure = (error) => failures.push(error)
@@ -157,7 +169,7 @@ async function getNewestLocalWorktreeActivityAt(
     return { at, unreadable: true }
   }
   // "Not found" can be false on a WSL share, and a reftable repo has no such file: Git has the last word.
-  const gitActivityAt = await readNewestReflogEntryThroughGit(worktreePath)
+  const gitActivityAt = await readNewestReflogEntryThroughGit(worktreePath, signal)
   return {
     at: Math.max(at, gitActivityAt ?? 0),
     unreadable: gitActivityAt === null || (gitActivityAt === 0 && !sawFiles)
@@ -165,8 +177,12 @@ async function getNewestLocalWorktreeActivityAt(
 }
 
 /** 0 when Git keeps no entry, null when it cannot say. */
-async function readNewestReflogEntryThroughGit(worktreePath: string): Promise<number | null> {
+async function readNewestReflogEntryThroughGit(
+  worktreePath: string,
+  scanSignal?: AbortSignal
+): Promise<number | null> {
   try {
+    throwIfWorkspaceCleanupScanAborted(scanSignal)
     // The explicit git dir keeps an enclosing repo from answering. A slow Git costs only this row.
     const { stdout } = await withWorkspaceCleanupTimeout(
       (signal) =>
@@ -175,7 +191,8 @@ async function readNewestReflogEntryThroughGit(worktreePath: string): Promise<nu
           { cwd: worktreePath, admissionTier: 'background', signal }
         ),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS / 2,
-      'Timed out reading the newest reflog entry.'
+      'Timed out reading the newest reflog entry.',
+      scanSignal
     )
     return Number(/@\{(\d+)\}/.exec(stdout)?.[1] ?? 0) * 1000
   } catch {
@@ -190,31 +207,40 @@ async function readNewestReflogEntryAt(
   noteFailure: NoteFailure
 ): Promise<number> {
   try {
-    // A tail cut can start mid-line; scanning backward for the last parseable
-    // entry tolerates that.
     const tail = await readTextFile(reflogPath, { tailBytes: REFLOG_TAIL_BYTES })
-    const newestFromTail = parseNewestReflogEntryAt(tail)
-    if (newestFromTail !== 0 || tail.length === 0) {
-      return newestFromTail
+    let newest = parseNewestReflogEntryAt(tail, false)
+    if (!newest) {
+      const whole = await readTextFile(reflogPath)
+      newest = whole === '' ? 0 : parseNewestReflogEntryAt(whole, true)
     }
-    // Oversized entries can place their timestamp before the tail window.
-    return parseNewestReflogEntryAt(await readTextFile(reflogPath))
+    if (newest === null) {
+      throw new Error('The newest reflog entry is damaged.')
+    }
+    return newest
   } catch (error) {
     noteFailure(error)
     return 0
   }
 }
 
-function parseNewestReflogEntryAt(reflog: string): number {
-  const lines = reflog.split('\n')
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    // The trailing timezone + tab anchors the capture, so no digit-count floor is needed.
-    const seconds = /\s(\d{1,11})\s[-+]\d{4}\t/.exec(lines[index] ?? '')?.[1]
-    if (seconds) {
-      return Number(seconds) * 1000
+/** Null unless the newest entry is whole and unambiguous: a wrong date could delete a used workspace. */
+function parseNewestReflogEntryAt(reflog: string, isWholeFile: boolean): number | null {
+  let newest = 0
+  for (const line of reflog.split('\n').toReversed()) {
+    if (line === '' || line === '\r') {
+      continue
+    }
+    const [, seconds, message] = REFLOG_ENTRY.exec(line) ?? []
+    if (seconds === undefined || (message && REFLOG_HEADER_END.test(message))) {
+      return null
+    }
+    newest = Math.max(newest, Number(seconds) * 1000)
+    // Past an entry without a message, the one before it guards against a clock set back.
+    if (message !== undefined) {
+      return newest
     }
   }
-  return 0
+  return isWholeFile && newest > 0 ? newest : null
 }
 
 export async function readLocalWorktreeGitDir(
@@ -273,14 +299,15 @@ export async function resolveWorkspaceCleanupActivityWithTimeout(
 ): Promise<WorkspaceCleanupActivity> {
   try {
     return await withWorkspaceCleanupTimeout(
-      () =>
+      (activitySignal) =>
         resolveWorkspaceCleanupActivityWorktree(
           route,
           worktree,
           undefined,
           undefined,
           fsActivityCache,
-          isFolder
+          isFolder,
+          activitySignal
         ),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out reading worktree activity.',
