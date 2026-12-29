@@ -1,5 +1,4 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
-import { OWNER_MESSAGE_LIMITS } from '#shared/owner-messages/owner-message'
 import { BROWSER_COMMAND_SCOPED_FLAG_HELP } from './browser-command-flag-help'
 import { LINEAR_COMMAND_SCOPED_FLAG_HELP } from './linear-command-flag-help'
 import { ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP } from './orchestration-command-flag-help'
@@ -19,20 +18,7 @@ const AGENT_ID_FLAG_HELP =
 const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
-const OWNER_MESSAGE_ID_HELP =
-  '--id <id>              The id `add` printed; also accepted positionally'
-
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
-  'question add': {
-    title: `--title <text>         The question itself (up to ${OWNER_MESSAGE_LIMITS.title} characters)`,
-    body: '--body <markdown>      What your owner needs to decide (or --body-file <path|->)'
-  },
-  'question remove': { id: OWNER_MESSAGE_ID_HELP },
-  'note add': {
-    title: `--title <text>         The news in one phrase (up to ${OWNER_MESSAGE_LIMITS.title} characters)`,
-    body: '--body <markdown>      What it means for your owner (or --body-file <path|->)'
-  },
-  'note remove': { id: OWNER_MESSAGE_ID_HELP },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'
