@@ -1,6 +1,6 @@
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { PtySpawnOperationState } from './spawn-operation-state'
-import type { AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneResult } from './spawn-types'
 import {
   resolveEarlyPaneKey,
   resolveEarlyPaneSpawnReservationKey

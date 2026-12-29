@@ -3,7 +3,7 @@ import type { PaneAgentTurn, PaneSessionBase } from '../pane-session-field-group
 import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import {
   idleEdgeSettledAtRest,
-  isClaudeIdleEdge
+  startsTitlePromptCacheCountdown
 } from '@/components/terminal-pane/agent-status/agent-idle-edge'
 import { useAppStore } from '@/store/index'
 
@@ -11,6 +11,8 @@ export type PaneAgentTitleLifecycle = {
   onAgentBecameIdle: (title: string, meta?: AgentIdleEdgeMeta) => void
   onAgentBecameWorking: () => void
   onAgentExited: () => void
+  /** Whether a shell took the pane back after its last working title; a relaunched agent's idle title ends no turn. */
+  shellReturnedSinceAgentWorked: boolean
 }
 
 type PaneAgentTitleLifecycleSession = PaneSessionBase &
@@ -26,6 +28,7 @@ type PaneAgentTitleLifecycleSession = PaneSessionBase &
   >
 
 export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleSession): void {
+  session.shellReturnedSinceAgentWorked = false
   // Completion must mark durable pane attention even without BEL; delayed BEL dispatch and main dedup prevent duplicate OS notices.
   session.onAgentBecameIdle = (title: string, meta?: AgentIdleEdgeMeta): void => {
     // Stale-title expiry is not observed completion; clear session state without announcing a merely paused agent.
@@ -45,7 +48,8 @@ export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleS
     // Only Claude uses this cache timer; allow pre-hydration timestamps so restored idle transitions are not lost before settings arrive.
     const settings = currentState.settings
     if (
-      isClaudeIdleEdge(title, activeHookStatus) &&
+      !session.shellReturnedSinceAgentWorked &&
+      startsTitlePromptCacheCountdown(title, activeHookStatus) &&
       (settings === null || settings.promptCacheTimerEnabled)
     ) {
       session.deps.setCacheTimerStartedAt(session.cacheKey, Date.now())
@@ -60,6 +64,7 @@ export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleS
     session.queueAgentIdleTerminalModeReset()
   }
   session.onAgentBecameWorking = (): void => {
+    session.shellReturnedSinceAgentWorked = false
     session.suppressNativeWindowsIdleCodexFocusReports = false
     session.clearSuppressedTitleSideEffects()
     if (session.bellCompletionArbitration.syncTrackingEnabled()) {

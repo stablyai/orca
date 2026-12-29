@@ -148,6 +148,7 @@ export interface IBufferLine {
   isCombined(index: number): number;
   getString(index: number): string;
   getExtended(index: number): IExtendedAttrs;
+  mayHaveExtendedAttrs?(): boolean;
 }
 
 export interface IMarker extends IDisposable {

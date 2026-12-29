@@ -2,8 +2,8 @@ import type {
   AgentCliChannelLag,
   AgentCliUpdate,
   AgentCliUpdateAgent
-} from '../../shared/agent-launch/installation/agent-cli-update'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+} from '#shared/agent-launch/installation/agent-cli-update'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { latestAgentCliRelease } from './agent-cli-latest-release'
 import {
   readSplitModelsNeedingCliUpdate,

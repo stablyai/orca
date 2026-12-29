@@ -1,4 +1,4 @@
-import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 
 // Update quits must finish inside updateInstallExitTimeoutMs (20 s on macOS/Linux, 8 s on Windows),
 // whose watchdog starts slightly before quit does: teardown plus worker-store close stay 2 s under it.

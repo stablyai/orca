@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type {
   ManagedDataAccountProvider,
@@ -22,7 +23,9 @@ type InlineAuthBaseline = { value: string; selections: Set<string> }
 
 export class ManagedDataAccountService {
   private pending: Promise<unknown> = Promise.resolve()
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Set<
+    (provider: ManagedDataAccountProvider, state: ManagedDataAccountsState) => void
+  >()
   private readonly inlineAuthBaselines = new Map<string, InlineAuthBaseline>()
   private readonly profileRemoval: ManagedDataAccountProfileRemoval
 
@@ -37,16 +40,21 @@ export class ManagedDataAccountService {
       removeDirectory
     )
     if (existsSync(root)) {
-      for (const provider of ['opencode', 'devin'] as const) {
-        void this.mutate(async () => {
-          const registered = new Set(this.list(provider).accounts.map((account) => account.id))
-          await this.profileRemoval.retry(provider, registered)
-        }).catch(() => {
-          console.warn(
-            '[managed-data-accounts] Could not read accounts for private directory cleanup.'
-          )
+      void this.mutate(async () => {
+        const entries = (['opencode', 'devin', 'muse'] as const).flatMap((provider) => {
+          try {
+            return [[provider, new Set(this.list(provider).accounts.map((a) => a.id))] as const]
+          } catch {
+            console.warn(
+              '[managed-data-accounts] Could not read accounts for private directory cleanup.'
+            )
+            return []
+          }
         })
-      }
+        await Promise.all(
+          entries.map(([provider, registered]) => this.profileRemoval.retry(provider, registered))
+        )
+      })
     }
   }
 
@@ -61,7 +69,8 @@ export class ManagedDataAccountService {
   add(
     provider: ManagedDataAccountProvider,
     sourceDataHome: string,
-    label: string
+    label: string,
+    sourceConfigHome?: string
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
       const state = this.list(provider)
@@ -76,7 +85,13 @@ export class ManagedDataAccountService {
         const integrations = await captureDataAccountCredentials(
           provider,
           sourceDataHome,
-          join(directory, 'data')
+          join(directory, 'data'),
+          provider === 'muse'
+            ? {
+                sourceConfigHome: sourceConfigHome ?? join(dirname(sourceDataHome), 'config'),
+                destinationConfigHome: join(directory, 'config')
+              }
+            : undefined
         )
         return this.persist(provider, {
           accounts: [...state.accounts, { id, label, integrations, createdAt: Date.now() }],
@@ -146,7 +161,7 @@ export class ManagedDataAccountService {
         accountId,
         this.list(provider),
         (next) => this.writeState(provider, next),
-        () => this.notifyChanged()
+        (next) => this.notifyChanged(provider, next)
       )
     )
   }
@@ -160,22 +175,45 @@ export class ManagedDataAccountService {
     const state = this.list(provider)
     const selected = state.accounts.filter((account) => account.id === state.activeAccountId)
     const others = state.accounts.filter((account) => account.id !== state.activeAccountId)
-    return [...selected, ...others].map((account) =>
-      this.environmentForAccount(provider, account.id, state)
-    )
+    const environments: Record<string, string>[] = []
+    for (const account of [...selected, ...others]) {
+      try {
+        environments.push(this.environmentForAccount(provider, account.id, state))
+      } catch (error) {
+        // One missing or invalid profile directory must not hide healthy accounts' transcripts.
+        console.warn(
+          '[managed-data-accounts] Skipping unavailable profile directory:',
+          provider,
+          account.id,
+          error
+        )
+      }
+    }
+    return environments
   }
 
   captureOriginalEnvironment(
     environment: Record<string, string>,
     selected: Record<string, string>
   ): void {
-    const value = environment.OPENCODE_AUTH_CONTENT
+    const isMuseOverride = selected.META_API_KEY === '' && Boolean(environment.META_API_KEY)
+    const isOpenCodeOverride =
+      selected.OPENCODE_AUTH_CONTENT === '' && Boolean(environment.OPENCODE_AUTH_CONTENT)
+    const value = isMuseOverride
+      ? environment.META_API_KEY
+      : isOpenCodeOverride
+        ? environment.OPENCODE_AUTH_CONTENT
+        : undefined
     let reference: string | undefined
-    if (value && selected.OPENCODE_AUTH_CONTENT === '') {
+    if (value) {
       if (Buffer.byteLength(value, 'utf8') > MAX_INLINE_AUTH_BYTES) {
         throw new Error('Inline authentication exceeds the managed launch limit.')
       }
-      const selection = JSON.stringify([selected.XDG_DATA_HOME, selected.XDG_STATE_HOME])
+      const selection = JSON.stringify(
+        isMuseOverride
+          ? [selected.XDG_DATA_HOME, selected.XDG_CONFIG_HOME]
+          : [selected.XDG_DATA_HOME, selected.XDG_STATE_HOME]
+      )
       const existing = [...this.inlineAuthBaselines].find(([, entry]) => entry.value === value)
       if (existing) {
         const [id, entry] = existing
@@ -200,16 +238,24 @@ export class ManagedDataAccountService {
 
   restoreOriginalEnvironment(environment: Record<string, string | undefined>): void {
     // Restoring copied references requires the original overlay captured by this service.
-    const selection = JSON.stringify([
-      environment.ORCA_DATA_ACCOUNT_DATA_HOME,
-      environment.ORCA_DATA_ACCOUNT_STATE_HOME
-    ])
-    const ownsSelection =
+    const ownsOpenCodeSelection =
       environment.ORCA_DATA_ACCOUNT_PROVIDER === 'opencode' &&
       environment.OPENCODE_AUTH_CONTENT === '' &&
       environment.OPENCODE_DB === 'opencode.db' &&
       environment.XDG_DATA_HOME === environment.ORCA_DATA_ACCOUNT_DATA_HOME &&
       environment.XDG_STATE_HOME === environment.ORCA_DATA_ACCOUNT_STATE_HOME
+    const ownsMuseSelection =
+      environment.ORCA_DATA_ACCOUNT_PROVIDER === 'muse' &&
+      environment.META_API_KEY === '' &&
+      environment.TBH_CREDENTIAL_BACKEND === 'file' &&
+      environment.XDG_DATA_HOME === environment.ORCA_DATA_ACCOUNT_DATA_HOME &&
+      environment.XDG_CONFIG_HOME === environment.ORCA_DATA_ACCOUNT_CONFIG_HOME
+    const selection = JSON.stringify(
+      ownsMuseSelection
+        ? [environment.ORCA_DATA_ACCOUNT_DATA_HOME, environment.ORCA_DATA_ACCOUNT_CONFIG_HOME]
+        : [environment.ORCA_DATA_ACCOUNT_DATA_HOME, environment.ORCA_DATA_ACCOUNT_STATE_HOME]
+    )
+    const ownsSelection = ownsOpenCodeSelection || ownsMuseSelection
     restoreManagedDataAccountEnvironment(environment, true, (reference) => {
       const baseline = this.inlineAuthBaselines.get(reference)
       return ownsSelection && baseline?.selections.has(selection) ? baseline.value : undefined
@@ -226,14 +272,30 @@ export class ManagedDataAccountService {
     state = this.list(provider)
   ): Record<string, string> {
     const { directory } = this.requireAccount(provider, accountId, state)
+    const museConfigHome = provider === 'muse' ? join(directory, 'config') : undefined
+    if (museConfigHome) {
+      // Guard config subdirectories and settings.json so managed hook writes cannot follow symlinks outside storage.
+      this.assertOwnedIfPresent(museConfigHome)
+      this.assertOwnedIfPresent(join(museConfigHome, 'muse'))
+      this.assertOwnedIfPresent(join(museConfigHome, 'muse', 'settings.json'))
+    }
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),
-      ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {})
+      ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {}),
+      ...(museConfigHome
+        ? {
+            XDG_CONFIG_HOME: museConfigHome,
+            TBH_CREDENTIAL_BACKEND: 'file',
+            META_API_KEY: ''
+          }
+        : {})
     }
   }
 
-  onChanged(listener: () => void): () => void {
+  onChanged(
+    listener: (provider: ManagedDataAccountProvider, state: ManagedDataAccountsState) => void
+  ): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
@@ -257,7 +319,7 @@ export class ManagedDataAccountService {
     state: ManagedDataAccountsState
   ): ManagedDataAccountsState {
     const checked = this.writeState(provider, state)
-    this.notifyChanged()
+    this.notifyChanged(provider, checked)
     return checked
   }
 
@@ -281,12 +343,25 @@ export class ManagedDataAccountService {
     return checked
   }
 
-  private notifyChanged(): void {
+  private notifyChanged(
+    provider: ManagedDataAccountProvider,
+    state: ManagedDataAccountsState
+  ): void {
     for (const listener of this.listeners) {
       try {
-        listener()
+        listener(provider, state)
       } catch {
         console.warn('[managed-data-accounts] Account change listener failed.')
+      }
+    }
+  }
+
+  private assertOwnedIfPresent(path: string): void {
+    try {
+      this.assertOwned(path)
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
       }
     }
   }

@@ -50,7 +50,8 @@ export class TerminalHandleLeaves {
     if (
       record.ptyId !== null &&
       (leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration) &&
-      !this.host.isSleptLeafBinding(handle, leaf)
+      !this.host.isSleptLeafBinding(handle, leaf) &&
+      !(leaf.ptyId === null && record.ptyId !== null)
     ) {
       throw new Error('terminal_handle_stale')
     }

@@ -4,8 +4,8 @@ import {
   isRelayedThroughAny,
   toRelayedWslHostEnvironmentId,
   type RelayedWslHostTarget
-} from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 const runtimeIds = new Map<string, string>()
 

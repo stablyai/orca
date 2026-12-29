@@ -22,7 +22,7 @@ import type {
   CookiePriority
 } from './storage/cookie-store-contracts'
 import type { SourcePartitionRead } from './sources/browser-cookie-source-partition'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ImportedCookieFields = {
   url: string

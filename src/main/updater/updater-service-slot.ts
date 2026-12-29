@@ -1,12 +1,13 @@
 import { createListenerSet } from '#shared/collections/listener-set'
-import type { UpdateStatus } from '../../shared/updater/update-status-types'
-import { memoizeSuccessfulLoad } from '../../shared/concurrency/memoize-successful-load'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 export type RegisteredUpdaterService = {
   getUpdateStatus: () => UpdateStatus
   isQuittingForUpdate: () => boolean
   isNativeUpdateInstallUnderWay: () => boolean
   applyTeamPolicyBeforeQuit: () => void
+  recordInstallOnQuit: () => Promise<void>
   applyAutomaticUpdatesSetting: () => void
 }
 
@@ -39,6 +40,13 @@ export function isNativeUpdateInstallUnderWay(): boolean {
 
 export function applyTeamPolicyBeforeQuit(): void {
   registered?.applyTeamPolicyBeforeQuit()
+}
+
+/** Only for a normal quit: an update restart leaves the restart marker instead. */
+export async function recordInstallOnNormalQuit(): Promise<void> {
+  if (!isQuittingForUpdate()) {
+    await registered?.recordInstallOnQuit()
+  }
 }
 
 export function applyAutomaticUpdatesSetting(): void {

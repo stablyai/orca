@@ -64,7 +64,7 @@ function wireBotSessions(
 ): ReturnType<BotWiring> {
   return wire({
     store,
-    botsAtInstall: host.store?.getBots?.() ?? [],
+    botsAtInstall: host.store?.getBots() ?? [],
     bots: bots.bots,
     rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
     groupMemberBotId: (id) => loadedBotGroupMemberBotId(host.key, id),

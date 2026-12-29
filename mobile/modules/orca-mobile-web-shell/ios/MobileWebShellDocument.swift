@@ -12,7 +12,7 @@ private let networkBlockRules = """
   """
 
 /// Compiled once per launch and shared by every view, so later mounts load without waiting; main thread only.
-private enum NetworkBlockRuleList {
+internal enum NetworkBlockRuleList {
   private static var compiled: WKContentRuleList?
 
   /// Synchronous once compiled in this process; nil means isolation is unavailable.
@@ -78,8 +78,12 @@ private let bridgeDeliver = """
   """
 
 private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
-  /// Read up-to-10-MiB assets off WebKit’s main-thread scheme callbacks.
-  private let readQueue = DispatchQueue(label: "dev.orca.mobile-web-shell.read")
+  /// Read up-to-10-MiB assets concurrently off WebKit's main-thread scheme callbacks; liveTasks stays main-thread only.
+  private let readQueue = DispatchQueue(
+    label: "dev.orca.mobile-web-shell.read",
+    qos: .userInitiated,
+    attributes: .concurrent
+  )
   /// Main-thread live-task set prevents stopped-task delivery’s uncatchable Objective-C exception.
   private var liveTasks: Set<ObjectIdentifier> = []
 
@@ -261,6 +265,8 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     webView.scrollView.contentInsetAdjustmentBehavior = .never
     // Root document is full-viewport (body overflow:hidden); prevent outer rubber-banding while inner scrollers keep bounce.
     webView.scrollView.bounces = false
+    // One view on screen may claim the status-bar tap, or iOS gives it to none: MobileWebShellStatusBarTap has it.
+    webView.scrollView.scrollsToTop = false
     hideKeyboardAccessoryBar(of: webView)
     ignoreKeyboardNotifications(in: webView)
     for name in [
@@ -435,6 +441,11 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
         promise.reject(MobileWebShellBridgeDeliveryFailedException(error.localizedDescription))
       }
     }
+  }
+
+  /// The page scrolls its own content; one built before it could has no such function.
+  func statusBarTapped() {
+    webView.evaluateJavaScript("if(typeof globalThis.__orcaStatusBarTap==='function'){globalThis.__orcaStatusBarTap()}")
   }
 
   /// A frame from the shell itself, to the frame that spoke; nothing waits on its delivery.

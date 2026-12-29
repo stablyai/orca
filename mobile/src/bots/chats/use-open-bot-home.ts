@@ -42,6 +42,7 @@ type OpenBotHomeOptions = {
   source?: BotHomeSource
   homeDraft?: string
   current?: () => boolean
+  onWaiting?: (waiting: boolean) => void
   item?: number
   accessRequestId?: string
   /** Opens on the bot's Items list, as Feed's line for a bot with several asks does. */
@@ -50,6 +51,8 @@ type OpenBotHomeOptions = {
   paneKey?: string
   /** With `paneKey` or `accessRequestId`: opens only that, so its Back returns here past the bot. */
   itemOnly?: boolean
+  /** Its computer is away: opens what the phone stored, on the tab the session page picks itself. */
+  offline?: boolean
   /** The bots the computer lists, for an item another of them owns; one it doesn't list isn't there. */
   hostBots?: readonly HostBot[]
 }
@@ -78,6 +81,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         itemsList,
         paneKey,
         itemOnly,
+        offline,
         hostBots = []
       } = options
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
@@ -105,7 +109,11 @@ export function useOpenBotHome({ standalone = false } = {}): (
             ? {}
             : { executionHost: place.executionHost })
         })
-      if ((accessRequestId || itemsList || paneKey) && item === undefined && !homeDraft) {
+      if (
+        (accessRequestId || itemsList || paneKey || offline) &&
+        item === undefined &&
+        !homeDraft
+      ) {
         if (current?.() !== false) {
           openHome(paneKey)
         }
@@ -143,17 +151,19 @@ export function useOpenBotHome({ standalone = false } = {}): (
       const connected = () =>
         clients.getExistingClient(place.pairedHostId) === client &&
         client.getState() === 'connected'
-      const guarded = source && {
-        source,
-        failWhenDisconnected: true,
+      const { onWaiting } = options
+      const request = (source || onWaiting) && {
+        ...(source ? { source, failWhenDisconnected: true } : { timeoutMs: 30_000 }),
         beforeSend: () => {
-          if (!connected() || current?.() === false) {
+          if ((source && !connected()) || current?.() === false) {
             throw new LogicalClientCutoverError()
           }
         }
       }
-      void ensureBotHomeChat(scoped, bot.id, guarded).then(({ sessionId, unverified }) => {
+      onWaiting?.(true)
+      void ensureBotHomeChat(scoped, bot.id, request).then(({ sessionId, unverified }) => {
         if (current?.() !== false) {
+          onWaiting?.(false)
           if ((unverified && (source || place.peer)) || (source && !connected())) {
             Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
             return

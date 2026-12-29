@@ -10,7 +10,7 @@ import {
   readDifferentLiveOwnerInPidFile,
   waitForTargetProcessExit
 } from './daemon-process-exit-probe'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 export { isTargetDaemonProcessExited, waitForTargetProcessExit }
 
 export async function isDaemonProcessConfirmedExited(

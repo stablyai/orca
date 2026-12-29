@@ -6,7 +6,11 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const BOT_MEMORY_HISTORY_DAYS = 90
 
 const BotMemoryLineSchema = lazyZodSchema(() =>
-  z.object({ line: z.string(), after: z.string().nullable() })
+  z.object({
+    line: z.string(),
+    after: z.string().nullable(),
+    alreadyInFile: z.boolean().optional()
+  })
 )
 
 export const BotMemoryAuthorSchema = lazyZodSchema(() =>

@@ -1,7 +1,7 @@
 // Guards PR #69308 (STA-30131): every bot item write nudges the Slack drain, and on an Orca server
 // `signedInAccount()` reads the profile index from disk, so a pass with nothing to send never calls it.
 import { expect, it, vi } from 'vitest'
-import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../../shared/connector-cloud-features'
+import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
 import { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { ConnectorMachine } from '../../connector-cloud/connector-machine'
 import { BotItemSlackDrain } from './bot-item-slack-drain'

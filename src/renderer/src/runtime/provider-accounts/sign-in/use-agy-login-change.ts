@@ -14,12 +14,9 @@ import { useOnLaterChange } from './use-on-later-change'
 // A login with no name can't be told from the next one by name, so the host's count of changes to
 // agy's stored login stands in for it.
 function loginKey(state: AntigravityAccountState | null, revision: string | null): string | null {
-  if (!state) {
+  const current = state?.currentAccount
+  if (!current || current.unread) {
     return null
-  }
-  const current = state.currentAccount
-  if (!current) {
-    return 'signedOut'
   }
   if (current.subject !== null || current.email !== null) {
     return [current.subject, current.email].join('|')
@@ -174,9 +171,13 @@ export function useAgyLoginChange(
       latestReread.current()
     }
   }, [login])
+  // An unread login is signed in even if we never learn its identity before sign-out.
+  const presence = state ? (state.currentAccount ? 'signedIn' : 'signedOut') : null
+  useOnLaterChange(presence, loginChanged)
   // The stream's count, without which stream it came on, so a reconnect isn't a change. WSL rows
   // never stream, so an unnamed login there keeps one key.
-  useOnLaterChange(loginKey(state, follow ? (login?.split(':')[1] ?? null) : ''), loginChanged)
+  const revision = follow ? (login?.split(':')[1] ?? null) : ''
+  useOnLaterChange(loginKey(state, revision), loginChanged, presence === 'signedOut')
   const left = expiresIn(state)
   const shownLogin = state?.currentAccount ?? null
   // When the host answered: a window shown again counts down from then, not afresh.

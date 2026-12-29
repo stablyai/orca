@@ -1,5 +1,5 @@
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { sourceThreadTurnMembership } from '../../agent-session-wire/rewind/structured-rewind-cut'
 import type Database from '../../../sqlite/sync-database'
 

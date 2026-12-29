@@ -105,7 +105,8 @@ export function buildMainModelSnapshotReplayWrites(
   const altPrologue = (fromAlternateScreen: boolean): string =>
     buildSnapshotReplayPrologue({
       targetAlternateScreen: true,
-      paneOnAlternateScreen: fromAlternateScreen
+      paneOnAlternateScreen: fromAlternateScreen,
+      normalBuffer: snapshot.scrollbackAnsi
     })
   // Missed exit can leave renderer on alt while model is normal; switch before replay so history is not trapped there. Folded normal-buffer images own their later alt entry.
   const normalPreamble = buildSnapshotReplayPreamble({

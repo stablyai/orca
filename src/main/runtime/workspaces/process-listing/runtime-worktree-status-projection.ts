@@ -1,21 +1,21 @@
 import {
   detectAgentStatusFromTitle,
   isQuarterCircleSpinnerOnlyAgentTitle
-} from '../../../../shared/agent-status/title/agent-title-status'
+} from '#shared/agent-status/title/agent-title-status'
 import {
   isClaudeManagementTitle,
   type AgentStatus
-} from '../../../../shared/agent-status/title/agent-title-core'
-import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/agent-status/title/agent-title-core'
+import { isOpenCodeNativeTitle } from '#shared/agent-status/title/providers/opencode-terminal-title'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import type { RuntimeTerminalAgentStatus } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   RuntimeWorktreePsSummary,
   RuntimeWorktreeStatus
-} from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 const WORKTREE_STATUS_PRIORITY: Record<RuntimeWorktreeStatus, number> = {
   inactive: 0,

@@ -1,4 +1,4 @@
-import { BotAccessDecide, BotAccessRedeem } from '../../../../../../shared/rpc-contract/bots-params'
+import { BotAccessDecide, BotAccessRedeem } from '#shared/rpc-contract/bots-params'
 import {
   BOT_ACCESS_HOST_ERRORS,
   botAccessHost as accessHost,

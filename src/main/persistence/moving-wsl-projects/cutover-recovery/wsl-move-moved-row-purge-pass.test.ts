@@ -1,8 +1,8 @@
 import { writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as WslHostGate from '../../../wsl/host-lifecycle/wsl-host-gate'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   MOVED_REPO_PATH,
   seedRecordedWslMove
@@ -25,7 +25,7 @@ vi.mock('../../../wsl/host-lifecycle/wsl-host-gate', async (importOriginal) => (
   ...(await importOriginal<typeof WslHostGate>()),
   isGatedOffWslHost: () => false
 }))
-vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   listEnvironments: async () => [
     {
       id: 'wsl:Ubuntu',

@@ -26,9 +26,12 @@ export function createLatestTextSearches(
   signal?: AbortSignal
 ) => Promise<SearchResult> {
   const runningSearches = new Map<string, ChildProcess>()
-  const newestSearches = new Map<string, symbol>()
+  const newestSearches = new Map<string, { order: number; signal?: AbortSignal }>()
+  let lastOrder = 0
 
   return async (sender, args, signal) => {
+    // Taken before the folder checks, which can finish in another order.
+    const search = { order: ++lastOrder, signal }
     const {
       requestToken: _requestToken,
       connectionId: _connectionId,
@@ -54,12 +57,14 @@ export function createLatestTextSearches(
       localGitOptions.wslDistro
     )
 
-    const previousChild = runningSearches.get(searchKey)
-    if (previousChild) {
-      stopBundledRipgrep(previousChild, Boolean(wslDistroForOutput))
+    const newest = newestSearches.get(searchKey)
+    if (!newest || newest.order < search.order || newest.signal?.aborted) {
+      const previousChild = runningSearches.get(searchKey)
+      if (previousChild) {
+        stopBundledRipgrep(previousChild, Boolean(wslDistroForOutput))
+      }
+      newestSearches.set(searchKey, search)
     }
-    const search = Symbol(searchKey)
-    newestSearches.set(searchKey, search)
     return await runBundledRipgrepTextSearch({
       options,
       rootPath,

@@ -1,3 +1,4 @@
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
@@ -9,7 +10,7 @@ import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent
 import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
-import { claudeStopFailureFact } from '../../../claude/structured/journal/claude-usage-limits'
+import * as claude from './claude-terminal-limit'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -25,7 +26,11 @@ import type { AutomaticPaneMover } from '../../session-lifecycle/projection/auto
 
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
-  | { outcome: 'unmoved'; reasonText?: string; mayContinue?: true }
+  | {
+      outcome: 'unmoved'
+      reasonText?: string
+      mayContinue?: true
+    }
   | { outcome: 'superseded' }
 
 export type TerminalUsageLimitDeps = {
@@ -55,18 +60,7 @@ export const isTerminalAccountSpent = (
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
       isHostAccountCoolingDown(adapter.provider, accountId, cooldowns, now, group)
 
-export function detectClaudeTerminalUsageLimit(
-  row: AgentStatusIpcPayload,
-  now: number
-): AutomaticSwitchTerminalLimit | null {
-  const f = row.mainAgent?.failure
-  if (/session or weekly (?:usage )?limit/i.test(f?.message ?? '')) {
-    return null
-  }
-  const fact = claudeStopFailureFact(f, row.mainAgent?.stateStartedAt ?? now)
-  const lim = fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
-  return lim && row.model ? { ...lim, group: row.model } : lim
-}
+export { detectClaudeTerminalUsageLimit } from './claude-terminal-limit'
 
 export function detectCodexTerminalUsageLimit(
   row: AgentStatusIpcPayload,
@@ -132,7 +126,7 @@ export function detectTerminalUsageLimit(
     return null
   }
   if (row.agentType === 'claude') {
-    const limit = detectClaudeTerminalUsageLimit(row, now)
+    const limit = claude.detectClaudeTerminalUsageLimit(row, now)
     return limit ? { provider: 'claude', limit } : null
   }
   if (row.agentType === 'codex') {
@@ -146,9 +140,16 @@ export function detectTerminalUsageLimit(
   return null
 }
 
+export function terminalLimitKey(row: AgentStatusIpcPayload, end: number): string {
+  const session =
+    row.agentType === 'claude'
+      ? (row.providerSession?.id ?? paneIdentityKey(row.paneKey))
+      : row.paneKey
+  return `terminal:${row.agentType}:${session}:${end}`
+}
+
 export function noteTerminalLimitReached(args: {
   deduper: AutomaticSwitchLimitReachedDeduper
-  paneKey: string
   row: AgentStatusIpcPayload
   provider: AutomaticSwitchProvider
   startedAt: number
@@ -157,9 +158,12 @@ export function noteTerminalLimitReached(args: {
   switchingEnabled: boolean
   repeatAccount?: () => boolean | undefined
 }): void {
-  const turnEndedAt = args.row.mainAgent?.stateStartedAt ?? args.row.stateStartedAt
+  const turnEndedAt =
+    claude.claudeLimitTurnEnd(args.row) ??
+    args.row.mainAgent?.stateStartedAt ??
+    args.row.stateStartedAt
   if (args.isTurnEnd || turnEndedAt >= args.startedAt) {
-    args.deduper.emitOnce(`terminal:${args.paneKey}:${turnEndedAt}`, {
+    args.deduper.emitOnce(terminalLimitKey(args.row, turnEndedAt), {
       provider: args.provider,
       repeatAccount: args.repeatAccount,
       surface: 'terminal',
@@ -205,14 +209,16 @@ export function observeTerminalLimitGate(
   change: AgentPaneChange,
   isIdle: (phase: AgentPhase) => boolean
 ): { isTurnEnd: boolean; isRestored: boolean } {
-  const isTurnEnd = change.kind === 'moved' && isIdle(change.to) && !isIdle(change.from)
+  const isTurnEnd =
+    change.kind === 'moved'
+      ? isIdle(change.to) && !isIdle(change.from)
+      : Boolean(claude.observedClaudeLimit(change))
   const isRestored = change.kind === 'seeded' && !change.fromTitle && isIdle(change.phase)
   return { isTurnEnd, isRestored }
 }
 
 export function noteLocalTerminalLimit(
   deduper: AutomaticSwitchLimitReachedDeduper,
-  paneKey: string,
   row: AgentStatusIpcPayload | null,
   adapter: AutomaticSwitchAdapter | undefined,
   limit: AutomaticSwitchTerminalLimit | null,
@@ -223,7 +229,6 @@ export function noteLocalTerminalLimit(
   if (row && adapter && limit !== null && limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
-      paneKey,
       row,
       provider: adapter.provider,
       repeatAccount,
@@ -237,7 +242,6 @@ export function noteLocalTerminalLimit(
 
 export function noteDisabledOrRemoteTerminalLimit(
   deduper: AutomaticSwitchLimitReachedDeduper,
-  paneKey: string,
   row: AgentStatusIpcPayload | null,
   now: number,
   startedAt: number,
@@ -249,7 +253,6 @@ export function noteDisabledOrRemoteTerminalLimit(
   if (row && detected && detected.limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
-      paneKey,
       row,
       provider: detected.provider,
       startedAt,
@@ -262,14 +265,14 @@ export function noteDisabledOrRemoteTerminalLimit(
 
 export function terminalSwitchReasonOutcome(
   result: AutomaticAccountSwitchResult | undefined,
-  label: string,
+  adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label'>,
   suppressReasonText = false
 ): TerminalLimitSwitchOutcome | undefined {
   if (!result || !('reasons' in result)) {
     return undefined
   }
   const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
-  const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
+  const reasonText = reason && automaticAccountSwitchReasonText(reason, adapter)
   return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
 }
 

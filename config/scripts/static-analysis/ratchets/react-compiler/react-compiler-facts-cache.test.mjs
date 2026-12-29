@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { scanRenderer } from './check-react-compiler-compat-ratchet.mjs'
-import { analysisFiles } from './react-compiler-facts-cache.mjs'
+import { analysisFiles } from '../../clone-result-cache/analysis-signature.mjs'
+import { FACTS_MODULE } from './react-compiler-facts-cache.mjs'
 
 const SAFE_HOOK = 'export function useRows(count) {\n  return { getTotalSize: () => count }\n}\n'
 const VIRTUALIZER_HOOK =
@@ -75,7 +76,7 @@ it('finds a hazard an edited helper creates in an unchanged cached file, even fr
 })
 
 it('keys the cache on every local module the analysis runs', () => {
-  expect(analysisFiles().map((file) => path.basename(file))).toEqual([
+  expect(analysisFiles(FACTS_MODULE).map((file) => path.basename(file))).toEqual([
     'react-compiler-file-facts.mjs',
     'react-compiler-hazards.mjs'
   ])

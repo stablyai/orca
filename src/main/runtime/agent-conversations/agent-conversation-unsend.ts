@@ -25,7 +25,7 @@ export async function unsendToAgentConversation(
     ...(orcaSessionId ? { orcaSessionId } : {}),
     reason
   })
-  const db = ctx.runtime.getExistingOrchestrationDbForReceipts()
+  const db = ctx.runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   if (!db) {
     return unknown('receipt_unavailable')
   }

@@ -10,7 +10,7 @@ import {
 } from '../../../runtime/agent-session/records/agent-session-record-rows'
 import type Database from '../../../sqlite/sync-database'
 import { agentSessionTabIndexMayHold } from '../../../runtime/agent-session/records/agent-session-tab-index-holds'
-import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import {
   applyAgentSessionStoreMutation,
   agentSessionStoreMutationKeys,

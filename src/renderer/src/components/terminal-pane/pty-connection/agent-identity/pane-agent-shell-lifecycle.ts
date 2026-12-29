@@ -16,6 +16,7 @@ export type PaneAgentShellLifecycleSession = PaneSessionBase &
     | 'visibleForegroundSampleSettled'
     | 'reconcileEndedProcessIfPaneQuiet'
     | 'settleDeferredCommandFinishedStatusDrop'
+    | 'shellReturnedSinceAgentWorked'
   >
 
 /** Shell foreground and agent process lifetime are separate observations. */
@@ -39,6 +40,8 @@ export function settlePaneShellForeground(
   session.writeInputModeGround(CONFIRMED_SHELL_MODE_RESET)
   if (!isHibernationWakeRecord) {
     session.deps.onAgentExitedRef.current(session.pane.leafId)
+    session.shellReturnedSinceAgentWorked = true
+    session.deps.setCacheTimerStartedAt(session.cacheKey, null)
   }
   if (reason === 'process-exit') {
     session.visibleForegroundSamplePending = false

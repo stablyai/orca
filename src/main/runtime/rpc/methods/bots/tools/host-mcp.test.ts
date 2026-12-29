@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { cliWithLaunchTools } from '../../../../../bots/tools/bot-launch-tools'
 import type { BotToolsCli } from '../../../../../bots/tools/bot-tools-host'
 import { botToolRelay } from '../../../../../bots/tool-relay/bot-tool-relay'

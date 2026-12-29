@@ -1,7 +1,7 @@
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRowAttribution
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { createAgentSessionDeltaCoalescer } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import { StructuredAgentSessionLiveTextRows } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-live-text-rows'
 import {
@@ -81,13 +81,18 @@ export function createCodexStructuredItemStreams(
 
   const append = (key: string, state: CodexItemStreamState, text: string): boolean => {
     const body = codexRunningStreamBody(state.item, text)
-    const observed = state.startedAt === undefined ? {} : { observedAt: state.startedAt }
     const committed = codexShowsLiveText(state.item) ? live.committed(key) : undefined
+    const observed = state.startedAt === undefined ? {} : { observedAt: state.startedAt }
     const options = { ...attributionOf(key), ...observed }
-    return (
-      !body ||
-      appendCodexItemAndPublish(deps.sink, state.identity, body, options, committed).accepted
-    )
+    if (!body) {
+      return true
+    }
+    const admission = appendCodexItemAndPublish(deps.sink, state.identity, body, options, committed)
+    const producer = producers.get(key)
+    if (admission.accepted && producer) {
+      deps.onPersisted?.(producer.threadId, state.item.id)
+    }
+    return admission.accepted
   }
   const isText = (key: string): boolean => codexShowsLiveText(states.get(key)?.item)
   // Commands lack ephemeral live-text delivery; cap their unsaved age to 2 s so output stays responsive.
@@ -118,10 +123,6 @@ export function createCodexStructuredItemStreams(
       return false
     }
     tracker.markPersisted(key, text.length)
-    const producer = producers.get(key)
-    if (producer) {
-      deps.onPersisted?.(producer.threadId, state.item.id)
-    }
     pendingCheckpoints.delete(key)
     return true
   }
@@ -235,7 +236,7 @@ export function createCodexStructuredItemStreams(
       producers.set(key, { threadId, turnId })
       trimStates()
     },
-    handle: (threadId, method, params) => {
+    handle: (threadId, method, params, observedAt) => {
       const paramsRecord = readCodexItemStreamRecord(params)
       const itemId = readCodexItemStreamString(paramsRecord, 'itemId')
       if (method === PATCH_UPDATED_METHOD) {
@@ -279,9 +280,12 @@ export function createCodexStructuredItemStreams(
       if (closedRows.has(key)) {
         return ADMITTED
       }
-      ensureState(threadId, itemId, type ?? 'reasoning', params)
+      const state = ensureState(threadId, itemId, type ?? 'reasoning', params)
       const delta = method === REASONING_PART_METHOD ? '\n' : paramsRecord.delta
       if (typeof delta === 'string') {
+        if (state.item.type === 'reasoning' && state.startedAt === undefined && /\S/.test(delta)) {
+          state.startedAt = observedAt
+        }
         pendingCheckpoints.add(key)
         tracker.noteDirty(key)
         if (!coalescer.append(key, delta)) {
@@ -314,6 +318,7 @@ export function createCodexStructuredItemStreams(
       producers.clear()
       pendingPatches.clear()
     },
+    identity: (threadId, itemId) => states.get(codexStructuredItemKey(threadId, itemId))?.identity,
     snapshot: (threadId, itemId) => coalescer.snapshot(codexStructuredItemKey(threadId, itemId))
   }
 }

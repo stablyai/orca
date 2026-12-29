@@ -58,14 +58,16 @@ export function resolveDispatchCreator(
       ? { kind: 'session', orcaSessionId: caller.orcaSessionId, ...turnSource }
       : { kind: 'system' }
   }
-  const authority = runtime.getOrchestrationDispatchAuthority?.(caller.terminalHandle)
+  const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(
+    caller.terminalHandle
+  )
   return {
     kind: 'terminal',
     handle: caller.terminalHandle,
     paneKey:
       authority?.paneKey ??
       caller.paneKey ??
-      runtime.getTerminalPaneKey(caller.terminalHandle) ??
+      runtime.parts.records.getTerminalPaneKey(caller.terminalHandle) ??
       undefined,
     processIncarnation: authority?.processIncarnation ?? undefined,
     ...(caller.orcaSessionId ? { orcaSessionId: caller.orcaSessionId } : {}),

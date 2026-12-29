@@ -2,8 +2,8 @@ import {
   BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH,
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
 import type { History } from '../../guest-lifecycle/browser-page-memory-state'

@@ -2,12 +2,12 @@ import { isListBlockContentLine, listThematicBreak } from './rich-markdown-order
 
 type Fence = { marker: string; indent: number; outputIndent: number }
 
-const LIST_ITEM_MARKERS = /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+)+/
+export const LIST_ITEM_MARKERS = /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+)+/
 const TASK_LINE = /^[ \t]*[-+*]\s+\[[ xX]\][^\S\r\n]/
-const FENCE_OPENER = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/
+export const FENCE_OPENER = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/
 
 /** Cut leading spaces and tabs (stops of 4) up to `columns`; other Unicode spaces are text. */
-function cutColumns(line: string, columns = Infinity): { width: number; rest: string } {
+export function cutColumns(line: string, columns = Infinity): { width: number; rest: string } {
   const length = /^[ \t]*/.exec(line)?.[0].length ?? 0
   if (!line.slice(0, length).includes('\t')) {
     return { width: length, rest: line.slice(Math.min(length, columns)) }
@@ -21,7 +21,7 @@ function cutColumns(line: string, columns = Infinity): { width: number; rest: st
   return { width, rest: ' '.repeat(Math.max(width - columns, 0)) + line.slice(index) }
 }
 
-function closesFence(line: string, marker: string): boolean {
+export function closesFence(line: string, marker: string): boolean {
   const text = line.trim()
   return text.length >= marker.length && text === marker[0].repeat(text.length)
 }

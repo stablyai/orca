@@ -1,19 +1,19 @@
 import {
   FileInventoryBudget,
   FileInventoryCapacityError
-} from '../../../shared/file-listing/file-inventory-budget'
-import { quickOpenListingPathFilter } from '../../../shared/quick-open/quick-open-listing-path-filter'
-import { RipgrepFilenameDecoder } from '../../../shared/ripgrep/ripgrep-filename-decoder'
+} from '#shared/file-listing/file-inventory-budget'
+import { quickOpenListingPathFilter } from '#shared/quick-open/quick-open-listing-path-filter'
+import { RipgrepFilenameDecoder } from '#shared/file-listing/ripgrep-filename-decoder'
 import { sep } from 'node:path'
 import type { RuntimeStore as Store } from '../../runtime/construction/runtime-store-contract'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
 import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../workspaces/execution-host/local-worktree-runtime-options'
-import { buildRgArgsForQuickOpen } from '../../../shared/quick-open/quick-open-filter'
+import { buildRgArgsForQuickOpen } from '#shared/quick-open/quick-open-filter'
 import {
   limitQuickOpenFilesBySerializedBytes,
   serializedQuickOpenPathBytes
-} from '../../../shared/quick-open/quick-open-transport-budget'
+} from '#shared/quick-open/quick-open-transport-budget'
 import { bundledRipgrepUnavailableError } from '../../ripgrep/bundled-ripgrep-path'
 import { spawnBundledRipgrep } from '../../ripgrep/bundled-ripgrep-spawn'
 import {
@@ -32,8 +32,8 @@ import {
   killSpawnedRipgrepProcess,
   ripgrepMissingCwdError,
   RipgrepUnavailableError
-} from '../../../shared/ripgrep/ripgrep-process-availability'
-import * as listingCancellation from '../../../shared/file-listing/file-listing-cancellation'
+} from '#shared/ripgrep/ripgrep-process-availability'
+import * as listingCancellation from '#shared/file-listing/file-listing-cancellation'
 import {
   finishFilesystemListingProcesses,
   type FilesystemListingProcess

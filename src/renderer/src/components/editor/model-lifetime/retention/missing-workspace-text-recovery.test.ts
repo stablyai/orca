@@ -219,34 +219,45 @@ it('keeps no copy of a text that the notice reopened', async () => {
   expect(created).toEqual([main.id])
 })
 
-it('offers the last text once when another client deletes the workspace', async () => {
-  open('typed')
-  const group = { id: 'group', tabIds: ['tab'] }
+function layoutOf(worktreeId: string, file: typeof savedRow) {
+  const group = { id: `group ${worktreeId}`, tabIds: [`tab ${file.filePath}`] }
   const tab = {
-    id: 'tab',
+    id: `tab ${file.filePath}`,
     kind: 'editor' as const,
     contentType: 'editor' as const,
-    entityId: savedRow.filePath,
+    entityId: file.filePath,
     executionHostId: 'local' as const,
     createdAt: 0,
     customTitle: null,
     color: null
   }
-  const layout = {
-    worktreeId: away.id,
+  return {
+    worktreeId,
     groups: [group],
     groupLayout: { type: 'leaf' as const, groupId: group.id },
     tabs: [tab],
-    editorFiles: [savedRow],
+    editorFiles: [{ ...file, worktreeId }],
     browserTabs: []
   }
+}
+
+function openFrames() {
   const frames = openWorkspaceLayoutFrameSync(useAppStore, {
     target: { kind: 'local' },
     draws: () => () => true
   })
   onTestFinished(frames.close)
   frames.start()
-  frames.receive({ type: 'snapshot', workspaces: [{ key: away.id, layout }] })
+  return frames
+}
+
+it('offers the last text once when another client deletes the workspace', async () => {
+  open('typed')
+  const frames = openFrames()
+  frames.receive({
+    type: 'snapshot',
+    workspaces: [{ key: away.id, layout: layoutOf(away.id, savedRow) }]
+  })
   await settled()
   onTestFinished(
     registerPendingEditorFlush(savedRow.filePath, () =>
@@ -262,6 +273,30 @@ it('offers the last text once when another client deletes the workspace', async 
   await vi.waitFor(() => expect(reopenedTexts).toEqual(['typed last']))
   await settled()
   expect(toast.warning).toHaveBeenCalledOnce()
+})
+
+it('offers the text of a deleted workspace when another open file holds the same text', async () => {
+  open('typed')
+  const otherRow = { ...savedRow, filePath: '/main/b.txt', relativePath: 'b.txt' }
+  useAppStore.setState((state) => ({
+    openFiles: [
+      ...state.openFiles,
+      { ...state.openFiles[0]!, ...otherRow, id: otherRow.filePath, worktreeId: main.id }
+    ],
+    editorDrafts: { ...state.editorDrafts, [otherRow.filePath]: 'typed' }
+  }))
+  const frames = openFrames()
+  frames.receive({
+    type: 'snapshot',
+    workspaces: [
+      { key: away.id, layout: layoutOf(away.id, savedRow) },
+      { key: main.id, layout: layoutOf(main.id, otherRow) }
+    ]
+  })
+  await settled()
+  frames.receive({ type: 'removed', key: away.id })
+  await vi.waitFor(() => expect(notice).toBeDefined())
+  expect(useAppStore.getState().openFiles.map(({ id }) => id)).toEqual([otherRow.filePath])
 })
 
 it('opens a text once when its workspace returns while Reopen still runs', async () => {
