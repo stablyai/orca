@@ -54,7 +54,7 @@ export function buildAgentResumeLaunchCommand(
   return `${command} ${resumeArgs}`
 }
 
-export function withoutCodexResumeLast(command: string, shell: AgentStartupShell): string {
+function withoutCodexResumeLast(command: string, shell: AgentStartupShell): string {
   const parsed = tokenizeStartupCommand(command, shell)
   if (!parsed.ok || !parsed.tokens.includes('--last')) {
     return command
