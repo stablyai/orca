@@ -53,6 +53,9 @@ export default async function moves(ctx) {
   }
   const ready = (name) =>
     step(name, async (n) => {
+      // Bun is only prepared right after a connect, and the buttons updated the host without one.
+      await ui.disconnect('h1')
+      n.connectMs = await ui.connect('h1')
       if (bunMode) await r.slotReady(n)
       n.server = r.facts().server
       must(n.server === 'node', `the server is ${n.server}`)
