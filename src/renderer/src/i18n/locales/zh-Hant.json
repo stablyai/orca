@@ -37314,5 +37314,13 @@
     "noTypedSources": "尚無議題或 PR",
     "alwaysStartNew": "一律從新工作區開始？",
     "alwaysStartLast": "一律從上次的工作區開始？"
+  },
+  "tabMove": {
+    "busy": "此分頁仍在啟動。請稍後再試。",
+    "stays": "此分頁屬於其所在的工作區，無法移動。",
+    "unsaved": "請先儲存此檔案，再將其移到其他視窗。",
+    "alreadyOpen": "此檔案已在該工作區中開啟。",
+    "failed": "無法將分頁移到該工作區。",
+    "otherHost": "分頁只能在同一主機上的工作區之間移動。"
   }
 }
