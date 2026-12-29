@@ -5,10 +5,14 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
 
-/** Above the list: what was refused on an item after, or before, its page was left. */
+// More would push the list off a small phone; dismissing one brings up the next.
+const SHOWN = 2
+
+/** Above the list: what was refused on an item after, or before, its page was left. Newest first. */
 export function TaskItemFailures({ model }: { model: ConnectionPresentationModel }) {
   const t = useMobileTranslation()
-  return model.itemFailures.map(({ key, name, text }) => {
+  const newest = model.itemFailures.slice(-SHOWN).toReversed()
+  return newest.map(({ key, name, text }) => {
     const tooOld = isTasksGitHubUpdateRefusal(text)
     return (
       <View key={key}>
