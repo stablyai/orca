@@ -55,7 +55,9 @@ export function resolveWindowShortcutDispatch(
   }
 
   if (
-    (action.type === 'toggleQuickCommandsMenu' || action.type === 'toggleQuickOpen') &&
+    (action.type === 'toggleQuickCommandsMenu' ||
+      action.type === 'toggleQuickOpen' ||
+      action.type === 'openNewWorkspace') &&
     isAutoRepeat
   ) {
     return 'consume'

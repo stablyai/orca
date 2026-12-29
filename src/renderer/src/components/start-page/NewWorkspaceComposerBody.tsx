@@ -59,6 +59,19 @@ type ComposerBodyProps = {
   onBusyChange?: (busy: boolean) => void
 }
 
+function isGenericStartPage(data: ComposerModalData): boolean {
+  return !(
+    data.lockProject ||
+    data.initialRepoId ||
+    data.initialProjectGroupId ||
+    data.initialWorkspaceTarget ||
+    data.taskSourceContext ||
+    data.resumed ||
+    data.directSetup ||
+    (asksForNewWorkspace(data) && !data.reopenAnyDraft)
+  )
+}
+
 function useComposerLaunch(
   {
     modalData,
@@ -84,19 +97,12 @@ function useComposerLaunch(
     selectAddedProjectRepo,
     selectAddedProjectGroup
   } = composer
-  const [openedInProject] = useState(() =>
-    Boolean(
-      modalData.initialRepoId ||
-      modalData.initialProjectGroupId ||
-      modalData.initialWorkspaceTarget ||
-      useAppStore.getState().activeWorktreeId
-    )
-  )
+  const generic = isGenericStartPage(modalData)
   const noProject = useNoProjectChoice({
     enabled: renderPage !== undefined && !modalData.lockProject,
-    inProject: openedInProject && cardProps.projectOptions.length > 0,
-    startsWorkspace: asksForNewWorkspace(modalData),
-    resumed: modalData.resumed?.projectless
+    defaultToChat: generic && composer.projectChips?.ranked.length === 0,
+    initialChoice:
+      modalData.resumed?.projectless ?? (generic && modalData.startInChat ? true : undefined)
   })
   const agent = useComposerQuickAgent(
     cardProps,
@@ -240,6 +246,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const t = useTranslate()
   const [preparingWorkspace, setPreparingWorkspace] = useState(!taskBox)
   const composer = useComposerState({
+    preferRecentProject: renderPage !== undefined && isGenericStartPage(modalData),
     preparingWorkspace,
     initialName: modalData.prefilledName ?? '',
     initialNote:
@@ -369,6 +376,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         startPage={
           page.composerProps && {
             ...page.composerProps,
+            projectChips: composer.projectChips,
             quickOpen: page.composerProps.quickOpen && {
               ...page.composerProps.quickOpen,
               disabled: addingProject || submission.waiting
