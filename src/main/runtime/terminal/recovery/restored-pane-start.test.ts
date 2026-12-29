@@ -176,4 +176,31 @@ describe('a resume the host puts off', () => {
     await expect(restoredPanes.ensureRestoredPaneStarted(saved)).rejects.toThrow(deferral)
     expect(runtime.startStatusOf(paneKey)).toEqual({ status: 'failed', reason: deferral })
   })
+
+  it.each([
+    { joins: 'an automatic start', first: { automatic: true }, starts: [true, undefined] },
+    { joins: "another user's start", first: {}, starts: [undefined] }
+  ])('a user start that joins $joins runs $starts.length start(s)', async ({ first, starts }) => {
+    const ran: unknown[] = []
+    const starter = new PaneStarter({
+      boundPtyId: () => undefined,
+      isLive: () => false,
+      start: async (_pane, _plan, trigger) => {
+        ran.push(trigger.automatic)
+        if (ran.length === 1) {
+          throw new Error(deferral)
+        }
+        return { id: 'pty-user' }
+      }
+    })
+    const results = await Promise.allSettled([
+      starter.ensureStarted(pane, first),
+      starter.ensureStarted(pane, { byLayoutCommand: true })
+    ])
+    expect(results.map((result) => result.status)).toEqual([
+      'rejected',
+      starts.length === 2 ? 'fulfilled' : 'rejected'
+    ])
+    expect(ran).toEqual(starts)
+  })
 })
