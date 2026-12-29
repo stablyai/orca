@@ -83,7 +83,7 @@ export async function reopenFromNotice(
     file.draft && !failed.includes(file) ? [file.draft] : []
   )
   settleKeptTexts(reopened)
-  void reportReopenedTexts(reopened)
+  reportReopenedTexts(reopened)
   release()
   if (failed.length > 0) {
     // Its workspace may be back by now: a new object makes the recovery look again.

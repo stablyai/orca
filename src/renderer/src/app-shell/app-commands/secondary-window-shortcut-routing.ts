@@ -84,7 +84,7 @@ function runWindowShortcutAction(
     case 'toggleQuickCommandsMenu':
       return toggleQuickCommandsMenuFromShortcut()
     case 'openNewWorkspace':
-      return openNewWorkspaceFromShortcut(useAppStore.getState())
+      return openNewWorkspaceFromShortcut(useAppStore.getState(), action.startInChat)
     case 'openWorkspaceBoard':
       return openWorkspaceBoardFromShortcut()
     case 'openTasks':
