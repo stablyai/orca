@@ -33,7 +33,9 @@ export type ComposerModalData = {
     surface?: AgentLaunchSurface
     draft?: AgentPickerDraft
     entry?: AgentPickerEntry
+    /** The project and computer it was picked for. */
     contextKey?: string
+    hostKey?: string
   }
   directSetup?: DirectWorkItemSetupRequest
   initialNote?: string
