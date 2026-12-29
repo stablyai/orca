@@ -1,0 +1,73 @@
+# SCRATCH, never merged: lab/growth/RULE.md. Real desktops on one SSH host for an hour; the server logs when messages arrive.
+name: scratch growth desktop
+on:
+  push:
+    branches: [nwparker/scratch-drift]
+    paths: [lab/growth/desktops.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  list:
+    runs-on: ubuntu-slim
+    outputs: { jobs: '${{ steps.a.outputs.jobs }}', max: '${{ steps.a.outputs.max }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - id: a
+        run: |
+          J=$(jq -c '[range(1; .count + 1) as $n | .cells[] as $c | $c + {n: $n}]' lab/growth/desktops.json); echo "jobs=$J" >> "$GITHUB_OUTPUT"
+          echo "max=$(jq .atOnce lab/growth/desktops.json)" >> "$GITHUB_OUTPUT"
+  drive:
+    needs: list
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.list.outputs.max) }}
+      matrix:
+        job: ${{ fromJSON(needs.list.outputs.jobs) }}
+    name: ${{ matrix.job.act }} ${{ matrix.job.clients }} ${{ matrix.job.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MODE: node
+      VERSION: 1.4.326-hourly.202612291500
+      ACT: ${{ matrix.job.act }}
+      CLIENTS: ${{ matrix.job.clients }}
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; mkdir -p ~/pkg ~/rel ~/out ~/shared
+          gh run download "$(jq .app lab/growth/desktops.json)" -R "$GITHUB_REPOSITORY" -n app-recorder -D ~/pkg; D=$(ls ~/pkg/*.deb)
+          sudo apt-get install -y -qq xvfb openbox "$D" > ~/out/apt.log 2>&1
+          sudo mkdir -p /pkg; sudo dpkg-deb -x "$D" /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/recorder; sudo chown root:root /pkg/recorder/chrome-sandbox; sudo chmod 4755 /pkg/recorder/chrome-sandbox
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ssh-keygen -q -t ed25519 -N '' -f ~/key
+          docker network create --subnet 172.30.0.0/24 lab; mkdir -p lab/split/ui/probe; touch lab/split/ui/probe/x.js; docker build -q -t uihost lab/split/ui
+          cd lab/split/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+      - name: Drive the desktops
+        run: |
+          cd lab/split/ui; red=0; export SHARED=$HOME/shared REL=$HOME/rel APPBIN=/pkg/recorder/orca-ide PW_TEST_SCREENSHOT_NO_FONTS_READY=1
+          for i in $(seq 1 "$CLIENTS"); do
+            export CLIENT=$i DISPLAY=:$((98 + i)) LABHOME=$HOME/lab/$i OUT=$HOME/out/$i
+            mkdir -p "$OUT" "$LABHOME/run"; chmod 700 "$LABHOME/run"; cp ~/key ~/key.pub "$LABHOME/"
+            (Xvfb $DISPLAY -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (openbox >/dev/null 2>&1 &)
+            timeout 5400 node clients.mjs > "$OUT/said.log" 2>&1 & pids="${pids:-} $!"; sleep 3
+          done
+          for q in $pids; do wait "$q" || red=1; done
+          docker cp h1:/tmp/orca-mem/requests.log ~/out/ || red=1
+          grep -h -A1 'FAIL\|stopping' ~/out/*/said.log | cut -c1-300 || true; uptime; lscpu | grep 'Model name'; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'messages-${{ matrix.job.act }}-${{ matrix.job.clients }}-${{ matrix.job.n }}',
+            path: ~/out,
+            retention-days: 14
+          }
