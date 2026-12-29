@@ -271,3 +271,106 @@ it('dates a quiet bot follow-up from the prior visible turn end', () => {
     db.close()
   }
 })
+
+it('preserves a newer failed or interrupted turn clock after an earlier quiet turn', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.exec(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',0,1)`)
+    let sequence = 0
+    const write = (
+      itemId: string,
+      body: AgentJournalItemBody,
+      observedAt: number,
+      turnItemId?: string
+    ): void =>
+      runJournalTransaction(db, () => {
+        sequence += 1
+        writeJournalDomainCurrentItem(db, target, {
+          item: {
+            itemId,
+            sequence,
+            revision: 1,
+            observedAt,
+            turnScope: turnItemId ? { kind: 'turn', turnItemId } : { kind: 'thread' },
+            body
+          },
+          hidden: false,
+          ownerFence: 1
+        })
+      })
+
+    write('user-1', message('user', 'Check status'), 50)
+    write(
+      'turn-1',
+      {
+        kind: 'turn',
+        turnId: 'turn-1',
+        userItemId: 'user-1',
+        state: 'completed',
+        outcome: 'success',
+        completedAt: 100
+      },
+      100
+    )
+    write('reply-1', message('assistant', 'Old visible reply'), 100, 'turn-1')
+    write(
+      'turn-2',
+      {
+        kind: 'turn',
+        turnId: 'turn-2',
+        userItemId: 'turn-2',
+        state: 'completed',
+        outcome: 'success',
+        completedAt: 200
+      },
+      200
+    )
+    write('reply-2', message('assistant', 'NO_REPLY'), 200, 'turn-2')
+    write(
+      'turn-3',
+      {
+        kind: 'turn',
+        turnId: 'turn-3',
+        userItemId: 'turn-3',
+        state: 'completed',
+        outcome: 'failure',
+        completedAt: 300
+      },
+      300
+    )
+
+    const afterFailure = readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1,
+      undefined,
+      true
+    )
+    expect(afterFailure.summary.turnOutcome).toBe('failure')
+    expect(afterFailure.summary.statusStartedAt).toBe(300)
+
+    write(
+      'turn-4',
+      {
+        kind: 'turn',
+        turnId: 'turn-4',
+        userItemId: 'turn-4',
+        state: 'interrupted',
+        completedAt: 400
+      },
+      400
+    )
+
+    const afterInterruption = readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1,
+      undefined,
+      true
+    )
+    expect(afterInterruption.summary.turnOutcome).toBe('interruption')
+    expect(afterInterruption.summary.statusStartedAt).toBe(400)
+  } finally {
+    db.close()
+  }
+})

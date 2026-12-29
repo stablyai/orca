@@ -120,7 +120,11 @@ export function readJournalSqlStatusState(
     request
   )
   const statusStartedAt =
-    status === 'idle' && requests.quietAnswer === true
+    status === 'idle' &&
+    request?.kind === 'turn' &&
+    turnOutcome === 'success' &&
+    requests.quietAnswer === true &&
+    requests.withoutAssistantMessage !== true
       ? (quietFallbackStartedAt(state, requests.fallbackAssistantRow) ?? computedStatusStartedAt)
       : computedStatusStartedAt
   const personSentAt = readJournalDomainPersonSentAt(
