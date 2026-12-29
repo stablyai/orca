@@ -114,9 +114,13 @@ export function slotToWrite(record: AppPageRecord, shown: 'a' | 'b' | null): 'a'
   return (shown ?? lastDrawn) === 'a' ? 'b' : 'a'
 }
 
-/** A page yet to draw has only `previous` behind it, in the slot a newer one would be written to. */
-export function mustDrawFirst(record: AppPageRecord): boolean {
-  return record.undrawn > 0 && record.previous !== null
+/**
+ * A page yet to draw has only `previous` behind it, in the slot a newer one would be written to. One on
+ * screen counts before it was asked: under another screen it is not, and its own slot cannot be written.
+ */
+export function mustDrawFirst(record: AppPageRecord, shown: 'a' | 'b' | null): boolean {
+  const waiting = record.undrawn > 0 || (!record.drawn && shown === record.slot)
+  return record.previous !== null && waiting
 }
 
 /** `buildId` was written to `slot`. The page before it is kept for a way back only if it has drawn. */

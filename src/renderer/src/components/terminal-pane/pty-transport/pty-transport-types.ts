@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtyCellSize } from '../../../../../shared/terminal/pty/pty-cell-size'
 import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
@@ -125,6 +126,8 @@ export type PtyConnectResult = TerminalLaunchResult & {
   snapshotKittyKeyboardFlags?: number
   snapshotTerminalOwner?: 'shell'
   snapshotSeq?: number
+  /** Replaces `snapshotSeq` when output beat the reply; absent when main could not place that output. */
+  earlyOutput?: EarlyAttachOutput
   isAlternateScreen?: boolean
   sessionExpired?: boolean
   coldRestore?: TerminalColdRestore
