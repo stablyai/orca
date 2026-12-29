@@ -1,9 +1,10 @@
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, dirname, join } from 'node:path'
+import { buildOrcadServerFiles } from './orcad-server-split.mjs'
 import { verifyProductionTestSeamsInTarget } from '../../desktop-build/output-contracts/verify-production-test-seams.mjs'
 
 const root = join(import.meta.dirname, '../../..', '..')
@@ -13,6 +14,7 @@ const {
   ORCAD_BOOT_FILENAME,
   ORCAD_BUNDLED_LAUNCHER_ENV,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_SERVER_CODE_FILENAMES,
   ORCAD_SERVER_ENTRY_FILENAME,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
@@ -209,87 +211,42 @@ export function findNonAsciiSource(source) {
   return { offset: index, line, excerpt: source.slice(Math.max(0, index - 60), index + 20) }
 }
 
-const LEGAL_COMMENT_TAIL = '\n/*! Bundled license information:'
-
-/** Escapes the license text esbuild gathers at the end; it is a comment, so no value changes. */
-export function escapeLegalCommentTail(source) {
-  const start = source.lastIndexOf(LEGAL_COMMENT_TAIL)
-  if (start === -1) {
-    return source
-  }
-  let tail = ''
-  for (const char of source.slice(start)) {
-    const code = char.codePointAt(0)
-    tail += code < 0x80 ? char : `\\u{${code.toString(16)}}`
-  }
-  return source.slice(0, start) + tail
-}
-
-/** The module holding `offset` in an unminified build, read from esbuild's `// path` markers. */
-export function moduleAtOffset(source, offset) {
-  let found = null
-  for (const match of source.matchAll(/\n {0,2}\/\/ ((?:src|node_modules|\.\.)\/[^\n]+)\n/g)) {
-    if (match.index > offset) {
-      break
-    }
-    found = match[1]
-  }
-  return found
-}
-
-async function nonAsciiModule(outfile) {
-  const unminified = `${outfile}.unminified.js`
-  try {
-    await buildOrcadEntryBundle(unminified, false)
-    const source = readFileSync(unminified, 'utf8')
-    const nonAscii = findNonAsciiSource(source)
-    return nonAscii ? moduleAtOffset(source, nonAscii.offset) : null
-  } finally {
-    rmSync(unminified, { force: true })
-  }
+/** Escapes license comments, which the minifier keeps as written; no value changes. */
+function escapeLegalComments(source) {
+  return source.replace(/\/\*![\s\S]*?\*\//g, (comment) =>
+    comment.replace(/[^\0-\x7f]/gu, (char) => `\\u{${char.codePointAt(0).toString(16)}}`)
+  )
 }
 
 export async function buildOrcadEntry(outfile) {
-  const result = await buildOrcadEntryBundle(outfile, true)
-  const source = escapeLegalCommentTail(readFileSync(outfile, 'utf8'))
-  writeFileSync(outfile, source)
-  const nonAscii = findNonAsciiSource(source)
-  if (nonAscii) {
-    const module = await nonAsciiModule(outfile)
-    throw new Error(
-      `orcad server bundle has a non-ASCII character at offset ${nonAscii.offset} ` +
-        `(line ${nonAscii.line}${module ? `, from ${module}` : ''}): ...${nonAscii.excerpt}... ` +
-        'Write it as a \\uXXXX escape in the source regex or String.raw template.'
-    )
-  }
-  if (ORCAD_BUILD_MODE === 'production') {
-    verifyProductionTestSeamsInTarget(outfile, 'orcad server bundle')
+  const result = await buildOrcadServerFiles({
+    root,
+    entryPoint: ORCAD_ENTRY_POINT,
+    outfile,
+    options: {
+      ...ORCAD_COMMONJS_MODULE_OPTIONS,
+      external: ORCAD_EXTERNAL_MODULES,
+      plugins: ORCAD_BUNDLE_PLUGINS,
+      target: ORCAD_SERVER_BUILD_TARGET,
+      define: { ...ORCAD_COMMONJS_MODULE_OPTIONS.define, 'process.env.NODE_ENV': '"production"' }
+    }
+  })
+  for (const filename of [ORCAD_SERVER_ENTRY_FILENAME, ...ORCAD_SERVER_CODE_FILENAMES]) {
+    const file = join(dirname(outfile), filename)
+    const source = escapeLegalComments(readFileSync(file, 'utf8'))
+    writeFileSync(file, source)
+    const nonAscii = findNonAsciiSource(source)
+    if (nonAscii) {
+      throw new Error(
+        `${filename} has a non-ASCII character at offset ${nonAscii.offset}: ` +
+          `...${nonAscii.excerpt}... Write it as a \\uXXXX escape.`
+      )
+    }
+    if (ORCAD_BUILD_MODE === 'production') {
+      verifyProductionTestSeamsInTarget(file, 'orcad server bundle')
+    }
   }
   return result
-}
-
-function buildOrcadEntryBundle(outfile, minify) {
-  return build({
-    ...ORCAD_COMMONJS_MODULE_OPTIONS,
-    entryPoints: [join(root, ORCAD_ENTRY_POINT)],
-    bundle: true,
-    platform: 'node',
-    target: ORCAD_SERVER_BUILD_TARGET,
-    format: 'cjs',
-    outfile,
-    external: ORCAD_EXTERNAL_MODULES,
-    plugins: ORCAD_BUNDLE_PLUGINS,
-    metafile: true,
-    minify,
-    // Licenses stay in the bundle as a trailing comment, which `escapeLegalCommentTail` keeps ASCII.
-    legalComments: 'eof',
-    sourcemap: false,
-    define: {
-      ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
-      'process.env.NODE_ENV': '"production"'
-    },
-    logLevel: 'error'
-  })
 }
 
 export function buildOrcadCli(outfile) {
@@ -308,10 +265,20 @@ export function buildOrcadCli(outfile) {
   })
 }
 
-const sha256File = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
+const sha256File = (...files) => {
+  const hash = createHash('sha256')
+  for (const file of files) {
+    hash.update(readFileSync(file))
+  }
+  return hash.digest('hex')
+}
 
 export function buildOrcadBoot(outfile) {
-  const serverSha256 = sha256File(join(dirname(outfile), ORCAD_SERVER_ENTRY_FILENAME))
+  const serverSha256 = sha256File(
+    ...[ORCAD_SERVER_ENTRY_FILENAME, ...ORCAD_SERVER_CODE_FILENAMES].map((filename) =>
+      join(dirname(outfile), filename)
+    )
+  )
   return build({
     ...ORCAD_COMMONJS_MODULE_OPTIONS,
     entryPoints: [join(root, ORCAD_BOOT_ENTRY_POINT)],
