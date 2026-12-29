@@ -123,11 +123,11 @@ export const ORCAD_SERVER_ENTRY_FILENAME = 'orcad-server.js'
 export const ORCAD_BOOT_FILENAME = 'orcad-boot.js'
 /** Server code that loads when something first needs it. */
 export const ORCAD_SERVER_LATE_FILENAMES = [
-  'orcad-server-late-shared.js',
-  'orcad-server-chat.js',
+  'orcad-server-client.js',
+  'orcad-server-hosts.js',
+  'orcad-server-extensions.js',
   'orcad-server-agent-sdk.js',
-  'orcad-server-chinese-text.js',
-  'orcad-server-features.js'
+  'orcad-server-chinese-text.js'
 ] as const
 export const ORCAD_SERVER_CODE_FILENAMES = [
   'orcad-server-module-runtime.js',

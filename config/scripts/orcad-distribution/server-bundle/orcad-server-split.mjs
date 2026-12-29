@@ -12,8 +12,8 @@ const CODE_NAMES = ORCAD_SERVER_CODE_FILENAMES.map((filename) => filename.replac
 const START_MODULES = new Set(
   JSON.parse(readFileSync(join(import.meta.dirname, 'orcad-server-start-modules.json'), 'utf8'))
 )
-// Every client loads these, so a file of their own would only make the first terminal wait.
-const CLIENT_PATHS = [
+// Every client loads these at once, so a file of their own would only make the first terminal wait.
+const FIRST_CLIENT_PATHS = [
   'src/main/runtime/rpc/methods/projects/repo.ts',
   'src/main/runtime/rpc/methods/workspaces/worktree.ts',
   'src/main/runtime/rpc/methods/terminal/terminal.ts',
@@ -28,23 +28,29 @@ const CLIENT_PATHS = [
   'src/main/usage/cache/',
   'src/packages/xterm/'
 ]
-const CHAT_FOLDERS = [
-  'src/main/runtime/rpc/methods/structured-sessions/',
-  'src/main/runtime/agent-session/',
-  'src/main/native-chat/',
-  'src/main/github/pr-watch/'
-]
-const LIBRARY_FILES = {
-  'orcad-server-agent-sdk': /[\\/]node_modules[\\/]@anthropic-ai[\\/]/,
-  'orcad-server-chinese-text': /[\\/]node_modules[\\/]opencc-js[\\/]/
-}
-// The first HTTPS request of a server that trusts the system's certificates needs this.
-const START_LIBRARY = /[\\/]node_modules[\\/]undici[\\/]/
+// Telemetry, and the first HTTPS request of a server that trusts the system's certificates.
+const START_LIBRARY = /[\\/]node_modules[\\/](posthog-node|undici)[\\/]/
 const START_FILE = 'orcad-server-start'
-const FEATURES_FILE = 'orcad-server-features'
-const CHAT_FILE = 'orcad-server-chat'
-const SHARED_FILE = 'orcad-server-late-shared'
+const CLIENT_FILE = 'orcad-server-client'
 const RUNTIME_FILE = 'orcad-server-module-runtime'
+// A normal session of a connected client uses none of these. What is not listed loads with the first client.
+const RARE_FILES = {
+  'orcad-server-agent-sdk': [/[\\/]node_modules[\\/]@anthropic-ai[\\/]/],
+  'orcad-server-chinese-text': [/[\\/]node_modules[\\/]opencc-js[\\/]/],
+  'orcad-server-hosts': [
+    /^src\/main\/(ssh|managed-server|runtime\/environments)\//,
+    /^src\/main\/orcad\/(updates|bun-linux-server)\//
+  ],
+  'orcad-server-extensions': [
+    /^src\/main\/(automations|bots|google|imessage|lark|mcp-servers|telegram)\//,
+    /^src\/main\/runtime\/integrations\/automations\//,
+    /^src\/main\/runtime\/integrations\/linear\/linear-issue-description-comparison\.ts$/,
+    /^src\/main\/runtime\/rpc\/methods\/(bot-rpc-methods\.ts$|bots\/google-setup\/)/,
+    /^src\/main\/runtime\/rpc\/methods\/(agent-conversations|automations|connectors|google|plugins)\//,
+    /^src\/shared\/comment-markdown-parse-plugins\.ts$/,
+    /[\\/]node_modules[\\/](hast-util-from-html-isomorphic|remark-gfm|remark-parse|unified)[\\/]/
+  ]
+}
 
 function classifyModules(context, root, fileOf) {
   const ids = [...context.getModuleIds()]
@@ -83,31 +89,29 @@ function classifyModules(context, root, fileOf) {
       (id) =>
         START_MODULES.has(path(id)) ||
         START_LIBRARY.test(id) ||
-        CLIENT_PATHS.some((prefix) => path(id).startsWith(prefix))
+        FIRST_CLIENT_PATHS.some((prefix) => path(id).startsWith(prefix))
     )
   ])
-  const isChat = (id) => CHAT_FOLDERS.some((folder) => path(id).startsWith(folder))
-  const chat = closure(
-    lazyRoots.filter((id) => isChat(id) && !placed.has(id)),
-    placed
-  )
-  const features = closure(
-    lazyRoots.filter((id) => !isChat(id) && !placed.has(id)),
-    placed
-  )
-  // Without a file of its own, chat would load with the first use of any other feature.
-  place(
-    SHARED_FILE,
-    [...chat].filter((id) => features.has(id))
-  )
-  place(CHAT_FILE, [...chat])
-  for (const [name, pattern] of Object.entries(LIBRARY_FILES)) {
-    place(
-      name,
-      ids.filter((id) => pattern.test(id))
-    )
+  const rareName = (id) =>
+    Object.keys(RARE_FILES).find((name) => RARE_FILES[name].some((rule) => rule.test(path(id))))
+  const late = lazyRoots.filter((id) => !placed.has(id))
+  const rareRoots = Map.groupBy(late, rareName)
+  place(CLIENT_FILE, rareRoots.get(undefined))
+  // Code that several rare files need goes with the client, so none of them loads another.
+  const uses = new Map()
+  for (const name of Object.keys(RARE_FILES)) {
+    for (const id of closure(
+      (rareRoots.get(name) ?? []).filter((id) => !placed.has(id)),
+      placed
+    )) {
+      uses.set(id, [...(uses.get(id) ?? []), name])
+    }
   }
-  place(FEATURES_FILE, ids)
+  for (const [id, names] of uses) {
+    fileOf.set(id, names.length === 1 ? names[0] : CLIENT_FILE)
+    placed.add(id)
+  }
+  place(CLIENT_FILE, ids)
 }
 
 /** The esbuild plugins every server bundle shares, run as one rolldown plugin. */
