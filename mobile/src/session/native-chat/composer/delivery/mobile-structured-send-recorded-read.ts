@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import * as z from 'zod'
+import type * as z from 'zod'
+import { SendRecordedResult } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-result'
 import {
   bindDeferredRpcOperation,
   defineRpcOperation
@@ -14,22 +15,24 @@ const sendRecordedRead = bindDeferredRpcOperation(
     method: 'agentSession.sendRecorded',
     acceptance: 'object-result-or-null',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('structured-send-recorded', z.object({ recorded: z.boolean() }))
+    read: rpcResultVariant('structured-send-recorded', SendRecordedResult)
   })
 )
 
 const REQUEST_OPTIONS = { timeoutMs: 10_000, budgetSpansConnect: true }
 
 /** Whether the host recorded a send its loaded pages don't show; any failure is "not proven". */
+export type MobileStructuredSendReceipt = z.infer<typeof SendRecordedResult>
+
 function readMobileStructuredSendRecorded(
   client: RpcClient,
   sessionId: string,
   clientMessageId: string
-): Promise<boolean> {
+): Promise<MobileStructuredSendReceipt | null> {
   return sendRecordedRead
     .request(client, { sessionId, clientMessageId }, REQUEST_OPTIONS)
-    .then((reply) => sendRecordedRead.interpret(reply)?.recorded === true)
-    .catch(() => false)
+    .then((reply) => sendRecordedRead.interpret(reply) ?? null)
+    .catch(() => null)
 }
 
 /** Bound to the chat when a send is held; support is read when its deadline fires, since a
@@ -38,7 +41,7 @@ export function useMobileStructuredSendRecorded(
   client: RpcClient | null,
   sessionId: string | null,
   hostSupport: StructuredAgentSessionHostSupport | null | undefined
-): ((clientMessageId: string) => Promise<boolean> | null) | null {
+): ((clientMessageId: string) => Promise<MobileStructuredSendReceipt | null> | null) | null {
   const supportedRef = useRef(false)
   useLayoutEffect(() => {
     supportedRef.current = hostSupport?.sendRecorded === true

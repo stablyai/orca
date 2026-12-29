@@ -5,6 +5,8 @@ import {
   useMobileNativeChatComposerDraftUnsaved
 } from './drafts/mobile-native-chat-draft-store'
 import { MobileNativeChatDraftUnsavedLine } from './drafts/MobileNativeChatDraftUnsavedLine'
+import { mobileNativeChatSendWithReply } from './quotes/send-mobile-native-chat-reply'
+import { MobileNativeChatReplyPreview } from './quotes/MobileNativeChatReplyPreview'
 import { useMobileNativeChatComposerDictation } from './dictation/use-mobile-native-chat-composer-dictation'
 import {
   pruneMobileNativeChatDraftSkills,
@@ -12,7 +14,7 @@ import {
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
 import { useRef } from 'react'
-import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
+import { View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
@@ -31,7 +33,10 @@ import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobi
 import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import { InputFocusBackdrop } from '../../../components/composer-input/InputFocusBackdrop'
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
-import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
+import {
+  submitMobileNativeChatDraft,
+  useMobileNativeChatComposerSend
+} from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
 import { MobileNativeChatEditActions } from './field/MobileNativeChatEditActions'
 import {
@@ -64,6 +69,7 @@ export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
 
 export function MobileNativeChatComposer({
   roomReplies,
+  reply,
   inputRef,
   draftScopeKey,
   insertDictation,
@@ -209,33 +215,20 @@ export function MobileNativeChatComposer({
     !micLive &&
     sessionOptions?.controller.pendingId == null
 
-  const handleSend = async (
-    intent?: MobileNativeChatSendIntent,
-    keepFocus = false
-  ): Promise<void> => {
-    if (
-      !canSend ||
-      delivery.inFlight() ||
-      // Before goal mode too, so an Orca command never becomes an objective.
-      orca.consume(value) ||
-      goal.consumeBareGoal(value, () => onChangeText(''))
-    ) {
-      return
-    }
-    // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
-    // to hand the user back exactly what they typed (#14819).
-    await delivery.send(
-      () => goal.send(onSend, value, intent),
-      () => {
-        menu.resetCursor()
-        // Why: the turn is now the agent's — the keyboard would cover the reply.
-        // A rejected send keeps it up so the handed-back draft stays editable.
-        if (!editSession && !keepFocus) {
-          Keyboard.dismiss()
-        }
-      }
+  const send = mobileNativeChatSendWithReply(onSend, reply, menu.commands, {
+    agent,
+    sendSurfaceId,
+    structured,
+    sessionOptions,
+    attachments,
+    attachmentCount
+  })
+  const handleSend = (intent?: MobileNativeChatSendIntent, keepFocus = false) =>
+    submitMobileNativeChatDraft(
+      { canSend, delivery, orca, goal },
+      { value, onChangeText, send, intent },
+      { keepFocus, editSession, resetCursor: menu.resetCursor }
     )
-  }
 
   const modes = mobileNativeChatComposerModes({
     options: readOnly ? undefined : sessionOptions?.controller,
@@ -265,6 +258,7 @@ export function MobileNativeChatComposer({
   )
   const composerIdle =
     !editSession &&
+    !reply &&
     value === '' &&
     attachmentCount === 0 &&
     !isAttaching &&
@@ -310,6 +304,7 @@ export function MobileNativeChatComposer({
         {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
         {orca.usageSheet}
         {goal.strip}
+        {reply ? <MobileNativeChatReplyPreview {...reply} /> : null}
         {readOnly ? null : (
           <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
         )}

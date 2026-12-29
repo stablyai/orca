@@ -9,6 +9,20 @@ it("never takes a command, a goal or a held message as a question's answer", () 
   expect(goesToMobileChat('/plan', undefined, 'claude')).toBe(true)
   expect(goesToMobileChat('/goal ship it', undefined, 'claude')).toBe(true)
   expect(goesToMobileChat('Ship it', { goal: true }, 'claude')).toBe(true)
+  expect(
+    goesToMobileChat(
+      'Expand option two',
+      { originalReplyDraft: 'Expand option two', replySourceMessageId: 'message-1' },
+      'claude'
+    )
+  ).toBe(true)
+  expect(
+    goesToMobileChat(
+      '> Earlier\n\nExpand option two',
+      { replySourceMessageId: 'message-1' },
+      'claude'
+    )
+  ).toBe(true)
 
   expect(goesToMobileChat('Ship it', undefined, 'claude')).toBe(false)
   expect(goesToMobileChat('/plan', undefined, 'claude', [{ name: 'plan' }])).toBe(false)

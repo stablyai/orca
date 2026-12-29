@@ -6,7 +6,7 @@ export type MobileNativeChatConversation = { surfaceId: string; sessionId: strin
 export function useMobileNativeChatConversationState<T>({
   surfaceId,
   sessionId
-}: MobileNativeChatConversation): [T | null, (value: T | null) => void] {
+}: MobileNativeChatConversation): [T | null, (value: T | null, expected?: T) => void] {
   const [held, setHeld] = useState<{ value: T; owner: MobileNativeChatConversation } | null>(null)
   if (held) {
     const { owner } = held
@@ -20,8 +20,14 @@ export function useMobileNativeChatConversationState<T>({
     }
   }
   const set = useCallback(
-    (value: T | null) =>
-      setHeld(value === null ? null : { value, owner: { surfaceId, sessionId } }),
+    (value: T | null, expected?: T) =>
+      setHeld((previous) =>
+        expected !== undefined && previous?.value !== expected
+          ? previous
+          : value === null
+            ? null
+            : { value, owner: { surfaceId, sessionId } }
+      ),
     [surfaceId, sessionId]
   )
   return [held?.value ?? null, set]

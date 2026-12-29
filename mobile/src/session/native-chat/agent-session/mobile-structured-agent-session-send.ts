@@ -43,6 +43,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   usageLimitContinuationOfTurnItemId?: string
   deadline?: number
   clientMessageId: string
+  reply?: boolean
   onError: MobileNativeChatSendErrorReporter
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
   /** The chat's computer's shared update line, for a refusal only an update fixes. */
@@ -83,7 +84,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     timeoutMs,
     ...(input.hostUpdate ? { hostUpdate: input.hostUpdate } : {})
   })
-  const outcome = mobileStructuredSendDelivery(result)
+  const outcome = mobileStructuredSendDelivery(result, input.reply)
   if (outcome.error !== null) {
     input.onError(outcome.error)
   }

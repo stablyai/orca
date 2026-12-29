@@ -50,6 +50,8 @@ import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persisten
 const NO_PENDING_MESSAGES: MobileNativeChatPendingMessage[] = []
 const NO_IMAGE_PREVIEWS: Record<string, string[]> = {}
 const NO_SEND_ERROR = (): void => {}
+type PendingBySession = Record<string, MobileNativeChatPendingMessage[]>
+type ImagePreviewsBySession = Record<string, Record<string, string[]>>
 
 export function useMobileNativeChatDrafts(args: {
   hostId: string
@@ -75,11 +77,15 @@ export function useMobileNativeChatDrafts(args: {
   getComposerEditGeneration: () => number
   pending: MobileNativeChatPendingMessage[]
   imagePreviewsByMessageId: Record<string, string[]>
-  captureSendOrigin: (text: string, sentAt?: number) => MobileNativeChatSendOrigin | null
+  captureSendOrigin: (
+    text: string,
+    sentAt?: number,
+    replySourceMessageId?: string
+  ) => MobileNativeChatSendOrigin | null
   // Retain parked TUI text for sizing pre-clear: one Ctrl+U removes only one logical line.
   readSeededLaunchDraft: () => string | null
   readSeededLaunchDraftSeed: () => MobileNativeChatLaunchDraftSeed | null
-  clearDraftForSend: (origin: MobileNativeChatSendOrigin, text: string) => void
+  clearDraftForSend: (origin: MobileNativeChatSendOrigin, text: string) => boolean
   restoreRejectedDraft: (
     origin: MobileNativeChatSendOrigin,
     text: string,
@@ -109,15 +115,9 @@ export function useMobileNativeChatDrafts(args: {
   } = args
   const draftKey = mobileNativeChatScopeKey(hostId, worktreeId, tabId)
   const pendingKey = draftKey && sessionId ? `${draftKey}\0${sessionId}` : null
-  const [pendingBySession, setPendingBySession] = useState<
-    Record<string, MobileNativeChatPendingMessage[]>
-  >({})
-  const [pendingWaitingForSession, setPendingWaitingForSession] = useState<
-    Record<string, MobileNativeChatPendingMessage[]>
-  >({})
-  const [imagePreviewsBySession, setImagePreviewsBySession] = useState<
-    Record<string, Record<string, string[]>>
-  >({})
+  const [pendingBySession, setPendingBySession] = useState<PendingBySession>({})
+  const [pendingWaitingForSession, setPendingWaitingForSession] = useState<PendingBySession>({})
+  const [imagePreviewsBySession, setImagePreviewsBySession] = useState<ImagePreviewsBySession>({})
   const pendingCounterRef = useRef(0)
   const composerEditGenerationRef = useRef(0)
   const getComposerEditGeneration = useCallback(() => composerEditGenerationRef.current, [])
@@ -166,7 +166,7 @@ export function useMobileNativeChatDrafts(args: {
   )
 
   const captureSendOrigin = useCallback(
-    (text: string, sentAt = Date.now()) => {
+    (text: string, sentAt = Date.now(), replySourceMessageId?: string) => {
       if (!draftKey) {
         return null
       }
@@ -190,7 +190,8 @@ export function useMobileNativeChatDrafts(args: {
             ? { afterEmptyTranscriptSessionId: sessionId }
             : {})
         },
-        sentAt
+        sentAt,
+        ...(replySourceMessageId ? { replySourceMessageId } : {})
       }
     },
     [draftKey, pendingKey, sessionId, transcriptSettled]
@@ -199,7 +200,12 @@ export function useMobileNativeChatDrafts(args: {
   // Clear at send time because slow/lost acknowledgements must not leave delivered text in the composer; restore only on rejection.
   const clearDraftForSend = useCallback((origin: MobileNativeChatSendOrigin, text: string) => {
     const { draftDestination, draftEditGeneration, draftQuestion } = origin
-    clearMobileNativeChatDraftForSend(draftDestination, draftEditGeneration, text, draftQuestion)
+    return clearMobileNativeChatDraftForSend(
+      draftDestination,
+      draftEditGeneration,
+      text,
+      draftQuestion
+    )
   }, [])
 
   const restoreRejectedDraft = useCallback(

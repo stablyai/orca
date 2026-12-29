@@ -102,11 +102,12 @@ export function useMobileStructuredAgentSession(
   })
   const { contextUsageSupport, accountUsageReported, ...optionFields } = options
 
-  const linked = useMobileStructuredLinkedPrompts(sessionState, args, sessionKey)
-  const { approvalPrompt, questionPrompt } = linked
+  const { approvalPrompt, questionPrompt, navigation, promptIdentity } =
+    useMobileStructuredLinkedPrompts(sessionState, args, sessionKey)
 
   const sends = useMobileStructuredSends({
     ...common,
+    composerScopeKey: args.composerScopeKey,
     cursor: state.cursor,
     submissions: state.submissions,
     queuedMessages,
@@ -256,7 +257,7 @@ export function useMobileStructuredAgentSession(
     imagePreviewsByMessageId: sends.imagePreviewsByMessageId,
     submissions: state.submissions,
     session: {
-      itemNavigation: savedAt === null ? linked.navigation : null,
+      itemNavigation: savedAt === null ? navigation : null,
       messages,
       status: state.status,
       transcriptLoading: state.status === 'loading' || savedAt !== null,
@@ -278,7 +279,7 @@ export function useMobileStructuredAgentSession(
     holdUnconfirmed: sends.holdUnconfirmed,
     cancel: () => void stopPress.track(() => requestCancel()),
     cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
-      requestCancel(prompt ?? linked.promptIdentity),
+      requestCancel(prompt ?? promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
     permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey }),

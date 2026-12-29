@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
+import { Keyboard } from 'react-native'
+import type { MobileNativeChatComposerProps as Composer } from '../mobile-native-chat-composer-props'
+import type { useMobileNativeChatComposerGoalMode } from '../commands/use-mobile-native-chat-composer-goal-mode'
+import type { useMobileNativeChatOrcaCommands } from '../commands/use-mobile-native-chat-orca-commands'
+import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 
 /**
  * One composer send at a time. `onAccepted` runs only while the send still belongs to what the
@@ -59,4 +64,57 @@ export function useMobileNativeChatComposerSend({
   }
 
   return { sending, inFlight: () => sendingRef.current, send }
+}
+
+export async function submitMobileNativeChatDraft(
+  {
+    canSend,
+    delivery,
+    orca,
+    goal
+  }: {
+    canSend: boolean
+    delivery: ReturnType<typeof useMobileNativeChatComposerSend>
+    orca: Pick<ReturnType<typeof useMobileNativeChatOrcaCommands>, 'consume'>
+    goal: Pick<ReturnType<typeof useMobileNativeChatComposerGoalMode>, 'consumeBareGoal' | 'send'>
+  },
+  {
+    value,
+    onChangeText,
+    send,
+    intent
+  }: {
+    value: string
+    onChangeText: Composer['onChangeText']
+    send: Composer['onSend']
+    intent?: MobileNativeChatSendIntent
+  },
+  {
+    keepFocus,
+    editSession,
+    resetCursor
+  }: {
+    keepFocus: boolean
+    editSession: Composer['editSession']
+    resetCursor: () => void
+  }
+): Promise<void> {
+  if (
+    !canSend ||
+    delivery.inFlight() ||
+    orca.consume(value) ||
+    goal.consumeBareGoal(value, () => onChangeText(''))
+  ) {
+    return
+  }
+  // The send seam owns the wire trim, so rejection returns the exact typed draft.
+  await delivery.send(
+    () => goal.send(send, value, intent),
+    () => {
+      resetCursor()
+      if (!editSession && !keepFocus) {
+        Keyboard.dismiss()
+      }
+    }
+  )
 }

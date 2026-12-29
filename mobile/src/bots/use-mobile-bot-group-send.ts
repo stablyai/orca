@@ -14,7 +14,7 @@ import {
   unconfirmedPostImagesHash,
   type MobileNativeChatSavedImage,
   type MobileNativeChatUnconfirmedPost
-} from '../session/native-chat/composer/drafts/mobile-native-chat-saved-drafts'
+} from '../session/native-chat/composer/drafts/mobile-native-chat-saved-payloads'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { botFailureMessage } from './core/bot-failure-message'

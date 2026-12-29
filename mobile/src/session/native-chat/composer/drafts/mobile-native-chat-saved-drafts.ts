@@ -1,19 +1,16 @@
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { nativeChatReplyQuoteOf } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-reply-quote'
 import { isStructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
-import { draftTextHash } from '../../../../drafts/durable-draft-rows'
+import {
+  createUnconfirmedPost,
+  type MobileNativeChatSavedFile,
+  type MobileNativeChatSavedImage,
+  type MobileNativeChatUnconfirmedPost
+} from './mobile-native-chat-saved-payloads'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
-
-// Host paths only: a phone preview (data: or blob:) never outlives the page.
-export type MobileNativeChatSavedImage = { path: string }
-export type MobileNativeChatSavedFile = {
-  name: string
-  mime: string
-  byteLength: number
-  path: string
-}
 
 // A send whose clear was saved before its outcome was known; reopening keeps it or hands it back.
 export type MobileNativeChatInFlightSend = {
@@ -25,10 +22,16 @@ export type MobileNativeChatInFlightSend = {
   files: readonly MobileNativeChatSavedFile[]
   sessionId: string | null
   clientMessageId?: string
+  priorClientMessageIds?: readonly string[]
+  priorAttemptAccepted?: true
   normalizedText: string
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
+  reply?: true
+  replySourceMessageId?: string
+  queueSequence?: number
+  previouslyUnconfirmed?: boolean
   // Set only for a queued send, so either one sends it back to the queue.
   alternate?: true
   goal?: true
@@ -46,6 +49,12 @@ export type MobileNativeChatSavedTargetSelection = {
 // A message queued while the desktop was out; it comes back paused, never sent by itself.
 export type MobileNativeChatSavedQueuedSend = {
   text: string
+  sessionId?: string
+  clientMessageId?: string
+  priorClientMessageIds?: readonly string[]
+  seq?: number
+  replySourceMessageId?: string
+  unconfirmed?: true
   alternate?: true
   goal?: true
   skills: readonly AgentJournalSkillRef[]
@@ -53,35 +62,6 @@ export type MobileNativeChatSavedQueuedSend = {
   images: readonly MobileNativeChatSavedImage[]
   files: readonly MobileNativeChatSavedFile[]
   targetSelection?: StructuredAgentSessionTargetSelection
-}
-
-// A group post that failed and came back to the box; sent again unchanged, it keeps this id.
-export type MobileNativeChatUnconfirmedPost = {
-  id: string
-  textHash: string
-  textLength: number
-  imagesHash: string
-  restoredHash?: string
-}
-
-export function unconfirmedPostImagesHash(images: readonly MobileNativeChatSavedImage[]): string {
-  return draftTextHash(JSON.stringify(images.map(({ path }) => path)))
-}
-
-export function createUnconfirmedPost(
-  id: string,
-  text: string,
-  images: readonly MobileNativeChatSavedImage[],
-  restoredHash?: string
-): MobileNativeChatUnconfirmedPost {
-  const trimmed = text.trim()
-  return {
-    id,
-    textHash: draftTextHash(trimmed),
-    textLength: trimmed.length,
-    imagesHash: unconfirmedPostImagesHash(images),
-    ...(restoredHash ? { restoredHash } : {})
-  }
 }
 
 export type MobileNativeChatSavedDraft = {
@@ -105,6 +85,14 @@ function parseList<T>(value: unknown, parse: (item: Record<string, unknown>) => 
         return parsed === null ? [] : [parsed]
       })
     : []
+}
+
+function parsePriorClientMessageIds(value: unknown): { priorClientMessageIds?: string[] } {
+  if (!Array.isArray(value)) {
+    return {}
+  }
+  const ids = [...new Set(value.filter((id): id is string => typeof id === 'string' && id !== ''))]
+  return ids.length ? { priorClientMessageIds: ids } : {}
 }
 
 const parseSkill = (skill: Record<string, unknown>): AgentJournalSkillRef | null =>
@@ -141,6 +129,11 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
   ) {
     return null
   }
+  const sessionId = typeof send.sessionId === 'string' ? send.sessionId : null
+  // Earlier local builds persisted scoped retries without the reply marker.
+  const reply =
+    send.reply === true ||
+    (sessionId !== null && send.command !== true && nativeChatReplyQuoteOf(send.text) !== null)
   const targetSelection = parseTarget(send.targetSelection)
   return {
     id: send.id,
@@ -149,13 +142,27 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
     skills: parseList(send.skills, parseSkill),
     images: parseList(send.images, parseImage),
     files: parseList(send.files, parseFile),
-    sessionId: typeof send.sessionId === 'string' ? send.sessionId : null,
+    sessionId,
     ...(typeof send.clientMessageId === 'string' ? { clientMessageId: send.clientMessageId } : {}),
+    ...(reply && sessionId && send.kind === 'structured'
+      ? {
+          ...parsePriorClientMessageIds(send.priorClientMessageIds),
+          ...(send.priorAttemptAccepted === true ? { priorAttemptAccepted: true } : {})
+        }
+      : {}),
     normalizedText: send.normalizedText,
     baselineTailMessageId:
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
     ...(send.command === true ? { command: true } : {}),
+    ...(reply ? { reply: true } : {}),
+    ...(typeof send.replySourceMessageId === 'string' && send.replySourceMessageId
+      ? { replySourceMessageId: send.replySourceMessageId }
+      : {}),
+    ...(typeof send.queueSequence === 'number' && Number.isSafeInteger(send.queueSequence)
+      ? { queueSequence: send.queueSequence }
+      : {}),
+    ...(reply ? { previouslyUnconfirmed: send.previouslyUnconfirmed !== false } : {}),
     ...parseSendMode(send),
     ...(targetSelection ? { targetSelection } : {})
   }
@@ -196,6 +203,20 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
   const targetSelection = parseTarget(send.targetSelection)
   return {
     text: send.text,
+    ...(typeof send.sessionId === 'string' ? { sessionId: send.sessionId } : {}),
+    ...(typeof send.sessionId === 'string' &&
+    typeof send.clientMessageId === 'string' &&
+    send.clientMessageId.length > 0
+      ? { clientMessageId: send.clientMessageId }
+      : {}),
+    ...(typeof send.sessionId === 'string'
+      ? parsePriorClientMessageIds(send.priorClientMessageIds)
+      : {}),
+    ...(typeof send.seq === 'number' && Number.isSafeInteger(send.seq) ? { seq: send.seq } : {}),
+    ...(typeof send.replySourceMessageId === 'string' && send.replySourceMessageId
+      ? { replySourceMessageId: send.replySourceMessageId }
+      : {}),
+    ...(send.unconfirmed === true ? { unconfirmed: true } : {}),
     ...parseSendMode(send),
     skills: parseList(send.skills, parseSkill),
     skillOrigin: typeof send.skillOrigin === 'string' ? send.skillOrigin : null,
