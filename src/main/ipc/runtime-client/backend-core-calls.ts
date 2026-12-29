@@ -1,3 +1,4 @@
+import type { AppearanceSetting } from '#shared/settings/appearance-menu'
 import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { RelayHistoryRecordSchema } from '../../observability/relay-history'
 import {
@@ -32,6 +33,7 @@ import {
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
+  toggleAppearance(key: AppearanceSetting): Promise<void>
   setPluginShortcuts(overrides: KeybindingOverrides, floating: boolean): Promise<void>
   prestageBunAotRuntime(version: string): Promise<void>
   trustFloatingDirectory(path: string): Promise<void>
@@ -71,6 +73,9 @@ export function createBackendDesktopCoreCalls(
   }
 
   return {
+    async toggleAppearance(key) {
+      await invoke({ call: 'toggleAppearance', args: { key } })
+    },
     async setPluginShortcuts(overrides, floating) {
       await invoke({ call: 'setPluginShortcuts', args: { overrides, floating } })
     },

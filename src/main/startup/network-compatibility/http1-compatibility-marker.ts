@@ -70,6 +70,16 @@ export function writeHttp1CompatibilityMarker(
   }
 }
 
+export function createHttp1CompatibilityMarkerSync(userDataPath: string, profileId: string) {
+  let previous: boolean | undefined
+  return (enabled: boolean): void => {
+    if (enabled !== previous) {
+      writeHttp1CompatibilityMarker(userDataPath, enabled, profileId)
+      previous = enabled
+    }
+  }
+}
+
 /** Recovery must discard the old authority's cached setting before publishing JSON authority. */
 export function invalidateHttp1CompatibilityMarker(userDataPath: string): void {
   rmSync(markerPath(userDataPath), { force: true })

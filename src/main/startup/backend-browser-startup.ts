@@ -1,3 +1,5 @@
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTeamBrowserExtensionsBlocked,
@@ -69,22 +71,25 @@ export function startBackendBrowserStartup(
     if (disposed || !areBackendTeamCapabilitiesKnown() || extensionsEnabled === undefined) {
       return
     }
-    const setting = extensionsEnabled
-    const enabled = setting && !isTeamBrowserExtensionsBlocked()
+    const enabled = extensionsEnabled && !isTeamBrowserExtensionsBlocked()
+    const stillCurrent = () =>
+      !disposed &&
+      areBackendTeamCapabilitiesKnown() &&
+      enabled === (extensionsEnabled && !isTeamBrowserExtensionsBlocked())
     if (appliedExtensionsEnabled === enabled) {
       return
     }
     if (appliedExtensionsEnabled === undefined) {
       const { initializeBrowserExtensionSupportIfEnabled } =
         await import('../browser/extensions/browser-extension-support')
-      if (disposed || extensionsEnabled !== setting) {
+      if (!stillCurrent()) {
         return
       }
       await initializeBrowserExtensionSupportIfEnabled({ enabled, attachToOpenPages })
     } else {
       const { switchBrowserExtensionSupport } =
         await import('../browser/extensions/browser-extension-startup')
-      if (disposed || extensionsEnabled !== setting) {
+      if (!stillCurrent()) {
         return
       }
       await switchBrowserExtensionSupport(enabled)
@@ -97,6 +102,10 @@ export function startBackendBrowserStartup(
       return
     }
     extensionsEnabled = enabled
+    queueExtensionChange()
+  }
+
+  function queueExtensionChange(): void {
     if (!getLoadedBrowserHub() && !isBrowserHubLoading()) {
       return
     }
@@ -106,6 +115,11 @@ export function startBackendBrowserStartup(
       .then(() => applyExtensions(true))
       .catch(() => console.warn('[browser-extensions] Could not configure browser extensions'))
   }
+
+  const stopFollowingPolicy = onTeamFeatureBlockChanged(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions,
+    queueExtensionChange
+  )
 
   configureBrowserHubStartup({
     orcaProfileId,
@@ -192,6 +206,7 @@ export function startBackendBrowserStartup(
         return
       }
       disposed = true
+      stopFollowingPolicy()
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)

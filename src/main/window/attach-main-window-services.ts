@@ -21,7 +21,6 @@ import type {
 } from '../pty/host-env/types'
 import { registerLazyDaemonManagementHandlers } from '../ipc/pty/ipc/lazy-pty-management-ipc'
 import { registerSshHandlers } from '../ipc/ssh/ssh'
-import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { hasWorkingUpdateAgents } from '../updater/lifecycle/update-agent-activity'
 import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecycle/worktree-lifecycle-event'
@@ -42,7 +41,10 @@ import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 import { registerDroppedPathPreparation } from './file-drop/dropped-path-preparation-ipc'
 import { installMainWindowPermissions } from './security/main-window-permissions'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
-import { cleanupClosedWindowBrowserGuests } from './browser-window-close-cleanup'
+import {
+  cleanupClosedWindowBrowserGuests,
+  clearBrowserTabMutes
+} from './browser-window-close-cleanup'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { errorMessage } from '../../shared/errors/error-message'
 import { registerAppReloadHandler } from './app-reload-ipc'
@@ -210,9 +212,7 @@ export async function attachMainWindowServices(
 
   const mainWebContentsId = mainWindow.webContents.id
   // A reloaded window starts with no tab muted; main's copy of its mutes follows.
-  mainWindow.webContents.on('did-navigate', () =>
-    getLoadedBrowserHub()?.browserManager.windowPageRows.clearTabMutes()
-  )
+  mainWindow.webContents.on('did-navigate', clearBrowserTabMutes)
   mainWindow.on('closed', () => {
     cleanupClosedWindowBrowserGuests(mainWebContentsId)
     detachMainPtyWindow(mainWindow)

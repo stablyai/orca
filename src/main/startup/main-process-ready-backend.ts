@@ -1,3 +1,4 @@
+import { createHttp1CompatibilityMarkerSync } from './network-compatibility/http1-compatibility-marker'
 import {
   installBackendBrowserLogin,
   installBackendCertificateHandler
@@ -141,6 +142,7 @@ export async function initializeBackendOwnedMainProcessReady(
     startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile),
     initializeBrowserClientHostId(profile.profileDirectory)
   ])
+  const syncHttp1 = createHttp1CompatibilityMarkerSync(canonicalUserDataPath, profile.profile.id)
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
   state.initialProxyApplicationReady = applyElectronProxySettings(
@@ -277,6 +279,7 @@ export async function initializeBackendOwnedMainProcessReady(
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next, updateUi) => {
         nativeSettings.applySettings(next)
+        syncHttp1(next.electronHttp1CompatibilityMode === true)
         if (updateUi) {
           nativeUiWrites.applyIncomingUi({ ...nativeSettings.getUI(), ...updateUi })
           snapshot.resolve()

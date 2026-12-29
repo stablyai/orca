@@ -1,5 +1,8 @@
 import { app, type BrowserWindow } from 'electron'
-import { cleanupClosedWindowBrowserGuests } from '../../window/browser-window-close-cleanup'
+import {
+  cleanupClosedWindowBrowserGuests,
+  clearBrowserTabMutes
+} from '../../window/browser-window-close-cleanup'
 import { createMainWindow, loadMainWindow } from '../../window/createMainWindow'
 import {
   recordCrashBreadcrumb,
@@ -233,6 +236,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const trayCreateFallback = setTimeout(createTray, TRAY_CREATE_FALLBACK_MS)
   trayCreateFallback.unref?.()
   const rendererWebContentsId = window.webContents.id
+  if (backendOwned) {
+    window.webContents.on('did-navigate', clearBrowserTabMutes)
+  }
   const onFirstWindowLoad = (): void => {
     clearExpectedRendererReload(rendererWebContentsId)
     recordCrashBreadcrumb('main_window_loaded')
