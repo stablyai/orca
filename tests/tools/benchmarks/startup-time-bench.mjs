@@ -199,7 +199,7 @@ function buildLaunchEnvironment({ fixtureDir, githubRepos, ghShimDir }) {
   mkdirSync(isolatedHome, { recursive: true })
   const env = {
     ...process.env,
-    ...detachedDesktopSession(process.env, fixtureDir),
+    ...detachedDesktopSession(process.env),
     ORCA_STARTUP_DIAGNOSTICS: '1',
     ORCA_E2E_USER_DATA_DIR: fixtureDir,
     HOME: isolatedHome,

@@ -53,7 +53,7 @@ const childEnv = { ...process.env }
 delete childEnv.CODEX_HOME
 delete childEnv.ORCA_CODEX_HOME
 Object.assign(childEnv, {
-  ...detachedDesktopSession(childEnv, profileDir),
+  ...detachedDesktopSession(childEnv),
   // Prevent disposable pairing smoke from reading/mutating developer’s default Codex profile.
   ORCA_DEV_USER_DATA_PATH: profileDir,
   HOME: isolatedHome,

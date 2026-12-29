@@ -126,7 +126,7 @@ function isolatedEnv(runDir, userDataDir) {
   )
   return {
     ...env,
-    ...detachedDesktopSession(env, gateRunDir),
+    ...detachedDesktopSession(env),
     ...(virtualDisplay
       ? { DISPLAY: virtualDisplay.display, ORCA_E2E_HEADFUL: '1' }
       : { ORCA_E2E_HEADLESS: '1' }),

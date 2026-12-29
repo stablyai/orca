@@ -19,7 +19,7 @@ export function prepareAgentLaunchSmoke(folder, userDataDir) {
   )
   // An empty home and a plain shell keep this machine's own agents off the server's PATH.
   return {
-    ...detachedDesktopSession(process.env, folder),
+    ...detachedDesktopSession(process.env),
     HOME: folder,
     SHELL: '/bin/sh',
     PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}`

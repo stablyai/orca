@@ -56,7 +56,7 @@ export function isolatedHomeEnvironment(env, parentDir) {
   )
   return {
     ...Object.fromEntries(kept),
-    ...detachedDesktopSession(env, parentDir),
+    ...detachedDesktopSession(env),
     HOME: home,
     USERPROFILE: home,
     // macOS login resets HOME to the native account before the shell starts.
