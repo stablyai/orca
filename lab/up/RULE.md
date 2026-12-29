@@ -172,3 +172,6 @@ message or session, a leftover process, an app that doesn't open or quit. Linux 
 
 Main with the fix on Windows x64 (52576727949): not blocking. Nothing repeated or missing in 20 upgrade, 20 reverse, 5 control; every step passed; one
 service and no leftover after each last quit. v1.4.327 on Windows: rounds 6401 on, same rule, started before any result of v1.4.327 was read.
+
+v1.4.327 on Linux x64 (52585439475): repeats after 4 of 20 upgrades and 4 of 20 reverse, control 1 of 5; no line missing, nothing else failed, nothing left
+over. So it blocks by the rule on repeats alone. v1.4.327 on the arm64 Mac: rounds 6501 to 6520, 5 of them with control, same rule.

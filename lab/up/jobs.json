@@ -1,29 +1,11 @@
 {
-  "note": "the published 1.4.327: upgrade and back, Windows",
+  "note": "the published 1.4.327: upgrade and back, arm64 Mac, first half",
   "jobs": [
     {
-      "os": "windows-2025",
-      "rounds": "6401 6402 6403 6404 6405",
+      "os": "macos-15",
+      "rounds": "6501 6502 6503 6504 6505 6506 6507 6508 6509 6510",
       "kinds": "upgrade reverse",
-      "control": "6401 6402"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6406 6407 6408 6409 6410",
-      "kinds": "upgrade reverse",
-      "control": "6406"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6411 6412 6413 6414 6415",
-      "kinds": "upgrade reverse",
-      "control": "6411"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6416 6417 6418 6419 6420",
-      "kinds": "upgrade reverse",
-      "control": "6416"
+      "control": "6501 6502 6503"
     }
   ]
 }
