@@ -80,7 +80,6 @@ export function ActivityStatusGroupHeader({
   onToggle,
   className
 }: {
-  /** Only the count of `threads` is drawn, so the inbox heads its own rows with this too. */
   group: Pick<ActivityThreadGroup, 'label' | 'state'> & { threads: readonly unknown[] }
   collapsed?: boolean
   onToggle?: () => void

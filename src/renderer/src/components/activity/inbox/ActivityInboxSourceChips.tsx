@@ -1,18 +1,13 @@
 import React from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
+import { updateScrollFade } from '@/lib/dom/horizontal-scroll-fade'
 import type { ActivitySourceFilter } from './use-activity-source-filter'
 import { ActivityInboxSourceFace } from './ActivityInboxSourceFace'
 
-// Source keys carry a prefix, so this never names a source.
+// Source keys carry a kind, so this never names a source.
 const ALL = 'all'
 
-function updateScrollFade(row: HTMLElement): void {
-  row.toggleAttribute('data-fade-start', row.scrollLeft > 1)
-  row.toggleAttribute('data-fade-end', row.scrollLeft + row.clientWidth + 1 < row.scrollWidth)
-}
-
-/** Fades the strip's edges that hide chips, as the row or its strip (chips coming, going, renamed) resizes. */
 function followScrollFade(row: HTMLDivElement | null): (() => void) | undefined {
   if (!row) {
     return undefined
@@ -27,14 +22,9 @@ function followScrollFade(row: HTMLDivElement | null): (() => void) | undefined 
 }
 
 function ChipCount({ count }: { count: number }): React.JSX.Element {
-  return (
-    <span className="text-2xs leading-none font-normal tabular-nums text-muted-foreground">
-      {count}
-    </span>
-  )
+  return <span className="text-2xs leading-none font-normal tabular-nums opacity-70">{count}</span>
 }
 
-/** All, then one chip per source at the chosen level with rows, in one strip that scrolls sideways; none for one. */
 export function ActivityInboxSourceChips({
   filter
 }: {
@@ -52,14 +42,14 @@ export function ActivityInboxSourceChips({
         onScroll={(event) => updateScrollFade(event.currentTarget)}
         className="min-w-0 overflow-x-auto scrollbar-none mask-[linear-gradient(to_right,transparent,black_var(--fade-start,0px),black_calc(100%_-_var(--fade-end,0px)),transparent)] data-fade-start:[--fade-start:16px] data-fade-end:[--fade-end:72px]"
       >
-        {/* Room after the last chip, so it can scroll clear of the fade. */}
         <div className="w-max pr-14">
           <ToggleGroup
             type="single"
             value={selected ?? ALL}
-            // Clicking the selected chip again keeps it selected.
             onValueChange={(value) => value && onSelect(value === ALL ? null : value)}
-            variant="filter-pill"
+            variant="chip-filter"
+            size="toolbar-compact"
+            spacing={1}
             aria-label={t('activityInbox.sources.chips', 'Sources')}
           >
             <ToggleGroupItem value={ALL}>

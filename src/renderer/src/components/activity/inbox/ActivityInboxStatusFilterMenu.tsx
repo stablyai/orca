@@ -1,15 +1,9 @@
 import React from 'react'
-import { Check, ChevronDown, ListFilter } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Check, ListFilter } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
+import { ActivityInboxMenuTrigger } from './ActivityInboxMenuTrigger'
 
 export function ActivityInboxStatusFilterMenu({
   statusFilter,
@@ -29,32 +23,20 @@ export function ActivityInboxStatusFilterMenu({
         })
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant={statusFilter === 'all' ? 'outline' : 'default'}
-              size="xs"
-              // Only a long translated label may truncate; Unreads going icon-only leaves room for the English ones.
-              className={statusFilter === 'all' ? undefined : 'min-w-0 shrink'}
-              aria-label={triggerLabel}
-            >
-              <ListFilter className="size-3" />
-              {/* A filter restored from last time names itself; the narrow sidebar keeps the icon only. */}
-              {statusFilter === 'all' ? null : (
-                <span className="min-w-0 truncate @max-[232px]:sr-only">
-                  {statusLabels[statusFilter]}
-                </span>
-              )}
-              <ChevronDown className="size-3" />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
-          {triggerLabel}
-        </TooltipContent>
-      </Tooltip>
+      <ActivityInboxMenuTrigger
+        label={triggerLabel}
+        active={statusFilter !== 'all'}
+        icon={ListFilter}
+        // Only a long translated label may truncate; Unreads going icon-only leaves room for the English ones.
+        className={statusFilter === 'all' ? undefined : 'min-w-0 shrink'}
+      >
+        {/* A filter restored from last time names itself; the narrow sidebar keeps the icon only. */}
+        {statusFilter === 'all' ? null : (
+          <span className="min-w-0 truncate @max-[232px]:sr-only">
+            {statusLabels[statusFilter]}
+          </span>
+        )}
+      </ActivityInboxMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-40">
         <StatusFilterItem
           label={t('activityInbox.statusAllFull', 'All statuses')}

@@ -18,7 +18,6 @@ function createSelectedBotsSelector() {
   }
 }
 
-/** The listed bots named by `botKeys`, joined by `\u0001`. */
 export function useBotsByKey(botKeys: string): ReadonlyMap<string, Bot> {
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
   const [selectBots] = useState(createSelectedBotsSelector)

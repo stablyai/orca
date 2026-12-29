@@ -8,7 +8,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
+import type { ActivityInboxGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { ActivityInboxGroupByMenu } from './ActivityInboxGroupByMenu'
+import { ActivityInboxSourceMenu } from './ActivityInboxSourceMenu'
+import type { ActivitySourceFilter } from './use-activity-source-filter'
 import { ActivityInboxBulkActions, type ActivityInboxBulkAction } from './ActivityInboxBulkActions'
 import { ActivityInboxPickControl, type ActivityInboxPickPreset } from './ActivityInboxPickControl'
 import { ActivityInboxSearchField } from './ActivityInboxSearchField'
@@ -26,6 +29,8 @@ export function ActivityInboxToolbar({
   statusFilter = 'all',
   onStatusFilterChange,
   sourceFilter,
+  groupBy,
+  onGroupByChange,
   searchQuery = '',
   onSearchQueryChange,
   onPickAll,
@@ -43,8 +48,9 @@ export function ActivityInboxToolbar({
   onUnreadsOnlyChange: (on: boolean) => void
   statusFilter?: ActivityInboxStatusFilter
   onStatusFilterChange?: (filter: ActivityInboxStatusFilter) => void
-  /** The Show menu, which keeps its own state. */
-  sourceFilter?: React.ReactNode
+  sourceFilter?: ActivitySourceFilter
+  groupBy?: ActivityInboxGroupBy
+  onGroupByChange?: (groupBy: ActivityInboxGroupBy) => void
   searchQuery?: string
   onSearchQueryChange?: (query: string) => void
   /** The checkbox: picks every pickable row, or none once all are picked. */
@@ -159,8 +165,10 @@ export function ActivityInboxToolbar({
               />
             ) : null}
 
-            {sourceFilter}
-            <ActivityInboxGroupByMenu />
+            {sourceFilter ? <ActivityInboxSourceMenu filter={sourceFilter} /> : null}
+            {groupBy && onGroupByChange ? (
+              <ActivityInboxGroupByMenu groupBy={groupBy} onChange={onGroupByChange} />
+            ) : null}
 
             {onSearchQueryChange ? (
               <div className="ml-auto shrink-0">
