@@ -67,9 +67,9 @@ function compactRow(row: string): string {
   )
 }
 
-/** Leaves the row's indentation and the text beside escaped pipes alone. */
+/** Leaves the row's indentation and escaped pipes alone, and a backslash apart from its pipe. */
 function withoutPipeSpaces(compact: string): string {
-  return compact.replace(/(\S) (?=\|)/g, '$1').replace(/(^|[^\\])\| /g, '$1|')
+  return compact.replace(/([^\s\\]) (?=\|)/g, '$1').replace(/(^|[^\\])\| /g, '$1|')
 }
 
 /** The serializer pads every table to its column widths. Returns a function that removes that padding
