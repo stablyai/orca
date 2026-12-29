@@ -5,6 +5,7 @@ import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -37,6 +38,11 @@ import { shownCombinedDiffSaves } from './shown-combined-diff-saves'
 function isSavedWithoutText(section: DiffSection): boolean {
   return !section.dirty && !!section.diffResult && isPrunedTextDiffResult(section.diffResult)
 }
+
+const canAutoSave = (section: DiffSection): boolean => section.dirty && !section.saveConflict
+
+const textsToAutoSave = (sections: readonly DiffSection[]): string[] =>
+  sections.filter(canAutoSave).map((section) => section.modifiedContent)
 
 export function useCombinedDiffSectionSave({
   file,
@@ -317,10 +323,11 @@ export function useCombinedDiffSectionSave({
   const autoSaveDelayMs = useAppStoreKey('settings', (settings) =>
     settings?.editorAutoSave ? normalizeAutoSaveDelayMs(settings.editorAutoSaveDelayMs) : null
   )
+  // Stays the same while sections load or fold, so only typing starts the pause again.
+  const unsavedTexts = useShallow(textsToAutoSave)(sections)
   // The autosave controller saves the drafts of open files; text typed here is only in the sections.
   useEffect(() => {
-    const canAutoSave = (s: DiffSection): boolean => s.dirty && !s.saveConflict
-    if (autoSaveDelayMs === null || !sections.some(canAutoSave)) {
+    if (autoSaveDelayMs === null || unsavedTexts.length === 0) {
       return
     }
     const timer = window.setTimeout(() => {
@@ -332,7 +339,7 @@ export function useCombinedDiffSectionSave({
       })
     }, autoSaveDelayMs)
     return () => window.clearTimeout(timer)
-  }, [autoSaveDelayMs, saveSection, sections, sectionsRef])
+  }, [autoSaveDelayMs, saveSection, sectionsRef, unsavedTexts])
 
   const handleSectionSaveRef = useRef(handleSectionSave)
   useLayoutEffect(() => {

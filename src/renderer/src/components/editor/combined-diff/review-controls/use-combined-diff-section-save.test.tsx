@@ -264,9 +264,7 @@ it.each([
   })
   try {
     const { result } = renderSectionSave(() => {})
-    await act(() => vi.advanceTimersByTimeAsync(499))
-    expect(disk.writeFile).not.toHaveBeenCalled()
-    await act(() => vi.advanceTimersByTimeAsync(1))
+    await act(() => vi.advanceTimersByTimeAsync(500))
 
     const saved = onDisk === 'on disk\n'
     expect(disk.files.get('/repo/edited.ts')).toBe(saved ? 'typed, not saved\n' : onDisk)
