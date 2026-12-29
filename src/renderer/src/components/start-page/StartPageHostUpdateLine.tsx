@@ -104,6 +104,13 @@ export function StartPageHostUpdateLine({
         {t('startPage.hostUpdate.sendsAfter', 'Stay here to send once {{host}} is back', {
           host: waitingFor
         })}
+        {/* The button that shows this has no focus and is not read out. */}
+        <span className="sr-only">
+          {' '}
+          {update?.running
+            ? lineText(update, t)
+            : t('startPage.hostUpdate.gettingReady', 'Getting ready')}
+        </span>
       </Line>
     )
   }
