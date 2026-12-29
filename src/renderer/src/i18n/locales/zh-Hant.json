@@ -446,7 +446,23 @@
       "filter": "篩選",
       "doneThreads": "已標記完成的討論串",
       "plainTerminals": "一般終端機",
-      "closedThreads": "已關閉的討論串"
+      "closedThreads": "已關閉的討論串",
+      "intro": {
+        "title": "從任何地方開始，在討論串中追蹤",
+        "body": "輸入任務，並選擇執行位置。全新的討論串檢視會列出你在所有工作區中的聊天。",
+        "task": "修正結帳錯誤",
+        "workspace": "checkout-fix",
+        "otherTask": "顯示購物車商品數量",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "新功能：討論串檢視",
+        "threadsBody": "所有聊天都在同一個清單中。",
+        "seeThreads": "顯示討論串",
+        "backTitle": "隨時可以切換回來",
+        "settingPath": "設定 › 實驗性 › 統一側邊欄",
+        "close": "關閉",
+        "failed": "無法儲存新的側邊欄設定。請再試一次。",
+        "laterTitle": "隨時可以試用討論串檢視"
+      }
     }
   },
   "app": {
@@ -621,6 +637,10 @@
     },
     "request": {
       "pairedServerWorkspace": "此工作區在配對伺服器上執行。請使用該伺服器的瀏覽器分頁。",
+      "pairedServerWorkspaceCreate": "此工作區在配對伺服器上執行。請使用該伺服器的瀏覽器分頁，或加上 --on-this-device，透過這台電腦的網路開啟頁面。",
+      "wslHostNotRunning": "此工作區的 WSL 主機目前未執行。請在 Orca 中開啟此工作區以啟動主機。",
+      "notOnThisDevice": "此工作區無法在這台裝置上開啟分頁。請移除 --on-this-device，改用此工作區本身的瀏覽器設定。",
+      "noWorkspaceForWslFolder": "Orca 的清單中沒有任何工作區包含 {{folder}}。請加上 --worktree 來指定工作區。",
       "floatingWorkspaceDisabled": "這台電腦已停用浮動工作區。"
     },
     "newTab": {
@@ -2665,7 +2685,12 @@
       "signInFailedDetail": "瀏覽器仍已開啟該頁面。請在該處登入以繼續。"
     },
     "mobile": {
-      "teamDisabledRelay": "你的團隊已關閉 Orca Relay。請使用區域網路。"
+      "teamDisabledRelay": "你的團隊已關閉 Orca Relay。請使用區域網路。",
+      "viewsBanner": {
+        "title": "行動版即將推出討論串",
+        "body": "工作區和 Bots 目前已可在行動版使用。討論串將在下次應用程式更新時推出。",
+        "eta": "預計推出日期：{{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "你的團隊已關閉電腦控制。"
@@ -17689,7 +17714,6 @@
               "loadFailedOnMachine": "無法從 {{machine}} 載入：{{detail}}",
               "content": {
                 "755be805f6": "沒有留言",
-                "751f7c6e5c": "顯示每個來源的前 100 則留言",
                 "94557d68e2": "留言",
                 "3fff651d32": "新增 PR 留言",
                 "ea9fd5ed6a": "開始對話...",
@@ -17704,7 +17728,6 @@
                 "d3923d18fe": "前往留言",
                 "1abb17aac9": "更多",
                 "74c6885b8a": "更多留言動作",
-                "cbcc4ab3db": "顯示前 100 項檢查",
                 "0dca6bfab5": "開啟檢查詳細資訊",
                 "991f50c7e4": "尚未設定任何檢查",
                 "checksUnresolvedStripHint": "這些檢查完成後沒有得出通過或失敗的結論。",
@@ -27187,6 +27210,9 @@
           "threads": "扁平的代理程式清單",
           "workspaces": "依 git worktree 分組的代理程式",
           "example": "範例",
+          "exampleRedirectTask": "修正重新導向迴圈",
+          "exampleTestsTask": "新增登入測試",
+          "exampleThemeTask": "更新佈景主題色彩",
           "done": "完成"
         }
       }
@@ -30722,6 +30748,9 @@
       "processRunning": "停止該程式（例如開發伺服器或編輯器），然後重新檢查。",
       "agentNotResumable": "在其終端機中結束該代理程式，然後重新檢查。",
       "unverifiable": "請稍候，然後重新檢查。Orca 不會為了移動而停止任何項目。",
+      "closeTerminal": "關閉此終端機，然後重新檢查。",
+      "closeTerminals": "關閉這些終端機，然後重新檢查。",
+      "endTerminalsNoTab": "在狀態列中開啟資源管理員，結束這些專案中沒有分頁的終端機，然後重新檢查。",
       "wait": "等待其完成，然後重新檢查。",
       "scrollbackTooLarge": "清除這些終端機中的輸出，然後重新檢查。"
     },
@@ -37057,6 +37086,7 @@
     "openElsewhere": "此工作區已在其他視窗中開啟。請在該視窗中建立討論串。",
     "loading": "請等設定載入完成後再試一次。",
     "host": "此主機不支援沒有專案的討論串。請在已開啟的工作區中建立討論串。",
+    "hostPending": "請等待 Orca 驗證此主機，然後再試一次。",
     "homeError": "無法建立沒有專案的討論串。",
     "noAgent": "請在設定中選擇可用的預設代理程式，再建立討論串。",
     "moved": "工作區的主機已變更，請再試一次。",
@@ -37359,6 +37389,10 @@
     "showClosedIssues": "顯示已關閉的議題",
     "showClosedPullRequests": "顯示已合併與已關閉",
     "noTypedSources": "尚無議題或 PR",
+    "hostNeedsProject": "需要專案",
+    "hostChanged": "此主機已變更。傳送前請重新選擇主機。",
+    "chooseDraftHost": "傳送前，請為此草稿選擇主機。",
+    "hostUnavailable": "此主機無法使用。請選擇其他主機。",
     "hostUpdate": {
       "updateAndSend": "更新並傳送",
       "updateAndStart": "更新並開始",
@@ -37404,6 +37438,9 @@
     "unsaved": "請先儲存此檔案，再將其移到其他視窗。",
     "alreadyOpen": "此檔案已在該工作區中開啟。",
     "failed": "無法將分頁移到該工作區。",
-    "otherHost": "分頁只能在同一主機上的工作區之間移動。"
+    "otherHost": "分頁只能在同一主機上的工作區之間移動。",
+    "menuItem": "移至工作區…",
+    "title": "將分頁移至工作區",
+    "description": "選擇同一主機上的工作區。"
   }
 }

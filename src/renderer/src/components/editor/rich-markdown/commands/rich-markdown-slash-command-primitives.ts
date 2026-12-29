@@ -98,8 +98,14 @@ export function insertCodeBlock(editor: Editor, language: string, text: string):
     }
     const node = codeBlockType.create({ language }, text ? state.schema.text(text) : undefined)
     const tr = state.tr.replaceSelectionWith(node).scrollIntoView()
-    const cursor = tr.selection.from + 1
-    tr.setSelection(TextSelection.create(tr.doc, cursor, cursor))
+    // The insertion leaves the selection in the text after the block, not in the block.
+    let cursor = tr.selection.from
+    tr.mapping.maps.at(-1)?.forEach((_oldStart, _oldEnd, start, end) =>
+      tr.doc.nodesBetween(start, end, (child, pos) => {
+        cursor = child.type === codeBlockType ? pos + 1 : cursor
+      })
+    )
+    tr.setSelection(TextSelection.create(tr.doc, cursor))
     dispatch?.(tr)
     return true
   })
