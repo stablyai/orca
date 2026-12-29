@@ -281,9 +281,13 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           project: issue.project,
           children: issue.subIssues ?? []
         })
-        // Hosts leave createdAt, which orders the list, out of this read.
+        // Hosts leave createdAt, which orders the list, out of this read; a partial one has no state name.
         const refreshed = (task: Extract<TaskItem, { provider: 'linear' }>) =>
-          createLinearTask({ ...issue, createdAt: issue.createdAt ?? task.source.createdAt })
+          createLinearTask({
+            ...issue,
+            state: issue.state.name ? issue.state : task.source.state,
+            createdAt: issue.createdAt ?? task.source.createdAt
+          })
         hydrateActionItem((current) => {
           if (current?.provider !== 'linear' || current.source.id !== issue.id) {
             return current
@@ -292,7 +296,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           const nextChildren = issue.subIssues ?? []
           const alreadyHydrated =
             current.title === issue.title &&
-            current.status === issue.state.name &&
+            (!issue.state.name || current.status === issue.state.name) &&
             current.updatedAt === issue.updatedAt &&
             current.source.project?.id === issue.project?.id &&
             currentChildren.length === nextChildren.length &&
