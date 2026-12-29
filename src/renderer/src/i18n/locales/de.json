@@ -3586,6 +3586,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Ladekreise und pulsierende Anzeigen bewegen sich weiter, ohne für jedes Bild das ganze Fenster aufzuwecken. Das spart CPU und Akku, während Agenten arbeiten. Zum Anwenden neu starten.",
+        "killSwitched": "Von Orca für alle Benutzer pausiert, weil ein bekanntes Problem vorliegt.",
+        "paused": "Für diese Version nach Grafikabstürzen pausiert. Zum erneuten Versuch deaktivieren und wieder aktivieren.",
+        "active": "In dieser Sitzung aktiv.",
+        "restartBanner": "Starte Orca neu, um die Änderung anzuwenden.",
+        "restartNow": "Jetzt neu starten",
+        "title": "Native Animationen",
+        "description": "Verbraucht weniger CPU und Akku für Ladekreise und andere Ladeanimationen.",
+        "kw": {
+          "spinner": "Ladekreis",
+          "animation": "Animation",
+          "battery": "Akku",
+          "cpu": "CPU"
+        }
+      },
       "unifiedSidebar": {
         "title": "Einheitliche Seitenleiste",
         "description": "Threads und Arbeitsbereiche teilen sich eine Liste in der Seitenleiste, und „Neu“ öffnet eine Startseite statt des Erstellen-Dialogs. Ersetzt den Bereich „Threads“. Der Thread-Verlauf bleibt auf diesem Computer.",
@@ -5964,7 +5980,8 @@
         "a26a48252e": "Anzeigeeigenschaften",
         "5d2d835467": "Sortierung",
         "5659da12fc": "Gruppierung",
-        "9c57663908": "Ansicht",
+        "9c57663908": "Ansehen",
+        "viewNoun": "Ansicht",
         "af377b13b1": "{{value0}}-Ansicht",
         "d47248df4d": "Linear-Ansichtsmodus",
         "f397d513e3": "Zurück",
@@ -23397,7 +23414,7 @@
         "commandRefused": "Dieser Befehl wurde nicht ausgeführt.",
         "commandRefusedTryAgain": "Dieser Befehl wurde nicht ausgeführt. Erneut versuchen.",
         "contextFull": "Der Kontext ist voll.",
-        "contextFullNotFreed": "Der Kontext ist voll, und die Komprimierung konnte nicht genug Platz schaffen. Starten Sie einen neuen Chat oder kürzen Sie große Anweisungsdateien wie CLAUDE.md.",
+        "contextFullNotFreed": "Der Kontext ist voll, und die Komprimierung konnte nicht genug Platz schaffen. Starte einen neuen Chat oder kürze große Anweisungsdateien wie CLAUDE.md.",
         "compactionFailed": "Die Komprimierung ist fehlgeschlagen.",
         "compactionFailedQuoted": "Die Komprimierung ist fehlgeschlagen: {{detail}}.",
         "compactionTooFewMessages": "Die Komprimierung ist fehlgeschlagen: Es gibt zu wenige frühere Nachrichten zum Komprimieren.",
@@ -26122,10 +26139,8 @@
         "equalizeSplitsDescription": "Platz in einer Zeile oder Spalte beim Teilen oder Schließen eines Bereichs gleichmäßig verteilen.",
         "balance": "ausgleichen",
         "equalizeSplitsFailed": "Die gleichmäßige Verteilung der Terminal-Teilungen konnte nicht deaktiviert werden.",
-        "equalizeSplitsNotice": "Der Platz wird jetzt gleichmäßig auf geteilte Terminals verteilt.",
-        "equalizeSplitsNoticeBody": "Orca verteilt den Platz in der gesamten Zeile oder Spalte neu, wenn du einen Bereich teilst oder schließt.",
-        "equalizeSplitsDiagram": "Ein Bereich nahm früher die Hälfte des Platzes ein und zwei Bereiche jeweils ein Viertel. Jetzt erhält jeder Bereich ein Drittel.",
-        "settingsLink": "Einstellungen › Terminal",
+        "equalizeSplitsNotice": "Bereiche sind jetzt gleich groß",
+        "equalizeSplitsNoticeBody": "Auch nach dem Teilen oder Schließen.",
         "turnOff": "Deaktivieren",
         "copyTrimsGutterDescription": "Nur führende Leerzeichen entfernen, die alle ausgewählten Zeilen gemeinsam haben.",
         "copyOnSelectDescription": "Ausgewählten Text in Terminals und Chats automatisch kopieren.",
@@ -28950,7 +28965,6 @@
       "noWsl": "WSL ist auf diesem Host nicht verfügbar.",
       "order": "Ziehen, um die Priorität festzulegen, wenn Claude, Codex oder Antigravity zwei oder mehr gespeicherte Konten hat. Du kannst weiterhin manuell zu pausierten Konten wechseln.",
       "pending": "Schließe die aktuelle Anmeldung zuerst ab oder brich sie ab.",
-      "reapply": "Konto erneut anwenden",
       "refresh": "Claude- und Codex-Nutzung aktualisieren",
       "restart": "Berechtigte Sitzungen werden mit dem neuen Konto neu gestartet, wobei laufende Arbeiten unterbrochen werden.",
       "restartAgy": "Aktive Sitzungen beenden ihre Arbeit und starten neu. Sitzungen ohne gespeicherten Chat starten einen neuen.",
@@ -30493,6 +30507,11 @@
       "title": "Orca im sicheren Grafikmodus neu starten?",
       "message": "Der Grafikprozess von Orca ist wiederholt abgestürzt.",
       "detail": "Der sichere Grafikmodus deaktiviert die Hardwarebeschleunigung und WebGL für diese Orca-Version. Terminals und 3D-Inhalte werden möglicherweise langsamer dargestellt. „Weiterlaufen lassen“ lässt die Grafikeinstellungen unverändert."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Neu starten",
+      "title": "Orca ohne native Animationen neu starten?",
+      "detail": "Native Animationen sind experimentell und könnten die Ursache sein. Sie bleiben ab dem nächsten Start deaktiviert, bis Orca aktualisiert wird oder du sie in den Einstellungen wieder einschaltest."
     }
   },
   "localBuild": {
@@ -33748,7 +33767,8 @@
       "yourComputer": "deinem Computer",
       "reachDiscord": "Als {{name}} in Discord posten",
       "reachTelegram": "Als {{name}} in Telegram posten",
-      "reachLark": "Als {{name}} in Feishu / Lark posten"
+      "reachLark": "Als {{name}} in Feishu / Lark posten",
+      "reachTeams": "Als {{name}} in Microsoft Teams posten"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",
@@ -35765,6 +35785,7 @@
         "retry": "Erneut versuchen",
         "details": "Details",
         "waiting": "Schließe die Anmeldung bei Microsoft in deinem Browser ab…",
+        "stoppedHelp": "Nutze dein Arbeitskonto. Falls Microsoft dich trotzdem aufhält, schick deinem Admin diese Nachricht.",
         "nothingNew": "Noch nichts Neues von Teams."
       },
       "problem": {
@@ -35840,6 +35861,63 @@
         "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
         "unknownBot": "Orca Cloud kennt diesen Assistenten nicht. Versuche es in einer Minute noch einmal.",
         "otherHost": "Dieser Assistent gehört zu einem anderen Computer. Verbinde ihn dort."
+      },
+      "status": {
+        "attention": "Braucht Aufmerksamkeit",
+        "waitingAdmin": "Wartet auf Admin",
+        "making": "Wird eingerichtet"
+      },
+      "connection": {
+        "stopped": "{{name}} kann gerade nicht in Teams antworten.",
+        "connected": "verbunden",
+        "connectedByYou": "von dir verbunden",
+        "waitingAdmin": "Ein Admin der Firma muss handeln, bevor {{name}} in Teams antworten kann.",
+        "openSetup": "Einrichtung öffnen",
+        "addCompany": "Zu einer weiteren Firma hinzufügen",
+        "addCompanyShort": "Firma hinzufügen"
+      },
+      "whoCanAsk": {
+        "place": "den Teams von {{name}}",
+        "noMatchDetail": "Nur Personen aus einem Team, in dem du mit {{name}} bist, können hinzugefügt werden. Alle anderen erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten.",
+        "outsiders": "Alle anderen bei {{company}} erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten.",
+        "outsidersUnnamed": "Alle anderen in deiner Firma erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten.",
+        "notYet": "Schließe zuerst die Einrichtung ab, um auszuwählen, wer {{name}} in Teams fragen kann."
+      },
+      "howToAsk": "Erwähne <code>@{{name}}</code> in einem Kanal, in dem er ist, oder schick ihm eine Direktnachricht.",
+      "disconnect": {
+        "title": "{{name}} von {{company}} trennen?",
+        "unfinished": "Damit endet die Einrichtung von {{name}} in Teams.",
+        "note": "{{name}} antwortet sofort nicht mehr in Teams. Er bleibt in der Liste der Teams-Apps deiner Firma, bis ein Admin ihn dort entfernt.",
+        "confirm": "Trennen",
+        "from": "Von {{company}} trennen…",
+        "menu": "Trennen…"
+      },
+      "left": {
+        "title": "{{name}} ist getrennt",
+        "from": "von {{company}}",
+        "entries": "Er antwortet nicht mehr. Zwei Einträge sind übrig, die nur ein Admin von {{company}} löschen kann.",
+        "entriesUnnamed": "Er antwortet nicht mehr. Zwei Einträge sind übrig, die nur ein Admin deiner Firma löschen kann.",
+        "message": "Der Assistent {{name}} wird in Microsoft Teams nicht mehr verwendet.\nBitte lösche ihn im Teams Admin Center unter „Apps verwalten“ und seine Identität in Microsoft Entra: {{link}}"
+      },
+      "itsMe": {
+        "title": "Verbinde dein Microsoft-Konto",
+        "why": "damit deine Assistenten dich in Teams erkennen",
+        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
+        "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
+        "goBack": "Geh zurück zu Teams und frag noch einmal.",
+        "done": "Dein Microsoft-Konto ist verbunden"
+      },
+      "update": {
+        "button": "In Teams aktualisieren",
+        "old": "In Teams steht noch der alte Name oder das alte Bild von {{name}}.",
+        "title": "{{name}} in Teams aktualisieren",
+        "how": "Teams zeigt noch den alten Namen und das alte Bild. Dein Teams-Admin aktualisiert sie mit dieser Datei.",
+        "message": "Bitte aktualisiere den Assistenten {{name}} im Teams Admin Center: Öffne ihn unter „Apps verwalten“, wähle „Datei hochladen“ und dann die angehängte Datei.",
+        "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr."
+      },
+      "unreadable": {
+        "team": "{{name}} kann frühere Nachrichten in {{team}} nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen.",
+        "unnamed": "{{name}} kann frühere Nachrichten in einem Team nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen."
       }
     }
   },
