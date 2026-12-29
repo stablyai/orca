@@ -215,6 +215,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           )}
         >
           <ProjectSecretsMissingBanner
+            key={`${props.activeWorktree.hostId}:${props.activeWorktree.projectId ?? props.activeWorktree.repoId}`}
             repoId={props.activeWorktree.repoId}
             projectId={props.activeWorktree.projectId}
             hostId={props.activeWorktree.hostId}
