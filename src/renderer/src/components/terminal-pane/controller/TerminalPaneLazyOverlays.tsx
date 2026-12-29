@@ -108,7 +108,7 @@ export function TerminalPaneLazyOverlays({
     setQuickCommandEditorOpen
   } = dialogs
   const { sessionStateSaveFailureMessage, setSessionStateSaveFailureMessage } = errors
-  const { dismissTerminalError } = ptyCallbacks
+  const { dismissTerminalError, onPtyErrorClearedRef } = ptyCallbacks
   const { saveQuickCommand } = quickCommands
   const { openDiskSpaceAnalyzer } = startupActions
   const { handleRequestClosePane } = closeActions
@@ -172,8 +172,11 @@ export function TerminalPaneLazyOverlays({
             const started = await startWslHostAndReloadProjects(connectTarget)
             if (started) {
               // A pane waiting to start goes on by itself; only one refused as it attached needs this.
-              for (const transport of paneTransportsRef.current.values()) {
-                transport.reopenAfterHostReturned?.(RUNTIME_IDLE_STOPPED_MESSAGE)
+              for (const [paneId, transport] of paneTransportsRef.current) {
+                if (transport.reopenAfterHostReturned?.(RUNTIME_IDLE_STOPPED_MESSAGE)) {
+                  transport.notifyErrorSurfaceDismissed?.(RUNTIME_IDLE_STOPPED_MESSAGE)
+                  onPtyErrorClearedRef.current(paneId, RUNTIME_IDLE_STOPPED_MESSAGE)
+                }
               }
             }
             return started

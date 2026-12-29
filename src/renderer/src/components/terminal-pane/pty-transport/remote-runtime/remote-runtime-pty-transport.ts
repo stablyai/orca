@@ -2369,8 +2369,8 @@ export function createRemoteRuntimePtyTransport(
     getRecoveryState,
 
     // Why: dedup exists to stop one outage spamming the surface; once the user dismisses it, the next occurrence is new information again.
-    notifyErrorSurfaceDismissed() {
-      shownErrors.dismissAll()
+    notifyErrorSurfaceDismissed(message) {
+      shownErrors.dismiss(message)
     },
 
     wakeForUse: (askedToReconnect) => userWake.ask(askedToReconnect ? 'reconnect' : 'reveal'),

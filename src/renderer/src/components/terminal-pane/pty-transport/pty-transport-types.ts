@@ -297,8 +297,8 @@ export type PtyTransport = {
   isHoldingInput?: () => boolean
   /** Input sent now goes out, even while a reattach still waits for its snapshot to be connected. */
   takesInput?: () => boolean
-  /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
-  notifyErrorSurfaceDismissed?: () => void
+  /** The error surface (or only `message`) is gone; the next occurrence of the same message must surface again. */
+  notifyErrorSurfaceDismissed?: (message?: string) => void
   getPtyId: () => string | null
   /** The process behind the PTY id, once its host named it; a reattach can change either one. */
   getPtyIncarnationId?: () => string | null
