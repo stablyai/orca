@@ -509,3 +509,31 @@ it('tells the bot who writes once, holds a turn a Member joins to their rule, an
   lines.forget(RANGER_THREAD)
   expect(await says({ origin: 'restart-continuation' })).toContain('a Member writes here')
 })
+
+it('tells an old chat of full access given by hand, and takes it back with the share', async () => {
+  const says = async (body: Record<string, unknown>) => {
+    const item = message('new', body)
+    const said = await lines.line(RANGER_THREAD, asMessage(item.body), false)
+    said?.given()
+    journals[RANGER_THREAD] = [item]
+    return said?.text ?? null
+  }
+  const throughTeam = shares
+  const byHand = [{ ...share('lea', 'Lea'), shareId: 'by-hand-lea' }, ...shares.slice(1)]
+  expect(await says(typed('lea'))).toContain('a Member writes here: "Lea"')
+  shares = byHand
+  expect(await says(typed('lea'))).toContain('from "Lea". They have full access to you now')
+  expect(await says(typed('lea'))).toBeNull()
+  shares = throughTeam
+  expect(await says(typed('lea'))).toContain('a Member writes here: "Lea"')
+  // After a restart the agent still has the Member's rule in its chat.
+  lines.forget(RANGER_THREAD)
+  shares = byHand
+  expect(await says(typed('lea'))).toContain('They have full access to you now')
+  // Somebody Orca can't name gets none of it.
+  expect(await says({ origin: 'connector' })).toContain('no longer counts')
+  // Whoever has it no more is held to a Member's rule.
+  expect(await says(typed('lea'))).toContain('They have full access to you now')
+  shares = byHand.slice(1)
+  expect(await says(typed('lea'))).toContain('a Member writes here')
+})
