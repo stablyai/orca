@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { linearOtherCopyBody } from '@/lib/work-items/linear/linear-read-error'
 import { cn } from '@/lib/class-names'
 import { getSmartWorkspaceNameModes } from './smart-workspace-localized-options'
 import { translateSmartWorkspaceEmptyHint } from './smart-workspace-empty-hint'
@@ -236,10 +237,11 @@ export function SmartWorkspaceSourceResultList({
                   )}
                 </p>
                 <p className="mt-0.5 text-muted-foreground">
-                  {t(
-                    'auto.components.new.workspace.SmartWorkspaceNameField.linearLoginUnreadableBody',
-                    'Unable to read saved Linear login. Reconnect it in Settings.'
-                  )}
+                  {linearOtherCopyBody(visibleLinearReadError, t) ??
+                    t(
+                      'auto.components.new.workspace.SmartWorkspaceNameField.linearLoginUnreadableBody',
+                      'Unable to read saved Linear login. Reconnect it in Settings.'
+                    )}
                 </p>
               </>
             ) : (

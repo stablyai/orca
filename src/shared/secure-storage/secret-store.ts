@@ -25,6 +25,8 @@ export type SecretStore = {
   decryptString(cipher: Buffer): string
   /** Unseals off the caller's thread where the host can; absent stores unseal through decryptString. */
   decryptStringAsync?(cipher: Buffer, format?: SecretStoreFormat): Promise<string>
+  /** Which app this is, whether or not it can seal right now. */
+  isHeadlessServer?: true
   /** Report weak/no protection separately from capability: marking weak backends unavailable would skip decryption
    * and hide existing credentials. Null means protected; a message describes the gap. */
   describeProtectionGap(): string | null

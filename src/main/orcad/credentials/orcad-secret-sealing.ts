@@ -26,9 +26,13 @@ export function sealOrcadSecret(key: Buffer, plainText: string): Buffer {
   return Buffer.concat([MAGIC, iv, cipher.getAuthTag(), body])
 }
 
+export function hasOrcadSealHeader(raw: Buffer): boolean {
+  return raw.subarray(0, MAGIC.length).equals(MAGIC)
+}
+
 export function openOrcadSecret(key: Buffer, sealed: Buffer): string {
   const header = MAGIC.length + IV_BYTES + TAG_BYTES
-  if (sealed.length < header || !sealed.subarray(0, MAGIC.length).equals(MAGIC)) {
+  if (sealed.length < header || !hasOrcadSealHeader(sealed)) {
     throw new Error('orcad_secret_not_sealed_by_this_host')
   }
   const decipher = createDecipheriv(

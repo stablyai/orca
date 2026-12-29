@@ -3,12 +3,16 @@ import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { useTranslate } from '@/i18n/use-translate'
+import { linearOtherCopyBody } from '@/lib/work-items/linear/linear-read-error'
 import {
   resolveLinearIssueEmptyKind,
   shouldOfferLinearIssueFetchMore
 } from './task-page-linear-issue-empty-state'
 import { Button } from '@/components/ui/button'
-import { isIntegrationCredentialDecryptionError } from '../../../../../../shared/secure-storage/integration-credential-errors'
+import {
+  isIntegrationCredentialDecryptionError,
+  linearCredentialErrorMessage
+} from '../../../../../../shared/secure-storage/integration-credential-errors'
 import {
   clampLinearIssueListLimit,
   LINEAR_ISSUE_LIST_MAX
@@ -103,15 +107,16 @@ export function TaskPageLinearIssueBoard({
             {t('auto.components.TaskPage.linearLoginUnreadableTitle', 'Reconnect Linear')}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            {t(
-              'auto.components.TaskPage.linearLoginUnreadableBody',
-              'Unable to read saved Linear login. Reconnect it in Settings.'
-            )}
+            {linearOtherCopyBody(linearError, t) ??
+              t(
+                'auto.components.TaskPage.linearLoginUnreadableBody',
+                'Unable to read saved Linear login. Reconnect it in Settings.'
+              )}
           </p>
         </div>
       ) : activeLinearIssueError ? (
         <div className="border-b border-border px-4 py-4 text-sm text-destructive">
-          {activeLinearIssueError}
+          {linearCredentialErrorMessage(activeLinearIssueError) ?? activeLinearIssueError}
         </div>
       ) : null}
 

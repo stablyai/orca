@@ -6017,6 +6017,7 @@
         "6d56559467": "Connect your Linear account",
         "linearLoginUnreadableTitle": "Reconnect Linear",
         "linearLoginUnreadableBody": "Unable to read saved Linear login. Reconnect it in Settings.",
+        "linearLoginOtherCopyBody": "Another copy of Orca may have saved this login. Reconnect in Settings > Integrations. That copy may lose access.",
         "eee68073b2": "Open in Jira",
         "9497f2787c": "Start workspace",
         "eba87f2edb": "No Jira issues found",
