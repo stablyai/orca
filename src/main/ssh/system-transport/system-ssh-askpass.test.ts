@@ -90,7 +90,12 @@ describe('createSystemSshAskpassBridge', () => {
       vi.useFakeTimers({ toFake: ['performance'] })
       try {
         const done = runAskpass(waiting.env.SSH_ASKPASS!, 'Fixture question', waiting.env)
-        await requested.promise
+        const earlyExit = await Promise.race([requested.promise, done])
+        if (earlyExit) {
+          throw new Error(
+            `askpass exited with code ${earlyExit.code} before requesting a credential`
+          )
+        }
         vi.advanceTimersByTime(11_000)
         expect(stalled.elapsedMs()).toBe(0)
         expect(waiting.elapsedMs()).toBe(11_000)

@@ -21,6 +21,7 @@ import { attachBrowserNetworkRelayTunnel } from './browser-network-relay-tunnel'
 import { SshConnection } from '../../../ssh/connection/ssh-connection'
 import { resolveSshBrowserNetworkExecutionRoute } from './ssh-browser-network-execution-route'
 import * as browserEgress from './ssh-browser-egress-probe'
+import { writeSshTestClient } from '../../../ssh/system-transport/testing/ssh-client.test-fixture'
 
 let sink: Server | undefined
 
@@ -90,7 +91,7 @@ it.skipIf(process.platform === 'win32')(
     const dir = mkdtempSync(join(tmpdir(), 'orca-browser-ssh-'))
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
     const sshPath = join(dir, 'ssh')
-    writeFileSync(
+    writeSshTestClient(
       sshPath,
       `#!/bin/sh
 echo "$*" >> "$0.log"
@@ -121,8 +122,7 @@ case " $* " in
     printf 'private channel' ;;
   *) exit 1 ;;
 esac
-`,
-      { mode: 0o700 }
+`
     )
     const connection = new SshConnection(
       { id: 'target', host: 'fixture', label: 'fixture', port: 22, username: 'test' },
@@ -145,6 +145,7 @@ esac
     const launchHostRelay = vi.fn(async () => relayOverPausablePipe().child)
     const readHostProxyEnvironment = vi.fn(async () => ({}))
     const trackSshCredentialWait = vi.fn()
+    const releaseAuthority = vi.fn()
     const resolveRoute = (allowSshCredentialPrompts = true) =>
       resolveSshBrowserNetworkExecutionRoute(
         {
@@ -162,7 +163,7 @@ esac
         {
           connectionManager: { getConnection: () => connection },
           isCurrentAuthority: () => true,
-          registerAuthorityAbort: () => () => {},
+          registerAuthorityAbort: () => releaseAuthority,
           readHostProxyEnvironment,
           startDynamicForward: dynamic,
           launchHostRelay
@@ -271,6 +272,11 @@ esac
       },
       env: { SSH_ASKPASS: join(dir, 'fixture-askpass') }
     })
+    // A paired lease cannot authorize a direct connection when reading the proxy failed.
+    releaseAuthority.mockClear()
+    readHostProxyEnvironment.mockRejectedValueOnce(new Error('Permission denied (publickey).'))
+    await expect(resolveRoute(false)).rejects.toThrow('browser_tunnel_execution_host_unavailable')
+    expect(releaseAuthority).toHaveBeenCalled()
     const paired = await resolveRoute(false)
     try {
       expect(readHostProxyEnvironment).toHaveBeenLastCalledWith(
@@ -373,6 +379,17 @@ esac
         await standalone.close()
       }
     }
+    // An existing system SSH host has an askpass bridge even without an Orca host-key policy.
+    vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      sshPath,
+      env: { SSH_ASKPASS: join(dir, 'fixture-askpass') }
+    })
+    readHostProxyEnvironment.mockRejectedValueOnce(new Error('Permission denied (publickey).'))
+    await expect(resolveRoute(false)).rejects.toThrow('browser_tunnel_execution_host_unavailable')
+    expect(readHostProxyEnvironment).toHaveBeenLastCalledWith(connection, expect.any(AbortSignal), {
+      nonInteractive: true
+    })
+    expect(dynamic).not.toHaveBeenCalled()
     await connection.disconnect()
   }
 )

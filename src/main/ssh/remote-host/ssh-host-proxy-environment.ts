@@ -66,11 +66,20 @@ export async function readSshHostProxyEnvironment(
 
 const HOST_PROXY_ENVIRONMENT_RETRY_MS = 15_000
 
-/** Until a read succeeds, dials go direct as they did before this route read the host's proxy, and later dials retry the read. */
+/** A failed read is distinct from a host with no proxy. Only the local owner can use the direct fallback and retry. */
 export async function loadHostProxyEnvironment(
   read: (signal: AbortSignal) => Promise<Record<string, string>>,
-  signal: AbortSignal
-): Promise<() => Record<string, string>> {
+  signal: AbortSignal,
+  onFailure: 'reject' | 'retry'
+): Promise<(() => Record<string, string>) | null> {
+  if (onFailure === 'reject') {
+    try {
+      const env = await read(signal)
+      return () => env
+    } catch {
+      return null
+    }
+  }
   let known: Record<string, string> | null = null
   let pending: Promise<void> | null = null
   let lastAttemptAt = 0

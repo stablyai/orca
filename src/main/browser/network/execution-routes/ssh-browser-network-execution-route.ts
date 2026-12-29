@@ -116,10 +116,9 @@ export async function resolveSshBrowserNetworkExecutionRoute(
     options?.hostKeyPolicy && allowPrompts && context.trackSshCredentialWait
       ? options.createCredentialWait?.()
       : undefined
-  let login: SshExecLoginOptions | undefined =
-    !allowPrompts && options?.hostKeyPolicy
-      ? { nonInteractive: true }
-      : wait && { credentialWait: wait }
+  let login: SshExecLoginOptions | undefined = !allowPrompts
+    ? { nonInteractive: true }
+    : wait && { credentialWait: wait }
   try {
     if (wait) {
       context.trackSshCredentialWait?.(wait.elapsedMs)
@@ -131,15 +130,17 @@ export async function resolveSshBrowserNetworkExecutionRoute(
           signal,
           login
         ),
-      invalidation.signal
+      invalidation.signal,
+      allowPrompts ? 'retry' : 'reject'
     )
-    if (invalidation.signal.aborted) {
+    if (invalidation.signal.aborted || !dependencies.isCurrentAuthority(authority)) {
       releaseInvalidation()
       throw new Error('browser_tunnel_execution_host_stale')
     }
-    if (!dependencies.isCurrentAuthority(authority)) {
+    if (!hostProxyEnvironment) {
       releaseInvalidation()
-      throw new Error('browser_tunnel_execution_host_stale')
+      invalidation.abort()
+      throw new Error('browser_tunnel_execution_host_unavailable')
     }
     const base: SshBrowserNetworkRouteBase = {
       key: browserNetworkExecutionHostKey(host),
@@ -173,17 +174,15 @@ export async function resolveSshBrowserNetworkExecutionRoute(
     if (connection.getSystemSshBuildArgsOptions().hostKeyPolicy) {
       return await createPrivateSshExecutionRoute(base, allowPrompts)
     }
-    return createSystemSshExecutionRoute(
+    return await createSystemSshExecutionRoute(
       base,
       dependencies.startDynamicForward ?? defaultStartDynamicForward,
       launchHostRelay
     )
   } finally {
-    if (wait) {
-      // A later background proxy retry is outside the original request.
-      login = { nonInteractive: true }
-      wait.dispose()
-    }
+    // A later background proxy retry is outside the original request.
+    login = { nonInteractive: true }
+    wait?.dispose()
   }
 }
 
