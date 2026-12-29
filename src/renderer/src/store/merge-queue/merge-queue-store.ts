@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { HostedMergeQueueReadResult } from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 
-// Why standalone: keeps the feature additive (no app-store slice) so it rebases onto release tags cleanly.
+// Why standalone: polled per-repo GitHub data that nothing else reads, so it stays out of the app store.
 type MergeQueueStore = {
   byRepo: Record<string, HostedMergeQueueReadResult>
   openRepoId: string | null

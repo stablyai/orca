@@ -22,7 +22,7 @@ import {
 
 type RepoArgs = { repoPath: string; repoId: string }
 
-// Paired-server (runtime) projects and folder projects are out of scope for v1.
+// Folder projects have no GitHub repo; paired-server (runtime) projects are not read yet.
 function isSupported(repo: Repo): boolean {
   return !isFolderRepo(repo) && !repo.executionHostId?.startsWith('runtime:')
 }
