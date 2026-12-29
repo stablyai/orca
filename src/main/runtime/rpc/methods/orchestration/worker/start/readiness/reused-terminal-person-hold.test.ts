@@ -36,6 +36,8 @@ const CLAUDE_REST_TITLE = '\x1b]0;\u2733 Claude Code\x07'
 const CLAUDE_REST = '\x1b[H\x1b[2J\x1b[20;1H\u276f '
 const CLAUDE_QUESTION =
   '\x1b[H\x1b[2J  Which color do you prefer?\r\n  \u276f 1. Red\r\n    2. Blue\r\n  Enter to select \u00b7 Esc to cancel'
+const CLAUDE_REWIND_MENU =
+  '\x1b[H\x1b[2J  \u276f 1. Restore code and conversation\r\n    2. Never mind\r\n  enter to confirm \u00b7 esc to go back'
 const SETUP = {
   requested: 'not_applicable',
   effective: 'not_applicable',
@@ -470,6 +472,15 @@ it('waits on when a draft appears as the start call hands the brief over', async
 
 it('types the brief once after Esc closes a Claude question, which moves no hook or title', async () => {
   const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_QUESTION, true, 'claude', 'waiting')
+  await vi.advanceTimersByTimeAsync(35 * 60_000)
+  expect(worker.write).not.toHaveBeenCalled()
+  await worker.paint(CLAUDE_REST)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(briefsTyped(worker)).toBe(1)
+})
+
+it('never types the brief into a menu a person opened in a resting Claude', async () => {
+  const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_REWIND_MENU, true, 'claude', 'done')
   await vi.advanceTimersByTimeAsync(35 * 60_000)
   expect(worker.write).not.toHaveBeenCalled()
   await worker.paint(CLAUDE_REST)

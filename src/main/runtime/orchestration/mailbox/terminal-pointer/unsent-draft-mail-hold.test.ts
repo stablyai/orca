@@ -122,6 +122,65 @@ it('does not hold mail for an undimmed suggestion in an unfocused full-screen bo
   }
 })
 
+// The last rows as Claude Code 2.1.358 paints them.
+it.each([
+  {
+    shown: 'a rewind menu',
+    rows: [
+      '  ❯ 1. Restore code and conversation',
+      '    2. Never mind',
+      '  enter to confirm · esc to',
+      '  go back'
+    ]
+  },
+  {
+    shown: "a running turn's transcript",
+    rows: [
+      '● Running the tests',
+      RULE,
+      '  working · Showing detailed transcript · ctrl+o to toggle'
+    ]
+  },
+  {
+    shown: 'a search of earlier prompts',
+    rows: [RULE, '❯ ', RULE, '  search prompts:   ⏵⏵ bypass permissions on (shift+tab to cycle)']
+  }
+])('never types mail into $shown, and delivers once it closes', async ({ rows }) => {
+  const claude = await claudeWithMail()
+  try {
+    await claude.paint(`\x1b[H\x1b[2J${rows.join('\r\n')}`)
+    const deliveredAt = claude.sendMail()
+
+    await vi.advanceTimersByTimeAsync(45 * MINUTE)
+    expect(claude.write).not.toHaveBeenCalled()
+
+    await claude.paint(claudeComposer())
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(claude.write)).toBe(1)
+    expect(deliveredAt()).toEqual(expect.any(String))
+  } finally {
+    claude.db.close()
+  }
+})
+
+it("delivers at a usage limit, whose notice offers Esc under Claude's live input box", async () => {
+  const claude = await claudeWithMail()
+  try {
+    await claude.paint(
+      claudeComposer().replace(
+        '  ? for shortcuts',
+        '    Continuing automatically at 5:46pm · esc to cancel'
+      )
+    )
+    const deliveredAt = claude.sendMail()
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(deliveredAt()).toEqual(expect.any(String))
+  } finally {
+    claude.db.close()
+  }
+})
+
 it.each([
   { shown: 'an undimmed suggestion', before: '', after: 'run the tests' },
   { shown: 'text Orca typed last', before: 'Read your brief', after: '', writer: 'orchestration' },
