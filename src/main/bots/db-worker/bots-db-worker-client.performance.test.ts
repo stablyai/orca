@@ -409,15 +409,12 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     const method = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.show')!
     const getOrchestrationDb = vi.fn(() => null)
     const orchestration = { getOrchestrationDb, orchestrationDbPath: getOrchestrationDb }
-    const runtime = {
-      parts: { bots: { records: { assertEnabled: () => {} } }, orchestration },
-      botItems: {
-        ownerShow: (
-          query: ReturnType<typeof showQuery>,
-          options: Parameters<typeof ownerShowBotItem>[3]
-        ) => ownerShowBotItem(deps, remoteStore, query, options)
-      }
-    }
+    const ownerShow = (
+      query: ReturnType<typeof showQuery>,
+      options: Parameters<typeof ownerShowBotItem>[3]
+    ) => ownerShowBotItem(deps, remoteStore, query, options)
+    const bots = { botItems: { ownerShow }, records: { assertEnabled: () => {} } }
+    const runtime = { parts: { bots, orchestration } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: event pages only need item rows and the owner context.
     const context = { runtime } as unknown as RpcContext
     const show = (item: string) =>
