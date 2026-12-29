@@ -57,6 +57,9 @@ export const slotReady = async (n) => {
 export const chat = () => p().locator('[data-native-chat-root="true"]:visible').first()
 export const say = async (t) => {
   await chat().locator('[data-native-chat-prompt-editor="true"]').first().click()
+  // A message that could not be sent stays in the box; it must not become part of this one.
+  await p().keyboard.press('Control+a')
+  await p().keyboard.press('Delete')
   await p().keyboard.type(t)
   await chat().getByRole('button', { name: 'Send', exact: true }).click()
 }

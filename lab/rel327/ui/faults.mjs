@@ -39,7 +39,7 @@ export default async function faults(ctx) {
     await r.restartApp(() => {
       if (bunMode) {
         r.clearRecord()
-        if (r.slotSha() !== r.SHA || !slot()) r.root('S=$(cat /var/lab/name); rm -rf "$S"; cp -a /var/lab/slot "$S"')
+        if (r.slotSha() !== r.SHA || !slot() || r.root('test -x "$(cat /var/lab/name)/orcad" && echo yes', { ok: false }) !== 'yes') r.root('S=$(cat /var/lab/name); rm -rf "$S"; cp -a /var/lab/slot "$S"')
       }
       policy(policies, 9500 + app.launches)
     })
@@ -95,7 +95,13 @@ export default async function faults(ctx) {
       await ui.clear()
       await ui.disconnect('h1').catch((e) => (n.disconnect = e.message.slice(0, 200)))
       n.connectMs = await ui.connect('h1', 420000)
-      await watch(ms + 600000)
+      if (!(await watch(ms + 600000))) {
+        n.appRestarted = true
+        await r.restartApp()
+        await ui.disconnect('h1').catch(() => {})
+        n.reconnect = await ui.connect('h1', 120000).catch((e) => e.message.slice(0, 150))
+        n.afterRestart = await watch(Date.now() - t + 240000)
+      }
     }
     n.settledMs = Date.now() - t
     n.record = bunMode ? r.record() : null
@@ -147,6 +153,16 @@ export default async function faults(ctx) {
     n.kills = old.length
     await ended(n, ['node'], 'crashes')
   })
+  if (!bunMode && part === '3')
+    await step("Node's own server files on the host: deleted (for comparison)", async (n) => {
+      const { serverPid } = r.facts()
+      const s = `/home/tester/.orca-remote/orcad-${r.active()}`
+      n.files = r.root(`ls -l '${s}'/*.js | head -60`, { ok: false }).split('\n').map((l) => l.split('/').at(-1))
+      r.root(`rm -f '${s}/orcad-server.js' '${s}/orcad.js'; ls '${s}' > /tmp/left.txt`)
+      r.root(`kill -9 ${serverPid}`)
+      await settle(n, [serverPid], 300000, any)
+      await ended(n, ['node'], 'node-deleted')
+    })
   if (!bunMode) return
   for (const how of part === '1' ? ['idle', 'busy'] : [])
     await step(`hang while serving (${how})`, async (n) => {

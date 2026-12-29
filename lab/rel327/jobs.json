@@ -1,4 +1,4 @@
-{ "atOnce": 2, "note": "trial 8, not counted", "jobs": [
-  { "arch": "x64", "mode": "bun-moves", "from": "326", "part": "1" },
-  { "arch": "arm64", "mode": "bun-moves", "from": "326", "part": "1" }
+{ "atOnce": 2, "note": "trial 9, not counted", "jobs": [
+  { "arch": "arm64", "mode": "bun-faults", "from": "fresh", "part": "3" },
+  { "arch": "x64", "mode": "node-faults", "from": "fresh", "part": "3" }
 ] }
