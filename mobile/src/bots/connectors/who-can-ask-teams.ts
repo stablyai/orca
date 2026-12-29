@@ -46,6 +46,7 @@ export function teamsConnectors({
   const place = t('bots.teams.whoCanAsk.place', '{{name}}’s teams', { name: bot.name })
   return companies.map((company): WhoCanAskConnector => {
     const { companyId, domain = null } = company
+    const ready = botIsInTeams({ teamsCompanies: [company] })
     return {
       key: `teams:${companyId}`,
       kind: 'teams',
@@ -55,7 +56,7 @@ export function teamsConnectors({
       stamp: { source: 'teams', workspaceId: companyId },
       max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
       search:
-        client && canFind && botIsInTeams({ teamsCompanies: [company] })
+        client && canFind && ready
           ? async (query) => {
               const found = await slackCall(
                 () =>
@@ -71,11 +72,13 @@ export function teamsConnectors({
           : null,
       ...(canFind ? {} : { needsUpdate: true as const }),
       checking: false,
-      notYet: t(
-        'bots.teams.whoCanAsk.notYet',
-        'Finish setup first to pick the people who can ask {{name}} in Teams.',
-        { name: bot.name }
-      ),
+      notYet: ready
+        ? ''
+        : t(
+            'bots.teams.whoCanAsk.notYet',
+            'Finish setup first to pick the people who can ask {{name}} in Teams.',
+            { name: bot.name }
+          ),
       errorMessage: (code) => searchError(code, CONNECTOR_SOURCE_NAMES.teams, hostName, t),
       searchPlaceholder: t('bots.whoCanAsk.searchIn', 'Search people in {{workspace}}', {
         workspace: place

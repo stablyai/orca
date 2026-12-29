@@ -63,7 +63,7 @@ it('finds people in one company, and adds them to that company alone', async () 
 
 it('asks nobody on an older computer, or before the company has the assistant', () => {
   const [older] = listsOf(false).lists
-  expect(older).toMatchObject({ search: null, needsUpdate: true })
+  expect(older).toMatchObject({ search: null, needsUpdate: true, notYet: '' })
   const [waiting, ready] = listsOf(true, 'review').lists
   expect(waiting?.search).toBeNull()
   expect(waiting?.notYet).toMatch(/^Finish setup first/)
