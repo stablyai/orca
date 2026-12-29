@@ -3,7 +3,7 @@ import { readRestPRCheckRuns } from '../client/check/rest-pr-check-pages'
 import { resolveGitHubRepoExecution } from '../repositories/github-api-repository'
 import { githubHostExecOptions } from '../repositories/github-repository-host'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
-import type { HostedMergeQueueJob } from '../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+import type { HostedMergeQueueJob } from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 
 /** Check runs of the commit the queue tests for one entry; [] when anything fails. */
 export async function readMergeQueueJobs(args: {

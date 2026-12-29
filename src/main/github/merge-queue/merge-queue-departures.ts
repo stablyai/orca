@@ -3,7 +3,7 @@ import type {
   HostedMergeQueueEntry,
   HostedMergeQueueReadResult,
   HostedMergeQueueSnapshot
-} from '../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 
 export type DepartureClassification =
   | { prNumber: number; kind: 'merged' | 'removed'; reason: string | null }

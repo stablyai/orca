@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { HostedMergeQueueReadResult } from '../../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+import type { HostedMergeQueueReadResult } from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 
 // Why standalone: keeps the feature additive (no app-store slice) so it rebases onto release tags cleanly.
 type MergeQueueStore = {

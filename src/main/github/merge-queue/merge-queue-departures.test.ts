@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   HostedMergeQueueEntry,
   HostedMergeQueueSnapshot
-} from '../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 import { applyDepartures, findDepartedMine, staleOrError } from './merge-queue-departures'
 
 function entry(prNumber: number, mine: boolean): HostedMergeQueueEntry {

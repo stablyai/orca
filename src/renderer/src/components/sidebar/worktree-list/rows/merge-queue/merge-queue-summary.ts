@@ -1,4 +1,4 @@
-import type { HostedMergeQueueReadResult } from '../../../../../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+import type { HostedMergeQueueReadResult } from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 import type { Translate } from '@/i18n/use-translate'
 
 export type MergeQueueSummary = {

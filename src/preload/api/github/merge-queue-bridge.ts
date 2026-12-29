@@ -2,7 +2,7 @@ import { ipcRenderer } from 'electron'
 import type {
   HostedMergeQueueJob,
   HostedMergeQueueReadResult
-} from '../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 
 type RepoArgs = { repoPath: string; repoId: string }
 

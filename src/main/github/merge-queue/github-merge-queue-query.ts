@@ -2,7 +2,7 @@ import type {
   HostedMergeQueueEntry,
   HostedMergeQueueEntryState,
   HostedMergeQueueSnapshot
-} from '../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 import type { DepartureClassification } from './merge-queue-departures'
 
 export const GITHUB_DEFAULT_BRANCH_QUERY = `query($owner: String!, $repo: String!) {

@@ -1,10 +1,10 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type {
   HostedMergeQueueJob,
   HostedMergeQueueReadResult
-} from '../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 import { readGitHubMergeQueue } from '../../github/merge-queue/read-github-merge-queue'
 import { readMergeQueueJobs } from '../../github/merge-queue/read-merge-queue-jobs'
 import { staleOrError } from '../../github/merge-queue/merge-queue-departures'

@@ -3,11 +3,11 @@ import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/r
 import { resolveGitHubRepoExecution } from '../repositories/github-api-repository'
 import { githubHostExecOptions } from '../repositories/github-repository-host'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
-import type { GitHubRepositoryIdentity } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import type {
   HostedMergeQueueEntry,
   HostedMergeQueueReadResult
-} from '../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 import type { GhExecOptions } from '../client/github-exec-scope'
 import {
   GITHUB_DEFAULT_BRANCH_QUERY,

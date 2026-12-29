@@ -6,13 +6,13 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useMergeQueueStore } from '@/store/merge-queue/merge-queue-store'
-import type { Repo } from '../../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedMergeQueueDeparture,
   HostedMergeQueueEntry,
   HostedMergeQueueEntryState,
   HostedMergeQueueSnapshot
-} from '../../../../../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 import { formatMergeQueueEta } from './merge-queue-summary'
 import { MergeQueueEntryJobs } from './MergeQueueEntryJobs'
 

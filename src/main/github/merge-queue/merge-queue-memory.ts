@@ -2,7 +2,7 @@ import type {
   HostedMergeQueueDeparture,
   HostedMergeQueueEntry,
   HostedMergeQueueSnapshot
-} from '../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 
 export type MergeQueueMemory = {
   branch: string | null

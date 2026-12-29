@@ -1,11 +1,11 @@
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { useMergeQueueStore } from '@/store/merge-queue/merge-queue-store'
-import type { Repo } from '../../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedMergeQueueDeparture,
   HostedMergeQueueEntry,
   HostedMergeQueueSnapshot
-} from '../../../../../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 import { MergeQueueChip } from './MergeQueueChip'
 
 const repo: Repo = {

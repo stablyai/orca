@@ -4,9 +4,9 @@ import { CheckJobLogTail } from '@/components/right-sidebar/checks-panel/logs/ch
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Repo } from '../../../../../../../shared/repository/repo-types'
-import type { PRCheckJob } from '../../../../../../../shared/github/checks/check-types'
-import type { HostedMergeQueueJob } from '../../../../../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PRCheckJob } from '#shared/github/checks/check-types'
+import type { HostedMergeQueueJob } from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 
 const FAILED = new Set(['failure', 'timed_out', 'cancelled', 'action_required'])
 

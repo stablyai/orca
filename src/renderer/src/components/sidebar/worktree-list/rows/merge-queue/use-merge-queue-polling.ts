@@ -1,13 +1,13 @@
 import { useEffect } from 'react'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useMergeQueueStore } from '@/store/merge-queue/merge-queue-store'
-import type { Repo } from '../../../../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   MERGE_QUEUE_POLL_MS,
   type HostedMergeQueueReadResult
-} from '../../../../../../../shared/source-control/merge-queue/hosted-merge-queue-types'
+} from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 
 type MergeQueueRepo = Pick<Repo, 'id' | 'path' | 'kind' | 'executionHostId'>
 
