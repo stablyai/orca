@@ -124,6 +124,12 @@ export function createTerminalQueryControls(
       getLiveLeafForHandle: (handle) => records.getLiveLeafForHandle(handle),
       assertHandleTargetsPty: (handle, ptyId) =>
         records.assertLiveTerminalHandleTargetsPty(handle, ptyId),
+      composerBinding: (ptyId) => ({
+        incarnationId: records.ptysById.get(ptyId)?.incarnationId,
+        input: records.terminalRunFacts.composerInput(ptyId),
+        controller: ptyHost.ptyControllerGeneration,
+        pending: ptyHost.ptyController?.hasQueuedInput?.(ptyId) === true
+      }),
       readPty: readPtyTerminal
     },
     screens.paintedReads,

@@ -78,11 +78,12 @@ export function resolveDaemonIdleSuspendMs(
 }
 
 export function projectResidentVisibleProjection(
-  emulator: HeadlessEmulator
+  emulator: HeadlessEmulator,
+  observe = false
 ): BaseVisibleProjectionSnapshot {
   return {
     ...emulator.getSnapshotMetadata(),
-    visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
+    visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true }, observe)
   }
 }
 

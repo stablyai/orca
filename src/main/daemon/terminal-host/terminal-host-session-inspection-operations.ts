@@ -111,6 +111,9 @@ export async function getSettledTerminalHostSnapshot(
   if (!session || !session.isAlive) {
     return null
   }
+  if (opts.visibleProjection && opts.verifyComposer) {
+    return session.verifyComposer()
+  }
   await session.settleShellOwnershipConfirmation()
   return opts.visibleProjection === true
     ? session.getVisibleProjection()

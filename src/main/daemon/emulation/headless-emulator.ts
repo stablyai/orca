@@ -394,6 +394,35 @@ export class HeadlessEmulator {
     return emulatorRows.readHeadlessTerminalRows(this.terminal, limit)
   }
 
+  private clearedActiveBuffer = false
+
+  // A switch back from the alternate buffer can reveal an old composer verbatim.
+  // Let xterm identify real erases (including split CSI), never bytes in an OSC title.
+  trackComposerBuffer(): void {
+    this.terminal.buffer.onBufferChange(() => {
+      this.clearedActiveBuffer = false
+    })
+    this.terminal.parser.registerCsiHandler({ final: 'J' }, (params) => {
+      if (params[0] === 2) {
+        this.clearedActiveBuffer = true
+      }
+      return false
+    })
+  }
+
+  get hasClearedActiveBuffer(): boolean {
+    return this.clearedActiveBuffer
+  }
+
+  get hasPendingPaint(): boolean {
+    return (
+      this.pendingAsyncWrites > 0 ||
+      !!this.partialEscapeTail ||
+      this.isSynchronizedOutput ||
+      this.hasWriteGap
+    )
+  }
+
   get isSynchronizedOutput(): boolean {
     return this.terminal.modes.synchronizedOutputMode
   }

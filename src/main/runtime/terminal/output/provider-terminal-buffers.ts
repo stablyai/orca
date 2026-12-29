@@ -39,6 +39,22 @@ export class ProviderTerminalBuffers {
 
   constructor(private readonly host: ProviderTerminalBuffersHost) {}
 
+  // Never join an older capture: even a frame with the same output sequence may predate input.
+  async verifyComposer(ptyId: string): Promise<PtyProviderBufferSnapshot | null> {
+    const controller = this.host.getController()
+    if (!controller?.supportsVisibleProjectionSnapshot?.(ptyId)) {
+      return null
+    }
+    const snapshot = await controller.serializeProviderBuffer?.(ptyId, {
+      visibleProjection: true,
+      verifyComposer: true
+    })
+    if (!snapshot?.visibleProjection?.composer || controller !== this.host.getController()) {
+      return null
+    }
+    return { ...snapshot, seq: this.host.translateSequence(ptyId, snapshot.seq) }
+  }
+
   async serialize(
     ptyId: string,
     opts: PtyProviderBufferSnapshotOptions = {},

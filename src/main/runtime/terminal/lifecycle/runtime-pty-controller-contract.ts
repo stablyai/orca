@@ -250,6 +250,7 @@ export type RuntimePtyController = {
     ptyId: string,
     opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null>
+  hasQueuedInput?(ptyId: string): boolean
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
   canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
   // Probe renderer authority before hydration.

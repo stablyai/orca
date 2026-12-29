@@ -59,12 +59,14 @@ export type HelloResponse = {
   /** How this daemon's live emulators resize (daemon-history-replay-pty.ts); absent means xterm's. */
   resizeModel?: string
   /** Opt-in screen projection support, advertised on the authenticated control connection. */
+  composerVerification?: true
   visibleProjectionSnapshots?: true
   /** Empty `write` requests with `claimFocus: true` wait for `?1004` focus recovery without recording input. */
   inputFocusClaim?: true
 }
 
 export const CONTROL_HELLO_CAPABILITIES = {
+  composerVerification: true,
   visibleProjectionSnapshots: true,
   inputFocusClaim: true
 } as const

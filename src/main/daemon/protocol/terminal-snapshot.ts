@@ -6,6 +6,7 @@ import type { RuntimeTerminalProjection } from '#shared/terminal/runtime/runtime
 export type TerminalSnapshotReadOptions = {
   scrollbackRows?: number
   visibleProjection?: true
+  verifyComposer?: true
 }
 
 export type TerminalSnapshot = {

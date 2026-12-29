@@ -46,6 +46,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
       prefersProvider: state.prefersProvider,
       isHydrating: (ptyId) => state.hydration.get(ptyId) === 'pending',
       getTrackedMode: (ptyId) => output.modeTrackerOf(ptyId),
+      onOutput: (ptyId, listener) => output.subscribeToTerminalData(ptyId, listener),
       getLifecycleGeneration,
       isCurrentGeneration,
       getOutputSequence,

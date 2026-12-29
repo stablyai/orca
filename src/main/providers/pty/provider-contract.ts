@@ -27,6 +27,7 @@ import type { RuntimeTerminalProjection } from '../../../shared/terminal/runtime
 export type PtyProviderBufferSnapshotOptions = {
   scrollbackRows?: number
   visibleProjection?: true
+  verifyComposer?: true
 }
 
 export type PtyProviderBufferSnapshot = {
