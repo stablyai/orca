@@ -31,6 +31,14 @@ const MAX_REMEMBERED_FIRES = 500
 
 type Timer = ReturnType<typeof setTimeout>
 
+type PendingCalendarTimer = {
+  timer: Timer
+  target: string
+  account: string
+  calendarId: string
+  occurrence: UpcomingEvent
+}
+
 export type GoogleTriggerCheckerDeps = GoogleRuleSources & {
   api(account: string): GoogleApi | Promise<GoogleApi>
   runForEvent(automationId: string, event: AutomationRunEvent): Promise<unknown>
@@ -48,7 +56,7 @@ export class GoogleTriggerChecker {
   private readonly backoff = new Map<string, { until: number; failures: number }>()
   private readonly schedules = new GoogleCalendarSchedules()
   /** Each pending Calendar timer, with the rule and account it was set for. */
-  private readonly timers = new Map<string, { timer: Timer; target: string }>()
+  private readonly timers = new Map<string, PendingCalendarTimer>()
   private readonly fired = new Set<string>()
   private warnedUnreadableDefault = false
 
@@ -133,10 +141,36 @@ export class GoogleTriggerChecker {
     const current = new Set(targets.filter(isCalendarTarget).map(timerTarget))
     for (const [id, entry] of this.timers) {
       if (!current.has(entry.target)) {
-        ;(this.deps.clearTimer ?? clearTimeout)(entry.timer)
-        this.timers.delete(id)
+        this.cancelCalendarTimer(id, entry.timer)
       }
     }
+  }
+
+  private dropMissingCalendarTimers(
+    account: string,
+    calendarId: string,
+    events: UpcomingEvent[],
+    now: number
+  ): void {
+    let startsByRef: Map<string, number> | undefined
+    for (const [id, entry] of this.timers) {
+      if (entry.account !== account || entry.calendarId !== calendarId) {
+        continue
+      }
+      // A listing starts at `now`; an at-start timer can still be due after its event left the window.
+      if (entry.occurrence.startMs <= now) {
+        continue
+      }
+      startsByRef ??= new Map(events.map((event) => [event.summary.ref, event.startMs]))
+      if (startsByRef.get(entry.occurrence.summary.ref) !== entry.occurrence.startMs) {
+        this.cancelCalendarTimer(id, entry.timer)
+      }
+    }
+  }
+
+  private cancelCalendarTimer(id: string, timer: Timer): void {
+    this.timers.delete(id)
+    ;(this.deps.clearTimer ?? clearTimeout)(timer)
   }
 
   private trackListeners(state: GoogleTriggerState, targets: GoogleRuleTarget[], now: number) {
@@ -246,6 +280,7 @@ export class GoogleTriggerChecker {
         (calendars[calendarId] ??= {}),
         now
       )
+      this.dropMissingCalendarTimers(account, calendarId, events, now)
       for (const target of mine) {
         for (const event of events) {
           await this.fireWhenDue(target, event, now)
@@ -282,14 +317,25 @@ export class GoogleTriggerChecker {
       return
     }
     const expected = timerTarget(target)
-    const timer = (this.deps.setTimer ?? setTimeout)(() => {
-      this.timers.delete(id)
-      return runCurrentCalendarTimer(this.deps, expected, () =>
-        this.stopped ? undefined : fireUnlessStarted()
-      )
+    const timer = (this.deps.setTimer ?? setTimeout)(async () => {
+      // Keep the entry cancellable while the timer awaits its current rule.
+      const isPending = () => this.timers.get(id)?.timer === timer
+      try {
+        await runCurrentCalendarTimer(this.deps, expected, isPending, fireUnlessStarted)
+      } finally {
+        if (isPending()) {
+          this.timers.delete(id)
+        }
+      }
     }, wait)
     timer.unref?.()
-    this.timers.set(id, { timer, target: expected })
+    this.timers.set(id, {
+      timer,
+      target: expected,
+      account: target.account,
+      calendarId: target.rule.calendar ?? 'primary',
+      occurrence: event
+    })
   }
 
   /** False when the run path failed, so the caller keeps its cursor and the next check retries. */

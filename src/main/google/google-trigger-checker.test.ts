@@ -126,11 +126,94 @@ describe('Calendar timers follow their rule', () => {
     bot = { ...bot, googleAccounts: ['b@x.com'] }
     await runs[0]?.()
     expect(runForEvent).not.toHaveBeenCalled()
-    // Given back before the timer fires, the account starts its run.
+    // Once the account is allowed again, a newly scheduled timer can run.
     bot = { ...bot, googleAccounts: ['A@x.com'] }
-    await runs[0]?.()
+    await checker.tick()
+    await runs[1]?.()
     expect(runForEvent).toHaveBeenCalledTimes(1)
     checker.stop()
+  })
+
+  it('does not run a timer whose event was removed while the callback checked its rule', async () => {
+    const pendingRead = Promise.withResolvers<{ email: string }>()
+    let holdNextRuleRead = false
+    const timers: (() => void | Promise<void>)[] = []
+    const dispatched: string[] = []
+    const state: GoogleTriggerState = { accounts: {}, listeners: {} }
+    let now = NOW
+    let cancelled = false
+    const startsAt = '2026-11-22T12:10:50Z'
+    const otherStart = '2026-11-22T12:11:00Z'
+    const api: GoogleApi = {
+      ...calendarApi('a@x.com'),
+      get: async (_service, url, read) => {
+        const params = new URL(url).searchParams
+        const body = params.has('timeMin')
+          ? {
+              items: [
+                cancelled
+                  ? { id: 'standup', status: 'cancelled' }
+                  : { id: 'standup', start: { dateTime: startsAt } },
+                { id: 'handoff', start: { dateTime: otherStart } }
+              ]
+            }
+          : { items: cancelled ? [{ id: 'standup' }] : [], nextSyncToken: 'token' }
+        const value = read(body)
+        if (value === null) {
+          throw new Error('unexpected Calendar response')
+        }
+        return value
+      }
+    }
+    const checker = new GoogleTriggerChecker({
+      automations: () => [
+        {
+          id: 'auto',
+          enabled: true,
+          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+          on: [rule('r1', 'a@x.com', 10)]
+        }
+      ],
+      bots: () => [{ id: 'b1', google: true }],
+      accounts: () => ['a@x.com'],
+      defaultAccount: async () => {
+        if (holdNextRuleRead) {
+          holdNextRuleRead = false
+          return pendingRead.promise
+        }
+        return { email: 'a@x.com' }
+      },
+      api: () => api,
+      runForEvent: async (_id, event) => {
+        if (event.google) {
+          dispatched.push(event.google.ref)
+        }
+      },
+      readState: () => state,
+      writeState: () => {},
+      now: () => now,
+      tickMs: 120_000,
+      setTimer: (run) => {
+        timers.push(run)
+        return setTimeout(() => {}, 0)
+      }
+    })
+    try {
+      await checker.tick()
+      holdNextRuleRead = true
+      now += 50_000
+      const staleCallback = timers[0]()
+      cancelled = true
+      await checker.tick()
+      pendingRead.resolve({ email: 'a@x.com' })
+      await staleCallback
+      now += 10_000
+      await timers[1]()
+      expect(dispatched).toEqual(['calendar:primary:event:handoff'])
+    } finally {
+      pendingRead.resolve({ email: 'a@x.com' })
+      checker.stop()
+    }
   })
 
   const accountless: AutomationGoogleTrigger = {

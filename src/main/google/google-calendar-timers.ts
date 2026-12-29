@@ -20,11 +20,18 @@ export const timerTarget = (target: GoogleRuleTarget<CalendarRule>): string =>
 export async function runCurrentCalendarTimer(
   sources: GoogleRuleSources,
   expected: string,
+  isPending: () => boolean,
   run: () => void | Promise<unknown>
 ): Promise<void> {
+  if (!isPending()) {
+    return
+  }
   try {
     const { targets } = await currentGoogleRuleTargets(sources)
-    if (targets.some((target) => isCalendarTarget(target) && timerTarget(target) === expected)) {
+    if (
+      isPending() &&
+      targets.some((target) => isCalendarTarget(target) && timerTarget(target) === expected)
+    ) {
       await run()
     }
   } catch (error) {
