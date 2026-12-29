@@ -308,7 +308,8 @@ export function reconcileWebSessionCloseReplaysWithCatalog(
         worktreeIds.forEach(
           (worktreeId) =>
             void refreshWebRuntimeSessionTabsSnapshot(environmentId, worktreeId, {
-              expectedEnvironmentPairingRevision: toRevision
+              expectedEnvironmentPairingRevision: toRevision,
+              background: true
             })
         )
     )

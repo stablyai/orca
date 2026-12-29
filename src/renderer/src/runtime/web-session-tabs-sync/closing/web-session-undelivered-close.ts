@@ -1,5 +1,6 @@
 // Hold undelivered paired-tab closes for replay.
 import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { isPairingRefusedError, RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { holdWebSessionCloseForReplay } from './web-session-close-replay'
 import { appPairedTerminalTabCloseIntentStore } from './paired-terminal-tab-close-intent-store'
@@ -9,6 +10,7 @@ import { refreshWebRuntimeSessionTabsSnapshot } from '../inventory/web-runtime-s
 // Only undelivered/bare rejection means replay the same user close; structured refusals are host answers. Disconnect is client-answered and must retain close.
 const UNDELIVERED_CLOSE_CODES = new Set([
   'runtime_manually_disconnected',
+  RUNTIME_IDLE_STOPPED_ERROR_CODE,
   'runtime_unavailable',
   'remote_runtime_unavailable',
   'runtime_timeout',
@@ -48,6 +50,6 @@ export function scheduleWebSessionCloseReplayRelist(
   worktreeId: string
 ): void {
   setTimeout(() => {
-    void refreshWebRuntimeSessionTabsSnapshot(environmentId, worktreeId)
+    void refreshWebRuntimeSessionTabsSnapshot(environmentId, worktreeId, { background: true })
   }, WEB_SESSION_CLOSE_REPLAY_RETRY_DELAY_MS)
 }

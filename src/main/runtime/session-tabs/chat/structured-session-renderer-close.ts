@@ -8,7 +8,7 @@ export async function closeRenderedStructuredSessionTab(
   worktreeId: string,
   force?: boolean
 ): Promise<void> {
-  if (notifier?.closeSessionTab) {
+  if (notifier) {
     try {
       await notifier.closeSessionTab(tabId, worktreeId, { force })
     } catch (error) {
