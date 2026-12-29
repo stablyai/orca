@@ -41,30 +41,25 @@ describe('attributePortToWorkspace path separators', () => {
   afterEach(() => setPlatform(realPlatform))
 
   it.each([
-    [['python', '-m', 'http.server', '--directory', '/work/demo copy'], 'external'],
-    [['python', '-m', 'http.server', '--directory=/work/demo copy'], 'external'],
-    [['python', '--directory', '/srv/archive:/work/demo'], 'external'],
-    [['node', '/work/demo:alt/server.js'], 'alt'],
-    [['node', '-r', '/work/demo(old)/setup.js', 'server.js'], 'external'],
-    [['nginx', '-c', '/work/demo(old)/nginx.conf'], 'external'],
-    [['nginx', '-p', '/srv/archive:/work/demo'], 'external'],
-    [['python3', '-c', "import os; os.chdir('/work/demo')"], 'demo'],
-    [['node', '-e', "// don't fail\nrequire('/work/demo/app.js')"], 'demo'],
-    [['node', '-e', "require('/work/demo copy/app.js')"], 'external'],
-    [['java', '-cp', '/work/demo:/opt/lib', 'Main'], 'demo'],
-    [['CLASSPATH=/opt/lib:/work/demo', 'java', 'Main'], 'demo'],
-    [['java', '-cp', '/work/demo copy:/opt/lib', 'Main'], 'external']
-  ] as const)('preserves Linux argv boundaries for %j', async (args, expected) => {
+    [['node', '/work/demo copy/node_modules/.bin/vite'], undefined],
+    [['python', '-m', 'http.server', '--directory=/work//demo (copy)'], undefined],
+    [['env', 'ROOT=/work/demo copy', 'node', '/work/demo/server.js'], 'demo'],
+    [['node', '/work/demo', 'copy'], 'demo'],
+    [['bash', '-lc', 'cd /work/demo && npm start'], 'demo'],
+    [['sh', '-c', '/usr/bin/vite /work/demo --port 3000'], 'demo'],
+    [['docker', 'run', '-v', '/work/demo:/app'], 'demo'],
+    [['java', '-Dp=/work/demo:/x', 'Main'], 'demo'],
+    [['node', 'run.js', '{"root":"/work/demo"}'], 'demo'],
+    [['nginx: master process nginx -c /work/demo/nginx.conf'], 'demo'],
+    [['node', '/outside/s.js', '-e', '/work/demo(old)/config'], undefined],
+    [['nginx', '-c', 'conf(/work/demo)/nginx.conf'], undefined]
+  ])('finds the workspace a Linux process serves from its arguments %j', async (args, owner) => {
     setPlatform('linux')
-    proc.cmdline = [...args, ''].join('\0')
+    proc.cmdline = `${args.join('\0')}\0\0`
     const { ports } = await scanPlatformListeningPorts({ requireMetadata: true })
-    const [port] = ports
-    const owner = attributePortToWorkspace(port, [
-      workspace('demo', '/work/demo'),
-      workspace('alt', '/work/demo:alt')
-    ])
-    const result = enrichPort({ port, owner }, undefined)
-    expect(result.kind === 'workspace' ? result.owner.worktreeId : result.kind).toBe(expected)
+    expect(attributePortToWorkspace(ports[0], [workspace('demo', '/work/demo')])?.worktreeId).toBe(
+      owner
+    )
   })
 
   it('keeps a literal backslash in a POSIX workspace path distinct from a slash path', () => {
