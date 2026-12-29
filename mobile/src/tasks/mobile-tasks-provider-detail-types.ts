@@ -1,7 +1,10 @@
 import type { GitLabProjectRef } from '../../../src/shared/gitlab/gitlab-types'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { GitRemoteIdentity } from '../../../src/shared/git/remotes/git-remote-identity'
-import type { ProviderCheckSummary } from '../../../src/shared/github/pull-requests/pull-request-types'
+import type {
+  GitHubPRMergeMethodSettings,
+  ProviderCheckSummary
+} from '../../../src/shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../src/shared/github/repositories/repository-identity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostedReviewDecision } from '../../../src/shared/source-control/hosted-review/hosted-review-contracts'
@@ -53,6 +56,7 @@ export type GitHubWorkItem = {
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  mergeMethodSettings?: GitHubPRMergeMethodSettings
   namedBySearch?: boolean
 }
 
@@ -170,7 +174,7 @@ export type DetailComment = {
   body: string
   createdAt?: string
   url?: string
-  // Preserve provider tokens: GitHub sends +1/-1/etc.; GitLab may omit content. The legacy emoji map is not the wire vocabulary.
+  // Preserve provider tokens: GitHub sends +1/-1/etc.; GitLab may omit content.
   reactions?: Array<{
     content?: string
     count: number
