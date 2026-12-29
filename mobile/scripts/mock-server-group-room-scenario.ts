@@ -16,7 +16,8 @@ const CREATED_AT = Date.now()
 
 const BOT = {
   id: 'bot-atlas',
-  name: 'Atlas',
+  // Longer than a phone's line, so the page check sees the name give way to its status.
+  name: 'Example release, changelog and package publishing helper',
   folder: 'atlas',
   folderWorkspaceId: 'atlas',
   avatar: null,

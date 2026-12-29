@@ -313,8 +313,82 @@ async function checkKeyboard(ctx, { keyboardInset, ...size }) {
   await ctx.post(ctx.init)
 }
 
-const approvalScenario = (colorScheme, width) => ({
-  id: `group-room-approval-${colorScheme}-${width}`,
+/** Sideways, the keyboard leaves no room for a card over the message box, so it folds to one line. */
+async function checkFold(ctx) {
+  const { page } = ctx
+  const box = page.getByTestId('native-chat-composer').getByRole('textbox')
+  const strip = page.getByRole('button', { name: /^Expand: Example release/ })
+  const keyboard = (keyboardInset) => ctx.post({ ...ctx.init, keyboardInset })
+  const assertFolded = async (label) => {
+    await strip.waitFor()
+    assert.equal(await nameLine(page).count(), 0, `${label}: name line beside the folded line`)
+  }
+  const assertCard = async (label) => {
+    await nameLine(page).waitFor()
+    assert.equal(await strip.count(), 0, `${label}: still folded`)
+  }
+
+  await page.setViewportSize({ width: 874, height: 402 })
+  await showPrompt(ctx, question)
+  await page.getByRole('radio', { name: 'Other…' }).click()
+  const field = page.getByPlaceholder('Type your answer')
+  await field.fill('The example channel')
+  await keyboard(206)
+  await ctx.settle(200)
+  await assertCard('typing in the card')
+
+  await ctx.post(ctx.init)
+  await box.click()
+  await page.keyboard.type('Hold on')
+  await ctx.settle(200)
+  await assertCard('no keyboard on screen')
+  await keyboard(206)
+  await assertFolded('typing a message')
+  await strip.click()
+  await assertCard('opened')
+  assert.equal(await field.inputValue(), 'The example channel')
+  assert.equal((await box.innerText()).trim(), 'Hold on')
+  assert.ok(
+    !(await box.evaluate((node) => node.contains(document.activeElement))),
+    'opening the card keeps the keyboard up'
+  )
+
+  await ctx.post(ctx.init)
+  await box.click()
+  await keyboard(206)
+  await assertFolded('typing again')
+  await showPrompt(ctx, command)
+  await assertFolded('a request that arrives while typing')
+  await strip.click()
+  await card(page).waitFor()
+
+  await ctx.post(ctx.init)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await box.click()
+  await keyboard(253)
+  await ctx.settle(200)
+  await assertCard('upright')
+  const line = await nameLine(page).evaluate((node) => {
+    const [name, status] = node.children
+    const [lineBox, statusBox] = [node, status].map((part) => part.getBoundingClientRect())
+    return {
+      status: status.textContent.trim(),
+      nameCut: name.scrollWidth > name.clientWidth,
+      statusWhole: statusBox.right <= lineBox.right && status.scrollWidth <= status.clientWidth,
+      oneLine: Math.abs(statusBox.height - name.getBoundingClientRect().height) < 1
+    }
+  })
+  assert.deepEqual(line, {
+    status: '· Needs you',
+    nameCut: true,
+    statusWhole: true,
+    oneLine: true
+  })
+  await ctx.post(ctx.init)
+}
+
+const groupRoomScenario = (id, colorScheme, check) => ({
+  id: `group-room-${id}`,
   routes: ['/h/[hostId]/group/[groupId]'],
   initialRoute: { pathname: '/h/mock-host/group/release-room' },
   mockOptions: { groupRoom: true },
@@ -330,8 +404,14 @@ const approvalScenario = (colorScheme, width) => ({
     await ctx.post(ctx.init)
     await page.getByText('Plan the release, please.').waitFor()
     await ctx.settle()
+    await check(ctx)
+  }
+})
+
+const approvalScenario = (colorScheme, width) =>
+  groupRoomScenario(`approval-${colorScheme}-${width}`, colorScheme, async (ctx) => {
     for (const size of SCREENS.filter((screen) => screen.width === width)) {
-      await page.setViewportSize(size)
+      await ctx.page.setViewportSize(size)
       for (const large of [false, true]) {
         for (const approval of APPROVALS) {
           await checkApproval(ctx, approval, large)
@@ -341,9 +421,11 @@ const approvalScenario = (colorScheme, width) => ({
     for (const keyboard of KEYBOARDS.filter((screen) => screen.width === width)) {
       await checkKeyboard(ctx, keyboard)
     }
-  }
-})
+  })
 
-export const GROUP_ROOM_SCENARIOS = ['dark', 'light'].flatMap((colorScheme) =>
-  [320, 390].map((width) => approvalScenario(colorScheme, width))
-)
+export const GROUP_ROOM_SCENARIOS = [
+  ...['dark', 'light'].flatMap((colorScheme) =>
+    [320, 390].map((width) => approvalScenario(colorScheme, width))
+  ),
+  groupRoomScenario('sideways', 'dark', checkFold)
+]
