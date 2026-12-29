@@ -3599,6 +3599,16 @@
           "projects": "projeler",
           "archive": "arşiv"
         }
+      },
+      "newAgentLoader": {
+        "title": "Yeni ajan yükleyicisi",
+        "description": "Bir ajan çalışırken dönen halka yerine hareketli noktalar gösterir.",
+        "kw": {
+          "loader": "yükleyici",
+          "spinner": "döner simge",
+          "animation": "animasyon",
+          "working": "çalışıyor"
+        }
       }
     },
     "recoverServer": {
@@ -5401,7 +5411,6 @@
         "9b11cd233f": "MR !{{value0}} kapatıldı",
         "60c13320c4": "Satır içi yorum eklendi",
         "ffdd9a78e1": "Satır içi yorumlar için MR diff referansları yok.",
-        "00d0d25825": "Dosya, satır ve yorum zorunludur.",
         "ceaf7c30c7": "Bu GitLab kullanıcısı için inceleyen kimliği yok.",
         "f7cb495a12": "{{value0}} yeniden denendi",
         "98718490e4": "MR başlığı zorunludur.",
@@ -7287,38 +7296,10 @@
             "unreachable": "Bu terminal, cihazda eski bir Orca sürümü altında çalışmaya devam ediyor. Yeniden bağlanılıyor…"
           },
           "linkOpenHints": {
-            "fileMac": "Açmak için ⌘+tıkla veya varsayılan uygulama için ⇧⌘+tıkla",
-            "fileMacActions": "İşlemler için tıkla, açmak için ⌘+tıkla veya varsayılan uygulama için ⇧⌘+tıkla",
-            "fileOther": "Açmak için Ctrl+tıkla veya varsayılan uygulama için Shift+Ctrl+tıkla",
-            "fileOtherActions": "İşlemler için tıkla, açmak için Ctrl+tıkla veya varsayılan uygulama için Shift+Ctrl+tıkla",
-            "handleMac": "Terminale geçmek için ⌘+tıkla",
-            "handleMacActions": "İşlemler için tıkla veya terminale geçmek için ⌘+tıkla",
-            "handleOther": "Terminale geçmek için Ctrl+tıkla",
-            "handleOtherActions": "İşlemler için tıkla veya terminale geçmek için Ctrl+tıkla",
-            "orcaFileMac": "Orca’da açmak için ⌘+tıkla",
-            "orcaFileMacActions": "İşlemler için tıkla veya Orca’da açmak için ⌘+tıkla",
-            "orcaFileOther": "Orca’da açmak için Ctrl+tıkla",
-            "orcaFileOtherActions": "İşlemler için tıkla veya Orca’da açmak için Ctrl+tıkla",
-            "urlInvertOrcaMac": "Açmak için ⌘+tıkla veya Orca’da açmak için ⇧⌘+tıkla",
-            "urlInvertOrcaMacActions": "İşlemler için tıkla, açmak için ⌘+tıkla veya Orca’da açmak için ⇧⌘+tıkla",
-            "urlInvertOrcaOther": "Açmak için Ctrl+tıkla veya Orca’da açmak için Shift+Ctrl+tıkla",
-            "urlInvertOrcaOtherActions": "İşlemler için tıkla, açmak için Ctrl+tıkla veya Orca’da açmak için Shift+Ctrl+tıkla",
             "urlOrcaOnlyMac": "Orca’da açmak için ⇧⌘+tıkla",
             "urlOrcaOnlyOther": "Orca’da açmak için Shift+Ctrl+tıkla",
-            "urlSystemMac": "Açmak için ⌘+tıkla veya sistem tarayıcısı için ⇧⌘+tıkla",
-            "urlSystemMacActions": "İşlemler için tıkla, açmak için ⌘+tıkla veya sistem tarayıcısı için ⇧⌘+tıkla",
             "urlSystemOnlyMac": "Sistem tarayıcısı için ⇧⌘+tıkla",
-            "urlSystemOnlyOther": "Sistem tarayıcısı için Shift+Ctrl+tıkla",
-            "urlSystemOther": "Açmak için Ctrl+tıkla veya sistem tarayıcısı için Shift+Ctrl+tıkla",
-            "urlSystemOtherActions": "İşlemler için tıkla, açmak için Ctrl+tıkla veya sistem tarayıcısı için Shift+Ctrl+tıkla",
-            "worktreeFinderMac": "Çalışma alanına geçmek için ⌘+tıkla veya Finder’da açmak için ⇧⌘+tıkla",
-            "worktreeFinderMacActions": "İşlemler için tıkla, çalışma alanına geçmek için ⌘+tıkla veya Finder’da açmak için ⇧⌘+tıkla",
-            "worktreeFolderOther": "Çalışma alanına geçmek için Ctrl+tıkla veya klasörü açmak için Shift+Ctrl+tıkla",
-            "worktreeFolderOtherActions": "İşlemler için tıkla, çalışma alanına geçmek için Ctrl+tıkla veya klasörü açmak için Shift+Ctrl+tıkla",
-            "worktreeMac": "Çalışma alanına geçmek için ⌘+tıkla",
-            "worktreeMacActions": "İşlemler için tıkla veya çalışma alanına geçmek için ⌘+tıkla",
-            "worktreeOther": "Çalışma alanına geçmek için Ctrl+tıkla",
-            "worktreeOtherActions": "İşlemler için tıkla veya çalışma alanına geçmek için Ctrl+tıkla"
+            "urlSystemOnlyOther": "Sistem tarayıcısı için Shift+Ctrl+tıkla"
           },
           "pasteErrors": {
             "imagePasteFailed": "Görsel yapıştırılamadı: {{detail}}",
@@ -24842,7 +24823,9 @@
         "toggleBaselineUnknown": "Mevcut değer bilinmiyor; bunun yerine Aç/kapat eylemini kullanın.",
         "afterStartOnly": "Bu seçenek yalnızca oturum başladıktan sonra kullanılabilir.",
         "valueRequired": "Bu seçenek bir değer gerektirir.",
-        "toggleValueKnown": "Bu seçeneğin değeri biliniyor; bunun yerine Açık veya Kapalı seçin."
+        "toggleValueKnown": "Bu seçeneğin değeri biliniyor; bunun yerine Açık veya Kapalı seçin.",
+        "unsentTerminalText": "Terminalde bu işlemin sileceği gönderilmemiş metin var. Metni gönderin veya silin, ardından çabayı değiştirin.",
+        "unreadableTerminalInput": "Çabayı burada değiştirmek terminaldeki gönderilmemiş metni silebilir. Bunun yerine terminalde değiştirin."
       },
       "composerErrors": {
         "goalObjectiveMissing": "/goal sonrasında hedefi açıklayın.",
@@ -25335,6 +25318,10 @@
       },
       "workerDock": {
         "commandOutputPending": "Henüz çıktı yok.",
+        "copyFailed": "Kopyalanamadı",
+        "loadingCommand": "Komut yükleniyor",
+        "output": "Çıktı",
+        "preview": "Önizleme",
         "notNow": "Şimdi değil",
         "retry": "Yeniden dene",
         "dismiss": "Kapat",
@@ -25411,6 +25398,7 @@
         "elsewhereSpoken_other": "Başka sohbetlerde {{count}} çalışan çalışıyor",
         "otherChats": "Diğer sohbetler",
         "untitledChat": "Adsız sohbet",
+        "commandUnavailable": "Komut kullanılamıyor",
         "copyCommand": "Komutu kopyala",
         "subagentResultUnavailable": "Alt ajan sonucu kullanılamıyor",
         "subagentsRegion": "Alt ajanlar",
@@ -26492,7 +26480,8 @@
         "localOnlyNotice": "Uyumluluk ayarları yalnızca bu bilgisayar için geçerlidir. {{host}} kendi ayarlarını korur."
       },
       "repositoryHooks": {
-        "availableEnvVars": "Kullanılabilir ortam değişkenleri"
+        "availableEnvVars": "Kullanılabilir ortam değişkenleri",
+        "saveFailed": "{{name}} için hook ayarları kaydedilmemiş olabilir. Kontrol edip yeniden deneyin."
       },
       "bitbucket": {
         "credentials": {
@@ -29435,6 +29424,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Yerel ajan CLI güncellemesinin tamamlanması bekleniyor"
+    },
     "releaseNotReady": {
       "title": "Henüz güncelleme yok"
     },
@@ -30444,7 +30436,8 @@
       "title": "Bu projeler taşınmadan önce",
       "inProjects": "Şu projelerde: {{names}}",
       "skipOne": "{{name}} projesini atla",
-      "skipMany": "{{n}} projeyi atla"
+      "skipMany": "{{n}} projeyi atla",
+      "usableUntilRestart": "Bu projeleri Orca yeniden başlayana kadar kullanabilirsiniz. Bu iş bittiğinde yeniden Taşı'yı seçin."
     },
     "repair": {
       "action": "Onar",
@@ -33621,6 +33614,7 @@
       "hostNeedsUpdate": "{{bot}} bunu yapabilmeden önce Orca'nızın güncellenmesi gerekiyor.",
       "errors": {
         "notFound": "Bu webhook silindi.",
+        "goneOrNotShared": "Bu webhook silindi veya sizinle paylaşılmıyor.",
         "unavailable": "Webhook'lar şu anda kullanılamıyor.",
         "signedOut": "Orca oturumu kapalı olduğu için duraklatıldı."
       },
@@ -36009,6 +36003,11 @@
       "installTooltip": "Tek seferlik indirme · {{size}} MB",
       "downloading": "Dikte ayarlanıyor",
       "downloadingTooltip": "{{done}} / {{size}} MB",
+      "english": "İngilizce",
+      "european": "25 Avrupa dili",
+      "cjk": "CJK + İngilizce",
+      "allLanguages": "Yaklaşık 100 dilin tümü",
+      "advanced": "Ayarlar → Ses · Bulut ve gelişmiş",
       "ready": "Dikte hazır. <kbd></kbd> tuşuna basın",
       "readyNoShortcut": "Dikte hazır.",
       "failed": "İndirme durdu. Bağlantınızı kontrol edin.",
@@ -37329,6 +37328,44 @@
     "showClosedIssues": "Kapatılan sorunları göster",
     "showClosedPullRequests": "Birleştirilenleri ve kapatılanları göster",
     "noTypedSources": "Henüz sorun veya pull request yok",
+    "hostUpdate": {
+      "updateAndSend": "Güncelle ve gönder",
+      "updateAndStart": "Güncelle ve başlat",
+      "retry": "Güncellemeyi yeniden dene",
+      "gettingReady": "Hazırlanıyor",
+      "restarting": "Yeniden başlatılıyor",
+      "updating": "Güncelleniyor",
+      "updatingProgress": "Güncelleniyor %{{percent}}",
+      "stepDownload": "{{host}} üzerinde {{url}} adresini açın",
+      "stepInstall": "Orca'yı eski sürümün üzerine yükleyin",
+      "stepOpen": "Orca'yı yeniden açın",
+      "hostRestarting": "{{host}} üzerinde Orca yeniden başlatılıyor",
+      "hostUpdating": "{{host}} üzerinde Orca güncelleniyor",
+      "checking": "{{host}} için güncelleme denetleniyor…",
+      "checkFailed": "{{host}} için güncelleme denetlenemedi",
+      "failed": "{{host}} üzerinde Orca güncellenemedi",
+      "chat": "{{host}} üzerinde bir terminalde açılır",
+      "tooOld": "{{host}} üzerindeki Orca çok eski",
+      "dontSend": "Gönderme",
+      "sendsAfter": "{{host}} geri geldiğinde göndermek için burada kalın",
+      "review": "Güncelle…",
+      "firstDisconnects_one": "{{host}} üzerinde {{count}} terminalin bağlantısını kesebilir",
+      "firstDisconnects_other": "{{host}} üzerinde {{count}} terminalin bağlantısını kesebilir",
+      "first": "Önce {{host}} üzerinde Orca'yı günceller",
+      "updateForChat": "Sohbet için güncelle",
+      "update": "Güncelle",
+      "byHand": "Elle güncelle",
+      "details": "Ayrıntılar",
+      "showSteps": "Adımları göster",
+      "title": "{{host}} üzerinde Orca'yı güncelle",
+      "disconnects_one": "Orca orada yeniden başlar; bu, {{count}} açık terminalin bağlantısını kısa süreliğine kesebilir.",
+      "disconnects_other": "Orca orada yeniden başlar; bu, {{count}} açık terminalin bağlantısını kısa süreliğine kesebilir.",
+      "updateAnyway": "Yine de güncelle",
+      "copyFailed": "Adımlar kopyalanamadı.",
+      "copied": "Kopyalandı",
+      "copySteps": "Adımları kopyala",
+      "notSent": "{{host}} üzerindeki Orca güncellendi, ancak göreviniz gönderilmedi. Altındaki seçenekleri kontrol edip gönderin."
+    },
     "alwaysStartNew": "Her zaman yeni bir çalışma alanında başlansın mı?",
     "alwaysStartLast": "Her zaman son çalışma alanında başlansın mı?"
   },
