@@ -638,6 +638,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Die Browser-Tabs dieses Servers verwenden.",
+      "pairedServerWorkspaceCreate": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Verwende die Browser-Tabs dieses Servers oder gib --on-this-device an, um die Seite im Netzwerk dieses Computers zu öffnen.",
+      "wslHostNotRunning": "Der WSL-Host dieses Arbeitsbereichs läuft nicht. Öffne den Arbeitsbereich in Orca, um ihn zu starten.",
+      "notOnThisDevice": "Dieser Arbeitsbereich kann auf diesem Gerät keinen Tab öffnen. Lass --on-this-device weg, um seine eigene Browsereinstellung zu verwenden.",
+      "noWorkspaceForWslFolder": "Orca führt keinen Arbeitsbereich auf, der {{folder}} enthält. Gib mit --worktree einen an.",
       "floatingWorkspaceDisabled": "Schwebender Arbeitsbereich ist auf diesem Desktop deaktiviert."
     },
     "newTab": {
@@ -7050,6 +7054,7 @@
             "ownerUnaskedDaemon": "Ein älterer Terminaldienst führt dieses Terminal möglicherweise noch aus, daher hat Orca keine zweite Kopie gestartet. Orca beenden und erneut öffnen, um zu versuchen, die Verbindung wiederherzustellen.",
             "retryStillHeld": "Weiterhin belegt. Orca beenden und erneut öffnen.",
             "retryRunningElsewhere": "Diese Agenten-Sitzung läuft bereits in einem anderen Tab.",
+            "hostStoppedIdle": "Dieser Host wurde im Leerlauf gestoppt. Öffne seinen Arbeitsbereich oder starte ein Terminal, um ihn wieder zu starten.",
             "openNewTerminal": "Neues Terminal öffnen",
             "a7e2fd2699": "ein Issue erstellen",
             "5c8ce20be6": "Falls das Problem weiterhin besteht, bitte",
@@ -10885,7 +10890,6 @@
         "AgentsPane": {
           "d83834f5e6": "Installierte Agenten werden ermittelt…",
           "024bd95089": "Agenten",
-          "e8da2af684": "Zur Installation verfügbar",
           "ed3e110e61": "erkannt",
           "03e1a5081a": "auf {{value0}}",
           "25a41a9aad": "Auf diesem Server installierte Agenten erneut ermitteln",
@@ -28317,6 +28321,10 @@
       "sharedWindowsHistory": "Orca kann Codex nicht sicher mit dem ausgewählten Konto neu starten. Wähle erneut „Neu starten“ oder öffne einen neuen Codex-Bereich.",
       "title": "Codex-Konto gewechselt",
       "keepOld": "Altes behalten",
+      "heldProgram": "{{program}} läuft in seinem Terminal in {{workspace}}. Es wurde nichts beendet.",
+      "heldShell": "In seinem Terminal in {{workspace}} läuft noch ein anderes Programm oder eine andere Shell. Es wurde nichts beendet.",
+      "heldTitleMany": "{{count}} Terminals wurden nicht neu gestartet",
+      "heldMany": "Darin laufen noch andere Programme oder Shells. Es wurde nichts beendet.",
       "cancel": "Abbrechen",
       "restarting": "Wird neu gestartet…",
       "restartAllCount": "Alle neu starten ({{count}})",
@@ -28568,7 +28576,6 @@
     "pathInstructions": "Ordner aus dem Repository auswählen oder einen beliebigen Pfad relativ zum Repository eingeben.",
     "retryLoad": "Vorlagen erneut laden",
     "fullCheckout": "Vollständiger Checkout",
-    "checkoutPreset": "Checkout-Vorlage",
     "search": "Vorlage suchen…",
     "noMatches": "Keine passenden Vorlagen.",
     "allFiles": "Alle Repository-Dateien",
@@ -28590,7 +28597,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} wurde nicht auf das neue Konto umgestellt",
-      "description": "Der Prompt in {{workspace}} enthält möglicherweise nicht gesendeten Text."
+      "description": "Der Prompt in {{workspace}} enthält möglicherweise nicht gesendeten Text.",
+      "descriptionUnnamed": "Der Prompt enthält möglicherweise nicht gesendeten Text."
     },
     "wslAccountNotApplied": {
       "title": "Kontoauswahl in {{distro}} nicht übernommen",
@@ -29086,6 +29094,8 @@
       "createdBranchSkipped": "Die Einrichtung wurde nicht ausgeführt: Der Branch dieses Arbeitsbereichs enthält andere orca.yaml-Einrichtungsbefehle als die von dir genehmigten.",
       "runFailed": "Die Einrichtung konnte nicht gestartet werden.",
       "changedAgain": "Die Einrichtung wurde nicht ausgeführt: Die orca.yaml dieses Arbeitsbereichs hat sich seit deiner Prüfung erneut geändert.",
+      "checkFailed": "Die Einrichtung wurde nicht ausgeführt: Orca konnte die Einrichtung für {{repo}} nicht prüfen.",
+      "unreadable": "Die Einrichtung aus der orca.yaml von {{repo}} wurde nicht ausgeführt: Die Datei ist fehlerhaft oder nicht lesbar.",
       "hostUnsupported": "Genehmigt. Aktualisiere Orca auf dem Host des Arbeitsbereichs, um die Einrichtung für einen bestehenden Arbeitsbereich auszuführen.",
       "reviewAction": "Einrichtung prüfen",
       "branchDiffersTitle": "Der Branch dieses Arbeitsbereichs hat andere Einrichtungsbefehle",
@@ -29887,7 +29897,8 @@
       "tooLargeRunHistoryStep": "Weniger Projekte auf einmal verschieben oder nicht mehr benötigte Automatisierungen löschen: Ihr Ausführungsverlauf wird mitgelöscht.",
       "tooLargeDetailsStep": "Das meiste davon sind Arbeitsbereichsdetails wie Notizen und Review-Kommentare. Weniger Projekte auf einmal verschieben oder zuerst nicht mehr benötigte Arbeitsbereiche löschen.",
       "tooLargeTabsStep": "Weniger Projekte auf einmal verschieben oder zuerst nicht verwendete Tabs schließen und alten Terminalverlauf löschen.",
-      "tooLargeStep": "Weniger Projekte auf einmal verschieben."
+      "tooLargeStep": "Weniger Projekte auf einmal verschieben.",
+      "notMainWindow": "Verschiebungen zu einem WSL-Host beginnen im Hauptfenster von Orca. Wenn dieses Projekt in einem eigenen Fenster geöffnet ist, verschiebe es zuerst wieder dorthin."
     },
     "step": {
       "preparing": "Vorbereiten",
@@ -29923,6 +29934,9 @@
       "processRunning": "Das Programm (zum Beispiel einen Entwicklungsserver oder Editor) stoppen und dann erneut prüfen.",
       "agentNotResumable": "Den Agenten in seinem Terminal beenden und dann erneut prüfen.",
       "unverifiable": "Einen Moment warten und dann erneut prüfen. Es wird nichts gestoppt, um das Verschieben zu ermöglichen.",
+      "closeTerminal": "Schließe dieses Terminal und prüfe dann erneut.",
+      "closeTerminals": "Schließe diese Terminals und prüfe dann erneut.",
+      "endTerminalsNoTab": "Öffne die Ressourcenverwaltung in der Statusleiste, beende die Terminals dieser Projekte, die keinen Tab haben, und prüfe dann erneut.",
       "wait": "Den Abschluss abwarten und dann erneut prüfen.",
       "scrollbackTooLarge": "Die Ausgabe in diesen Terminals leeren und dann erneut prüfen."
     },
@@ -30091,7 +30105,13 @@
       "cannotMoveWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und dieses Projekt kann in seinem jetzigen Zustand nicht auf den Host {{distro}} verschoben werden. Sieh dir an, warum und was du tun kannst, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "triesFailed": "Die letzten Versuche, Projekte auf den Host {{distro}} zu verschieben, sind fehlgeschlagen.",
       "moveToDrive": "Auf dein Windows-Laufwerk verschieben…",
-      "workspaceMoveInSettings": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Um diesen Arbeitsbereich weiterzuverwenden, verschiebe ihn in den Projekteinstellungen unter „Projektlaufzeitumgebung“ auf dein Windows-Laufwerk. Du kannst den Ordner auch in einem WSL-Terminal öffnen oder aus Orca entfernen (seine Dateien bleiben in WSL)."
+      "workspaceMoveInSettings": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Um diesen Arbeitsbereich weiterzuverwenden, verschiebe ihn in den Projekteinstellungen unter „Projektlaufzeitumgebung“ auf dein Windows-Laufwerk. Du kannst den Ordner auch in einem WSL-Terminal öffnen oder aus Orca entfernen (seine Dateien bleiben in WSL).",
+      "mainWindowWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und Verschiebungen auf den Host {{distro}} beginnen im Hauptfenster. Wähle zuerst „{{action}}“. Deine Dateien bleiben, wo sie sind.",
+      "notInstalledWhy": "WSL listet {{distro}} nicht mehr als installiert auf, daher kann Orca keine Projekte darin öffnen. Wenn du es erneut unter demselben Namen installierst, wähle „Erneut prüfen“. Andernfalls kannst du dies aus Orca entfernen.",
+      "driveProjectRefusalPaired": "Dieser Arbeitsbereich befindet sich in {{distro}} auf einem anderen Computer, wo Orca ihn nicht mehr von Windows aus öffnet. Entferne ihn dort aus Orca (seine Dateien bleiben in {{distro}}) oder öffne ihn über ein WSL-Terminal.",
+      "driveRefusalPaired": "Projekte auf Windows-Laufwerken, die über {{distro}} auf einem anderen Computer geöffnet wurden, sind offline. Öffne sie dort unter ihrem Windows-Laufwerkspfad oder entferne sie dort aus Orca.",
+      "refusalPaired": "Projekte in {{distro}}, die auf einem anderen Computer von Windows aus geöffnet wurden, sind offline. Verschiebe sie dort auf den Host {{distro}} oder entferne sie dort aus Orca. Wenn {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
+      "removeNotInstalled": "Dies entfernt nur {{name}} aus Orca. Seine Dateien lagen in {{distro}}, das WSL nicht mehr als installiert auflistet."
     },
     "typingLock": {
       "title": "Projektverschiebung wird abgeschlossen…",
@@ -30800,7 +30820,7 @@
     "compat": {
       "clientTooOld": "Dieser Orca-Client ist für den ausgewählten Server zu alt. Orca auf diesem Computer aktualisieren. Client-Protokoll: {{clientProtocol}}; der Server benötigt Client-Protokoll {{requiredProtocol}}.",
       "compatible": "Client und Server der Laufzeitumgebung sind kompatibel.",
-      "serverTooOld": "Der ausgewählte Orca-Server ist für diesen Client zu alt. Orca auf dem Server aktualisieren. Server-Protokoll: {{serverProtocol}}; der Client benötigt Server-Protokoll {{requiredProtocol}}."
+      "serverTooOld": "Diese App benötigt eine neuere Orca-Version auf {{host}}. Öffne dort orca.dev/download und installiere Orca über die alte Version. Bis dahin läuft dort alles weiter."
     },
     "health": {
       "available": "Verbunden",
@@ -37442,6 +37462,9 @@
     "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
-    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden."
+    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
+    "menuItem": "In Arbeitsbereich verschieben…",
+    "title": "Tab in Arbeitsbereich verschieben",
+    "description": "Wähle einen Arbeitsbereich auf demselben Host."
   }
 }

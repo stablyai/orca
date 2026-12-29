@@ -99,18 +99,23 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     const current = ++generation.current
     return Promise.all([
       readMcpServerList(host),
-      withChecks ? discoverMcpServers(host).catch(() => []) : []
+      withChecks
+        ? discoverMcpServers(host).then(
+            (discovered) => ({ discovered, error: null }),
+            (caught: unknown) => ({ discovered: null, error: botToolErrorMessage(caught) })
+          )
+        : { discovered: [], error: null }
     ]).then(
-      ([nextList, nextDiscovered]) => {
+      ([nextList, scan]) => {
         if (mountedRef.current && generation.current === current) {
           setState((prev) => {
             const base = prev.hostId === hostId ? prev : emptyState(hostId)
             return {
               hostId,
               list: nextList,
-              discovered: nextDiscovered,
+              discovered: scan.discovered ?? base.discovered,
               problems: pruneStaleProblems(base.list, nextList, base.problems),
-              error: null
+              error: scan.error
             }
           })
         }

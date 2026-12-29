@@ -1,3 +1,4 @@
+import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agents'
 import type { ResumeInvocation } from './resume-invocations'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -185,7 +186,13 @@ for (const { definition, sessionHistory } of STRUCTURED_AGENT_RUNTIME_METADATA) 
 }
 
 export function historyRowOwners(rowAgent: string): readonly StructuredAgentId[] {
-  return HISTORY_ROW_OWNERS.get(rowAgent) ?? []
+  const builtIn = HISTORY_ROW_OWNERS.get(rowAgent)
+  if (builtIn) {
+    return builtIn
+  }
+  return structuredAgentRuntimeMetadata(rowAgent) !== null || isValidCustomAcpAgentId(rowAgent)
+    ? [rowAgent]
+    : []
 }
 /** Match path-derived ownership only within the request's local or WSL distro namespace. */
 export function ownershipMatchesResumePath(
