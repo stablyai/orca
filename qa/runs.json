@@ -1,1 +1,47 @@
-[{"name": "hist-wake", "sha": "92d2618c8fd281e0b0490f639d11e3383361639f", "plain": true}]
+[
+ {
+  "name": "hist-long",
+  "sha": "f86936fe9cccfe0caf7a9e827e639538dfc8da6b",
+  "plain": true
+ },
+ {
+  "name": "hist-wake",
+  "sha": "f86936fe9cccfe0caf7a9e827e639538dfc8da6b",
+  "plain": true
+ },
+ {
+  "name": "main-hist-long",
+  "sha": "ecc66cc43576e963fb6606c64ced6cf2932b52b7",
+  "plain": true
+ },
+ {
+  "name": "main-hist-wake",
+  "sha": "ecc66cc43576e963fb6606c64ced6cf2932b52b7",
+  "plain": true
+ },
+ {
+  "name": "lost-back",
+  "sha": "83efa84e41f4664afa59688405b35a87dc1c3d7a",
+  "plain": true
+ },
+ {
+  "name": "lost-back2",
+  "sha": "83efa84e41f4664afa59688405b35a87dc1c3d7a",
+  "plain": true
+ },
+ {
+  "name": "base-lost-back",
+  "sha": "1711ae5f5cea20a129416c4abe0371d1c2471a82",
+  "plain": true
+ },
+ {
+  "name": "ns-stopped",
+  "sha": "84534b05b2d55477c2926177071ede6b4a0afb50",
+  "plain": true
+ },
+ {
+  "name": "ns-copies",
+  "sha": "84534b05b2d55477c2926177071ede6b4a0afb50",
+  "plain": true
+ }
+]
