@@ -19,7 +19,7 @@ import {
   type BotItemSearchMatch
 } from '../../../../../../shared/bots/items/bot-items-search'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { withNativeChatVisualDirectiveTitles } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { withNativeChatVisualDirectiveTitles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { structuralValuesEqual } from '../../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../../panel/BotPanelRow'
 import { BotSearchMarkedText } from '../../sidebar/rows/BotSearchResultRow'

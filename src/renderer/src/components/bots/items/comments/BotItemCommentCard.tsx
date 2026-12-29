@@ -289,6 +289,7 @@ export function BotItemCommentCard({
           <BotItemQuestionLines
             shape={shape}
             askId={event.id}
+            visuals={expandedVisuals}
             heldScope={
               shape.decisions.length > 1
                 ? botItemHeldAnswersScope(bot, item.uid, event.id)

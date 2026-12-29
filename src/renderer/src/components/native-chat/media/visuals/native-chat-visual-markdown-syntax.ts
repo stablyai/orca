@@ -147,11 +147,16 @@ function placeVisuals(
   parent: ChildList,
   isRoot: boolean,
   nonce: string,
-  mounted: { count: number }
+  mounted: { count: number },
+  visualOnly: boolean
 ): void {
   parent.children = parent.children.map((child) => {
     if (child.type === 'nativeChatVisual') {
-      if (!isRoot || mounted.count >= NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE) {
+      if (
+        !isRoot ||
+        (visualOnly && child.hookId !== null) ||
+        mounted.count >= NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
+      ) {
         return literalParagraph(child)
       }
       mounted.count += 1
@@ -170,20 +175,32 @@ function placeVisuals(
       return child
     }
     if (hasChildren(child)) {
-      placeVisuals(child, false, nonce, mounted)
+      placeVisuals(child, false, nonce, mounted, visualOnly)
     }
     return child
   })
 }
 
+export type NativeChatVisualRemarkOptions = {
+  /** Keep `::orca-webhook` lines as ordinary paragraph text on surfaces that only mount visuals. */
+  visualOnly?: boolean
+}
+
 /** Use an unguessable per-message nonce so reply HTML cannot forge mountable placeholders. */
-export function remarkNativeChatVisuals(this: Processor, nonce: string): (tree: Root) => void {
+export function remarkNativeChatVisuals(
+  this: Processor,
+  nonce: string,
+  options?: NativeChatVisualRemarkOptions
+): (tree: Root) => void {
   const data = this.data()
   data.micromarkExtensions = [...(data.micromarkExtensions ?? []), visualMicromarkExtension]
   data.fromMarkdownExtensions = [...(data.fromMarkdownExtensions ?? []), visualFromMarkdown]
-  return (tree) => placeVisuals(tree, true, nonce, { count: 0 })
+  return (tree) => placeVisuals(tree, true, nonce, { count: 0 }, options?.visualOnly === true)
 }
 
-export function nativeChatVisualRemarkPlugins(nonce: string): PluggableList {
-  return [[remarkNativeChatVisuals, nonce]]
+export function nativeChatVisualRemarkPlugins(
+  nonce: string,
+  options?: NativeChatVisualRemarkOptions
+): PluggableList {
+  return [options ? [remarkNativeChatVisuals, nonce, options] : [remarkNativeChatVisuals, nonce]]
 }

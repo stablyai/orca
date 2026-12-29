@@ -203,6 +203,7 @@ export function MobileBotItemCommentCard({
             onShowLive={onShowLive ?? undefined}
             sent={sent}
             asking={asking}
+            renderVisual={renderVisual}
           />
         ) : null}
         {notice?.kind === 'sending' ? (

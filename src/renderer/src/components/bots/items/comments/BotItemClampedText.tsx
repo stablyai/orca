@@ -5,8 +5,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { textCollapses } from '../../../../../../shared/list-overflow'
-import { hasNativeChatVisualDirective } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { botItemCommentFiles } from '../../../../../../shared/bots/items/bot-item-comment-files'
+import { hasNativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import { botItemCommentFiles } from '#shared/bots/items/bot-item-comment-files'
 import { BotItemMarkdown } from '../BotItemMarkdown'
 import {
   useBotItemVisualHost,

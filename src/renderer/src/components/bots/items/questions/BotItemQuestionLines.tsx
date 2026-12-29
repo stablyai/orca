@@ -26,6 +26,7 @@ import {
 } from '../../../../../../shared/bots/items/bot-item-question-answers'
 import type { BotItemEvent } from '../../../../../../shared/bots/items/bot-items'
 import { BotItemMarkdown } from '../BotItemMarkdown'
+import type { BotItemVisualRenderMode } from '../BotItemInlineVisual'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
@@ -50,7 +51,8 @@ export function BotItemQuestionLines({
   byOrder,
   ended = null,
   onShowLive,
-  actions
+  actions,
+  visuals
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
@@ -71,6 +73,8 @@ export function BotItemQuestionLines({
   onShowLive?: () => void
   /** While it waits, what its quick replies do; absent where the item takes no comment. */
   actions?: BotItemQuickReplyActions
+  /** Inline visual mode for open question prompts (never set for owner-authored comments). */
+  visuals?: BotItemVisualRenderMode
 }): React.JSX.Element {
   const t = useTranslate()
   const offline = useBotItemOffline()
@@ -129,6 +133,7 @@ export function BotItemQuestionLines({
           checks={typed.checks}
           onChecksChange={typed.setChecks}
           onDropLine={typed.dropLine}
+          visuals={visuals}
         />
       </div>
     )
@@ -235,7 +240,7 @@ export function BotItemQuestionLines({
                     : 'font-medium text-muted-foreground [&_*]:text-muted-foreground [&_p]:font-medium'
                 )}
               >
-                <BotItemMarkdown text={decision.question} />
+                <BotItemMarkdown text={decision.question} visuals={visuals} />
               </div>
               {open && actions ? (
                 <BotItemQuickReplyRows

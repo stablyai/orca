@@ -1,12 +1,13 @@
 // Bounded cache and reconnect-aware attachment reader for Bot Item inline HTML visuals.
 import { useEffect, useRef, useState } from 'react'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   readNativeChatVisualAttachment,
   type NativeChatVisualAttachmentDocument
-} from '../../../../../shared/native-chat/visuals/native-chat-visual-attachment'
+} from '#shared/native-chat/visuals/native-chat-visual-attachment'
 import { createChatAttachmentReader } from '../../native-chat/media/text/native-chat-text-attachment-read'
 import { NATIVE_CHAT_VISUAL_RETRY_DELAYS_MS } from '../../native-chat/media/visuals/use-native-chat-visual-document'
 
@@ -105,8 +106,7 @@ export function useBotItemAttachmentVisualDocument(
     if (!enabled) {
       return
     }
-    const targetNow: RuntimeClientTarget =
-      environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId }
+    const targetNow = runtimeTargetForOwnerEnvironment(environmentId)
     const key = botItemAttachmentCacheKey(targetNow, path)
     const cached = attachmentCache.get(key)
     if (cached) {

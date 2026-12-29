@@ -2,8 +2,17 @@
 // chat-attachment store files matching `directive.file` via `agentSessionAttachment.readTextChunk`,
 // and falls back to `item.chat.id` (`!item.chat.gone`) via `agentSession.readVisual`.
 
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text } from 'react-native'
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native'
 import { BarChart3 } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import {
@@ -25,6 +34,8 @@ import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from '../../session/native-chat/visual/mobile-native-chat-visual-host-document'
+import { useWebCommentImageGridVisible } from './use-bot-item-comment-images'
 
 export type MobileBotItemVisualSource = {
   client: RpcClient
@@ -37,6 +48,142 @@ export type MobileBotItemVisualSource = {
 const MAX_CACHE_ENTRIES = 16
 const MAX_CACHE_CHARS = 4 * 1024 * 1024
 const AUTO_RETRY_DELAYS_MS = [1_500, 5_000] as const
+const VIEWPORT_MARGIN_PX = 128
+
+type ViewportRect = { top: number; bottom: number }
+
+export type MobileBotItemViewport = {
+  getRect: () => ViewportRect | null
+  subscribe: (listener: () => void) => () => void
+}
+
+export const MobileBotItemViewportContext = createContext<MobileBotItemViewport | null>(null)
+
+type MeasurableScrollView = {
+  measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void
+}
+
+/** Tracks a ScrollView's window bounds and notifies visual children when scroll or layout changes. */
+export function useMobileBotItemViewportTracker() {
+  const scrollRef = useRef<MeasurableScrollView | null>(null)
+  const rectRef = useRef<ViewportRect | null>(null)
+  const listenersRef = useRef(new Set<() => void>())
+  const rafRef = useRef<number | null>(null)
+
+  const notify = useCallback(() => {
+    if (Platform.OS === 'web' || rafRef.current !== null) {
+      return
+    }
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null
+      for (const listener of listenersRef.current) {
+        listener()
+      }
+    })
+  }, [])
+
+  const measure = useCallback(() => {
+    if (Platform.OS === 'web') {
+      return
+    }
+    const node = scrollRef.current
+    if (!node) {
+      return
+    }
+    node.measureInWindow((_x, y, _width, height) => {
+      if (height <= 0 || scrollRef.current !== node) {
+        return
+      }
+      rectRef.current = { top: y, bottom: y + height }
+      notify()
+    })
+  }, [notify])
+
+  const ref = useCallback(
+    (node: MeasurableScrollView | null) => {
+      scrollRef.current = node
+      if (node) {
+        measure()
+      } else {
+        rectRef.current = null
+      }
+    },
+    [measure]
+  )
+
+  const onScroll = useCallback(() => {
+    if (Platform.OS === 'web') {
+      return
+    }
+    if (rectRef.current === null) {
+      measure()
+      return
+    }
+    notify()
+  }, [measure, notify])
+
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current)
+        rafRef.current = null
+      }
+    },
+    []
+  )
+
+  const context = useMemo<MobileBotItemViewport>(
+    () => ({
+      getRect: () => rectRef.current,
+      subscribe: (listener) => {
+        listenersRef.current.add(listener)
+        return () => {
+          listenersRef.current.delete(listener)
+        }
+      }
+    }),
+    []
+  )
+
+  return { context, ref, measure, notify, onScroll }
+}
+
+function useBotItemVisualVisible(node: HostInstance | null): {
+  visible: boolean
+  check: () => void
+} {
+  const viewport = useContext(MobileBotItemViewportContext)
+  const webVisible = useWebCommentImageGridVisible(viewport ? node : null)
+  const [nativeVisible, setNativeVisible] = useState(false)
+
+  const check = useCallback(() => {
+    if (Platform.OS === 'web' || !viewport || !node) {
+      return
+    }
+    const rect = viewport.getRect()
+    if (!rect || typeof node.measureInWindow !== 'function') {
+      return
+    }
+    node.measureInWindow((_x, y, _width, height) => {
+      const near =
+        y + height >= rect.top - VIEWPORT_MARGIN_PX && y <= rect.bottom + VIEWPORT_MARGIN_PX
+      setNativeVisible((current) => (current === near ? current : near))
+    })
+  }, [node, viewport])
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !viewport || !node) {
+      return
+    }
+    check()
+    return viewport.subscribe(check)
+  }, [check, node, viewport])
+
+  if (!viewport) {
+    return { visible: true, check }
+  }
+  return { visible: Platform.OS === 'web' ? webVisible : nativeVisible, check }
+}
 
 const attachmentCache = new Map<string, NativeChatVisualAttachmentDocument>()
 const clientKeys = new WeakMap<RpcClient, number>()
@@ -184,10 +331,18 @@ export const MobileBotItemVisual = memo(function MobileBotItemVisual({
   source: MobileBotItemVisualSource
 }) {
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const viewport = useContext(MobileBotItemViewportContext)
+  const [hostNode, setHostNode] = useState<HostInstance | null>(null)
+  const { visible, check } = useBotItemVisualVisible(hostNode)
   const attachmentPath = resolveNativeChatVisualAttachmentPath(source.files, directive.file)
   const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
-  if (attachmentPath !== null) {
-    return (
+
+  let content: React.JSX.Element
+  if (!visible) {
+    content = <View style={styles.offscreenPlaceholder} />
+  } else if (attachmentPath !== null) {
+    content = (
       <MobileBotItemAttachmentVisual
         key={attachmentCacheKey(source.client, attachmentPath)}
         client={source.client}
@@ -195,16 +350,28 @@ export const MobileBotItemVisual = memo(function MobileBotItemVisual({
         title={title}
       />
     )
-  }
-  if (source.sessionId !== null) {
-    return (
+  } else if (source.sessionId !== null) {
+    content = (
       <MobileNativeChatVisual
+        key={attachmentCacheKey(source.client, source.sessionId)}
         directive={directive}
         source={{ client: source.client, sessionId: source.sessionId }}
       />
     )
+  } else {
+    content = (
+      <MobileNativeChatVisualView state={{ kind: 'unavailable' }} title={title} onRetry={NOOP} />
+    )
   }
-  return <MobileNativeChatVisualView state={{ kind: 'unavailable' }} title={title} onRetry={NOOP} />
+
+  if (!viewport) {
+    return content
+  }
+  return (
+    <View ref={setHostNode} onLayout={check}>
+      {content}
+    </View>
+  )
 })
 
 export function MobileBotItemCollapsedVisualPlaceholder({
@@ -279,5 +446,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '500',
     color: colors.textPrimary,
     flexShrink: 1
+  },
+  offscreenPlaceholder: {
+    height: MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT,
+    marginBottom: spacing.sm,
+    borderRadius: radii.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgBase
   }
 }))

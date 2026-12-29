@@ -10,7 +10,7 @@ import {
   type BotItemDecision,
   type BotItemQuickReply
 } from '../../../../../../shared/bots/items/bot-item-ask'
-import { withNativeChatVisualDirectiveTitles } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { withNativeChatVisualDirectiveTitles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { orderedReplies } from '../questions/BotItemQuickReplyRows'
 import { useBotItemHoverQuestion } from '../questions/use-bot-item-hover-question'
 import type { BotItemWaitingCard } from './bot-item-waiting-card'

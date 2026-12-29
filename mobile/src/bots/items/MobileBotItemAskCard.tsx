@@ -2,7 +2,7 @@
 // with its options (detail, Recommended, pick several where the agent asked so), Other… for your own
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { Alert, Keyboard, Pressable, Text } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
@@ -10,6 +10,7 @@ import {
   type BotItemQuestionShape
 } from '../../../../src/shared/bots/items/bot-item-ask'
 import { botItemAnswersText } from '../../../../src/shared/bots/items/bot-item-answer-lines'
+import { botItemCommentFiles } from '../../../../src/shared/bots/items/bot-item-comment-files'
 import { botItemWaitingAsk } from '../../../../src/shared/bots/items/bot-item-question-answers'
 import {
   BOT_ITEM_LIMITS,
@@ -37,6 +38,11 @@ import {
   saveBotItemAskCardDraft
 } from './bot-item-ask-card-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
+import {
+  useMobileBotItemVisualRenderer,
+  type MobileBotItemVisualSource
+} from './MobileBotItemVisual'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 type OpenAsk = { askId: string; shape: BotItemQuestionShape; open: number[] }
 
@@ -163,6 +169,7 @@ export function useMobileBotItemAskSlot({
   online,
   replying,
   host,
+  client = null,
   send,
   commentScope,
   hasDraft = false
@@ -178,6 +185,8 @@ export function useMobileBotItemAskSlot({
   /** The host's read of the item and the events loaded so far, which retire its kept card; null
    *  until read. */
   host: { item: BotItem; events: readonly BotItemEvent[] } | null
+  /** Host RPC client for inline visual directives inside open question prompts. */
+  client?: RpcClient | null
   send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
   commentScope?: string | null
   hasDraft?: boolean
@@ -226,6 +235,27 @@ export function useMobileBotItemAskSlot({
   }, [askShown, commentScope])
   const hostItem = host?.item ?? null
   const hostEvents = host?.events ?? null
+  const askEvent =
+    ask && hostEvents ? hostEvents.find((event) => event.id === ask.askId) : undefined
+  const askFilesKey =
+    askEvent && typeof askEvent.data.text === 'string'
+      ? botItemCommentFiles(askEvent.data.text).files.join('\0')
+      : ''
+  const visualSessionId = hostItem && !hostItem.chat.gone ? hostItem.chat.id : null
+  const canRenderVisuals =
+    askShown && client !== null && hostItem !== null && askEvent?.actor.kind !== 'owner'
+  const visualSource = useMemo<MobileBotItemVisualSource | null>(
+    () =>
+      canRenderVisuals && client
+        ? {
+            client,
+            sessionId: visualSessionId,
+            files: askFilesKey ? askFilesKey.split('\0') : []
+          }
+        : null,
+    [askFilesKey, canRenderVisuals, client, visualSessionId]
+  )
+  const renderVisual = useMobileBotItemVisualRenderer(visualSource)
   useEffect(() => {
     // Each read: a card kept for a replaced, answered or closed ask goes; the open ask's stays
     // across Back, offline, Not now, a failed Send and history still loading.
@@ -290,6 +320,7 @@ export function useMobileBotItemAskSlot({
             ? { mic, scopePrefix: askScopePrefix, activeQuestionKey, disabled: !online }
             : null
         }
+        renderVisual={renderVisual}
       />
     )
   }

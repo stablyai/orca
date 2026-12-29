@@ -18,14 +18,14 @@ import type { CommentMarkdownExtension } from '@/components/comment-markdown/Com
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
   NATIVE_CHAT_VISUAL_TITLE_MAX_LENGTH,
   isNativeChatVisualFileName
-} from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { resolveNativeChatVisualAttachmentPath } from '../../../../../shared/native-chat/visuals/native-chat-visual-attachment'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+} from '#shared/native-chat/visuals/native-chat-visual-directive'
+import { resolveNativeChatVisualAttachmentPath } from '#shared/native-chat/visuals/native-chat-visual-attachment'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { observeTranscriptVisibility } from '../../native-chat/media/images/native-chat-image-visibility'
 import { handleChatAttachmentClick } from '../../native-chat/media/text/native-chat-attachment-click'
 import { NativeChatAttachmentOpener } from '../../native-chat/media/text/NativeChatTextAttachments'
@@ -290,7 +290,7 @@ function createBotItemVisualExtension(
     return <BotItemInlineVisual source={visuals.source} file={file} title={normalizedTitle} />
   }
   return {
-    remarkPlugins: nativeChatVisualRemarkPlugins(nonce),
+    remarkPlugins: nativeChatVisualRemarkPlugins(nonce, { visualOnly: true }),
     extraFlowSyntaxMarkers: [NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER],
     sanitizeAttributes: { div: [...NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES] },
     components: { div: BotItemVisualPlaceholder }

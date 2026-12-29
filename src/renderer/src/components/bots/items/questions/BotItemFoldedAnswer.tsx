@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { basename } from '@/lib/path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { botItemQuestionDisplayLine } from '../../../../../../shared/bots/items/bot-item-ask'
+import { botItemQuestionDisplayLine } from '#shared/bots/items/bot-item-ask'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import {
   botItemHeldAnswerShown,
@@ -41,7 +41,8 @@ export function botItemShownAnswer(answer: BotItemHeldAnswer | string): {
 /** The question's first line as an answered line's label, cut short so the answer keeps the room. */
 function shortLabel(question: string): string {
   // "Ship it?: yes" reads badly: the question mark goes before the colon.
-  const line = botItemQuestionDisplayLine(question).replace(/[?:：？\s]+$/u, '')
+  const display = botItemQuestionDisplayLine(question)
+  const line = display.replace(/[?:：？\s]+$/u, '') || display
   return line.length > LABEL_MAX ? `${sliceAtCodeUnitLimit(line, LABEL_MAX - 1).trimEnd()}…` : line
 }
 const LABEL_MAX = 24

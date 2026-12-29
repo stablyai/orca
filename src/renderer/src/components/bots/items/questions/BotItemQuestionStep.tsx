@@ -25,6 +25,7 @@ import {
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from '../BotItemMarkdown'
+import type { BotItemVisualRenderMode } from '../BotItemInlineVisual'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 import { useBotItemOffline } from '../bot-item-offline-context'
@@ -96,7 +97,8 @@ export function BotItemQuestionStep({
   onDraftChange,
   checks,
   onChecksChange,
-  onDropLine
+  onDropLine,
+  visuals
 }: {
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
@@ -115,6 +117,8 @@ export function BotItemQuestionStep({
   ) => void
   /** A line's answer is held, sent or in the box: its words and checks both go. */
   onDropLine: (index: number) => void
+  /** Inline visual mode for the active question prompt. */
+  visuals?: BotItemVisualRenderMode
 }): React.JSX.Element {
   const t = useTranslate()
   const offline = useBotItemOffline()
@@ -329,7 +333,11 @@ export function BotItemQuestionStep({
       {shown !== undefined && shownDecision ? (
         <div className="mt-1.5">
           <div className={cn(BOT_ITEM_OPEN_QUESTION_TEXT, 'flex items-start gap-2')}>
-            <BotItemMarkdown text={shownDecision.question} className="min-w-0 flex-1" />
+            <BotItemMarkdown
+              text={shownDecision.question}
+              visuals={visuals}
+              className="min-w-0 flex-1"
+            />
             {steps.skip ? (
               <button
                 type="button"
