@@ -198,11 +198,13 @@ export function markdownToTelegramHtml(
   inQuote = false
 ): string {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  // Bots indent real fences under steps and headings. A nested quote never starts a new reply.
+  const firstContent = inQuote ? -1 : lines.findIndex((line) => line.trim())
   const blocks: string[] = []
   let i = 0
   while (i < lines.length) {
     const line = lines[i] ?? ''
-    const codeBlock = readFencedCodeBlock(lines, i)
+    const codeBlock = readFencedCodeBlock(lines, i, i === firstContent)
     if (codeBlock) {
       const body = escapeTelegramHtml(codeBlock.codeLines.join('\n'))
       blocks.push(
