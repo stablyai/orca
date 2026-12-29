@@ -25265,14 +25265,12 @@
         "label": "Контекст: {{used}} из {{window}} токенов, использовано {{percent}}%",
         "title": "Контекст",
         "estimated": "Оценка по последнему ответу.",
-        "deferredNote": "Загружается по запросу. Не входит в использованный объём.",
+        "onDemand": "По запросу, не учитывается",
         "percentLabel": "Использовано {{percent}}% контекста",
         "categories": {
           "systemPrompt": "Системный промпт",
           "systemTools": "Системные инструменты",
-          "deferredSystemTools": "Сист. инструменты по запросу",
           "mcpTools": "Инструменты MCP",
-          "deferredMcpTools": "Инструменты MCP по запросу",
           "mcpInstructions": "Инструкции MCP",
           "customAgents": "Пользовательские агенты",
           "memoryFiles": "Файлы памяти",
@@ -37248,7 +37246,6 @@
     "contactGroup": "Группа ботов",
     "contactBot": "Бот",
     "reasoning": "Рассуждения",
-    "openInTerminal": "Открыть в терминале",
     "commandNotRunnable": "Команда не запускается",
     "otherAgents": "Другие агенты",
     "terminalIgnoresModel": "{{agent}} использует в терминале собственную модель. Ваш выбор действует для чатов.",
@@ -38203,8 +38200,7 @@
     "orcaFail": "Ошибка обновления Orca",
     "prep": "Подготовка…",
     "ready": "Orca готова",
-    "readyTitle": "Orca v{{v}} готова",
-    "restart": "Перезапустить"
+    "readyTitle": "Orca v{{v}} готова"
   },
   "agentOptions": {
     "modelDescription": {
@@ -38662,6 +38658,8 @@
     "noMatchesHelp": "Попробуйте меньше слов или вставьте ссылку.",
     "showClosedIssues": "Показать закрытые задачи",
     "showClosedPullRequests": "Показать слитые и закрытые",
-    "noTypedSources": "Задач и пул-реквестов пока нет"
+    "noTypedSources": "Задач и пул-реквестов пока нет",
+    "alwaysStartNew": "Всегда начинать в новом рабочем пространстве?",
+    "alwaysStartLast": "Всегда начинать в последнем рабочем пространстве?"
   }
 }
