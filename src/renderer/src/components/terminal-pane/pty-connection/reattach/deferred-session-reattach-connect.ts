@@ -37,10 +37,12 @@ const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 /**
  * `afterMainStart` attaches to the terminal main just started for the pane.
+ * `replacesOutput` clears the pane's own output, scrollback too, before saved history is painted.
  * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
  */
 type ReattachOptions = {
   afterMainStart?: true
+  replacesOutput?: true
   startIfGone?: true
   userAct?: true
   wslUserAct?: true
@@ -93,7 +95,7 @@ function connectDeferredSessionReattach(
   options: ReattachOptions = {}
 ): Promise<HeldPaneReopenOutcome> {
   // Why: while this attach runs, a fallback that would ask main to start again is refused instead.
-  const mainStartAttach = options.afterMainStart ? {} : null
+  const mainStartAttach = options.afterMainStart ? { replacesOutput: options.replacesOutput } : null
   session.mainStartAttach = mainStartAttach
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
 

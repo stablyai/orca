@@ -54,7 +54,10 @@ export function noticeEndedShellUnlessHostStops(
       // The exit ended it for good, and the next terminal's agents need one.
       installPaneAgentCompletion(session)
       // This pane alone: nobody here asked, so the tab's other panes and open dialogs stay as they are.
-      startDeferredSessionReattach(session, startedPtyId, { afterMainStart: true })
+      startDeferredSessionReattach(session, startedPtyId, {
+        afterMainStart: true,
+        replacesOutput: true
+      })
     }
   })
   const timer = setTimeout(() => {

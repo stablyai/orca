@@ -10,6 +10,7 @@ export type ReattachPayloadSession = PaneSnapshotReplay &
   FreshSpawnFollowReset &
   Pick<
     ConnectPanePtySession,
+    | 'mainStartAttach'
     | 'rememberReattachPayloadAgentSignal'
     | 'shouldPreserveAgentReattachModes'
     | 'sendFocusedReattachFocusInAfterReplay'

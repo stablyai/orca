@@ -25,7 +25,11 @@ export async function paintColdRestore(
 ): Promise<boolean> {
   const destinationRows = readColdRestoreDestinationRows(session.pane)
   // Why: shrinking first would promote clipped stale viewport rows into scrollback, beyond the reach of a later viewport-only clear.
-  session.writeReplayData(`${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`)
+  // Why not always: saved history can be older or shorter than what a kept pane still shows.
+  const clearScrollback = session.mainStartAttach?.replacesOutput ? '\x1b[3J' : ''
+  session.writeReplayData(
+    `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J${clearScrollback}\x1b[H`
+  )
   await waitForTerminalReplayWritesParsed(session.pane.terminal)
   if (!ctx.isCurrentReattachPayload()) {
     return false
