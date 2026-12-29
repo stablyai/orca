@@ -45,7 +45,8 @@ export function isNativeChatRecallActive(
 export function nativeChatSentPrompts(source: NativeChatRecallSource): NativeChatSentPrompt[] {
   const prompts: NativeChatSentPrompt[] = []
   const push = (id: string, text: string): void => {
-    const prompt = text.trim()
+    // A removed image marker can leave blank lines above the text.
+    const prompt = text.trimEnd().replace(/^(?:[ \t]*\r?\n)+/, '')
     if (prompt === '') {
       return
     }
@@ -63,9 +64,12 @@ export function nativeChatSentPrompts(source: NativeChatRecallSource): NativeCha
     compareMessages,
     orderMessages
   )) {
-    // `from`, `asker` and `automationRun` mark a prompt another agent, a connector or an automation
-    // sent; never typed here.
+    // `from`, `asker`, `automationRun` and `orcaNotice` mark a prompt another agent, a connector, an
+    // automation or Orca sent; never typed here. A take-over's goal is the owner's own words.
     if (message.role !== 'user' || message.from || message.asker || message.automationRun) {
+      continue
+    }
+    if (message.orcaNotice && !message.tookOver?.goal) {
       continue
     }
     while (

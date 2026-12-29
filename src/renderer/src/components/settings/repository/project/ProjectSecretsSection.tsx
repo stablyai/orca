@@ -7,6 +7,7 @@ import type {
   ProjectUpdateArgs
 } from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStore } from '@/store/index'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
@@ -118,7 +119,7 @@ export function ProjectSecretsSection({
         )
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -174,14 +175,10 @@ export function ProjectSecretsSection({
       description={baseDescription}
       keywords={searchKeywords(
         [
-          {
-            key: 'settings.project.secrets.secretsTitle',
-            fallback: 'Secrets',
-            aliases: ['aws', '1password']
-          },
-          { key: 'auto.components.settings.repository.search.0a3a582794', fallback: 'env' },
-          { key: 'settings.browser.passwords.searchKeywords.vault', fallback: 'vault' },
-          { key: 'auto.components.settings.accounts.search.7118d2f908', fallback: 'credentials' }
+          ['settings.project.secrets.secretsTitle', 'Secrets', { aliases: ['aws', '1password'] }],
+          ['auto.components.settings.repository.search.0a3a582794', 'env'],
+          ['settings.browser.passwords.searchKeywords.vault', 'vault'],
+          ['auto.components.settings.accounts.search.7118d2f908', 'credentials']
         ],
         t
       )}

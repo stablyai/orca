@@ -15,7 +15,7 @@ export function ResumeInNewCliTooltipText(): React.JSX.Element {
       <span className="block">
         {t(
           'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCliTooltipChat',
-          'This chat stays unchanged.'
+          'This chat keeps its own session and any running work.'
         )}
       </span>
     </>

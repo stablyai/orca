@@ -11,12 +11,12 @@ import {
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
-  isPlainObject,
   parseHooksJsonText,
   readHooksJsonWithRaw,
   type HooksJsonSnapshot
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 // SessionStart clears prompt/tool caches on resume before the next user prompt.
 export const DROID_EVENTS = [
@@ -57,10 +57,10 @@ export function nextDroidHookEvents(
   command: string | null,
   file: 'settings' | 'hooks'
 ): DroidHookEvents | null {
-  if (!isPlainObject(events) && command === null) {
+  if (!isPlainRecord(events) && command === null) {
     return null
   }
-  const current: DroidHookEvents = isPlainObject(events) ? events : {}
+  const current: DroidHookEvents = isPlainRecord(events) ? events : {}
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   const next: DroidHookEvents = { ...current }
   for (const [eventName, definitions] of Object.entries(current)) {
@@ -88,7 +88,7 @@ export function nextDroidHookEvents(
 }
 
 export function hasManagedDroidHooks(events: unknown, scriptFileName: string): boolean {
-  if (!isPlainObject(events)) {
+  if (!isPlainRecord(events)) {
     return false
   }
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
@@ -114,7 +114,7 @@ function parseDroidHooksFile(
   const parsed: unknown = raw === null ? undefined : parseJsonc(raw.replace(/^\uFEFF/, ''), errors)
   return {
     path,
-    events: errors.length === 0 && isPlainObject(parsed) ? parsed : {},
+    events: errors.length === 0 && isPlainRecord(parsed) ? parsed : {},
     editable: false,
     raw
   }

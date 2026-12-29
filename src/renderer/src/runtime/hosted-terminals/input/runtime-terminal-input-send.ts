@@ -5,7 +5,6 @@ import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import type { RemotePtyOwner } from '../streams/runtime-terminal-data-subscription'
 import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
-import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { captureOwnershipHeldInput } from '../../window-ownership/pty-ownership-release-hold'
 
 const DESKTOP_RUNTIME_CLIENT = { id: 'orca-desktop', type: 'desktop' } as const
@@ -59,7 +58,7 @@ function sendRuntimePtyInputWithinLimit(
     return true
   }
 
-  void callRuntimeRpc<{ send: RuntimeTerminalSend }>(
+  void callRuntimeRpc(
     owner.target,
     'terminal.send',
     { terminal: owner.terminal, text: data, client: DESKTOP_RUNTIME_CLIENT },

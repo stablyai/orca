@@ -6,6 +6,8 @@ import type {
   WorktreeCatalogRequirement,
   WorktreeCatalogVerifier
 } from './repo-worktree-catalog-observation'
+import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
+import { hasInFlightWorktreeScanForRepo } from '../../git/worktrees/catalog/worktree-scan-cache'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   computeUnavailableRootBackoffMs,
@@ -24,6 +26,7 @@ export function trailingFlightCooldownMs(startedAt: number, completedAt: number)
 }
 
 export function runCatalogScanFlight(args: {
+  repoPath: string
   requirement: WorktreeCatalogRequirement
   plan: WorktreeCatalogFlightPlan
   probe: Promise<WorktreeAdminProbeResult> | null
@@ -45,8 +48,15 @@ export function runCatalogScanFlight(args: {
     normalizeRows,
     onCompleted
   } = args
-  const run = (adminFingerprint: string | null): Promise<WorktreeCatalogObservation> =>
-    plan
+  const run = (fingerprint: string | null): Promise<WorktreeCatalogObservation> => {
+    // A shared listing may predate the probe. Its rows cannot be certified by a newer fingerprint.
+    const adminFingerprint =
+      fingerprint &&
+      !requirement.verifyNow &&
+      hasInFlightWorktreeScanForRepo(canonicalWorktreePath(args.repoPath))
+        ? null
+        : fingerprint
+    return plan
       .scan()
       .catch((error: unknown): WorktreeCatalogOutcome => ({ kind: 'failed', error }))
       .then((outcome) => {
@@ -73,6 +83,7 @@ export function runCatalogScanFlight(args: {
         onCompleted(observation)
         return observation
       })
+  }
   // The fingerprint must settle before Git reads, or it could vouch for a mutation the scan missed.
   return probe
     ? probe.then((result) => run(result === 'timeout' ? null : result.fingerprint))
@@ -228,7 +239,8 @@ export function acceptable(
 export async function verify(
   observation: WorktreeCatalogObservation,
   verifier: WorktreeCatalogVerifier,
-  now: number
+  now: number,
+  fresh = false
 ): Promise<Verification> {
   // Without a fingerprint from before its scan, no probe can certify these rows.
   if (
@@ -238,10 +250,13 @@ export async function verify(
   ) {
     return { renew: false, probe: null }
   }
-  const probe = verifier.probe()
+  const probe = verifier.probe({ fresh })
   const current = await probe
   if (current === 'timeout') {
     // Unknown is not proof, but rescanning slow mounts on every read amplifies load (#19312).
+    if (fresh) {
+      return { renew: false, probe }
+    }
     verifier.onUnknown?.('probe expired')
     return { renew: 'timeoutReuseAt' }
   }

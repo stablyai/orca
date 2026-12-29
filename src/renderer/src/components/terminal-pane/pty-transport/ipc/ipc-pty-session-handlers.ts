@@ -1,4 +1,4 @@
-import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
+import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { prepareTerminalNoticeExit } from '../delivery/pty-notice-exit'
 import { ptyWriteUnavailableHandlers } from '../delivery/pty-dispatcher'
 import {
@@ -25,7 +25,6 @@ type IpcPtySessionHandlersOptions = {
   outputProcessor: ReturnType<typeof createPtyOutputProcessor>
   getPtyId: () => string | null
   getCallbacks: () => PtyCallbacks
-  getSuppressAttentionEvents: () => boolean
   markExited: () => void
   onPtyExit?: IpcPtyTransportOptions['onPtyExit']
 }
@@ -42,7 +41,6 @@ export function createIpcPtySessionHandlers({
   outputProcessor,
   getPtyId,
   getCallbacks,
-  getSuppressAttentionEvents,
   markExited,
   onPtyExit
 }: IpcPtySessionHandlersOptions): IpcPtySessionHandlers {
@@ -51,7 +49,7 @@ export function createIpcPtySessionHandlers({
     {
       data: (data: string, meta?: PtyDataMeta) => void
       replay: (data: string) => void
-      writeUnavailable: () => void
+      writeUnavailable: (inputClosed?: boolean) => void
     }
   >()
   const ownedExitHandlers = new Map<string, (code: number) => void>()
@@ -113,16 +111,11 @@ export function createIpcPtySessionHandlers({
       if (getPtyId() !== id) {
         return
       }
-      outputProcessor.processData(
-        chunk,
-        getCallbacks(),
-        { suppressAttentionEvents: getSuppressAttentionEvents() },
-        meta
-      )
+      outputProcessor.processData(chunk, getCallbacks(), undefined, meta)
     }
-    const writeUnavailable = (): void => {
+    const writeUnavailable = (inputClosed?: boolean): void => {
       if (getPtyId() === id) {
-        getCallbacks().onWriteUnavailable?.()
+        getCallbacks().onWriteUnavailable?.(inputClosed)
       }
     }
     ptyReplayHandlers.set(id, replay)

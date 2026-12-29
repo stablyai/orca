@@ -1,7 +1,10 @@
 import React from 'react'
 import { isTrustedCompactImageSrc } from './comment-markdown-sanitize'
 import type { Components } from 'react-markdown'
-import { NATIVE_CHAT_FILE_HREF_PREFIX } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
+import {
+  NATIVE_CHAT_FILE_HREF_PREFIX,
+  NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX
+} from '../../../../shared/native-chat/file-access/native-chat-href-routing'
 import {
   CommentMarkdownDocumentCode,
   CommentMarkdownDocumentPre
@@ -21,6 +24,14 @@ import {
   MarkdownListItem,
   markdownNodeDirection
 } from './markdown-text-direction'
+
+// Set by surfaces whose Markdown lets an alert name its own title, such as GitLab.
+function calloutTitle(
+  node: { properties: Record<string, unknown> } | undefined
+): string | undefined {
+  const title = node?.properties.dataCalloutTitle
+  return typeof title === 'string' ? title : undefined
+}
 
 function compactHeading(level: 1 | 2 | 3 | 4 | 5 | 6, className: string): Components['h1'] {
   return ({ node, children }) => (
@@ -83,7 +94,8 @@ function handleMarkdownAnchorClick(
   const trimmedHref = href?.trim()
   if (
     trimmedHref?.toLowerCase().startsWith('file:') ||
-    trimmedHref?.startsWith(NATIVE_CHAT_FILE_HREF_PREFIX)
+    trimmedHref?.startsWith(NATIVE_CHAT_FILE_HREF_PREFIX) ||
+    trimmedHref?.startsWith(NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
   ) {
     event.preventDefault()
   }
@@ -170,7 +182,12 @@ export function createCompactCommentMarkdownComponents(
       const calloutKind = readGitHubCalloutKind(node?.properties.dataCallout)
       const dir = markdownNodeDirection(node)
       return calloutKind ? (
-        <MarkdownGitHubCallout dir={dir} kind={calloutKind} className="my-0.5 border-s-2 ps-2">
+        <MarkdownGitHubCallout
+          dir={dir}
+          kind={calloutKind}
+          title={calloutTitle(node)}
+          className="my-0.5 border-s-2 ps-2"
+        >
           {children}
         </MarkdownGitHubCallout>
       ) : (
@@ -277,7 +294,7 @@ export function createDocumentCommentMarkdownComponents(
           onClick={(e) => handleMarkdownAnchorClick(e, href, onLinkClick)}
           onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, href, onLinkClick)}
         >
-          <InsideMarkdownAnchorContext value={true}>{children}</InsideMarkdownAnchorContext>
+          <InsideMarkdownAnchorContext value>{children}</InsideMarkdownAnchorContext>
         </a>
       ),
     code: CommentMarkdownDocumentCode,
@@ -318,7 +335,12 @@ export function createDocumentCommentMarkdownComponents(
       const calloutKind = readGitHubCalloutKind(node?.properties.dataCallout)
       const dir = markdownNodeDirection(node)
       return calloutKind ? (
-        <MarkdownGitHubCallout dir={dir} kind={calloutKind} className="my-3 border-s-2 ps-3">
+        <MarkdownGitHubCallout
+          dir={dir}
+          kind={calloutKind}
+          title={calloutTitle(node)}
+          className="my-3 border-s-2 ps-3"
+        >
           {children}
         </MarkdownGitHubCallout>
       ) : (

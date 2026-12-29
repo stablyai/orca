@@ -14,10 +14,16 @@ export type TerminalMultiplexEvent =
         outputPauseDropNotice?: 1
         inputAck?: 1
         outputCadence?: 1
+        previewPhoneFit?: 1
       }
       inputLedgerId?: string
     }
-  | { type: 'end'; streamId: number; verdict?: TerminalStreamEndVerdict }
+  | {
+      type: 'end'
+      streamId: number
+      verdict?: TerminalStreamEndVerdict
+      closedChannel?: boolean
+    }
   | { type: 'error'; streamId: number; message?: string }
   | {
       type: 'fit-override-changed'

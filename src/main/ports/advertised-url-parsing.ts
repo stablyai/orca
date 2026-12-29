@@ -71,7 +71,12 @@ export class PtyBuffer {
     const chunkHasLineBreak = chunk.includes('\n') || chunk.includes('\r')
     // Keep the suffix directly so oversized chunks never materialize a throwaway full concatenation.
     if (chunk.length >= PER_PTY_BUFFER_LIMIT) {
-      this.raw = ownRetainedString(chunk.slice(-PER_PTY_BUFFER_LIMIT))
+      const suffix = chunk.slice(-PER_PTY_BUFFER_LIMIT)
+      if (chunkHasLineBreak && (suffix.endsWith('\n') || suffix.endsWith('\r'))) {
+        this.raw = ''
+        return mayContainHttpUrl(suffix) ? stripTerminalControls(ownRetainedString(suffix)) : ''
+      }
+      this.raw = ownRetainedString(suffix)
     } else if (this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
       this.raw = `${this.raw.slice(-(PER_PTY_BUFFER_LIMIT - chunk.length))}${chunk}`
     } else {
@@ -245,6 +250,15 @@ export function shouldReplace(existing: AdvertisedUrl, candidate: AdvertisedUrl)
 
 export function isDefaultPort(protocol: 'http' | 'https', port: number): boolean {
   return (protocol === 'http' && port === 80) || (protocol === 'https' && port === 443)
+}
+
+/** Ordinary website links carry no port, so they parse as non-loopback servers on 80/443. */
+export function mayBeWebsite({
+  hostKind,
+  protocol,
+  port
+}: Pick<AdvertisedUrl, 'hostKind' | 'protocol' | 'port'>): boolean {
+  return hostKind !== 'loopback' && isDefaultPort(protocol, port)
 }
 
 export function formatHostForOrigin(url: URL): string {

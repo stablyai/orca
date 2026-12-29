@@ -1,6 +1,6 @@
 // Emit future turn completions and opted-in prompts only; unlike status snapshots, missed edges never replay.
 
-import { SHARE_SCOPED } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, defineStreamingMethod } from '../../../core'
 import {
   requireStructuredCapability,
@@ -10,9 +10,6 @@ import {
   AcknowledgeAttentionParams,
   SubscribeTurnCompletionsParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { structuredAgentSessionTurnCompletionSubscriptionId } from './structured-agent-session-subscription-id'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
@@ -20,6 +17,7 @@ import { botShareScopedView } from '../../../../../bots/team-share/bot-share-sco
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { isOwnerWorkSession } from '../../../../../bots/team-share/work-person'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
   // Retire delivered attention covered by the journal boundary without installing the host.
@@ -27,14 +25,20 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
     name: 'agentSession.acknowledgeAttention',
     permission: 'workspace',
     share: 'not-shared',
+    // A phone's chat on screen reads like a desktop's; gated on agent-session.attention-ack.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AcknowledgeAttentionParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.acknowledgeAttention']> => {
       requireStructuredCapability(ctx)
       const host = getStructuredAgentSessionHost()
       const scope = host
-        ? host.attentionReads.sessionLocation(params.sessionId)
-        : (await ctx.runtime.openAgentSessionRecordStore()).getConversation(params.sessionId)
-            ?.location
+        ? host.reads.attentionReads.sessionLocation(params.sessionId)
+        : (await ctx.runtime.parts.host.openAgentSessionRecordStore()).getConversation(
+            params.sessionId
+          )?.location
       ctx.runtime.acknowledgeNotificationAttention(
         {
           reads: [
@@ -54,6 +58,11 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
     name: 'agentSession.subscribeTurnCompletions',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'filtered', hostWindow: 'none' },
+      viewWindow: 'quiet-stream'
+    },
     params: SubscribeTurnCompletionsParams,
     handler: async (params, ctx, emit) => {
       const host = requireHost(ctx)
@@ -74,6 +83,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
         : (sessionId: string) => isOwnerWorkSession(ctx.runtime, sessionId)
       const stopCompletions = host.subscribeTurnCompletions({
         id: subscriptionId,
+        userNotifications: true,
         // A client that cannot read an agent's rows is not told that agent's edges either.
         emit: (event) => {
           const deliver = (): void => {
@@ -88,7 +98,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
                   : undefined
             if (
               sessionId === undefined ||
-              (clientReadsStructuredSessionAgent(ctx, host.sessionAgent(sessionId) ?? '') &&
+              (clientReadsStructuredSessionAgent(ctx, host.reads.sessionAgent(sessionId) ?? '') &&
                 ownsSession(sessionId))
             ) {
               emit(event)

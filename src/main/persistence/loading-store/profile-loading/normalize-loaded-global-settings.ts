@@ -5,7 +5,7 @@ import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/consta
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
-import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { loadTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import {
   parsePredictiveEchoMode,
   parsePredictiveEchoStyle
@@ -43,7 +43,7 @@ import { normalizeWslHostsDefaultOn } from '../../../../shared/remote-runtime/ws
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
-import { readHostOwnedSetting } from '../../../../shared/settings/host-owned-settings'
+import { readHostOwnedSetting } from '#shared/settings/host-owned-settings'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 
@@ -187,7 +187,7 @@ export function normalizeLoadedGlobalSettings(
     floatingTerminalCwdMigratedToAppWorkspace: true,
     terminalScrollbackRows: migratedTerminalScrollback.rows,
     terminalDefaultShell: normalizeTerminalDefaultShell(parsed.settings?.terminalDefaultShell),
-    terminalQuickCommands: normalizeTerminalQuickCommands(parsed.settings?.terminalQuickCommands),
+    ...loadTerminalQuickCommands(parsed.settings ?? {}),
     newTabMenuLayout: normalizeNewTabMenuLayout(parsed.settings?.newTabMenuLayout),
     floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
       parsed.settings?.floatingTerminalNewTabMenuLayout

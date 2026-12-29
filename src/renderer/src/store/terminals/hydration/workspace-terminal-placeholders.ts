@@ -1,6 +1,7 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { HostRepoCatalogSnapshotRepo } from '#shared/execution-host/host-repo-catalog-snapshot'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import '../../../../../shared/orca-profiles/constants'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../../shared/repository/appearance/repo-badge-color'
 import {
   getRepoExecutionHostId,
@@ -30,13 +31,16 @@ export function buildRuntimeSessionPlaceholders({
   repos,
   runtimeHostIdByWorkspaceSessionKey,
   worktreesByRepo,
-  isRepoCatalogKnown = () => false
+  isRepoUnlisted = () => false,
+  getSavedRepo
 }: {
   repos: readonly Repo[]
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   worktreesByRepo: Record<string, Worktree[]>
-  /** The host's whole project list (live or saved) is in `repos`. */
-  isRepoCatalogKnown?: (hostId: ExecutionHostId) => boolean
+  /** The host's project list (live or saved) lacks a project that `repos` has no row for. */
+  isRepoUnlisted?: (hostId: ExecutionHostId, repoId: string) => boolean
+  /** Saved catalog row for an unreached host so offline placeholders keep name and group membership. */
+  getSavedRepo?: (hostId: ExecutionHostId, repoId: string) => HostRepoCatalogSnapshotRepo | null
 }): {
   repos: readonly Repo[]
   worktreesByRepo: Record<string, Worktree[]>
@@ -62,18 +66,24 @@ export function buildRuntimeSessionPlaceholders({
     }
     const existingRepo = nextRepos.some((repo) => repo.id === parsed.repoId)
     // A known list lacking the project keeps the workspace (its owner routes saves) but no `addedAt: 0` row.
-    if (!existingRepo && !isRepoCatalogKnown(hostId)) {
+    if (!existingRepo && !isRepoUnlisted(hostId, parsed.repoId)) {
+      const saved = getSavedRepo?.(hostId, parsed.repoId)
       // Why: remote catalogs load after hydration but host-split session writes need owner metadata; skip if the repo id already exists to avoid duplicates.
       nextRepos = [
         ...nextRepos,
         {
           id: parsed.repoId,
-          path: parsed.worktreePath,
-          displayName: getPathDisplayName(parsed.worktreePath, parsed.repoId),
-          badgeColor: DEFAULT_REPO_BADGE_COLOR,
+          path: saved?.path ?? parsed.worktreePath,
+          displayName: saved?.displayName ?? getPathDisplayName(parsed.worktreePath, parsed.repoId),
+          badgeColor: saved?.badgeColor ?? DEFAULT_REPO_BADGE_COLOR,
           addedAt: 0,
           connectionId: null,
-          executionHostId: hostId
+          executionHostId: hostId,
+          ...(saved?.kind ? { kind: saved.kind } : {}),
+          ...(saved?.projectGroupId !== undefined ? { projectGroupId: saved.projectGroupId } : {}),
+          ...(saved?.projectGroupOrder !== undefined
+            ? { projectGroupOrder: saved.projectGroupOrder }
+            : {})
         }
       ]
     }
@@ -108,4 +118,63 @@ export function buildRuntimeSessionPlaceholders({
     nextWorktreesByRepo[parsed.repoId] = [...current, placeholder]
   }
   return { repos: nextRepos, worktreesByRepo: nextWorktreesByRepo }
+}
+
+/** Adds the saved groups, with their ancestors, that an unreached host's restored repos reference. */
+export function withPlaceholderProjectGroups(
+  currentGroups: readonly ProjectGroup[],
+  repos: readonly Repo[],
+  getSavedGroups: (hostId: ExecutionHostId) => readonly ProjectGroup[],
+  hasLiveGroups: (hostId: ExecutionHostId) => boolean
+): readonly ProjectGroup[] {
+  const neededGroupIdsByHost = new Map<ExecutionHostId, Set<string>>()
+  for (const repo of repos) {
+    if (!repo.projectGroupId) {
+      continue
+    }
+    const hostId = getRepoExecutionHostId(repo)
+    if (parseExecutionHostId(hostId)?.kind !== 'runtime' || hasLiveGroups(hostId)) {
+      continue
+    }
+    let ids = neededGroupIdsByHost.get(hostId)
+    if (!ids) {
+      ids = new Set()
+      neededGroupIdsByHost.set(hostId, ids)
+    }
+    ids.add(repo.projectGroupId)
+  }
+  if (neededGroupIdsByHost.size === 0) {
+    return currentGroups
+  }
+  const present = new Set(
+    currentGroups.map((group) => JSON.stringify([getRepoExecutionHostId(group), group.id]))
+  )
+  const added: ProjectGroup[] = []
+  for (const [hostId, neededIds] of neededGroupIdsByHost) {
+    const saved = getSavedGroups(hostId)
+    const byId = new Map(saved.map((group) => [group.id, group]))
+    const toInclude = new Set<string>()
+    for (const startId of neededIds) {
+      let currentId: string | null = startId
+      while (currentId && !toInclude.has(currentId)) {
+        const group = byId.get(currentId)
+        if (!group) {
+          break
+        }
+        toInclude.add(currentId)
+        currentId = group.parentGroupId
+      }
+    }
+    for (const group of saved) {
+      if (!toInclude.has(group.id)) {
+        continue
+      }
+      const key = JSON.stringify([getRepoExecutionHostId(group), group.id])
+      if (!present.has(key)) {
+        present.add(key)
+        added.push(group)
+      }
+    }
+  }
+  return added.length > 0 ? [...currentGroups, ...added] : currentGroups
 }

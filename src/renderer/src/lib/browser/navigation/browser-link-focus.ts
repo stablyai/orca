@@ -1,4 +1,4 @@
-import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { useAppStore } from '@/store/index'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import type { BrowserOpenResult } from './browser-link-destination'

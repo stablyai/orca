@@ -1,4 +1,5 @@
 import type { OpenBrowserTabFields } from './workspace-layout-browser-open-command'
+import type { RuntimeSessionTabCloseReason } from '../remote-runtime/session-graph/runtime-session-contracts'
 // Pure commands change layout only; runtime owns catalog/path/host-support/liveness refusals requiring external facts.
 
 import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
@@ -15,12 +16,13 @@ import type {
 } from './terminal-tab-types'
 import type { PaneSide } from './terminal-topology/terminal-pane-tree'
 import type { SplitRatioIntent } from './tab-groups/split-ratio-intents'
-import type { LayoutEffects, PaneOutcomeChanges } from './commands/workspace-layout-pane-outcomes'
+import type * as Pane from './commands/workspace-layout-pane-outcomes'
 export type { LayoutEffects, LayoutStoppedPty } from './commands/workspace-layout-pane-outcomes'
 import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
 import type * as LayoutModel from './workspace-layout-model'
 
 type On = { workspace: string }
+type PaneMove = { tabId: string; leafId: string; targetLeafId: string; side: PaneSide }
 
 /** Desktop drag-out trusts the displayed PTY over stale bindings and permits moving the last known pane because the window may hold unseen siblings. */
 export type WindowPaneDetach = {
@@ -59,6 +61,7 @@ export type LayoutCommand =
       leafId: string
       direction: TerminalPaneSplitDirection
       ratio?: number
+      equalize?: boolean
       /** The new pane's id, when the runtime minted it before applying. */
       newLeafId?: string
     })
@@ -68,6 +71,7 @@ export type LayoutCommand =
       leafId: string
       /** A user split-pane close refuses the last pane; that requires tab-close intent. */
       userPaneClose?: true
+      equalize?: boolean
     })
   | (On & {
       type: 'closeTabs'
@@ -75,10 +79,10 @@ export type LayoutCommand =
       force?: boolean
       /** The sender confirms pinned closes itself (new phones, the CLI without --force). */
       refusePinned?: boolean
-      /** Editor tabs whose view reported an unsaved draft (rule 10). */
+      /** Editor tabs whose view reported an unsaved draft. */
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
-      recordClose?: 'user' | 'cleanup'
+      recordClose?: RuntimeSessionTabCloseReason
       /** A browser tab's shown page, which only a desktop that runs it knows; main keeps it for reopen.
        *  At most MAX_CLOSED_PAGE_URL_LENGTH: a longer one is not sent, so the close never fails on it. */
       closedPageUrl?: string
@@ -108,7 +112,8 @@ export type LayoutCommand =
       root?: TerminalPaneLayoutNode
       ratios?: SplitRatioIntent[]
     })
-  | (On & { type: 'movePane'; tabId: string; leafId: string; targetLeafId: string; side: PaneSide })
+  | (On & PaneMove & { type: 'movePane' })
+  | (On & PaneMove & { type: 'movePaneToTab'; expectedPtyId: string; targetTabId: string })
   | (On & { type: 'equalizePanes'; tabId: string })
   | (On & {
       type: 'movePaneToNewTab'
@@ -218,8 +223,8 @@ export type LayoutCommand =
     })
   /** A bot group's room; `botGroupId` is the tab's entity: the group's id, or a thread's. */
   | (On & DrawnTabPlacement & { type: 'openRoomTab'; tabId?: string; botGroupId: string })
-  | (On & { type: 'startPane'; paneKey: string })
-  | (On & { type: 'restartPane'; paneKey: string })
+  | (On & { type: 'startPane'; paneKey: string; automatic?: true })
+  | (On & { type: 'restartPane'; paneKey: string; launchAgent?: LayoutModel.LayoutLaunchAgent })
   | (On & {
       type: 'sleep'
       paneKeys?: string[]
@@ -333,6 +338,7 @@ export type LayoutCommandResult = {
   pageId?: string
   /** A window's drag-out: the terminal the moved pane shows, null when unbound. */
   ptyId?: string | null
+  keptOldAccount?: true
   tabClosed?: boolean
   alreadyClosed?: boolean
   closed?: string[]
@@ -360,11 +366,17 @@ export type LayoutApplyReply = (
   | LayoutApplyOutcome
   | {
       ok: false
-      code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' | 'window_not_owned'
+      code:
+        | 'host_not_owned'
+        | 'other_partition'
+        | 'wsl_move_in_progress'
+        | 'window_not_owned'
+        | 'codex_windows_shared_history_restart_unavailable'
+        | 'codex_windows_shared_history_restart_unavailable:kept'
     }
 ) & { frameSeq?: number }
 
-export type LayoutContext = {
+export type LayoutContext = Pane.PaneStartGuard & {
   visibility?: LayoutClientVisibility
   mintId: () => string
   /** Pane ids must be UUIDs (pane keys and PTY env carry them). */
@@ -392,9 +404,9 @@ export type LayoutApplyResult<Model> =
       ok: true
       model: Model
       result: LayoutCommandResult
-      effects: LayoutEffects
+      effects: Pane.LayoutEffects
       /** Leaf id → its new last outcome; null clears it. */
-      outcomes?: PaneOutcomeChanges
+      outcomes?: Pane.PaneOutcomeChanges
     }
   | { ok: false; code: LayoutRefusalCode }
 

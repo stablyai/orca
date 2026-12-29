@@ -8,6 +8,8 @@ import { ViaAccountSchema } from './share-messages.js'
 // Both peers list this once the host-only item-ask sync and typed item_answer delivery are active.
 // Kept out of CONNECTOR_FEATURES and CONNECTOR_CLOUD_FEATURES until activation.
 export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'
+// Listed by a host that periodically refreshes open Slack question cards and handles poll refills.
+export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
 
 export const CONNECTOR_ITEM_ASK_LIMITS = {
   maxQuestions: 5,
@@ -103,13 +105,16 @@ export const ConnectorItemAskSyncRequestSchema = z.discriminatedUnion('state', [
       askEventId: PositiveIntSchema,
       itemNumber: z.number().int().min(1).max(L.maxItemNumber),
       title: z.string().trim().min(1).max(L.maxTitleChars),
-      content: ConnectorItemAskContentSchema
+      content: ConnectorItemAskContentSchema,
+      refresh: z.literal(true).optional()
     })
     .refine((request) => request.askEventId >= request.cycle),
   z.object({
     ...SyncBaseFields,
     state: z.literal('terminal'),
-    reason: z.enum(CONNECTOR_ITEM_ASK_TERMINAL_REASONS)
+    reason: z.enum(CONNECTOR_ITEM_ASK_TERMINAL_REASONS),
+    title: z.string().trim().min(1).max(L.maxTitleChars).optional(),
+    itemNumber: z.number().int().min(1).max(L.maxItemNumber).optional()
   })
 ])
 export type ConnectorItemAskSyncRequest = z.infer<typeof ConnectorItemAskSyncRequestSchema>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Bell, BellOff, Check, Folder, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -9,7 +9,11 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
+import { useShallow } from '@/store/shallow'
 import { appStoreActions } from '@/store/actions'
+import { canReopenThread } from '@/components/sidebar/threads/unified/close-archived-pane'
+import { useThreadRunning } from '@/components/sidebar/threads/unified/use-thread-running'
+import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
 import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
@@ -21,11 +25,9 @@ export function AgentRowAwareMenuContent({
   worktreeId,
   openedFromKeyboard,
   onClose,
-  onCloseAutoFocus,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'> & {
-  onCloseAutoFocus: (event: Event) => 'parent-picker' | void
+}: React.ComponentProps<typeof DropdownMenuContent> & {
   agentRow: AgentRowMenuTarget | null
   worktreeId: string
   openedFromKeyboard: boolean
@@ -36,23 +38,14 @@ export function AgentRowAwareMenuContent({
     <DropdownMenuContent
       {...props}
       onOpenAutoFocus={(event) => {
-        // Radix can miss the key press that mounted this lazy popup.
+        // Radix misses the key press that mounted this lazy popup; Enter must still act on the first item.
         if (openedFromKeyboard && event.currentTarget instanceof HTMLElement) {
-          const firstItem = event.currentTarget.querySelector<HTMLElement>(
-            '[role="menuitem"]:not([data-disabled])'
-          )
-          if (firstItem) {
-            event.preventDefault()
-            firstItem.focus()
-          }
+          event.preventDefault()
+          event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
         }
       }}
       onCloseAutoFocus={(event) => {
-        const canceled = event.defaultPrevented
-        const handoff = onCloseAutoFocus(event)
-        if (canceled || handoff === 'parent-picker') {
-          return
-        }
+        props.onCloseAutoFocus?.(event)
         const active = document.activeElement
         const row = agentRow?.element
         if (openedFromKeyboard && row?.isConnected && (!active || active.contains(row))) {
@@ -113,6 +106,19 @@ function AgentRowMenuItems({
   )
   // Only rows that can show unread emphasis get the toggle; sub-agent and turnless rows never do.
   const markable = isAgentRowUnvisited(agent, 0)
+  // Workspaces mode can only recover an archived pane if it can reopen.
+  const markDone = useUnifiedThreads(
+    useShallow((state) => {
+      const record = state.records.get(agent.paneKey)
+      return state.actions &&
+        state.threadPanes.has(agent.paneKey) &&
+        record &&
+        canReopenThread(record)
+        ? { archive: state.actions.archive, projection: state.projection }
+        : null
+    })
+  )
+  const running = useThreadRunning(markDone?.projection ?? null, agent.paneKey)
   return (
     <>
       <DropdownMenuItem onSelect={() => target.open()}>
@@ -152,6 +158,18 @@ function AgentRowMenuItems({
             }
           }}
         />
+      ) : null}
+      {markDone ? (
+        <DropdownMenuItem
+          disabled={running}
+          onSelect={() => markDone.archive(agent.paneKey, { undoToast: true })}
+        >
+          <Check className="size-3.5" />
+          {t('threads.markDone', 'Mark as done')}
+          {running ? (
+            <span className="ml-auto pl-4 text-xs">{t('threads.running', 'Running')}</span>
+          ) : null}
+        </DropdownMenuItem>
       ) : null}
     </>
   )

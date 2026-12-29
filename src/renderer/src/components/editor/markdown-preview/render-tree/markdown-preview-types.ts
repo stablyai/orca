@@ -1,4 +1,5 @@
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { ViewerFocusPane } from '../../commands/use-viewer-pending-focus'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 
 export type MarkdownPreviewProps = {
@@ -10,6 +11,8 @@ export type MarkdownPreviewProps = {
   sourceRelativePath?: string | null
   sourceRuntimeEnvironmentId?: string | null
   scrollCacheKey: string
+  /** The editor pane this preview fills; it takes the focus an open hands to that pane. */
+  focusPane?: ViewerFocusPane | null
   initialAnchor?: string | null
   /** Called once the initial anchor was revealed or its retries ran out. */
   onInitialAnchorSettled?: () => void

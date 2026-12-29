@@ -1,6 +1,6 @@
 // The workspace menu's Hand to bot…, in a group of its own after Move to Status.
 import React from 'react'
-import { Bot as BotIcon } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled } from '@/lib/bot-catalog'
@@ -25,7 +25,7 @@ export function WorktreeHandToBotMenuItem({
     <>
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => openHandToBot(worktree)} disabled={disabled}>
-        <BotIcon className="size-3.5" />
+        <BotFaceIcon className="size-3.5" />
         {t('bots.handToBot.menu', 'Hand to bot…')}
       </DropdownMenuItem>
     </>

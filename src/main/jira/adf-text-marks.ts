@@ -1,5 +1,5 @@
 import type { Literal, PhrasingContent } from 'mdast'
-import { splitAtProseUrlTerminators } from '../../shared/text/prose-url-boundary'
+import { splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 import { httpCandidateNormalizer, type HttpLinkSpan } from './adf-http-link'
 import { bareEmailSpans } from './adf-bare-email'
 import { escapeMarkdownTextLinkDestination } from './adf-media-destination'
@@ -33,10 +33,14 @@ function httpSpans(value: string): HttpLinkSpan[] {
   for (const [pieceIndex, piece] of splitAtProseUrlTerminators(value).entries()) {
     if (pieceIndex % 2 === 0) {
       for (const match of piece.matchAll(BARE_HTTP)) {
-        const start = offset + match.index
-        const span = httpCandidateNormalizer.normalize(value, start, start + match[0].length)
+        // Piece starts are confirmed boundaries; predecessor checks still apply inside each piece.
+        const span = httpCandidateNormalizer.normalize(
+          piece,
+          match.index,
+          match.index + match[0].length
+        )
         if (span) {
-          spans.push(span)
+          spans.push({ ...span, start: offset + span.start, end: offset + span.end })
         }
       }
     }
@@ -71,6 +75,15 @@ function proseNodes(value: string): PhrasingContent[] {
     result.push({ type: 'text', value: value.slice(offset) })
   }
   return result
+}
+
+function smartLinkNodes(url: string): PhrasingContent[] {
+  const nodes = proseNodes(url)
+  // Jira supplies the whole destination, including punctuation that would end a URL in prose.
+  if (nodes.length > 1 && /^https?:\/\//i.test(url)) {
+    return [{ type: 'link', url, children: [{ type: 'text', value: url }] }]
+  }
+  return nodes
 }
 
 function appendWrapped(
@@ -187,13 +200,22 @@ export function adfDateText(node: unknown): string | null {
   return date.toISOString().split('T')[0]
 }
 
+const isSuperscript = (node: Record<string, unknown>): boolean =>
+  adfChildren(node.marks)
+    .map(adfRecord)
+    .some((mark) => mark.type === 'subsup' && adfRecord(mark.attrs).type === 'sup')
+
 export function adfInlineNodes(
   value: unknown,
   renderMedia: MediaRenderer,
   inTable = false
 ): PhrasingContent[] {
   const result: PhrasingContent[] = []
+  let raised = false
   for (const node of joinedTextRuns(adfChildren(value))) {
+    const wasRaised: boolean = raised
+    // A lone raised space gets no mark, so the text after it still needs one.
+    raised = isSuperscript(node) && (wasRaised || adfString(node.text).trim() !== '')
     if (typeof node.text === 'string') {
       const marks = adfChildren(node.marks).map(adfRecord)
       const types = new Set(marks.map((mark) => mark.type))
@@ -219,6 +241,15 @@ export function adfInlineNodes(
         : url
           ? [{ type: 'text', value: node.text }]
           : proseNodes(node.text)
+      // Markdown has no superscript, and 10^6 must not read as 106. Added after links are found.
+      if (raised && !wasRaised) {
+        const [first] = content
+        if (first && (first.type === 'text' || first.type === 'inlineCode')) {
+          first.value = first.value.replace(/\S|$/, '^$&')
+        } else {
+          content.unshift({ type: 'text', value: '^' })
+        }
+      }
       appendWrapped(result, wrappers, content)
     } else if (node.type === 'hardBreak') {
       result.push(inTable ? { type: 'html', value: '<br>' } : { type: 'break' })
@@ -231,8 +262,15 @@ export function adfInlineNodes(
       }
     } else {
       const attrs = adfRecord(node.attrs)
-      const text = adfString(attrs.text) || adfString(attrs.shortName) || adfString(attrs.url)
-      result.push(...(text ? proseNodes(text) : adfInlineNodes(node.content, renderMedia, inTable)))
+      const text = adfString(attrs.text) || adfString(attrs.shortName)
+      const url = adfString(attrs.url)
+      if (text) {
+        result.push(...proseNodes(text))
+      } else if (url) {
+        result.push(...smartLinkNodes(url))
+      } else {
+        result.push(...adfInlineNodes(node.content, renderMedia, inTable))
+      }
     }
   }
   return normalizedStyles(result)
@@ -244,5 +282,7 @@ export function renderAdfInline(
   inTable = false,
   heading = false
 ): string {
-  return renderInlineMarkdown(adfInlineNodes(value, renderMedia, inTable), inTable, heading)
+  // A Markdown heading ends at its first newline, so its line breaks are `<br>`, as in tables.
+  const nodes = adfInlineNodes(value, renderMedia, inTable || heading)
+  return renderInlineMarkdown(nodes, inTable, heading)
 }

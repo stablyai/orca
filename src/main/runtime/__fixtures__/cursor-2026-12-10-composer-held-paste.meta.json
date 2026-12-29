@@ -1,0 +1,8 @@
+{
+  "capturedAt": "2026-12-23T12:55:50.000Z",
+  "platform": "darwin",
+  "command": ["<cursor-agent-2026.12.10>"],
+  "cols": 100,
+  "rows": 30,
+  "note": "Cursor Agent 2026.12.10-bbb5732 on macOS, signed in, trusted empty scratch workspace; the bytes that follow the idle capture when a 60-line bracketed paste gets no Enter; nothing was submitted"
+}

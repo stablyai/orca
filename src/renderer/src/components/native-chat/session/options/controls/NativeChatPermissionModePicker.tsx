@@ -15,14 +15,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  isAgentChatPermissionChoice,
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { agentChatPermissionModes } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import { nativeChatPermissionSettingsHint } from './native-chat-permission-settings-hint'
 import type {
@@ -34,7 +30,8 @@ import {
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel,
   nativeChatPermissionPickerTitle
-} from './native-chat-permission-mode-labels'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
+import { useNativeChatPickerFocusReturn } from '@/components/native-chat/composer/focus/native-chat-picker-focus-return'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { PermissionChoiceRadioItem } from './PermissionChoiceRadioItem'
 
@@ -107,6 +104,8 @@ export type NativeChatPermissionModePickerProps = {
   onSelect: (mode: AgentChatPermissionMode) => void
   /** A first choice that sets no mode; shown as current while `current` is absent. */
   inherit?: { label: string; description: string; onSelect: () => void }
+  /** Where focus lands after a pick; see `useNativeChatPickerFocusReturn`. */
+  focusComposer?: () => void
 }
 
 const INHERIT_VALUE = 'inherit'
@@ -121,9 +120,12 @@ function NativeChatPermissionModePickerInner({
   currentLabel,
   appearance = 'compact',
   inherit,
-  activeValue
+  activeValue,
+  focusComposer
 }: NativeChatPermissionModePickerProps): React.JSX.Element {
   const t = useTranslate()
+  const { triggerRef, notePick, onInteractOutside, onCloseAutoFocus } =
+    useNativeChatPickerFocusReturn(focusComposer)
   useUiLanguageRevision()
   const title = nativeChatPermissionPickerTitle(t)
   // Own shows the mode the agent reports when it has a translated name; until then it names the agent's settings.
@@ -197,6 +199,7 @@ function NativeChatPermissionModePickerInner({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild disabled={disabled}>
             <Button
+              ref={triggerRef}
               type="button"
               variant={appearance === 'form' ? 'outline' : 'ghost'}
               size={iconOnly ? 'icon-sm' : 'xs'}
@@ -254,6 +257,8 @@ function NativeChatPermissionModePickerInner({
         side="top"
         collisionPadding={8}
         className="w-72 max-w-(--radix-dropdown-menu-content-available-width)"
+        onInteractOutside={onInteractOutside}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DropdownMenuRadioGroup
           aria-label={title}
@@ -280,7 +285,10 @@ function NativeChatPermissionModePickerInner({
             modes={modes}
             agent={agent}
             disabled={disabled}
-            onSelect={onSelect}
+            onSelect={(mode) => {
+              notePick()
+              onSelect(mode)
+            }}
           />
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
@@ -297,12 +305,14 @@ export function NativeChatComposerPermissionPicker({
   surface,
   snapshot,
   agent,
-  switchAgent
+  switchAgent,
+  focusComposer
 }: {
   surface: SessionOptionsSurface | null
   snapshot: readonly SessionOptionDescriptor[]
   agent?: string
   switchAgent?: string
+  focusComposer?: () => void
 }): React.JSX.Element | null {
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
@@ -319,17 +329,16 @@ export function NativeChatComposerPermissionPicker({
   }
   return (
     <NativeChatPermissionModePicker
-      current={
-        switchSupport && isAgentChatPermissionChoice(current)
-          ? savedChatPermissionMode(switchSupport, current)
-          : current
-      }
-      reported={switchSupport ? undefined : descriptor.kind.reportedValue}
+      current={switchAgent ? undefined : current}
+      reported={switchAgent ? undefined : descriptor.kind.reportedValue}
       appearance="icon"
       modes={modes}
-      activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}
-      agent={agent ?? descriptor.kind.settingsAgent ?? null}
+      activeValue={
+        !switchAgent && descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined
+      }
+      agent={switchSupport ? switchAgent : (agent ?? descriptor.kind.settingsAgent ?? null)}
       disabled={!descriptor.settable}
+      focusComposer={focusComposer}
       onSelect={(mode) => {
         // The report can match a new explicit pick while the chat still follows agent settings.
         runSessionOptionSurfaceCall(mode, NO_PENDING_MARK, () =>

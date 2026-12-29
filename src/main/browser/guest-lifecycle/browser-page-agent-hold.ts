@@ -1,4 +1,4 @@
-import { BrowserGuestPriorityIndex } from '../../../shared/browser/guest-lifecycle/browser-guest-priority-index'
+import { BrowserGuestPriorityIndex } from '#shared/browser/guest-lifecycle/browser-guest-priority-index'
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
 import { claims, pages, type Claim } from './browser-page-memory-state'
 

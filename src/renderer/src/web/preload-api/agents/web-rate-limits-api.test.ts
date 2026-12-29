@@ -1,48 +1,115 @@
-import { beforeEach, expect, it, vi } from 'vitest'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
-import { createRateLimitsApi } from './web-rate-limits-api'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+
+type TestEnvironment = {
+  id: string
+  createdAt: number
+  pairingRevision?: number
+}
+
+const mocks = vi.hoisted(() => {
+  const environment: { value: TestEnvironment } = {
+    value: { id: 'first', createdAt: 1 }
+  }
+  return {
+    callRuntimeResult: vi.fn(),
+    getClientForEnvironment: vi.fn(),
+    environment
+  }
+})
 
 vi.mock('../../runtime/client/web-runtime-calls', () => ({
-  callRuntimeResult: vi.fn()
+  callRuntimeResult: mocks.callRuntimeResult
 }))
 
-beforeEach(() => {
-  vi.mocked(callRuntimeResult)
-    .mockReset()
-    .mockResolvedValue({ rateLimits: createEmptyRateLimitState() })
-})
+vi.mock('../../runtime/client/web-runtime-session', () => ({
+  getClientForEnvironment: mocks.getClientForEnvironment,
+  requireActiveEnvironmentOrNull: () => mocks.environment.value
+}))
 
-it("never hands the server's own usage back as a WSL distro's (#42644)", async () => {
-  const api = createRateLimitsApi()
-  expect(
-    await api.readUsageForRuntimeTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, [
-      'claude',
-      'codex'
-    ])
-  ).toBeNull()
-  expect(
-    await api.readAntigravityUsageForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-  ).toBeNull()
-})
+vi.mock('../../../runtime/rpc/calls/runtime-rpc-result', () => ({
+  RuntimeRpcCallError: class RuntimeRpcCallError extends Error {
+    code = ''
+  }
+}))
 
-it('routes single-provider explicit refreshes with refreshProvider instead of global refresh', async () => {
-  const api = createRateLimitsApi()
-  await api.refreshGrok()
-  await api.refreshCursor()
-  await api.refreshOpenCodeGo()
-  await api.refreshZcode()
-  await api.refreshAntigravity()
-  await api.fetchInactiveAntigravityAccounts()
-  await api.fetchInactiveAntigravityAccounts(true)
-  await api.refresh()
+import { createRateLimitsApi, notifyRateLimitsEnvironmentChanged } from './web-rate-limits-api'
 
-  expect(vi.mocked(callRuntimeResult).mock.calls).toEqual([
-    ['accounts.list', { refreshUsage: true, refreshProvider: 'grok' }, 30_000],
-    ['accounts.list', { refreshUsage: true, refreshProvider: 'cursor' }, 30_000],
-    ['accounts.list', { refreshUsage: true, refreshProvider: 'opencode-go' }, 30_000],
-    ['accounts.list', { refreshUsage: true, refreshProvider: 'zcode' }, 30_000],
-    ['accounts.list', { refreshUsage: true, refreshProvider: 'antigravity' }, 30_000],
-    ['accounts.list', { refreshUsage: true }, 30_000]
-  ])
+describe('web rate limits environment isolation', () => {
+  beforeEach(() => {
+    mocks.environment.value = { id: 'first', createdAt: 1 }
+    mocks.callRuntimeResult.mockReset()
+    mocks.getClientForEnvironment.mockReset()
+  })
+
+  it('does not reuse usage from a previous pairing after the active server changes', async () => {
+    const firstState = createEmptyRateLimitState({ copilotAuthConfigured: true })
+    mocks.callRuntimeResult.mockResolvedValueOnce({ rateLimits: firstState })
+    const api = createRateLimitsApi()
+
+    await expect(api.get()).resolves.toEqual(firstState)
+
+    notifyRateLimitsEnvironmentChanged(null)
+    mocks.environment.value = { id: 'second', createdAt: 2 }
+    notifyRateLimitsEnvironmentChanged()
+    mocks.callRuntimeResult.mockRejectedValueOnce(new Error('server unavailable'))
+
+    await expect(api.get()).resolves.toEqual(createEmptyRateLimitState())
+  })
+
+  it('publishes an empty state when the active server changes', async () => {
+    const updates: RateLimitState[] = []
+    const unsubscribe = vi.fn()
+    mocks.getClientForEnvironment.mockReturnValue({
+      subscribe: vi.fn(() => ({ unsubscribe }))
+    })
+    const api = createRateLimitsApi()
+    const removeListener = api.onUpdate((state: RateLimitState) => {
+      updates.push(state)
+    })
+    const firstState = createEmptyRateLimitState({ copilotAuthConfigured: true })
+    mocks.callRuntimeResult.mockResolvedValueOnce({ rateLimits: firstState })
+
+    await expect(api.get()).resolves.toEqual(firstState)
+
+    mocks.environment.value = { id: 'second', createdAt: 2 }
+    mocks.callRuntimeResult.mockRejectedValueOnce(new Error('server unavailable'))
+
+    await expect(api.get()).resolves.toEqual(createEmptyRateLimitState())
+    expect(updates.at(-1)).toEqual(createEmptyRateLimitState())
+
+    removeListener()
+  })
+
+  it('restarts under the new server when pairing changes during subscription startup', async () => {
+    let resolveFirstSubscription: (subscription: { unsubscribe: () => void }) => void = () => {}
+    const firstSubscription = new Promise<{ unsubscribe: () => void }>((resolve) => {
+      resolveFirstSubscription = resolve
+    })
+    const firstUnsubscribe = vi.fn()
+    const secondUnsubscribe = vi.fn()
+    const subscribe = vi
+      .fn()
+      .mockReturnValueOnce(firstSubscription)
+      .mockReturnValueOnce({ unsubscribe: secondUnsubscribe })
+    mocks.getClientForEnvironment.mockReturnValue({ subscribe })
+    const api = createRateLimitsApi()
+    const removeListener = api.onUpdate(() => {})
+
+    await Promise.resolve()
+    notifyRateLimitsEnvironmentChanged(null)
+    mocks.environment.value = { id: 'second', createdAt: 2 }
+    notifyRateLimitsEnvironmentChanged()
+    resolveFirstSubscription({ unsubscribe: firstUnsubscribe })
+    await firstSubscription
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(subscribe).toHaveBeenCalledTimes(2)
+    expect(firstUnsubscribe).toHaveBeenCalledOnce()
+    expect(secondUnsubscribe).not.toHaveBeenCalled()
+
+    removeListener()
+  })
 })

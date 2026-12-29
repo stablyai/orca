@@ -7,7 +7,7 @@ import {
   botChangeConcerns,
   readBotChangeScope,
   type BotChangeInterest
-} from '../../../../src/shared/bots/bot-change-scope'
+} from '../../../../src/shared/bots/core/bot-change-scope'
 
 // The kinds of change that can move a bot's new-thread count or its threads' links.
 const THREAD_KINDS: BotChangeInterest = { kinds: ['chats', 'threads'] }

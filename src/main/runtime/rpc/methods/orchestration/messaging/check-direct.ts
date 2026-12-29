@@ -1,5 +1,6 @@
 import type { MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
@@ -29,13 +30,13 @@ export async function checkDirectMailbox(args: {
   recordMutationReceipt?: (receipt: unknown) => void
   /** Only this Run id's mail, as `check --run run_unbound` asks. */
   runId?: string
-}): Promise<unknown> {
+}): Promise<OrchestrationCheckResult> {
   const { params, runtime, db, handle, typeFilter, signal } = args
   // Direct mail has no Delivery, so any --ack names one outside this mailbox.
   if (params.ack) {
     throw staleDelivery(db, params.ack)
   }
-  // Honor legacy unread:false callers for compatibility (design doc §5).
+  // Honor legacy unread:false callers for compatibility.
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
   const consumeUnread = !showAll && params.peek !== true
   const readerSessionId = args.reader?.sessionId
@@ -56,8 +57,8 @@ export async function checkDirectMailbox(args: {
             runId: args.runId
           })
         : (showAll
-            ? db.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
-            : db.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
+            ? db.inbox.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
+            : db.inbox.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
           ).filter((message) => args.runId === undefined || message.run_id === args.runId)
     if (
       consumeUnread &&
@@ -76,7 +77,7 @@ export async function checkDirectMailbox(args: {
         ...(params.format || params.inject
           ? {
               formatted: visibleMessages
-                .map((message) => formatMessageBanner(message, { peerMail: db }))
+                .map((message) => formatMessageBanner(message, { senderRecords: db }))
                 .join('\n\n')
             }
           : {})
@@ -100,7 +101,7 @@ export async function checkDirectMailbox(args: {
   }
   const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
   for (;;) {
-    // Abort on socket close to release the long-poll slot immediately (design doc §3.1).
+    // Abort on socket close to release the waiter immediately.
     const waitResult = await runtime.waitForMessage(handle, {
       typeFilter,
       timeoutMs: deadline === undefined ? undefined : Math.max(0, deadline - Date.now()),

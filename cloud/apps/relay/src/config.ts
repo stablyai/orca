@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isRelayCellConnectionHardCap, RELAY_CELL_CONNECTION_HARD_CAP, RELAY_MAX_CELL_CONNECTION_UNOBSERVED_BOUND, relayCellAdmissionBounds, type RelayCellConnectionHardCap } from '@orca-cloud/relay-contract/admission-budgets'
+import { isRelayCellConnectionHardCap, RELAY_MAX_CELL_CONNECTION_UNOBSERVED_BOUND, relayCellAdmissionBounds, type RelayCellConnectionHardCap } from '@orca-cloud/relay-contract/admission-budgets'
 import { RELAY_DEFAULT_REGION, RelayRegionSchema, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import {
   RELAY_MAX_READINESS_GRACE_MS,
@@ -91,13 +91,13 @@ const EnvSchema = z.object({
   ORCA_RELAY_PUBLIC_ASSIGNMENTS_ENABLED: EnvironmentBooleanSchema,
   ORCA_RELAY_REGIONAL_PLACEMENT_ENABLED: EnvironmentBooleanSchema,
   ORCA_RELAY_REGION_CORRECTION_COHORT_PERCENT: z.coerce.number().int().min(0).max(100).default(0),
-  // Step 5 on directors: `off` (default) is today's path; `dry-run` asks the picked cell to
+  // Reserve placement on directors: `off` (default) is today's path; `dry-run` asks the picked cell to
   // check a booking without making it, and logs the answer; `on` places on switched-on cells.
   ORCA_RELAY_RESERVE_PLACEMENT: z.enum(['off', 'dry-run', 'on']).default('off'),
-  // Step 1 C: this share of hosts (by hash) on a reserve cell outside their region is booked
+  // This share of hosts (by hash) on a reserve cell outside their region is booked
   // in it on reconnect; 0 (default) is off.
   ORCA_RELAY_RESERVE_REHOME_PERCENT: z.coerce.number().int().min(0).max(100).default(0),
-  // Step 3 shadow directory: unset or empty polls no cell; `all` or a comma list of cell ids.
+  // Shadow seat directory: unset or empty polls no cell; `all` or a comma list of cell ids.
   ORCA_RELAY_SHADOW_SEAT_FEED_CELLS: z
     .string()
     .default('')

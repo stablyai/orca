@@ -106,7 +106,8 @@ function checkChrome({ drawn, zoom }) {
       el.contains(document.elementFromPoint(left + width / 2, top + height / 2)),
       `Covered: ${label}`
     )
-    if (!overlay?.contains(el)) {
+    // Tabs own no region; tab-bar-surface.tsx gives the unscrolled strip box no-drag.
+    if (el.role !== 'tab' && !overlay?.contains(el)) {
       check(region(el.closest('.window-controls') || el) === 'no-drag', `Draggable: ${label}`)
     }
   }

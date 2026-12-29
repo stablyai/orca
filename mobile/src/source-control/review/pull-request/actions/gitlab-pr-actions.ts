@@ -88,7 +88,9 @@ export function createGitLabPrActionMutations(
       const fresh = await fetchGitLabMRDetails(client, worktreeId, {
         iid,
         projectRef,
-        includeReviewDetails: true
+        includeReviewDetails: true,
+        // The user's reviewer toggle reads first; it may start the stopped WSL distro.
+        wakeWslDistro: true
       })
       if (!fresh.ok || !fresh.result) {
         return {
@@ -130,7 +132,8 @@ export function createGitLabPrActionMutations(
       fetchMergeGitLabMR(client, worktreeId, {
         iid: args.prNumber,
         method: args.method,
-        projectRef
+        projectRef,
+        expectedHeadSha: args.expectedHeadSha
       }),
     setPRAutoMerge: async () => ({
       ok: false,

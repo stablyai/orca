@@ -11,7 +11,7 @@ import {
   withDeferredDaemonEmptyProof
 } from '../daemon/providers/lifecycle/daemon-provider-state'
 import { getAllDaemonAdapters } from '../daemon/providers/lifecycle/daemon-provider-routing'
-import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../providers/pty/registry'
 import { LocalPtyProvider } from '../providers/local-pty/local-pty-provider'
 
 export type LocalBuildCompatibilityResult = {

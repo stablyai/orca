@@ -3,12 +3,12 @@ import { translate } from '@/i18n/i18n'
 import type { BotLarkView } from '@/lib/bot-lark-state'
 import type { BotLarkApp } from '../../../../../shared/bot-types'
 import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
-import type { BotConnectorStatus } from '../bot-connector-row-parts'
+import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import {
   connectorReconnectingStatus,
   localConnectorStartupError,
   localConnectorStartupStatus
-} from '../bot-connector-status'
+} from '../connectors/bot-connector-status'
 
 export type LarkCardKind =
   | 'connected'
@@ -17,6 +17,7 @@ export type LarkCardKind =
   | 'pending-enable'
   | 'missing-send-permission'
   | 'auth-error'
+  | 'config-error'
   | 'credentials-unreadable'
   | 'host-start-failed'
   | 'failed-retrying'
@@ -28,6 +29,7 @@ export type LarkCardFace = {
   kind: LarkCardKind
   description: string
   status: BotConnectorStatus | null
+  overQuota?: boolean
   live: ConnectorLarkAppStatus | null
 }
 
@@ -88,9 +90,9 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       })
     : live.botName || app.botName || live.tenantName || app.tenantName || app.appId
   if (live.wsState === 'failed') {
-    if (live.wsFailureReason === 'auth_error') {
+    if (live.wsFailureReason === 'auth_error' || live.wsFailureReason === 'config_error') {
       return {
-        kind: 'auth-error',
+        kind: live.wsFailureReason === 'auth_error' ? 'auth-error' : 'config-error',
         description: desc,
         status: {
           label: translate('bots.lark.connection.disconnected', 'Disconnected'),
@@ -164,8 +166,16 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       live
     }
   }
+  // Neutral: the owner can't fix a used-up plan here, so it stays out of Needs you.
+  const { overQuota } = live
+  const status: BotConnectorStatus | null = overQuota
+    ? {
+        label: translate('bots.lark.connection.cantSendReplies', 'Can’t send replies'),
+        tone: 'neutral'
+      }
+    : null
   if (live.groupMsgStatus === 'pending_admin') {
-    return { kind: 'pending-admin', description: desc, status: null, live }
+    return { kind: 'pending-admin', description: desc, status, overQuota, live }
   }
-  return { kind: 'connected', description: desc, status: null, live }
+  return { kind: 'connected', description: desc, status, overQuota, live }
 }

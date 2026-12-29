@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AutomaticAccountSwitchStrategy } from '../../../../../../shared/settings/host-owned-settings'
+import type { AutomaticAccountSwitchStrategy } from '#shared/settings/host-owned-settings'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
@@ -181,7 +181,7 @@ export const switchOff720 = defineFixture({
 
 export const switchOn720 = defineFixture({
   width: 720,
-  render: () => <AccountsSwitchFixture initialEnabled={true} />
+  render: () => <AccountsSwitchFixture initialEnabled />
 })
 
 export const switchOff1024 = defineFixture({
@@ -191,7 +191,7 @@ export const switchOff1024 = defineFixture({
 
 export const switchOn1024 = defineFixture({
   width: 1024,
-  render: () => <AccountsSwitchFixture initialEnabled={true} />
+  render: () => <AccountsSwitchFixture initialEnabled />
 })
 
 export const fixedPriority = defineFixture({

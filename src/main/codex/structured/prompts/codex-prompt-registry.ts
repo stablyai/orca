@@ -13,6 +13,7 @@ import {
   codexJournalPromptIdPart,
   codexMcpElicitationItemId,
   codexMcpElicitationRelayFence,
+  codexPromptFormBytes,
   codexPromptMatchesTurn,
   codexPromptRegistryEntryBytes,
   codexPromptTurnIdentity,
@@ -143,13 +144,7 @@ export class CodexPromptRegistry {
         ? codexItemId
         : (readString(request.params, 'approvalId') ?? codexItemId),
       ...(form
-        ? {
-            formReply: form.reply,
-            formBytes: Buffer.byteLength(
-              JSON.stringify(readRecord(request.params).requestedSchema),
-              'utf8'
-            )
-          }
+        ? { formReply: form.reply, formBytes: codexPromptFormBytes(request.params) }
         : isMcpElicitation
           ? { offeredDecisions: codexMcpToolApprovalDecisions(request.params) }
           : {}),
@@ -217,6 +212,13 @@ export class CodexPromptRegistry {
       (prompt) => prompt.promptKey === journalItemId
     )
     return matches.length === 1 ? (matches[0] ?? null) : null
+  }
+
+  /** Whether Codex waits on an answer for this item, under any approval ID. */
+  awaitsAnswer(threadId: string, codexItemId: string): boolean {
+    return [...this.byAddress.values()].some(
+      (prompt) => prompt.threadId === threadId && prompt.codexItemId === codexItemId
+    )
   }
 
   claim(journalItemId: string, kind?: 'approval' | 'question'): CodexPromptClaim | null {

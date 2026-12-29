@@ -1,4 +1,4 @@
-import { accountSwitchCandidates } from '../../shared/agent-accounts/next-account-in-order'
+import { accountSwitchCandidates } from '#shared/agent-accounts/next-account-in-order'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountSummary

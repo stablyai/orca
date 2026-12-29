@@ -55,51 +55,63 @@ async function run({
   const handlers = new Map()
   const registry = createSubscriptionRegistryDouble()
   const runtime = {
-    getRuntimeId: () => 'bench',
-    getPtyExecutionHostMetadata: () => ({}),
-    getTerminalLaunchResult: () => undefined,
-    subscribeToPtyExit: () => noop,
-    registerRemoteTerminalViewSubscriber: () => noop,
-    isSoleRemoteTerminalQueryOwner: () => false,
-    answerYieldedTerminalQueries: noop,
-    resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
-    requestRendererTerminalTabMount: () => true,
-    updateRemoteDesktopViewer: async () => true,
-    unregisterRemoteDesktopViewer: async () => true,
-    unregisterRemoteDesktopViewers: async () => true,
-    isPtyResizeDrivenRemotely: () => false,
-    getRemoteDesktopFitHold: () => ({ mode: 'desktop-fit', cols: 120, rows: 40 }),
-    isRemoteDesktopViewerOwner: () => false,
-    getPtyOutputSequence: () => 0,
-    isTerminalAlternateScreen: () => alternateScreen,
-    readTerminal: async () => ({ tail: [], truncated: false }),
-    serializeTerminalBuffer: async () => ({
-      data: `${'S'.repeat(8000)}${screen}`,
-      cols: 120,
-      rows: 40,
-      seq,
-      alternateScreen
-    }),
-    serializeAuthoritativeTerminalBuffer: async () => ({
-      data: `${'S'.repeat(8000)}${screen}`,
-      cols: 120,
-      rows: 40,
-      seq,
-      alternateScreen
-    }),
-    getTerminalSize: () => ({ cols: 120, rows: 40 }),
-    getMobileDisplayMode: () => 'auto',
-    getLayout: () => ({ seq: 1 }),
-    subscribeToTerminalData: (_ptyId, next) => {
-      listener = next
-      return noop
+    parts: {
+      host: { getRuntimeId: () => 'bench' },
+      input: { waitForTerminal: () => new Promise(noop) },
+      output: {
+        getPtyOutputSequence: () => 0,
+        isMode2031Subscribed: () => false,
+        subscribeToTerminalData: (_ptyId, next) => {
+          listener = next
+          return noop
+        }
+      },
+      ptyHost: {
+        subscribeToPtyExit: () => noop,
+        getTerminalSize: () => ({ cols: 120, rows: 40 })
+      },
+      queries: { readTerminal: async () => ({ tail: [], truncated: false }) },
+      views: {
+        registerRemoteTerminalViewSubscriber: () => noop,
+        isSoleRemoteTerminalQueryOwner: () => false,
+        answerYieldedTerminalQueries: noop,
+        updateRemoteDesktopViewer: async () => true,
+        unregisterRemoteDesktopViewer: async () => true,
+        unregisterRemoteDesktopViewers: async () => true,
+        getRemoteDesktopFitHold: () => ({ mode: 'desktop-fit', cols: 120, rows: 40 }),
+        getMobileDisplayMode: () => 'auto',
+        getLayout: () => ({ seq: 1 }),
+        subscribeToTerminalResize: () => noop,
+        subscribeToFitOverrideChanges: () => noop,
+        subscribeToDriverChanges: () => noop,
+        getTerminalFitOverride: () => null,
+        getDriver: () => ({ kind: 'idle' })
+      },
+      launches: {
+        getPtyExecutionHostMetadata: () => ({}),
+        getTerminalLaunchResult: () => undefined
+      },
+      screens: {
+        rendererTerminalSerializer: { requestTabMount: () => true },
+        holdHeadlessTerminalThroughExit: () => noop,
+        isTerminalAlternateScreen: () => alternateScreen,
+        serializeTerminalBuffer: async () => ({
+          data: `${'S'.repeat(8000)}${screen}`,
+          cols: 120,
+          rows: 40,
+          seq,
+          alternateScreen
+        }),
+        serializeAuthoritativeTerminalBuffer: async () => ({
+          data: `${'S'.repeat(8000)}${screen}`,
+          cols: 120,
+          rows: 40,
+          seq,
+          alternateScreen
+        })
+      },
+      records: { resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }) }
     },
-    subscribeToTerminalResize: () => noop,
-    subscribeToFitOverrideChanges: () => noop,
-    subscribeToDriverChanges: () => noop,
-    getTerminalFitOverride: () => null,
-    getDriver: () => ({ kind: 'idle' }),
-    waitForTerminal: () => new Promise(noop),
     ...registry
   }
   const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
@@ -141,6 +153,9 @@ async function run({
   seq += 2
   listener('$ ', { seq, rawLength: 2 })
   await until(() => binaryFrames.length > 0)
+  if (hasMessage('error')) {
+    throw new Error(`The stream failed: ${messages.join('\n')}`)
+  }
 
   const wire = []
   const acks = []

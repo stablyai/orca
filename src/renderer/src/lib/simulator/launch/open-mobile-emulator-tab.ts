@@ -8,11 +8,13 @@ import { emulatorErrorText } from './emulator-error-copy'
 import { ensureSimulatorTab, getSimulatorTabForWorktree } from '../tabs/ensure-simulator-tab'
 import {
   beginManualSimulatorLaunch,
+  clearSimulatorDeviceChoice,
   dispatchManualSimulatorLaunchFailed,
   dispatchManualSimulatorLaunchStarted,
   finishManualSimulatorLaunch,
   isManualSimulatorLaunchPending,
-  rememberPrelaunchedSimulatorSession
+  rememberPrelaunchedSimulatorSession,
+  requestSimulatorDeviceChoice
 } from './simulator-launch-coordination'
 import {
   cancelPendingSimulatorPaneShutdown,
@@ -24,16 +26,13 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { emulatorRuntimeTarget } from '../runtime/emulator-runtime-target'
 import { attachEmulatorOnRuntime } from '../runtime/emulator-runtime-attach'
-import type { EmulatorStreamInfo } from '@/components/emulator-pane/session/emulator-pane-types'
+import type { EmulatorStreamInfo } from '@/lib/simulator/runtime/emulator-pane-types'
 
 type OpenMobileEmulatorTabOptions = {
   targetGroupId?: string
   placement?: 'activeGroup' | 'rightSplit'
-}
-
-type EmulatorAttachResult = {
-  attached?: boolean
-  info?: EmulatorStreamInfo
+  /** Ask which device to start; nothing boots until one is picked. */
+  chooseDevice?: boolean
 }
 
 function dispatchPrelaunchedSession(worktreeId: string, info: EmulatorStreamInfo): void {
@@ -95,6 +94,17 @@ export async function openMobileEmulatorTab(
   }
 
   cancelPendingSimulatorPaneShutdown(worktreeId)
+  if (options.chooseDevice) {
+    requestSimulatorDeviceChoice(worktreeId)
+    return ensureSimulatorTab(worktreeId, {
+      placement: options.placement ?? 'rightSplit',
+      targetGroupId,
+      surfacePane: true,
+      executionHostId
+    })
+  }
+  // An earlier request whose tab never opened must not turn this launch into a question.
+  clearSimulatorDeviceChoice(worktreeId)
   const capabilities = target.kind === 'local' ? readLocalRuntimeCapabilitiesOrUnknown() : null
   if (
     capabilities?.includes(EMULATOR_OPENING_PREFERENCES_CAPABILITY) ||
@@ -131,11 +141,7 @@ export async function openMobileEmulatorTab(
     dispatchManualSimulatorLaunchStarted(worktreeId)
     try {
       // Keep the pane inert during serve-sim startup; expose its stream only after attach confirms readiness.
-      const result = await attachEmulatorOnRuntime<EmulatorAttachResult>(
-        worktreeId,
-        { focus: false },
-        target
-      )
+      const result = await attachEmulatorOnRuntime(worktreeId, { focus: false }, target)
       if (!result.attached || !result.info) {
         throw new Error(
           translate(

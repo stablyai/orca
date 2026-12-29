@@ -6,11 +6,11 @@ import { appWindowOfKind, mainWindow, senderIs } from '../../window/app-window-r
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
-import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { isWorkspaceSpaceChange } from '../../../shared/workspace-disk-space/workspace-space-change'
-import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWorkspaceSpaceChange } from '#shared/workspace-disk-space/workspace-space-change'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 
 export function registerWorkspaceSpaceWindowHandlers(

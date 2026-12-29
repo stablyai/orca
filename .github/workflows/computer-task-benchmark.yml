@@ -40,12 +40,26 @@ jobs:
       ORCA_COMPUTER_BENCH_ISOLATED: '1'
       ACCESSIBILITY_ENABLED: '1'
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Fetch immutable baseline
-        run: git fetch --no-tags --depth=1 origin "$BASELINE_SHA"
+          sparse-checkout: |
+            config/benchmarks/computer-use
+            native/computer-use-linux
+            native/computer-use-windows
+      - &baseline
+        name: Fetch immutable baseline
+        id: baseline
+        background: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 --filter=blob:none origin "$BASELINE_SHA"
+          # bench.py reads both runtime blobs by SHA, including on Windows.
+          git ls-tree -r --format='%(objectname)' "$BASELINE_SHA" -- native/computer-use-linux/runtime.py native/computer-use-windows/runtime.ps1 |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
       - name: Install isolated desktop and accessibility libraries
         run: |
           sudo apt-get update
@@ -66,6 +80,7 @@ jobs:
         run: |
           npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/electron" "electron@$ELECTRON_VERSION"
           node "$RUNNER_TEMP/electron/node_modules/electron/install.js"
+      - wait: baseline
       - name: Run task comparison on Xvfb
         run: |
           export CANDIDATE_SHA="$(git rev-parse HEAD)"
@@ -114,15 +129,11 @@ jobs:
       BENCH_TARGET: ${{ matrix.target }}
       ORCA_COMPUTER_BENCH_ISOLATED: '1'
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - *checkout
+      - *baseline
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Fetch immutable baseline
-        run: git fetch --no-tags --depth=1 origin $env:BASELINE_SHA
       - name: Download and verify pinned cua-driver
         env:
           GH_TOKEN: ${{ github.token }}
@@ -144,6 +155,7 @@ jobs:
         run: |
           npm install --no-save --no-package-lock --prefix "$env:RUNNER_TEMP\electron" "electron@$env:ELECTRON_VERSION"
           node "$env:RUNNER_TEMP\electron\node_modules\electron\install.js"
+      - wait: baseline
       - name: Run task comparison on disposable Windows desktop
         run: |
           $candidate = git rev-parse HEAD

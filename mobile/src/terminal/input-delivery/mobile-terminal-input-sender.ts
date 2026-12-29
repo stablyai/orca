@@ -12,19 +12,29 @@ import {
   terminalInputSend,
   terminalInputSessionOpen
 } from '../host-operations/mobile-terminal-operations'
-
+import { terminalGestureInputKind } from '../pointer-input/terminal-gesture-input'
 import {
   acquireTerminalInputOwner,
   canMergeTerminalInputBatch,
   dropStaleQueuedTerminalScroll,
+  isScrollInput,
   refused,
-  epoch,
+  isTerminalInputBatchCurrent,
+  isTerminalInputOwnerConnected,
+  isTerminalInputOwnerCurrent,
   type TerminalInputEnqueueOptions,
   type Params,
   type Caller,
   type Batch,
   type Owner
 } from './mobile-terminal-input-owner'
+import {
+  canDispatchScroll,
+  clearScrollTimer,
+  recordTerminalInputLatency
+} from './terminal-scroll-pacing'
+
+const INPUT_PREPARE_TIMEOUT_MS = 2_000
 
 export class MobileTerminalInputSender {
   private readonly owners = new Map<string, Owner>()
@@ -32,8 +42,13 @@ export class MobileTerminalInputSender {
   private bytes = 0
   private waiters = 0
   private active = 0
+  private activeScroll = 0
 
-  private acquireOwner(client: RpcClient, terminal: string, capable: boolean): Owner | null {
+  private acquireOwner(
+    client: RpcClient,
+    params: Pick<Params, 'terminal' | 'client'>,
+    capable: boolean
+  ): Owner | null {
     if (this.client !== client) {
       for (const owner of this.owners.values()) {
         this.fail(owner)
@@ -41,9 +56,40 @@ export class MobileTerminalInputSender {
       this.owners.clear()
       this.client = client
     }
-    return acquireTerminalInputOwner(this.owners, client, terminal, capable, (owner) =>
-      this.fail(owner)
+    const owner = acquireTerminalInputOwner(
+      this.owners,
+      client,
+      params.terminal,
+      capable,
+      (owner) => this.fail(owner)
     )
+    if (owner?.strict) {
+      const identity = params.client
+      if (
+        identity?.type !== 'mobile' ||
+        !identity.id ||
+        (owner.clientId !== undefined && identity.id !== owner.clientId)
+      ) {
+        return null
+      }
+      owner.clientId = identity.id
+    }
+    return owner
+  }
+
+  prepare(client: RpcClient, terminal: string, clientId: string): void {
+    if (client.getState() !== 'connected' || !clientId) {
+      return
+    }
+    const owner = this.acquireOwner(
+      client,
+      { terminal, client: { id: clientId, type: 'mobile' } },
+      true
+    )
+    // A second open replaces the host's token, even when the first session is idle.
+    if (owner?.strict && !owner.token && !owner.opening && !owner.pending.length) {
+      void this.open(owner, true)
+    }
   }
 
   request(
@@ -56,27 +102,36 @@ export class MobileTerminalInputSender {
     if (client.getState() !== 'connected' || enqueue.signal?.aborted || options?.signal?.aborted) {
       return this.refuse(params.terminal, enqueue)
     }
-    const target = this.acquireOwner(client, params.terminal, capable)
+    const target = this.acquireOwner(client, params, capable)
     if (!target) {
       return this.refuse(params.terminal, enqueue)
     }
     if (target.strict) {
       params = { ...params, ...terminalOrderedInputControls(params) }
     }
+    const kind =
+      enqueue.control || params.enter || params.interrupt
+        ? 'control'
+        : enqueue.gestureDeadline !== undefined
+          ? terminalGestureInputKind(params.text ?? '')
+          : 'text'
     const bytes = terminalOrderedInputByteLength(params)
-    if (
+    if (isScrollInput(kind)) {
+      this.discardScroll(target, kind)
+      // A prolonged stall must not let a swipe retire queued keystrokes or take their last slots.
+      if (
+        this.waiters >= TERMINAL_ORDERED_INPUT_MAX_WAITERS - TERMINAL_ORDERED_INPUT_WINDOW ||
+        this.bytes + bytes > TERMINAL_ORDERED_INPUT_MAX_BYTES
+      ) {
+        return this.refuse(params.terminal, enqueue)
+      }
+    } else if (
       this.waiters >= TERMINAL_ORDERED_INPUT_MAX_WAITERS ||
       this.bytes + bytes > TERMINAL_ORDERED_INPUT_MAX_BYTES
     ) {
       this.fail(target)
       return this.refuse(params.terminal, enqueue)
     }
-    const kind =
-      enqueue.gestureDeadline !== undefined
-        ? 'gesture'
-        : enqueue.control || params.enter || params.interrupt
-          ? 'control'
-          : 'text'
     let resolve!: (reply: RpcResponse) => void
     const delivery = new Promise<RpcResponse>((done) => {
       resolve = done
@@ -133,8 +188,17 @@ export class MobileTerminalInputSender {
     if (client.getState() !== 'connected' || options?.signal?.aborted) {
       return refuseAll()
     }
-    const target = this.acquireOwner(client, terminal, capable)
-    if (!target) {
+    const target = this.acquireOwner(client, chunks[0], capable)
+    if (
+      !target ||
+      (target.strict &&
+        chunks.some(
+          (chunk) =>
+            chunk.terminal !== terminal ||
+            chunk.client?.type !== 'mobile' ||
+            chunk.client.id !== target.clientId
+        ))
+    ) {
       return refuseAll()
     }
     const normalized = chunks.map((chunk) =>
@@ -181,12 +245,24 @@ export class MobileTerminalInputSender {
     }
   }
 
-  private current(owner: Owner): boolean {
-    return (
-      !owner.failed &&
-      owner.client.getState() === 'connected' &&
-      owner.epoch === epoch(owner.client)
-    )
+  cancelPendingScroll(handle: string): void {
+    const owner = this.owners.get(handle)
+    if (owner) {
+      this.discardScroll(owner)
+      this.pump()
+    }
+  }
+
+  private discardScroll(owner: Owner, keep?: Batch['kind']): void {
+    // Only pending work can be withdrawn without leaving a hole in the host sequence.
+    for (let i = owner.pending.length - 1; i >= 0; i--) {
+      const batch = owner.pending[i]
+      if (isScrollInput(batch.kind) && batch.kind !== keep) {
+        owner.pending.splice(i, 1)
+        this.finish(batch, refused(owner.handle))
+        clearScrollTimer(owner)
+      }
+    }
   }
 
   private finish(batch: Pick<Batch, 'callers'>, reply: RpcResponse): void {
@@ -199,10 +275,21 @@ export class MobileTerminalInputSender {
     batch.callers = []
   }
 
-  private fail(owner: Owner): void {
+  private fail(owner: Owner, cancelIssued = true): void {
+    clearScrollTimer(owner)
     owner.failed = true
+    if (owner.preparation) {
+      owner.preparation.abort()
+      owner.opening = false
+    }
+    if (cancelIssued) {
+      owner.canceled = true
+    }
     for (const batch of owner.pending.splice(0)) {
       this.finish(batch, refused(owner.handle))
+    }
+    if (!cancelIssued) {
+      return
     }
     // Issued work retains its budget until the actual request settles, even after a field cancels.
     for (const batch of owner.active) {
@@ -216,70 +303,97 @@ export class MobileTerminalInputSender {
 
   private pump(): void {
     for (const owner of this.owners.values()) {
-      if (!this.current(owner)) {
-        this.fail(owner)
+      if (!isTerminalInputOwnerCurrent(owner)) {
+        if (!isTerminalInputOwnerConnected(owner)) {
+          this.fail(owner)
+        }
         continue
       }
       if (owner.strict && !owner.token && owner.pending.length && !owner.opening) {
         void this.open(owner)
       }
       while (
-        this.current(owner) &&
+        isTerminalInputOwnerCurrent(owner) &&
         owner.pending.length &&
-        this.active < TERMINAL_ORDERED_INPUT_WINDOW &&
-        owner.active.size < (owner.strict ? TERMINAL_ORDERED_INPUT_WINDOW : 1) &&
-        (!owner.strict || owner.token)
+        (owner.strict ? owner.token : !owner.active.size)
       ) {
-        const batch = owner.pending.shift()!
-        this.finish(dropStaleQueuedTerminalScroll(batch, Date.now()), refused(owner.handle))
-        if (!batch.callers.length || (batch.deadline ?? Infinity) < Date.now()) {
+        const batch = owner.pending[0]
+        const now = Date.now()
+        this.finish(dropStaleQueuedTerminalScroll(batch, now), refused(owner.handle))
+        if (!batch.callers.length || (batch.deadline ?? Infinity) < now) {
+          owner.pending.shift()
           this.finish(batch, refused(owner.handle))
           continue
         }
-        if (
-          batch.callers.some(
-            ({ options }) => options.signal?.aborted || options.isCurrent?.() === false
-          )
-        ) {
-          this.finish(batch, refused(owner.handle))
+        if (!isTerminalInputBatchCurrent(batch)) {
+          if (isScrollInput(batch.kind)) {
+            owner.pending.shift()
+            this.finish(batch, refused(owner.handle))
+            continue
+          }
           this.fail(owner)
           break
         }
+        if (owner.strict && isScrollInput(batch.kind)) {
+          if (!canDispatchScroll(owner, this.activeScroll, now, () => this.pump())) {
+            break
+          }
+          this.activeScroll += 1
+        } else {
+          if (this.active >= TERMINAL_ORDERED_INPUT_WINDOW) {
+            break
+          }
+          this.active += 1
+        }
+        owner.pending.shift()
         owner.active.add(batch)
-        this.active += 1
         void this.deliver(owner, batch)
       }
     }
   }
 
-  private async open(owner: Owner): Promise<void> {
+  private async open(owner: Owner, preparing = false): Promise<void> {
     owner.opening = true
+    owner.preparation = preparing ? new AbortController() : undefined
     try {
-      const client = owner.pending[0].params.client
-      if (client?.type !== 'mobile') {
+      if (!owner.clientId) {
         throw new Error('terminal_input_missing_identity')
       }
+      const started = Date.now()
       const reply = await terminalInputSessionOpen.request(
         owner.client,
-        { terminal: owner.handle, client: { id: client.id, type: 'mobile' } },
-        { failWhenDisconnected: true }
+        { terminal: owner.handle, client: { id: owner.clientId, type: 'mobile' } },
+        {
+          failWhenDisconnected: true,
+          signal: owner.preparation?.signal,
+          timeoutMs: preparing ? INPUT_PREPARE_TIMEOUT_MS : undefined,
+          beforeSend: () => {
+            if (!isTerminalInputOwnerCurrent(owner)) {
+              throw new Error('terminal_input_retired')
+            }
+          }
+        }
       )
       const token = terminalInputSessionOpen.interpret(reply)
-      if (this.current(owner) && token) {
+      if (isTerminalInputOwnerCurrent(owner) && token) {
         owner.token = token
-      } else {
-        this.fail(owner)
+        recordTerminalInputLatency(owner, Date.now() - started)
       }
     } catch {
-      this.fail(owner)
+      // A speculative failure still allows queued input its ordinary open below.
     } finally {
+      owner.preparation = undefined
       owner.opening = false
+      if (!owner.token && !preparing) {
+        this.fail(owner)
+      }
       this.pump()
     }
   }
 
   private async deliver(owner: Owner, batch: Batch): Promise<void> {
     let reply = refused(owner.handle)
+    const start = Date.now()
     try {
       const params = owner.strict
         ? { ...batch.params, inputSequence: { sessionId: owner.token!, seq: ++owner.seq } }
@@ -289,26 +403,33 @@ export class MobileTerminalInputSender {
         signal: undefined,
         failWhenDisconnected: true,
         beforeSend: () => {
-          if (
-            !this.current(owner) ||
-            batch.callers.some(
-              ({ options }) => options.signal?.aborted || options.isCurrent?.() === false
-            )
-          ) {
+          if (!isTerminalInputOwnerCurrent(owner) || !isTerminalInputBatchCurrent(batch)) {
             throw new Error('terminal_input_retired')
           }
           batch.options?.beforeSend?.()
         }
       })
-      if (!this.current(owner) || terminalInputSend.interpret(reply) !== true) {
-        this.fail(owner)
+      const canceled = owner.canceled === true || !isTerminalInputOwnerConnected(owner)
+      if (canceled || terminalInputSend.interpret(reply) !== true) {
+        this.fail(owner, canceled)
+      } else if (owner.strict) {
+        recordTerminalInputLatency(owner, Date.now() - start)
       }
     } catch {
-      this.fail(owner)
+      this.fail(
+        owner,
+        owner.canceled === true ||
+          !isTerminalInputOwnerConnected(owner) ||
+          !isTerminalInputBatchCurrent(batch)
+      )
     } finally {
       owner.active.delete(batch)
-      this.active -= 1
-      this.finish(batch, owner.failed ? refused(owner.handle) : reply)
+      if (owner.strict && isScrollInput(batch.kind)) {
+        this.activeScroll -= 1
+      } else {
+        this.active -= 1
+      }
+      this.finish(batch, owner.canceled ? refused(owner.handle) : reply)
       this.pump()
     }
   }

@@ -7,6 +7,7 @@ import type {
 } from './live-read/structured-agent-session-reducer'
 import { compareAgentJournalItems } from '../journal/agent-session-journal-position'
 import {
+  type HistoryPageOrder,
   MAX_RETAINED_ITEMS,
   MAX_RETAINED_OWN_ITEMS,
   ownItemCount
@@ -70,18 +71,33 @@ export function replacePage(
 export function mergeItems(
   current: AgentJournalRenderItem[],
   incoming: readonly AgentJournalRenderItem[],
-  removedIds: readonly string[]
+  removedIds: readonly string[],
+  pageOrder?: HistoryPageOrder
 ): AgentJournalRenderItem[] {
-  const upserted = removedIds.length === 0 ? upsertItems(current, incoming) : null
+  if (incoming.length === 0 && removedIds.length === 0) {
+    return current
+  }
+  const upserted = !pageOrder && removedIds.length === 0 ? upsertItems(current, incoming) : null
   if (upserted) {
     return upserted
   }
-  const removed = new Set(removedIds)
-  const byId = new Map(
-    current.filter((item) => !removed.has(item.itemId)).map((item) => [item.itemId, item])
-  )
+  const removed = removedIds.length ? new Set(removedIds) : undefined
+  const byId = new Map<string, AgentJournalRenderItem>()
+  for (const item of current) {
+    if (!removed?.has(item.itemId)) {
+      byId.set(item.itemId, item)
+    }
+  }
   for (const item of incoming) {
     const prior = byId.get(item.itemId)
+    // A dispatch can move its row ahead of a split batch's cursor without changing its revision.
+    if (
+      pageOrder &&
+      prior?.revision === item.revision &&
+      (pageOrder === 'stale' || item.sequence < prior.sequence)
+    ) {
+      continue
+    }
     if (!prior || item.revision >= prior.revision) {
       byId.set(item.itemId, item)
     }
@@ -156,19 +172,17 @@ function upsertItems(
   current: AgentJournalRenderItem[],
   incoming: readonly AgentJournalRenderItem[]
 ): AgentJournalRenderItem[] | null {
-  if (incoming.length === 0) {
-    return current
+  const rowOf = new Map<string, number>()
+  for (const item of incoming) {
+    rowOf.set(item.itemId, -1)
   }
-  // One pass copies the rows and finds every incoming id's row.
-  const rowOf = new Map(incoming.map((item) => [item.itemId, -1]))
-  const next: AgentJournalRenderItem[] = []
-  for (const row of current) {
-    if (rowOf.has(row.itemId)) {
-      rowOf.set(row.itemId, next.length)
+  for (let index = 0; index < current.length; index++) {
+    const id = current[index]!.itemId
+    if (rowOf.has(id)) {
+      rowOf.set(id, index)
     }
-    next.push(row)
   }
-  let changed = false
+  let next = current
   for (const item of incoming) {
     const index = rowOf.get(item.itemId)!
     const prior = next[index]
@@ -183,14 +197,16 @@ function upsertItems(
     ) {
       return null
     }
+    if (next === current) {
+      next = current.slice()
+    }
     if (prior) {
       next[index] = item
     } else {
       rowOf.set(item.itemId, next.push(item) - 1)
     }
-    changed = true
   }
-  return changed ? next : current
+  return next
 }
 
 /** Keep the contiguous loaded suffix: an older revision retains its sequence and would move the paging anchor past a hole.

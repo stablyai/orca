@@ -2,7 +2,6 @@ import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   AcpAgentConnection,
   type AcpAgentConnectionOptions
@@ -24,6 +23,7 @@ import {
   type ProviderProcessLaunch
 } from '../../provider-process/provider-process-launch'
 import { resolveOpenCodeDatabasePath } from '../accounts/opencode-data-directory'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const ACCESS_REFUSALS = new Set(['FreeTierError', 'RegionError'])
 
@@ -43,7 +43,7 @@ export function nativePromptError(
   const errorName = access ? 'provider.access' : quotaRefusal ? 'provider.error' : failure.type
   const message = (access ? failure.responseMessage : undefined) ?? failure.message
   const data = {
-    ...(isRecord(original.data) ? original.data : {}),
+    ...(isPlainRecord(original.data) ? original.data : {}),
     details: message,
     errorName,
     ...(quotaRefusal ? { service: 'session' } : {}),

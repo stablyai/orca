@@ -10,6 +10,7 @@ import type {
   ActionModelSelection,
   SourceControlActionLaunchPreferences
 } from './source-control-ai-actions'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 export function normalizeActionModelSelection(value: unknown): ActionModelSelection | undefined {
   if (
@@ -107,15 +108,11 @@ export function actionModelSelectionChoices(
   }
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function normalizeSourceControlActionLaunchPreferences(
   value: unknown,
   recipeAgent?: unknown
 ): SourceControlActionLaunchPreferences | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const agentId = value.agentId ?? recipeAgent

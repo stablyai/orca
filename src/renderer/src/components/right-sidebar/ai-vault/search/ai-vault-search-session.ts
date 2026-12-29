@@ -29,10 +29,12 @@ export function aiVaultSearchHitToSession(
     messageCount: hit.messageCount,
     totalTokens: 0,
     previewMessages: [],
+    previewMessagesUnread: true,
     queuedMessageCount: 0,
     subagentTranscriptCount: 0,
     resumeCommand: hit.resumeCommand ?? '',
     subagent: null,
+    subagentSource: hit.subagentSource,
     ...(hit.accountHome !== undefined
       ? { accountHome: hit.accountHome, accountWslDistro: hit.accountWslDistro }
       : {}),
@@ -60,6 +62,7 @@ export function withAiVaultHistoryPreviews(
     const hydrated = sameFile
       ? {
           ...withAiVaultSessionCwdAliases(hitSession, row),
+          subagentSource: row.subagentSource ?? hitSession.subagentSource,
           ...(row.antigravityArtifactPath
             ? { antigravityArtifactPath: row.antigravityArtifactPath }
             : {})
@@ -69,6 +72,7 @@ export function withAiVaultHistoryPreviews(
       ? {
           ...hydrated,
           previewMessages: row.previewMessages,
+          previewMessagesUnread: row.previewMessagesUnread,
           ...(row.previewMessagesTruncated ? { previewMessagesTruncated: true } : {}),
           ...(row.lastUserPrompt !== undefined ? { lastUserPrompt: row.lastUserPrompt } : {}),
           ...(row.firstUserPrompt !== undefined ? { firstUserPrompt: row.firstUserPrompt } : {})

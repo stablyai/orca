@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -13,7 +12,7 @@ import {
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
-import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
@@ -47,17 +46,13 @@ export function NotesMenuCopyClearItems({
 }
 
 export async function copyNotesText(text: string): Promise<void> {
-  try {
-    await window.api.ui.writeClipboardText(text)
-  } catch (error) {
-    toast.error(
-      translate(
-        'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
-        'Failed to copy notes'
-      ),
-      { description: describeClipboardWriteFailure(error) }
+  await copyClipboardText({
+    text,
+    failureMessage: translate(
+      'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
+      'Failed to copy notes'
     )
-  }
+  })
 }
 
 // Why not a cross-platform basename: a backslash is a legal POSIX name character, so it splits only Windows paths.

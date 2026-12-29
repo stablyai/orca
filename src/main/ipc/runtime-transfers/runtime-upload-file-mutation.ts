@@ -1,5 +1,5 @@
-import { relayedWslHostCall } from '../runtime-environments/relayed-wsl/relayed-wsl-host-calls'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 export function callRuntimeUploadFileMutation(
   userDataPath: string,
@@ -22,6 +22,7 @@ export function callRuntimeUploadFileMutation(
         expectedEnvironmentRuntimeId: call.expectedEnvironmentRuntimeId,
         signal: call.signal,
         wake: call.wake,
+        personAsked: call.personAsked,
         background: call.background
       }
     )

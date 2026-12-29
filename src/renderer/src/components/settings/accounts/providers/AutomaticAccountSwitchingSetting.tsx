@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import {
@@ -19,7 +20,7 @@ import {
   type AutomaticAccountSwitchProvider
 } from '../../../../../../shared/settings/host-owned-settings'
 import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
-import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
+import { useServerSettingValue } from '../../host-scope/use-host-setting'
 import { SettingsRow, SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -175,7 +176,7 @@ export function AutomaticAccountSwitchingSetting({
             enabled
               ? t(
                   'accounts.directory.order',
-                  'Drag accounts to change their order. You can still switch to paused accounts manually.'
+                  'Drag to change the order when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.'
                 )
               : t(
                   'accounts.directory.auto',

@@ -1,13 +1,17 @@
+import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type {
   ChangelogData,
+  DelayedUpdate,
   LinuxPackageInstallRecovery,
   UpdateStatus
 } from '../../../../../shared/updater/update-status-types'
+import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
 import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
 import { UpdateErrorCardContent, type UpdateErrorCardModel } from './UpdateErrorCardContent'
 import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCard'
-import { useTranslate } from '@/i18n/use-translate'
+import { formatUpdateDelayDate } from '../../settings/updates/update-delay-copy'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { UpdateCheckFeedback } from './UpdateCheckFeedback'
 import {
   UpdateAvailableRichContent,
@@ -15,6 +19,24 @@ import {
 } from './UpdateAvailableCardContent'
 import { UpdateDownloadingContent, UpdateReadyToInstallContent } from './UpdateDownloadCardContent'
 import { RequiredUpdateRestartContent } from './RequiredUpdateRestartContent'
+
+function DelayedUpdateFeedback({
+  delayedUpdate
+}: {
+  delayedUpdate: DelayedUpdate
+}): React.JSX.Element {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const [checkedAt] = useState(Date.now)
+  const { version, availableAt } = delayedUpdate
+  const text = isDelayedUpdatePending(delayedUpdate, checkedAt)
+    ? t('settings.about.status.heldUntil', '{{version}} on hold until {{date}}', {
+        version,
+        date: formatUpdateDelayDate(Date.parse(availableAt), intlLocale)
+      })
+    : t('settings.about.status.available', '{{version}} available', { version })
+  return <UpdateCheckFeedback icon="check" text={text} wrap />
+}
 
 export function UpdateCardStateContent({
   status,
@@ -62,7 +84,10 @@ export function UpdateCardStateContent({
     )
   }
   if (status.state === 'not-available') {
-    const unsupported = status.unsupportedSystemUpdate
+    const { unsupportedSystemUpdate: unsupported, delayedUpdate } = status
+    if (delayedUpdate && !unsupported) {
+      return <DelayedUpdateFeedback delayedUpdate={delayedUpdate} />
+    }
     return (
       <UpdateCheckFeedback
         icon="check"
@@ -75,6 +100,7 @@ export function UpdateCardStateContent({
               )
             : t('auto.components.UpdateCard.ea2a41adbe', "You're on the latest version.")
         }
+        wrap={Boolean(unsupported)}
       />
     )
   }

@@ -1,5 +1,4 @@
 import type { PickerProjectionModel } from './use-mobile-tasks-picker-projection'
-import { jiraFilterLabel as labelJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
 import { jiraSiteLabel } from '../providers/jira/jira-mobile-connection'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { PickerOption } from '../../components/sheets/PickerModal'
@@ -7,13 +6,6 @@ import { githubProjectIdentityKey as githubProjectKey } from '../../../../src/sh
 import { filterGitHubProjectPickerProjects } from '../../../../src/shared/github/projects/project-picker-filter'
 import { useCallback, useMemo } from 'react'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import {
-  gitlabFilterOptions,
-  issuePresetOptions,
-  linearFilterOptions,
-  type LinearListEntry,
-  prPresetOptions
-} from '../task-list/mobile-tasks-options'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import {
   sortLinearIssues,
@@ -25,20 +17,14 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
   const colors = useMobileColors()
   const {
     activeGitHubProject,
-    githubKind,
-    githubMode,
-    githubPreset,
     githubProjectPickerSearch,
     githubProjectSearch,
     githubProjectSettings,
     githubProjectTable,
     githubProjects,
-    gitlabFilter,
     hostedRepos,
     items,
     linearDisplayProperties,
-    linearFilter,
-    jiraFilter,
     jiraConnection,
     linearGroupBy,
     linearOrderBy,
@@ -52,14 +38,6 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     setSelectedRepoIds,
     effectiveRepoIds
   } = model
-  const githubPresetOptions = githubKind === 'prs' ? prPresetOptions(t) : issuePresetOptions(t)
-  const githubPresetLabel =
-    githubPresetOptions.find((preset) => preset.value === githubPreset)?.label ??
-    t('tasks.providerViewProjection.openState', 'Open')
-  const gitlabFilterLabel =
-    gitlabFilterOptions(t).find((filter) => filter.value === gitlabFilter)?.label ??
-    t('tasks.providerViewProjection.openState', 'Open')
-  const jiraFilterLabel = labelJiraFilter(t, jiraFilter)
   const jiraSelectedSite =
     jiraConnection.selection && jiraConnection.selection !== 'all'
       ? (jiraConnection.sites.find((site) => site.id === jiraConnection.selection) ?? null)
@@ -67,9 +45,6 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
   const jiraSiteChipLabel = jiraSelectedSite
     ? jiraSiteLabel(jiraSelectedSite)
     : t('tasks.providerViewProjection.allSites', 'All sites')
-  const linearFilterLabel =
-    linearFilterOptions(t).find((filter) => filter.value === linearFilter)?.label ??
-    t('tasks.providerViewProjection.all', 'All')
   const linearWorkspaceLabel =
     selectedLinearWorkspaceId === 'all'
       ? t('tasks.providerViewProjection.allWorkspaces', 'All workspaces')
@@ -138,20 +113,7 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     () => groupSortedLinearIssues(linearIssuesForView, linearGroupBy, t, colors),
     [colors, linearGroupBy, linearIssuesForView, t]
   )
-  // Preserve FlatList data identity across unrelated renders.
-  const linearListEntries = useMemo<LinearListEntry[]>(
-    () =>
-      linearIssueSections.flatMap((section) =>
-        linearGroupBy === 'none'
-          ? section.issues.map((issue) => ({ type: 'issue' as const, issue }))
-          : [
-              { type: 'section' as const, section },
-              ...section.issues.map((issue) => ({ type: 'issue' as const, issue }))
-            ]
-      ),
-    [linearGroupBy, linearIssueSections]
-  )
-  // Reuse list grouping for board sections except none, which still needs status columns.
+  // The chosen grouping makes the columns, except none, which still needs status columns.
   const linearBoardSections = useMemo(
     () =>
       linearGroupBy === 'none'
@@ -159,12 +121,6 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
         : linearIssueSections,
     [colors, linearGroupBy, linearIssueSections, linearIssuesForView, t]
   )
-  const githubModeLabel =
-    githubMode === 'project'
-      ? t('tasks.providerViewProjection.projects', 'Projects')
-      : githubKind === 'prs'
-        ? t('tasks.providerViewProjection.pullRequests', 'PRs')
-        : t('tasks.providerViewProjection.issues', 'Issues')
   const activeProjectLabel = githubProjectTable
     ? githubProjectTable.project.title
     : activeGitHubProject
@@ -240,21 +196,14 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
   }, [githubProjectSearch, githubProjectTable?.selectedView.filter])
   return {
     ...model,
-    githubPresetOptions,
-    githubPresetLabel,
-    gitlabFilterLabel,
-    jiraFilterLabel,
     jiraSiteChipLabel,
-    linearFilterLabel,
     linearWorkspaceLabel,
     linearWorkspaceOptions,
     linearTeamLabel,
     effectiveLinearDisplayProperties,
     linearIssuesForView,
     linearIssueSections,
-    linearListEntries,
     linearBoardSections,
-    githubModeLabel,
     activeProjectLabel,
     selectedGitHubProjectViewUrl,
     githubProjectsByKey,

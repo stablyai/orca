@@ -1,6 +1,5 @@
 /** Keep live DOM/store census reads outside the typing probe’s sampling loop: focused pane/screen, mounted rows and listener counts. */
 import { useAppStore } from '@/store/index'
-import './echo-instrumentation'
 import { listProbePanes, paneRootElement, type ProbePane } from './pane-target'
 import type { FocusedPaneCensus } from './diagnostic-summary'
 
@@ -61,5 +60,3 @@ export function countMountedAgentRows(): number | null {
     return null
   }
 }
-
-import '@/store/diagnostics/store-listener-census'

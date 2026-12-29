@@ -1,4 +1,4 @@
-import { orchestrationCheckRunFlag } from '../formatting/message-formatting'
+import { orchestrationCheckMailboxFlag } from '../formatting/message-formatting'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { AgentSessionUsageLimitContinue } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import { TERMINAL_TURN_STOP_HOLD_MS } from '../../../terminal/stop/terminal-turn-stops'
@@ -83,7 +83,7 @@ export type MailboxDeliveryHoldReaders = {
   chatSessionFor: (mailbox: string) => string | null
   readChatAdmit: (sessionId: string) => Promise<ChatMailAdmitFacts | null>
   /** The hold of the terminal a mailbox's pointer is typed into; null when none holds it or none would. */
-  readTerminalHold: (mailbox: string) => MailboxDeliveryHold | null
+  readTerminalHold: (mailbox: string) => Promise<MailboxDeliveryHold | null>
 }
 
 /** The chat pointer's own admission order: no fence or no attachment parks, a refusal parks, and an
@@ -151,7 +151,7 @@ export function describeMailboxDeliveryHold(
     case 'unsettled':
       return `Queued. ${recipient} has not settled at its prompt (an open request or question, or output still arriving); delivery waits until it does.`
     case 'unverified':
-      return `Queued. Orca can't notify the agent in ${hold.terminal} right now with the evidence it has. The agent in ${hold.terminal} can read it by running \`${receiverCli} orchestration check${orchestrationCheckRunFlag(recipient)} --terminal ${hold.terminal}\` in its own terminal; don't run this yourself or type into its terminal. Orca will notify it once it can verify the agent accepts input; if it needs the message sooner, tell the user.`
+      return `Queued. Orca can't notify the agent in ${hold.terminal} right now with the evidence it has. The agent in ${hold.terminal} can read it by running \`${receiverCli} orchestration check${orchestrationCheckMailboxFlag(recipient)} --terminal ${hold.terminal}\` in its own terminal; don't run this yourself or type into its terminal. Orca will notify it once it can verify the agent accepts input; if it needs the message sooner, tell the user.`
     case 'unreachable':
       return `Queued for ${hold.terminal}, but it can't be read in that terminal: it only reads its Task's mail. Message its coordinator instead.`
     case 'not-read':
@@ -292,9 +292,6 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
     const at = formatUsageLimitResetClock(limit.continueAt ?? limit.resetsAt)
     return `Queued. ${recipient} stopped at its usage limit; Orca continues it at ${at}, then delivers this.`
   }
-  if (limit.state === 'none') {
-    return `Queued. ${recipient} stopped at its usage limit and Orca has no reset time to promise; delivery waits until the chat continues.`
-  }
   if (limit.state === 'off' && limit.off === 'asleep') {
     return `Queued. ${recipient} stopped at its usage limit while its workspace sleeps; Orca can continue it once the workspace wakes, then delivers this.`
   }
@@ -302,9 +299,10 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
     return `Queued. ${recipient} stopped at its usage limit and Orca has not scheduled a continue for it; delivery waits until the chat continues.`
   }
   const why = {
+    none: 'Orca has no reset time to promise',
     off: 'automatic continue is off in Settings',
     cancelled: 'automatic continue was cancelled for this chat',
     failed: 'automatic continue gave up on this chat'
   }[limit.state]
-  return `Queued. ${recipient} stopped at its usage limit and Orca will not continue it on its own (${why}); delivery waits until a person continues the chat.`
+  return `Queued. ${recipient} stopped at its usage limit and ${why}. If delivery still waits once the workspace is awake and quota is available, a person may need to continue the chat.`
 }

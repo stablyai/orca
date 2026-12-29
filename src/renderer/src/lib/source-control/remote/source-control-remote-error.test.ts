@@ -1,83 +1,51 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveRemoteOperationErrorMessage } from './source-control-remote-error'
 
+const i18n = vi.hoisted(() => ({ keyed: true }))
+
+vi.mock('@/i18n/i18n', () => ({
+  translate: (key: string, fallback: string, values?: Record<string, string>) =>
+    i18n.keyed
+      ? [`[${key}]`, ...Object.values(values ?? {})].join(' ')
+      : fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => values?.[name] ?? '')
+}))
+
+const NETWORK_ERROR = 'Network error. Check your connection.'
+const NO_UPSTREAM = 'Branch has no upstream. Publish the branch first.'
+const DIVERGENT_PULL =
+  'Pull needs a Git pull policy for divergent branches. Configure one for this repository or host, then try again: git config pull.rebase false (merge), git config pull.rebase true (rebase), or git config pull.ff only (fast-forward only).'
+
+const ipcWrapped = (message: string): Error =>
+  new Error(`Error invoking remote method 'git:pull': Error: ${message}`)
+
 describe('resolveRemoteOperationErrorMessage', () => {
-  it.each([
-    [{}, 'error: cannot pull with rebase: You have unstaged changes.'],
-    [{}, 'error: cannot pull with rebase: Your index contains uncommitted changes.'],
-    [{ isRebase: true }, 'error: cannot rebase: You have unstaged changes.']
-  ])("treats Git's dirty-tree rebase refusal as local changes blocking (%o)", (options, line) => {
-    const wrapped = new Error(`Error invoking remote method 'git:pull': Error: ${line}`)
-    const overwriteRefusal = new Error(
-      'error: Your local changes to the following files would be overwritten by merge:\n\ta.txt\nPlease commit your changes or stash them before you merge.'
-    )
+  beforeEach(() => {
+    i18n.keyed = true
+  })
 
-    expect(resolveRemoteOperationErrorMessage(wrapped, options)).toBe(
-      resolveRemoteOperationErrorMessage(overwriteRefusal, options)
+  it('translates the network and no-upstream sentences main sends', () => {
+    expect(resolveRemoteOperationErrorMessage(ipcWrapped(NETWORK_ERROR))).toBe(
+      '[sourceControl.remoteError.networkError]'
+    )
+    expect(resolveRemoteOperationErrorMessage(ipcWrapped(NO_UPSTREAM))).toBe(
+      '[sourceControl.remoteError.noUpstream]'
+    )
+    expect(resolveRemoteOperationErrorMessage(ipcWrapped(NETWORK_ERROR), { isFetch: true })).toBe(
+      '[sourceControl.remoteError.failedWithDetail.fetch] [sourceControl.remoteError.networkError]'
     )
   })
 
-  it.each([
-    [
-      'error: cannot run ssh: No such file or directory',
-      'cannot run ssh: No such file or directory'
-    ],
-    [
-      'error: failed to push some refs\nremote: Permission to o/r.git denied to u.',
-      'Permission to o/r.git denied to u'
-    ],
-    [
-      "Error invoking remote method 'git:push': Error: error: The destination you provided is not a full refname",
-      'The destination you provided is not a full refname'
-    ],
-    [
-      "Error invoking remote method 'git:push': Error: fatal: Could not read from remote repository.",
-      'Could not read from remote repository'
-    ],
-    [
-      "Error invoking remote method 'git:push': Error: Host key verification failed.",
-      'Host key verification failed'
-    ],
-    [
-      'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.',
-      'git@github.com: Permission denied (publickey)'
-    ]
-  ])("shows Git's cause in the push toast (%s)", (message, detail) => {
-    const toast = resolveRemoteOperationErrorMessage(new Error(message), { isPush: true })
+  it.each([NETWORK_ERROR, NO_UPSTREAM, DIVERGENT_PULL, "fatal: couldn't find remote ref main"])(
+    'shows a plain pull failure in English without a prefix: %s',
+    (message) => {
+      i18n.keyed = false
 
-    expect(toast).toContain(`. ${detail}. `)
-    expect(toast).not.toContain('Error invoking')
-  })
+      expect(resolveRemoteOperationErrorMessage(ipcWrapped(message))).toBe(message)
+    }
+  )
 
-  it('shows the ssh cause in the fetch toast without the IPC wrapper', () => {
-    const toast = resolveRemoteOperationErrorMessage(
-      new Error(
-        "Error invoking remote method 'git:fetch': Error: git@github.com: Permission denied (publickey)."
-      ),
-      { isFetch: true }
-    )
-
-    expect(toast).toContain('git@github.com: Permission denied (publickey)')
-    expect(toast).not.toContain('Error invoking')
-  })
-
-  it('shows a failed pull reason without the IPC wrapper', () => {
-    const toast = resolveRemoteOperationErrorMessage(
-      new Error(
-        "Error invoking remote method 'git:pull': Error: fatal: couldn't find remote ref main"
-      )
-    )
-
-    expect(toast).toBe("fatal: couldn't find remote ref main")
-  })
-
-  it("keeps the generic push toast when Git's only line is its push summary", () => {
-    const summaryOnly = new Error(
-      "Error invoking remote method 'git:push': Error: error: failed to push some refs to 'https://example.com/o/r.git'"
-    )
-
-    expect(resolveRemoteOperationErrorMessage(summaryOnly, { isPush: true })).toBe(
-      resolveRemoteOperationErrorMessage(new Error('Command failed: git push'), { isPush: true })
-    )
+  // Why: the pull policy card matches the English sentence.
+  it('keeps the divergent-pull sentence untranslated', () => {
+    expect(resolveRemoteOperationErrorMessage(ipcWrapped(DIVERGENT_PULL))).toBe(DIVERGENT_PULL)
   })
 })

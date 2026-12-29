@@ -6,7 +6,7 @@ import type {
   AutomationUpdateInput
 } from '../../../../shared/automations/automation-definition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { botAutomationSetup } from '../../../../shared/bots/bot-agent-setup'
+import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
 import {
   assertCloudTakesTriggers,
@@ -38,7 +38,7 @@ function withSavedHome(
 
 type BotAutomationLookups = Pick<
   RuntimeAutomationController,
-  'webhooks' | 'triggerPeople' | 'cloudTriggers' | 'placeRefs' | 'botChat'
+  'webhooks' | 'triggerPeople' | 'localTriggerRefs' | 'cloudTriggers' | 'placeRefs' | 'botChat'
 >
 
 /** The rules and bot target a new automation is saved with, looked up for its bot. */
@@ -61,7 +61,8 @@ export async function botAutomationCreateRules(
         },
     input.on
   )
-  const rules = bot ? await withTriggerPeople(lookups.triggerPeople(bot), input.on) : input.on
+  const people = bot ? await withTriggerPeople(lookups.triggerPeople(bot), input.on) : input.on
+  const rules = bot && people ? await lookups.localTriggerRefs(bot, people) : people
   const inChat = await withCheckedBotChat(input.bot, bot, lookups.botChat)
   const placed = bot
     ? await withPatchPlaceRefs(lookups.placeRefs(), bot.id, { on: rules, bot: inChat })
@@ -79,7 +80,7 @@ export async function patchBotAutomationUpdate(
   // A deleted bot still lets its automation be paused or renamed.
   const bot = updates.bot
     ? requireAutomationBot(store, updates.bot)
-    : store.getBots?.().find((entry) => entry.id === current.bot.botId)
+    : store.getBots().find((entry) => entry.id === current.bot.botId)
   // A new target decides the agent and is refused with a setup in a chat; any other edit, such as
   // pausing it, keeps the saved one as it is.
   const agent = !bot
@@ -100,7 +101,8 @@ export async function patchBotAutomationUpdate(
     patch.workspaceId = botAutomationTarget(bot).workspaceId
     if (patch.on) {
       assertCloudTakesTriggers(lookups.cloudTriggers(), patch.on, current.on)
-      patch.on = await withTriggerPeople(lookups.triggerPeople(bot), patch.on, current.on)
+      const people = await withTriggerPeople(lookups.triggerPeople(bot), patch.on, current.on)
+      patch.on = people && (await lookups.localTriggerRefs(bot, people, current.on))
     }
   }
   Object.assign(

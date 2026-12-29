@@ -69,7 +69,7 @@ function buttonNamed(frame: HTMLElement, name: string, index = 0): HTMLButtonEle
 
 export const linked = defineFixture({ width: 720, render: () => list() })
 
-/** Keyboard focus (and hover) on a not-linked row swaps Not linked for Link. */
+/** Keyboard focus on a not-linked row's Link button. */
 export const notLinkedFocused = defineFixture({
   width: 720,
   render: () => list(),

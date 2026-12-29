@@ -3,6 +3,7 @@ import type { LinearIssueWriteRecord } from './linear-issue-write-support'
 
 export type LinearIssueListOptions = {
   teamId?: string
+  teamIds?: string[]
   attributeFilter?: LinearIssueAttributeFilter | null
   /** Skip description and labels when the caller only returns summaries. */
   summaryOnly?: boolean
@@ -19,6 +20,7 @@ export type LinearIssueNode = {
   dueDate?: string | null
   estimate?: number | null
   priority: number
+  createdAt?: string | null
   updatedAt: string
   labelIds?: string[] | null
   state?: {
@@ -80,6 +82,7 @@ const LINEAR_ISSUE_SUMMARY_FIELDS = `
   dueDate
   priority
   estimate
+  createdAt
   updatedAt
   state {
     name
@@ -130,8 +133,8 @@ const LINEAR_ISSUE_LIST_FIELDS = `
 `
 
 export const SEARCH_ISSUES_QUERY = `
-  query OrcaLinearIssueSearch($term: String!, $first: Int) {
-    searchIssues(term: $term, first: $first) {
+  query OrcaLinearIssueSearch($term: String!, $first: Int, $filter: IssueFilter) {
+    searchIssues(term: $term, first: $first, filter: $filter) {
       nodes {
         ${LINEAR_ISSUE_NODE_FIELDS}
       }

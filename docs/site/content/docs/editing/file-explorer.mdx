@@ -5,6 +5,8 @@ description: Browse local, SSH, and sparse-checkout worktrees with real-time fil
 
 The file explorer lives in the right panel of each workspace, under **Files**. It tracks your on-disk files in real time — create, rename, delete, and move all map to filesystem operations, so external changes (say, from the agent) show up instantly. Directory listings sort directories first, then files, with **natural (numeric-aware) name order** — `9`, `99`, `100` instead of lexicographic `100`, `99`. The same ordering applies to SSH, remote runtime, Source Control tree nodes, folder pickers, and the mobile file tree.
 
+The Explorer combines chains of single-child folders into one row. Use the Explorer toolbar to toggle compact folders.
+
 On updated SSH and paired servers, large remote folders load more entries as you scroll. Update the host server if a large folder does not load fully.
 
 When a worktree uses a git **sparse checkout**, the explorer scopes its tree to the checkout's directories, so you land on the folders you actually work in instead of the full repository.
@@ -39,6 +41,8 @@ In **Files**, click the search icon or start typing in the explorer to find matc
 Right-click a folder and choose **Find in Folder** to open Search with that folder already scoped. You can also select a folder in the file explorer and press `Cmd-Shift-F` on macOS or `Ctrl-Shift-F` on Windows and Linux.
 
 The Explorer's name filter also searches the full local file list when a very large workspace reaches its listing cap, so files beyond the initial listing can still match. Matching is debounced briefly while you type; smaller workspaces keep the instant filter behavior.
+
+Find in Files supports regular expressions, including look-around and backreferences.
 
 ## Next steps
 

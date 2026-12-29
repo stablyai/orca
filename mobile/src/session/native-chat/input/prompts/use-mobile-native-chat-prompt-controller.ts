@@ -7,6 +7,7 @@ import type {
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import type { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt-writes'
+import { useTerminalAskWait } from './mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatAskDismiss } from './use-mobile-native-chat-ask-dismiss'
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
 import { useMobileNativeChatPrompts } from './use-mobile-native-chat-prompts'
@@ -61,6 +62,7 @@ export function useMobileNativeChatPromptController({
   | 'nativeChatAskPending'
   | 'nativeChatAskSendSource'
   | 'nativeChatAskKey'
+  | 'nativeChatAskWait'
   | 'dismissNativeChatAsk'
   | 'collapseNativeChatAsk'
   | 'handleNativeChatAnswerAsk'
@@ -83,9 +85,15 @@ export function useMobileNativeChatPromptController({
     asyncSourceScope,
     hiddenAsyncIds: asyncHides.hidden
   })
-  // A never-read transcript cannot prove that a dismissed prompt cleared.
+  // Unread or unconfirmed rows cannot prove that a dismissed prompt cleared.
   const nativeChatTranscriptSettled =
-    session.status === 'ready' || (session.status === 'error' && session.messages.length > 0)
+    session.status === 'ready' ||
+    (session.status === 'error' && session.messages.length > 0 && !session.transcriptLoading)
+  // These take the card slot from a question that is still open.
+  const askDisplaced =
+    (legacyNativeChatPermission ?? structured?.permission ?? structured?.question) != null
+  // Restored waits can identify an answered question, but only a live wait can claim a draft.
+  const draftWait = useTerminalAskWait(nativeChatPromptStartedAt === null ? null : status)
   const askDismissal = useMobileNativeChatAskDismiss({
     ask: nativeChatAskPrompt,
     dismissAsync: asyncHides.capture(
@@ -94,9 +102,13 @@ export function useMobileNativeChatPromptController({
       structured?.asyncQuestionSkip?.save
     ),
     startedAt: nativeChatPromptStartedAt,
+    draftWait,
     scopeKey,
+    sessionId,
     sessionKey: nativeChatAskPrompt?.replyAsMessage ? streamIdentity : sessionId,
-    observing: visible && (nativeChatAskPrompt != null || nativeChatTranscriptSettled)
+    observing:
+      visible && (nativeChatAskPrompt != null || (nativeChatTranscriptSettled && !askDisplaced)),
+    statusKnown: structured !== null || status != null
   })
   const answerAsk = useNativeChatAcceptedAction(
     async (
@@ -136,8 +148,13 @@ export function useMobileNativeChatPromptController({
     onSendResolved
   })
 
+  const foldedAsyncAsk =
+    askDismissal.collapsedAsk !== null && nativeChatAskPrompt?.replyAsMessage === true
+
   return {
-    hasPromptCard: (legacyNativeChatPermission ?? nativeChatAskPrompt) != null,
+    // The agent isn't waiting on a folded async question, so it must not hold queued sends.
+    hasPromptCard:
+      legacyNativeChatPermission != null || (nativeChatAskPrompt != null && !foldedAsyncAsk),
     ...promptCards,
     nativeChatAsk: askDismissal.showAsk || askDismissal.collapsedAsk ? nativeChatAskPrompt : null,
     nativeChatAskPending: answerPending,
@@ -149,10 +166,14 @@ export function useMobileNativeChatPromptController({
         }
       : undefined,
     nativeChatAskKey: askDismissal.askKey,
+    nativeChatAskWait: draftWait,
     dismissNativeChatAsk: askDismissal.dismissAsk,
     collapseNativeChatAsk: askDismissal.collapseAsk,
+    // Async questions have no waiting turn to cancel from the strip; keep Stop for blocking asks only.
     nativeChatCollapsedPrompt: askDismissal.collapsedAsk
-      ? { ...askDismissal.collapsedAsk, stop: stopFoldedAsk }
+      ? foldedAsyncAsk
+        ? askDismissal.collapsedAsk
+        : { ...askDismissal.collapsedAsk, stop: stopFoldedAsk }
       : promptCards.nativeChatCollapsedPrompt,
     handleNativeChatAnswerAsk: answerAsk,
     handleNativeChatCancelAsk: cancelAsk

@@ -203,7 +203,16 @@ export async function readResumableTranscript(
     // if even a full read hits an unfinished trailing frame after a valid header, keep the committed prefix.
     if (compressedFrameResume && !(error instanceof WslTranscriptFsError)) {
       if (canResume) {
-        return readResumableTranscript({ ...args, resume: null })
+        return readResumableTranscript({
+          indexing: args.indexing,
+          sessionForConsumers: args.sessionForConsumers,
+          candidate: args.candidate,
+          platform: args.platform,
+          resume: null,
+          stateFactory: args.stateFactory,
+          stats: args.stats,
+          signal: args.signal
+        })
       }
       const committed = await state.finalize(args.platform, { signal: args.signal })
       if (committed) {

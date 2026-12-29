@@ -1,4 +1,7 @@
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type {
+  AgentChatPermissionChoice,
+  AgentChatPermissionMode
+} from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
 import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
@@ -14,6 +17,8 @@ export type StructuredAgentSessionProviderOpenInput = {
   permissionMode?: () => AgentChatPermissionChoice | null
   /** True when a first-start Auto may fall back to Ask in place if the agent omits Auto. */
   allowAutoFallback?: boolean
+  /** Names the MCP servers handed over while the agent's session opens, then none once it answered. */
+  onStartingMcpServers?: (names: readonly string[]) => void
   /** The proved account home this child runs under, when known. */
   accountHome?: AgentSessionAccountHome
 }
@@ -26,8 +31,11 @@ export type StructuredAgentSessionProviderOpenResult = {
   /** Live steering mode reported by an agent whose steering command is discovered at runtime. */
   steering?: AgentSessionCapabilities['steering']
   catalogListing?: AgentModelCatalogLiveListing
-  /** Set when an unavailable first-start Auto fell back to Ask during handshake. */
-  permissionFallback?: 'ask'
+  /** First-start Auto fell back to Ask, or an adopted session enforced a stricter mode. */
+  permissionFallback?: 'ask' | { from: AgentChatPermissionMode; to: AgentChatPermissionMode }
+  /** Permission mode confirmed at the end of `open()` for adapters that apply mid-start picks
+   *  during startup (e.g. Muse). `'unconfirmed'` prevents ready from assuming the launch mode. */
+  startupPermissionMode?: AgentChatPermissionChoice | 'unconfirmed'
 }
 
 export type StructuredAgentSessionProviderOpen = (

@@ -1,6 +1,8 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWslHostHold, type WslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
+import { useWslMovedChatFileLinkContext } from '../../links/actions/wsl-moved-chat-file-link-context'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { rankQuickOpenFilesWithHistory } from '@/components/file-actions/quick-open/quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
@@ -17,6 +19,8 @@ export type NativeChatMentionFiles = {
   files: readonly string[]
   loading: boolean
   failed: boolean
+  /** The files are on a WSL host that must start first. */
+  hostHold?: WslHostHold | null
 }
 
 /** `query` is null while no `@` token is open. */
@@ -28,34 +32,59 @@ export function useNativeChatMentionFiles(args: {
   const { query, terminalTabId, structuredWorktreeId } = args
   const enabled = query !== null
   // Closed is the common state, so the tab scan only runs while a token is open.
-  const worktreeId = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
+  const chatWorktreeId = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
     enabled
       ? (structuredWorktreeId ?? findTerminalTabWorktreeId(tabsByWorktree, terminalTabId))
       : null
   )
+  const moved = useWslMovedChatFileLinkContext(terminalTabId)
+  const hostHold = useWslHostHold(enabled ? (moved?.runtimeEnvironmentId ?? null) : null)
+  // The agent reads a picked path from its own folder, so only that same folder's files fit.
+  const movedWorktreeId =
+    moved && moved.worktreePath === moved.wslMove?.hostRoot ? moved.worktreeId : null
+  const worktreeId = moved ? (enabled ? movedWorktreeId : null) : chatWorktreeId
   const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const list = useRuntimeFileListForWorktree({
-    enabled,
+    enabled: enabled && hostHold === null,
     worktreeId,
     query: query ?? '',
-    recentPaths: history
+    recentPaths: history,
+    whenCapped: 'search-local-host'
   })
   const failed = list.loadError !== null
+  const hostMatches = list.hostSearch?.matches ?? NO_FILES
+  const hostSearchPending = list.hostSearch?.pending === true
 
-  return useMemo(
-    () => ({
-      files:
-        query === null
-          ? NO_FILES
-          : rankQuickOpenFilesWithHistory(query, withFolderPaths(list.files), history, () =>
-              worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
-            )
-              .slice(0, MENTION_FILE_LIMIT)
-              .map((item) => item.path),
-      loading: list.loading,
-      failed
-    }),
-    [failed, history, list.files, list.loading, query, worktreeId, worktreePath]
-  )
+  return useMemo(() => {
+    const files =
+      query === null
+        ? NO_FILES
+        : rankQuickOpenFilesWithHistory(
+            query,
+            withFolderPaths(list.files),
+            history,
+            () => worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath),
+            withFolderPaths(hostMatches)
+          )
+            .slice(0, MENTION_FILE_LIMIT)
+            .map((item) => item.path)
+    return {
+      files,
+      loading: list.loading || (hostSearchPending && files.length === 0),
+      failed,
+      hostHold
+    }
+  }, [
+    failed,
+    history,
+    hostHold,
+    hostMatches,
+    hostSearchPending,
+    list.files,
+    list.loading,
+    query,
+    worktreeId,
+    worktreePath
+  ])
 }

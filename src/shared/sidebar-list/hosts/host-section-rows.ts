@@ -14,6 +14,7 @@ import type {
 import type { RuntimeCompatVerdict } from '../../remote-runtime/protocol/protocol-compat'
 import type { RuntimeHostBlockedReason } from '../../remote-runtime/host-status/runtime-host-status'
 import type { SshConnectionStatus } from '../../remote-runtime/ssh/ssh-types'
+import type { Repo } from '../../repository/repo-types'
 import type { Row } from '../row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
 import {
@@ -52,7 +53,7 @@ export type HostHeaderRow = Omit<HostSectionOption, 'id'> & {
 
 export type HostSectionRow = Row | HostHeaderRow
 
-function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId | null {
+export function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId | null {
   switch (row.type) {
     case 'item':
       return getWorktreeExecutionHostId(row.worktree, row.repo, defaultHostId)
@@ -99,6 +100,8 @@ export function addHostSectionRows(args: {
   preferProjectGrouping?: boolean
   /** Places a project group with no rows of its own in its projects' host sections. */
   getProjectGroupHostIds?: (groupId: string) => readonly ExecutionHostId[]
+  /** The checkout whose icon a project header shared by every host draws. */
+  getProjectIconRepo?: (sectionKey: string) => Repo | undefined
 }): HostSectionRow[] {
   const visibleHostIds = getVisibleSidebarHostIds(
     args.visibleWorkspaceHostIds,
@@ -109,7 +112,13 @@ export function addHostSectionRows(args: {
     args.workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE &&
     !args.visibleWorkspaceHostIds
   ) {
-    return [...args.rows]
+    return args.rows.map((row) => {
+      if (row.type !== 'header' || !row.repo) {
+        return row
+      }
+      const iconRepo = args.getProjectIconRepo?.(row.key)
+      return iconRepo && iconRepo !== row.repo ? { ...row, iconRepo } : row
+    })
   }
   if (visibleHostIds && visibleHostIds.length <= 1) {
     return localizeRowsToHost(args.rows, visibleHostIds[0])

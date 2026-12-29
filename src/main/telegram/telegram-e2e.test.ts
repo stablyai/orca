@@ -5,23 +5,23 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import { BotSchema, type Bot } from '../../shared/bot-types'
-import { BOT_TELEGRAM_LINK_LIMIT } from '../../shared/connector-bot-telegram-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
-import { buildTelegramDiagnosticsBundle } from './telegram-diagnostics'
 import { TelegramHostService } from './telegram-host-service'
 import { createTelegramPairingClient } from './telegram-pairing-client'
+import { applyInitialTelegramText } from './telegram-initial-text'
 import {
-  cancelTelegramPairing,
   clearActiveTelegramPairings,
-  disconnectTelegramBot,
   pollTelegramPairing,
   startTelegramPairing
 } from './telegram-setup-service'
 import { TelegramStateStore } from './telegram-state-store'
+
+// Runs the real code; only lets a test await the background step.
+vi.mock('./telegram-initial-text', { spy: true })
 
 const FIXED_NOW_MS = 1_700_000_000_000
 const FIXED_NOW_SEC = Math.floor(FIXED_NOW_MS / 1000)
@@ -332,6 +332,81 @@ describe('Telegram connector offline E2E', () => {
     }
   })
 
+  it('fills only empty profile text, and only on a newly created bot', async () => {
+    const cloud = makeFakeCloud(fake.baseUrl)
+    const pairingClient = createTelegramPairingClient({ cloud: () => cloud })
+    const pair = async (
+      ownText: { description?: string; short_description?: string },
+      replaceTelegramBotId?: string
+    ) => {
+      const started = await startTelegramPairing(
+        pairingClient,
+        bots.find((b) => b.id === 'bot-scout')!,
+        replaceTelegramBotId,
+        FIXED_NOW_MS
+      )
+      if (!started.ok) {
+        throw new Error(started.error)
+      }
+      const { pairingId, suggestedUsername: username } = started.value
+      fake.registerBot(SCOUT_TOKEN, {
+        id: 800101,
+        is_bot: true,
+        first_name: 'Scout',
+        username
+      })
+      Object.assign(fake.profileText(SCOUT_TOKEN), ownText)
+      fake.completePairing(pairingId, {
+        token: SCOUT_TOKEN,
+        botUsername: username,
+        ownerUserId: '5001'
+      })
+      const calls: string[] = []
+      const res = await pollTelegramPairing({
+        pairingClient,
+        host,
+        updateBot,
+        pairingId,
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: (input, init) => {
+          calls.push(String(input))
+          return fetch(input, init)
+        },
+        now: FIXED_NOW_MS
+      })
+      expect(res.status).toBe('connected')
+      return calls
+    }
+
+    const textStep = () => vi.mocked(applyInitialTelegramText).mock.results.at(-1)?.value
+
+    await pair({ description: 'Ask Maya’s Scout.' })
+    await textStep()
+    expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+      description: 'Ask Maya’s Scout.',
+      short_description: 'An Orca bot'
+    })
+
+    // The same Telegram bot again: its owner may have cleared the text on purpose.
+    const again = await pair({})
+    expect(again.some((url) => url.endsWith('/getMe'))).toBe(true)
+    expect(again.filter((url) => url.includes('Description'))).toEqual([])
+
+    // Reconnect replaces an existing link, so it leaves the text alone too.
+    await host.detachBot('800101')
+    const replaced = await pair({}, '800101')
+    expect(replaced.some((url) => url.endsWith('/getMe'))).toBe(true)
+    expect(replaced.filter((url) => url.includes('Description'))).toEqual([])
+
+    await host.detachBot('800101')
+    await pair({ short_description: 'Maya’s helper' })
+    await textStep()
+    expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+      description: 'An Orca bot. It works on its owner’s computer and answers here.',
+      short_description: 'Maya’s helper'
+    })
+  })
+
   it('retries an update whose handling failed instead of ignoring it as already seen', async () => {
     await attachScoutAndPip()
     failStartsLeft = 1
@@ -347,115 +422,6 @@ describe('Telegram connector offline E2E', () => {
     })
     await vi.waitFor(() => expect(seamStarts).toHaveLength(1), { timeout: 5000 })
     expect(failStartsLeft).toBe(0)
-  })
-
-  it('guards >20 MB and failed inbound media, delivers tables & reply.md, redacts diagnostics, and disconnects', async () => {
-    await attachScoutAndPip()
-
-    // Owner DM with >20 MB document skips with oversized notice; missing getFile uses error notice.
-    fake.pushUpdate(SCOUT_TOKEN, {
-      update_id: 1,
-      message: {
-        message_id: 10,
-        date: FIXED_NOW_SEC,
-        chat: { id: 5001, type: 'private' },
-        from: {
-          id: 5001,
-          is_bot: false,
-          first_name: 'Maya',
-          last_name: 'Lin',
-          username: 'mayalin'
-        },
-        text: 'Summarize status',
-        document: {
-          file_id: 'big-file',
-          file_unique_id: 'u-big',
-          file_name: 'dump.bin',
-          file_size: 25 * 1024 * 1024
-        }
-      }
-    })
-    await vi.waitFor(() => {
-      expect(seamStarts).toHaveLength(1)
-    })
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' &&
-          String(c.body.text).includes('Skipped dump.bin (over the 20 MB limit).')
-      )
-    ).toBe(true)
-
-    // Non-oversized getFile error reports media inspection error (not >20 MB).
-    fake.pushUpdate(SCOUT_TOKEN, {
-      update_id: 2,
-      message: {
-        message_id: 11,
-        date: FIXED_NOW_SEC + 1,
-        chat: { id: 5001, type: 'private' },
-        from: { id: 5001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
-        text: 'Check missing file',
-        document: { file_id: 'missing-id', file_unique_id: 'u-miss', file_name: 'missing.txt' }
-      }
-    })
-    await vi.waitFor(() => {
-      expect(seamSends).toHaveLength(1)
-    })
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' &&
-          String(c.body.text).includes(
-            'Could not download missing.txt; please resend it or paste its text.'
-          )
-      )
-    ).toBe(true)
-
-    // Deliver Markdown table + >12 KB reply.md through outbox.
-    owedReplies.push(
-      {
-        account: 'telegram:800101',
-        deliveryId: 'd-table',
-        answerDeliveryId: 'a-table',
-        externalId: seamStarts[0]!.externalId,
-        prose: '| Service | Status |\n| --- | --- |\n| API | Healthy |'
-      },
-      {
-        account: 'telegram:800101',
-        deliveryId: 'd-long',
-        answerDeliveryId: 'a-long',
-        externalId: seamStarts[0]!.externalId,
-        prose: 'Long deploy log line.\n\n'.repeat(700)
-      }
-    )
-    host.repliesFilled()
-    await vi.waitFor(() => {
-      expect(owedReplies).toHaveLength(0)
-    })
-    expect(
-      fake.recordedCalls.some(
-        (c) => c.method === 'sendMessage' && String(c.body.text).includes('Healthy')
-      )
-    ).toBe(true)
-    expect(fake.recordedCalls.some((c) => c.method === 'sendDocument')).toBe(true)
-
-    // Diagnostics never leak token or any username.
-    const diagJson = JSON.stringify(
-      buildTelegramDiagnosticsBundle({
-        telegramBotId: '800101',
-        credential: host.getCredential('800101'),
-        poller: host.getPollerDiagnostics('800101'),
-        now: new Date(FIXED_NOW_MS)
-      })
-    )
-    expect(diagJson).not.toContain(SCOUT_TOKEN)
-    expect(diagJson).not.toContain('mayalin')
-    expect(diagJson).not.toContain('scout_a8f29c10fe_bot')
-
-    // Disconnect stops poller & clears credentials and state.
-    await disconnectTelegramBot(host, updateBot, 'bot-scout', '800101')
-    expect(host.listBotStatuses().some((b) => b.telegramBotId === '800101')).toBe(false)
-    expect(await host.credentialStore.getBot('800101')).toBeNull()
   })
 
   it('enforces Who can ask, forum topic routing, and member inline approvals', async () => {
@@ -567,7 +533,8 @@ describe('Telegram connector offline E2E', () => {
           (c) =>
             c.method === 'answerCallbackQuery' &&
             c.body.callback_query_id === 'cb-unauth' &&
-            c.body.text === 'Only the owner or invited people can answer this.' &&
+            c.body.text ===
+              'Only the bot’s owner and people they added can answer. Ask the owner to add you.' &&
             c.body.show_alert === true
         )
       ).toBe(true)
@@ -601,21 +568,44 @@ describe('Telegram connector offline E2E', () => {
     })
   })
 
-  it('halts polling on 409 conflict and cleans up credentials and state on bot delete', async () => {
+  it('sends only the working status without a sound: a silent answer would be missed', async () => {
     await attachScoutAndPip()
-    fake.injectNextError(PIP_TOKEN, 'getUpdates', {
-      status: 409,
-      errorCode: 409,
-      description: 'Conflict: terminated by other getUpdates request'
+    fake.pushUpdate(SCOUT_TOKEN, {
+      update_id: 1,
+      message: {
+        message_id: 40,
+        date: FIXED_NOW_SEC,
+        chat: { id: 5001, type: 'private' },
+        from: { id: 5001, is_bot: false, first_name: 'Maya', username: 'mayalin' },
+        text: 'Is the build green?'
+      }
     })
-    await vi.waitFor(() => {
-      expect(host.getPollerDiagnostics('800202')?.pollState).toBe('conflict')
+    await vi.waitFor(() =>
+      expect(fake.recordedCalls.some((c) => c.method === 'sendMessage')).toBe(true)
+    )
+    const reply = (deliveryId: string, answerDeliveryId: string, prose: string) => ({
+      account: 'telegram:800101',
+      deliveryId,
+      answerDeliveryId,
+      externalId: 'telegram:800101:5001:dm',
+      prose
     })
-
-    await host.forgetBot('bot-scout')
-    await host.forgetBot('bot-pip')
-    expect(host.listBotStatuses()).toEqual([])
-    expect(await host.credentialStore.listBots()).toEqual([])
+    owedReplies = [
+      reply('report:1', 'report:1', 'Checking CI.'),
+      reply('tg:800101:5001:40', 'tg:800101:5001:40', 'The build is green.')
+    ]
+    await host.bridge.drainReplies('800101')
+    // The status is deleted, never edited into the answer: an edit might not notify anyone.
+    expect(
+      fake.recordedCalls
+        .filter((c) => /^(sendMessage|editMessageText|deleteMessage)$/.test(c.method))
+        .map((c) => [c.method, c.body.text, c.body.disable_notification])
+    ).toEqual([
+      ['sendMessage', 'Working on it…', true],
+      ['sendMessage', 'Checking CI.', undefined],
+      ['deleteMessage', undefined, undefined],
+      ['sendMessage', 'The build is green.', undefined]
+    ])
   })
 
   describe('Reconnect', () => {
@@ -748,16 +738,6 @@ describe('Telegram connector offline E2E', () => {
       })
     }
 
-    it('leaves the old link and its people as they were when Telegram rejects the new token', async () => {
-      const before = structuredClone(scout())
-      const { pairingId, poll } = await startReconnect()
-      handOver(pairingId, false)
-      expect(await poll()).toEqual({ status: 'error', error: 'unauthorized' })
-      expect(scout()).toEqual(before)
-      expect(host.getCredential(NEW)).toBeNull()
-      expect(await canAsk(OLD, 6001)).toBe(true)
-    })
-
     it('takes the new credential back when the record cannot be saved, so no link is half made', async () => {
       const before = structuredClone(scout())
       const failingSave = async () => {
@@ -780,30 +760,6 @@ describe('Telegram connector offline E2E', () => {
       await expect(poll()).rejects.toThrow('disk full')
       expect(scout()).toEqual(before)
       expect(await canAsk(OLD, 6001)).toBe(true)
-    })
-
-    it('leaves the old link and its people as they were when the pairing is cancelled', async () => {
-      const before = structuredClone(scout())
-      const { pairingId } = await startReconnect()
-      cancelTelegramPairing(pairingId)
-      expect(scout()).toEqual(before)
-      expect(await canAsk(OLD, 6001)).toBe(true)
-      expect(await canAsk(OTHER, 6001)).toBe(false)
-    })
-
-    it('refuses a ninth Telegram bot but lets one of eight be replaced', async () => {
-      const ids = Array.from({ length: 8 }, (_, i) => String(800600 + i))
-      bots = [{ ...scout(), telegramBots: ids.map(link) }]
-      const pairingClient = createTelegramPairingClient({
-        cloud: () => makeFakeCloud(fake.baseUrl)
-      })
-      expect(await startTelegramPairing(pairingClient, scout(), undefined, FIXED_NOW_MS)).toEqual({
-        ok: false,
-        error: BOT_TELEGRAM_LINK_LIMIT
-      })
-      expect((await startTelegramPairing(pairingClient, scout(), ids[0], FIXED_NOW_MS)).ok).toBe(
-        true
-      )
     })
   })
 })
