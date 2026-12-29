@@ -267,6 +267,9 @@ export function EditorEditFileSurface({
     return (
       <div className="flex flex-1 min-h-0 flex-col">
         {externalChangeBanner}
+        {diffContent?.loadError ? (
+          <ConflictBanner file={activeFile} entry={activeConflictEntry} />
+        ) : null}
         <div className="flex min-h-0 flex-1 flex-col">{changesView}</div>
       </div>
     )
