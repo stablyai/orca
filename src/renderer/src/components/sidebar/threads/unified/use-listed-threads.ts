@@ -49,6 +49,7 @@ import { createAwakeSelector, createSnoozeScope } from '../snooze/closed-snoozes
 import { isSectionKey } from './unified-thread-rows'
 import { threadAgentStatus, threadCornerMark, threadMark } from './thread-mark'
 import { threadDoneAt, threadSortTime } from './thread-sort'
+import { createPlainThreadHomesSelector } from './plain-thread-homes'
 import {
   changedClosedRecords,
   inWorkspaceOf,
@@ -402,12 +403,43 @@ export function useListedThreads(
       ),
     [workspaces, activeId, activeHostId, repoOf]
   )
-  const listedWorkspaces = useMemo(
+  // Snoozed and Done already stand for the threads they hold.
+  const setAside = useMemo(
     () =>
-      currentWorkspace && !placeholders.includes(currentWorkspace)
-        ? [...placeholders, currentWorkspace]
-        : placeholders,
-    [placeholders, currentWorkspace]
+      new Set(
+        [...shownSnoozed.visible, ...shownArchived].flatMap(({ worktree, saved }) =>
+          // A closed thread has no tab left; what is still open there is something else.
+          !saved && isThreadHomeWorktree(worktree) ? [getWorktreeHostIdentity(worktree)] : []
+        )
+      ),
+    [shownSnoozed, shownArchived]
+  )
+  const selectPlainHomes = useMemo(() => {
+    const homes = workspaces
+      .filter(
+        (worktree) =>
+          isThreadHomeWorktree(worktree) && !setAside.has(getWorktreeHostIdentity(worktree))
+      )
+      .toSorted((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+    return createPlainThreadHomesSelector(homes)
+  }, [workspaces, setAside])
+  const plainHomes = useAppStoreFields(
+    ['folderWorkspaces', 'unifiedTabsByWorktree', 'tabsByWorktree'],
+    useShallow(selectPlainHomes)
+  )
+  // A thread without a project has no heading to find it under, so its open tabs keep it listed.
+  const shownWorkspaces = useMemo(
+    () => new Set(currentWorkspace ? [...plainHomes, currentWorkspace] : plainHomes),
+    [plainHomes, currentWorkspace]
+  )
+  const listedWorkspaces = useMemo(
+    () => [
+      ...new Set([
+        ...placeholders.filter((worktree) => !isThreadHomeWorktree(worktree)),
+        ...shownWorkspaces
+      ])
+    ],
+    [placeholders, shownWorkspaces]
   )
   const visibleWorktrees = useMemo(
     () => [...activeWorkspaces.values(), ...workspaces],
@@ -436,6 +468,7 @@ export function useListedThreads(
     snoozed: shownSnoozed,
     archived: shownArchived,
     workspaces: listedWorkspaces,
+    shownWorkspaces,
     namesHomeHosts,
     visibleWorktrees,
     emptyRepoIds,

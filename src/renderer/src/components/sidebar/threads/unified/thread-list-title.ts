@@ -5,6 +5,7 @@ import { isAgentOnlyTitle } from '#shared/agent-status/presentation/agent-row-co
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
+import { firstAgentMessage } from './unnamed-thread-name'
 
 /** The thread list calls an unnamed thread a chat, as its New button does; saved titles keep the shared name. */
 function threadListTitle(title: string, t: Translate): string {
@@ -21,10 +22,18 @@ export function threadRowTitle(
 ): string {
   const { paneTitle, tab, agentType, plainTerminal } = thread
   const chosen = tab.customTitle?.trim() === paneTitle.trim()
+  const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
+  // "Terminal 2" is only where the agent runs.
+  const first =
+    !plainTerminal && !chosen && entry && paneTitle.trim() === tab.defaultTitle
+      ? firstAgentMessage(entry)
+      : ''
+  if (first) {
+    return first
+  }
   if (plainTerminal || chosen || !isAgentOnlyTitle(paneTitle, agentType)) {
     return threadListTitle(paneTitle, t) || workspace || t('threads.newChat', 'New chat')
   }
-  const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
   return (entry && getAgentRowPrimaryText(entry)) || workspace || t('threads.newChat', 'New chat')
 }
 

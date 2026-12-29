@@ -19,7 +19,8 @@ import {
   detailCheckListSchema,
   detailCommentListSchema,
   detailFileListSchema,
-  reviewSummaryListSchema
+  reviewSummaryListSchema,
+  signedImageUrls
 } from '../task-provider-entity-reply-schema'
 
 // Consumers default every field; preserve reviewDecision null for their own row-fallback policy.
@@ -27,6 +28,7 @@ export const githubWorkItemDetailSchema = z
   .looseObject({
     body: prText('body'),
     bodyUnavailable: prFlag('bodyUnavailable'),
+    bodyImageUrls: signedImageUrls('bodyImageUrls'),
     comments: salvagedOptional('comments', detailCommentListSchema),
     commentsLoaded: prFlag('commentsLoaded'),
     item: salvagedOptional(
@@ -126,6 +128,7 @@ export const linearIssueRowSchema = z.looseObject({
   workspaceId: prText('workspaceId'),
   workspaceName: prText('workspaceName'),
   description: prText('description'),
+  descriptionImageUrls: signedImageUrls('descriptionImageUrls'),
   labelIds: prStringList('labelIds'),
   estimate: salvagedOptional('estimate', z.number().finite().nullable()),
   assignee: salvagedOptional(
