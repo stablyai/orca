@@ -1,3 +1,5 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { notifyPairedServerChanged } from '@/lib/remote-pairing/paired-server-change'
 import { NO_PAIRED_DEVICE_IDS } from './paired-device-id-slot'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { knownRuntimeHostIds } from '@/runtime/hosts/known-runtime-host-ids'
@@ -49,6 +51,10 @@ import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/
 import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
 import { pruneRemovedHostFilters } from './retired-visible-workspace-hosts'
 
+function haveSameIds(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
+  return a.length === b.length && a.every((entry, index) => entry.id === b[index]?.id)
+}
+
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
   get: () => RuntimeStatusStoreState,
@@ -72,6 +78,7 @@ export const createRuntimeStatusSlice: (
 
   setRuntimeEnvironments: (environments) => {
     const previousEnvironments = get().runtimeEnvironments
+    const hadCatalog = get().runtimeEnvironmentCatalogHydrated
     const replacedEnvironmentIds = replacedRuntimeEnvironmentIds(previousEnvironments, environments)
     const peerReplacement = classifyPeerReplacements(
       previousEnvironments,
@@ -159,11 +166,24 @@ export const createRuntimeStatusSlice: (
     for (const id of lineageRetired) {
       get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
     }
+    get().forgetWslHostStatuses?.(removedIds)
     get().forgetRemoteServerUpdates?.(lineageRetired)
     get().invalidateWorkspaceSpaceForEnvironments?.(lineageRetired)
     // Prune removed environments’ agent/command caches; partial test stores may omit these slices.
     get().retainRuntimeDetectedAgents?.(environments.map((environment) => environment.id))
     get().retainRuntimeTerminalQuickCommands?.(environments.map((environment) => environment.id))
+    // In Orca Web the "local" lists are the paired server's own.
+    if (
+      isPairedWebClientWindow() &&
+      hadCatalog &&
+      (replacedEnvironmentIds.length > 0 || !haveSameIds(previousEnvironments, environments))
+    ) {
+      get().clearLocalDetectedAgents?.()
+      notifyPairedServerChanged()
+      if (environments.length > 0) {
+        void get().ensureNativeDetectedAgents?.()
+      }
+    }
     // A detached environment's mirrored SSH state must not outlive it.
     get().retainEnvironmentSshState?.(environments.map((environment) => environment.id))
     for (const id of replacedEnvironmentIds) {

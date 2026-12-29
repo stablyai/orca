@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { ExternalConversationSeam } from '../../../../../external-conversations/external-conversation-seam'
-import type { ExternalConversationLink } from '../../../../../../shared/connectors/external-conversation-link'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { quietSeamDeps } from '../../../../../external-conversations/external-conversation-seam-deps.test-fixture'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { structuredMailMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import { isConversationReport } from '../../../../../external-conversations/external-conversation-turn-opener'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -75,23 +76,22 @@ describe('orchestration.check audience isolation on bound external conversations
     const { db, runtime } = harness.setup(false)
     const links = options?.linked === false ? [] : [makeLink(options?.botKind ?? 'bot')]
     const store = makeLinkStore(links)
-    const seam = new ExternalConversationSeam({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal in-memory link store stub for unit test.
-      store: store as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passthrough receipts stub for unit test.
-      receipts: {
-        run: async (
-          _k: unknown,
-          _id: unknown,
-          _op: unknown,
-          _a: unknown,
-          fn: () => Promise<unknown>
-        ) => fn()
-      } as never,
-      readHookRow: () => null,
-      onAgentPaneChange: () => () => {},
-      onWorkspaceRemoved: () => () => {}
-    })
+    const seam = new ExternalConversationSeam(
+      quietSeamDeps({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal in-memory link store stub for unit test.
+        store: store as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passthrough receipts stub for unit test.
+        receipts: {
+          run: async (
+            _k: unknown,
+            _id: unknown,
+            _op: unknown,
+            _a: unknown,
+            fn: () => Promise<unknown>
+          ) => fn()
+        } as never
+      })
+    )
     vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(seam)
 
     const fakeHost = {
@@ -217,7 +217,7 @@ describe('orchestration.check audience isolation on bound external conversations
         message,
         allowWhole: false,
         cliCommand: 'orca',
-        senderSnapshot: runtime.orchestrationSenderNames.snapshotReader(),
+        senderSnapshot: runtime.parts.mail.orchestrationSenderNames.snapshotReader(),
         followUp: undefined,
         sessionId: SESSION
       })

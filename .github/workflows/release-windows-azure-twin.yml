@@ -271,6 +271,9 @@ jobs:
     with:
       ref: ${{ needs.preflight.outputs.source_sha }}
       standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
+      sign_mobile_page: ${{ inputs.mode == 'release' }}
+    secrets:
+      ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ inputs.mode == 'release' && secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS || '' }}
 
   release-javascript:
     needs: preflight
@@ -284,6 +287,7 @@ jobs:
       runner: ubuntu-latest
     secrets:
       ORCA_POSTHOG_WRITE_KEY: ${{ inputs.mode == 'release' && secrets.ORCA_POSTHOG_WRITE_KEY || '' }}
+      ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ inputs.mode == 'release' && secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS || '' }}
 
   build-unsigned:
     needs: preflight

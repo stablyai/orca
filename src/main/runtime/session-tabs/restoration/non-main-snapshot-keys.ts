@@ -1,10 +1,10 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AcceptedRendererMobileSnapshot } from '../../construction/runtime-session-state-types'
 import { getMobileSessionSnapshotTabIdentityKeys } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import { buildRendererTitlePublisher } from './mobile-session-sync-tracker'
-import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import type { MobileSessionSnapshotsByWorktree } from '../publication/mobile-session-snapshots-by-worktree'
-import { isMainLayoutCacheOracleEnabled } from '../../terminal/surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyNonMainSnapshotKeys } from '../../terminal/surface/graph-sync-cache-oracle'
 
 /** Records accepted renderer stamp, tab identity keys, and title publisher for a synced worktree. */

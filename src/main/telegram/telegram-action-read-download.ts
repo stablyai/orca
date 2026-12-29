@@ -5,7 +5,7 @@ import type {
   ConnectorActionResponse
 } from '../../shared/connector-action-contract'
 import { classifyDownloadedAttachment } from '../external-conversations/connector-inbound-attachments'
-import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
+import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalActionContext } from '../local-connectors/chat-actions'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { parseTelegramRef, type TelegramActionHost } from './telegram-action-refs'
@@ -55,15 +55,15 @@ export async function handleTelegramRead(
   if (!msg) {
     return refuse('not_found', GONE)
   }
-  const allowed = canIncludeLocalGroupAttachments(
+  const { noAccess } = quotedAuthorAccess(
     context.bot,
     'telegram',
     botId,
     cred.ownerUserId,
     String(chatId),
-    msg.senderId
+    { id: msg.senderId, fromBot: msg.fromBot ?? false }
   )
-  if (!allowed) {
+  if (noAccess) {
     return refuse(
       'not_allowed',
       'Only files from senders allowed to ask this bot can be downloaded.'

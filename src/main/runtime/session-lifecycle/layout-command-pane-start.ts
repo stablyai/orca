@@ -1,4 +1,4 @@
-import { PaneOwnerContentionError } from '../../ipc/pty/pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../providers/pty/pane-owner-contention-error'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RestoredPaneTrigger, StartedPty } from '../terminal/recovery/restored-pane-start'
 import type { RestoredPanesDeps } from './restored-panes-contract'
@@ -15,14 +15,13 @@ export function startPaneForLayoutCommand(
     return start({ byLayoutCommand: true })
   }
   const { paneKey, launchAgent } = command
-  const stopped = restarts().replacedPaneStopOf(command)
+  const preKillResume = restarts().replacedPaneStopOf(command)
   const resumedNothing = (): void =>
     recovery().terminalWorkerRestartResume.releaseReplacedPane(paneKey, null)
   return start({
     byLayoutCommand: true,
     trackAsWindowStart: true,
-    ...(stopped?.replacesCodexPtyId ? { replacesPtyId: stopped.replacesCodexPtyId } : {}),
-    ...(stopped?.preKillResume ? { preKillResume: stopped.preKillResume } : {}),
+    ...(preKillResume ? { preKillResume } : {}),
     ...(launchAgent ? { fallbackLaunchAgent: launchAgent } : {})
   }).then(
     (pty) => {

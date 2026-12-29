@@ -6,12 +6,12 @@ import path from 'node:path'
 import {
   BROWSER_CLIENT_FILE_CHANNEL_MAX_FILES_PER_COMMAND,
   BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES
-} from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
+} from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
 import {
   downloadFilenameLimit,
   normalizeBrowserDownloadFilename
-} from '../../../../shared/browser/downloads/browser-download-filename'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+} from '#shared/browser/downloads/browser-download-filename'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 
 export type BrowserClientStagedUpload = {
   stagingId: string

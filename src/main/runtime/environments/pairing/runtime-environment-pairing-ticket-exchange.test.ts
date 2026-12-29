@@ -3,30 +3,30 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import {
   addEnvironmentFromPairingCode,
   listEnvironments
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   closeEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
-import { pairedRuntimeConnectionToken } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-worker-client'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { pairedRuntimeConnectionToken } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   EXCHANGE_PAIRING_TICKET_METHOD,
   PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY
-} from '../../../../shared/remote-runtime/pairing/ticket-exchange-capability'
-import { ExchangePairingTicketParamsSchema } from '../../../../shared/remote-runtime/pairing/ticket-exchange-contract'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
-import type { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+} from '#shared/remote-runtime/pairing/ticket-exchange-capability'
+import { ExchangePairingTicketParamsSchema } from '#shared/remote-runtime/pairing/ticket-exchange-contract'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
+import type { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from './runtime-environment-pairing-verification'
 
 const { send } = vi.hoisted(() => ({ send: vi.fn<typeof sendRemoteRuntimeRequestOnSocket>() }))
-vi.mock('../../../../shared/remote-runtime/requests/remote-runtime-request-socket', () => ({
+vi.mock('#shared/remote-runtime/requests/remote-runtime-request-socket', () => ({
   sendRemoteRuntimeRequestOnSocket: send
 }))
 

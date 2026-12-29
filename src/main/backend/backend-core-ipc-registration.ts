@@ -71,7 +71,7 @@ function syncBackendSyntheticTitle(
     : state === 'working' &&
         profile.synthesizeTerminalTitle !== false &&
         [profile.idleLabel, profile.permissionLabel].includes(
-          runtime.getTrackedPtyTitle(ptyId) ?? ''
+          runtime.parts.output.getTrackedPtyTitle(ptyId) ?? ''
         )
       ? `⠋ ${profile.workingLabel}`
       : null
@@ -207,7 +207,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     const mod =
       await import('../runtime/agent-session/installation/structured-agent-session-host-refusal')
     return mod.ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
   }
   configureAiVaultSessionSources({

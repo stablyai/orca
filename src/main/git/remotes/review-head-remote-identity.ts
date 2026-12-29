@@ -1,6 +1,6 @@
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
-import { reviewHeadRemoteRefComponent } from '../../../shared/worktree/hosted-review/review-head-tracking-ref'
+import { reviewHeadRemoteRefComponent } from '#shared/worktree/hosted-review/review-head-tracking-ref'
 
 type LocalGitExecOptions = {
   cwd: string

@@ -10,7 +10,7 @@ import type {
   PluginSourceTranspileRequest,
   PluginSourceTranspileWorkerMessage
 } from './source-transpilation/plugin-source-transpile-protocol'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A file still transpiling after this is cut short: its worker is terminated and replaced. */
 export const PLUGIN_SOURCE_MODULE_BUDGET_MS = 2_000

@@ -33,6 +33,7 @@ export function conversationPlaceText(link: { source: ConnectorSource; place?: s
   }
   return link.source === 'slack' ||
     link.source === 'discord' ||
+    link.source === 'teams' ||
     link.source === 'telegram' ||
     link.source === 'lark'
     ? `the ${source} thread in ${link.place}`
@@ -81,6 +82,8 @@ export type ExternalConversationLink = {
   slackPlace?: SlackPlace
   /** Set once by startup backfill when no retained run existed; cleared when `slackPlace` self-heals. */
   slackPlaceChecked?: true
+  /** Teams only, whose external id doesn't say: a channel's thread, which a bot can leave. */
+  teamsChannel?: true
   sessionId: string
   agent: NativeChatAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */

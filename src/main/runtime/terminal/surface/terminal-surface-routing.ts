@@ -2,21 +2,18 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type {
-  LayoutTab,
-  WorkspaceLayout
-} from '../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/execution-host/execution-host'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { LayoutTab, WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
 import type { StateWriteOptions } from '../../../persistence/loading-store/profile-writing/write-scheduling'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { MAX_INCREMENTAL_ROUTE_KEYS } from '../../workspaces/session-hosts/twin-repo-route-token'
 import type { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
 

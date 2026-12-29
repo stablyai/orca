@@ -75,6 +75,7 @@ export function MobileMcpServersScreen() {
   const workspacesPager = useOptionPager<'workspaces'>()
   const [openedId, setOpenedId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [unsaved, setUnsaved] = useState(false)
   const [signingIn, setSigningIn] = useState<PhoneMcpServer | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const servers = data.list?.servers ?? []
@@ -114,11 +115,13 @@ export function MobileMcpServersScreen() {
           : null,
     [client, forceReconnect, hostId, workspaceServer]
   )
+  const lastConnectedAt = client?.getLastConnectedAt() ?? null
   const offlineBanner = useHostOfflineBanner({
     client,
     connState,
-    lastConnectedAt: client?.getLastConnectedAt() ?? null,
-    outage: connState === 'disconnected',
+    lastConnectedAt,
+    // Only a first connect that failed is sure: a resume or a brief drop reads as disconnected too.
+    outage: connState === 'disconnected' && lastConnectedAt === null,
     forceReconnect: reconnect,
     hasData: true,
     asOf: data.listUpdatedAt
@@ -251,6 +254,7 @@ export function MobileMcpServersScreen() {
       </View>
       <BottomDrawer
         visible={adding}
+        dismissible={!unsaved}
         onClose={() => setAdding(false)}
         onAfterClose={() => {
           setSigningIn(signInAfterAdd.current)
@@ -263,6 +267,7 @@ export function MobileMcpServersScreen() {
         <View style={styles.sheet}>
           <SheetPageScroll style={styles.sheet}>
             <MobileMcpAddSheet
+              onUnsavedChange={setUnsaved}
               client={client}
               hostName={hostName}
               servers={servers}

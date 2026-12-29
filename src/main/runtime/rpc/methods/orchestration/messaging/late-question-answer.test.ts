@@ -29,8 +29,8 @@ async function askingWorker() {
     ...fixture,
     dispatchId,
     questionId,
-    answer: () =>
-      fixture.call('orchestration.reply', { from: 'term_coord', id: questionId, body: ANSWER }),
+    answer: (body = ANSWER) =>
+      fixture.call('orchestration.reply', { from: 'term_coord', id: questionId, body }),
     finish: (outcome: 'succeeded' | 'failed' = 'succeeded') =>
       fixture.call('orchestration.send', {
         from: 'term_worker',
@@ -74,6 +74,146 @@ it.each(['after', 'before'] as const)(
     }
   }
 )
+
+it('continues a worker that started a helper with its unread answer, and hands the Run only helper mail', async () => {
+  const { db, activeRunId, dispatchId, answer, finish } = await askingWorker()
+  try {
+    const { dispatch: helper } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'terminal', handle: 'term_worker', paneKey: workerPaneKey },
+      maxDepth: 5,
+      taskSpec: 'Review the plan',
+      taskRunId: activeRunId,
+      startOptions: {}
+    })
+    expect(helper.creator_dispatch_id).toBe(dispatchId)
+    db.messages.insertMessage({
+      from: 'term_helper',
+      to: `dispatch:${dispatchId}`,
+      subject: 'Helper status',
+      body: 'Halfway there.',
+      runId: activeRunId,
+      senderDispatchId: helper.id
+    })
+    await answer()
+    await finish()
+
+    await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
+    const followUp = getFollowUpDispatch(db, dispatchId)
+    expect(db.inbox.getAllMessages(`dispatch:${followUp?.id}`).map(({ body }) => body)).toEqual([
+      ANSWER
+    ])
+    const runMail = db.inbox.getAllMessages(`run:${activeRunId}`).map(({ body }) => body)
+    expect(runMail).toContain('Halfway there.')
+    expect(runMail).not.toContain(ANSWER)
+  } finally {
+    db.close()
+  }
+})
+
+it.each(['working', 'reported', 'stopping', 'failed'] as const)(
+  'takes a different second reply only while its worker can still read it: %s',
+  async (state) => {
+    const LATER = 'Use slot B.'
+    const { db, runtime, dispatchId, questionId, answer, finish } = await askingWorker()
+    const stored = () =>
+      db.db.prepare('SELECT thread_id, reply_to FROM messages WHERE body = ?').all(LATER)
+    try {
+      await answer()
+      if (state === 'reported') {
+        // Read, so only the later reply can continue the worker.
+        db.inbox.markAsRead(
+          db.inbox.getUnreadMessages(`dispatch:${dispatchId}`).map((m) => m.id),
+          { kind: 'orca' }
+        )
+        await finish()
+      } else if (state === 'failed') {
+        await finish('failed')
+      } else if (state === 'stopping') {
+        db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId())
+      }
+      if (state === 'failed' || state === 'stopping') {
+        await expect(answer(LATER)).rejects.toMatchObject({ code: 'answer_conflict' })
+        expect(stored()).toEqual([])
+        return
+      }
+
+      await answer(LATER)
+      await answer(LATER)
+      expect(stored()).toEqual([{ thread_id: questionId, reply_to: questionId }])
+      expect(db.questions.getQuestion(questionId)?.answer_body).toBe(ANSWER)
+      if (state === 'reported') {
+        await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
+      }
+      const reader = getFollowUpDispatch(db, dispatchId)?.id ?? dispatchId
+      expect(db.inbox.getUnreadMessages(`dispatch:${reader}`).map(({ body }) => body)).toContain(
+        LATER
+      )
+    } finally {
+      db.close()
+    }
+  }
+)
+
+it('relays a later reply as mail without replacing the paired worker’s first answer', async () => {
+  const { db, runtime, activeRunId, call } = createWorkerReleaseFixture()
+  try {
+    vi.spyOn(runtime.parts.orchestration, 'ensureOrchestrationFederationRelay').mockImplementation(
+      () => {}
+    )
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 3,
+      taskRunId: activeRunId,
+      taskSpec: 'Plan a deployment',
+      startOptions: {},
+      federation: {
+        environmentId: 'env',
+        environmentName: 'Lab',
+        peerFingerprint: 'peer',
+        protocolVersion: 2
+      }
+    })
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+    const { message } = db.questions.createQuestion({
+      runId: activeRunId,
+      dispatchId: dispatch.id,
+      askerHandle: `dispatch:${dispatch.id}`,
+      question: 'Which bucket?'
+    })
+    const reply = (body: string) =>
+      call('orchestration.reply', { from: 'term_coord', id: message.id, body })
+    await reply('Please wait.')
+    await reply('Please wait.')
+    const first = db.questions.getQuestion(message.id)
+    // The hourly sweep removes delivered rows while the worker still runs.
+    db.db
+      .prepare(
+        "DELETE FROM federation_relay_items WHERE dispatch_id = ? AND direction = 'to_worker'"
+      )
+      .run(dispatch.id)
+    const unconfirmed = { message: { body: ANSWER, delivered_at: null } }
+    expect(await reply(ANSWER)).toMatchObject(unconfirmed)
+    expect(await reply(ANSWER)).toMatchObject({ ...unconfirmed, duplicate: true })
+    const stored = db.inbox.getAllMessages(`dispatch:${dispatch.id}`)
+    expect(stored.map((row) => row.delivered_at)).toEqual([expect.any(String), expect.any(String)])
+    const queue = db.relayAcks.listPendingFederationRelay(dispatch.id, 'to_worker')
+    expect(queue.map((item) => item.kind)).toEqual(['reply', 'control_message'])
+    expect(JSON.parse(queue[0]!.payload)).toMatchObject({
+      questionId: message.id,
+      answerMessageId: first?.answer_message_id,
+      body: 'Please wait.'
+    })
+    expect(JSON.parse(queue[1]!.payload)).toMatchObject({
+      threadId: message.id,
+      body: ANSWER,
+      from: `run:${activeRunId}`,
+      type: 'status'
+    })
+    expect(db.questions.getQuestion(message.id)?.answer_body).toBe('Please wait.')
+  } finally {
+    db.close()
+  }
+})
 
 it('hands the late answer to the follow-up already running instead of starting another', async () => {
   const { db, call, dispatchId, answer, finish } = await askingWorker()
@@ -235,7 +375,7 @@ it.each([
           body: 'Clean up the branch.'
         })
         lastDispatchId = getFollowUpDispatch(db, dispatchId)?.id ?? ''
-        db.workerStops.beginWorkerStop(lastDispatchId, runtime.getRuntimeId())
+        db.workerStops.beginWorkerStop(lastDispatchId, runtime.parts.host.getRuntimeId())
         db.workerStops.settleWorkerStop(lastDispatchId)
       } else if (change === 'retried') {
         retryTask()

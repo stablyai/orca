@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
 import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../shared/rpc-contract/speech/speech-params'
@@ -18,10 +19,7 @@ import { dictationTextSettingsFor } from '../../../shared/speech/dictation/dicta
 import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
 import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
-import {
-  DictationTranscript,
-  type DictationTranscriptSnapshot
-} from '../../../shared/speech/dictation/dictation-transcript'
+import { DictationTranscript } from '../../../shared/speech/dictation/dictation-transcript'
 
 type MobileDictationSession = {
   id: string
@@ -42,6 +40,8 @@ type MobileDictationSession = {
   audioLimitReached: boolean
   abandonTimer?: ReturnType<typeof setTimeout>
 }
+
+type ChunkReply = RpcResultByMethod['speech.dictation.chunk']
 
 export class RuntimeMobileDictationController {
   // One per phone (or web client); the speech service bounds how many run at once.
@@ -152,7 +152,7 @@ export class RuntimeMobileDictationController {
     sampleRate: number
     seq?: number
     clientId?: string
-  }): { dictationId: string; audioLimitReached?: true } & Partial<DictationTranscriptSnapshot> {
+  }): ChunkReply {
     const session = this.requireOwnedSession(params)
     if (session.state !== 'active') {
       throw new Error('dictation_stream_closing')
@@ -168,8 +168,8 @@ export class RuntimeMobileDictationController {
     }
     // Repeated on every reply, so a reply lost to a drop cannot hide it.
     const reply = session.audioLimitReached
-      ? { dictationId: params.dictationId, audioLimitReached: true as const }
-      : { dictationId: params.dictationId }
+      ? ({ dictationId: params.dictationId, audioLimitReached: true as const } satisfies ChunkReply)
+      : ({ dictationId: params.dictationId } satisfies ChunkReply)
     // The text so far lets the phone keep it if the connection never comes back; resent each second in case a reply was lost.
     const now = Date.now()
     const { revision } = session.transcript

@@ -1,6 +1,12 @@
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { CardThreads } from '../../threads/unified/unified-threads-store'
 import { useCallback, useState } from 'react'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import {
+  isThreadHomeWorktree,
+  isThreadWorktree
+} from '#shared/folder-workspaces/thread-home-worktree'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import { canShowWorkspaceDeleteQuickAction } from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
@@ -135,6 +141,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   // Why: delete is destructive, so it only appears while holding Option/Alt, not in the ordinary hover chrome.
   const showDeleteQuickAction =
     !props.affiliateListMode &&
+    (!isThreadHomeWorktree(worktree) || isThreadWorktree(worktree)) &&
     canShowWorkspaceDeleteQuickAction({
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,
@@ -224,4 +231,16 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   }
 }
 
-export type WorktreeCardController = ReturnType<typeof useWorktreeCardController>
+export type WorktreeCardController = ReturnType<typeof useWorktreeCardController> & {
+  /** Unified sidebar only: rows this card draws under its agents. */
+  threadRows?: CardThreads
+  /** Unified sidebar only: this card is one tab of an unnamed thread, `among` how many. Agent rows
+   *  beside it speak for the workspace. */
+  tab?: {
+    tab: Tab
+    among: number
+    minimalList: boolean
+    besideAgents?: boolean
+    inSharedFolder?: boolean
+  }
+}

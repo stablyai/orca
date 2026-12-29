@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { runProcess } from '@orca/process-host'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { WindowsNativeRegistryModule } from '../../windows/windows-native-registry'
 
 export const MAX_CLAUDE_POLICY_BYTES = 4 * 1024 * 1024

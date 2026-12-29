@@ -26,7 +26,7 @@ export type CmdJTaskSearchResult = {
   hostLabel: string
   /** The repo a repo-backed result was read in; absent for account sources (Linear, Jira). */
   repoPath?: string
-  /** The query is this Jira issue's number, so the result ranks first and is never cut. */
+  /** The query is this issue's number, so the result ranks first and is never cut. */
   matchesIssueNumber?: boolean
 }
 
@@ -68,7 +68,8 @@ export function makeCmdJTaskSearchResult(
     sourceContext,
     initialRepoId,
     hostLabel,
-    ...(repoPath ? { repoPath } : {})
+    ...(repoPath ? { repoPath } : {}),
+    ...(task.provider === 'github' && task.issue.namedBySearch ? { matchesIssueNumber: true } : {})
   }
 }
 
