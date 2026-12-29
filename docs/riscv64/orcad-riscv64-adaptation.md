@@ -696,9 +696,27 @@ Driven through the dev instance's renderer bridge (`window.api.ssh.addTarget`, t
 
 ### 9.5 Open items for upstream
 
-1. **Runtime**: the unofficial-builds riscv64 archive cannot be the shipped runtime while its V8 JIT crashes on
-   SpacemiT X100 (report upstream: nodejs/unofficial-builds or V8, "riscv64 baseline build segfaults executing JS on
-   X100, `--jitless` works"). Alternatives: build the riscv64 Node with the V8 riscv patches the K3 build carries, or add
-   the §3.2 host-provided-Node escape hatch (the launcher currently verifies the pinned executable hash).
-2. First CI run of the `linux_riscv64_cross` lane and the template merge is the PR's own run.
+1. **Runtime**: resolved — riscv64 pins Node 24.24.0 per target (§9.1): the 24.22.x unofficial build carries V8 bug
+   nodejs/node#67655 (every script segfaults in `Runtime_InstallBaselineCode` since v24.22.0; fixed by the cherry-pick in
+   nodejs/node#67430, landed in v24.23.0 while the V8 version string stays 13.6.233.17). A per-target version override keeps
+   every other target on 24.22.3; a global bump would move all shipped runtimes and need re-measured floors.
+2. First CI run of the `linux_riscv64_cross` lane and the template merge awaits maintainer approval of the PR's workflows
+   (runs from a first-time fork contributor sit at `action_required`).
 3. Template completeness (§8) still applies to the local dev desktop: it only carries `linux-riscv64-glibc`.
+
+### 9.6 Using the board as a runtime (terminal session, worker)
+
+With the slot active, the board is an ordinary Orca server (`orca host list` prints `orca server k3-riscv64 linux`). Commands that
+name its resources must carry `--environment k3-riscv64`; handles and selectors belong to the server that issued them.
+
+- Workspace: the board had no repository, so a plain folder was registered as a folder workspace:
+  `orca repo add --path /home/ubuntu/orca-workspace/k3-scratch --kind folder --environment k3-riscv64` (the
+  `project setup-existing-folder` route needs a pre-existing project identity and rejects an ad-hoc id). Select it with
+  `--worktree path:/home/ubuntu/orca-workspace/k3-scratch` (or `folder:<id>` from `orca worktree ps --environment k3-riscv64`).
+- Terminal: `orca terminal create --worktree path:… --environment k3-riscv64 --command '…'` opens a PTY through the
+  managed orcad; `orca terminal show --terminal <handle> --environment k3-riscv64` returns the screen preview.
+- Worker: `orca orchestration worker-start --from <caller terminal on the current server> --on k3-riscv64 --worktree path:… --agent <id>`
+  dispatches to the board, which refuses with `not_installed` for every agent id until an agent CLI is installed there
+  (`orca agent list --worktree path:… --environment k3-riscv64` → `agents: []` on the bare board).
+- A dev desktop's CLI wrapper (`config/scripts/development/launch/orca-dev.mjs`) inherits `ORCA_AGENT_SESSION_TOOL_TOKEN` from an
+  Orca session and then reaches the session's (production) runtime; run it with that variable unset.
