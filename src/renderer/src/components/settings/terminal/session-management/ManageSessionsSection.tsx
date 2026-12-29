@@ -37,7 +37,10 @@ export function ManageSessionsSection(): React.JSX.Element {
   const [pendingKill, setPendingKill] = useState<PendingSessionKill | null>(null)
   const [isKilling, setIsKilling] = useState(false)
   const [attributionRefreshRevision, setAttributionRefreshRevision] = useState(0)
-  const optimisticRollback = useRef<PtyManagementSession[] | null>(null)
+  const optimisticRollback = useRef<{
+    sessions: PtyManagementSession[]
+    listingIncomplete: boolean
+  } | null>(null)
   const isMounted = useRef(true)
   const mutationInFlight = useRef(false)
   const notifyingOwnInvalidation = useRef(false)
@@ -152,12 +155,14 @@ export function ManageSessionsSection(): React.JSX.Element {
   const daemonActions = useDaemonActions({
     onKillAllStart: () => {
       mutationInFlight.current = true
-      optimisticRollback.current = sessions
+      optimisticRollback.current = { sessions, listingIncomplete }
       setSessions([])
+      setListingIncomplete(false)
     },
     onKillAllError: () => {
       if (isMounted.current && optimisticRollback.current) {
-        setSessions(optimisticRollback.current)
+        setSessions(optimisticRollback.current.sessions)
+        setListingIncomplete(optimisticRollback.current.listingIncomplete)
       }
     },
     onKillAllSettled: () => {

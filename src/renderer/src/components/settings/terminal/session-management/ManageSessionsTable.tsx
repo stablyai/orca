@@ -148,7 +148,7 @@ export function ManageSessionsTable({
           {t('auto.components.settings.ManageSessionsSection.39c53d6d74', 'Loading…')}
         </div>
       ) : sessions.length === 0 ? (
-        <div className="flex items-center justify-center px-3 py-8 text-xs text-muted-foreground">
+        <div className="flex items-center justify-center px-3 py-8 text-center text-xs text-muted-foreground">
           {listingIncomplete
             ? t(
                 'auto.components.settings.ManageSessionsSection.c535cbdd09',
