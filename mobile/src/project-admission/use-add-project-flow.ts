@@ -17,7 +17,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     repo: MobileWorkspaceRepo,
     host: ProjectAdmissionHost,
     tag: Tag | undefined,
-    /** False for a clone left running that lands after another add opened: its sheets aren't this one's. */
+    /** False for a background clone that no longer owns the visible page. */
     current: boolean
   ) => void
   /** Back from the first view. */
@@ -55,7 +55,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   // Read once per computer for this flow; at most one entry per computer it offers.
 
   const [adding, setAdding] = useState(false)
-  const [addError, setAddError] = useState<string | null>(null)
+  const [addError, setAddError] = useState<{ path: string; message: string } | null>(null)
 
   const [url, setUrl] = useState('')
   const [cloneName, setCloneName] = useState('')
@@ -63,7 +63,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const projectClone = useProjectClone<Tag>((repo, cloneHost, cloneTag, startedIn) => {
     setUrl('')
     setCloneName('')
-    landed(repo, cloneHost, cloneTag, startedIn)
+    landed(repo, cloneHost, cloneTag, startedIn, true)
   })
   const { job: cloneJob, setJob: setCloneJob } = projectClone
 
@@ -101,6 +101,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
 
   /** Back from a sheet: to the chooser it came from, or out of the flow. */
   function back(from: AddProjectPage): void {
+    if (adding || creating) {
+      return
+    }
     if (from === 'clone' && cloneJob.status === 'lost') {
       leaveSettledClone()
     }
@@ -158,7 +161,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       )
       landed(repo, host, tag, startedIn)
     } catch (error) {
-      setAddError(errorMessage(error))
+      setAddError({ path: folder.path, message: errorMessage(error) })
     } finally {
       setAdding(false)
     }
@@ -197,9 +200,12 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     repo: MobileWorkspaceRepo,
     on: ProjectAdmissionHost,
     landedTag: Tag | undefined,
-    startedIn: number
+    startedIn: number,
+    fromClone = false
   ) {
-    const current = startedIn === opening.current
+    const current =
+      startedIn === opening.current &&
+      (!fromClone || pageNow.current === null || pageNow.current === 'clone')
     if (current) {
       close()
     }
@@ -235,6 +241,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       go('clone')
     } else {
       setCreateIn({ hostKey: host.key, path: folder.path })
+      if (folder.path !== parent) {
+        setCreateError(null)
+      }
       go('create')
     }
   }
@@ -245,6 +254,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
     setHostKey(key)
     setAddError(null)
+    setCreateError(null)
     leaveSettledClone()
   }
 

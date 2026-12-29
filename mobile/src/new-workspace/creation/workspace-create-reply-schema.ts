@@ -7,7 +7,11 @@ const createText = (name: string) => salvagedOptional(name, z.string())
 // Preserve warning whitespace; consumers trim it themselves.
 export const worktreeCreateReceiptSchema = z.looseObject({
   worktree: z.looseObject({ id: z.string(), displayName: createText('displayName') }),
-  warning: createText('warning')
+  warning: createText('warning'),
+  startupTerminal: salvagedOptional(
+    'startupTerminal',
+    z.looseObject({ spawned: z.boolean().optional() })
+  )
 })
 
 // Only `mismatch` changes what the phone says; any other status started or had nothing to run.
