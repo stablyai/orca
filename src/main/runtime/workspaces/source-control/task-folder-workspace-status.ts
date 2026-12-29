@@ -16,6 +16,8 @@ import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-map
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { releaseWslDistroWorkAfterAct } from '../../../wsl/discovery/wsl-distro-act-release'
 import { wslBridgeOfflineSubjectOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isDeletedFromExistingFolder } from '../../../filesystem/known-sibling-mount-proof'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
 export type MultiRepoStatusRequest = {
@@ -46,6 +48,27 @@ function statusMembers(
     throw new Error('Member repository not found in this workspace')
   }
   return [selected]
+}
+
+/** Members with neither a checkout nor a source repository. The primary repository never counts:
+ *  removing the workspace runs Git in it. */
+async function findDeletedMemberIds(
+  members: readonly TaskFolderMemberCheckout[],
+  taskFolderRoot: string,
+  primaryRepoId: string
+): Promise<string[]> {
+  const root = path.resolve(taskFolderRoot)
+  const deleted = await Promise.all(
+    members.map(
+      async (member) =>
+        member.kind === 'git' &&
+        member.repoId !== primaryRepoId &&
+        isCanonicalPathContained(path.resolve(member.checkoutPath), root) &&
+        (await isDeletedFromExistingFolder(member.checkoutPath)) &&
+        (await isDeletedFromExistingFolder(member.sourcePath))
+    )
+  )
+  return members.filter((_, index) => deleted[index]).map((member) => member.memberId)
 }
 
 /** Status of a Task Folder or plain folder, read only inside this host's authorized roots. */
@@ -178,16 +201,21 @@ async function collectStatus(
       throw new Error('Workspace metadata not found on local host')
     }
     await authorizeAsync(meta.taskFolderRoot)
-    const authorizedMembers = await authorizeMembers(
-      statusMembers(meta.taskFolderMembers, args.memberRootPath)
+    const members = statusMembers(meta.taskFolderMembers, args.memberRootPath) ?? []
+    const authorizedMembers = (await authorizeMembers(members)) ?? []
+    const deletedMemberIds = await findDeletedMemberIds(
+      members.filter((member) => !authorizedMembers.includes(member)),
+      meta.taskFolderRoot,
+      getRepoIdFromWorktreeId(args.worktreeId)
     )
-    return collectMultiRepoWorkspaceStatus({
+    const snapshot = await collectMultiRepoWorkspaceStatus({
       workspaceRoot: meta.taskFolderRoot,
       explicitMembers: authorizedMembers,
       discoverNested: args.memberRootPath === undefined && args.discoverNested,
       discoveryOptions,
       refusedMembers
     })
+    return deletedMemberIds.length > 0 ? { ...snapshot, deletedMemberIds } : snapshot
   }
   // Plain folder workspaces may be registered via a symlink path; authorize its canonical target.
   await authorizeAsync(args.workspaceRoot, { allowSymlinkLeaf: true })
