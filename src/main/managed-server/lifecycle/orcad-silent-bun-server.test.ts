@@ -1,16 +1,23 @@
 // Which silence may stop a Bun server: only silence on the port that server itself published.
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
+import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { FakeOrcadHost } from '../activation/orcad-activation-host-test-harness'
 import {
   emptyOrcadActivationRecord,
   withActivatedVersion
 } from '../activation/orcad-activation-record'
+import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import type * as PreflightModule from '../install/orcad-remote-preflight'
 import type * as InstallLockModule from '../install/remote-install-lock'
+import { wakeManagedOrcadUnlessCrashLooping } from './orcad-managed-crash-loop'
 import { leaveSilentBunServer } from './orcad-managed-serving'
 
 const BUN = '0.2.0+bb01bb01bb01'
@@ -21,6 +28,8 @@ const PREFERRED_PORT = 6768
 const PUBLISHED_PORT = 6801
 
 type FakeRemote = {
+  /** A real folder standing in for /home/u, where the Bun program is looked for. */
+  home: string | null
   host: FakeOrcadHost | null
   answering: number[]
   /** Null: the file is missing. */
@@ -37,6 +46,7 @@ type FakeRemote = {
   childWritten: (seconds: number) => { calls: number; disk: number }
 }
 const remote = vi.hoisted((): FakeRemote => ({
+  home: null,
   host: null,
   answering: [],
   readiness: null,
@@ -138,6 +148,18 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
       remote.host?.write(write[2], write[1])
       return ''
     }
+    if (command.includes('GNU_LIBC_VERSION')) {
+      return 'glibc 2.39\n'
+    }
+    if (remote.home && command.includes('__ORCAD_BUILD_HASH__') && command.includes(BUN)) {
+      // The fence guard ahead of it reads a file that only the simulated host has.
+      const line = command.slice(command.indexOf('if [ -f')).replaceAll('/home/u', remote.home)
+      const { status, stdout } = spawnSync('/bin/sh', ['-c', line], { encoding: 'utf8' })
+      if (status) {
+        throw sshCommandExitError(command, status, stdout)
+      }
+      return stdout
+    }
     return remote.host?.exec(command)
   }
 }))
@@ -183,21 +205,22 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-function leaveServerAskedForAtPreferredPort(): Promise<boolean> {
+function bunSlot(): OrcadSlotOptions {
   const target = { id: 'box', label: 'box', host: 'box', port: 22, username: 'u' }
-  return leaveSilentBunServer(
-    {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the simulated host answers every command.
-      conn: { getConnectGeneration: () => 1, getTarget: () => target } as OrcadHostTransport,
-      host: getRemoteHostPlatform('linux-x64'),
-      remoteHome: '/home/u',
-      userDataDir: '/home/u/.orca',
-      nodePath: '',
-      bindHost: '127.0.0.1',
-      port: PREFERRED_PORT
-    },
-    'box'
-  )
+  return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the simulated host answers every command.
+    conn: { getConnectGeneration: () => 1, getTarget: () => target } as OrcadHostTransport,
+    host: getRemoteHostPlatform('linux-x64'),
+    remoteHome: '/home/u',
+    userDataDir: '/home/u/.orca',
+    nodePath: '',
+    bindHost: '127.0.0.1',
+    port: PREFERRED_PORT
+  }
+}
+
+function leaveServerAskedForAtPreferredPort(): Promise<boolean> {
+  return leaveSilentBunServer(bunSlot(), 'box')
 }
 
 it('keeps a healthy Bun server that serves another port than the preferred one', async () => {
@@ -271,3 +294,24 @@ it.each([
   expect(await leaveServerAskedForAtPreferredPort()).toBe(false)
   expect(remote.host?.alive.has(BUN)).toBe(true)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'starts the Node server when the Bun program is gone, but not while the home cannot be read',
+  async () => {
+    remote.home = mkdtempSync(join(tmpdir(), 'orcad-gone-'))
+    remote.host?.alive.clear()
+    remote.host?.pidFiles.add(NODE)
+    try {
+      const wake = () => wakeManagedOrcadUnlessCrashLooping('env-gone', 'box', bunSlot())
+      await expect(wake()).rejects.toThrow('failed (exit 1)')
+      expect(remote.host?.activeVersion()).toBe(BUN)
+
+      mkdirSync(join(remote.home, '.orca-remote'))
+      expect((await wake()).outcome).toBe('started')
+      expect(remote.host?.alive.has(NODE)).toBe(true)
+    } finally {
+      rmSync(remote.home, { recursive: true })
+      remote.home = null
+    }
+  }
+)
