@@ -97,25 +97,31 @@ describe('ZCode before 4.2', () => {
     ])
   })
 
-  it('never repeats a refused Plan message in Build, even when Plan is turned off meanwhile', async () => {
-    let session!: ZcodeStructuredSession
-    const { connection, calls } = fakeConnection((method) => {
-      if (method === 'v4/command') {
-        session.options.modes.adopt('build', false)
-        throw new ZcodeAppServerRequestError(method, -32601, 'Method not found')
-      }
-      return { session: { sessionId: 's' }, settings: { permission: { mode: 'build' } } }
-    })
-    session = createTestSession(fakeLaunch({ permissionMode: 'ask' }), connection)
-    await openTestSession(session, 'ask')
-    session.options.modes.adopt('build', true)
-    const outcome = await session.dispatch(
-      userDispatch('c1', [{ type: 'text', text: 'Only plan this' }])
-    )
-    expect(outcome.state).toBe('rejected')
-    expect(calls.filter((c) => c.method === 'v4/command')).toHaveLength(1)
-    expect(calls.some((c) => c.method === 'session/send')).toBe(false)
-  })
+  it.each(['v4/command', 'v4/attachment/begin'])(
+    'never repeats a Plan message in Build when Plan is turned off while %s is refused',
+    async (refused) => {
+      let session!: ZcodeStructuredSession
+      const { connection, calls } = fakeConnection((method) => {
+        if (method === refused) {
+          session.options.modes.adopt('build', false)
+          throw new ZcodeAppServerRequestError(method, -32601, 'Method not found')
+        }
+        return { session: { sessionId: 's' }, settings: { permission: { mode: 'build' } } }
+      })
+      session = createTestSession(fakeLaunch({ permissionMode: 'ask' }), connection)
+      await openTestSession(session, 'ask')
+      session.options.modes.adopt('build', true)
+      const outcome = await session.dispatch(
+        userDispatch('c1', [
+          { type: 'text', text: 'Only plan this' },
+          ...(refused === 'v4/command' ? [] : [inlineImage])
+        ])
+      )
+      expect(outcome.state).toBe('rejected')
+      expect(calls.filter((c) => c.method === refused)).toHaveLength(1)
+      expect(calls.some((c) => c.method === 'session/send')).toBe(false)
+    }
+  )
 
   it('applies Ask before sending when leaving Plan timed out and Full access was picked since', async () => {
     let timeOut = true

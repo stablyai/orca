@@ -208,11 +208,12 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
     }
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
+    const preparedPlan = options.modes.isPlan
     let prepared: Awaited<ReturnType<typeof prepareZcodeTurn>>
     try {
       prepared = await prepareZcodeTurn(input, body)
     } catch (error) {
-      if (canUseLegacySend(options.modes, error)) {
+      if (!preparedPlan && canUseLegacySend(options.modes, error)) {
         continue
       }
       throw error
