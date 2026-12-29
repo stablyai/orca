@@ -31268,6 +31268,7 @@
       "tooLargeRunHistory": "O histórico de execução das automações desses projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
       "tooLargeProjects_one": "O estado salvo deste projeto é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
       "tooLargeProjects_other": "O estado salvo destes {{count}} projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_many": "O estado salvo destes {{count}} projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
       "tooLargeMostlyRunHistory": "A maior parte é o histórico de execução de automações.",
       "tooLargeRunHistoryStep": "Mova menos projetos por vez ou exclua as automações que você não precisa mais: o histórico de execução delas vai junto.",
       "tooLargeDetailsStep": "A maior parte são detalhes do espaço de trabalho, como notas e comentários de revisão. Mova menos projetos por vez ou exclua primeiro os espaços de trabalho que você não precisa mais.",
