@@ -250,7 +250,6 @@ export function ConversationTab({
             item={item}
             comments={comments}
             commentsUnavailable={commentsUnavailable}
-            onRetryComments={onMutated}
             commentFilter={commentFilter}
             commentCounts={commentCounts}
             visibleComments={visibleComments}

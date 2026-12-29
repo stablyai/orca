@@ -41,18 +41,3 @@ export function WorkItemDescriptionUnavailable({ onRetry }: { onRetry: () => voi
     </div>
   )
 }
-
-/** Stands in for comments that could not be read; the item must not look uncommented. */
-export function WorkItemCommentsUnavailable({ onRetry }: { onRetry: () => void }) {
-  const t = useTranslate()
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-dashed border-border/50 px-3 py-3 text-[13px] text-muted-foreground">
-      <span className="min-w-0 flex-1 wrap-anywhere">
-        {t('checksPanel.commentsUnavailable', 'Could not load comments.')}
-      </span>
-      <Button variant="ghost" size="xs" onClick={onRetry}>
-        {t('common.retry', 'Retry')}
-      </Button>
-    </div>
-  )
-}

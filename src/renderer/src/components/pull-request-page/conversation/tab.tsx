@@ -284,8 +284,7 @@ export function ConversationTab({
             itemType={item.type}
             comments={comments}
             loadingSkeleton={detailsPending}
-            unavailable={commentsUnavailable}
-            onRetry={onMutated}
+            commentsUnavailable={commentsUnavailable}
             visibleComments={visibleComments}
             visibleCommentGroups={visibleCommentGroups}
             commentFilter={commentFilter}
