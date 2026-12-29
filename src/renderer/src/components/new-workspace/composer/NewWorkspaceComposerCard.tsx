@@ -194,7 +194,7 @@ export default function NewWorkspaceComposerCard(
     }
   }, [hasSetLocationOption])
   const { noProjectRunOn } = props
-  const { moving, onNewContainer } = useNewContainerRunTarget(props)
+  const { moving, newContainer } = useNewContainerRunTarget(props)
   const createBlockedReason = moving
     ? t(
         'containerHost.composerMoving',
@@ -326,7 +326,7 @@ export default function NewWorkspaceComposerCard(
     },
     handleConnectRunTargetHost: connectRunTargetHost,
     handleSetLocation,
-    onNewContainer
+    newContainer
   }
   const showTarget = shouldShowRunTargetPicker && allowsRunTargetPicker(props)
   const projectSection = (

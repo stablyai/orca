@@ -16,6 +16,9 @@ import { ConnectHostButton, NeedsSetupHostIcon, SetLocationButton } from './RunT
 import type { EphemeralVmRecipeOption, RunTargetHostOption } from './run-target-options'
 import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
+/** Without `onSelect`, the row tells what the project needs. */
+export type NewContainerRow = { onSelect?: () => void }
+
 function handleRunTargetOpenChange(open: boolean): void {
   if (open) {
     void syncSshConfigTargetsPassively()
@@ -29,7 +32,7 @@ export default function WorkspaceRunTargetCombobox({
   onHostChange,
   onConnectHost,
   onSetLocation,
-  onNewContainer,
+  newContainer,
   ...picker
 }: {
   hostOptions: readonly ProjectHostSetupOption[]
@@ -39,7 +42,7 @@ export default function WorkspaceRunTargetCombobox({
   onHostChange?: (setupId: string) => void
   onConnectHost?: (option: NeedsSetupProjectHostOption) => Promise<void> | void
   onSetLocation?: (option: NeedsSetupProjectHostOption) => void
-  onNewContainer?: () => void
+  newContainer?: NewContainerRow
   recipes: readonly EphemeralVmRecipeOption[]
   recipeValue: string | null
   onRecipeChange?: (recipeId: string | null) => void
@@ -120,7 +123,8 @@ export default function WorkspaceRunTargetCombobox({
           : undefined
     }
   })
-  if (onNewContainer) {
+  if (newContainer) {
+    const needs = t('containerHost.needsGitRepo', 'Needs a single git repo')
     options.push({
       id: 'new-container',
       hostId: LOCAL_EXECUTION_HOST_ID,
@@ -132,7 +136,11 @@ export default function WorkspaceRunTargetCombobox({
       available: false,
       group: 'ready',
       icon: <Box className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />,
-      onSelect: onNewContainer
+      description: newContainer.onSelect ? undefined : needs,
+      onSelect: newContainer.onSelect,
+      trailing: newContainer.onSelect
+        ? undefined
+        : () => <span className="ml-2 shrink-0 text-xs text-muted-foreground">{needs}</span>
     })
   }
 

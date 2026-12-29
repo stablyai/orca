@@ -37879,6 +37879,7 @@
     "stillLocal": "The container works, but the project still runs on this Mac too. Remove it from this Mac in the project settings.",
     "composerMoving": "Starting the container. The first start takes a few minutes. Then you can create the workspace.",
     "newContainer": "New container",
-    "newContainerDetail": "Runs this project in a Linux container that sees only the files of this project."
+    "newContainerDetail": "Runs this project in a Linux container that sees only the files of this project.",
+    "needsGitRepo": "Needs a single git repo"
   }
 }
