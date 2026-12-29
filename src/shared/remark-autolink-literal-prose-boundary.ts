@@ -294,7 +294,9 @@ function endUrlsAtProseMarks(extension: Extension): Extension {
 
 /** Finished text to parse once more for its `www.` urls only. */
 const escapeAroundWwwUrls = (text: string): string =>
-  text.replace(/www\.\S*|[\\`*_[\]<>!~&]/gi, (match) => (match.length > 1 ? match : `\\${match}`))
+  text.replace(/www\.[\w.-]*(?:[/:?#]\S*)?|[\\`*_[\]<>!~&]/gi, (match) =>
+    match.length > 1 ? match : `\\${match}`
+  )
 
 // GFM stops bare URLs at whitespace and trims ASCII punctuation only; split prose punctuation so its own balanced-parenthesis rules exclude trailing )。 correctly.
 export function remarkAutolinkLiteralProseBoundary(
