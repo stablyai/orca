@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import { expect, it } from 'vitest'
 import {
@@ -76,13 +73,7 @@ it('forces the file auth store in an Orca account home but not in the shared hom
   expect(parseToml(forced)).toEqual({ cli_auth_credentials_store: 'file' })
   expect(applyMeasuredRuntimeOwnedConfig(user, sharedHome, null, false)).toBe(user)
   // An accounts folder behind a symlink is stored under its resolved name.
-  const resolvedHome = mkdtempSync(join(tmpdir(), 'logins-'))
-  try {
-    writeFileSync(join(resolvedHome, '.orca-managed-home'), 'a1\n')
-    expect(applyMeasuredRuntimeOwnedConfig(user, resolvedHome, null, false)).toBe(forced)
-  } finally {
-    rmSync(resolvedHome, { recursive: true, force: true })
-  }
+  expect(applyMeasuredRuntimeOwnedConfig(user, '/data/logins/a1/home', null, false)).toBe(forced)
   // A line an earlier build left in the shared home goes away.
   expect(applyMeasuredRuntimeOwnedConfig(forced, sharedHome, null, false)).toBe('')
 })

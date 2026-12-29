@@ -1,7 +1,6 @@
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 type HostCodexManagedHomeOwnershipOptions = {
@@ -19,16 +18,6 @@ export const MANAGED_HOME_MARKER = '.orca-managed-home'
  * a home without the first one, and their recursive delete would follow a junction into ~/.codex.
  */
 export const LINKED_MANAGED_HOME_MARKER = '.orca-managed-home-linked'
-
-/** Also true behind a symlinked accounts folder, whose homes are stored under their resolved name. */
-export function isCodexAccountHome(homePath: string): boolean {
-  return (
-    isPerAccountManagedCodexHome(homePath) ||
-    [MANAGED_HOME_MARKER, LINKED_MANAGED_HOME_MARKER].some((name) =>
-      existsSync(join(homePath, name))
-    )
-  )
-}
 
 // The linked marker is read second: a share pass renames the first into it, never back, so a
 // rename landing between the two reads still finds one of them.

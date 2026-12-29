@@ -65,7 +65,7 @@ if ! typeset -f codex >/dev/null 2>&1 && [[ -n "\${__orca_codex_binary:-}" && -x
     if [[ "$__orca_codex_identity" != 0 ]]; then
 ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      [[ -z "\${${key}:-}" || "\${${key}}" == *"'"* ]] || set -- -c "${identitySetArg(key, `\${${key}}`)}" "$@"`).join('\n')}
       [[ "\${SSH_CONNECTION:-}" != '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' ]] || set -- -c "${CLEAR_SSH_MARKER_ARG}" "$@"
-      [[ ! -f "\${ORCA_CODEX_HOME:-}/${ACCOUNT_HOME_MARKER}" && ! -f "\${ORCA_CODEX_HOME:-}/${ACCOUNT_HOME_MARKER}-linked" ]] || set -- -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" "$@"
+      [[ -z "\${ORCA_CODEX_HOME:-}" || ( ! -f "\${ORCA_CODEX_HOME}/${ACCOUNT_HOME_MARKER}" && ! -f "\${ORCA_CODEX_HOME}/${ACCOUNT_HOME_MARKER}-linked" ) ]] || set -- -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" "$@"
     fi
     # Why probe every launch: a cached answer goes stale across an upgrade, and 0.155 and older exit 2 on the flag.
     if [[ "$__orca_codex_isolate" != 0 ]]; then
@@ -98,7 +98,7 @@ ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      test -n "$${key}"; and not
       if test "$SSH_CONNECTION" = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}'; or begin; test "$${REMOTE_VIEWER_CLIPBOARD_ENV}" = 1; and not set -q SSH_CONNECTION; and not set -q SSH_TTY; end
         set argv -c "${CLEAR_SSH_MARKER_ARG}" $argv
       end
-      begin; test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}"; or test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}-linked"; end; and set argv -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" $argv
+      test -n "$ORCA_CODEX_HOME"; and begin; test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}"; or test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}-linked"; end; and set argv -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" $argv
     end
     if test "$ORCA_CODEX_ISOLATE" != 0; and not string match -qr -- '${CODEX_NO_DAEMON_SKIP_ARG_PATTERN}' $argv; and command codex --help 2>/dev/null </dev/null | string match -q -- '*--no-daemon*'
       set argv --no-daemon $argv
