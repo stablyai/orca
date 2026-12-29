@@ -15,7 +15,7 @@ export function refusesPhone(clients: RpcClientContextValue, hostId: string): bo
 
 /**
  * The public key of `hostId` while it refuses this phone and the sign-in can pair it again; one paired
- * by code needs its code. `renewed` ends it, and it is asked for once per screen.
+ * by code needs its code. `renewed` or a connection ends it, and it is asked for once per screen.
  */
 export function useRenewRefusedComputer(hostId: string): {
   refused: string | null
@@ -32,6 +32,11 @@ export function useRenewRefusedComputer(hostId: string): {
     let left = false
     const refuses = () => refusesPhone(clients, hostId)
     const check = async () => {
+      // A short trouble of the relay can look like a refusal, so a phone that is let in after all needs no renewal.
+      if (clients.getState(hostId) === 'connected') {
+        setRefused(null)
+        return
+      }
       if (!refuses() || asked.current === hostId) {
         return
       }
