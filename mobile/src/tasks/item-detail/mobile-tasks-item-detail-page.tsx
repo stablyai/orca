@@ -229,8 +229,8 @@ function DetailNavBar({
               icon: Copy,
               onPress: () =>
                 item.provider === 'github'
-                  ? void model.copyTaskLink(copyKey, item.source.url)
-                  : void model.copyTextToClipboard(copyKey, item.source.url)
+                  ? void model.copyTaskLink(copyKey, item.source.url, item)
+                  : void model.copyTextToClipboard(copyKey, item.source.url, item)
             },
             {
               label: taskExternalOpenLabel(item, t),
@@ -259,10 +259,9 @@ function PageError(props: { model: ConnectionPresentationModel; item: Actionable
   const { model, item } = props
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  const error =
-    model.errorItemKey && model.errorItemKey !== taskItemIdentity(item)
-      ? model.streamNotice
-      : model.error
+  const error = model.itemErrors
+    ? (model.itemErrors.get(taskItemIdentity(item))?.message ?? model.streamNotice)
+    : model.error
   return isTasksGitHubUpdateRefusal(error) ? (
     <TasksGitHubUpdateNotice message={error} model={model} />
   ) : error ? (

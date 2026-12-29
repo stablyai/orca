@@ -29,6 +29,15 @@ export function noteWslMoveProjectOpened(distro: string, byUser: boolean): void 
   }
 }
 
+/** Callers have an app window: without its answer about slept panes every preview would fail. */
+export function checkEveryWslMoveDistro(): void {
+  if (orchestrator) {
+    void orchestrator
+      .checkEveryDistro()
+      .catch((error: unknown) => console.warn('[wsl-move] Could not check every distro', error))
+  }
+}
+
 /** At most once per run; `wire` attaches the caller's listeners to the new orchestrator. */
 export function startWslMoveOrchestratorWithHostService(
   build: () => WslMoveOrchestrator,
