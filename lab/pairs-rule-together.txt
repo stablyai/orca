@@ -70,3 +70,12 @@ CHANGED in the record: a gap that opens before the first flood or between two is
 that stays open gives 1. Each one of both or oldapp is read before the counted run starts, and if the fixed server left output out that no picture showed, the trial is not clean.
 newapp, still without a limit: a flood with a repeat is read.
 BUILDS of trial 3 and the counted run: main 074cf7e0e6e; both 14aa4ec3574 = that main with #91471 (3c7c55a9da4) and #89021 (5018e39e7e1).
+
+TRIAL 3 (runs 52497539196 natural, 52497623354 forced): CLEAN.
+Natural, 720 floods a build: missing 0 against 5, jumps after output that the app threw away 0 against 122, repeats 0 against 74 floods, freezes over 1 s 0 against 4, output time +1.9% (+1.1% to +2.8%, limit 5%). Pictures asked in 100
+floods 0 against 72.8, pushed 249.0 against 167.5. Longest still moment, shown only: median 245 against 222 ms, 90th percentile 491 against 444, 99th 572 against 614.
+Forced, 27 floods, both 81: both and oldapp met every limit without an interval. The interval for oldapp's answers, shown only: +0.0%, upper end +21.9% with three jobs; the counted run limits it. newapp: 0 floods with repeats, 20 blocks
+across a picture (trial 2: 6 floods).
+The one recorded gap of oldapp was read: the host answered with a picture up to 39225104, had lost what came after it to a full queue, went on at 39330854, and 2 ms later pushed a picture up to 39446463 that shows all of it. So no output was
+left out that no picture showed. Pushed pictures don't close a gap in the count, only asked ones do. The -1 of trial 2 fits this, but it has no record, so that is not proven.
+The counted run starts: forced 12 jobs, then natural 24 jobs with at most 16 at once. Each part is judged once.
