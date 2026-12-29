@@ -11,6 +11,22 @@ function normalizeRepoPath(rawPath: string): string {
   return rawPath.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
 }
 
+function validateCompareUrl(candidate: string): string | null {
+  try {
+    const validated = new URL(candidate)
+    if (
+      (validated.protocol !== 'https:' && validated.protocol !== 'http:') ||
+      validated.username ||
+      validated.password
+    ) {
+      return null
+    }
+    return validated.toString()
+  } catch {
+    return null
+  }
+}
+
 export function buildComparePrUrl(
   remoteUrl: string,
   branch: string,
@@ -20,6 +36,7 @@ export function buildComparePrUrl(
     .trim()
     .replace(/^git\+/i, '')
     .replace(/^ssh\+git:/i, 'ssh:')
+  const encodedBranch = encodeURIComponent(branch)
   let protocol: 'http:' | 'https:' = 'https:'
   let host: string | undefined
   let repoPath: string | undefined
@@ -41,6 +58,11 @@ export function buildComparePrUrl(
       return null
     }
   } else {
+    // Azure DevOps SCP paths can contain literal spaces; non-URL parsing matches only its cloud SSH hosts.
+    const azureWebBaseUrl = parseAzureDevOpsRepoRef(trimmed)?.webBaseUrl
+    if (azureWebBaseUrl) {
+      return validateCompareUrl(`${azureWebBaseUrl}/pullrequestcreate?sourceRef=${encodedBranch}`)
+    }
     // Reject `@`, `?`, `#`, `\` inside host/path so malformed SCP remotes cannot inject userinfo or queries.
     const sshMatch = /^[^@/\s]+@(\[[^\]]+\]|[^:@/?#\\\s]+):([^?#\\\s]+)$/.exec(trimmed)
     host = sshMatch?.[1] ? normalizeForgeWebHost(sshMatch[1]) : undefined
@@ -49,7 +71,6 @@ export function buildComparePrUrl(
   if (!host || !repoPath) {
     return null
   }
-  const encodedBranch = encodeURIComponent(branch)
   let candidate: string
   if (
     host.includes('gitlab') ||
@@ -79,17 +100,5 @@ export function buildComparePrUrl(
       ? `${azureWebBaseUrl}/pullrequestcreate?sourceRef=${encodedBranch}`
       : `${protocol}//${host}/${repoPath}/compare/${encodedBranch}?expand=1`
   }
-  try {
-    const validated = new URL(candidate)
-    if (
-      (validated.protocol !== 'https:' && validated.protocol !== 'http:') ||
-      validated.username ||
-      validated.password
-    ) {
-      return null
-    }
-    return validated.toString()
-  } catch {
-    return null
-  }
+  return validateCompareUrl(candidate)
 }

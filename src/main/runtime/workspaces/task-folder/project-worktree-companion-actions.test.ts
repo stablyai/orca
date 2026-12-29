@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
+import { buildComparePrUrl } from './companion-compare-url'
 import {
   commitCompanionMember,
   getCompanionFileDiff,
@@ -211,4 +212,52 @@ it('binds the reviewed task lease to both the remote branch and the reviewed tip
   git(root, 'remote', 'remove', 'remotes/origin')
   await push('remotes/origin/topic', current)
   expect(git(remote, 'log', '-1', '--format=%s', 'topic').trim()).toBe('local')
+})
+
+it('builds compare PR URLs for Azure DevOps SCP remotes with spaces without loosening other SCP remotes', () => {
+  const expectedCloudUrl =
+    'https://dev.azure.com/acme/My%20Project/_git/Web%20App/pullrequestcreate?sourceRef=feature%2Ftest'
+
+  for (const remote of [
+    'git@ssh.dev.azure.com:v3/acme/My Project/Web App',
+    'git@ssh.dev.azure.com:v3/acme/My Project/Web App.git',
+    'git@[ssh.dev.azure.com:22]:v3/acme/My Project/Web App',
+    '[git@ssh.dev.azure.com:22]:v3/acme/My Project/Web App',
+    'git+git@ssh.dev.azure.com:v3/acme/My Project/Web App',
+    'ssh://git@ssh.dev.azure.com/v3/acme/My%20Project/Web%20App',
+    'https://dev.azure.com/acme/My%20Project/_git/Web%20App',
+    'https://user:secret@dev.azure.com/acme/My%20Project/_git/Web%20App'
+  ]) {
+    expect(buildComparePrUrl(remote, 'feature/test'), remote).toBe(expectedCloudUrl)
+  }
+
+  expect(
+    buildComparePrUrl('acme@vs-ssh.visualstudio.com:v3/acme/My Project/Web App', 'feature/test')
+  ).toBe(
+    'https://acme.visualstudio.com/My%20Project/_git/Web%20App/pullrequestcreate?sourceRef=feature%2Ftest'
+  )
+  expect(buildComparePrUrl('https://gitlab.com/org/_git/repo', 'feature/test')).toBe(
+    'https://gitlab.com/org/_git/repo/-/merge_requests/new?merge_request[source_branch]=feature%2Ftest'
+  )
+
+  for (const invalid of [
+    'git@github.com:org/my repo',
+    'git@gitlab.com:org/my repo',
+    'git@bitbucket.org:org/my repo',
+    'git@github.com:v3/acme/My Project/Web App',
+    'git@ssh.dev.azure.com:v3/acme/My Project/Web App?foo=1',
+    'git@ssh.dev.azure.com:v3/acme/My Project/Web App#frag',
+    'git@ssh.dev.azure.com:v3/acme/My Project/Web App\\extra',
+    'git@ssh.dev.azure.com:v3/acme/My\tProject/Web App',
+    'git@ssh.dev.azure.com:v3/acme/My\nProject/Web App',
+    'git@ssh.dev.azure.com:v3/acme/My\rProject/Web App',
+    'git@ssh.dev.azure.com:v3/acme/My\vProject/Web App',
+    'git@ssh.dev.azure.com:v3/acme/My\fProject/Web App',
+    'git@ssh.dev.azure.com:v3/acme/My\0Project/Web App',
+    'git@[evil@ssh.dev.azure.com:22]:v3/acme/My Project/Web App',
+    'git@ssh.dev.azure.com@evil.com:v3/acme/My Project/Web App',
+    'file://ssh.dev.azure.com/v3/acme/My Project/Web App'
+  ]) {
+    expect(buildComparePrUrl(invalid, 'feature/test'), invalid).toBeNull()
+  }
 })
