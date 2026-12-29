@@ -1,6 +1,6 @@
 // PR #90787: in Chat UI the notice stays pending, so every CLI split looked up the pane's owner and messaged its window.
 import { expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
 
 it('sends no equal-splits notice in Chat UI, then one in Terminal UI', async () => {
