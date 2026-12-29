@@ -55,12 +55,16 @@ export function publishBotSidebarViewChanges(
   let previous = normalizeBotSidebarView(initial.botSidebarView)
   let folders = initial.botSidebarFolders
   const structure = (value: PersistedUIState['botSidebarFolders']) =>
-    normalizeBotFolderMirror(value).folders.map(({ id, name, keys, childFolderIds }) => [
-      id,
-      name,
-      keys,
-      childFolderIds
-    ])
+    normalizeBotFolderMirror(value).folders.map(
+      ({ id, name, keys, childFolderIds, icon, color }) => [
+        id,
+        name,
+        keys,
+        childFolderIds,
+        icon,
+        color
+      ]
+    )
   store.onUIChanged((ui) => {
     const next = normalizeBotSidebarView(ui.botSidebarView)
     const changed =

@@ -173,7 +173,11 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
         </Collapse>
         <Collapse open={blockers.length > 0} className="-mt-3 flow-root">
           <div className="pt-3">
-            <WslMoveBlockerList blockers={blockers} onSkip={props.onSkip} />
+            <WslMoveBlockerList
+              blockers={blockers}
+              usableUntilRestart={preview?.outcome === 'ready' && preview.usableUntilRestart}
+              onSkip={props.onSkip}
+            />
           </div>
         </Collapse>
       </div>
