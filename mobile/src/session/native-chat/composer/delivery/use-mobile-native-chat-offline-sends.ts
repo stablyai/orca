@@ -73,8 +73,19 @@ export function useMobileNativeChatOfflineQueue(args: {
   useLayoutEffect(() => {
     sendRef.current = send
   }, [send])
-  const [draining, setDraining] = useState(false)
-  const drainingRef = useRef(false)
+  // Per scope: this hook outlives a tab switch, and another chat's pending send must not hold this one back.
+  const [draining, setDraining] = useState<ReadonlySet<string>>(() => new Set())
+  const drainingRef = useRef<ReadonlySet<string>>(draining)
+  const setDrainingScope = useCallback((target: string, on: boolean) => {
+    const next = new Set(drainingRef.current)
+    if (on) {
+      next.add(target)
+    } else {
+      next.delete(target)
+    }
+    drainingRef.current = next
+    setDraining(next)
+  }, [])
 
   const dispatch = useCallback(
     async (target: string, id: string, manual = false): Promise<boolean> => {
@@ -82,8 +93,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       if (!queued) {
         return false
       }
-      drainingRef.current = true
-      setDraining(true)
+      setDrainingScope(target, true)
       // A tab closed meanwhile took its queue with it; a late answer must not bring one back. A reopened one moved it.
       const destination = mobileNativeChatDraftDestination(target)
       let handedBack = false
@@ -108,18 +118,25 @@ export function useMobileNativeChatOfflineQueue(args: {
         if (!sent || handedBack || inFlight?.send.kind !== 'structured') {
           settleMobileNativeChatOfflineSend(destination.scope, queued.id, sent && !handedBack)
         }
-        drainingRef.current = false
-        setDraining(false)
+        setDrainingScope(target, false)
       }
       return sent
     },
-    []
+    [setDrainingScope]
   )
 
   // Watches the whole queue: a later message still on its way also holds the head back.
   useEffect(() => {
     const head = sends[0]
-    if (ready && scope && !draining && head && !head.paused && !head.sending && !head.editKey) {
+    if (
+      ready &&
+      scope &&
+      !draining.has(scope) &&
+      head &&
+      !head.paused &&
+      !head.sending &&
+      !head.editKey
+    ) {
       void dispatch(scope, head.id)
     }
   }, [dispatch, draining, ready, scope, sends])
@@ -128,7 +145,7 @@ export function useMobileNativeChatOfflineQueue(args: {
     async (text, intent) => {
       // Behind anything already queued, paused or not, so messages reach the agent in the order sent.
       const waiting = readMobileNativeChatOfflineSends(scope).length > 0
-      if (!scope || !(offline || waiting || drainingRef.current)) {
+      if (!scope || !(offline || waiting || drainingRef.current.has(scope))) {
         const accepted = await send(text, intent)
         if (accepted) {
           recordTerminalInputHistory(text, 'chat')
@@ -181,7 +198,7 @@ export function useMobileNativeChatOfflineQueue(args: {
 
   const sendNow = useCallback(
     async (id: string) => {
-      if (!scope || !ready || drainingRef.current) {
+      if (!scope || !ready || drainingRef.current.has(scope)) {
         return false
       }
       return dispatch(scope, id, true)
