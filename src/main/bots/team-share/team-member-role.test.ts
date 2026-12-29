@@ -365,11 +365,10 @@ describe('a team Member', () => {
     Reflect.set(r.runtime.parts.bots, 'larkHost', {
       credentialStore: { getApp: async () => null, saveApp }
     })
-    const checked = Promise.withResolvers<{ status: 'connected' }>()
-    const probe = vi
-      .spyOn(LarkRestClient.prototype, 'probeAccess')
-      .mockReturnValue(checked.promise as never)
-    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null as never)
+    const checked = Promise.withResolvers<Awaited<ReturnType<LarkRestClient['probeAccess']>>>()
+    const probe = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
+    probe.mockReturnValue(checked.promise)
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
     cleanups.push(() => void vi.restoreAllMocks())
     const connecting = mate
       .call('bots.lark.connectManual', {
@@ -381,7 +380,7 @@ describe('a team Member', () => {
       .catch(() => null)
     await vi.waitFor(() => expect(probe).toHaveBeenCalled())
     await saveTeam(r, team('member'))
-    checked.resolve({ status: 'connected' })
+    checked.resolve({ status: 'connected', groupMsgStatus: 'unknown' })
     await connecting
     await new Promise((settled) => setImmediate(settled))
     expect(saveApp).not.toHaveBeenCalled()
@@ -577,6 +576,18 @@ describe('where a share’s role is kept', () => {
     const { records } = r.runtime.parts.bots
     await saveTeam(r, team('member'))
     await records.delete({ botId: TEAMMATE.botId, deleteFolder: false })
+    expect(readFileSync(file(), 'utf8')).not.toContain('mate@example.com')
+
+    // Switched on while it is deleted: whichever is saved last, the bot is gone.
+    const racing = await rig()
+    const gone = racing.runtime.parts.bots.records
+    const on = new Map([[TEAMMATE.botId, team('member')]])
+    await Promise.all([
+      gone.shareRoles.saveTeams(on),
+      gone.delete({ botId: TEAMMATE.botId, deleteFolder: false })
+    ])
+    await gone.shareRoles.saveTeams(on)
+    expect(gone.shareRoles.teamOf(TEAMMATE.botId)).toBeUndefined()
     expect(readFileSync(file(), 'utf8')).not.toContain('mate@example.com')
 
     const other = await rig()

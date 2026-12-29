@@ -10,6 +10,7 @@ import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import { botShareListedBots } from './bot-share-access'
+import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
@@ -100,11 +101,10 @@ export function hostOwnerName(): string | null {
 
 /** The viewer's own role, theirs on a view of someone else's workspace too, and whom a Member asks. */
 function botShareViewerRole(
-  runtime: { parts: { bots: Pick<RpcContext['runtime']['parts']['bots'], 'records'> } },
+  shareRoles: Pick<BotShareRoles, 'roleOf' | 'adminNames'>,
   scope: BotShareCallerScope,
   ownerName: string | null
 ): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> {
-  const { shareRoles } = runtime.parts.bots.records
   const viewer = actingShareScopeOf(scope)
   const role = viewer ? shareRoles.roleOf(viewer) : undefined
   return {
@@ -131,7 +131,7 @@ export function botShareScopedView(
         bots,
         scope,
         ownerName,
-        botShareViewerRole(runtime, scope, ownerName)
+        botShareViewerRole(runtime.parts.bots.records.shareRoles, scope, ownerName)
       )
     },
     // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.

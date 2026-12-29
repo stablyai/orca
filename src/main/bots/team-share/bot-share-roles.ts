@@ -72,7 +72,7 @@ export class BotShareRoles {
     return this.standingOf(person).access
   }
 
-  /** The person's role in the team; absent when they have the bot by hand alone. */
+  /** Absent when they have the bot by hand alone. */
   roleOf(person: Person): TeamRole | undefined {
     return this.standingOf(person).role
   }
@@ -86,7 +86,6 @@ export class BotShareRoles {
     return [...new Set([...(ownerName ? [ownerName] : []), ...names])]
   }
 
-  /** The team everyone on has this bot; absent while that is off. */
   teamOf(botId: string): BotTeam | undefined {
     return this.teams().get(botId)
   }
@@ -111,9 +110,15 @@ export class BotShareRoles {
       if (this.unreadable) {
         throw new Error(`Cannot read ${this.deps.file()}; refusing to overwrite it.`)
       }
-      const isNewer = ([id, team]: [string, BotTeam | null]) => team?.key === teams.get(id)?.key
-      const newer = new Map([...changes].filter(isNewer))
-      const switched = new Map([...changes].filter((change) => !isNewer(change)))
+      // A bot deleted meanwhile stays without a team, and one that has none needs no write.
+      const bots = new Set(this.deps.bots().map((bot) => bot.id))
+      const real = [...changes].filter(([id, team]) => (team ? bots.has(id) : teams.has(id)))
+      if (real.length === 0) {
+        return
+      }
+      const isNewer = ([id, team]: (typeof real)[number]) => team?.key === teams.get(id)?.key
+      const newer = new Map(real.filter(isNewer))
+      const switched = new Map(real.filter((change) => !isNewer(change)))
       this.count(newer)
       const next = withChanges(this.teams(), switched)
       const contents = JSON.stringify({ v: 1, teams: Object.fromEntries(next) }, null, 2)
