@@ -15,7 +15,10 @@ export async function prepareBackendDaemon(
 ) {
   if (host.desktopProfile) {
     const { prepareDesktopDaemon } = await import('./core-desktop-daemon')
-    return prepareDesktopDaemon(host, loginEnvironment, timed, registerCleanup)
+    const { disconnectDaemon } = await import('../daemon/providers/lifecycle/daemon-provider-state')
+    registerCleanup(disconnectDaemon)
+    return (store: Store, startHooks: () => Promise<void>) =>
+      prepareDesktopDaemon(host, loginEnvironment, timed, store, startHooks)
   }
   const { startOrcadDaemon, stopOrcadDaemon } =
     await import('../orcad/daemon/orcad-daemon-supervision')
@@ -30,13 +33,14 @@ export async function prepareBackendDaemon(
   // mid-spawn. It disconnects without killing daemon PTYs that must survive restart, after an
   // in-flight spawn settles; a failed one leaves only the disconnect to do.
   registerCleanup(() => ready.catch(() => {}).then(() => stopOrcadDaemon()))
-  return {
-    localPtyProviderReady: ready,
-    localPtyReady: ready,
-    firstWindowReady: ready,
-    profileReady: undefined,
-    startHooks: (start: () => Promise<void>) => start(),
-    beforeRestore: () => ready
+  return async (_store: Store, startHooks: () => Promise<void>) => {
+    await startHooks()
+    return {
+      localPtyProviderReady: ready,
+      localPtyReady: ready,
+      firstWindowReady: ready,
+      beforeRestore: () => ready
+    }
   }
 }
 

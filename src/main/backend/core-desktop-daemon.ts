@@ -1,15 +1,9 @@
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../daemon/launch/local-pty-startup-timeout'
 import { inspectRecordedRetainedCodexPanes } from '../codex/configuration/homes/codex-retained-pane-inspection'
-import {
-  disconnectDaemon,
-  getDaemonProvider
-} from '../daemon/providers/lifecycle/daemon-provider-state'
+import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import { initializeDesktopProviderScope } from '../startup/pty-startup/daemon-provider-relay-binding'
-import {
-  hasDesktopDaemon,
-  shouldDeferDesktopDaemonStartup
-} from '../startup/pty-startup/daemon-startup-probes'
+import { shouldDeferDesktopDaemonStartup } from '../startup/pty-startup/daemon-startup-probes'
 import {
   desktopDaemonStartup,
   startDesktopDaemonProvider
@@ -19,16 +13,14 @@ import { startFirstWindowStartupServices } from '../startup/pty-startup/first-wi
 import type { Store } from '../persistence/loading-store/store'
 import type { createOrcadStartupTiming } from '../orcad/diagnostics/orcad-startup-timing'
 import type { BackendCoreHost } from './core-runtime'
-import type { BackendServiceCleanup } from './service-composition'
 
 export function prepareDesktopDaemon(
   host: BackendCoreHost,
   loginEnvironment: Promise<unknown>,
   timed: ReturnType<typeof createOrcadStartupTiming>['time'],
-  registerCleanup: (cleanup: BackendServiceCleanup) => void
+  store: Store,
+  startAgentHookServer: () => Promise<void>
 ) {
-  const profile = Promise.withResolvers<Store | null>()
-  const hooks = Promise.withResolvers<void>()
   const { helperRuntime, elevatedTerminalRestart, onProgress } = host
   const initializeScope = () => {
     if (!process.versions.bun) {
@@ -51,10 +43,9 @@ export function prepareDesktopDaemon(
     async () => {
       await loginEnvironment
       // The development Bun relay can only use a provider installed at startup.
-      if (process.versions.bun || elevatedTerminalRestart || (await hasDesktopDaemon())) {
+      if (process.versions.bun || elevatedTerminalRestart) {
         return false
       }
-      const store = await profile.promise
       return shouldDeferDesktopDaemonStartup({
         isServeMode: false,
         store,
@@ -65,24 +56,13 @@ export function prepareDesktopDaemon(
   )
   const services = startFirstWindowStartupServices({
     startDaemonPtyProvider: (signal) => timed('daemon', () => launch(signal)),
-    startAgentHookServer: () => hooks.promise,
-    // An early adoption can fail before the profile installs the telemetry client.
-    onDaemonError: (error) => void profile.promise.then(() => reportDaemonError(error)),
+    startAgentHookServer,
+    onDaemonError: reportDaemonError,
     onAgentHookServerError: (error) =>
       console.error('[agent-hooks] Failed to start local hook server:', error)
   })
-  registerCleanup(async () => {
-    profile.resolve(null)
-    hooks.resolve()
-    await disconnectDaemon()
-  })
   return {
     ...services,
-    profileReady: profile.resolve,
-    startHooks: (start: () => Promise<void>) => {
-      hooks.resolve(Promise.resolve().then(start))
-      return Promise.resolve()
-    },
     async beforeRestore() {
       if (elevatedTerminalRestart || !host.windowRestoresTerminals) {
         await timed('daemon-wait', async () => {

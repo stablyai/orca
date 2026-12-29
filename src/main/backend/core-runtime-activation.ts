@@ -63,7 +63,7 @@ export async function activateBackendRuntime(
   const { time: timed, report } = createOrcadStartupTimingForHost(host.onProgress)
   // Overlap login-shell probing with imports and store startup.
   const loginEnvironment = timed('login-env', adoptWslHostLoginEnvironmentLogged)
-  const startup = await prepareBackendDaemon(loginEnvironment, timed, registerCleanup, host)
+  const startServices = await prepareBackendDaemon(loginEnvironment, timed, registerCleanup, host)
   // A failed profile open must release a pending cold launch before daemon cleanup waits for it.
   if (host.helperRuntime) {
     registerCleanup(host.helperRuntime.cancel)
@@ -82,7 +82,7 @@ export async function activateBackendRuntime(
   const { buildOrcadServeReadiness } = await import('../orcad/serve-startup/orcad-serve-readiness')
   const { createOrcadProfileStateStartup } =
     await import('../orcad/profile-state/orcad-profile-state-startup')
-  const { daemonOwnsFreshPersistentPtys, getDaemonProvider } =
+  const { canRecoverPersistentLocalPtys, daemonOwnsFreshPersistentPtys, getDaemonProvider } =
     await import('../daemon/providers/lifecycle/daemon-provider-state')
   const { resolveDaemonSessionScrollbackRows } =
     await import('../daemon/sessions/daemon-session-scrollback-window')
@@ -158,8 +158,6 @@ export async function activateBackendRuntime(
   await host.prepareFirstRunEducation?.(profileStore, profileStateAuthority)
   await host.helperRuntime?.prepare(profileStore)
   const isDesktop = Boolean(host.desktopProfile)
-  startup.profileReady?.(profileStore)
-  await installBackendProviderRoutes(startup.localPtyProviderReady, profileStore, isDesktop)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(
     profileStore,
@@ -181,7 +179,7 @@ export async function activateBackendRuntime(
     void birthProof.then(() => applyHookSettings(agentHookServer, profileStore.getSettings()))
   }
   let desktopHome: CodexRuntimeHomeService | null = null
-  await startup.startHooks(() =>
+  const startup = await startServices(profileStore, () =>
     startOrcadAgentHookServer(
       agentHookServer,
       {
@@ -196,6 +194,8 @@ export async function activateBackendRuntime(
       isDesktop
     )
   )
+
+  await installBackendProviderRoutes(startup.localPtyProviderReady, profileStore, isDesktop)
 
   // Reconcile, daemon and runtime all consume this environment.
   await timed('login-env-wait', () => loginEnvironment)
@@ -287,7 +287,7 @@ export async function activateBackendRuntime(
     skillTransactionRecovery: host.startSkillTransactionRecovery?.(),
     ptyHost: {
       awaitLocalPtyProviderStartup: isDesktop ? () => startup.localPtyProviderReady : undefined,
-      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
+      canRecoverPersistentLocalPtys,
       areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
       headlessTerminalScrollbackRows: resolveDaemonSessionScrollbackRows()
     },

@@ -73,15 +73,11 @@ export async function shouldDeferDesktopDaemonStartup(args: {
   if (hasPersistedLocalPtys(args.store)) {
     return false
   }
-  return !(await hasDesktopDaemon())
-}
-
-export async function hasDesktopDaemon(): Promise<boolean> {
   let runtimeDir: string
   try {
     runtimeDir = getDaemonRuntimeDirPath()
   } catch {
-    return true
+    return false
   }
   const [hasPrimaryDaemon, hasLazyRelayDaemon] = await Promise.all([
     hasLiveOrUnprovenDaemonInDir(runtimeDir),
@@ -89,5 +85,5 @@ export async function hasDesktopDaemon(): Promise<boolean> {
       ? hasLiveOrUnprovenDaemonInDir(relayRuntimeDirFor(runtimeDir))
       : Promise.resolve(false)
   ])
-  return hasPrimaryDaemon || hasLazyRelayDaemon
+  return !hasPrimaryDaemon && !hasLazyRelayDaemon
 }
