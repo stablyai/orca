@@ -19711,8 +19711,6 @@
           "912e136cd9": "送信",
           "a743da52ff": "詳細を展開",
           "a41fb5376e": "詳細を折りたたむ",
-          "5ae84475cc": "閉じる",
-          "b06e13fcf7": "Agent を閉じる",
           "0272969e28": "この Agent に送信",
           "justNow": "たった今",
           "timeAgo": "{{duration}}前",
@@ -23203,7 +23201,6 @@
         "paused": "目標が一時停止中",
         "blocked": "目標がブロック中",
         "limited": "目標が制限に到達",
-        "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
         "checks_other": "チェック {{count}} 回",
         "last-check": "前回の目標チェック",
         "set": "目標",
@@ -26230,6 +26227,12 @@
         "addedCount_one": "{{count}} 個のファイルを追加しました",
         "addedCount_other": "{{count}} 個のファイルを追加しました",
         "moreFailures": "…他 {{count}} 件"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "閉じる",
+        "closeAgent": "Agent を閉じる"
       }
     }
   },
@@ -30587,6 +30590,7 @@
     "contactBot": "ボット",
     "reasoning": "推論",
     "openInTerminal": "ターミナルで開く",
+    "terminalIgnoresModel": "{{agent}} はターミナルでは独自のモデルを使用します。選択したモデルはチャットに適用されます。",
     "bots": "ボット",
     "models": "モデル",
     "searchBotsAndModels": "ボットとモデルを検索",

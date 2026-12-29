@@ -23656,8 +23656,6 @@
           "912e136cd9": "Enviar",
           "a743da52ff": "Expandir detalhes",
           "a41fb5376e": "Recolher detalhes",
-          "5ae84475cc": "Descartar",
-          "b06e13fcf7": "Descartar agente",
           "0272969e28": "Enviar para este agente",
           "justNow": "agora mesmo",
           "timeAgo": "há {{duration}}",
@@ -25700,7 +25698,6 @@
         "paused": "Objetivo pausado",
         "blocked": "Objetivo bloqueado",
         "limited": "Objetivo limitado",
-        "attachmentsUnsupported": "Remova os anexos antes de definir um objetivo.",
         "checks_one": "{{count}} verificação",
         "checks_other": "{{count}} verificações",
         "checks_many": "{{count}} verificações",
@@ -28760,6 +28757,12 @@
         "moreFailures": "…e mais {{count}}",
         "addedCount_many": "{{count}} arquivos adicionados"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Fechar",
+        "closeAgent": "Fechar agente"
+      }
     }
   },
   "csv": {
@@ -31079,6 +31082,7 @@
     "contactBot": "Bot",
     "reasoning": "Raciocínio",
     "openInTerminal": "Abrir no terminal",
+    "terminalIgnoresModel": "{{agent}} usa o próprio modelo no terminal. Sua escolha se aplica aos chats.",
     "bots": "Bots",
     "models": "Modelos",
     "searchBotsAndModels": "Buscar bots e modelos",
