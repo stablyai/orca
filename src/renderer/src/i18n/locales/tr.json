@@ -8248,6 +8248,8 @@
             "listPrices": "API liste fiyatlarına göre tahmin edilmiştir"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "En başa taşı",
+            "resetOrder": "Kullanıma göre sırala",
             "title": "Kullanım seçenekleri",
             "machine": "Makine",
             "unreachable": "Ulaşılamıyor",
