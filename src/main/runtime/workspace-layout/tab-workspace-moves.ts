@@ -11,6 +11,7 @@ import type {
   LayoutCommandRunOptions,
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
+import type { WorkspaceChatRecords } from '../session-tabs/chat/workspace-chat-records'
 import type { WorkspaceLayoutsDeps } from './workspace-layouts-contract'
 
 type WorkspaceMove = CommandOf<'moveTabToWorkspace'>
@@ -82,10 +83,13 @@ export class TabWorkspaceMoves {
     let refused: LayoutRefusalCode | null = null
     // A write can fail and still keep the new layout, so only its own undo says it went back.
     let landed = false
-    // Until it answers, the record may have moved; undoing is a no-op when it didn't.
-    let recorded: Awaited<ReturnType<TabWorkspaceMoves['moveChat']>> = 'moved'
+    let recorded: Awaited<ReturnType<TabWorkspaceMoves['moveChat']>> | null = null
     try {
-      recorded = chat ? await this.moveChat(chat, from, to) : 'already-there'
+      // A write that throws may still have moved the record.
+      const onWriting = () => {
+        recorded = 'moved'
+      }
+      recorded = chat ? await this.moveChat(chat, from, to, onWriting) : 'already-there'
       if (recorded === 'busy' || recorded === 'elsewhere') {
         return { ok: false, code: recorded === 'busy' ? 'tab_busy' : 'other_partition' }
       }
@@ -149,8 +153,8 @@ export class TabWorkspaceMoves {
       : placed
   }
 
-  private moveChat(sessionId: string, from: string, to: string) {
-    return this.deps.chats().workspaceChatRecords.moveChat(sessionId, from, to)
+  private moveChat(...move: Parameters<WorkspaceChatRecords['moveChat']>) {
+    return this.deps.chats().workspaceChatRecords.moveChat(...move)
   }
 
   private owners(): Parameters<typeof rehomeMovedPanes>[0] {

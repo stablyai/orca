@@ -50,8 +50,7 @@ export class RestoredChatTabs {
     await host?.tabs.seedSessionTabs()
     const savedTabs = () =>
       this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs ?? {}
-    let sessions = host?.tabs.listSessionTabs() ?? []
-    const rejoined = await finishInterruptedChatMoves(
+    await finishInterruptedChatMoves(
       {
         locations: this.host.locations,
         records: this.host.workspaceChatRecords,
@@ -59,11 +58,10 @@ export class RestoredChatTabs {
         savedTabs,
         applyLayoutCommand: (command) => this.host.applyLayoutCommand(command)
       },
-      sessions
+      host?.tabs.listSessionTabs() ?? []
     )
-    if (rejoined) {
-      sessions = host?.tabs.listSessionTabs() ?? []
-    }
+    // Read after the wait: a repair or a person may have moved a chat.
+    const sessions = host?.tabs.listSessionTabs() ?? []
     this.host.hydrateSavedTabs()
     // Every session here is of an agent this host registered: its store holds no other agent's records.
     const restored = sessions.flatMap((session) => {

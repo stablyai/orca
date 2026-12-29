@@ -9,7 +9,7 @@ import type { WorkspaceChatRecords } from './workspace-chat-records'
 
 export type InterruptedChatMovesHost = {
   readonly locations: Pick<StructuredSessionLocations, 'resolve'>
-  readonly records: Pick<WorkspaceChatRecords, 'moveChat'>
+  readonly records: Pick<WorkspaceChatRecords, 'moveChat' | 'workspaceOf'>
   /** Whether a tab could be moved there: an archived workspace takes none. */
   takesTabs(workspaceId: string): boolean
   savedTabs(): Readonly<Record<string, readonly Tab[]>>
@@ -18,7 +18,7 @@ export type InterruptedChatMovesHost = {
 
 type PlaceOf = (workspaceId: string) => Promise<AgentSessionExecutionLocation | null>
 
-type SplitChat = { sessionId: string; tabId: string; tabIn: string; recordIn: string }
+type SplitChat = { sessionId: string; tabId: string; tabIn: string }
 
 function splitChats(
   savedTabs: Readonly<Record<string, readonly Tab[]>>,
@@ -30,7 +30,7 @@ function splitChats(
       const sessionId = savedSessionId(tab)
       const recorded = sessionId ? recordIn.get(sessionId) : undefined
       return sessionId && recorded && !namesSameLocalWorktreePath(recorded, tabIn, process.platform)
-        ? [{ sessionId, tabId: tab.id, tabIn, recordIn: recorded }]
+        ? [{ sessionId, tabId: tab.id, tabIn }]
         : []
     })
   )
@@ -39,12 +39,11 @@ function splitChats(
 /**
  * A move saves the chat's record, then its tab, in two databases, so a stop in between leaves them
  * in different workspaces. The record names where the chat was going: its tab follows it there.
- * True when a chat changed place.
  */
 export async function finishInterruptedChatMoves(
   host: InterruptedChatMovesHost,
   chats: readonly { sessionId: string; workspaceId: string }[]
-): Promise<boolean> {
+): Promise<void> {
   const split = splitChats(host.savedTabs(), chats)
   const places = new Map<string, ReturnType<PlaceOf>>()
   // Null only for a workspace that is gone; one that could not be read leaves its chat for the next start.
@@ -60,44 +59,48 @@ export async function finishInterruptedChatMoves(
     places.set(workspaceId, known)
     return known
   }
-  let changed = false
   for (const chat of split) {
     try {
-      changed = (await rejoin(host, chat, placeOf)) || changed
+      await rejoin(host, chat, placeOf)
     } catch (error) {
       console.warn('[agent-session-tabs] finishing an interrupted chat move failed:', error)
     }
   }
-  return changed
 }
 
 async function rejoin(
   host: InterruptedChatMovesHost,
   chat: SplitChat,
   placeOf: PlaceOf
-): Promise<boolean> {
-  const { sessionId, tabId, tabIn, recordIn } = chat
+): Promise<void> {
+  const { sessionId, tabId, tabIn } = chat
+  // Read for each tab: the chat's previous one may have changed it.
+  const recordIn = await host.records.workspaceOf(sessionId)
+  if (!recordIn) {
+    return
+  }
   const tabPlace = await placeOf(tabIn)
   // A removed or replaced project's leftover layout is no move.
   if (!tabPlace) {
-    return false
+    return
   }
   const recordPlace = await placeOf(recordIn)
   if (!recordPlace) {
     // The workspace it was going to is gone, so the chat stays where its tab is.
-    return (await host.records.moveChat(sessionId, recordIn, tabIn)) === 'moved'
+    await host.records.moveChat(sessionId, recordIn, tabIn)
+    return
   }
   if (
     recordPlace.workspaceId === tabPlace.workspaceId ||
     recordPlace.executionHostId !== tabPlace.executionHostId
   ) {
-    return false
+    return
   }
   // An older Orca opened a second tab in the new workspace instead of moving this one.
   const opened = host.savedTabs()[recordIn]?.some((tab) => savedSessionId(tab) === sessionId)
   // Closing here would leave the chat only where no tab can go.
   if (opened && !host.takesTabs(recordIn)) {
-    return false
+    return
   }
   const reply = await host.applyLayoutCommand(
     opened
@@ -112,5 +115,4 @@ async function rejoin(
   if (!reply.ok) {
     console.warn('[agent-session-tabs] an interrupted chat move stays unfinished:', reply.code)
   }
-  return reply.ok
 }

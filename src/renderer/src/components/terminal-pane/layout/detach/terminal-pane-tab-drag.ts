@@ -89,7 +89,7 @@ export function beginTerminalPaneTabDrag(args: {
     if (root.type === 'leaf') {
       return source.id
     }
-    const undo = undoPaneDetach({ source, root, leafId, ptyId, preview })
+    const undo = undoPaneDetach({ source, root, leafId, preview })
     const own = await args.detachToOwnTab(source.groupId)
     putBack = own ? () => undo(own) : null
     return own

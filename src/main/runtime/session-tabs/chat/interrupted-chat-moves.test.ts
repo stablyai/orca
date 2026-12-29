@@ -19,13 +19,16 @@ import {
   root,
   type AuthorityRig
 } from '../../agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
-import { seedTestAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-persistence.test-fixture'
+import {
+  seedTestAgentSessionRecordStore,
+  withTestAgentSessionDatabase
+} from '../../agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { withChatTabChanges } from './agent-session-tab-layout'
 
 const TAB = structuredAgentSessionTabId(CHAT)
 /** Not the id on record for the chat, so a restore can open a second tab under that one. */
 const OTHER_TAB = 'tab-saved-under-another-id'
-const REPOS = ['from', 'to'] as const
+const REPOS = ['from', 'to', 'third'] as const
 type Repo = (typeof REPOS)[number]
 const at = (repo: Repo) => `${repo}::${join(root, repo)}`
 const stopped = () => new Promise<never>(() => {})
@@ -160,6 +163,16 @@ describe('a chat move that stops partway', () => {
     expect(placesOf(rig).record).toBe('to')
   })
 
+  it('does not send a chat back when the move fails before writing anything', async () => {
+    const rig = await chatRig({ record: 'to', tabs: { from: TAB } })
+    vi.spyOn(rig.store, 'getConversation').mockImplementationOnce(() => {
+      throw new Error('EIO')
+    })
+    await expect(move(rig)).rejects.toThrow('EIO')
+
+    expect(placesOf(rig).record).toBe('to')
+  })
+
   it('closes the tab left behind when an older Orca opened a second one', async () => {
     const rig = await chatRig({ record: 'to', tabs: { from: OTHER_TAB, to: TAB } })
     expect(placesOf(rig).tabs).toEqual(['from', 'to'])
@@ -200,6 +213,35 @@ describe('a chat move that stops partway', () => {
 
     expect(placesOf(await physicalReload(rig))).toEqual(IN_FROM)
   })
+
+  it('ends in one workspace when two tabs were left and the one it was going to is gone', async () => {
+    const rig = await chatRig({ record: 'to', tabs: { from: TAB, third: OTHER_TAB } })
+    rig.profile.removeProjectForHost(rig.profile.getRepo('to')!)
+
+    expect(placesOf(await physicalReload(rig))).toEqual(IN_FROM)
+  })
+
+  it.each(['one this build cannot read', 'in a read-only store'])(
+    'closes no tab of a chat whose record is %s',
+    async (kind) => {
+      const seeded = await chatRig({ record: 'to', tabs: { from: OTHER_TAB, to: TAB } })
+      if (kind === 'one this build cannot read') {
+        await withTestAgentSessionDatabase(root, (db) =>
+          db.exec(
+            "UPDATE agent_session_records SET record_json = json_set(record_json, '$.lease.minimumNextFence', -1)"
+          )
+        )
+      }
+      const rig = await physicalReload(seeded, { restore: false })
+      if (kind === 'in a read-only store') {
+        vi.spyOn(rig.store, 'readOnly', 'get').mockReturnValue(true)
+      }
+      await rig.runtime.parts.chats.restoreStructuredAgentSessionTabs()
+
+      expect(placesOf(rig).record).toBe('to')
+      expect(placesOf(rig).tabs).toEqual(['from', 'to'])
+    }
+  )
 
   it('keeps a second move that lands while the first is failing', async () => {
     const rig = await chatRig()

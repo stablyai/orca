@@ -3,6 +3,7 @@ import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/la
 import { changedSplitRatios } from '#shared/workspace-layout/tab-groups/split-ratio-intents'
 import {
   collectLayoutLeafIdsInOrder,
+  removeLayoutLeaves,
   samePanesIgnoringRatios,
   type PaneSide
 } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
@@ -50,23 +51,34 @@ export function undoPaneDetach({
 }: {
   source: Tab
   root: TerminalPaneLayoutNode
-} & Pick<Parameters<typeof moveTerminalPaneToTab>[0], 'leafId' | 'preview'> & {
-    ptyId: string | null
-  }): (detachedTabId: string) => void {
-  const spot = paneSpotIn(root, pane.leafId)
+} & Pick<Parameters<typeof moveTerminalPaneToTab>[0], 'leafId' | 'preview'>): (
+  detachedTabId: string
+) => void {
   return (detachedTabId) => {
-    const tabs = useAppStore.getState().unifiedTabsByWorktree[source.worktreeId]
+    const { terminalLayoutsByTabId: layouts, unifiedTabsByWorktree } = useAppStore.getState()
+    const tabs = unifiedTabsByWorktree[source.worktreeId]
     const detached = tabs?.find((tab) => tab.id === detachedTabId)
     const target = tabs?.find((tab) => tab.id === source.id)
-    const { ptyId } = pane
-    if (spot && ptyId && detached && target) {
+    if (!detached || !target) {
+      return
+    }
+    // The detach may have given the pane a terminal the drag did not start with.
+    const ptyId = layouts[detached.entityId]?.ptyIdsByLeafId?.[pane.leafId]
+    // Its old neighbour may have closed since.
+    const open = new Set(collectLayoutLeafIdsInOrder(layouts[target.entityId]?.root))
+    const closed = collectLayoutLeafIdsInOrder(root).filter(
+      (leafId) => leafId !== pane.leafId && !open.has(leafId)
+    )
+    const remaining = removeLayoutLeaves(root, new Set(closed))
+    const spot = remaining && paneSpotIn(remaining, pane.leafId)
+    if (spot && ptyId) {
       moveTerminalPaneToTab({
         ...pane,
         ...spot,
         ptyId,
         source: detached,
         target,
-        onMoved: () => restoreRatios(target, root)
+        onMoved: () => restoreRatios(target, remaining)
       })
     }
   }
