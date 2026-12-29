@@ -1,8 +1,8 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
-import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
-import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
+import { runBoundToCoordinator } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import type { SendRecipientWarning } from './recipient-routing'
 import { localOrchestrationCliCommand } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 
@@ -12,20 +12,19 @@ import { localOrchestrationCliCommand } from '../../../../orchestration/workers/
  *  other pairs, such as two bots or a worker asking a bot, carry unrelated topics and stay thread-scoped. */
 export function supersededReplyWarning(
   db: OrchestrationDb,
-  original: Pick<MessageRow, 'id' | 'from_handle' | 'to_handle' | 'sequence' | 'thread_id'>,
-  replier: OrchestrationPartyIdentity,
-  replierDispatchId: string | undefined
+  original: Pick<
+    MessageRow,
+    'id' | 'from_handle' | 'to_handle' | 'sender_pane_key' | 'sequence' | 'thread_id'
+  >
 ): SendRecipientWarning | undefined {
-  const mailbox = original.to_handle
-  const reader =
-    replier.address === mailbox ||
-    (mailbox.startsWith('dispatch:')
-      ? replierDispatchId === mailbox.slice('dispatch:'.length)
-      : partyReadsRoleMailbox(db, mailbox, replier))
-  const checkTask = reader && !db.botRequests.getBotRequest(original.id)
+  const taskMailToWorker = isTaskMailToWorker(db, original)
   const senderDispatchId =
-    checkTask && mailbox.startsWith('run:')
-      ? (readMessageSenderDispatch(db, original.id)?.dispatchId ?? null)
+    taskMailToWorker || db.botRequests.getBotRequest(original.id)
+      ? undefined
+      : readMessageSenderDispatch(db, original.id)?.dispatchId
+  const workerDispatchId =
+    senderDispatchId && isWorkersCoordinatorMailbox(db, senderDispatchId, original.to_handle)
+      ? senderDispatchId
       : null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects these columns.
   const newer = db.db
@@ -38,17 +37,11 @@ export function supersededReplyWarning(
          AND newer.type <> 'heartbeat'
          AND (
            COALESCE(newer.thread_id, newer.id) = ?4
-           OR (NOT EXISTS (SELECT 1 FROM bot_requests WHERE message_id = newer.id) AND (
-             EXISTS (
-               SELECT 1 FROM message_dispatch_provenance p JOIN dispatch_contexts d ON d.id = p.dispatch_id
-               WHERE p.message_id = newer.id AND p.dispatch_id = ?5 AND ?1 = 'run:' || d.run_id
-             )
-             OR newer.reply_dispatch_id = (
-               SELECT d.id FROM messages m JOIN dispatch_contexts d ON d.id = m.reply_dispatch_id
-               WHERE m.id = ?6 AND (d.id = ?7 OR m.to_handle = 'dispatch:' || d.id
-                 OR m.to_handle = 'dispatch:' || d.creator_dispatch_id)
-             )
-           ))
+           OR ?5 = 1
+           OR EXISTS (
+             SELECT 1 FROM message_dispatch_provenance provenance
+             WHERE provenance.message_id = newer.id AND provenance.dispatch_id = ?6
+           )
          )
          AND NOT EXISTS (
            SELECT 1 FROM messages answer
@@ -61,9 +54,8 @@ export function supersededReplyWarning(
       original.from_handle,
       original.sequence,
       original.thread_id ?? original.id,
-      senderDispatchId,
-      checkTask ? original.id : null,
-      replierDispatchId ?? null
+      taskMailToWorker ? 1 : 0,
+      workerDispatchId
     ) as { id: string; same_thread: number; rows_since: number } | undefined
   if (!newer) {
     return undefined
@@ -74,4 +66,69 @@ export function supersededReplyWarning(
     recipient: original.from_handle,
     message: `${newer.id} from ${original.from_handle} ${where} is newer than the message you answered; read it with \`${localOrchestrationCliCommand()} orchestration inbox --terminal ${original.to_handle} --limit ${newer.rows_since} --full\`, and send a correction if your reply no longer fits.`
   }
+}
+
+/** Whether mail in a worker's own mailbox came from its coordinator, or its parent or helper worker. */
+function isTaskMailToWorker(
+  db: OrchestrationDb,
+  mail: Pick<MessageRow, 'from_handle' | 'to_handle' | 'sender_pane_key'>
+): boolean {
+  if (!mail.to_handle.startsWith('dispatch:')) {
+    return false
+  }
+  const worker = db.dispatches.getDispatchContextById(mail.to_handle.slice('dispatch:'.length))
+  const run = worker && db.runs.getRun(worker.run_id)
+  if (!run) {
+    return false
+  }
+  const from = mail.from_handle
+  if (
+    from === `run:${run.id}` ||
+    from === run.coordinator_handle ||
+    runBoundToCoordinator(run, {
+      terminalHandle: from,
+      paneKey: mail.sender_pane_key,
+      orcaSessionId: parseOrcaSessionAddress(from)
+    })
+  ) {
+    return true
+  }
+  // Mail addressed to a Dispatch records no sender Dispatch, so find it by the sender's terminal.
+  const sender = db.dispatchLookup.getLatestDispatchForTerminal(
+    from,
+    mail.sender_pane_key ?? undefined
+  )
+  return (
+    !!sender &&
+    (sender.creator_dispatch_id === worker.id || worker.creator_dispatch_id === sender.id)
+  )
+}
+
+/** Whether `mailbox` is this worker's Run, or a Run its parent worker leads. */
+function isWorkersCoordinatorMailbox(
+  db: OrchestrationDb,
+  dispatchId: string,
+  mailbox: string
+): boolean {
+  const worker = db.dispatches.getDispatchContextById(dispatchId)
+  if (!worker || !mailbox.startsWith('run:')) {
+    return false
+  }
+  const runId = mailbox.slice('run:'.length)
+  if (runId === worker.run_id) {
+    return true
+  }
+  const run = db.runs.getRun(runId)
+  const parent = worker.creator_dispatch_id
+    ? db.dispatches.getDispatchContextById(worker.creator_dispatch_id)
+    : undefined
+  return (
+    !!run &&
+    !!parent &&
+    runBoundToCoordinator(run, {
+      terminalHandle: parent.assignee_handle,
+      paneKey: parent.assignee_pane_key,
+      orcaSessionId: parent.assignee_orca_session_id
+    })
+  )
 }

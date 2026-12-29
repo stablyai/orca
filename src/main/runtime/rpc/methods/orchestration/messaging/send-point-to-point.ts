@@ -116,7 +116,6 @@ export function sendPointToPointMessage(args: {
       to,
       // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
       addressedSession: parseOrcaSessionAddress(params.to) ?? undefined,
-      addressedHandle: params.to,
       redirectedDispatchId: args.redirectedDispatchId,
       subject: params.subject,
       body: params.body,
