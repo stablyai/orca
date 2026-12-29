@@ -4686,6 +4686,7 @@
         "provisioningVm": "Provisioning VM…",
         "settingUpWorkspace": "Setting up your workspace…",
         "preparingWorkspace": "Preparing workspace…",
+        "creatingNewWorkspace": "Creating new workspace",
         "creatingWorktree": "Creating worktree…",
         "fetchingBaseBranch": "Fetching base branch…",
         "checkingVmEnvironment": "Checking VM environment…",
@@ -19462,9 +19463,6 @@
             "33dca8bbbe": "A short, workflow-by-workflow tour of Orca.",
             "3567e147c8": "Get to know Orca"
           },
-          "FeatureWallPreview": {
-            "a666384798": "Also in this workflow"
-          },
           "FeatureWallRail": {
             "69ea857689": "Completed",
             "7593d15f94": "Workflows"
@@ -20901,8 +20899,6 @@
           "912e136cd9": "Send",
           "a743da52ff": "Expand details",
           "a41fb5376e": "Collapse details",
-          "5ae84475cc": "Dismiss",
-          "b06e13fcf7": "Dismiss agent",
           "0272969e28": "Send to this agent",
           "justNow": "just now",
           "timeAgo": "{{duration}} ago",
@@ -24429,7 +24425,6 @@
         "paused": "Goal paused",
         "blocked": "Goal blocked",
         "limited": "Goal limited",
-        "attachmentsUnsupported": "Remove attachments before setting a goal.",
         "checks_one": "{{count}} check",
         "checks_other": "{{count}} checks",
         "last-check": "Last goal check"
@@ -27412,6 +27407,12 @@
         "addedCount_one": "Added {{count}} file",
         "moreFailures": "…and {{count}} more",
         "addedCount_other": "Added {{count}} files"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Close",
+        "closeAgent": "Close agent"
       }
     }
   },
@@ -31048,6 +31049,7 @@
     "contactBot": "Bot",
     "reasoning": "Reasoning",
     "openInTerminal": "Open in terminal",
+    "terminalIgnoresModel": "{{agent}} uses its own model in the terminal. Your pick applies to chats.",
     "bots": "Bots",
     "models": "Models",
     "searchBotsAndModels": "Search bots and models",
@@ -31413,44 +31415,6 @@
       "ship": {
         "name": "Ship with AI",
         "description": "Let AI prepare commit and PR drafts for you."
-      }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Parallel workspace orchestration"
-      },
-      "tile02": {
-        "title": "Ghostty-class terminal"
-      },
-      "tile03": {
-        "title": "GitHub & Linear, native"
-      },
-      "tile04": {
-        "title": "Supported CLI agents"
-      },
-      "tile05": {
-        "title": "Embedded browser + Design Mode"
-      },
-      "tile06": {
-        "title": "Remote workspaces"
-      },
-      "tile07": {
-        "title": "Monaco editor, drag-to-agent"
-      },
-      "tile08": {
-        "title": "Inline review, back to the agent"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Keyboard-native"
-      },
-      "tile11": {
-        "title": "Usage & rate-limit aware"
-      },
-      "tile12": {
-        "title": "PDFs, images, CSV, Markdown"
       }
     }
   },
@@ -32247,7 +32211,7 @@
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
       "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
       "title": "Connectors",
-      "teams": "Chat with the assistant from Microsoft Teams channels, threads, and direct messages."
+      "teams": "Chat with the bot from Microsoft Teams channels, threads, and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -35956,8 +35920,12 @@
         "unanswered": "Microsoft didn’t answer. Try again.",
         "signedOut": "Sign in to Orca Cloud to connect Microsoft Teams.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
-        "unknownBot": "Orca Cloud doesn’t know this assistant. Try again in a minute.",
-        "otherHost": "This assistant belongs to another computer. Connect it there."
+        "unknownBot": "Orca Cloud doesn’t know this bot. Try again in a minute.",
+        "otherHost": "This bot belongs to another computer. Connect it there.",
+        "ownerSetsUp": "Only the owner of this bot can set it up in Teams for now.",
+        "ownerUpdates": "The owner of this bot has to update Orca first.",
+        "signInBusy": "Somebody else is signing in on the computer of this bot’s owner. Try again in a few minutes.",
+        "signInReplaced": "Your sign-in ended because another one for a bot of this owner began. Try again in a few minutes."
       },
       "connection": {
         "addCompanyShort": "Add company",
@@ -36013,8 +35981,14 @@
         "again": "Each It’s me works once and for ten minutes. Press it again in Teams.",
         "goBack": "Go back to Teams and ask again.",
         "done": "Your Microsoft account is connected",
-        "why": "so your assistants know you in Teams",
+        "why": "so your bots know you in Teams",
         "title": "Connect your Microsoft account"
+      },
+      "owner": {
+        "signIn": "Sign in to Microsoft once, so that {{name}} can answer.",
+        "hasTo": "{{owner}} has to sign in to Microsoft once.",
+        "ask": "Ask {{owner}} to sign in to Microsoft once. Until then {{name}} can’t answer in Teams.",
+        "unnamed": "The owner of this bot has to sign in to Microsoft once. Until then {{name}} can’t answer in Teams."
       }
     }
   },

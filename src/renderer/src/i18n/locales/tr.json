@@ -3586,6 +3586,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Yükleme göstergeleri ve yanıp sönen göstergeler her kare için tüm pencereyi uyandırmadan hareket etmeye devam eder. Ajanlar çalışırken bu daha az CPU ve pil kullanır. Uygulamak için yeniden başlatın.",
+        "killSwitched": "Bilinen bir sorun nedeniyle Orca tarafından tüm kullanıcılar için duraklatıldı.",
+        "paused": "Grafik çökmelerinden sonra bu sürüm için duraklatıldı. Yeniden denemek için kapatıp tekrar açın.",
+        "active": "Bu oturumda etkin.",
+        "restartBanner": "Değişikliği uygulamak için Orca'yı yeniden başlatın.",
+        "restartNow": "Şimdi yeniden başlat",
+        "title": "Yerel animasyonlar",
+        "description": "Yükleme göstergeleri ve diğer yükleme animasyonları için daha az CPU ve pil kullanır.",
+        "kw": {
+          "spinner": "yükleme göstergesi",
+          "animation": "animasyon",
+          "battery": "pil",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Birleşik kenar çubuğu",
         "description": "İleti dizileri ve çalışma alanları kenar çubuğunda tek bir liste paylaşır ve Yeni düğmesi oluşturma iletişim kutusu yerine bir başlangıç sayfası açar. İleti dizileri bölümünün yerini alır. İleti dizisi geçmişi bu bilgisayarda kalır.",
@@ -19432,9 +19448,6 @@
             "33dca8bbbe": "Orca'nın iş akışlarını tek tek gösteren kısa bir tur.",
             "3567e147c8": "Orca'yı tanıyın"
           },
-          "FeatureWallPreview": {
-            "a666384798": "Bu iş akışında ayrıca"
-          },
           "FeatureWallRail": {
             "69ea857689": "Tamamlandı",
             "7593d15f94": "İş Akışları"
@@ -20871,8 +20884,6 @@
           "912e136cd9": "Gönder",
           "a743da52ff": "Ayrıntıları genişlet",
           "a41fb5376e": "Ayrıntıları daralt",
-          "5ae84475cc": "Kapat",
-          "b06e13fcf7": "Ajanı kapat",
           "0272969e28": "Bu ajana gönder",
           "justNow": "az önce",
           "timeAgo": "{{duration}} önce",
@@ -24396,7 +24407,6 @@
         "paused": "Hedef duraklatıldı",
         "blocked": "Hedef engellendi",
         "limited": "Hedef sınırına ulaşıldı",
-        "attachmentsUnsupported": "Hedef belirlemeden önce ekleri kaldırın.",
         "checks_one": "{{count}} kontrol",
         "checks_other": "{{count}} kontrol",
         "last-check": "Son hedef kontrolü"
@@ -27383,6 +27393,12 @@
         "addedCount_other": "{{count}} dosya eklendi",
         "moreFailures": "…ve {{count}} tane daha"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Kapat",
+        "closeAgent": "Ajanı kapat"
+      }
     }
   },
   "dashboardPopout": {
@@ -30086,6 +30102,11 @@
       "title": "Orca güvenli grafik modunda yeniden başlatılsın mı?",
       "message": "Orca'nın grafik işlemi art arda çöktü.",
       "detail": "Güvenli grafik modu, Orca'nın bu sürümünde donanım hızlandırmayı ve WebGL'yi devre dışı bırakır. Terminaller ve 3B içerik daha yavaş görüntülenebilir. Çalışmaya devam et seçeneği grafik ayarlarını değiştirmez."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Yeniden başlat",
+      "title": "Orca yerel animasyonlar olmadan yeniden başlatılsın mı?",
+      "detail": "Yerel animasyonlar deneyseldir ve sorunun nedeni olabilir. Orca güncellenene veya siz Ayarlar bölümünden yeniden açana kadar bir sonraki başlatmadan itibaren kapalı kalırlar."
     }
   },
   "localBuild": {
@@ -31196,44 +31217,6 @@
         "name": "Yapay zekâyla yayınla",
         "description": "Yapay zekânın sizin için commit ve PR taslakları hazırlamasını sağlayın."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Paralel çalışma alanı orkestrasyonu"
-      },
-      "tile02": {
-        "title": "Ghostty düzeyinde terminal"
-      },
-      "tile03": {
-        "title": "GitHub ve Linear, yerleşik entegrasyon"
-      },
-      "tile04": {
-        "title": "Desteklenen CLI ajanları"
-      },
-      "tile05": {
-        "title": "Yerleşik tarayıcı + Tasarım Modu"
-      },
-      "tile06": {
-        "title": "Uzak çalışma alanları"
-      },
-      "tile07": {
-        "title": "Monaco düzenleyici, ajana sürükle"
-      },
-      "tile08": {
-        "title": "Satır içi inceleme, ajana geri iletim"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Klavye odaklı"
-      },
-      "tile11": {
-        "title": "Kullanım ve hız sınırı takibi"
-      },
-      "tile12": {
-        "title": "PDF'ler, görseller, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -31541,7 +31524,7 @@
       "telegram": "Telegram gruplarından, forum konularından ve doğrudan mesajlardan botla sohbet edin.",
       "lark": "Feishu veya Lark gruplarından ve doğrudan mesajlardan botla sohbet edin.",
       "title": "Bağlayıcılar",
-      "teams": "Microsoft Teams kanallarında, yazışmalarında ve doğrudan mesajlarda asistanla sohbet edin."
+      "teams": "Microsoft Teams kanallarında, yazışmalarında ve doğrudan mesajlarda botla sohbet edin."
     },
     "files": {
       "tab": "Dosyalar"
@@ -35728,8 +35711,12 @@
         "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
         "signedOut": "Microsoft Teams’ı bağlamak için Orca Cloud’da oturum açın.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
-        "unknownBot": "Orca Cloud bu asistanı tanımıyor. Bir dakika sonra yeniden deneyin.",
-        "otherHost": "Bu asistan başka bir bilgisayara ait. Bağlantıyı orada kurun."
+        "unknownBot": "Orca Cloud bu botu tanımıyor. Bir dakika sonra yeniden deneyin.",
+        "otherHost": "Bu bot başka bir bilgisayara ait. Bağlantıyı orada kurun.",
+        "ownerSetsUp": "Şimdilik bu botu Teams’te yalnızca sahibi kurabilir.",
+        "signInBusy": "Şu anda bu botun sahibinin bilgisayarında başka biri oturum açıyor. Birkaç dakika sonra yeniden deneyin.",
+        "ownerUpdates": "Önce bu botun sahibi Orca’yı güncellemeli.",
+        "signInReplaced": "Bu sahibin bir botu için başka bir oturum açma başladığından sizinki sona erdi. Birkaç dakika sonra yeniden deneyin."
       },
       "status": {
         "attention": "İlgilenilmesi gerekiyor",
@@ -35770,7 +35757,7 @@
       },
       "itsMe": {
         "title": "Microsoft hesabınızı bağlayın",
-        "why": "asistanlarınız sizi Teams’te tanısın diye",
+        "why": "botlarınız sizi Teams’te tanısın diye",
         "which": "“It’s me” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanır.",
         "again": "Her “It’s me” bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
         "goBack": "Teams’e dönüp yeniden sorun.",
@@ -35787,6 +35774,12 @@
       "unreadable": {
         "team": "{{name}}, {{team}} ekibindeki önceki iletileri okuyamıyor. Bir ekip sahibi bunu düzeltebilir: {{name}} asistanını ekipten kaldırıp yeniden eklemek yeterli.",
         "unnamed": "{{name}}, bir ekipteki önceki iletileri okuyamıyor. Bir ekip sahibi bunu düzeltebilir: {{name}} asistanını ekipten kaldırıp yeniden eklemek yeterli."
+      },
+      "owner": {
+        "signIn": "{{name}} yanıt verebilsin diye Microsoft’ta bir kez oturum açın.",
+        "hasTo": "{{owner}} Microsoft’ta bir kez oturum açmalı.",
+        "ask": "{{owner}} adlı kişiden Microsoft’ta bir kez oturum açmasını isteyin. O zamana kadar {{name}} Teams’te yanıt veremez.",
+        "unnamed": "Bu botun sahibi Microsoft’ta bir kez oturum açmalı. O zamana kadar {{name}} Teams’te yanıt veremez."
       }
     }
   },
@@ -35918,6 +35911,7 @@
     "contactBot": "Bot",
     "reasoning": "Akıl yürütme",
     "openInTerminal": "Terminalde aç",
+    "terminalIgnoresModel": "{{agent}} terminalde kendi modelini kullanır. Seçiminiz sohbetler için geçerlidir.",
     "bots": "Botlar",
     "models": "Modeller",
     "searchBotsAndModels": "Bot ve model ara",

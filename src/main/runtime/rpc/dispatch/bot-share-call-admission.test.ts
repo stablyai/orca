@@ -711,6 +711,11 @@ describe('the share guard', () => {
         'bots.teams.file',
         'bots.teams.name',
         'bots.teams.people',
+        'bots.teams.offered',
+        'bots.teams.setUp',
+        'bots.teams.redeem',
+        'bots.teams.cancel',
+        'bots.teams.wait',
         'bots.update'
       ].sort()
     )

@@ -79,6 +79,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   )
   const asyncComposerState = useComposerAsyncState({
     composerTargetStore,
+    initialTargetState,
     runtimeTargetSelection,
     sourceContextState
   })
