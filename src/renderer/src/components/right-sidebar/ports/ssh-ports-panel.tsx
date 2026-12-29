@@ -134,7 +134,7 @@ export function SshPortsPanel({
 
   if (isDisconnected) {
     return (
-      <div className="flex flex-col items-center justify-center-safe h-full overflow-y-auto scrollbar-sleek px-4 py-4 text-center text-muted-foreground">
+      <div className="flex flex-col items-center justify-center-safe h-full overflow-y-auto worktree-sidebar-scrollbar px-4 py-4 text-center text-muted-foreground">
         <Unplug size={32} className="mb-3 opacity-50" />
         <p className="text-sm font-medium">
           {t('auto.components.right.sidebar.PortsPanel.a2f1a47f42', 'SSH connection lost')}
@@ -159,7 +159,7 @@ export function SshPortsPanel({
   }
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto scrollbar-sleek">
+    <div className="flex flex-col h-full overflow-y-auto worktree-sidebar-scrollbar">
       <div className="flex items-center justify-between px-3 py-2 border-b border-border">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           {t('auto.components.right.sidebar.PortsPanel.6bc058dbe1', 'Ports')}

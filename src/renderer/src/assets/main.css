@@ -1458,6 +1458,7 @@ body[data-modal-overlay-open]
 .worktree-sidebar-scrollbar::-webkit-scrollbar,
 .bot-sidebar-scrollbar::-webkit-scrollbar {
   width: 8px;
+  height: 8px;
 }
 
 .worktree-sidebar-scrollbar::-webkit-scrollbar-track,

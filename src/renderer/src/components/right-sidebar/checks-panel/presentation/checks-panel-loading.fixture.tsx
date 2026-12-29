@@ -70,7 +70,7 @@ function Panel({
   const showData = loaded || refreshing
   const coldLoading = !showData && !failed && !emptyRefreshing
   return (
-    <div className="h-[560px] overflow-auto bg-sidebar text-foreground scrollbar-sleek">
+    <div className="h-[560px] overflow-auto bg-sidebar text-foreground worktree-sidebar-scrollbar">
       <ChecksPanelLoadingAnnouncement loading={coldLoading} reviewKey="fixture" />
       <ChecksList
         checks={showData ? checks : []}

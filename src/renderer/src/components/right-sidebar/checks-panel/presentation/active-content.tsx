@@ -165,7 +165,7 @@ export function ChecksPanelActiveContent({
     }
   }
   return (
-    <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
+    <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto worktree-sidebar-scrollbar">
       {refreshError ? (
         <div
           role="alert"

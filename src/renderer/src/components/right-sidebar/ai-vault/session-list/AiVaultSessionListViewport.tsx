@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { cn } from '@/lib/class-names'
 
 export function AiVaultSessionListViewport({
   scrollRef,
@@ -10,25 +10,16 @@ export function AiVaultSessionListViewport({
   insetScrollbar: boolean
   children: ReactNode
 }): React.JSX.Element {
-  if (!insetScrollbar) {
-    return (
-      <div
-        ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-sleek"
-      >
-        {children}
-      </div>
-    )
-  }
   return (
-    <ScrollArea
-      type="auto"
-      className="min-h-0 flex-1"
-      scrollbarClassName="mt-8 h-auto"
-      viewportRef={scrollRef}
-      viewportClassName="[&>div]:block!"
+    <div
+      ref={scrollRef}
+      className={cn(
+        'worktree-sidebar-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden',
+        // Start the track below the pinned group header.
+        insetScrollbar && '[&::-webkit-scrollbar-track]:mt-8'
+      )}
     >
       {children}
-    </ScrollArea>
+    </div>
   )
 }

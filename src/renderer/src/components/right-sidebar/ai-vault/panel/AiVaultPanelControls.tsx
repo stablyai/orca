@@ -64,7 +64,7 @@ export function VaultGroupHeader({
   return (
     <button
       type="button"
-      className="flex h-8 w-full items-center gap-1.5 border-b border-sidebar-border bg-sidebar-accent/60 px-3 text-left text-xs font-medium text-foreground transition-colors hover:bg-sidebar-accent"
+      className="flex h-8 w-full items-center gap-1.5 px-3 text-left text-xs font-medium text-foreground transition-colors hover:bg-sidebar-accent"
       onClick={onToggle}
       aria-expanded={!collapsed}
     >

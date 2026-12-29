@@ -8,9 +8,9 @@ export function SessionLoadingState({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="px-3 py-3" aria-busy="true">
+    <div className="py-2 pl-2" aria-busy="true">
       {showLabel ? (
-        <div className="mb-3 flex items-center gap-2 text-[11px] text-muted-foreground">
+        <div className="mb-2 flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
           <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
           <span>
             {t(
@@ -20,9 +20,12 @@ export function SessionLoadingState({
           </span>
         </div>
       ) : null}
-      <div className="space-y-3">
+      <div className="space-y-1.5">
         {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="flex items-start gap-2">
+          <div
+            key={index}
+            className="flex items-start gap-2 rounded-lg border border-input bg-card px-3 py-2.5 shadow-xs"
+          >
             <div className="mt-1 size-4 rounded-full bg-sidebar-accent" />
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="h-3 w-4/5 rounded-sm bg-sidebar-accent" />
