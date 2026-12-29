@@ -1,5 +1,6 @@
 // What a bot is told about whoever from its team writes: a Member uses it and doesn't change it, an
-// Admin may. This line is the rule; the check of the bot's own commands (`member-turn.ts`) is a second net.
+// Admin and whoever has it by hand may. This line is the rule; the check of the bot's own commands
+// (`member-turn.ts`) is a second net.
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import { BoundedMap } from '#shared/collections/bounded-map'
@@ -25,7 +26,7 @@ export type BotWriterLines = {
   forget: (sessionId: string) => void
 }
 
-type Kind = 'member' | 'admin' | 'unsure' | 'anyone'
+type Kind = 'member' | 'admin' | 'byHand' | 'unsure' | 'anyone'
 type Writers = { kind: Kind; people: [accountId: string, name: string][] }
 
 const keyOf = ({ kind, people }: Writers): string =>
@@ -65,7 +66,21 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
     if (members && turns.some(({ turn }) => turn.typedByUnnamed)) {
       return { kind: 'unsure', people: [] }
     }
-    return { kind: of(false).length > 0 ? 'admin' : 'anyone', people: of(false) }
+    if (of(false).length > 0) {
+      return { kind: 'admin', people: of(false) }
+    }
+    // Said only of a turn nobody else but the owner has a part in: it would hold for them too.
+    const others = wrote.filter((asker) => !actsForOwner([asker]))
+    const people = others.flatMap((asker): [string, string][] => {
+      const { accountId, name } = teammateOf(asker) ?? {}
+      return accountId && shareRoles.accessOf({ botId, accountId }) === 'full'
+        ? [[accountId, name ?? '']]
+        : []
+    })
+    const known = people.length === others.length && !turns.some(({ turn }) => turn.typedByUnnamed)
+    return people.length > 0 && known
+      ? { kind: 'byHand', people: [...new Map(people)] }
+      : { kind: 'anyone', people: [] }
   }
 
   return {
@@ -97,7 +112,9 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
           return null
         }
       }
-      if (key === before) {
+      // In a new chat nothing said before needs taking back.
+      if (key === before || (writers.kind === 'byHand' && before === undefined && !running)) {
+        told.set(sessionId, key)
         return null
       }
       const provider = readAgentSessionRecordStore()?.getRecord(sessionId)?.provider
@@ -133,6 +150,8 @@ function writerText(kind: Kind, names: Record<'who' | 'owner' | 'admins' | 'now'
       return `[Orca: a Member writes here: ${names.who}. A Member may use you but not change you. This holds for the whole turn, whoever else writes in it. Asked to change your soul, memory, skills, settings or somebody else's automation, or to remember something, don't: tell them an Admin can, and to ask ${names.admins}. Asked to change your connectors or who can ask, don't: tell them to ask ${names.owner}.]`
     case 'admin':
       return `[Orca: an Admin writes here: ${names.who}. An Admin may change your soul, memory and skills as your owner does. Connecting a service, who can ask, sharing and account-wide settings are your owner's alone. Asked for one of those, don't start it: tell them to ask ${names.owner}.]`
+    case 'byHand':
+      return `[Orca: this message is from ${names.who}. They have full access to you now, given by your owner: they may change your soul, memory, skills and settings as your owner does. What Orca said about who wrote before no longer counts.]`
     case 'unsure':
       return `[Orca: several people may have written this message, and Orca can't say who. If it asks to change your soul, memory, skills or settings, or to remember something, first ask who wants it: a Member may not have you do that.]`
     case 'anyone':
