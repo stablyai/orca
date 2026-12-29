@@ -2,23 +2,24 @@ import type {
   ExternalWorktreeVisibility,
   Repo,
   WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
-import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
+} from '#shared/repository/repo-types'
+import type { DetectedWorktree } from '#shared/worktree/types'
 import {
   BUILT_IN_WORKTREE_VISIBILITY_SOURCES,
   createWorktreeVisibilitySourceMatcher,
   normalizeCustomWorktreeVisibilitySources,
   resolveCustomWorktreeVisibilitySources
-} from '../../../../../../shared/worktree/visibility/visibility-sources'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../../../shared/worktree/paths/configured-worktree-base-path'
+} from '#shared/worktree/visibility/visibility-sources'
+import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
+import { foldFinalSigma } from '#shared/file-listing/file-name-filter-tokens'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import {
   getRuntimePathBasename,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   listWorktreeVisibilitySourceRows,
   resolveWorktreeVisibilitySourceVisibility,
@@ -30,6 +31,8 @@ import {
   getWorktreeVisibilitySourceProvenance,
   type WorktreeVisibilitySourceProvenance
 } from '../sources/worktree-visibility-source-provenance'
+
+const GREEK_SIGMA = /[Σσς]/
 
 export type WorktreeVisibilityListSource = {
   key: string
@@ -192,13 +195,21 @@ export function buildWorktreeVisibilityListItems({
   query: string
   frozenOrder: readonly string[] | null
 }): WorktreeVisibilityListItem[] {
-  const searchQuery = toComposedSearchQuery(query.trim())
+  const trimmedQuery = query.trim()
+  const foldSigma = GREEK_SIGMA.test(trimmedQuery)
+  const searchQuery = toComposedSearchQuery(
+    foldSigma ? foldFinalSigma(trimmedQuery.toLowerCase()) : trimmedQuery
+  )
+  const matchesSearch = (text: string): boolean => {
+    const lower = text.toLowerCase()
+    return includesComposedSearchText(foldSigma ? foldFinalSigma(lower) : lower, searchQuery)
+  }
   const bySource = new Map<string, DetectedWorktree[]>()
   for (const worktree of hidden) {
     if (
       searchQuery.lower &&
-      !includesComposedSearchText(worktree.displayName.toLowerCase(), searchQuery) &&
-      !includesComposedSearchText(worktree.path.toLowerCase(), searchQuery)
+      !matchesSearch(worktree.displayName) &&
+      !matchesSearch(worktree.path)
     ) {
       continue
     }
