@@ -214,6 +214,12 @@ describe('reconcileSerializedMarkdown', () => {
       '    * new\n',
       '    * c\n      c\n  * d'
     ],
+    [
+      'a margin with a table right below text',
+      '  * a\n    | p | q |\n    | --- | --- |\n    * b\n',
+      '    * new\n',
+      '    * c\n  * d'
+    ],
     ['a tab below code', '    ```\n\n- a\n\t- b\n', '\t- new\n', '\t- c\n- d'],
     ['a tab around a fence', '* a\n\n\t```\n\t* x\n\t```\n\n\t* b\n', '\t* new\n', '\t* c\n* d']
   ])('changes nothing else when a list indented by %s gains an item', (_, before, added, after) => {

@@ -98,9 +98,18 @@ function sourceIndent(item: Item, indents: ReadonlyMap<number, string>): string 
 /** Whether merged text has the list lines of the edit, each in an item as deep, and each item right under its parent's
  *  text: GitHub reads a line that is too shallow as outside its item, and an item that is too deep as text. */
 export function nestsListsLikeEdit(merged: string, edited: string): boolean {
-  const [lines, editedLines] = [merged, edited].map((text) =>
-    findLists(text.split('\n')).flatMap((list) => list.filter(([, , isWrapped]) => !isWrapped))
+  const [lines, editedLines] = [merged, edited].map((text) => findLists(text.split('\n')).flat())
+  // A table or rule right below text looks wrapped, but not in the edit: the serializer puts a blank line above it.
+  return (
+    nestAlike(lines, editedLines) || nestAlike(withoutWrapped(lines), withoutWrapped(editedLines))
   )
+}
+
+function withoutWrapped(lines: List): List {
+  return lines.filter(([, , isWrapped]) => !isWrapped)
+}
+
+function nestAlike(lines: List, editedLines: List): boolean {
   return (
     lines.length === editedLines.length &&
     lines.every(([, { column, depth, parent }], index) => {
