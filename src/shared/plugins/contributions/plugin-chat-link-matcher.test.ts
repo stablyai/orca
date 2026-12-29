@@ -56,4 +56,13 @@ describe('markPluginChatLinks', () => {
     const markdown = `Q1 ${'lorem '.repeat(5_000)}Q2`
     expect(linkedTexts(markdown, { left: 100, until: 4 })).toEqual(['Q1'])
   })
+
+  it('does not let a match begun before a scan window eat the one inside it', () => {
+    const tree: Node = {
+      type: 'root',
+      children: [{ type: 'text', value: `${' '.repeat(1021)}xa Q` }]
+    }
+    markPluginChatLinks(tree, [compilePluginChatLink('acme.coord', 'q', '(?:a )?Q')!])
+    expect(tree.children?.some((node) => node.type === 'pluginChatLink')).toBe(true)
+  })
 })
