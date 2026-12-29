@@ -61,7 +61,6 @@ export function useNativeChatApprovalDeclineWords(
     return undefined
   }
   const { itemId } = prompt
-  // The tab's copy first: a question open in the same chat can replace the saved one.
   const value = kept?.itemId === itemId ? kept.text : saved.words
   const setWords = (text: string): void => {
     saved.setWords(text)

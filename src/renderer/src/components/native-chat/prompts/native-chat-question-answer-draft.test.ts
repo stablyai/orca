@@ -28,13 +28,14 @@ import { useNativeChatApprovalDeclineWords } from './use-native-chat-approval-de
 import { useNativeChatQuestionForm } from './use-native-chat-question-form'
 
 const SCOPE = 'question-answer:session-1'
+const APPROVAL_SCOPE = 'approval-words:session-1'
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
 let storage = createMemoryNativeChatComposerDraftStorage()
 
 const inTab = ({ children }: { children: ReactNode }) =>
   createElement(NativeChatViewTabContext, { value: TAB }, children)
 
-const openQuestion = (memoryKey: string, optionId = 'short', wrapper?: typeof inTab) => {
+const openQuestion = (memoryKey: string, optionId = 'short') => {
   const questions = [
     {
       id: 'q1',
@@ -43,18 +44,16 @@ const openQuestion = (memoryKey: string, optionId = 'short', wrapper?: typeof in
       options: [{ id: optionId, label: 'Short' }]
     }
   ]
-  return renderHook(
-    () =>
-      useNativeChatQuestionForm({
-        prompt: structuredQuestionCard(questions).prompt,
-        memoryKey,
-        savedAnswer: {
-          sessionId: 'session-1',
-          promptKey: memoryKey,
-          asked: nativeChatQuestionsAskedKey(questions)
-        }
-      }),
-    { wrapper }
+  return renderHook(() =>
+    useNativeChatQuestionForm({
+      prompt: structuredQuestionCard(questions).prompt,
+      memoryKey,
+      savedAnswer: {
+        sessionId: 'session-1',
+        promptKey: memoryKey,
+        asked: nativeChatQuestionsAskedKey(questions)
+      }
+    })
   ).result
 }
 
@@ -125,16 +124,18 @@ it('brings the words typed on an approval back after a reload, to that request o
   expect(openApproval('push').current?.value).toBe('keep the old page')
 })
 
-it('keeps the words typed on an approval when a half answered question opens after it', () => {
-  openQuestion('ask:1', 'short', inTab)
+it('keeps a half answered question and the words typed on an approval apart over a reload', async () => {
   const approval = openApproval('push')
   act(() => approval.current?.onChange('keep the old page'))
-  cleanup()
-  openQuestion('ask:1', 'short', inTab)
+  await reloadWindow()
+  expect(openQuestion('ask:1').current.otherText).toEqual(['half an answer'])
   expect(openApproval('push').current?.value).toBe('keep the old page')
 })
 
-it('drops the saved answer only once the host says the question is no longer open', async () => {
+it('drops saved words only once the host says their own prompt is no longer open', async () => {
+  const approval = openApproval('push')
+  act(() => approval.current?.onChange('keep the old page'))
+  flushNativeChatComposerDrafts()
   const controller = (prompts: string[], readCurrent: boolean) => ({
     prompts: prompts.map((itemId) => ({ itemId, revision: 1 })),
     readCurrent,
@@ -146,10 +147,15 @@ it('drops the saved answer only once the host says the question is no longer ope
       useNativeChatQuestionAnswerDraftCleanup('session-1', props),
     { initialProps: controller([], false) }
   )
-  rerender(controller(['ask'], true))
+  rerender(controller(['ask', 'push'], true))
   await nativeChatComposerDraftWritesSettled()
   expect(storage.drafts.has(SCOPE)).toBe(true)
-  rerender(controller(['next'], true))
+  expect(storage.drafts.has(APPROVAL_SCOPE)).toBe(true)
+  rerender(controller(['push'], true))
   await nativeChatComposerDraftWritesSettled()
   expect(storage.drafts.has(SCOPE)).toBe(false)
+  expect(storage.drafts.has(APPROVAL_SCOPE)).toBe(true)
+  rerender(controller(['next'], true))
+  await nativeChatComposerDraftWritesSettled()
+  expect(storage.drafts.has(APPROVAL_SCOPE)).toBe(false)
 })
