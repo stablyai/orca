@@ -4,10 +4,14 @@ import {
 } from '@/lib/skills/presentation/skill-update-backup-warnings'
 import { bundledSkillSetupAttentionMessage } from '@/lib/skills/presentation/bundled-skill-setup-result-copy'
 import {
+  bundledSkillReplaceConfirmation,
   bundledSkillSetupChanges,
   type BundledSkillSetupChanges
 } from '@/lib/skills/presentation/bundled-skill-setup-copy'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   bundledSkillInstallAction,
   summarizeBundledSkillOutcomes,
@@ -32,7 +36,6 @@ import {
   type BundledSkillUnsupportedReason
 } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import { notifyInstalledAgentSkillsChanged } from '../discovery/installed-agent-skill-discovery'
-import { useMountedRef } from '../../useMountedRef'
 import {
   skillBackupHost,
   type SkillBackupHost
@@ -54,22 +57,31 @@ export type BundledSkillInstallState =
   /** The request itself failed; nothing says what reached the disk. */
   | { kind: 'failed'; message: string }
 
+/** What a Replace turns on besides the copy; it waits until the user agrees to the move. */
+export type BundledSkillReplaceSetup = {
+  run: () => void | Promise<void>
+  /** False once the user changed or left the choices they pressed Replace with. */
+  isCurrent?: () => boolean
+}
+
 export type BundledSkillInstall = {
   state: BundledSkillInstallState
   /** False while the host the agents run on is unknown. */
   ready: boolean
-  /** Resolves to the settled state, or null when nothing started. `force`: paths to Replace. */
+  /** Resolves to the settled state, or null when nothing ran. `force`: Replace these, asking first. */
   install: (
     skillNames: readonly string[],
-    force?: readonly string[]
+    force?: readonly string[],
+    setup?: BundledSkillReplaceSetup
   ) => Promise<BundledSkillInstallState | null>
-  /** Reruns this host's last install. */
+  /** Reruns this host's last install, or clears a Replace whose setup never finished. */
   retry: () => void
 }
 
 type InstallAttempt = {
   registration: ReturnType<typeof bundledSkillRegistration>
-  request: BundledSkillPlanRequest
+  /** Null when a Replace failed before its setup finished: repeating it could apply old choices. */
+  request: BundledSkillPlanRequest | null
   state: BundledSkillInstallState
 }
 
@@ -92,12 +104,21 @@ export function useBundledSkillInstall(options: {
   const attempt = targetKey ? attempts.get(targetKey) : undefined
   const current = attempt?.registration === registration ? attempt : undefined
   const runningRef = useRef(new Map<string, InstallAttempt>())
-  const mountedRef = useMountedRef()
+  const mountedRef = useRef(true)
+  // Why a layout effect: a plan can answer after a row closes but before passive cleanup runs.
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+  const confirm = useConfirmationDialog()
 
   const install = useCallback(
     async (
       skillNames: readonly string[],
-      force?: readonly string[]
+      force?: readonly string[],
+      setup?: BundledSkillReplaceSetup
     ): Promise<BundledSkillInstallState | null> => {
       if (!target || !targetKey || skillNames.length === 0) {
         return null
@@ -117,6 +138,16 @@ export function useBundledSkillInstall(options: {
       runningRef.current.set(targetKey, pending)
       setAttempts((all) => new Map(all).set(targetKey, pending))
       const backupHost = skillBackupHost(target)
+      const hostChanged = (): boolean => bundledSkillRegistration(target) !== registration
+      const stop = (): null => {
+        setAttempts((all) =>
+          all.get(targetKey) === pending
+            ? new Map(all).set(targetKey, attempt ?? { ...pending, state: IDLE })
+            : all
+        )
+        return null
+      }
+      let setupPending = setup !== undefined
       let submittedHome: string | undefined
       let next: BundledSkillInstallState
       try {
@@ -139,6 +170,34 @@ export function useBundledSkillInstall(options: {
             message: bundledSkillSetupAttentionMessage(planned.plan)
           }
         } else {
+          if (request.force) {
+            const question = bundledSkillReplaceConfirmation(planned.plan, backupHost)
+            const callerIsCurrent = (): boolean =>
+              mountedRef.current && setup?.isCurrent?.() !== false
+            // Why a plan with no question may go on: a retry whose copies already moved has work to finish.
+            if (question ? !callerIsCurrent() : setup) {
+              return stop()
+            }
+            if (question && !(await confirm(question))) {
+              return stop()
+            }
+            if (setup && !hostChanged()) {
+              if (!callerIsCurrent()) {
+                return stop()
+              }
+              await setup.run()
+              setupPending = false
+            }
+            if (hostChanged()) {
+              toast.error(
+                translate(
+                  'auto.lib.dropFailureReason.hostUnreachable',
+                  'The connection to the host changed or dropped. Try again.'
+                )
+              )
+              return stop()
+            }
+          }
           const result = await executeBundledSkillsOnTarget(
             target,
             planned.plan.planDigest,
@@ -175,7 +234,13 @@ export function useBundledSkillInstall(options: {
         return null
       }
       if (mountedRef.current) {
-        setAttempts((all) => new Map(all).set(targetKey, { registration, request, state: next }))
+        setAttempts((all) =>
+          new Map(all).set(targetKey, {
+            registration,
+            request: setupPending ? null : request,
+            state: next
+          })
+        )
       }
       if (next.kind !== 'unsupported') {
         // Why also on failure: a partial run can still have placed some skills.
@@ -184,15 +249,17 @@ export function useBundledSkillInstall(options: {
       }
       return next
     },
-    [mountedRef, onFinished, registration, setAttempts, target, targetKey]
+    [attempt, confirm, onFinished, registration, setAttempts, target, targetKey]
   )
 
   const lastRequest = current?.request
-  const retry = useCallback(() => {
+  const retry = (): void => {
     if (lastRequest?.names) {
       void install(lastRequest.names, lastRequest.force)
+      return
     }
-  }, [install, lastRequest])
+    setAttempts((all) => new Map([...all].filter(([key]) => key !== targetKey)))
+  }
 
   return {
     state: current?.state ?? IDLE,
