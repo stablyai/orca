@@ -49,7 +49,7 @@ export function decodeHostStatusReply(reply: RpcResponse): ReturnType<typeof rea
   return decoded
 }
 
-// Keep each caller's own call shape: recordings pin the arguments a read was sent with.
+// Keep each caller's own call shape.
 function sendStatusGet(client: HostStatusClient, options: SendRequestOptions | undefined) {
   return options
     ? hostStatusProbe.request(client, undefined, options)

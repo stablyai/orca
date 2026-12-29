@@ -47,6 +47,7 @@ export const TS_COMMON_DEFINITIONS = `
   (method_definition name: (property_identifier) @name)
   (method_definition name: (private_property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
+  (class_body (method_signature name: [(property_identifier) (private_property_identifier)] @name))
   (interface_declaration body: (interface_body [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
   (type_alias_declaration value: [${ALIASED_OBJECT_TYPES}])
   (public_field_definition name: (property_identifier) @name)
