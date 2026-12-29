@@ -125,7 +125,9 @@ function scannedName(line: string): string | null | undefined {
   if (methodSeen || typeSeen) {
     return undefined
   }
-  return complete ? null : undefined
+  // `stopAtContainer` sets `complete` when halting on a container, leaving later keys unread.
+  const last = properties.at(-1)
+  return complete && (last === undefined || last.value !== undefined) ? null : undefined
 }
 
 /** False for a reply (no name before its `result` or `error`) or a line named in `forgettable`:

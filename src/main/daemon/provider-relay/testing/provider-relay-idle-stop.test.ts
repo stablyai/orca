@@ -3,14 +3,16 @@ import { ProviderRelayIdleStop } from '../provider-relay-idle-stop'
 import type { ProviderDetachedJobs } from '../../../provider-process/provider-detached-jobs'
 import { readProviderRelayDetachPolicy } from '../provider-relay-detach-policy'
 import { CODEX_RELAY_WORK_MARKERS } from '../../../codex/app-server/codex-app-server-relay'
+import { CLAUDE_RELAY_WORK_MARKERS } from '../../../claude/relay/claude-relay-markers'
+import { ProviderRelayWorkReader } from '../provider-relay-work-markers'
 
 const IDLE_MS = 30 * 60_000
 const T = 'thread-1'
 
-function policy(open?: Record<string, string[][]>) {
+function policy(open?: Record<string, string[][]>, markers = CODEX_RELAY_WORK_MARKERS.markers) {
   const read = readProviderRelayDetachPolicy({
     idleStopMs: IDLE_MS,
-    markers: CODEX_RELAY_WORK_MARKERS.markers,
+    markers,
     ...(open ? { open } : {})
   })
   if (!read) {
@@ -26,7 +28,7 @@ const command = (method: string, status: string) =>
     params: { threadId: T, item: { type: 'commandExecution', id: 'cmd-1', status } }
   })
 
-function rig() {
+function rig(markers = CODEX_RELAY_WORK_MARKERS.markers) {
   const state: {
     attached: boolean
     pending: number
@@ -47,7 +49,7 @@ function rig() {
     detachedJobs: async () => state.jobs,
     stop
   })
-  idle.configure(policy())
+  idle.configure(policy(undefined, markers))
   const line = (text: string) => {
     if (state.attached) {
       state.unacked?.push(text)
@@ -56,7 +58,7 @@ function rig() {
   }
   const detach = (open?: Record<string, string[][]>) => {
     state.attached = false
-    idle.arm(policy(open))
+    idle.arm(policy(open, markers))
   }
   return { idle, state, stop, line, detach }
 }
@@ -184,5 +186,83 @@ describe('provider relay idle stop', () => {
     r.detach({ turn: [], command: [] })
     await vi.advanceTimersByTimeAsync(IDLE_MS)
     expect(r.stop).toHaveBeenCalledOnce()
+  })
+
+  it('settles a detached Claude turn on a container-first result frame without session_state_changed idle', () => {
+    const r = rig(CLAUDE_RELAY_WORK_MARKERS.markers)
+    const resultFrame = JSON.stringify({
+      duration_api_ms: 6803,
+      stop_reason: 'end_turn',
+      session_id: 'session-1',
+      usage: { input_tokens: 6, output_tokens: 173 },
+      permission_denials: [],
+      subtype: 'success',
+      type: 'result'
+    })
+    // Background task still open: Claude emits `result` without `session_state_changed: idle`.
+    r.detach({ turn: [['session-1']], task: [['task-1']] })
+    r.line(resultFrame)
+    r.state.attached = true
+    r.idle.disarm()
+    expect(r.idle.carriedWork()).toEqual({
+      openWork: { turn: [], task: [['task-1']] },
+      endedWork: { turn: [['session-1']] },
+      openWorkTracked: true
+    })
+
+    // With no task open, a nested result-shaped payload leaves work busy, while the top-level
+    // container-first `result` settles `finished` (letting idle-stop or the unread cap act).
+    r.detach({ turn: [['session-1']], task: [] })
+    r.line(
+      JSON.stringify({
+        usage: { type: 'result', session_id: 'session-1' },
+        session_id: 'session-1'
+      })
+    )
+    expect(r.idle.finished).toBe(false)
+    r.line(resultFrame)
+    expect(r.idle.finished).toBe(true)
+  })
+
+  it('reads work markers when object or array containers precede type or method past the prefix limit', () => {
+    const claude = new ProviderRelayWorkReader(CLAUDE_RELAY_WORK_MARKERS.markers)
+    const codex = new ProviderRelayWorkReader(CODEX_RELAY_WORK_MARKERS.markers)
+
+    expect(
+      claude.read(
+        JSON.stringify({
+          permission_denials: ['x'.repeat(5_000)],
+          type: 'result',
+          session_id: 'session-1'
+        })
+      )
+    ).toEqual([{ group: 'turn', effect: 'end', key: 'session-1' }])
+
+    expect(
+      codex.read(
+        JSON.stringify({
+          params: { threadId: T },
+          method: 'turn/completed'
+        })
+      )
+    ).toEqual([{ group: 'turn', effect: 'end', key: T }])
+
+    expect(
+      claude.read(
+        JSON.stringify({
+          usage: { type: 'result', session_id: 'session-1' },
+          session_id: 'session-1'
+        })
+      )
+    ).toEqual([])
+
+    expect(
+      codex.read(
+        JSON.stringify({
+          payload: { method: 'turn/completed', params: { threadId: T } },
+          params: { threadId: T }
+        })
+      )
+    ).toEqual([])
   })
 })
