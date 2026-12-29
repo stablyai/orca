@@ -88,6 +88,7 @@ beforeEach(() => {
     bots: { list: () => [bot] },
     listAutomations: () => [],
     parts: {
+      records: { getLiveTerminalPaneKey: () => null },
       orchestration: {
         getExistingOrchestrationDb: () => db,
         getOrchestrationDb: () => db
@@ -103,8 +104,7 @@ beforeEach(() => {
           sender: () => ({ name: 'Helper', party: { orcaSessionId: null } })
         }
       }
-    },
-    getLiveTerminalPaneKey: () => null
+    }
   } as unknown as OrcaRuntimeService
 })
 

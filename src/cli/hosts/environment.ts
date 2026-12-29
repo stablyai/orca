@@ -27,8 +27,6 @@ import {
   type EnvironmentAddResult,
   type EnvironmentRemoveResult
 } from '../runtime/pairing/environments'
-import { probeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
-import { exchangeSavedEnvironmentPairing } from '../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 
@@ -60,6 +58,10 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     const name = getRequiredStringFlag(flags, 'name', usage)
     refuseReservedEnvironmentName(name)
     const pairingCode = getRequiredStringFlag(flags, 'pairing-code', usage)
+    const [{ probeCliPairingCode }, { exchangeSavedEnvironmentPairing }] = await Promise.all([
+      import('../runtime/pairing/environment-pairing-exchange.js'),
+      import('../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange.js')
+    ])
     const probe = await probeCliPairingCode(pairingCode)
     const userDataPath = getDefaultUserDataPath()
     // Only a host that just accepted this code may replace a saved pairing (#52599).

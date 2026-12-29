@@ -79,12 +79,6 @@ export function applyCodexDaemonOverride(
   return guarded
 }
 
-export function isOnlyCodexDaemonOverride(config: string): boolean {
-  return (
-    config.includes(CODEX_DAEMON_OVERRIDE_MARKER) && stripCodexDaemonOverride(config).trim() === ''
-  )
-}
-
 /** Remove marked lines and emptied features tables so the override never reaches the real ~/.codex. */
 export function stripCodexDaemonOverride(config: string): string {
   if (!config.includes(CODEX_DAEMON_OVERRIDE_MARKER)) {

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import type { PairedConnectorReturn } from './connector-return-host'
 import { signedInOrcaAccount } from './signed-in-orca-account'
 import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
 import {
@@ -27,6 +28,8 @@ type Trip = {
   latest: number
   owner: string | null
   resume: string | null
+  /** Where a client-returned trip begun here comes back. */
+  paired?: PairedConnectorReturn
   redemption?: {
     request: number
     generation: number
