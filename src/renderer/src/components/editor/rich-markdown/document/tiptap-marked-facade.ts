@@ -82,6 +82,9 @@ const RICH_MARKDOWN_BLOCK_RULES = {
 
 const TASK_MARKER = /^\s*[-+*]\s+\[[ xX]\]\s+/
 
+// Tiptap would strip the indent that makes this code once the wrapped lines above it are gone.
+const INDENTED_CODE_AFTER_BLANK = /^(?:[ \t]*\n)+(?: {4}| {0,3}\t)[ \t]*\S/
+
 const countVisible = (source: string): number => source.replace(/\s/g, '').length
 
 class RichMarkdownTokenizer extends Tokenizer {
@@ -168,6 +171,20 @@ class RichMarkdownTokenizer extends Tokenizer {
     while (unread > 0) {
       unread -= countVisible(lines[breaks + 1])
       breaks += unread >= 0 ? 1 : 0
+    }
+    // Untrimmed, as trimming also drops a U+2028 at the start of a line.
+    const joined = [taskLine, ...nextLines].slice(0, breaks + 1).join('')
+    const rest = lines.slice(breaks + 1)
+    const [firstIndent, ...laterIndents] = rest
+      .filter((line) => line.trim())
+      .map((line) => line.search(/\S/))
+    // Tiptap reads the task's line up to a U+2028 or U+2029, and strips the first line left below it on its own.
+    if (
+      /[\u2028\u2029]/.test(joined) ||
+      laterIndents.some((indent) => indent < firstIndent) ||
+      INDENTED_CODE_AFTER_BLANK.test(rest.join('\n'))
+    ) {
+      return raw
     }
     return raw.replace(/\n/g, (lineBreak) => (breaks-- > 0 ? WRAPPED_TASK_LINE : lineBreak))
   }
