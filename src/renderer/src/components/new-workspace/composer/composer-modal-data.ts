@@ -130,8 +130,9 @@ export function hasComposerModalUnsavedDraft(
     cardProps.name.trim() !== (modalData.prefilledName ?? '').trim() ||
     cardProps.note.trim() !== (modalData.recovery?.note ?? '').trim() ||
     // A Linear issue brings its own branch name.
-    (cardProps.branchNameOverride?.trim() || undefined) !==
-      getLinearLinkedWorkItemBranchName(modalData.linkedWorkItem) ||
+    ![undefined, '', getLinearLinkedWorkItemBranchName(modalData.linkedWorkItem)].includes(
+      cardProps.branchNameOverride?.trim()
+    ) ||
     (cardProps.linkedWorkItem?.url ?? null) !== (modalData.linkedWorkItem?.url ?? null) ||
     // A linked item is compared above; what is left is a picked branch.
     (cardProps.smartNameSelection !== null && !cardProps.linkedWorkItem) ||
