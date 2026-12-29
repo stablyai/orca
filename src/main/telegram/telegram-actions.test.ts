@@ -13,9 +13,12 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { registerLocalChatActions } from '../local-connectors/chat-actions'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connectors/connector-act'
+import { THREAD_REPLIES_UNSUPPORTED } from '#shared/automation-event-triggers'
+import { assertThreadReplies } from '../runtime/integrations/automations/runtime-automation-target'
 import { patchBotAutomationUpdate } from '../runtime/integrations/automations/runtime-automation-bot-update'
 import { createOrchestrationRpcHarness } from '../runtime/rpc/methods/orchestration/rpc-test-harness'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
@@ -575,6 +578,51 @@ describe('orca telegram actions via connector.act', () => {
     await expect(giveTo([{ telegramBotId: RELAY, botUsername: 'relay_bot' }])).rejects.toThrow(
       "in none of this bot's Telegram connections"
     )
+  })
+
+  it("ends a chosen thread's answers when results go to a group instead, and at no other edit", async () => {
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
+    const chat = { sessionId: 'chat-1', toConversation: true as const }
+    const saved = { botId: bot.id, runsIn: 'chat' as const, resultsTo: 'chat' as const, chat }
+    const relay = { ...bot, id: 'bot-relay', name: 'Relay' }
+    const edited = async (resultsTo: unknown, from: AutomationBotTarget = saved, to = bot) => {
+      const patch = { bot: { ...saved, botId: to.id, chat: { sessionId: 'chat-1' }, resultsTo } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an edit of the target reads.
+      const asked = [
+        {
+          placeRefs: () => null,
+          resultPlaces: resultPlaceLookup(runtime),
+          webhooks: { hearing: () => ({}) },
+          botChat: async () => null
+        },
+        { getBots: () => [bot, relay], getSettings: () => ({}) },
+        { id: 'auto-1', agentId: 'claude', bot: from },
+        patch,
+        patch
+      ] as unknown as Parameters<typeof patchBotAutomationUpdate>
+      await patchBotAutomationUpdate(...asked)
+      return patch.bot.chat
+    }
+    expect(await edited('chat')).toHaveProperty('toConversation', true)
+    expect(await edited({ channel: 'launch' })).not.toHaveProperty('toConversation')
+    expect(await edited('none')).not.toHaveProperty('toConversation')
+    // The chat is the first bot's alone.
+    await expect(edited('thread', saved, relay)).rejects.toThrow('Relay has no chat')
+    // A wait goes on where it was made, whatever happens to its copy.
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const copy = { channel: ref, ref, label: 'Launch (Telegram group)' }
+    const wait = { ...saved, chat: { ...chat, homeIfGone: true as const } }
+    expect(await edited({ channel: 'launch' }, wait)).toEqual(wait.chat)
+    for (const resultsTo of [{ ...copy }, { channel: 'launch' }, 'chat', 'none']) {
+      expect(await edited(resultsTo, { ...wait, resultsTo: copy })).toEqual(wait.chat)
+    }
+    // A new conversation names no chat, so an older cloud must take thread answers for its events.
+    const event = [{ id: 'e1', source: 'slack' as const, event: 'mentioned' as const }]
+    const thread = { ...saved, resultsTo: 'thread' as const }
+    const save = (runsIn: 'new' | 'chat') =>
+      assertThreadReplies(() => false, { ...thread, runsIn }, event)
+    expect(() => save('new')).toThrow(THREAD_REPLIES_UNSUPPORTED)
+    expect(() => save('chat')).not.toThrow()
   })
 
   it('looks up a changed ref again, whatever it looks like', async () => {
