@@ -8,6 +8,7 @@ import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useRouteShown } from '../../navigation/route-shown'
 import { hostStackRouteHref } from '../../navigation/host-stack-navigation'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
+import type { ProjectRowOwner } from '../../tasks/project-board/project-row-sheet-model'
 import type { ConnectionPresentationModel } from '../../tasks/screen-state/use-mobile-tasks-connection-presentation'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../../tasks/task-list/mobile-tasks-options'
 import { botHomeWorktreeId } from '../core/host-bots-read'
@@ -16,8 +17,12 @@ import { SendTaskToBotSheet } from './SendTaskToBotSheet'
 import { canCreateWorkspaceFromProjectRow } from '../../tasks/item-detail/mobile-tasks-item-mapping'
 import { useTaskBotHosts } from './use-task-bot-hosts'
 export type SendTaskToBot = ReturnType<typeof useSendTaskToBot>
-export function useSendTaskToBot(model: ConnectionPresentationModel) {
-  const { hostId, router, setProjectRowItem, projectRowItem } = model
+export function useSendTaskToBot(
+  model: ConnectionPresentationModel,
+  projectRow: Pick<ProjectRowOwner, 'closeProjectRow' | 'projectRowItem'>
+) {
+  const { hostId, router } = model
+  const { closeProjectRow, projectRowItem } = projectRow
   const [target, setTarget] = useState<SendTaskTarget | null>(null)
   const [busy, updateBusy] = useState(false)
   const hostLabel = useHostDisplay(useHostProfile(hostId)).title
@@ -40,7 +45,7 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
     (host, bot, sessionId) => {
       setTarget(null)
       if (routeShown && canNavigate.current && nav.isFocused()) {
-        setProjectRowItem(null)
+        closeProjectRow()
         const route = mobileSessionRouteTarget({
           hostId,
           worktreeId: botHomeWorktreeId(bot),
@@ -51,7 +56,7 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
         router.push(hostStackRouteHref(route))
       }
     },
-    [hostId, nav, routeShown, router, setProjectRowItem]
+    [hostId, nav, routeShown, router, closeProjectRow]
   )
   const onClose = useCallback(() => setTarget(null), [])
   const sheet = { heading, hostKeys, busy, setBusy, onSent: openChat, onClose }

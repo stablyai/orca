@@ -2,7 +2,7 @@ import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
-import type { ProjectDetailLoadingModel } from '../project-board/use-mobile-tasks-project-detail-loading'
+import type { ItemDetailMetadataEffectsModel } from './use-mobile-tasks-item-detail-metadata-effects'
 import { useCallback } from 'react'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import {
@@ -14,7 +14,7 @@ import {
 
 export function useMobileTasksGitlabGithubStatusActions<
   Model extends Pick<
-    ProjectDetailLoadingModel,
+    ItemDetailMetadataEffectsModel,
     | 'claimPublication'
     | 'client'
     | 'detailPayload'
@@ -317,5 +317,5 @@ export function useMobileTasksGitlabGithubStatusActions<
   return { ...model, toggleGitHubStatus, toggleGitLabStatus, updateGitHubIssueMetadata }
 }
 
-export type GitlabGithubStatusActionsModel = ProjectDetailLoadingModel &
+export type GitlabGithubStatusActionsModel = ItemDetailMetadataEffectsModel &
   ReturnType<typeof useMobileTasksGitlabGithubStatusActions>

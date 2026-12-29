@@ -73,7 +73,7 @@ export function MobileTasksLegacySurface({
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
-  const sendToBot = useSendTaskToBot(screen)
+  const sendToBot = useSendTaskToBot(screen, projectRow)
   const {
     error,
     githubMode,
@@ -101,7 +101,7 @@ export function MobileTasksLegacySurface({
     toggleGitLabStatus
   } = screen
   const { githubProjectTable } = projectBoard
-  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr } = projectRow
+  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <MobileTasksItemDetailPush
@@ -201,7 +201,12 @@ export function MobileTasksLegacySurface({
 
           <MobileTasksOfflineBanner model={screen} />
 
-          {renderMobileTasksListSurface(boardScreen, colorScheme, bottomBarHeight)}
+          {renderMobileTasksListSurface(
+            boardScreen,
+            setProjectRowItem,
+            colorScheme,
+            bottomBarHeight
+          )}
 
           {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
         </View>
@@ -231,7 +236,7 @@ export function MobileTasksLegacySurface({
           colorScheme={colorScheme}
         />
 
-        {renderMobileTasksProjectMissingRepoDrawer(screen, addProject)}
+        {renderMobileTasksProjectMissingRepoDrawer(screen, projectRow, addProject)}
 
         {renderMobileTasksProjectDetailDrawer(
           projectRowSheet,

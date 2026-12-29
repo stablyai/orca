@@ -55,6 +55,7 @@ function isProjectFieldEmpty(row: GitHubProjectRow, field: GitHubProjectField): 
 
 export function renderMobileTasksGitHubProjectList(
   model: ConnectionPresentationModel & ProjectBoard,
+  openRow: (row: GitHubProjectRow) => void,
   colorScheme: MobileColorScheme,
   bottomBarHeight: number
 ) {
@@ -178,6 +179,7 @@ export function renderMobileTasksGitHubProjectList(
         return (
           <ProjectRow
             model={model}
+            onOpen={openRow}
             row={entry.row}
             projectTitle={githubProjectTable.project.title}
             age={formatUpdatedAt(entry.row.updatedAt, t)}
@@ -190,24 +192,25 @@ export function renderMobileTasksGitHubProjectList(
 
 function ProjectRow({
   model,
+  onOpen,
   row,
   projectTitle,
   age
 }: {
-  model: ProjectBoardSheetModel & Pick<ConnectionPresentationModel, 'setProjectRowItem'>
+  model: ProjectBoardSheetModel
+  onOpen: (row: GitHubProjectRow) => void
   row: GitHubProjectRow
   projectTitle: string
   age: string
 }) {
-  const { colors, styles, t, findProjectRowRepo, githubProjectSummaryFields, setProjectRowItem } =
-    model
+  const { colors, styles, t, findProjectRowRepo, githubProjectSummaryFields } = model
   const count = githubProjectSummaryFields.length - 4
   const repo = findProjectRowRepo(row)
   return (
     <Pressable
       style={({ pressed }) => [styles.taskRow, pressed && styles.taskRowPressed]}
       onPress={() => {
-        setProjectRowItem(row)
+        onOpen(row)
       }}
     >
       <View style={styles.taskIcon}>
