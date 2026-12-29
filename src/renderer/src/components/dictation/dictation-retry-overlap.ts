@@ -6,6 +6,9 @@ const ANCHOR_WORDS = [5, 4, 3]
 // Transcripts aren't in the UI language; word breaks only need to be language-neutral.
 const segmenter = new Intl.Segmenter('und', { granularity: 'word' })
 
+// Punctuation attached to the repeated word can end a clause. Stop before space or a new prefix.
+const ATTACHED_CLOSING_PUNCTUATION = /^[,;:…、，；：\p{Sentence_Terminal}\p{Pe}\p{Pf}]+/u
+
 /** Words compared case- and punctuation-blind, each with where it ends in the original text. */
 function readWords(text: string): Word[] {
   const words: Word[] = []
@@ -31,9 +34,11 @@ export function trimLandedOverlap(
   retried: string
 ): { text: string; matched: boolean } {
   const landedWords = readWords(landed)
-  if (landedWords.length === 0) {
+  const lastLandedWord = landedWords.at(-1)
+  if (!lastLandedWord) {
     return { text: retried.trim(), matched: true }
   }
+  const landedTail = landed.slice(lastLandedWord.end).trimEnd()
   const retriedWords = readWords(retried)
   const sizes = ANCHOR_WORDS.filter((size) => size <= landedWords.length)
   for (const size of sizes.length > 0 ? sizes : [landedWords.length]) {
@@ -49,12 +54,10 @@ export function trimLandedOverlap(
       }
     }
     if (best !== null) {
-      const cut = retriedWords[best - 1].end
+      const tail = retried.slice(retriedWords[best - 1].end)
+      const remainder = tail.startsWith(landedTail) ? tail.slice(landedTail.length) : tail
       return {
-        text: retried
-          .slice(cut)
-          .replace(/^[^\p{L}\p{N}]+/u, '')
-          .trim(),
+        text: remainder.replace(ATTACHED_CLOSING_PUNCTUATION, '').trim(),
         matched: true
       }
     }
