@@ -35918,6 +35918,11 @@
         "team": "{{name}} kann frühere Nachrichten in {{team}} nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen.",
         "unnamed": "{{name}} kann frühere Nachrichten in einem Team nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen."
       }
+    },
+    "member": {
+      "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
+      "adminOnly": "Das kann nur ein Admin.",
+      "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen."
     }
   },
   "plugins": {

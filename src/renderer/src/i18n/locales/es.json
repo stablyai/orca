@@ -36699,6 +36699,11 @@
         "team": "{{name}} no puede leer los mensajes anteriores en {{team}}. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo.",
         "unnamed": "{{name}} no puede leer los mensajes anteriores en un equipo. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo."
       }
+    },
+    "member": {
+      "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
+      "adminOnly": "Solo un administrador puede hacer esto.",
+      "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo."
     }
   },
   "plugins": {
