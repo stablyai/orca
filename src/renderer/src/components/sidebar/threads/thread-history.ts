@@ -11,6 +11,8 @@ import {
   migrateThreadKeys,
   matchesDoneChoice,
   mergeThread,
+  movedRecordLookup,
+  sentRecords,
   otherRouteKey,
   tabRecord,
   type DirectHosts,
@@ -21,6 +23,7 @@ export type { SavedThread, SidebarThread } from './thread-record'
 import { findChatTab, useSettledChatStops } from './use-settled-chat-stops'
 import { useActiveThreadRecords } from './use-active-thread-records'
 import { useProfileHistory } from './use-profile-history'
+import { useTabsSentToOtherWindows } from '@/lib/workspace/tab-moves/tabs-sent-to-other-windows'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
@@ -58,6 +61,7 @@ export function useThreadHistory(
   const migrated = useMemo(() => migrateThreadKeys(base, saving), [base, saving])
   const { snapshots, departing, archivedRows } = useThreadSnapshots(active, migrated.rows, recent)
   const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
+  const sentTabs = useTabsSentToOtherWindows()
   // Unified open panes never expire. A new turn carries its own timestamp.
   const expiryTick = keepOpenThreads ? null : now
   const [stableRows] = useState(
@@ -76,6 +80,7 @@ export function useThreadHistory(
   const opened = useMemo(() => {
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
     const hasHistory = recent.size > 0 || migrated.rows.size > 0
+    const movedRecord = movedRecordLookup(migrated.rows, recent)
     const liveKeys = directHosts && new Set(snapshots.map(({ row }) => row?.key))
     const updates = new Map(migrated.updates)
     const removed = [...migrated.removed]
@@ -100,8 +105,16 @@ export function useThreadHistory(
       // Tabs of a server reached two ways carry either route's host; the thread keeps one record.
       const otherKey = directHosts && otherRouteKey(row, directHosts)
       const otherRoute = otherKey && !liveKeys?.has(otherKey) ? lookup(otherKey) : undefined
+      const moved = hasHistory && !old && !otherRoute ? movedRecord(row) : undefined
+      visible.add(moved?.key ?? row.key)
       if (row.tabOnly) {
-        const record = tabRecord(row, old ?? otherRoute)
+        const held = moved && saving.has(moved.key)
+        const own = held ? moved : moved && { ...moved, key: row.key, workspace: row.workspace }
+        if (moved && own && !held) {
+          updates.set(own.key, own)
+          removed.push(moved.key)
+        }
+        const record = tabRecord(row, old ?? otherRoute ?? own)
         if (!record) {
           visible.delete(row.key)
           continue
@@ -142,6 +155,10 @@ export function useThreadHistory(
       if (otherRoute && !otherRoute.pendingClose && (provisional === row.key || !prior)) {
         provisional = otherRoute.key
         prior = otherRoute
+      }
+      if (moved && !prior) {
+        provisional = moved.key
+        prior = moved
       }
       // Activity can retain a closed pane until its events expire.
       const deleted = old?.deleted ? old : prior?.deleted ? prior : null
@@ -237,6 +254,12 @@ export function useThreadHistory(
         stableRows.set(thread, { row, record, provisional, shown })
       }
     }
+    for (const [key, sent] of sentRecords(migrated.rows, recent, sentTabs)) {
+      if (!visible.has(key) && !saving.has(key)) {
+        updates.set(sent.key, sent)
+        removed.push(key)
+      }
+    }
     // A pane can close mid-write. Only its pending choice belongs in the closed list.
     migrated.heldKeys.forEach((key) => visible.add(key))
     return {
@@ -257,6 +280,7 @@ export function useThreadHistory(
     settledStops,
     expiryTick,
     saving,
+    sentTabs,
     stableRows,
     keepOpenThreads,
     directHosts

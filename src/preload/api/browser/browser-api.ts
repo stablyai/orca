@@ -243,6 +243,8 @@ export type BrowserApi = {
     args: BrowserClientHostCookieImportArgs & {
       browserFamily: string
       browserProfile?: string
+      /** Where the browser was listed; refused when the import would now read the other computer's. */
+      sourceMachine?: 'client' | 'remote'
       sites?: string[]
     }
   ) => Promise<BrowserCookieImportResult | null>
