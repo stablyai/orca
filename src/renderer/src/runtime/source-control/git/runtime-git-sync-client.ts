@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
@@ -15,7 +16,6 @@ import type { GitCommitOutcome } from '../../../../../shared/host-copy/host-copy
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 function expectedRunIdentityParams(request: GitAbortOperationRequest) {
@@ -286,7 +286,7 @@ export async function completeRuntimeGitMerge(
       { timeoutMs: 30_000 }
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_246)) {
       return {
         success: false,
         error: translate(

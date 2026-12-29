@@ -210,6 +210,7 @@ patchedDependencies:
   '@vscode/windows-process-tree@0.8.0': 67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1
   electron-updater@6.8.12: 10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
+  marked@17.0.6: 67c8066a4e380faead9875a08a7023b97fc4a3942fae5dc515bebc78f0bb9309
   micromark-core-commonmark@2.0.4: 279bc0999aabf7368201a81155cbedbf2b99b4c04bb35b694f27af00896daeb2
   micromark-extension-gfm-autolink-literal@2.1.0: 84426ed726b4445362ae8be1780108f51f1a7a7edc70cbff18190f9ffb6ebce7
   micromark-extension-gfm-footnote@2.1.0: 6d4602b1ff29adff70f7060b32187e28d9a2c91204b5eae00e228931c68ae26a
@@ -540,7 +541,7 @@ importers:
         version: 0.577.0(@types/react@19.3.4)(react@19.3.1)
       marked:
         specifier: 17.0.6
-        version: 17.0.6
+        version: 17.0.6(patch_hash=67c8066a4e380faead9875a08a7023b97fc4a3942fae5dc515bebc78f0bb9309)
       mdast-util-gfm:
         specifier: ^3.1.0
         version: 3.1.0(supports-color@7.2.0)
@@ -10850,7 +10851,7 @@ snapshots:
     dependencies:
       '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
       '@tiptap/pm': 3.35.3
-      marked: 17.0.6
+      marked: 17.0.6(patch_hash=67c8066a4e380faead9875a08a7023b97fc4a3942fae5dc515bebc78f0bb9309)
 
   '@tiptap/pm@3.35.3':
     dependencies:
@@ -13046,7 +13047,7 @@ snapshots:
 
   marked@14.0.0: {}
 
-  marked@17.0.6: {}
+  marked@17.0.6(patch_hash=67c8066a4e380faead9875a08a7023b97fc4a3942fae5dc515bebc78f0bb9309): {}
 
   matcher@3.0.0:
     dependencies:

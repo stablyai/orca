@@ -2133,10 +2133,13 @@
       "unreachable": "No se pudo conectar con Orca Cloud. Comprueba tu conexión e inténtalo de nuevo.",
       "retry": "Reintentar",
       "unlinkTitle": "¿Desvincular {{name}} en {{service}}?",
+      "unlinkNoteTeams": "Los bots compartidos contigo no sabrán que eres tú allí, y tus propios bots dejarán de responder allí hasta que vuelvas a iniciar sesión en Microsoft.",
       "unlinkNoteWorkspace": "Los bots compartidos contigo no sabrán que eres tú en ese espacio de trabajo.",
       "unlinkNote": "Los bots compartidos contigo no sabrán que eres tú en {{service}}.",
       "slackOff": "La vinculación con Slack aún no está disponible.",
-      "unlinkTitleIn": "¿Desvincular {{name}} en {{workspace}}?"
+      "unlinkTitleIn": "¿Desvincular {{name}} en {{workspace}}?",
+      "linkedOn": "Vinculada el {{date}}",
+      "unlinkTitleService": "¿Desvincular {{service}}?"
     },
     "deleteAccount": {
       "groupTitle": "Cuenta de Orca",
@@ -2481,22 +2484,6 @@
           "lan": "lan",
           "noRoute": "no route to host",
           "terminal": "terminal"
-        }
-      },
-      "animationOffload": {
-        "copy": "Los indicadores y pulsos siguen moviéndose sin despertar toda la ventana en cada fotograma. Esto consume menos CPU y batería mientras los agentes trabajan. Reinicia para aplicar.",
-        "killSwitched": "Orca las ha pausado para todos los usuarios debido a un problema conocido.",
-        "paused": "En pausa para esta versión tras varios fallos gráficos. Desactívalas y vuelve a activarlas para intentarlo de nuevo.",
-        "active": "Activas en esta sesión.",
-        "restartBanner": "Reinicia Orca para aplicar el cambio.",
-        "restartNow": "Reiniciar ahora",
-        "title": "Animaciones nativas",
-        "description": "Consume menos CPU y batería en los indicadores y otras animaciones de carga.",
-        "kw": {
-          "spinner": "indicador",
-          "animation": "animación",
-          "battery": "batería",
-          "cpu": "cpu"
         }
       },
       "unifiedSidebar": {
@@ -3572,6 +3559,7 @@
         "provisioningVm": "Aprovisionando VM…",
         "settingUpWorkspace": "Configurando tu espacio de trabajo…",
         "preparingWorkspace": "Preparando el espacio de trabajo…",
+        "creatingNewWorkspace": "Creando un nuevo espacio de trabajo",
         "creatingWorktree": "Creando el worktree…",
         "fetchingBaseBranch": "Obteniendo la rama base…",
         "checkingVmEnvironment": "Comprobando el entorno de la VM…",
@@ -3901,7 +3889,8 @@
           "branch": "era {{branch}}",
           "mr": "era MR !{{number}}",
           "pr": "era PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "El script de configuración o su ajuste de ejecución se modificó en otra parte. Revísalo y vuelve a crear."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "No se pudieron cargar los archivos soltados.",
@@ -22271,7 +22260,6 @@
       "errors": {
         "hostChangedInFlight": "El host cambió mientras {{method}} estaba en curso; actualiza para ver si se ejecutó.",
         "linearFilterUpdateRequired": "Este entorno de ejecución remoto debe actualizarse para filtrar issues de Linear.",
-        "quickOpenUpdateRequired": "La búsqueda de Apertura rápida requiere un host de Orca emparejado más reciente. Actualiza el host remoto y vuelve a conectar.",
         "remoteDownloadUpdateRequired": "La descarga de archivos remotos requiere un servidor de Orca más reciente. Actualiza el servidor headless e inténtalo de nuevo."
       },
       "repoHooks": {
@@ -24823,7 +24811,10 @@
         "updateHostToSwitchAgents": "Cambiar de agente requiere una versión más reciente en {{host}}",
         "hostOff": "En {{host}} todavía no se puede cambiar de agente",
         "serverOff": "En este servidor todavía no se puede cambiar de agente",
-        "hostUnreachable": "No se puede conectar con {{host}}, así que ahora no se puede cambiar de agente"
+        "hostUnreachable": "No se puede conectar con {{host}}, así que ahora no se puede cambiar de agente",
+        "clearUnconfirmed": "Orca no pudo confirmar que el cambio de agente pendiente se hubiera borrado. Revisa el chat.",
+        "clearFailed": "El cambio de agente pendiente no se borró.",
+        "saveFailed": "No se pudo guardar el cambio de agente. Inténtalo de nuevo."
       },
       "attachment": {
         "preview": "Previsualizar archivo adjunto"
@@ -28203,7 +28194,6 @@
       "notSignedIn": "{{agent}} alcanzó su límite de uso. Tienes que volver a iniciar sesión en tus otras cuentas para que Orca pueda cambiar.",
       "couldNotCheck": "No se pudieron comprobar las otras cuentas de {{agent}}, así que este chat sigue en la cuenta actual.",
       "historyCannotMove": "{{agent}} alcanzó su límite de uso, pero este chat no puede continuar en otra cuenta. Inicia un chat nuevo para usar otra.",
-      "onwardMoved": "{{from}} tiene la sesión cerrada. Se cambió a {{to}}.",
       "onwardStopped": "{{from}} tiene la sesión cerrada y no hay otra cuenta de {{agent}} lista. Inicia sesión en {{from}} para continuar.",
       "staysOnProfile": "Este chat permanece en {{from}}. Los chats nuevos usan {{to}}."
     },
@@ -29004,8 +28994,6 @@
       "title": "¿Ajustar Claude Code a tu tema de Orca?",
       "description": "Claude Code en este equipo usaría los colores de tu terminal y seguiría los cambios de tema, también fuera de Orca. Puedes cambiarlo en Ajustes.",
       "accept": "Ajustar tema",
-      "accepted": "La sincronización del tema de Claude Code está activada",
-      "acceptedDescription": "Las sesiones nuevas de Claude Code en este equipo usan tu tema de Orca.",
       "decline": "No, gracias",
       "failed": "No se pudo activar la sincronización del tema de Claude Code",
       "failedDescription": "Actívala en Ajustes."
@@ -30475,6 +30463,8 @@
       "terminalEqualizePaneSizes": "Igualar el tamaño de los paneles",
       "terminalExpandPane": "Expandir / contraer panel",
       "chatFind": "Buscar en el chat",
+      "chatIncreaseEffort": "Aumentar el esfuerzo de razonamiento",
+      "chatDecreaseEffort": "Reducir el esfuerzo de razonamiento",
       "terminalToggleNativeChat": "Cambiar entre la interfaz de chat y el terminal",
       "terminalClosePane": "Cerrar panel activo",
       "terminalCopySessionId": "Copiar ID de sesión",
@@ -30571,11 +30561,6 @@
       "title": "¿Reiniciar Orca en modo de gráficos seguro?",
       "message": "El proceso de gráficos de Orca ha fallado repetidamente.",
       "detail": "El modo de gráficos seguro desactiva la aceleración por hardware y WebGL para esta versión de Orca. Los terminales y el contenido 3D pueden mostrarse más lentamente. Seguir ejecutando no cambia la configuración de gráficos."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Reiniciar",
-      "title": "¿Reiniciar Orca sin las animaciones nativas?",
-      "detail": "Las animaciones nativas son experimentales y pueden ser la causa. Permanecen desactivadas desde el próximo inicio hasta que Orca se actualice o vuelvas a activarlas en Ajustes."
     }
   },
   "profileState": {
@@ -31181,6 +31166,8 @@
     "contactBot": "Bot",
     "reasoning": "Razonamiento",
     "openInTerminal": "Abrir en terminal",
+    "commandNotRunnable": "El comando no se puede ejecutar",
+    "otherAgents": "Otros agentes",
     "terminalIgnoresModel": "{{agent}} usa su propio modelo en la terminal. Tu selección se aplica a los chats.",
     "bots": "Bots",
     "models": "Modelos",
@@ -35865,7 +35852,7 @@
       "shareWithTeammates": "Compartir con compañeros…",
       "addLabel": "Agregar personas",
       "done": "Listo",
-      "emailNotSent": "Correo aún no enviado",
+      "emailNotSent": "Correo no enviado",
       "invite": "Invitar a {{email}}",
       "inviteActions": "Acciones de invitación para {{name}}",
       "invited": "Invitado",
