@@ -1,11 +1,13 @@
 // Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
 import { memo, useId } from 'react'
-import { Check, Clock, X } from 'lucide-react'
+import { Check, Clock, MoreHorizontal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useMenuPointerExitClose } from '@/components/ui/menu-pointer-exit-close'
@@ -13,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
-import { botItemActivityAt, type BotItem } from '../../../../../../shared/bots/items/bot-items'
+import { botItemActivityAt, formatBotItemNumber, type BotItem } from '#shared/bots/items/bot-items'
 import {
   sameBotItemSearchMatch,
   type BotItemSearchMatch
@@ -163,10 +165,13 @@ function BotItemRowView({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
-  // Done here would discard the unanswered question; the item's own view can still close it.
+  // An × beside a question can look like dismissing it. Name the whole item before canceling it.
   const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
   const doneLabel = t('bots.items.row.done', 'Done')
-  const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
+  const menuLabel = asksOwner
+    ? t('bots.items.row.more', 'More')
+    : t('bots.items.snooze.menu', 'Snooze')
+  const MenuIcon = asksOwner ? MoreHorizontal : Clock
   const cancelLabel = t('bots.items.row.cancel', 'Cancel')
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
   const wait = !snoozed && item.status === 'waiting' ? item.wait : null
@@ -332,37 +337,50 @@ function BotItemRowView({
                   <Button
                     variant="ghost-on-accent"
                     size="icon-xs"
-                    aria-label={snoozeLabel}
+                    aria-label={menuLabel}
                     tabIndex={tabbable ? undefined : -1}
                   >
-                    <Clock className="size-3.5" />
+                    <MenuIcon className="size-3.5" />
                   </Button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
-                {snoozeLabel}
+                {menuLabel}
               </TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end" {...menu.contentProps}>
-              <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} inSubmenu={false} />
+              <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} inSubmenu={asksOwner} />
+              {asksOwner ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => onAction(item, { kind: 'cancel' })}>
+                    <X />
+                    {t('bots.items.row.cancelItem', 'Cancel item {{number}}', {
+                      number: formatBotItemNumber(item.number)
+                    })}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost-on-accent"
-                size="icon-xs"
-                aria-label={cancelLabel}
-                tabIndex={tabbable ? undefined : -1}
-                onClick={() => onAction(item, { kind: 'cancel' })}
-              >
-                <X className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {cancelLabel}
-            </TooltipContent>
-          </Tooltip>
+          {asksOwner ? null : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost-on-accent"
+                  size="icon-xs"
+                  aria-label={cancelLabel}
+                  tabIndex={tabbable ? undefined : -1}
+                  onClick={() => onAction(item, { kind: 'cancel' })}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {cancelLabel}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </span>
       )}
     </div>

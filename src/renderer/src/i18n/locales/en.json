@@ -34846,6 +34846,7 @@
       },
       "row": {
         "cancel": "Cancel",
+        "cancelItem": "Cancel item {{number}}",
         "done": "Done",
         "more": "More",
         "select": "Select {{title}}",
