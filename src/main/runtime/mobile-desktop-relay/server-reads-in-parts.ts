@@ -54,6 +54,7 @@ type ServerReads = {
   queue: Promise<unknown>
   // Aborted when the server is forgotten: a floor wait ends and no read is sent.
   retired: AbortController
+  contact?: AbortController
 }
 
 function jittered(ms: number): number {
@@ -108,7 +109,20 @@ export class ServerReadsInParts {
     return (this.servers.get(environmentId)?.floorAt ?? 0) > performance.now()
   }
 
+  contactSignal(environmentId: string): AbortSignal {
+    return (this.serverFor(environmentId).contact ??= new AbortController()).signal
+  }
+
+  loseContact(environmentId: string): void {
+    const server = this.servers.get(environmentId)
+    if (server?.contact) {
+      server.contact.abort()
+      server.contact = undefined
+    }
+  }
+
   forget(environmentId: string): void {
+    this.loseContact(environmentId)
     this.servers.get(environmentId)?.retired.abort()
     this.servers.delete(environmentId)
   }

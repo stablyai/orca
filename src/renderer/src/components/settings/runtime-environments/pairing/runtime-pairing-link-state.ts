@@ -60,6 +60,7 @@ export const runtimePairingLinkCache: {
   customAddress: string
   intent: RuntimePairingIntent
   generatedAddress: string | null
+  generatedReach: RuntimePairingReach | null
   runtimePairingUrl: string | null
   webClientUrl: string | null
   runtimePairingDeviceId: string | null
@@ -70,6 +71,7 @@ export const runtimePairingLinkCache: {
   customAddress: '',
   intent: 'another',
   generatedAddress: null,
+  generatedReach: null,
   runtimePairingUrl: null,
   webClientUrl: null,
   runtimePairingDeviceId: null,
@@ -83,11 +85,13 @@ export function clearGeneratedRuntimePairingLink(): void {
   runtimePairingLinkCache.runtimePairingDeviceId = null
   runtimePairingLinkCache.grantStatus = 'unknown'
   runtimePairingLinkCache.generatedAddress = null
+  runtimePairingLinkCache.generatedReach = null
   runtimePairingLinkCache.expiresAt = null
 }
 
 export function cacheGeneratedRuntimePairingLink(args: {
   address: string
+  reach: RuntimePairingReach
   pairingUrl: string
   webClientUrl: string | null
   deviceId: string
@@ -98,6 +102,7 @@ export function cacheGeneratedRuntimePairingLink(args: {
   runtimePairingLinkCache.runtimePairingDeviceId = args.deviceId
   runtimePairingLinkCache.grantStatus = 'unknown'
   runtimePairingLinkCache.generatedAddress = args.address
+  runtimePairingLinkCache.generatedReach = args.reach
   runtimePairingLinkCache.expiresAt = args.expiresAt
 }
 

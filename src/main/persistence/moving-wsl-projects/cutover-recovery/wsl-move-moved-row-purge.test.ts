@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   MOVED_REPO_PATH,
   seedRecordedWslMove
@@ -109,4 +109,10 @@ it('keeps every row while the moved-chat record is unreadable', async () => {
   markWslMovedChatRecordUnreadable()
 
   expect(planWslMovedRowPurge(plan)).toEqual([])
+})
+
+it('keeps a row while a workspace of its move stayed here', async () => {
+  const stayed = { unmovedWorktreePaths: ['Z:\\trees\\wt'] }
+  const cutovers = [wslMoveCutoverFixture('move-1', 'retained', stayed)]
+  expect(planWslMovedRowPurge(await input({ cutovers }))).toEqual([])
 })

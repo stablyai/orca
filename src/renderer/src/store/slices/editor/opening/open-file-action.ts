@@ -2,11 +2,16 @@ import { editorPlacementIntent } from '../tabs/editor-placement-intent'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import { editorTabContentTypeForMode } from '../tabs/editor-tab-content-type'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '../../../../lib/links/placement/link-open-intent'
-import { EDITOR_FOCUS_REQUEST_TTL_MS } from '../types/pending-editor-reveal'
-import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
+import { createEditorFocusRequest } from '../focus/editor-focus-reveal'
+import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
+import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { notifyEditorFileChosen } from './editor-file-chosen'
+import { isTabShownElsewhere } from './open-in-window-showing-file'
 import { applyOpenFileToState } from './open-file-apply'
 import type { OpenFileApplyScratch } from './open-file-apply'
 import {
+  afterPendingGroupOpens,
   afterPendingTab,
   pendingTabGroupId
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
@@ -27,12 +32,15 @@ export function createOpenFileAction(
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: OpenFileOptions | undefined,
     linkIntent: EditorOpenLinkIntent | null,
-    /** The view once it is drawn; null when none was. */
-    onShown?: (result: EditorOpenResult | null) => void,
+    /** The view once it is drawn; null when none was, with the file's id if another window shows it. */
+    onShown?: (result: EditorOpenResult | null, fileIdElsewhere?: string) => void,
     alias?: OpenFile
   ): { fileId: string; result: EditorOpenResult | null } => {
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
-    const intent = editorPlacementIntent(get, editorItemWorktreeId)
+    const intent = editorPlacementIntent(get, editorItemWorktreeId, {
+      action: 'openFile',
+      args: [file, options]
+    })
     const scratch: OpenFileApplyScratch = {
       editorItemFileId: file.filePath,
       editorItemTargetGroupId: options?.targetGroupId,
@@ -45,12 +53,33 @@ export function createOpenFileAction(
         return patch
       }
       intent.register(scratch.editorItemFileId)
+      const created = options?.newlyCreated
+        ? patch.openFiles?.find((open) => open.id === scratch.editorItemFileId)
+        : undefined
+      const createdId = created && editorBufferIdForFile(created, s)
       // Why: a heading anchor belongs to the link open that armed it after this; a later open must not jump to it.
-      return { ...patch, pendingMarkdownAnchor: null }
+      return {
+        ...patch,
+        ...(createdId === undefined
+          ? {}
+          : {
+              editorBufferKept: dropKeptLateEdits(
+                s.editorBufferKept,
+                (_workspace, recordId) => recordId === createdId
+              )
+            }),
+        pendingMarkdownAnchor: null
+      }
     })
     if (scratch.refused) {
       intent.finish(null)
       return { fileId: scratch.editorItemFileId, result: null }
+    }
+    if (options?.selection !== 'none') {
+      if (options?.selection !== 'background') {
+        noteUserFilePick(scratch.editorItemFileId)
+      }
+      notifyEditorFileChosen(scratch.editorItemFileId)
     }
     // Why: a reentrant update may remove the chosen group after selection; never recreate it.
     if (
@@ -75,6 +104,13 @@ export function createOpenFileAction(
           options?.groupIndex
         )
       ) ?? scratch.editorItemFileId
+    const { splitGroupId } = scratch
+    if (splitGroupId) {
+      // Why: main may answer with a tab another window shows, which never fills the split.
+      afterPendingGroupOpens(splitGroupId, () =>
+        get().closeEmptyGroup(editorItemWorktreeId, splitGroupId)
+      )
+    }
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
     // Why after: a new tab is drawn only with main's frame.
     afterPendingTab(editorItemViewStateId, (shownId) => {
@@ -83,19 +119,16 @@ export function createOpenFileAction(
         onShown?.(null)
         return
       }
+      if (scratch.recordPreviewMainReplaced) {
+        set(scratch.recordPreviewMainReplaced)
+      }
       if (options?.focusEditor) {
         set({
-          pendingEditorFocusRequest: {
+          pendingEditorFocusRequest: createEditorFocusRequest({
             fileId: scratch.editorItemFileId,
-            worktreeId: editorItemWorktreeId,
-            viewStateId: shownId,
-            focusedAtOpen:
-              typeof document === 'undefined' || !document.activeElement
-                ? null
-                : new WeakRef(document.activeElement),
-            expiresAt: Date.now() + EDITOR_FOCUS_REQUEST_TTL_MS,
-            token: takeNextEditorFocusRequestToken()
-          }
+            worktreeId: file.worktreeId,
+            viewStateId: shownId
+          })
         })
       }
       // Why: openWorkspaceEditorItem falls back to the file id when no tab exists; that is not a view.
@@ -105,7 +138,11 @@ export function createOpenFileAction(
       settled.result = view
         ? { fileId: scratch.editorItemFileId, viewStateId: view.id, groupId: view.groupId }
         : null
-      onShown?.(settled.result)
+      const isElsewhere =
+        !view &&
+        shownId !== editorItemViewStateId &&
+        isTabShownElsewhere(get(), editorItemWorktreeId, shownId)
+      onShown?.(settled.result, isElsewhere ? scratch.editorItemFileId : undefined)
     })
     // A tab main has yet to draw: the view the window proposed, shown once its frame is in.
     const proposedGroupId =
@@ -203,12 +240,12 @@ export function createOpenFileAction(
           file,
           { ...options, focusEditor: true },
           intent,
-          (result) => {
+          (result, fileIdElsewhere) => {
             // Why: created and reused views must land identically; creating in another group leaves focus behind.
             if (result) {
               get().focusGroup?.(file.worktreeId, result.groupId)
             }
-            onShown?.(result)
+            onShown?.(result, fileIdElsewhere)
           },
           alias
         ).result

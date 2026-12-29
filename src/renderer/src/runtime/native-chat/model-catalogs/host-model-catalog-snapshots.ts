@@ -11,7 +11,7 @@ import { structuredAgentSessionHostKey } from '../host-capabilities/structured-a
 
 // Per host and agent; absence or an account-setting change drops them.
 const snapshots = new Map<string, HostModelCatalogSnapshot>()
-// Bumped when a host's answers are dropped, so a preload sent before then records nothing.
+// Bumped when all of a host's answers are dropped, so a preload sent before then records nothing.
 let nextGeneration = 1
 const generations = new Map<string, number>()
 const hostWideGenerations = new Map<string, number>()
@@ -89,8 +89,8 @@ export function forgetHostModelCatalogSnapshots(
     notifyForgottenListeners(hostKey, undefined, options)
     return
   }
-  generations.set(hostKey, nextGeneration++)
   if (!agents) {
+    generations.set(hostKey, nextGeneration++)
     hostWideGenerations.set(hostKey, (hostWideGenerations.get(hostKey) ?? 0) + 1)
     if (options?.refreshChats) {
       hostWideRefreshGenerations.set(hostKey, (hostWideRefreshGenerations.get(hostKey) ?? 0) + 1)
@@ -138,6 +138,14 @@ export function hostModelCatalogAgentGeneration(
   )
 }
 
+/** Changes whenever a chat or picker records a listed workspace-scoped answer for this host and agent. */
+export function hostModelCatalogAgentAnswerRevision(
+  target: RuntimeClientTarget,
+  agent: string
+): number {
+  return chatAnswers.get(snapshotKey(structuredAgentSessionHostKey(target), agent)) ?? 0
+}
+
 /** Changes only when this host's catalog for `agent` (or the whole host) was explicitly refreshed. */
 export function hostModelCatalogRefreshGeneration(
   target: RuntimeClientTarget,
@@ -178,14 +186,12 @@ export async function preloadHostModelCatalogSnapshots(
     agents.map((agent) => {
       const key = snapshotKey(hostKey, agent)
       const answersAtSend = chatAnswers.get(key) ?? 0
-      return callStructuredAgentSession<AgentSessionModelCatalogResult>(
-        target,
-        'agentSession.modelCatalog',
-        { agent, ...options }
-      )
+      const dropsAtSend = agentGenerations.get(key) ?? 0
+      return callStructuredAgentSession(target, 'agentSession.modelCatalog', { agent, ...options })
         .then((catalog) => {
           if (
             generations.get(hostKey) === generation &&
+            (agentGenerations.get(key) ?? 0) === dropsAtSend &&
             (chatAnswers.get(key) ?? 0) === answersAtSend
           ) {
             recordHostModelCatalogSnapshot(target, agent, null, catalog)
@@ -194,15 +200,4 @@ export async function preloadHostModelCatalogSnapshots(
         .catch(() => undefined)
     })
   )
-}
-
-export function resetHostModelCatalogSnapshotsForTests(): void {
-  nextGeneration = 1
-  snapshots.clear()
-  generations.clear()
-  hostWideGenerations.clear()
-  agentGenerations.clear()
-  hostWideRefreshGenerations.clear()
-  agentRefreshGenerations.clear()
-  chatAnswers.clear()
 }

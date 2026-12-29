@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   Pressable,
@@ -23,7 +24,6 @@ import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-p
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import {
   TERMINAL_ACCESSORY_KEY_DEFINITIONS,
@@ -72,17 +72,15 @@ const KEY_ICONS = new Map<string, LucideIcon>([
 const MODIFIER_LABELS: Record<TerminalToolbarModifierId, string> = { ctrl: 'Ctrl', alt: 'Alt' }
 
 export type MobileTerminalToolbarController = Pick<
-  MobileSessionController,
-  | 'canPaste'
-  | 'canSend'
-  | 'customKeys'
+  MobileSessionGroups,
+  | 'tabState'
+  | 'terminalState'
+  | 'keyPreferences'
+  | 'liveInput'
+  | 'terminalSend'
+  | 'accessorySelection'
+  | 'attachments'
   | 'dockKeys'
-  | 'handlePaste'
-  | 'handleAccessoryKey'
-  | 'setDeleteKeyTarget'
-  | 'toolbarItemIds'
-  | 'cancelAccessoryRepeat'
-  | 'activeHandle'
 > &
   TerminalHistorySendController
 
@@ -129,16 +127,12 @@ export function MobileTerminalToolbar({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  const {
-    canPaste,
-    canSend,
-    customKeys,
-    dockKeys,
-    handlePaste,
-    handleAccessoryKey,
-    setDeleteKeyTarget,
-    toolbarItemIds
-  } = controller
+  const { canPaste } = controller.terminalState
+  const { canSend } = controller.liveInput
+  const { customKeys, setDeleteKeyTarget, toolbarItemIds } = controller.keyPreferences
+  const { dockKeys } = controller
+  const { handlePaste } = controller.attachments
+  const { handleAccessoryKey } = controller.terminalSend
   const [padOpen, setPadOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [padAnchor, setPadAnchor] = useState<number | null>(null)
@@ -167,7 +161,7 @@ export function MobileTerminalToolbar({
   // the agent's keys are always in Shortcuts.
   const room = viewportWidth - toolbarItemsWidth(items, customById)
   // Closing the pad unmounts its keys without onPressOut, so a held arrow or ⌫ stops here.
-  const { cancelAccessoryRepeat } = controller
+  const { cancelAccessoryRepeat } = controller.accessorySelection
   useEffect(() => (padShown ? cancelAccessoryRepeat : undefined), [padShown, cancelAccessoryRepeat])
   const agentKeysShown = smartKeys !== null && agentKeysWidth(smartKeys, t) <= room
   const fillKeyIds = agentKeysShown
@@ -407,7 +401,7 @@ export function MobileTerminalToolbar({
       </View>
       <MobileTerminalHistorySheet
         visible={historyOpen}
-        activeHandle={controller.activeHandle}
+        activeHandle={controller.tabState.activeHandle}
         canSend={canSend}
         isBracketedPaste={() => isActiveTerminalBracketedPaste(controller)}
         onClose={() => setHistoryOpen(false)}

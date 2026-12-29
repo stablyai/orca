@@ -18,7 +18,7 @@ export async function readFolderFromHost(
   })
   try {
     return (
-      await callHostRoute<{ folderWorkspace: FolderWorkspace | null }>(
+      await callHostRoute(
         route,
         'folderWorkspace.show',
         { folderWorkspaceId },
@@ -31,11 +31,8 @@ export async function readFolderFromHost(
     }
   }
   // Older servers can only list the whole catalog.
-  const { folderWorkspaces } = await callHostRoute<{ folderWorkspaces: FolderWorkspace[] }>(
-    route,
-    'folderWorkspace.list',
-    undefined,
-    { timeoutMs: 15_000 }
-  )
+  const { folderWorkspaces } = await callHostRoute(route, 'folderWorkspace.list', undefined, {
+    timeoutMs: 15_000
+  })
   return folderWorkspaces.find((row) => row.id === folderWorkspaceId) ?? null
 }

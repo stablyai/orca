@@ -38,3 +38,31 @@ it('keeps each HTML page whole when a case-insensitive disk folds their names to
     { name: 'σοσ.html', body: 'σοσ' }
   ])
 })
+
+it('names a page from its title text, not from the character references that spell it', async () => {
+  const text =
+    '```html\n<!doctype html>\n<html><head><title>Q&amp;A: Bob&#39;s &#x43;af&#xE9; plan</title></head><body>x</body></html>\n```'
+  const stage = async (files: LocalFile[]) => files.map((file) => file.name)
+
+  await expect(replyWithHtmlPages(text, stage, async (names) => names)).resolves.toStrictEqual({
+    files: 1,
+    sent: ['q-a-bob-s-café-plan.html']
+  })
+})
+
+it('names pages from titles with comparison signs and never after a Windows device', async () => {
+  const text = [
+    '<title data-test="a > b">Budget < $500</title  >',
+    '<!-- <title> --><script>"<title>"</script><title>Report</title>',
+    '<title>COM¹</title>',
+    '<title>com1</title>'
+  ]
+    .map((head) => `\`\`\`html\n<html><head>${head}</head></html>\n\`\`\``)
+    .join('\n')
+  const stage = async (files: LocalFile[]) => files.map((file) => file.name)
+
+  await expect(replyWithHtmlPages(text, stage, async (names) => names)).resolves.toStrictEqual({
+    files: 4,
+    sent: ['budget-500.html', 'report.html', '_com1.html', '_com1-2.html']
+  })
+})

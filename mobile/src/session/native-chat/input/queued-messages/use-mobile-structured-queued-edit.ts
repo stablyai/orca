@@ -10,7 +10,6 @@ import {
   useRef,
   useState
 } from 'react'
-import type { AgentSessionQueuedMessageUpdateResult } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { agentSessionSendBodyFingerprint } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { queuedMessageWithEdit } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
@@ -98,7 +97,7 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
     function settleResult(
       edit: Edit,
       attempt = edit.attempt,
-      result?: Awaited<ReturnType<typeof mutate<AgentSessionQueuedMessageUpdateResult>>>
+      result?: Awaited<ReturnType<typeof mutate<'agentSession.queuedMessageUpdate'>>>
     ) {
       if (edit.closed || edit.attempt !== attempt || (!result && mobileQueuedEditSaving(edit))) {
         return false
@@ -200,7 +199,7 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
     }
     edit.attempt = attempt
     render(edit)
-    const result = await mutate<AgentSessionQueuedMessageUpdateResult>(
+    const result = await mutate(
       'agentSession.queuedMessageUpdate',
       'agentSession.queuedMessageUpdate',
       { messageId: edit.messageId, expectedBodyFingerprint: attempt.expected, ...fields },

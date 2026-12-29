@@ -8,8 +8,8 @@ import {
   resumeStatusFromHookRow,
   type TrackedHookStatus
 } from '../stop/hook-status-resume-records'
-import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/server-status-identity'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 
 function makeEnrichedStatus(
   overrides: Partial<EnrichedAgentHookEventPayload>
@@ -29,6 +29,17 @@ function makeEnrichedStatus(
   }
 }
 
+const UNBOUND_RUNTIME: Parameters<AgentStatusObservedPaneIdentityCapture['attach']>[0] = {
+  parts: {
+    records: { getTerminalProcessIncarnation: () => null },
+    agents: {
+      getAgentStatusTerminalHandleForPaneKey: () => undefined,
+      getAgentStatusOrchestrationContextForPaneKey: () => undefined
+    },
+    launches: { clearSavedTerminalLaunchOnAgentHook: () => {} }
+  }
+}
+
 function replayThroughResume(capture: AgentStatusObservedPaneIdentityCapture): {
   replayedSessionIds: (string | undefined)[]
   lastSessionId: string | undefined
@@ -36,11 +47,7 @@ function replayThroughResume(capture: AgentStatusObservedPaneIdentityCapture): {
   const previousByPane = new Map<string, TrackedHookStatus>()
   const replayedSessionIds: (string | undefined)[] = []
   capture.attach(
-    {
-      getAgentStatusTerminalHandleForPaneKey: () => undefined,
-      getAgentStatusOrchestrationContextForPaneKey: () => undefined,
-      getTerminalProcessIncarnation: () => null
-    },
+    UNBOUND_RUNTIME,
     (enriched) => {
       const row = toAgentStatusIpcPayload(enriched)
       const resume = resumeStatusFromHookRow(row, previousByPane.get(row.paneKey))
@@ -233,18 +240,11 @@ describe('AgentStatusObservedPaneIdentityCapture', () => {
       )
     }
     const replayedStates: string[] = []
-    sleepCapture.attach(
-      {
-        getAgentStatusTerminalHandleForPaneKey: () => undefined,
-        getAgentStatusOrchestrationContextForPaneKey: () => undefined,
-        getTerminalProcessIncarnation: () => null
-      },
-      (enriched) => {
-        if (!enriched.providerSessionOnly) {
-          replayedStates.push(enriched.payload.state)
-        }
+    sleepCapture.attach(UNBOUND_RUNTIME, (enriched) => {
+      if (!enriched.providerSessionOnly) {
+        replayedStates.push(enriched.payload.state)
       }
-    )
+    })
     expect(replayedStates).toEqual(['working', 'done'])
 
     const aliasCapture = new AgentStatusObservedPaneIdentityCapture(
@@ -273,18 +273,11 @@ describe('AgentStatusObservedPaneIdentityCapture', () => {
       )
     }
     const replayedAgents: (string | undefined)[] = []
-    aliasCapture.attach(
-      {
-        getAgentStatusTerminalHandleForPaneKey: () => undefined,
-        getAgentStatusOrchestrationContextForPaneKey: () => undefined,
-        getTerminalProcessIncarnation: () => null
-      },
-      (enriched) => {
-        if (!enriched.providerSessionOnly) {
-          replayedAgents.push(enriched.payload.agentType)
-        }
+    aliasCapture.attach(UNBOUND_RUNTIME, (enriched) => {
+      if (!enriched.providerSessionOnly) {
+        replayedAgents.push(enriched.payload.agentType)
       }
-    )
+    })
     expect(replayedAgents).toContain('claude')
   })
 })

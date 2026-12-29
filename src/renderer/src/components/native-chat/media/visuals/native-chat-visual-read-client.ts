@@ -1,12 +1,11 @@
 // Revalidate every mount against the owner host; cache revisions to spare bytes, never failures.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   AGENT_SESSION_VISUAL_READ_ERRORS,
-  type AgentSessionReadVisualImageResult,
   type AgentSessionReadVisualResult,
   type AgentSessionVisualReadError
 } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
@@ -74,14 +73,14 @@ export function nativeChatVisualImageCall(
 ): NativeChatVisualImageCall {
   return async (params) => {
     try {
-      return await callRuntimeRpc<AgentSessionReadVisualImageResult>(
+      return await callRuntimeRpc(
         target,
         'agentSession.readVisualImage',
         { ...scope, ...params },
         { timeoutMs: READ_TIMEOUT_MS }
       )
     } catch (error) {
-      return hasRuntimeRpcErrorCode(error, 'method_not_found') ? 'unsupported' : 'unreachable'
+      return isMethodMissing(error, HOSTS_BEFORE.v1_4_292) ? 'unsupported' : 'unreachable'
     }
   }
 }
@@ -166,7 +165,7 @@ async function readOnce(
 ): Promise<NativeChatVisualReadOutcome> {
   const known = cache.get(key)?.revision
   try {
-    const result = await callRuntimeRpc<AgentSessionReadVisualResult>(
+    const result = await callRuntimeRpc(
       identity.target,
       'agentSession.readVisual',
       {
@@ -182,7 +181,7 @@ async function readOnce(
       cache.delete(key)
       return interpret(
         key,
-        await callRuntimeRpc<AgentSessionReadVisualResult>(
+        await callRuntimeRpc(
           identity.target,
           'agentSession.readVisual',
           { sessionId: identity.sessionId, file: identity.file },

@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
   }
 }))
 // A group room run's one turn, the member session the automation names.
-vi.mock('../bots/bot-group-turn-reservation', () => ({
+vi.mock('../bots/groups/bot-group-turn-reservation', () => ({
   reserveGroupTurns: async (
     ...[, , , , botIds]: [unknown, unknown, unknown, unknown, string[]]
   ) => ({
@@ -71,7 +71,7 @@ function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>
       await afterCommit
       return { ok: true }
     },
-    revealSession: () => new Promise(() => {})
+    reads: { revealSession: () => new Promise(() => {}) }
   } as unknown as Parameters<typeof setStructuredAgentSessionHost>[0]
   setStructuredAgentSessionHost(host)
   return committed
@@ -83,23 +83,31 @@ async function reusedChatService() {
     reuseSession: true
   })
   const previous: AutomationRun = {
-    ...store.createAutomationRun(automation, Date.parse('2026-11-30T09:00:00Z'), 'scheduled'),
+    ...store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:00:00Z'),
+      'scheduled'
+    ),
     sessionKind: 'chat',
     chatSessionId: 'chat-1'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse reads only these before its send
   const runtime = {
-    openAgentSessionRecordStore: async () => ({
-      readOnly: false,
-      selectWritableRecord: () => ({ kind: 'writable' }),
-      isSessionUnreadable: () => false,
-      getConversation: () => ({
-        provider: 'claude',
-        location: { workspaceId: 'r1::wt1' },
-        currentFence: 1
-      })
-    }),
-    ensureStructuredAgentSessionHost: async () => {}
+    parts: {
+      host: {
+        openAgentSessionRecordStore: async () => ({
+          readOnly: false,
+          selectWritableRecord: () => ({ kind: 'writable' }),
+          isSessionUnreadable: () => false,
+          getConversation: () => ({
+            provider: 'claude',
+            location: { workspaceId: 'r1::wt1' },
+            currentFence: 1
+          })
+        })
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
   const service = new AutomationService(store, {
     terminalLauncher: {

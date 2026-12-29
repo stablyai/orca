@@ -1,7 +1,8 @@
+import type { AgentUsageLimitsPart } from '../../runtime/agent-session/agent-usage-limits-part'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 import type { Store } from '../../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeAccountController } from '../../runtime/agent-session/environment/runtime-account-controller'
 import type {
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
@@ -14,6 +15,7 @@ import type {
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
+import type { CodexRuntimeAuthSync } from '../../providers/accounts/agent-auth-restart-preservation'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { createCodexSessionResumeLaunchPreparation } from '../../codex/history/resume/codex-session-resume-launch-preparation'
 import { prepareCodexAiVaultSessionResume } from '../../codex/history/resume/codex-ai-vault-session-resume'
@@ -27,6 +29,7 @@ type StructuredLaunchInput = Parameters<
 >[0]
 
 type OrcadAccountServices = {
+  codexRuntimeHome: CodexRuntimeAuthSync
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
   prepareClaudeAuth: PrepareClaudeAuth
   /** Pin auto-resume to the account home that recorded the session. */
@@ -42,14 +45,14 @@ type OrcadAccountServices = {
     ) => Promise<AiVaultPrepareSessionResumeResult>
   }
   listCodexSessionHomes: () => string[]
-  attachToRuntime: (
-    runtime: Pick<
-      OrcaRuntimeService,
-      | 'setAccountServices'
-      | 'setCommitMessageAgentEnvironmentResolvers'
-      | 'getAutomaticSwitchRuntime'
-    >
-  ) => void
+  attachToRuntime: (runtime: {
+    parts: {
+      host: {
+        accounts: Pick<RuntimeAccountController, 'setServices' | 'setCommitMessageAgentEnvironment'>
+      }
+      usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'>
+    }
+  }) => void
 }
 
 /** WSL accounts remain desktop-owned, including pushed CODEX_HOME and structured launch selection. */
@@ -84,18 +87,19 @@ export function createOrcadAccountServices(args: {
   })
   const prepareClaudeAuth: PrepareClaudeAuth = (target) =>
     services.claudeRuntimeAuth.prepareForClaudeLaunch(target)
-  let attachedRuntime: Pick<OrcaRuntimeService, 'getAutomaticSwitchRuntime'> | null = null
+  let usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'> | null = null
   const resumeLaunch = createCodexSessionResumeLaunchPreparation({
     getRuntimeHome: () => codexRuntimeHome,
     getSettings: () => store.getSettings(),
     getRateLimits: () => services.rateLimits,
     advanceBlockedSelection: async (input) =>
-      (await attachedRuntime
+      (await usageLimits
         ?.getAutomaticSwitchRuntime()
         .adapters.get('codex')
         ?.advanceBlockedSelectionForResume?.(input)) ?? false
   })
   return {
+    codexRuntimeHome,
     prepareCodexHome,
     prepareClaudeAuth,
     // Client-owned sessions live outside the host’s trusted home list.
@@ -147,13 +151,13 @@ export function createOrcadAccountServices(args: {
     },
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
     attachToRuntime: (runtime) => {
-      attachedRuntime = runtime
-      runtime.setAccountServices({
+      usageLimits = runtime.parts.usageLimits
+      runtime.parts.host.accounts.setServices({
         claudeAccounts: services.claudeAccounts,
         codexAccounts: services.codexAccounts,
         rateLimits: services.rateLimits
       })
-      runtime.setCommitMessageAgentEnvironmentResolvers({
+      runtime.parts.host.accounts.setCommitMessageAgentEnvironment({
         prepareForCodexLaunch: prepareCodexHome,
         prepareForClaudeLaunch: prepareClaudeAuth,
         resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())

@@ -16,9 +16,9 @@ import {
   mergeWorkspaceCleanupRulesInput
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { buildHeldFileAncestorKeySet } from '../../bots/bot-item-file-path-containment'
-import { readActiveBotItemCleanupHolds } from '../../bots/bot-items-cleanup-holds-read'
-import { BotItemsStore } from '../../bots/bot-items-store'
+import { buildHeldFileAncestorKeySet } from '../../bots/items/bot-item-file-path-containment'
+import { readActiveBotItemCleanupHolds } from '../../bots/items/bot-items-cleanup-holds-read'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import {
@@ -29,8 +29,8 @@ import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   hasOpenOrUnverifiedReviewHold
-} from './workspace-cleanup-bot-holds'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldHost
@@ -543,14 +543,21 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     const runner = new WorkspaceCleanupRunner({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
-        onClientEvent: () => () => {},
-        getWorktreePs: async () => {
-          await psGate
-          return { truncated: false, worktrees: [] }
-        },
-        getExistingOrchestrationDb: () => null,
-        listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),
-        notifyWorkspaceCleanupRunFinished: notifySpy
+        parts: {
+          orchestration: { getExistingOrchestrationDb: () => null },
+          host: { readStoreInstallationId: async () => undefined },
+          commands: {
+            hostPRCache: null,
+            listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
+          },
+          events: {
+            clientEvents: { on: () => () => {} },
+            notifyWorkspaceCleanupRunFinished: notifySpy
+          },
+          overview: {
+            getWorktreePs: () => psGate.then(() => ({ truncated: false, worktrees: [] }))
+          }
+        }
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
         getRepos: () => [repo],

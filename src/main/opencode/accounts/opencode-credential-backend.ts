@@ -21,10 +21,6 @@ const probes = new Map<
 >()
 const MAX_PROBES = 32
 
-export function resetOpenCodeCredentialBackendProbes(): void {
-  probes.clear()
-}
-
 /** managedCopy: no CLI on this host's PATH, so Orca's own copy answered. */
 type OpenCodeCredentialBackendDetection = {
   backend: OpenCodeCredentialBackend

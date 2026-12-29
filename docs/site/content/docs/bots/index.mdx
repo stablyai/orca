@@ -30,6 +30,10 @@ Each bot has a name, a purpose, a memory and automations, and lives in a folder 
 
 In the sidebar's **Bots** section, select **+**, then **New folder**. Use the folder's **…** menu to add bots or group chats, or right-click one and choose **Move to folder**. Drag rows between folders; with manual sorting, you can also drop them before or after other bots and folders in the same order. The folder menu lets you change its icon, rename it, move it, or delete it; deleting a folder keeps its bots and conversations. Folded folders show how many items need you, and sidebar search still finds their contents. Folders are saved on this computer.
 
+To create a bot directly in a folder, use the folder's **…** menu. Choose **Pin** from a bot, group chat or folder menu to keep it at the top of the sidebar, and drag pins to reorder them. Choose **Unpin** to remove one from the pinned section.
+
+Badges on sidebar rows count requests that need you. Select a folder's count to review a request without expanding the folder. See [Notifications & Inbox](/docs/notifications) for more ways to find requests.
+
 ## Change its launch settings
 
 Use the agent picker in a bot's **Home Chat** to change its agent. After you confirm, the conversation continues with the new agent and the choice becomes the bot's default for automations and new chats. Its conversation, memory, skills, tools and items stay available; other existing chats keep their agent. You can also switch the Home Chat agent from your phone. See [Mobile companion](/docs/mobile).
@@ -49,13 +53,15 @@ A bot you start from scratch greets you and asks what to work on first. Answer w
 
 The bot looks at what that task needs, does one small piece of it right away and shows you the result. Then it writes down what it's for, so every later chat starts from the same place. It keeps what it learns in its memory, so you can start a new chat for each job without repeating yourself.
 
-For code changes, the bot hands the work to a worker: a Claude Code or Codex session in its own new workspace (a git worktree), so its changes stay out of your checkout. Workers show up under the bot in the sidebar, and their pull requests come back to the bot.
+By default, the bot hands code work to a worker: a Claude Code or Codex session in its own new workspace (a git worktree), so its changes stay out of your checkout. Workers show up under the bot in the sidebar, and their pull requests come back to the bot.
+
+In **Settings → Bots**, turn off **Use worker agents** if you want bots on that computer to do code work themselves. Turn off **Track tasks and questions** to keep tasks and questions in chat instead of listing them under **Needs you** and **In progress**. You can also change either choice in an individual bot's settings, including from your phone. A bot's own choice overrides its computer's default.
 
 A template comes with a purpose and, for some, abilities and schedules. Its schedules start turned off. Its automations and connectors are set up in the bot's first chat, once you pick the repo or channel.
 
 ## Talk to it
 
-Select the bot in the sidebar to open its chat and ask it anything. In any Orca chat, type `@` to mention a bot and bring it into the conversation.
+Select the bot in the sidebar to open its chat and ask it anything. In another agent's chat, type `@` to mention a bot. This tells that agent who the bot is and how to message it, but doesn't start the bot. Ask the agent to message the bot, or write in the bot's own chat.
 
 By default, your follow-ups to a busy bot in Orca join its current turn. To wait until it finishes instead, turn on **Queue follow-ups while a bot works** in **Settings → Bots**. This setting also applies to your posts answering a busy bot in a group room and is separate from the [Chat UI follow-up setting](/docs/agents/native-chat).
 
@@ -117,6 +123,12 @@ A bot's work stays in Orca, so you can pick it up at any point:
 - **A worker's workspace:** select the worker under the bot in the sidebar. You get its worktree with the editor, terminal and browser, where the worker left off.
 - **A conversation from Slack, GitHub or Linear:** it has its own chat under the bot. In Slack, look for the **Open this thread in Orca** link in the thread. In Linear, open the bot's agent session on the issue and select **Open in Orca**.
 - **Its pull requests:** review them like any other. They come from a worker's branch, not from your checkout.
+
+## Start from a task
+
+In **Tasks**, open the menu beside **Start** on a GitHub issue, pull request or project row, or a GitLab, Linear or Jira task, and choose **Send to bot…**. Pick an available bot and optionally add what it should do. Orca opens a new bot chat with the task link and your note. You can also send a task to a bot from your phone. Paused bots and bots on offline hosts cannot take the task.
+
+Files and images a bot sends to Slack, Telegram, Feishu / Lark or iMessage appear in its Orca chat after the service accepts them.
 
 ## Reach it from Slack, GitHub and Linear
 

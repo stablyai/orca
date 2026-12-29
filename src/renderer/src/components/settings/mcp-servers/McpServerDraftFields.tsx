@@ -2,7 +2,7 @@ import type { RefObject } from 'react'
 import { Input } from '@/components/ui/input'
 import { BotToolSecretRows } from '@/components/bots/tools/BotToolSecretRows'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotToolDraft } from '../../../../../shared/bots/bot-tool-draft'
+import type { BotToolDraft } from '../../../../../shared/bots/tools/bot-tool-draft'
 import { McpLaunchField } from './McpServerRows'
 
 /** A command server's command, arguments and environment. */

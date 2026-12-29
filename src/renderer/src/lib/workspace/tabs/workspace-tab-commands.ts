@@ -23,12 +23,12 @@ import {
   isFloatingWorkspacePanelFocused,
   switchFloatingWorkspaceRecentTab,
   switchFloatingWorkspaceTab
-} from '../../../components/floating-terminal/workspace/floating-workspace-terminal-actions'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { closeWorkspaceBrowserTab } from '../../browser/workspace/workspace-browser-tab-close'
 import { resolveBrowserWorkspaceOwner } from '../../browser/workspace/browser-workspace-source-resolution'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
-import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
+import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { displayedTabNavOrder } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
@@ -45,6 +45,8 @@ export type WorkspaceTabCommand =
       context?: KeybindingContext
       skipEmptyCheck?: boolean
       bulk?: boolean
+      /** A terminal tab's last check, after every question; false keeps the tab. */
+      beforeClose?: () => boolean
     }
   | {
       type: 'switch'
@@ -237,7 +239,11 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
         ? undefined
         : captureWorkspaceEmptiedReaction(target.worktreeId)
     const close = () =>
-      commands.closeItem(tab.id, { whenEmptied, skipRunningProcessConfirm: command.bulk })
+      commands.closeItem(tab.id, {
+        whenEmptied,
+        skipRunningProcessConfirm: command.bulk,
+        beforeClose: command.beforeClose
+      })
     if (tab.contentType === 'terminal' || command.bulk) {
       close()
     } else {

@@ -12,7 +12,8 @@ export function openUncommittedEntry(
   options: Parameters<AppState['openDiff']>[5] = {}
 ): void {
   const language = detectLanguage(entry.path)
-  if (entry.conflictKind && entry.conflictStatus) {
+  // Parent conflict tracking cannot resolve files inside a submodule.
+  if (entry.conflictKind && entry.conflictStatus && !entry.submoduleRoot) {
     if (entry.conflictStatus === 'unresolved') {
       state.trackConflictPath(worktreeId, entry.path, entry.conflictKind)
     }
@@ -25,7 +26,7 @@ export function openUncommittedEntry(
     entry.area !== 'staged' &&
     (entry.status === 'added' || entry.status === 'untracked')
   ) {
-    state.openFile(
+    void state.openFile(
       {
         filePath,
         relativePath: entry.path,
@@ -38,9 +39,14 @@ export function openUncommittedEntry(
     )
     return
   }
-  const oldPath = stagedRenameSource(entry)
+  // An expanded submodule can show a committed rename, conflicted or not, under an unstaged gitlink.
+  const oldPath =
+    entry.submoduleRoot && (entry.status === 'renamed' || entry.conflictStatus)
+      ? entry.oldPath
+      : stagedRenameSource(entry)
   state.openDiff(worktreeId, filePath, entry.path, language, entry.area === 'staged', {
     ...options,
+    stagedInSubmodule: entry.stagedInSubmodule,
     ...(oldPath === undefined ? {} : { oldPath })
   })
 }

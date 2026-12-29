@@ -7,14 +7,14 @@ import { textGenerationErrorText } from '@/lib/text-generation/text-generation-e
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import { nativeChatPromptClaimsShortcut } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { nativeChatPromptClaimsShortcut } from '#shared/keybindings/text-input-shortcut-policy'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   canRewritePrompt,
   promptRewriteRange,
   type PromptRewriteResult
-} from '../../../../../../shared/native-chat/input/composer/prompt-rewrite'
+} from '#shared/native-chat/input/composer/prompt-rewrite'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 
 type Undo = {

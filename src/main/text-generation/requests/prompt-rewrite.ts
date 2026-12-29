@@ -1,20 +1,20 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
-import { planAgentBinary } from '../../../shared/agent-launch/startup/agent-command-plan'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { planAgentBinary } from '#shared/agent-launch/startup/agent-command-plan'
 import {
   canRewritePrompt,
   type PromptRewriteRequest,
   type PromptRewriteResult
-} from '../../../shared/native-chat/input/composer/prompt-rewrite'
-import { resolvePromptRewriteSourceControlAi } from '../../../shared/native-chat/input/composer/prompt-rewrite-settings'
-import { renderSourceControlActionCommandTemplate } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/native-chat/input/composer/prompt-rewrite'
+import { resolvePromptRewriteSourceControlAi } from '#shared/native-chat/input/composer/prompt-rewrite-settings'
+import { renderSourceControlActionCommandTemplate } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 import { runGenerationRequest } from '../agent-generation-request'
 import { resolveCommitMessageSettings } from '../commit-message-text-generation'
 import {

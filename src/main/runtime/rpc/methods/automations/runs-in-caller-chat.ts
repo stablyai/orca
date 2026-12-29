@@ -1,16 +1,16 @@
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { botGroupRoomChat } from '../../../../bots/bot-group-automation-run'
-import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
+import { botGroupRoomChat } from '../../../../bots/groups/bot-group-automation-run'
+import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import {
   botGroupRoomSeatOfTarget,
   isBotGroupMemberSession
-} from '../../../../../shared/bots/bot-group'
+} from '../../../../../shared/bots/groups/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
-import { callerBotChat } from '../bots-chats'
+import { callerBotChat } from '../bots/chats/chat-list'
 import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
 const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
@@ -52,7 +52,9 @@ function isSeatBotChat(
   if (caller === seat) {
     return true
   }
-  const bot = isBotGroupMemberSession(caller) ? null : botOfSession(runtime.bots, caller)
+  const bot = isBotGroupMemberSession(caller)
+    ? null
+    : botOfSession(runtime.parts.bots.records, caller)
   return bot?.id === botId && botHomeOfChat(runtime, bot, caller) === 'owner'
 }
 
@@ -63,7 +65,7 @@ export function withCallerHome(
   caller: string | undefined,
   target: AutomationBotTarget
 ): AutomationBotTarget {
-  const bot = caller ? botOfSession(runtime.bots, caller) : null
+  const bot = caller ? botOfSession(runtime.parts.bots.records, caller) : null
   if (!caller || bot?.id !== target.botId) {
     return target
   }
@@ -95,7 +97,7 @@ export async function targetInCallerChat(
     const room = botGroupRoomChat(runtimeBotGroups(runtime), { id: target.botId }, caller)
     return room ? { ...target, runsIn: 'chat', chat: { sessionId: caller } } : target
   }
-  const bot = botOfSession(runtime.bots, caller)
+  const bot = botOfSession(runtime.parts.bots.records, caller)
   if (bot?.id !== target.botId) {
     return target
   }
@@ -105,7 +107,7 @@ export async function targetInCallerChat(
   }
   const toConversation =
     once &&
-    runtime
+    runtime.parts.bots
       .getExternalConversationSeam()
       ?.conversationTurn(runtimeChatHost(runtime), chat.sessionId)
   return {

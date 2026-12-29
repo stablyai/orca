@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
-import { mergeNativeChatMessages } from '../../../shared/native-chat/transcript/streaming/native-chat-merge'
+import { mergeNativeChatMessages } from '#shared/native-chat/transcript/streaming/native-chat-merge'
+import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
+import { visibleNativeChatPendingSends } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 function responseItem(payload: Record<string, unknown>): string {
   return JSON.stringify({ type: 'response_item', timestamp: '2026-01-01T00:00:00Z', payload })
@@ -52,5 +55,153 @@ describe('Codex standalone generated images', () => {
     ]) {
       expect(decodeCodexTranscriptLine(completed(item), 'x')).toBeNull()
     }
+  })
+})
+
+describe('Codex legacy prompts with attached images', () => {
+  const PATH = '/tmp/shot one.png'
+  // Codex writes both records for one legacy prompt.
+  const decodePrompt = (message: string) =>
+    [
+      responseItem({
+        type: 'message',
+        role: 'user',
+        content: [
+          { type: 'input_text', text: '<image name=[Image #1]>' },
+          { type: 'input_image', image_url: 'data:image/png;base64,iVBORw0KGgo=' },
+          { type: 'input_text', text: '</image>' },
+          { type: 'input_text', text: message }
+        ]
+      }),
+      JSON.stringify({
+        type: 'event_msg',
+        timestamp: '2026-01-01T00:00:00Z',
+        payload: { type: 'user_message', message, images: [], local_images: [PATH] }
+      })
+    ].flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? [])
+
+  it.each([
+    {
+      message: '[Image #1] describe this',
+      text: 'describe this',
+      blocks: [
+        { type: 'image-ref', path: PATH },
+        { type: 'text', text: '[Image #1] describe this' }
+      ]
+    },
+    {
+      message: '[Image #1]',
+      text: '',
+      blocks: [
+        { type: 'image-ref', path: PATH },
+        { type: 'text', text: '[Image #1]' }
+      ]
+    },
+    { message: '', text: '', blocks: [{ type: 'image-ref', path: PATH }] }
+  ])(
+    'keeps the image on one row that settles its send: "$message"',
+    ({ message, text, blocks }) => {
+      const decoded = decodePrompt(message)
+      expect(decoded.map((row) => row.blocks)).toEqual([blocks])
+      const pending = { id: 'send', text, imagePaths: [PATH], sentAt: 0, afterMessageId: null }
+      expect(visibleNativeChatPendingSends([pending], decoded)).toEqual([])
+    }
+  )
+})
+
+describe('Codex tools run from a script', () => {
+  const lines = readFileSync(
+    new URL('../../codex/__fixtures__/codex-rollout-a-0.162.1.jsonl', import.meta.url),
+    'utf8'
+  )
+    .trim()
+    .split('\n')
+
+  it('shows a recorded command once, and its script only while nothing else does', () => {
+    const rows = withoutRecordedCodexScripts(
+      lines.flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? []),
+      'codex'
+    )
+    const tools = rows.flatMap(({ blocks }) =>
+      blocks.flatMap((block) =>
+        block.type === 'tool-call'
+          ? [block.name]
+          : block.type === 'tool-result'
+            ? [block.isError ? `error: ${block.output}` : block.output.split('\n')[0]]
+            : []
+      )
+    )
+    expect(tools).toEqual([
+      'shell',
+      "qa a'b",
+      'shell',
+      'shell',
+      'exec',
+      'Script completed',
+      'exec',
+      'aborted by user after 7.1s',
+      'shell'
+    ])
+  })
+  // The output wrapper and the CommandExecution/FileChange records follow the recorded rollouts.
+  const finished = '{"chunk_id":"9f9623","wall_time_seconds":0.1,"exit_code":0,"output":"ok"}'
+  const running = '{"chunk_id":"c78062","wall_time_seconds":1.0,"session_id":19050,"output":""}'
+  const command = {
+    type: 'CommandExecution',
+    command: ['/bin/zsh', '-lc', 'pnpm test'],
+    status: 'completed',
+    aggregated_output: 'held back',
+    exit_code: 0
+  }
+  const edit = {
+    type: 'FileChange',
+    status: 'completed',
+    changes: { '/a.ts': { type: 'add', content: 'new\n' } }
+  }
+
+  it.each([
+    ['a report of its own', "await tools.apply_patch('p');text('report')", [edit], 'report'],
+    ['an empty result of its own', "await tools.exec_command(a);text('{}')", [command], '{}'],
+    [
+      'a shortened result',
+      'const r=await tools.exec_command(a);r.output=r.output.slice(0,2);text(r)',
+      [command],
+      finished
+    ],
+    ['a silent loop', 'for (const c of cs) await tools.exec_command({cmd:c})', [command], ''],
+    [
+      'a loop',
+      'for (const c of cs) text(await tools.exec_command({cmd:c}))',
+      [command],
+      `${finished}\n${finished}`
+    ],
+    [
+      'a command still running',
+      'text(await tools.exec_command(a));text(await tools.exec_command(b))',
+      [command],
+      `${finished}\n${running}`
+    ]
+  ])('keeps the script row for %s', (_name, input, items, printed) => {
+    const lines = [
+      responseItem({ type: 'custom_tool_call', call_id: 'call', name: 'exec', input }),
+      ...items.map((item, index) =>
+        JSON.stringify({
+          type: 'event_msg',
+          payload: { type: 'item_completed', item: { id: `exec-${index}`, ...item } }
+        })
+      ),
+      responseItem({
+        type: 'custom_tool_call_output',
+        call_id: 'call',
+        output: `Script completed\nWall time 0.1 seconds\nOutput:\n${printed}`
+      })
+    ]
+    const decoded = lines.flatMap(
+      (line, index) => decodeCodexTranscriptLine(line, `l-${index}`) ?? []
+    )
+    const rows = withoutRecordedCodexScripts(decoded, 'codex')
+
+    expect(rows.map(({ id }) => id)).toEqual(['l-0', 'exec-0', 'l-2'])
+    expect(JSON.stringify(rows)).not.toContain('held back')
   })
 })

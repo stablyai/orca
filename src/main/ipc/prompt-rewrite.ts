@@ -2,9 +2,9 @@ import {
   canRewritePrompt,
   type PromptRewriteRequest,
   type PromptRewriteResult
-} from '../../shared/native-chat/input/composer/prompt-rewrite'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { textGenerationFailure } from '../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/native-chat/input/composer/prompt-rewrite'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import type { Store } from '../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
 import { rewritePrompt } from '../text-generation/requests/prompt-rewrite'
@@ -13,7 +13,7 @@ import { isFullTrustRendererSender } from './renderer-requests/main-renderer-sen
 
 export function registerPromptRewrite(
   ipc: IpcHandleRegistrar,
-  store: Store,
+  store: Pick<Store, 'getSettings'>,
   environment?: CommitMessageAgentEnvironmentResolvers
 ): void {
   const pending = new Map<number, { id: string; cancel: () => void }>()

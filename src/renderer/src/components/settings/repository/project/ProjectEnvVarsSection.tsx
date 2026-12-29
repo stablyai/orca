@@ -138,19 +138,28 @@ export function ProjectEnvVarsSection({
     }
   }
 
-  const handleSaveEdit = async (key: string): Promise<void> => {
+  const handleStartEdit = (key: string, value: string): void => {
+    setEditingKey(key)
+    setEditingValue(value)
+  }
+
+  const handleCancelEdit = (): void => {
+    setEditingKey(null)
+    setEditingValue('')
+  }
+
+  const handleSaveEdit = async (key: string, value: string): Promise<void> => {
     if (savingKey) {
       return
     }
-    if (editingValue === (envVars[key] ?? '')) {
+    if (value === (envVars[key] ?? '')) {
       setEditingKey((prev) => (prev === key ? null : prev))
       setEditingValue('')
       return
     }
     setSavingKey(key)
     try {
-      const valueToSave = editingValue
-      await saveChanges([{ key, value: valueToSave }])
+      await saveChanges([{ key, value }])
       setEditingKey((prev) => (prev === key ? null : prev))
       setEditingValue('')
       setSavingKey(null)
@@ -269,21 +278,14 @@ export function ProjectEnvVarsSection({
                   key={key}
                   envKey={key}
                   value={value}
-                  isEditing={editingKey === key}
                   isSaving={savingKey === key}
                   anySaving={savingKey !== null}
-                  editingValue={editingValue}
+                  editingValue={editingKey === key ? editingValue : undefined}
                   onEditingValueChange={setEditingValue}
-                  onStartEdit={() => {
-                    setEditingKey(key)
-                    setEditingValue(value)
-                  }}
-                  onCancelEdit={() => {
-                    setEditingKey(null)
-                    setEditingValue('')
-                  }}
-                  onSaveEdit={() => void handleSaveEdit(key)}
-                  onRemove={() => void handleRemove(key)}
+                  onStartEdit={handleStartEdit}
+                  onCancelEdit={handleCancelEdit}
+                  onSaveEdit={handleSaveEdit}
+                  onRemove={handleRemove}
                 />
               ))}
             </SettingsGroupScrollRows>

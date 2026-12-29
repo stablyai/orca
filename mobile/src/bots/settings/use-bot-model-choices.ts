@@ -10,7 +10,7 @@ import {
 } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
 import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { keptSetupCatalog } from '../../../../src/shared/agent-launch/picker/agent-launch-kept-setup-catalog'
-import type { BotLaunch } from '../../../../src/shared/bots/bot-launch'
+import type { BotLaunch } from '../../../../src/shared/bots/chats/bot-launch'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { listedModelDescribing } from '../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { parseStructuredLaunchSeedOptions } from '../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -48,7 +48,7 @@ async function readHostCatalog(
   selectedModel?: string
 ): Promise<AgentSessionModelCatalogResult> {
   const read = (waitForListing: boolean) =>
-    callAgentSession<AgentSessionModelCatalogResult>(
+    callAgentSession(
       client,
       'agentSession.modelCatalog',
       {
@@ -76,11 +76,9 @@ async function readHostChoices(
   const [catalog, support] = await Promise.all([
     readHostCatalog(client, agent, worktree, selectedModel),
     worktree
-      ? callAgentSession<{ seedOptions?: Record<string, string> }>(
-          client,
-          'agentSession.createSupport',
-          { worktree, agent }
-        ).catch(() => undefined)
+      ? callAgentSession(client, 'agentSession.createSupport', { worktree, agent }).catch(
+          () => undefined
+        )
       : Promise.resolve(undefined)
   ])
   return { catalog, seed: parseStructuredLaunchSeedOptions(support?.seedOptions) }

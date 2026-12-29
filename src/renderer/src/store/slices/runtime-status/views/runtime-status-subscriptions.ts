@@ -10,11 +10,7 @@ import {
   type RuntimeStatuses
 } from './runtime-host-status-entry'
 
-export {
-  runtimeHostStatusEntry,
-  type RuntimeStatusChange,
-  type RuntimeStatuses
-} from './runtime-host-status-entry'
+export { runtimeHostStatusEntry, type RuntimeStatuses } from './runtime-host-status-entry'
 
 type RuntimeStatusState = {
   runtimeEnvironments?: readonly PublicKnownRuntimeEnvironment[]
@@ -35,7 +31,7 @@ type ConnectionSubscription = {
   stopView: () => void
 }
 
-export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
+function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
   const connections = new Map<string, ConnectionSubscription>()
   const entryListeners = new Map<string, Set<Listener>>()
   const statusesListeners = new Set<Listener>()

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { applyPromptRewritePatch } from '../../../../../shared/native-chat/input/composer/prompt-rewrite-settings'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { applyPromptRewritePatch } from '#shared/native-chat/input/composer/prompt-rewrite-settings'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import { PromptRewriteSetting } from './PromptRewriteSetting'
 
 function Preview() {

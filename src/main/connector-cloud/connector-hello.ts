@@ -20,10 +20,13 @@ import {
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
+  CONNECTOR_CLOUD_TEAMS_FEATURE,
+  CONNECTOR_DISCORD_READ_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
-  CONNECTOR_SHARE_PHONES_FEATURE
+  CONNECTOR_SHARE_PHONES_FEATURE,
+  CONNECTOR_SHARES_HELD_FEATURE
 } from '../../shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
@@ -61,17 +64,22 @@ const FEATURES = [
   CONNECTOR_RESUME_FEATURE,
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
+  CONNECTOR_SHARES_HELD_FEATURE,
   ITEM_LINKS_FEATURE,
-  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
+  CONNECTOR_DISCORD_READ_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
-// Listed by hand: a source joins only once this build's seam handles its conversations.
+// Listed by hand: a source joins only once this build's seam handles its conversations. Teams joins
+// only for an account it is switched on for (`teams` below).
 const SOURCES = ['slack', 'linear', 'github', 'discord']
 
 // The answer as this machine reads it: the shared contract's wake offer beside the rest.
 export const ConnectorHelloAnswer = lazyZodSchema(() =>
   ConnectorHelloResponse.extend({
-    wake: ConnectorHelloWakeOfferSchema
+    wake: ConnectorHelloWakeOfferSchema,
+    // Absent from a cloud that doesn't say which shares it holds; unreadable, it holds none.
+    sharesHeld: z.array(z.string()).optional().catch([])
   })
 )
 
@@ -89,6 +97,8 @@ export type ConnectorHelloSaid = {
   itemAskCard: boolean
   /** Whether this machine advertises `shares.phones`. */
   sharePhones: boolean
+  /** The cloud lists Teams; before its first answer, a bot here is in a Teams company. */
+  teams?: true
 }
 
 /**
@@ -107,7 +117,16 @@ export function connectorHelloSaid(
   const hostKey = machine.shareSend?.hostKey() ?? null
   const itemAskCard = Boolean(machine.itemAnswer && machine.itemAskCardsEnabled?.() === true)
   const sharePhones = machine.takesSharePhones?.() === true
-  const same = { triggers, hostKey, itemAskCard, sharePhones }
+  const teams =
+    cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) ??
+    bots.some((bot) => bot.sharedAppWorkspaces?.some(({ source }) => source === 'teams'))
+  const same = {
+    triggers,
+    hostKey,
+    itemAskCard,
+    sharePhones,
+    ...(teams ? { teams: true as const } : {})
+  }
   const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
     return { bots, paged: false, cut: false, ...same }
@@ -210,7 +229,7 @@ export function connectorHello(
       ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : []),
       ...(said.sharePhones ? [CONNECTOR_SHARE_PHONES_FEATURE] : [])
     ],
-    sources: SOURCES,
+    sources: said.teams ? [...SOURCES, 'teams'] : SOURCES,
     ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})
   }
   let bytes = jsonBytes({ ...envelope, triggers: [], triggersTruncated: false })

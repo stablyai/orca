@@ -33,6 +33,12 @@ export function speechModelDescription(
         'components.settings.voice.models.about.parakeetUnifiedEn',
         'English only. Words appear as you speak.'
       )
+    case 'qwen3-asr-0.6b':
+      return t(
+        'components.settings.voice.models.about.qwen3Asr',
+        'Automatically detects {{languages}} languages, including Cantonese and Hindi.',
+        { languages }
+      )
     case 'whisper-tiny':
       return t(
         'components.settings.voice.models.about.whisperTiny',

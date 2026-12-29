@@ -2,7 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { createAgentSettingsUpdateQueue } from '@/lib/agent-session/launch/agent-settings-update-queue'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import { applyPromptRewritePatch } from '../../../../../shared/native-chat/input/composer/prompt-rewrite-settings'
+import { applyPromptRewritePatch } from '#shared/native-chat/input/composer/prompt-rewrite-settings'
 import { AppearanceChatSection } from '../appearance/chat/AppearanceChatSection'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
 import { ChatNamingSetting } from './ChatNamingSetting'
@@ -24,7 +24,7 @@ import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfa
 import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
 const enqueueRewriteUpdate = createAgentSettingsUpdateQueue()
 

@@ -3,10 +3,7 @@ import type {
   RateLimitRuntimeTarget
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { decodeWslBase64Payload } from '../../../codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader'
-import {
-  readWslDistroRunningState,
-  type WslDistroRunningState
-} from '../../../wsl/discovery/wsl-background-distro-gate'
+import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { readCopilotCliUserCache } from './copilot-cli-config'
 import { fetchCopilotRateLimits, resolveCopilotUsage } from './copilot-fetcher'
@@ -39,7 +36,7 @@ exit 0
 `
 
 export type CopilotWslDeps = {
-  runningState: (distro: string) => Promise<WslDistroRunningState>
+  isRunning: typeof isWslDistroRunning
   run: (
     spec: WslSpec
   ) => Promise<Pick<WslResult, 'code' | 'stdout' | 'timedOut' | 'outputTruncated'>>
@@ -47,7 +44,7 @@ export type CopilotWslDeps = {
 }
 
 const defaultDeps: CopilotWslDeps = {
-  runningState: (distro) => readWslDistroRunningState(distro),
+  isRunning: isWslDistroRunning,
   run: runWslProcess,
   resolve: resolveCopilotUsage
 }
@@ -117,17 +114,23 @@ export async function readWslCopilotUsage(
   signal: AbortSignal,
   deps: CopilotWslDeps = defaultDeps
 ): Promise<ProviderRateLimits | null> {
-  if ((await deps.runningState(distro)) !== 'running' || signal.aborted) {
-    return null
-  }
+  let stopped = false
   const result = await deps.run({
     script: COPILOT_WSL_READ_SCRIPT,
     distro,
     loginPath: 'none',
     timeoutMs: 10_000,
     maxOutputBytes: 4 * MAX_FILE_BYTES,
-    signal
+    signal,
+    canStart: async () => {
+      const running = await deps.isRunning(distro, { startedAfter: performance.now() })
+      stopped = !running
+      return running
+    }
   })
+  if (stopped || signal.aborted) {
+    return null
+  }
   if (result.code !== 0 || result.timedOut || result.outputTruncated) {
     throw new Error(`Could not read the GitHub Copilot CLI sign-in in WSL (${distro}).`)
   }

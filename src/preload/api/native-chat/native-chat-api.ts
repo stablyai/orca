@@ -2,7 +2,7 @@ import type { AgentType } from '../../../shared/agent-status/contracts/agent-sta
 import type {
   PromptRewriteRequest,
   PromptRewriteResult
-} from '../../../shared/native-chat/input/composer/prompt-rewrite'
+} from '#shared/native-chat/input/composer/prompt-rewrite'
 import type { NativeChatVisualTheme } from '../../../shared/native-chat/visuals/native-chat-visual-shell'
 import type {
   NativeChatMessage,

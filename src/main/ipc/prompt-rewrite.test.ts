@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron'
-import type { PromptRewriteRequest } from '../../shared/native-chat/input/composer/prompt-rewrite'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { PromptRewriteRequest } from '#shared/native-chat/input/composer/prompt-rewrite'
 
 const rewritePromptMock = vi.hoisted(() => vi.fn())
 
@@ -84,7 +85,7 @@ describe('prompt rewrite IPC trust boundary', () => {
           handlers.set(channel, handler)
         }
       },
-      { getSettings: () => ({}) } as never,
+      { getSettings: () => getDefaultSettings('/home/test') },
       undefined
     )
   })
