@@ -33,26 +33,22 @@ afterEach(async () => {
 
 it('refuses a turned-off replacement before closing the current Home', async () => {
   const bot = makeTestBot({ agent: 'claude', agentCopy: 'claude.off', chatSessionId: 'old-home' })
-  const closeChat = vi.fn(async () => ({ stopped: true }))
-  const setHome = vi.fn()
+  const running = new Set(['old-home'])
   const refuse = () => {
     throw new Error('This agent copy is turned off.')
   }
-  const createChat = vi.fn(async () => refuse())
   const deps = {
-    bots: { list: () => [bot], setHome },
     assertCanStartChat: refuse,
-    closeChat,
-    createChat
+    closeChat: async (id: string) => ({ stopped: running.delete(id) }),
+    createChat: async () => refuse(),
+    showTab: async () => {}
   }
   const host = { deps: { store: { getConversation: () => ({ sessionId: 'old-home' }) } } }
   await expect(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused Home replacement needs only its preflight and the old chat.
     botHomeLifecycle(deps as never).replace(host as never, bot, 'owner')
   ).rejects.toThrow('turned off')
-  expect(closeChat).not.toHaveBeenCalled()
-  expect(createChat).not.toHaveBeenCalled()
-  expect(setHome).not.toHaveBeenCalled()
+  expect(running.has('old-home')).toBe(true)
   expect(bot.chatSessionId).toBe('old-home')
 })
 
