@@ -30,6 +30,7 @@ export function useGitLabProviderSelection(
   const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName } =
     groups.sourceContextState
   const {
+    baseBranchNamesWorkspace,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -80,14 +81,16 @@ export function useGitLabProviderSelection(
       setBranchNameOverridePreservesNameEdits(false)
       setForkPushWarning(null)
       branchAutoNameRef.current = ''
-      if (item.type !== 'mr' || !runRepo) {
-        setCompareBaseRef(undefined)
-        return
+      if (item.type === 'mr' || baseBranchNamesWorkspace) {
+        setBaseBranch(undefined)
       }
       setCompareBaseRef(undefined)
+      setPushTarget(undefined)
+      if (item.type !== 'mr' || !runRepo) {
+        return
+      }
       const target = runtimeTargetForRepoOwner({ repos: [runRepo] }, runRepo.id)
       if (!target) {
-        setCompareBaseRef(undefined)
         return
       }
       const startPointSelection: SmartGitLabMrStartPointSelection = {
@@ -132,6 +135,7 @@ export function useGitLabProviderSelection(
     },
     [
       applyLinkedGitLabWorkItem,
+      baseBranchNamesWorkspace,
       eligibleRepos,
       handleBaseBranchMrSelect,
       isProjectGroupTarget,

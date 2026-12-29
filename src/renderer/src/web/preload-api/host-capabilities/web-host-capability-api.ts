@@ -1,8 +1,5 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type {
-  PreflightStatus,
-  RefreshAgentsResult
-} from '../../../../../preload/api/preflight/preflight-api'
+import type { RefreshAgentsResult } from '../../../../../preload/api/preflight/preflight-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { SkillDiscoveryResult } from '../../../../../shared/skills/discovery/skills'
 import { SKILL_DELETE_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
@@ -11,26 +8,6 @@ import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime
 import { getBrowserPlatform } from '../web-storage'
 
 export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight']> {
-  const fallbackStatus: PreflightStatus = {
-    git: { installed: false },
-    gh: { installed: false, authenticated: false },
-    glab: { installed: false, authenticated: false },
-    bitbucket: { configured: false, authenticated: false, account: null },
-    azureDevOps: {
-      configured: false,
-      authenticated: false,
-      account: null,
-      baseUrl: null,
-      tokenConfigured: false
-    },
-    gitea: {
-      configured: false,
-      authenticated: false,
-      account: null,
-      baseUrl: null,
-      tokenConfigured: false
-    }
-  }
   const fallbackRefreshAgents: RefreshAgentsResult = {
     agents: [],
     addedPathSegments: [],
@@ -39,12 +16,7 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
     pathFailureReason: 'spawn_error'
   }
   return {
-    check: async (args) => {
-      if (!requireActiveEnvironmentOrNull()) {
-        return fallbackStatus
-      }
-      return callRuntimeResult('preflight.check', args)
-    },
+    check: (args) => callRuntimeResult('preflight.check', args),
     // The zcode probe spawns a host CLI; web must not decide the host’s install state.
     zcodeInteractiveCapability: async () => 'unknown' as const,
     detectAgents: async () => {

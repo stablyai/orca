@@ -290,13 +290,13 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     // True rolling window expires only old timestamps and supports arbitrary thresholds.
     let now = 0
     const windowed = new BunAotCircuitBreaker({ threshold: 3, now: () => now })
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now = 6 * 60_000
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now = 11 * 60_000
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now = 12 * 60_000
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(true)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(true)
 
     // Daemon failure classification ignores stderr text so "timed out" in stderr never masks exit codes.
     expect(
@@ -310,9 +310,9 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     // Default 2-strike window still expires failures separated by more than the rolling window.
     now = 1_000
     const twoStrike = new BunAotCircuitBreaker({ now: () => now })
-    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(twoStrike.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now += FALLBACK_CIRCUIT_BREAKER_WINDOW_MS + 1
-    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(twoStrike.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
 
     lifecycle.dispose()
     activeLifecycle.dispose()

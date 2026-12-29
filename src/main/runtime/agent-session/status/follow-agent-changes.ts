@@ -77,7 +77,7 @@ function offerMailAtKimiTurnEnd({ agents, records, mail }: RuntimeParts): void {
 
 function followAgentsForBots({ agents, bots }: RuntimeParts): void {
   followAgentPhasesForBots(agents.agentTransitions, bots.botChangeNotices, {
-    hasBots: () => bots.bots.list().length > 0,
+    hasBots: () => bots.records.list().length > 0,
     botOfWorkspace: (worktreeId) => bots.botOfWorkspace(worktreeId),
     botOfPane: (paneKey) => {
       const index = bots.botChatTreeIndex
