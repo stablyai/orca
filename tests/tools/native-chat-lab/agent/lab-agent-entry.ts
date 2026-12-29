@@ -45,7 +45,10 @@ const openChat: LabProgram['openChat'] = (createWire) => {
     ready: hubIsReady,
     problem: (message) => tell({ type: 'problem', chatId: engine.chatId, message })
   })
-  createInterface({ input: hub }).on('line', (line) => {
+  const commands = createInterface({ input: hub })
+  // It repeats the socket's error, which ends the process when nothing listens.
+  commands.on('error', () => {})
+  commands.on('line', (line) => {
     // The hub is this run's own Vite server, and it writes this type.
     const message: HubToAgent = JSON.parse(line)
     if (message.type === 'ready') {
