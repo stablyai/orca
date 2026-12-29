@@ -294,4 +294,68 @@ describe('provider relay exit and inherited pipe lifetime', () => {
       vi.useRealTimers()
     }
   })
+
+  // A line already above the memory cap plus close allowance must not stall EOF and exit delivery.
+  it('closes after a single line larger than the memory cap plus close allowance drains', async () => {
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    const { managed, child } = spawnFakeManaged(stdout, stderr)
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'darwin',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {}
+    })
+    cleanups.push(() => host.dispose())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for the large-line close-drain check.
+    ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
+      directory: join(dir, 'chat-relay'),
+      spawn: () => managed,
+      reaper: () => ({
+        capture: async () => {},
+        reap: async () => 'exited',
+        treeVerdict: 'exited'
+      })
+    })
+    const spawned = await host.spawn(
+      {
+        command: process.execPath,
+        args: [],
+        cwd: dir,
+        env: {},
+        ownerExecutable: join(dir, 'orca-provider-exec')
+      },
+      'chat-large-line-close'
+    )
+    if (!('relayId' in spawned)) {
+      throw new Error('expected spawned relay')
+    }
+    const { relayId } = spawned
+
+    const clientSocket = new PassThrough()
+    let rawFrames = ''
+    clientSocket.on('data', (chunk: Buffer) => {
+      rawFrames += chunk.toString('utf8')
+    })
+    await host.attach('app-1', { socket: clientSocket }, relayId, 0)
+
+    // One line above the 1 MiB cap and 2 MiB close allowance, below the 4 MiB line spill threshold.
+    stdout.write(`${'x'.repeat(3 * 1024 * 1024 + 1024)}\n`)
+    await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
+    stdout.write('unread-tail-after-large-line\n')
+
+    child.stdin.once('finish', () => {
+      child.exitCode = 0
+      child.emit('exit', 0, null)
+      stdout.end()
+    })
+    const closed = await host.close(relayId, undefined)
+    expect(closed).toBe(true)
+    expect(host.liveCount).toBe(0)
+    await vi.waitFor(() => expect(rawFrames).toContain('unread-tail-after-large-line'))
+    expect(rawFrames).toContain('"relayExit"')
+  })
 })

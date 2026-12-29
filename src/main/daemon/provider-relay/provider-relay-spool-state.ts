@@ -20,6 +20,8 @@ export abstract class ProviderRelaySpoolState {
   protected clientAcked = 0
   protected keeping = false
   protected heldSpill: 'off' | 'memory' | 'file' = 'off'
+  /** Held bytes when close began, so close drain allows its allowance past an already-oversized line. */
+  protected closeDrainHeld: number | null = null
   truncatedThrough = 0
   protected disposed = false
   protected cancelWait: (() => void) | null = null
@@ -42,6 +44,7 @@ export abstract class ProviderRelaySpoolState {
     return this.mode === 'attached'
   }
 
+  abstract beginCloseDrain(): void
   abstract exceedsCapBy(extraBytes: number): boolean
   abstract append(line: string, utf8Bytes?: number): ProviderRelayRecord
 }

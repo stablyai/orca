@@ -234,6 +234,7 @@ export class ProviderRelay {
   }
 
   close(grace?: 'brief') {
+    this.spool.beginCloseDrain()
     // A close of an agent that already exited (a chat reopened or deleted afterwards) stops nothing.
     this.closeRequested ||= this.live
     this.input.flush()
