@@ -15,7 +15,11 @@ import * as helperRows from './codex-history-helper-import'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { historyTurnIdentity, readCodexHistoryItems } from './codex-history-item-keys'
 import { continuedOutsideRecordId } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import { terminalHistoryStatus, type HistoryAnchor } from './codex-history-source-facts'
+import {
+  terminalHistoryStatus,
+  type CodexHistoryObservedTurn,
+  type HistoryAnchor
+} from './codex-history-source-facts'
 import { codexHistoryTurnOpener, skipsDelegatedPrompt } from './codex-history-turn-opener'
 import { createCodexHistoryTurnBatch } from './codex-history-turn-batch'
 import { createCodexHistoryObservations } from './codex-history-observations'
@@ -25,6 +29,7 @@ import {
   historicalTurnLifecycle
 } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { codexRefusedPromptIdentity } from '../../structured/journal/codex-frame-row-write'
 import { reviseCodexTurnRow } from '../../structured/journal/codex-structured-journal-translation-turns'
 import { codexCompactionKey } from '../../structured/journal/codex-structured-journal-compactions'
 import { readCodexSubagentAnnouncements } from '../../structured/background-work/codex-subagent-activity'
@@ -67,6 +72,15 @@ export function createCodexHistoryImportPlan(input: {
     journal,
     retainedHelperBytes: () => helperBytes
   })
+  const refusedOpener = (turn: CodexHistoryObservedTurn): HistoryAnchor | null => {
+    const saved = turn.saved?.body
+    if (turn.items.size || saved?.kind !== 'turn' || saved.state !== 'running') {
+      return null
+    }
+    const key = agentJournalItemKey(codexRefusedPromptIdentity(input.threadId, turn.id))
+    const refusal = journal.item(key)
+    return refusal?.body.kind === 'status' ? { key, saved: refusal } : null
+  }
   const completeTurn = () => {
     input.check()
     const turn = observations.group
@@ -197,6 +211,11 @@ export function createCodexHistoryImportPlan(input: {
       }
       const body = codexTurnLifecycleBody(lifecycle)
       withSavedTurnTiming(body, turn.saved?.body)
+      const refusal = body.outcome === 'success' ? refusedOpener(turn) : null
+      if (refusal) {
+        require(refusal)
+        body.outcome = 'failure'
+      }
       const lifecycleChanged = append(
         identity,
         reviseCodexTurnRow(journal, identity, body),
