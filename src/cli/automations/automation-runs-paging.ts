@@ -72,8 +72,14 @@ export async function readAllAutomationRuns(
     limit = read.limit
     runs.push(...page.result.runs)
     const next = page.result.nextCursor
-    if (!next || seenCursors.has(next)) {
+    if (!next) {
       return { ...page, result: { runs } }
+    }
+    if (seenCursors.has(next)) {
+      throw new RuntimeClientError(
+        'invalid_response',
+        'Cannot read complete automation run history: the runtime repeated a page cursor.'
+      )
     }
     seenCursors.add(next)
     cursor = next
