@@ -112,17 +112,22 @@ export function useWorkspaceDeleteLoss(args: {
   if (status.isPending || ignored.isPending) {
     return { kind: 'checking' }
   }
-  // A failed refresh keeps the last good payload; that old count is no longer evidence the workspace is clean.
-  if (status.isError || status.data?.kind !== 'ready' || status.data.status.readError) {
+  if (status.data?.kind !== 'ready' || status.data.status.readError) {
     return { kind: 'unchecked' }
   }
-  return {
-    kind: 'known',
-    changeCount: status.data.status.entries.length,
-    // null is a host that predates the scan; undefined is a scan that failed, which is never "no files".
-    ignoredFiles:
-      ignored.isError || ignored.data === undefined
-        ? { count: 0, samplePaths: [], complete: false }
-        : ignored.data
+  const changeCount = status.data.status.entries.length
+  // null is a host that predates the scan; undefined is a scan that failed, which is never "no files".
+  const ignoredFiles =
+    ignored.isError || ignored.data === undefined
+      ? { count: 0, samplePaths: [], complete: false }
+      : ignored.data
+  const hasKnownWarning =
+    changeCount > 0 ||
+    (ignoredFiles !== null &&
+      (ignoredFiles.count > 0 || !ignoredFiles.complete || ignoredFiles.archiveHookOnlyInCheckout))
+  // A failed refresh keeps the last good payload, so an old clean count is no evidence of a clean workspace.
+  if (status.isError && !hasKnownWarning) {
+    return { kind: 'unchecked' }
   }
+  return { kind: 'known', changeCount, ignoredFiles }
 }
