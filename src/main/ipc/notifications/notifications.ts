@@ -20,6 +20,7 @@ import { isMainWindowVisible } from '../../window/visibility/main-window-visibil
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { removeReadMacosNotifications } from './macos-notification-center'
 import type { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
+import { isPhoneFinishSnoozed } from '../../runtime/push/notifications/thread-notification-snoozes'
 import {
   createAnnouncedNotificationRegistry,
   type AnnouncedNotification
@@ -210,6 +211,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         ]) => {
           const botLookup = createBotLookupIndex(() => store.getBots())
           return createService({
+            isPhoneFinishSnoozed: (paneKey, news) => isPhoneFinishSnoozed(store, paneKey, news),
             readNotificationSettings: () => store.getSettings().notifications,
             findActiveWindow: (request) =>
               findNotificationTargetWindow(request, runtime?.parts.catalog),

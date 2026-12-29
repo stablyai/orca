@@ -219,6 +219,7 @@ export type DetailPayload =
       body: string
       bodyUnavailable?: boolean
       comments: DetailComment[]
+      commentsLoaded?: boolean
       labels: string[]
       assignees: string[]
       reviewDecision?: string | null
