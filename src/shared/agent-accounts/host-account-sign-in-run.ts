@@ -61,6 +61,10 @@ export class HostAccountSignInQueue {
   /** Each unsettled run and when it settles, its own wait in this queue included. */
   private readonly unsettled = new Map<QueuedSignIn<unknown>, Promise<void>>()
 
+  isUnsettled(signIn: QueuedSignIn<unknown>): boolean {
+    return this.unsettled.has(signIn)
+  }
+
   start<T>(signIn: QueuedSignIn<T>): Promise<T> {
     const stopping = [...this.unsettled]
       .filter(([queued]) => queued.cancelRequested)

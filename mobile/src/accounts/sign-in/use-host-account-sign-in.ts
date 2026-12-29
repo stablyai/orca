@@ -82,13 +82,15 @@ export function useHostAccountSignIn(
       if (!client || !mounted.current) {
         return
       }
+      const queue = queueFor(client)
       const previous = runRef.current
-      // Try again joins the same flow on the host; a different sign-in replaces the one before it.
-      if (
-        previous &&
-        (previous.provider !== next.provider || previous.accountId !== next.accountId)
-      ) {
-        void previous.cancel().catch(() => undefined)
+      if (previous) {
+        if (previous.provider !== next.provider || previous.accountId !== next.accountId) {
+          void previous.cancel().catch(() => undefined)
+        } else if (queue.isUnsettled(previous)) {
+          // A second run would leave this one hidden, where the sheet's Cancel can't reach it.
+          return
+        }
       }
       const run: Run = new HostAccountSignInRun(
         next.provider,
@@ -104,27 +106,22 @@ export function useHostAccountSignIn(
       setTarget(next)
       setOpen(true)
       setView({ kind: 'running', status: null })
-      queueFor(client)
-        .start(run)
-        .then(
-          (status) => {
-            // A sign-in the host finished after Cancel still saved the account, so it is still named.
-            if (runRef.current === run) {
-              runRef.current = null
-              setOpen(false)
-            }
-            signedIn.current(signedInAccount(next, status), next)
-          },
-          (error: unknown) => {
-            const message = errorMessage(error)
-            if (
-              runRef.current === run &&
-              message !== HOST_ACCOUNT_SIGN_IN_CANCELLED[next.provider]
-            ) {
-              setView({ kind: 'failed', error: message })
-            }
+      queue.start(run).then(
+        (status) => {
+          // A sign-in the host finished after Cancel still saved the account, so it is still named.
+          if (runRef.current === run) {
+            runRef.current = null
+            setOpen(false)
           }
-        )
+          signedIn.current(signedInAccount(next, status), next)
+        },
+        (error: unknown) => {
+          const message = errorMessage(error)
+          if (runRef.current === run && message !== HOST_ACCOUNT_SIGN_IN_CANCELLED[next.provider]) {
+            setView({ kind: 'failed', error: message })
+          }
+        }
+      )
     },
     [client]
   )
