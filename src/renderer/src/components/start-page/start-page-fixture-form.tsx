@@ -147,6 +147,7 @@ export function StartPage({
             holdsFiles: true,
             onUploadingChange: noop
           },
+          quickOpen: { disabled: false, onOpen: noop },
           command: { value: command, onChange: setCommand },
           modelPill: agent ? { model: 'Opus 5.5', options: 'High' } : undefined,
           showsName: selection?.kind === 'branch',

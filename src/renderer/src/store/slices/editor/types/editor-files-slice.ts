@@ -56,6 +56,8 @@ export type OpenFileOptions = {
   selection?: EditorTabSelection
   /** Navigation should skip a reveal if a delayed open lost the active selection. */
   requireSelectionForResult?: boolean
+  /** Wait for the layout owner to confirm the view before returning a file id. */
+  requireShownForResult?: boolean
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number
 }
@@ -96,7 +98,8 @@ export type EditorFilesSlice = {
   /** Opens synchronously unless local file identity needs verification. */
   openFile: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
-    options?: OpenFileOptions
+    options?: OpenFileOptions,
+    isCurrentRequest?: () => boolean
   ) => string | Promise<string | undefined>
   /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame, or the file's id when another window shows it. */
   openFileForLink: (
@@ -106,7 +109,10 @@ export type EditorFilesSlice = {
     onShown?: (result: EditorOpenResult | null, fileIdElsewhere?: string) => void,
     isCurrentRequest?: () => boolean
   ) => EditorOpenResult | null | Promise<EditorOpenResult | null | undefined>
-  openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
+  openNewMarkdownInActiveWorkspace: (
+    groupId: string,
+    options?: { isCurrentRequest: () => boolean }
+  ) => Promise<boolean>
   acquireEditorFileOperationProvenance: (
     file: OpenFile,
     selected?: OpenFile['operationProvenance']
