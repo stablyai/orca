@@ -1,6 +1,11 @@
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import React, { useMemo, useState } from 'react'
 import { useBotHostDown } from '@/lib/bot-host-views'
+import {
+  readBotHostState,
+  readBotItemsNeedingOwner,
+  subscribeToBotChanges
+} from '@/lib/bot-catalog-snapshot'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
@@ -8,12 +13,17 @@ import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-m
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup, selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
+import { botGroupSessionIds, type BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupItemInGroup } from '#shared/bots/groups/bot-group-items-scope'
+import { isBotItemSnoozed } from '#shared/bots/items/bot-items'
+import { useBotNeedsYouLists } from '../../hosts/use-bot-needs-you-items'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from '../../avatars/BotAvatar'
@@ -43,8 +53,36 @@ const createBotGroupStatusSelector = () =>
     ) => botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
   )
 
-// Only bots have counts of their own; a group's rooms are read live.
 const NO_ASKS: BotAskPanes = new Map()
+
+// Keep items out of folder totals: the member bot already counts them there.
+function useGroupItemCount(group: BotGroup, members: readonly Bot[], now: number): number {
+  const readOwners = useShallow((bots: readonly Bot[]) =>
+    readBotHostState(group.hostId) === 'live'
+      ? bots.filter(
+          (bot) =>
+            bot.hostId === group.hostId && !bot.paused && (readBotItemsNeedingOwner(bot) ?? 0) > 0
+        )
+      : []
+  )
+  const owners = useAppViewExternalStore(subscribeToBotChanges, () => readOwners(members))
+  const lists = useBotNeedsYouLists(owners)
+  return useMemo(() => {
+    if (!lists.length) {
+      return 0
+    }
+    const sessions = new Set(botGroupSessionIds([group, ...(group.threads ?? [])]))
+    let count = 0
+    for (const list of lists) {
+      for (const item of list?.items ?? []) {
+        if (!isBotItemSnoozed(item, now) && botGroupItemInGroup(item, sessions)) {
+          count++
+        }
+      }
+    }
+    return count
+  }, [group, lists, now])
+}
 
 /** A group in the Bots section: its members' faces, then the room's newest post. */
 export function BotGroupRow({
@@ -100,6 +138,7 @@ export function BotGroupRow({
     [group, home]
   )
   const { count: asks } = useFolderAttention(entry, NO_ASKS)
+  const needsYou = asks + useGroupItemCount(group, members, now)
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
@@ -147,8 +186,8 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
-      age={offline || windowMarkerKey || asks ? null : botRowLineAge(line, now, intlLocale)}
-      needsYou={asks ? <BotNeedsYouBadge count={asks} /> : null}
+      age={offline || windowMarkerKey || needsYou ? null : botRowLineAge(line, now, intlLocale)}
+      needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
       line={
         windowMarkerKey ? null : (
           <BotRowLineView line={line} unread={home.isUnread} now={now} down={down} />
