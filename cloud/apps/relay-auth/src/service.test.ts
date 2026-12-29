@@ -105,6 +105,62 @@ it('mints a relay token verifiable with JWKS and revokes a reused refresh family
   }
 })
 
+it('keeps one cloud profile per user and local profile across sign-ins', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'relay-auth-profile-'))
+  const service = await createService({
+    issuer: 'https://auth.example',
+    clientId: 'orca-desktop',
+    secret: 'a'.repeat(32),
+    email: 'admin@example.com',
+    userId: 'admin',
+    dataDir: dir
+  })
+  try {
+    const verifier = 'a'.repeat(43)
+    const signIn = async (localProfileId: string) => {
+      const query = new URLSearchParams({
+        client_id: 'orca-desktop',
+        response_type: 'code',
+        redirect_uri: 'http://127.0.0.1:1234/auth/callback',
+        nonce: 'nonce',
+        state: 'state',
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+        code_challenge_method: 'S256',
+        local_profile_id: localProfileId
+      })
+      const login = await service.app.request(`/v1/desktop/auth/authorize?${query}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ secret: 'a'.repeat(32) })
+      })
+      const code = new URL(login.headers.get('location')!).searchParams.get('code')
+      const exchange = await service.app.request('/v1/desktop/auth/session', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          codeVerifier: verifier,
+          nonce: 'nonce',
+          state: 'state',
+          redirectUri: 'http://127.0.0.1:1234/auth/callback',
+          localProfileId
+        })
+      })
+      expect(exchange.status).toBe(200)
+      return ((await exchange.json()) as { cloud: { cloudProfileId: string } }).cloud.cloudProfileId
+    }
+    const first = await signIn('local-default')
+    // Why: signing in again after the session expired must not orphan relay-paired phones.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 86400_000)
+    expect(await signIn('local-default')).toBe(first)
+    clock.mockRestore()
+    expect(await signIn('work')).not.toBe(first)
+  } finally {
+    service.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it('limits failures by socket address and does not count successful logins', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'relay-auth-'))
   const service = await createService({

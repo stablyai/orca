@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -28,7 +28,23 @@ export function openSessionDb(dataDir: string): DatabaseSync {
   db.exec(
     'CREATE TABLE IF NOT EXISTS upstream_states (hash TEXT PRIMARY KEY, params TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, expires INTEGER NOT NULL)'
   )
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS profiles (user_id TEXT NOT NULL, local_profile TEXT NOT NULL, profile TEXT NOT NULL, PRIMARY KEY (user_id, local_profile))'
+  )
   return db
+}
+
+/** One cloud profile per (user, local Orca profile), so signing in again keeps relay pairings. */
+export function stableCloudProfile(db: DatabaseSync, userId: string, localProfile: string): string {
+  db.prepare('INSERT OR IGNORE INTO profiles (user_id,local_profile,profile) VALUES (?,?,?)').run(
+    userId,
+    localProfile,
+    randomUUID()
+  )
+  const row = db
+    .prepare('SELECT profile FROM profiles WHERE user_id=? AND local_profile=?')
+    .get(userId, localProfile) as { profile: string }
+  return row.profile
 }
 
 /** Encrypts the rotated refresh token kept for the replay grace window. */

@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { audit, equal, fail, hash, refreshRejected, str, token } from './auth-primitives.js'
 import { registerLoginRoutes } from './login-routes.js'
 import { authRequestValidator, rateLimiter } from './request-guards.js'
-import { openSessionDb, refreshSealer } from './session-db.js'
+import { openSessionDb, refreshSealer, stableCloudProfile } from './session-db.js'
 import { loadSigningKeys } from './signing-keys.js'
 import { allowedEmail, upstreamOidc, type UpstreamConfig } from './upstream-oidc.js'
 
@@ -195,7 +195,7 @@ export async function createService(config: Config) {
     }
     const s = {
       id: randomUUID(),
-      profile: randomUUID(),
+      profile: '',
       expires: Date.now() + refreshTtl,
       revoked: 0,
       user_id: row.user_id,
@@ -209,6 +209,7 @@ export async function createService(config: Config) {
     }
     db.exec('BEGIN IMMEDIATE')
     try {
+      s.profile = stableCloudProfile(db, s.user_id ?? config.userId, p.localProfileId)
       db.prepare(
         'INSERT INTO sessions (id,profile,expires,revoked,user_id,email,name,email_verified) VALUES (?,?,?,0,?,?,?,?)'
       ).run(s.id, s.profile, s.expires, s.user_id, s.email, s.name, s.email_verified)
