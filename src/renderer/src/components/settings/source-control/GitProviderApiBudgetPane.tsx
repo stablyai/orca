@@ -9,6 +9,8 @@ import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { PRAutoRefreshSetting } from './PRAutoRefreshSetting'
 import { prAutoRefreshMatchesSearch } from './pr-auto-refresh-search'
+import { GitHubMergeQueueSetting } from './GitHubMergeQueueSetting'
+import { getGitHubMergeQueueSearchEntry } from './github-merge-queue-search'
 import {
   getGitHubApiBudgetSearchEntry,
   getGitLabApiBudgetSearchEntry
@@ -40,6 +42,13 @@ export function GitProviderApiBudgetPane({
       <PRAutoRefreshSetting
         key="pr-auto-refresh"
         hostScope={hostScope}
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, getGitHubMergeQueueSearchEntry(t)) ? (
+      <GitHubMergeQueueSetting
+        key="github-merge-queue"
         settings={settings}
         updateSettings={updateSettings}
       />

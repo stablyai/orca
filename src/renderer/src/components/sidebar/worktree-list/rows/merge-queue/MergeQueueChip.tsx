@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useMergeQueueStore } from '@/store/merge-queue/merge-queue-store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
 import { formatMergeQueueEta, summarizeMergeQueue } from './merge-queue-summary'
@@ -16,14 +17,22 @@ import {
 
 const stopHeaderGesture = (event: React.SyntheticEvent): void => event.stopPropagation()
 
-/** Merge queue status for a repo header; renders nothing for repos without a queue. */
-export function MergeQueueChip({
-  repo: headerRepo,
-  hostRepos
-}: {
+type MergeQueueChipProps = {
   repo: Repo
   hostRepos?: ReadonlyMap<ExecutionHostId, Repo>
-}): React.JSX.Element | null {
+}
+
+/** Merge queue status for a repo header; renders nothing for repos without a queue. */
+export function MergeQueueChip(props: MergeQueueChipProps): React.JSX.Element | null {
+  // Why: off unmounts the polled chip, so no GitHub reads run.
+  const enabled = useAppStoreKey('settings', (settings) => settings?.showGitHubMergeQueue !== false)
+  return enabled ? <MergeQueueChipBody {...props} /> : null
+}
+
+function MergeQueueChipBody({
+  repo: headerRepo,
+  hostRepos
+}: MergeQueueChipProps): React.JSX.Element | null {
   const repo = pickMergeQueueRepo(headerRepo, hostRepos)
   useMergeQueuePolling(repo)
   const t = useTranslate()

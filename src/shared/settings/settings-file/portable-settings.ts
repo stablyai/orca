@@ -187,6 +187,7 @@ const PORTABLE_SETTINGS = {
     oneOf('sourceControlGroupOrder')('changes-first', 'staged-first', 'untracked-first')
   ),
   sourceControlCompareAgainstUpstream: setting('git.compareWithUpstream', bool),
+  showGitHubMergeQueue: setting('git.showMergeQueue', bool),
   branchPrefix: setting(
     'git.branchPrefix',
     oneOf('branchPrefix')('git-username', 'custom', 'none')
