@@ -57,11 +57,15 @@ function precheckSession(
           orchestration: {
             getOrchestrationDb: () => db,
             getExistingOrchestrationDb: () => db
+          },
+          commands: {
+            automations: {
+              listRuns: () => [],
+              show: () => {
+                throw new Error('gone')
+              }
+            }
           }
-        },
-        listAutomationRuns: () => [],
-        showAutomation: () => {
-          throw new Error('gone')
         }
       }
       return recordedAutomationHome(sources, owner, of)

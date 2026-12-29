@@ -154,7 +154,9 @@ beforeEach(async () => {
     })
   )
   const dispatcher = new RpcDispatcher({ runtime, methods })
-  vi.spyOn(runtime, 'showAutomation').mockImplementation(() => JSON.parse(JSON.stringify(saved)))
+  vi.spyOn(runtime.parts.commands.automations, 'show').mockImplementation(() =>
+    JSON.parse(JSON.stringify(saved))
+  )
   refusedAutomation = async (name, chat, params) =>
     memberTurnRefuses(runtime, name, { callerSessionId: chat, ...params }, chat, {
       caller: LOCAL_CLI_RPC_CALLER

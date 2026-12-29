@@ -1,7 +1,6 @@
 import type { WorkspaceAndProjectStateModel } from './use-mobile-tasks-workspace-and-project-state'
 import { isHostedTaskRepo, listTaskSourceRepos } from '../repositories/hosted-repo-selection'
 import { useMemo } from 'react'
-import { groupDetailComments } from '../item-detail/mobile-tasks-item-comments'
 import { pickerRepos } from '../../../../src/shared/project/catalog/hidden-projects'
 
 export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateModel) {
@@ -10,18 +9,11 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     client,
     connState,
     linearStatusPickerItem,
-    projectRowDetail,
     repos,
     effectiveRepoIds,
     taskStateHydrated,
     tasksSupportState
   } = model
-  // Memoize grouping so detail-text edits do not regroup unchanged comments.
-  const projectDetailCommentGroups = useMemo(
-    () =>
-      groupDetailComments(projectRowDetail?.provider === 'github' ? projectRowDetail.comments : []),
-    [projectRowDetail]
-  )
   const linearMetadataItem = actionItem?.provider === 'linear' ? actionItem : linearStatusPickerItem
   const tasksSupported =
     connState === 'connected' &&
@@ -44,7 +36,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
   )
   return {
     ...model,
-    projectDetailCommentGroups,
     linearMetadataItem,
     tasksSupported,
     tasksUnsupported,

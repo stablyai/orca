@@ -281,7 +281,7 @@ export function createRuntimeAutomationService(input: {
     runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
   })
   service.wakeGate.settled = () => automationSystemSettled()
-  runtime.setAutomationService(service)
+  runtime.parts.commands.automations.setService(service)
   bindBotAutomations(service, store, runtime)
   if (input.onTelemetryTick) {
     const withTelemetry = (action: (() => void) | null) => () => {

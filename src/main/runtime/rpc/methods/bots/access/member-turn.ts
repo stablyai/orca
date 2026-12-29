@@ -110,7 +110,10 @@ export function memberTurnRefuses(
         // One made here for this bot is saved as theirs, or not at all (`withCallerHome`).
         return write.bot?.botId !== wrote.botId || write.callerSessionId !== sessionId
       }
-      const person = workPersonOfAutomation(runtime, runtime.showAutomation(savedId).bot)
+      const person = workPersonOfAutomation(
+        runtime,
+        runtime.parts.commands.automations.show(savedId).bot
+      )
       const movedTo = write.updates?.bot?.botId ?? wrote.botId
       return (
         person === 'owner' ||
