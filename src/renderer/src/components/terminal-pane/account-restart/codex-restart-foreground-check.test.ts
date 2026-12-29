@@ -54,6 +54,14 @@ describe('otherProgramInFront', () => {
     expect(otherProgramInFront(read('bash'), null)).toBeNull()
   })
 
+  it("never takes the terminal's own shell for a program, whatever it is called", () => {
+    expect(otherProgramInFront(read('ksh93', 1), 'linux')).toBeNull()
+    expect(otherProgramInFront(read('-ksh93', 1), null)).toBeNull()
+    expect(otherProgramInFront(read('ksh93'), 'linux', '/bin/ksh93')).toEqual({ program: 'ksh93' })
+    expect(otherProgramInFront(read('ksh93'), 'darwin', '/bin/ksh93')).toBeNull()
+    expect(otherProgramInFront(read('sleep'), 'darwin', '/bin/ksh93')).toEqual({ program: 'sleep' })
+  })
+
   it('lets Codex, a bare prompt and an unclear answer through', () => {
     expect(otherProgramInFront(read('codex-x86_64-unknown-linux-musl'), 'linux')).toBeNull()
     expect(otherProgramInFront(read('bash', 1), 'linux')).toBeNull()
