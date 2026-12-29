@@ -47,29 +47,55 @@ const SETUP: NativeChatHostSetup = {
   unresolvedFailureRows: new Set([ROW_ID])
 }
 
-export const botHomeSafetyStopRecovery = defineFixture({
-  width: 440,
-  setup: () => stubBots([HOME_BOT]),
-  render: () => (
-    <ConfirmationDialogProvider>
-      <NativeChatVisualOwnerContext.Provider value={HOME_OWNER}>
-        <NativeChatHostSetupContext.Provider value={SETUP}>
-          <div className="native-chat-appearance p-4">
-            <NativeChatNoticeRow
-              agentName="Codex"
-              messageId={ROW_ID}
-              block={{
-                type: 'text',
-                tone: 'failure',
-                ...agentSessionFailureWords(agentSessionFailureFact('providerSafetyStopped'), {
-                  agentName: 'Codex',
-                  surface: 'row'
-                })
-              }}
-            />
-          </div>
-        </NativeChatHostSetupContext.Provider>
-      </NativeChatVisualOwnerContext.Provider>
-    </ConfirmationDialogProvider>
-  )
-})
+function safetyStopFixture(owner: typeof HOME_OWNER, bot: Bot) {
+  return defineFixture({
+    width: 440,
+    setup: () => stubBots([bot]),
+    render: () => (
+      <ConfirmationDialogProvider>
+        <NativeChatVisualOwnerContext.Provider value={owner}>
+          <NativeChatHostSetupContext.Provider value={SETUP}>
+            <div className="native-chat-appearance p-4">
+              <NativeChatNoticeRow
+                agentName="Codex"
+                messageId={ROW_ID}
+                block={{
+                  type: 'text',
+                  tone: 'failure',
+                  ...agentSessionFailureWords(agentSessionFailureFact('providerSafetyStopped'), {
+                    agentName: 'Codex',
+                    surface: 'row'
+                  })
+                }}
+              />
+            </div>
+          </NativeChatHostSetupContext.Provider>
+        </NativeChatVisualOwnerContext.Provider>
+      </ConfirmationDialogProvider>
+    )
+  })
+}
+
+export const botHomeSafetyStopRecovery = safetyStopFixture(HOME_OWNER, HOME_BOT)
+
+// The teammate's Home in the owner's window: same notice, but the reset would act on the
+// owner's Home, so no recovery action renders.
+const TEAMMATE_HOME_BOT: Bot = {
+  ...HOME_BOT,
+  shares: [
+    {
+      kind: 'account',
+      shareId: 'share-mate',
+      accountId: 'acct-mate',
+      name: 'Maya',
+      email: 'maya@example.com',
+      addedAt: 1,
+      homeSessionId: 'mate-home'
+    }
+  ]
+}
+
+export const teammateHomeSafetyStopHidden = safetyStopFixture(
+  { ...HOME_OWNER, sessionId: 'mate-home' },
+  TEAMMATE_HOME_BOT
+)

@@ -9,6 +9,7 @@ import {
   useNativeChatHostSetupView
 } from '../../native-chat/host-access/native-chat-host-setup'
 import { useNewBotHomeChat } from '../chats/use-bot-new-chat-launch'
+import { useViewerHome } from '../people/use-viewed-teammate-name'
 
 /** Recovery action on a Home Chat's safety-stop notice, where a fresh Home is the way out. */
 export function BotHomeSafetyStopRecovery({
@@ -32,11 +33,16 @@ function EligibleBotHomeSafetyStopRecovery({
   const setup = useNativeChatHostSetupView()
   const owner = useNativeChatVisualOwner()
   const bot = useBotForChat(owner)
+  // The reset acts on the viewer's own Home (the server derives the person from its scope,
+  // never params), so a teammate's Home shown in this window must not offer it.
+  const viewerHome = useViewerHome(bot, owner?.worktreeId ?? '')
   const resolved = isNativeChatFailureRowResolved(setup, rowId)
   if (
     resolved ||
     !bot ||
     !owner ||
+    viewerHome === null ||
+    owner.sessionId !== viewerHome ||
     !isBotHomeSafetyStop(bot, owner.sessionId, 'providerSafetyStopped')
   ) {
     return null
