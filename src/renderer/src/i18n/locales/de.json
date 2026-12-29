@@ -5618,7 +5618,7 @@
         "f0470c7383": "Erweitert",
         "ba64270bdb": "Agenten konfigurieren",
         "ab63f25397": "Agenten-Einstellungen öffnen",
-        "0c5d6a479c": "[Optional]",
+        "0c5d6a479c": "(optional)",
         "dccd26d4e4": "Projekt auswählen",
         "d6b0a96f32": "Projekt hinzufügen",
         "969a8bff66": "Projekt",
@@ -26975,7 +26975,7 @@
       "startInTerminal": "{{value0}} in einem Terminal starten"
     },
     "newWorkspace": {
-      "agentOptional": "Agent [optional]",
+      "agentOptional": "Agent (optional)",
       "createDescription": "Projekt und Namen des Arbeitsbereichs auswählen. Optional einen Agenten zum Starten auswählen.",
       "directSetup": {
         "run": "Einrichtung ausführen",
