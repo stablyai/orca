@@ -49,7 +49,11 @@ export function createWorkspaceTabCloseCommands({
   /** `whenEmptied` is captured by the caller when the close is requested, before any prompt. */
   const closeItem = (
     itemId: string,
-    opts?: { whenEmptied?: () => void; skipRunningProcessConfirm?: boolean }
+    opts?: {
+      whenEmptied?: () => void
+      skipRunningProcessConfirm?: boolean
+      beforeClose?: () => boolean
+    }
   ) => {
     const item = groupTabs.find((candidate) => candidate.id === itemId)
     if (!item) {
@@ -139,6 +143,7 @@ export function createWorkspaceTabCloseCommands({
       closeTerminalTab(item.entityId, {
         reason: 'user',
         ...(opts?.skipRunningProcessConfirm ? { skipRunningProcessConfirm: true } : {}),
+        ...(opts?.beforeClose ? { beforeClose: opts.beforeClose } : {}),
         ...(whenEmptied ? { onClosed: whenEmptied } : {})
       })
       return

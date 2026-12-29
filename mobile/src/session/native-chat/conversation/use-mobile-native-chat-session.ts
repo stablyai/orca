@@ -50,7 +50,7 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
   /** This phone's /clear is out and its divider has not landed: the old rows are hidden. */
   clearing?: boolean
   hasMore: boolean
-  /** `olderPages === 'loading'`, kept because recorded RPC fixtures read it. */
+  /** `olderPages === 'loading'`. */
   loadingEarlier: boolean
   olderPages?: OlderPagePhase
   loadEarlier: (maxPages?: number) => void
@@ -411,74 +411,78 @@ export function useMobileNativeChatSession(args: {
   const canPage =
     visibleMessages.length < MAX_MESSAGES &&
     (settledReady ? hasMore : settled !== null && held?.hasMore === true)
-  const loadEarlier = useCallback(() => {
-    if (!client || !agent || !sessionId || !canPage || identityRef.current !== identity) {
-      return
-    }
-    loadOlderPages(async ({ timeoutMs, isCurrent }) => {
-      const source = cache.heldMobileNativeChatTranscript(identity)
-      if (held && source !== held) {
-        return 'end'
+  const loadEarlier = useCallback(
+    (maxPages?: number) => {
+      if (!client || !agent || !sessionId || !canPage || identityRef.current !== identity) {
+        return
       }
-      const rows = mergerRef.current.list
-      const page = nextPageWindow(limitRef.current, rows, beforeOffsetRef.current, held)
-      if (page === 'failed') {
-        return page
-      }
-      if (!page) {
-        if (held) {
-          cache.cacheMobileNativeChatTranscript(identity, { ...held, hasMore: false })
+      loadOlderPages(async ({ timeoutMs, isCurrent }) => {
+        const source = cache.heldMobileNativeChatTranscript(identity)
+        if (held && source !== held) {
+          return 'end'
         }
-        setHasMore(false)
-        return 'end'
-      }
-      const { nextLimit, pageLimit, firstId, beforeOffset } = page
-      const deletionVersion = deletionVersionRef.current
-      const response = await nativeChatSessionPageRead.request(
-        client,
-        {
-          agent,
-          sessionId,
-          limit: beforeOffset === null ? nextLimit : pageLimit,
-          capabilities: { transcriptSourceOrder: 1 },
-          ...(beforeOffset === null ? {} : { beforeOffset }),
-          ...(transcriptPath ? { transcriptPath } : {})
-        },
-        { timeoutMs, budgetSpansConnect: true }
-      )
-      const accepted = nativeChatSessionPageRead.interpret(response)
-      // A contiguous replay can confirm the copy, or the stream can end while the page is in flight.
-      const live = mergerRef.current.list
-      const latest = cache.heldMobileNativeChatTranscript(identity)
-      const copy = readyRef.current ? undefined : latest
-      const current = live.length ? live : (copy?.messages ?? live)
-      if (
-        !isCurrent() ||
-        (!readyRef.current && !copy) ||
-        (latest !== source && latest !== publishedRef.current) ||
-        current[0]?.id !== firstId ||
-        (current === live ? beforeOffsetRef.current : (copy?.beforeOffset ?? null)) !== beforeOffset
-      ) {
-        return 'end'
-      }
-      // A deletion can also affect rows beyond the verified window. Re-read within this gesture’s budget.
-      if (deletionVersion !== deletionVersionRef.current) {
-        return 'drew-nothing'
-      }
-      const next = extendPage(current, accepted.accepted ? accepted.value : null, page, !!copy)
-      if (!next) {
-        return 'failed'
-      }
-      limitRef.current = nextLimit
-      beforeOffsetRef.current = next.beforeOffset
-      const merged = setList(next.messages)
-      if (copy) {
-        cache.cacheMobileNativeChatTranscript(identity, { ...copy, ...next, messages: merged })
-      }
-      setHasMore(next.hasMore)
-      return next.hasMore ? 'drew' : 'end'
-    })
-  }, [client, agent, sessionId, transcriptPath, identity, held, canPage, setList, loadOlderPages])
+        const rows = mergerRef.current.list
+        const page = nextPageWindow(limitRef.current, rows, beforeOffsetRef.current, held)
+        if (page === 'failed') {
+          return page
+        }
+        if (!page) {
+          if (held) {
+            cache.cacheMobileNativeChatTranscript(identity, { ...held, hasMore: false })
+          }
+          setHasMore(false)
+          return 'end'
+        }
+        const { nextLimit, pageLimit, firstId, beforeOffset } = page
+        const deletionVersion = deletionVersionRef.current
+        const response = await nativeChatSessionPageRead.request(
+          client,
+          {
+            agent,
+            sessionId,
+            limit: beforeOffset === null ? nextLimit : pageLimit,
+            capabilities: { transcriptSourceOrder: 1 },
+            ...(beforeOffset === null ? {} : { beforeOffset }),
+            ...(transcriptPath ? { transcriptPath } : {})
+          },
+          { timeoutMs, budgetSpansConnect: true }
+        )
+        const accepted = nativeChatSessionPageRead.interpret(response)
+        // A contiguous replay can confirm the copy, or the stream can end while the page is in flight.
+        const live = mergerRef.current.list
+        const latest = cache.heldMobileNativeChatTranscript(identity)
+        const copy = readyRef.current ? undefined : latest
+        const current = live.length ? live : (copy?.messages ?? live)
+        if (
+          !isCurrent() ||
+          (!readyRef.current && !copy) ||
+          (latest !== source && latest !== publishedRef.current) ||
+          current[0]?.id !== firstId ||
+          (current === live ? beforeOffsetRef.current : (copy?.beforeOffset ?? null)) !==
+            beforeOffset
+        ) {
+          return 'end'
+        }
+        // A deletion can also affect rows beyond the verified window. Re-read within this gesture’s budget.
+        if (deletionVersion !== deletionVersionRef.current) {
+          return 'drew-nothing'
+        }
+        const next = extendPage(current, accepted.accepted ? accepted.value : null, page, !!copy)
+        if (!next) {
+          return 'failed'
+        }
+        limitRef.current = nextLimit
+        beforeOffsetRef.current = next.beforeOffset
+        const merged = setList(next.messages)
+        if (copy) {
+          cache.cacheMobileNativeChatTranscript(identity, { ...copy, ...next, messages: merged })
+        }
+        setHasMore(next.hasMore)
+        return next.hasMore ? 'drew' : 'end'
+      }, maxPages)
+    },
+    [client, agent, sessionId, transcriptPath, identity, held, canPage, setList, loadOlderPages]
+  )
 
   return {
     // Withhold rows until they belong to this identity; passive reset otherwise exposes previous-tab history for one commit.

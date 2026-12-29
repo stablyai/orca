@@ -64,7 +64,10 @@ export async function reopenKeptCodexState(input: {
   const { runningTools, ...kept } = await openKeptCodexState({
     ...input,
     chatKey: input.sessionId,
-    helpersLater: helpers !== undefined
+    helpersLater: helpers !== undefined,
+    ...(helpers?.leads.settled
+      ? { savedHelpers: new Set([...helpers.leads.working.keys(), ...helpers.leads.settled]) }
+      : {})
   })
   if (input.connection.relay?.relayId && input.journal && !input.signal?.aborted) {
     await healLegacyKeptCodexMcpElicitations({
