@@ -2063,10 +2063,13 @@
       "unreachable": "Orca Cloud에 연결할 수 없습니다. 연결 상태를 확인한 후 다시 시도하세요.",
       "retry": "다시 시도",
       "unlinkTitle": "{{service}}에서 {{name}} 연결을 해제할까요?",
+      "unlinkNoteTeams": "공유받은 봇이 그곳에서 나를 알아보지 못하며, 내 봇은 Microsoft에 다시 로그인할 때까지 그곳에서 답하지 않습니다.",
       "unlinkNoteWorkspace": "공유받은 봇이 해당 워크스페이스에서 사용자를 인식하지 못하게 됩니다.",
       "unlinkNote": "공유받은 봇이 {{service}}에서 사용자를 인식하지 못하게 됩니다.",
       "slackOff": "Slack 연결은 아직 사용할 수 없습니다.",
-      "unlinkTitleIn": "{{workspace}}에서 {{name}} 연결을 해제할까요?"
+      "unlinkTitleIn": "{{workspace}}에서 {{name}} 연결을 해제할까요?",
+      "linkedOn": "{{date}}에 연결됨",
+      "unlinkTitleService": "{{service}} 연결을 해제할까요?"
     },
     "deleteAccount": {
       "groupTitle": "Orca 계정",
@@ -28649,7 +28652,6 @@
       "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정을 계속 사용합니다.",
       "historyCannotMove": "{{agent}}의 사용량이 소진되었지만 이 채팅은 다른 계정에서 계속할 수 없습니다. 다른 계정을 사용하려면 새 채팅을 시작하세요.",
       "staysOnProfile": "이 채팅은 {{from}}을(를) 계속 사용합니다. 새 채팅은 {{to}}을(를) 사용합니다.",
-      "onwardMoved": "{{from}} 계정이 로그아웃되었습니다. {{to}}(으)로 전환했습니다.",
       "onwardStopped": "{{from}} 계정이 로그아웃되었고 준비된 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}}에 로그인하세요."
     },
     "automaticSwitch": {
@@ -28886,8 +28888,6 @@
       "title": "Claude Code를 Orca 테마에 맞출까요?",
       "description": "이 컴퓨터의 Claude Code가 Orca 밖에서 실행할 때도 터미널 색상을 사용하고 테마 변경을 따라갑니다. 설정에서 바꿀 수 있습니다.",
       "accept": "테마 맞추기",
-      "accepted": "Claude Code 테마 동기화 켜짐",
-      "acceptedDescription": "이 컴퓨터의 새 Claude Code 세션이 Orca 테마를 사용합니다.",
       "decline": "괜찮습니다",
       "failed": "Claude Code 테마 동기화를 켤 수 없습니다",
       "failedDescription": "설정에서 켜세요."
@@ -30605,6 +30605,8 @@
     "contactBot": "봇",
     "reasoning": "추론",
     "openInTerminal": "터미널에서 열기",
+    "commandNotRunnable": "명령을 실행할 수 없음",
+    "otherAgents": "기타 에이전트",
     "terminalIgnoresModel": "{{agent}}은(는) 터미널에서 자체 모델을 사용합니다. 선택한 모델은 채팅에 적용됩니다.",
     "bots": "봇",
     "models": "모델",
@@ -35232,7 +35234,7 @@
       "shareWithTeammates": "팀원과 공유…",
       "addLabel": "사람 추가",
       "done": "완료",
-      "emailNotSent": "이메일이 아직 전송되지 않음",
+      "emailNotSent": "이메일이 전송되지 않음",
       "invite": "{{email}} 초대",
       "inviteActions": "{{name}}의 초대 작업",
       "invited": "초대됨",
