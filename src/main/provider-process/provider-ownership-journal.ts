@@ -39,7 +39,9 @@ type ProviderOwnershipRecord = {
   pgid: number
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Same as zod's uuid(): RFC 9562 versions and variant, or the nil and max UUIDs.
+const UUID_PATTERN =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|0{8}-(?:0{4}-){3}0{12}|f{8}-(?:f{4}-){3}f{12})$/i
 
 function parseProcessRowRecord(value: unknown): ProcessRowRecord | null {
   if (!isRecord(value)) {
@@ -48,13 +50,13 @@ function parseProcessRowRecord(value: unknown): ProcessRowRecord | null {
   const { pid, ppid, pgid, startedAt, startResolution } = value
   if (
     typeof pid !== 'number' ||
-    !Number.isInteger(pid) ||
+    !Number.isSafeInteger(pid) ||
     pid < 2 ||
     typeof ppid !== 'number' ||
-    !Number.isInteger(ppid) ||
+    !Number.isSafeInteger(ppid) ||
     ppid < 0 ||
     typeof pgid !== 'number' ||
-    !Number.isInteger(pgid) ||
+    !Number.isSafeInteger(pgid) ||
     pgid < 1 ||
     typeof startedAt !== 'string' ||
     startedAt.length < 1 ||
@@ -85,7 +87,7 @@ function parseProviderOwnershipRecord(value: unknown): ProviderOwnershipRecord |
     bootId.length < 1 ||
     bootId.length > 255 ||
     typeof pgid !== 'number' ||
-    !Number.isInteger(pgid) ||
+    !Number.isSafeInteger(pgid) ||
     pgid < 2
   ) {
     return null
