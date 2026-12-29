@@ -50,6 +50,7 @@ export class GoogleTriggerChecker {
   /** Each pending Calendar timer, with the rule and account it was set for. */
   private readonly timers = new Map<string, { timer: Timer; target: string }>()
   private readonly fired = new Set<string>()
+  private readonly calendarEventsSeenBeforeStart = new Set<string>()
   private warnedUnreadableDefault = false
 
   constructor(private readonly deps: GoogleTriggerCheckerDeps) {}
@@ -85,6 +86,7 @@ export class GoogleTriggerChecker {
     this.backoff.clear()
     this.schedules.clear()
     this.fired.clear()
+    this.calendarEventsSeenBeforeStart.clear()
   }
 
   private async check(): Promise<void> {
@@ -260,11 +262,19 @@ export class GoogleTriggerChecker {
     event: UpcomingEvent,
     now: number
   ): Promise<void> {
-    if (now >= event.startMs) {
+    const runEvent = calendarRunEvent(target, event)
+    const eventKey = `${target.automationId} ${target.rule.id} ${runEvent.key}`
+    if (now < event.startMs) {
+      this.calendarEventsSeenBeforeStart.add(eventKey)
+      while (this.calendarEventsSeenBeforeStart.size > MAX_REMEMBERED_FIRES) {
+        this.calendarEventsSeenBeforeStart.delete(
+          this.calendarEventsSeenBeforeStart.values().next().value ?? ''
+        )
+      }
+    } else if (target.rule.minutesBefore > 0 || !this.calendarEventsSeenBeforeStart.has(eventKey)) {
       return
     }
     const dueAt = calendarDueAt(target.rule, event)
-    const runEvent = calendarRunEvent(target, event)
     // Measured after the reads, so their time comes off the wait instead of making the run late.
     const wait = dueAt - this.deps.now()
     // Sleep or a slow read can outlast the lead time; only an at-start reminder may run after the start.
