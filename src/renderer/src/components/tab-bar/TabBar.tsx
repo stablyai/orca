@@ -25,6 +25,7 @@ import {
 } from '../bots/sharing/use-shared-bot-menu-reads'
 import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
 import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 import { buildTabDropIndicators } from './model/tab-bar-item-model'
@@ -148,14 +149,19 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => [...stripSortableIds, ...clientHostedBrowserRows.map((row) => row.browserPageId)],
     [clientHostedBrowserRows, stripSortableIds]
   )
+  const pinnedBrowserTabsIconOnly = useAppStoreKey(
+    'settings',
+    (settings) => settings?.pinnedBrowserTabsIconOnly === true
+  )
   // Why memoized: the key spans every tab, and a windowed strip re-renders as it scrolls.
   const stripLayoutKey = useMemo(
     () =>
       [
+        pinnedBrowserTabsIconOnly ? '1' : '0',
         itemProjection.tabStripLayoutKey,
         ...clientHostedBrowserRows.map((row) => row.browserPageId)
       ].join('|'),
-    [clientHostedBrowserRows, itemProjection.tabStripLayoutKey]
+    [clientHostedBrowserRows, itemProjection.tabStripLayoutKey, pinnedBrowserTabsIconOnly]
   )
   const tabStripNavigation = useTabStripOverflowNavigation({
     activeVisibleTabId: itemProjection.activeVisibleTabId,

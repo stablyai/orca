@@ -59,10 +59,12 @@ export function EditorFileTabIcon({
 /** Shared leading icon renderer for resting tabs and their drag preview so both never diverge. */
 export function TabLeadingIcon({
   spec,
-  isActive
+  isActive,
+  compact = false
 }: {
   spec: TabLeadingIconSpec
   isActive: boolean
+  compact?: boolean
 }): React.JSX.Element {
   if (spec.kind === 'terminal') {
     return (
@@ -79,13 +81,14 @@ export function TabLeadingIcon({
   }
 
   if (spec.kind === 'browser') {
+    const spacingClass = compact ? '' : 'mr-1 '
     if (spec.agentDriving) {
       // Why: the dimmed favicon keeps the site recognizable under the agent's arrow.
       return (
         <span
           role="img"
           aria-label={spec.agentDrivingLabel}
-          className="relative mr-1 size-3 shrink-0"
+          className={`relative ${spacingClass}size-3 shrink-0`}
         >
           <BrowserFavicon
             faviconUrl={spec.faviconUrl}
@@ -100,7 +103,7 @@ export function TabLeadingIcon({
       <BrowserFavicon
         faviconUrl={spec.faviconUrl}
         loading={spec.loading}
-        className="mr-1 size-3"
+        className={`${spacingClass}size-3`}
         fallbackClassName="text-blue-500"
       />
     )

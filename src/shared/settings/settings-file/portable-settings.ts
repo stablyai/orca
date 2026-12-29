@@ -216,6 +216,7 @@ const PORTABLE_SETTINGS = {
     words(['mru', 'recent'], ['sequential', 'position'])
   ),
   confirmClosePinnedTab: setting('confirm.closePinnedTab', bool),
+  pinnedBrowserTabsIconOnly: setting('tab.pinnedBrowserIconsOnly', bool),
   tabAutoGenerateTitle: setting('tab.autoName', bool),
   openLinksInApp: setting('links.openInOrca', bool),
   openLinksInAppInBackground: setting('links.openInBackground', bool),

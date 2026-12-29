@@ -120,6 +120,29 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   ])
 }))
 
+export const getGeneralPinnedBrowserTabsIconOnlySearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate(
+      'settings.general.pinnedBrowserTabsIconOnly.title',
+      'Show pinned browser tabs as icons only'
+    ),
+    description: translate(
+      'settings.general.pinnedBrowserTabsIconOnly.description',
+      'Shrink pinned browser tabs to their favicon so more tabs fit in the strip.'
+    ),
+    keywords: searchKeywords([
+      ['settings.general.search.keywords.tabs', 'tabs'],
+      ['auto.components.settings.general.search.2a254b725e', 'tab'],
+      ['settings.general.search.keywords.pinned', 'pinned'],
+      ['settings.general.search.keywords.browser', 'browser'],
+      ['settings.general.search.keywords.icon', 'icon'],
+      ['settings.general.search.keywords.icons', 'icons'],
+      ['settings.general.search.keywords.favicon', 'favicon'],
+      ['settings.general.search.keywords.compact', 'compact']
+    ])
+  })
+)
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -139,7 +162,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  getGeneralPinnedBrowserTabsIconOnlySearchEntry()
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [

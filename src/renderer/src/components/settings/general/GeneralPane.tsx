@@ -19,6 +19,7 @@ import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-ho
 import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
+  getGeneralPinnedBrowserTabsIconOnlySearchEntry,
   getGeneralPreviewTabsSearchEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
@@ -307,6 +308,34 @@ function GeneralRootSettings({
               onChange={() =>
                 updateSettings({
                   editorPreviewTabsEnabled: !(settings.editorPreviewTabsEnabled ?? true)
+                })
+              }
+            />
+          </SearchableSetting>
+          <SearchableSetting
+            title={t(
+              'settings.general.pinnedBrowserTabsIconOnly.title',
+              'Show pinned browser tabs as icons only'
+            )}
+            description={t(
+              'settings.general.pinnedBrowserTabsIconOnly.description',
+              'Shrink pinned browser tabs to their favicon so more tabs fit in the strip.'
+            )}
+            keywords={getGeneralPinnedBrowserTabsIconOnlySearchEntry().keywords}
+          >
+            <SettingsSwitchRow
+              label={t(
+                'settings.general.pinnedBrowserTabsIconOnly.title',
+                'Show pinned browser tabs as icons only'
+              )}
+              description={t(
+                'settings.general.pinnedBrowserTabsIconOnly.description',
+                'Shrink pinned browser tabs to their favicon so more tabs fit in the strip.'
+              )}
+              checked={settings.pinnedBrowserTabsIconOnly ?? false}
+              onChange={() =>
+                updateSettings({
+                  pinnedBrowserTabsIconOnly: !(settings.pinnedBrowserTabsIconOnly ?? false)
                 })
               }
             />

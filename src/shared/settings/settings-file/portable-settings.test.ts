@@ -57,6 +57,9 @@ describe('portable settings', () => {
     expect(isValidPortableSetting('uiLanguage', 'xx')).toBe(false)
     expect(isValidPortableSetting('defaultTuiAgent', 'rm')).toBe(false)
     expect(isValidPortableSetting('defaultTuiAgent', null)).toBe(true)
+    expect(isValidPortableSetting('pinnedBrowserTabsIconOnly', 'true')).toBe(false)
+    expect(isValidPortableSetting('pinnedBrowserTabsIconOnly', false)).toBe(true)
+    expect(isValidPortableSetting('pinnedBrowserTabsIconOnly', true)).toBe(true)
   })
 
   it('reads back what it writes', () => {
