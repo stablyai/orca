@@ -9,7 +9,7 @@ const STRUCTURE = [
   /^\s{0,3}#{1,6}\s/m, // ATX heading
   /^\s{0,3}(?:=+|-{2,})\s*$/m, // setext underline or rule
   /^\s{0,3}>/m, // quote
-  /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$|^ {0,3}\|[ \t]*:?-+:?[ \t]*\|[ \t]*$/m, // table delimiter row
+  /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+(?:\|[ \t]*)?$|^ {0,3}\|[ \t]*:?-+:?[ \t]*\|[ \t]*$/m, // table delimiter row
   /`[^`\n]+`|^\s{0,3}(?:```|~~~)/m, // code
   /<https?:\/\/[^<>\s]+>/, // autolink
   /\r?\n[ \t]*\r?\n/, // paragraphs
@@ -19,33 +19,20 @@ const STRUCTURE = [
 const BOLD_OPEN = { '**': /\*\*\S/g, __: /__\S/g }
 const BOLD_CLOSE = { '**': /\S\*\*/g, __: /\S__/g }
 
-// A span of any length on one line. Only a line's first opening mark is tried, as a later one closes no sooner,
-// and the next close found is kept while it still lies ahead, so the text is read about once.
+// A span may cross a line break: text with a blank line already counts as structure, so all of it is one paragraph.
 function hasBold(text: string, mark: '**' | '__'): boolean {
   const open = BOLD_OPEN[mark]
-  const close = BOLD_CLOSE[mark]
   open.lastIndex = 0
-  let closeAt = -1
-  for (let found = open.exec(text); found; found = open.exec(text)) {
-    const start = found.index + 2
-    if (closeAt < start) {
-      close.lastIndex = start
-      const closed = close.exec(text)
-      if (!closed) {
-        return false
-      }
-      closeAt = closed.index
-    }
-    const lineEnd = text.indexOf('\n', found.index)
-    if (lineEnd === -1 || closeAt + 3 <= lineEnd) {
-      return true
-    }
-    open.lastIndex = lineEnd + 1
+  const found = open.exec(text)
+  if (!found) {
+    return false
   }
-  return false
+  const close = BOLD_CLOSE[mark]
+  close.lastIndex = found.index + 2
+  return close.test(text)
 }
 
-const LINK_LABEL = /\[[^[\]\n]+\]\(/g
+const LINK_LABEL = /\[[^[\]]+\]\(/g
 const LINK_URL_END = /[)\s]/g
 
 // [label](url) with a URL of any length. Labels hold no bracket, so their scans never overlap; a URL ends at the
