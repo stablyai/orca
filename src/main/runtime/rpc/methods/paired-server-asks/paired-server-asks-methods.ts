@@ -119,7 +119,7 @@ export const PAIRED_SERVER_ASKS_METHODS = [
         ctx,
         rows.map((row) => row.environment_id)
       )
-      const botOf = new Map(ctx.runtime.bots.list().map((bot) => [bot.id, bot]))
+      const botOf = new Map(ctx.runtime.parts.bots.records.list().map((bot) => [bot.id, bot]))
       return {
         cards: rows.map((row) => {
           const serverName = names.get(row.environment_id) ?? null

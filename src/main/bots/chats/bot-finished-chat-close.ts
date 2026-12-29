@@ -188,7 +188,7 @@ export async function closeFinishedBotChat(
   if (!host || host.deps.store.readOnly || !isOrcaSessionId(chatId)) {
     return false
   }
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     return false
   }
@@ -218,7 +218,7 @@ export async function closeIdleFinishedChat(
 ): Promise<boolean> {
   if (
     !backgroundRun &&
-    botWorkChoiceTexts(runtime.bots.workChoices(bot)).questions.keepsFinishedChats
+    botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot)).questions.keepsFinishedChats
   ) {
     return false
   }

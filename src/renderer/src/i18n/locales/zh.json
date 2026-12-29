@@ -2430,6 +2430,22 @@
           "terminal": "终端"
         }
       },
+      "animationOffload": {
+        "copy": "加载图标和脉冲动画会继续播放，无需为每一帧唤醒整个窗口。这样可在智能体工作时降低 CPU 占用和耗电量。重启后生效。",
+        "killSwitched": "由于已知问题，Orca 已为所有用户暂停此功能。",
+        "paused": "因图形进程反复崩溃，已在此版本中自动暂停。关闭后重新开启即可重试。",
+        "active": "已在当前会话中生效。",
+        "restartBanner": "重启 Orca 以应用更改。",
+        "restartNow": "立即重启",
+        "title": "原生动画",
+        "description": "降低加载图标和其他加载动画的 CPU 占用和耗电量。",
+        "kw": {
+          "spinner": "转圈",
+          "animation": "动画",
+          "battery": "电池",
+          "cpu": "CPU"
+        }
+      },
       "unifiedSidebar": {
         "title": "统一侧边栏",
         "description": "对话和工作区共用一个侧边栏列表，“新建”会打开起始页而不是创建对话框。替代“对话”分组。对话历史保留在此电脑上。",
@@ -4794,6 +4810,7 @@
         "5d2d835467": "排序",
         "5659da12fc": "分组",
         "9c57663908": "查看",
+        "viewNoun": "视图",
         "af377b13b1": "{{value0}} 视图",
         "d47248df4d": "Linear 视图模式",
         "f397d513e3": "返回",
@@ -23252,7 +23269,7 @@
         "restoreFilesDescription": "撤销自该回合以来智能体和你手动对文件所做的更改。",
         "checkingSnapshot": "正在检查文件快照…",
         "folderUnverified": "Orca 无法确认此驱动器指向何处。未做任何更改。请重试。如果问题仍然存在，请重启或更新 Orca",
-        "folderChanged": "Orca 无法确认此驱动器号是否仍指向创建快照时所在的文件夹。未做任何更改",
+        "folderChanged": "Orca 无法确认此路径是否仍指向创建快照时所在的文件夹。未做任何更改",
         "checkpointUnavailable": "此消息的文件快照已失效。未做任何更改。",
         "workspaceBusy": "此工作区内还有其他聊天正在运行。要回溯文件，请先停止该聊天；也可以保留文件更改。",
         "gitIndexLocked": "Git 正在此工作区中执行操作（.git/index.lock 已被占用）。请等该操作完成后重试。",
@@ -23262,7 +23279,7 @@
         "unavailableCaptureFailed": "无法保存此消息的文件快照。",
         "unavailableNoCheckpoint": "此消息没有已保存的文件快照。",
         "unavailableFolderUnverified": "Orca 无法确认此驱动器指向何处。请重试。如果问题仍然存在，请重启或更新 Orca",
-        "unavailableFolderChanged": "Orca 无法确认此驱动器号是否仍指向创建快照时所在的文件夹",
+        "unavailableFolderChanged": "Orca 无法确认此路径是否仍指向创建快照时所在的文件夹",
         "unavailableExpired": "此消息的文件快照已失效。",
         "filesRestoreFailedAfterRewind": "聊天已回溯，但无法还原工作区文件。磁盘上的文件更改已保留。",
         "filesKeptAfterRewind": "部分文件已保留，因为 Orca 无法判断它们在这条消息之前是否已存在。",
@@ -24961,10 +24978,8 @@
         "equalizeSplitsDescription": "拆分或关闭窗格时，同一行或同一列的窗格会均分空间。",
         "balance": "均衡",
         "equalizeSplitsFailed": "无法关闭“均分终端窗格”功能。",
-        "equalizeSplitsNotice": "终端窗格现在会均分空间。",
-        "equalizeSplitsNoticeBody": "当你拆分或关闭窗格时，Orca 会重新平衡整行或整列。",
-        "equalizeSplitsDiagram": "以前一个窗格占一半空间，两个窗格各占四分之一。现在每个窗格各占三分之一。",
-        "settingsLink": "设置 › 终端",
+        "equalizeSplitsNotice": "窗格现在均分空间",
+        "equalizeSplitsNoticeBody": "拆分或关闭窗格后，其余窗格会自动调整。",
         "turnOff": "关闭均分",
         "copyTrimsGutterDescription": "仅移除所有选中行共有的行首空格。",
         "copyOnSelectDescription": "自动复制终端和聊天中选中的文本。",
@@ -28692,7 +28707,6 @@
       "noWsl": "此主机上无法使用 WSL。",
       "order": "当 Claude、Codex 或 Antigravity 有两个或更多已保存的账户时，可拖动以设置优先级。仍可手动切换到已暂停的账户。",
       "pending": "请先完成或取消当前登录。",
-      "reapply": "重新应用账户",
       "refresh": "刷新 Claude 和 Codex 用量",
       "restart": "符合条件的会话将在新账户上重启，正在进行的工作将被中断。",
       "restartAgy": "忙碌的会话将停止当前工作并重启。没有已保存聊天的会话将开始新聊天。",
@@ -30087,6 +30101,11 @@
       "title": "以安全图形模式重新启动 Orca？",
       "message": "Orca 的图形进程反复崩溃",
       "detail": "安全图形模式会为此 Orca 版本停用硬件加速和 WebGL。终端和 3D 内容的渲染可能会变慢。选择“继续运行”不会更改图形设置"
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "重启",
+      "title": "关闭原生动画并重新启动 Orca？",
+      "detail": "原生动画是实验性功能，可能是导致崩溃的原因。从下次启动起，原生动画会保持关闭，直到 Orca 更新或你在“设置”中重新开启。"
     }
   },
   "profileState": {
@@ -34445,7 +34464,8 @@
       "actsAsYou": "他们会以你的身份在 {{computer}} 上操作",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
-      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息"
+      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
@@ -35804,6 +35824,7 @@
         "retry": "重试",
         "details": "详细信息",
         "waiting": "请在浏览器中完成 Microsoft 登录…",
+        "stoppedHelp": "请使用你的工作账户。如果 Microsoft 仍然阻止你，请将这条消息发给管理员。",
         "nothingNew": "Teams 暂无新进展。"
       },
       "problem": {
@@ -35879,6 +35900,63 @@
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
         "unknownBot": "Orca Cloud 不认识这个助手。请一分钟后重试。",
         "otherHost": "这个助手属于另一台电脑。请在那台电脑上连接。"
+      },
+      "status": {
+        "attention": "需要处理",
+        "waitingAdmin": "等待管理员",
+        "making": "正在设置"
+      },
+      "connection": {
+        "stopped": "{{name}} 目前无法在 Teams 中回答。",
+        "connected": "已连接",
+        "connectedByYou": "由你连接",
+        "waitingAdmin": "需要公司的管理员先处理，{{name}} 才能在 Teams 中回答。",
+        "openSetup": "打开设置",
+        "addCompany": "添加到另一家公司",
+        "addCompanyShort": "添加公司"
+      },
+      "whoCanAsk": {
+        "place": "{{name}} 的团队",
+        "noMatchDetail": "只能添加与你和 {{name}} 同在一个团队的人。其他人会收到一条私密消息，提示他们来找你。",
+        "outsiders": "{{company}} 中的其他人会收到一条私密消息，提示他们来找你。",
+        "outsidersUnnamed": "你公司中的其他人会收到一条私密消息，提示他们来找你。",
+        "notYet": "请先完成设置，再选择谁可以在 Teams 中向 {{name}} 提问。"
+      },
+      "howToAsk": "在它所在的频道中提及 <code>@{{name}}</code>，或给它发送私信。",
+      "disconnect": {
+        "title": "断开 {{name}} 与 {{company}} 的连接？",
+        "unfinished": "这会结束 {{name}} 在 Teams 中的设置。",
+        "note": "{{name}} 会立即停止在 Teams 中回答。在管理员将其移除之前，它仍会留在你公司的 Teams 应用列表中。",
+        "confirm": "断开连接",
+        "from": "断开与 {{company}} 的连接…",
+        "menu": "断开连接…"
+      },
+      "left": {
+        "title": "{{name}} 已断开连接",
+        "from": "来自 {{company}}",
+        "entries": "它不再回答。还剩两个条目，只有 {{company}} 的管理员才能删除。",
+        "entriesUnnamed": "它不再回答。还剩两个条目，只有你公司的管理员才能删除。",
+        "message": "助手 {{name}} 已不再用于 Microsoft Teams。\n请在 Teams 管理中心的“管理应用”中将其删除，并删除它在 Microsoft Entra 中的标识：{{link}}"
+      },
+      "itsMe": {
+        "title": "连接你的 Microsoft 账户",
+        "why": "让你的助手在 Teams 中认出你",
+        "which": "请使用你在按下“It’s me”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
+        "again": "每个“It’s me”只能用一次，十分钟内有效。请在 Teams 中再按一次。",
+        "goBack": "回到 Teams，再问一次。",
+        "done": "你的 Microsoft 账户已连接"
+      },
+      "update": {
+        "button": "在 Teams 中更新",
+        "old": "Teams 仍显示 {{name}} 的旧名称或旧图片。",
+        "title": "在 Teams 中更新 {{name}}",
+        "how": "Teams 仍显示旧名称和旧图片。你的 Teams 管理员可用此文件更新它们。",
+        "message": "请在 Teams 管理中心更新助手 {{name}}：在“管理应用”中打开它，选择“上传文件”，然后选取附件中的文件。",
+        "addAgain": "更新后，请将 {{name}} 从每个团队中移除，再重新添加。否则它可能看不到讨论串中较早的消息。"
+      },
+      "unreadable": {
+        "team": "{{name}} 无法读取 {{team}} 中较早的消息。团队所有者可以解决：将 {{name}} 从该团队移除，再重新添加。",
+        "unnamed": "{{name}} 无法读取某个团队中较早的消息。团队所有者可以解决：将 {{name}} 从该团队移除，再重新添加。"
       }
     }
   },
@@ -36175,6 +36253,7 @@
     "retry": "重试",
     "request": "请求添加语言",
     "byPublisher": "由 {{publisher}} 发布",
+    "orcaOfficial": "Orca 官方",
     "deviceTag": "设备语言",
     "get": "获取",
     "didNotLoad": "未能加载",
