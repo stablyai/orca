@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { FOLDER_PROJECT_STATUS_READ_ERROR } from '../../../../src/shared/git/status/folder-project-status-read-error'
 import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
 import { useShownReviewBase } from '../review/pull-request/use-shown-review-base'
 import type { MobileSourceControlSettings } from '../settings/mobile-source-control-settings-operations'
@@ -160,7 +161,11 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
   const review = useShownReviewBase(hostId, client, target, statusRead)
   // A read in flight brings its own compare, so a revisit compares once, after its status lands.
   const compareEnabled =
-    statusRead?.kind === 'ready' && !statusFetching && connState === 'connected'
+    statusRead?.kind === 'ready' &&
+    // A folder project has no base to compare with.
+    statusRead.status.readError !== FOLDER_PROJECT_STATUS_READ_ERROR &&
+    !statusFetching &&
+    connState === 'connected'
   const { compareBases, effectiveBaseRef, baseReview, error } = useChangesBaseRefs({
     hostId,
     client,
