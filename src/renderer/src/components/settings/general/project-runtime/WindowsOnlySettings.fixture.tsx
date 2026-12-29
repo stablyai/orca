@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { PickedSettingsHostProvider } from '../../host-scope/setting-scope-label'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
