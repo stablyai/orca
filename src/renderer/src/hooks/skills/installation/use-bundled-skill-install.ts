@@ -166,17 +166,17 @@ export function useBundledSkillInstall(options: {
         } else {
           if (request.force) {
             const question = bundledSkillReplaceConfirmation(planned.plan, backupHost)
-            const setupIsCurrent = (): boolean =>
+            const callerIsCurrent = (): boolean =>
               mountedRef.current && setup?.isCurrent?.() !== false
-            // Why only with setup: a retry whose copies already moved still has work to finish.
-            if (setup && (!question || !setupIsCurrent())) {
+            // Why a plan with no question may go on: a retry whose copies already moved has work to finish.
+            if (question ? !callerIsCurrent() : setup) {
               return stop()
             }
             if (question && !(await confirm(question))) {
               return stop()
             }
             if (setup && !hostChanged()) {
-              if (!setupIsCurrent()) {
+              if (!callerIsCurrent()) {
                 return stop()
               }
               await setup.run()
