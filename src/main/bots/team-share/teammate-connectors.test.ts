@@ -39,7 +39,7 @@ import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-cal
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 vi.hoisted(() => {
-  process.env.ORCA_CHAT_APP_PLUGINS = '1'
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
 })
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
@@ -545,7 +545,8 @@ it('gives a teammate the plugin accounts of the shared agent alone, without the 
     disconnectListed
   }
   runtime.parts.bots.chatAppHostLifecycle = fake({
-    ensureStarted: async () => ({ status: 'ready', host })
+    ensureStarted: async () => ({ status: 'ready', host }),
+    signIns: { begin: () => null }
   })
   onTestFinished(() => void (runtime.parts.bots.chatAppHostLifecycle = null))
   expect(await call(TEAMMATE, 'bots.plugin.state', null)).toEqual({
@@ -567,6 +568,8 @@ it('gives a teammate the plugin accounts of the shared agent alone, without the 
     ['bots.plugin.connect', { botId: OTHER.id, ...login }],
     ['bots.plugin.claimState', theirs],
     ['bots.plugin.retry', theirs],
+    ['bots.plugin.signIn', { botId: OTHER.id, signIn: 'their-window' }],
+    ['bots.plugin.stopSignIn', { botId: OTHER.id, signIn: 'their-window' }],
     ['bots.plugin.disconnect', theirs]
   ] as const) {
     expect([method, await refusalOf(method, params)]).toEqual([method, 'refused'])

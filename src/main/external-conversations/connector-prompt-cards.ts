@@ -10,6 +10,31 @@ export type PromptCardRetirement =
   | { kind: 'answered_here' }
   | { kind: 'closed' }
 
+/** What a card says once nothing on it can be pressed any more. */
+export function promptCardEnd(why: PromptCardRetirement, isApproval: boolean): string {
+  if (why.kind === 'closed') {
+    return 'This prompt is no longer pending.'
+  }
+  const { answeredWith } = why.kind === 'answered' ? why : {}
+  return answeredWith
+    ? `✓ ${isApproval ? '' : 'Selected: '}${answeredWith} in Orca`
+    : `✓ Answered ${why.kind === 'answered' ? 'in Orca' : 'here'}`
+}
+
+/** How the button of an approval looks, by what pressing it does. */
+export function approvalLook({ id, label }: { id: string; label: string }) {
+  const key = `${id} ${label}`
+  return /deny|reject|decline|cancel/i.test(key)
+    ? ('bad' as const)
+    : /approve|allow|yes|accept/i.test(key)
+      ? ('good' as const)
+      : undefined
+}
+
+/** What a card says once `person` pressed `label`. */
+export const promptCardPressed = (label: string, person: string, isApproval: boolean): string =>
+  `✓ ${isApproval ? label : `Selected: ${label}`} by ${person}`
+
 export type PromptCardOps<C> = {
   /** Null when shown as a note that never closes; rejects when nothing was shown. */
   post: (prompt: ConnectorPrompt) => Promise<C | null>
@@ -165,6 +190,13 @@ export class ConnectorPromptCards<C> {
       }
     }
     return undefined
+  }
+
+  /** The open cards of every conversation whose externalId starts with the prefix. */
+  under(externalIdPrefix: string): C[] {
+    return [...this.slots.values()].flatMap(({ externalId, card }) =>
+      card && externalId.startsWith(externalIdPrefix) ? [card] : []
+    )
   }
 
   /** The question a conversation shows that a typed message answers. */

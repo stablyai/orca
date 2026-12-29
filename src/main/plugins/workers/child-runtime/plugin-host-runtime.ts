@@ -144,7 +144,7 @@ export function createPluginWorkerRuntime(
     send(
       pluginEvent(WORKER_EVENTS.ready, {
         commands: [...commandHandlers.keys()],
-        ...(chat ? { chatApps: chat.finishRegistering() } : {})
+        ...chat?.finishRegistering()
       })
     )
   }

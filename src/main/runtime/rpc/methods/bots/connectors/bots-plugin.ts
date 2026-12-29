@@ -4,6 +4,7 @@ import {
   BOT_PLUGIN_OFF,
   type ConnectorPluginClaim,
   type ConnectorPluginRefusal,
+  type ConnectorPluginSignIn,
   type ConnectorPluginState
 } from '#shared/connector-bot-plugin-contract'
 import type { ConnectorTelegramPeopleResult } from '#shared/connector-bot-telegram-contract'
@@ -14,7 +15,9 @@ import {
 import {
   BotPluginAccountRef,
   BotPluginConnect,
-  BotPluginPeople
+  BotPluginPeople,
+  BotPluginSignIn,
+  BotPluginSignInRef
 } from '#shared/rpc-contract/bots-connector-setup-params'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import {
@@ -23,6 +26,8 @@ import {
 } from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
+import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
+import type { ChatAppConnectInput } from '../../../../../plugins/chat-apps/chat-app-host-install'
 import type { ChatAppConnectionKeeper } from '../../../../../plugins/chat-apps/chat-app-connection-keeper'
 import { defineMethod, type RpcContext } from '../../../core'
 
@@ -40,6 +45,25 @@ const pluginRpc = createLocalConnectorRpc<RpcContext, ChatAppConnectionKeeper, n
     await dropUnreadableChatAppAccounts(path)
   }
 })
+
+type SetupHost = Parameters<Parameters<typeof pluginRpc.withSetupHost>[1]>
+
+async function connectAccount(
+  ctx: RpcContext,
+  running: SetupHost[0],
+  recovery: SetupHost[1],
+  { accountId, replaceUnreadable: _replaceUnreadable, ...input }: ChatAppConnectInput,
+  owner?: ChatSignedIn['owner']
+): Promise<ConnectorPluginClaim | ConnectorPluginRefusal> {
+  const lifecycle = ctx.runtime.parts.bots.chatAppHostLifecycle
+  // Another copy of Orca may still read the old logins, so a wrong one must not cost them.
+  const refused = running ? null : await lifecycle!.checkLogin(input, accountId)
+  if (refused) {
+    return refused
+  }
+  const host = running ?? (await recovery!.overwriteAndStart(null))
+  return host.connectListed(input, accountId, owner)
+}
 
 export const BOT_PLUGIN_METHODS = [
   defineMethod({
@@ -69,23 +93,52 @@ export const BOT_PLUGIN_METHODS = [
     share: 'not-shared',
     callers: TEAMMATE,
     params: BotPluginConnect,
-    handler: ({ accountId, replaceUnreadable, ...input }, ctx) =>
-      pluginRpc.withSetupHost<ConnectorPluginClaim | ConnectorPluginRefusal>(
-        ctx,
-        async (running, recovery) => {
-          if (!running && !replaceUnreadable) {
-            return { ok: false, error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE }
-          }
-          const lifecycle = ctx.runtime.parts.bots.chatAppHostLifecycle
-          // Another copy of Orca may still read the old logins, so a wrong one must not cost them.
-          const refused = running ? null : await lifecycle!.checkLogin(input, accountId)
-          if (refused) {
-            return { ok: true, value: refused }
-          }
-          const host = running ?? (await recovery!.overwriteAndStart(null))
-          return { ok: true, value: await host.connectListed(input, accountId) }
+    handler: (input, ctx) =>
+      pluginRpc.withSetupHost<
+        ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
+      >(ctx, async (running, recovery) => {
+        const { botId, accountId, replaceUnreadable } = input
+        if (!running && !replaceUnreadable) {
+          return { ok: false, error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE }
         }
-      )
+        const { signIns } = ctx.runtime.parts.bots.chatAppHostLifecycle!
+        const name = ctx.runtime.bots.list().find(({ id }) => id === botId)?.name ?? ''
+        const before = accountId === undefined ? undefined : running?.loginOf(botId, accountId)
+        const value = signIns.begin(input, name, before)
+        return { ok: true, value: value ?? (await connectAccount(ctx, running, recovery, input)) }
+      })
+  }),
+  defineMethod({
+    name: 'bots.plugin.signIn',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: TEAMMATE,
+    params: BotPluginSignIn,
+    handler: ({ botId, signIn, answer }, ctx) =>
+      pluginRpc.withSetupHost<
+        ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
+      >(ctx, async (running, recovery) => {
+        const { signIns } = ctx.runtime.parts.bots.chatAppHostLifecycle!
+        const now = signIns.read(botId, signIn, answer)
+        return {
+          ok: true,
+          value:
+            now.status === 'signed-in'
+              ? await connectAccount(ctx, running, recovery, now.input, now.owner)
+              : now
+        }
+      })
+  }),
+  defineMethod({
+    name: 'bots.plugin.stopSignIn',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: TEAMMATE,
+    params: BotPluginSignInRef,
+    handler: async ({ botId, signIn }, ctx) => {
+      ctx.runtime.parts.bots.chatAppHostLifecycle?.signIns.stop(botId, signIn)
+      return { ok: true as const, value: undefined }
+    }
   }),
   defineMethod({
     name: 'bots.plugin.claimState',
@@ -140,16 +193,13 @@ export const BOT_PLUGIN_METHODS = [
     params: BotPluginPeople,
     handler: ({ botId, accountId, query }, ctx) =>
       pluginRpc.withHost<ConnectorTelegramPeopleResult>(ctx, async (host) => {
-        const wanted = query.trim().toLowerCase()
-        const people = (await host.people(botId, accountId))
-          .map(({ id, name, bot }) => ({
+        const people = (await host.people(botId, accountId, query)).map(
+          ({ id, name, handle, bot }) => ({
             userId: id,
-            name: name || id,
+            name: handle && name ? `${name} (${handle})` : name || handle || id,
             ...(bot ? { app: true as const } : {})
-          }))
-          .filter((person) =>
-            [person.name, person.userId].some((text) => text.toLowerCase().includes(wanted))
-          )
+          })
+        )
         return { ok: true, value: { people } }
       })
   })

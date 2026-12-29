@@ -5,6 +5,13 @@ import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
 import { ConnectorStateFile } from '../../local-connectors/connector-state-file'
+import {
+  firstGroupId,
+  groupIdNow,
+  noteMovedGroup,
+  readMovedGroups,
+  type MovedGroups
+} from '../../local-connectors/moved-groups'
 
 const SEEN_MS = 7 * 24 * 60 * 60 * 1_000
 /** For each account, so that a loud room of one pushes nothing out of another. */
@@ -12,7 +19,8 @@ const MAX_SEEN = 10_000
 const MAX_CHAINED = 10_000
 const MAX_PEOPLE = 5_000
 const MAX_MEMBERS = 10_000
-const MAX_GROUPS = 5_000
+/** From then on no chat can move any more: nobody would know which ones were there before. */
+const MAX_CHATS = 10_000
 const MAX_LAST = 5_000
 /** One of a chat that was deleted meanwhile stays behind. */
 const MAX_PLANS = 1_000
@@ -21,7 +29,12 @@ const MAX_QUESTIONS = 1_000
 const WRITE_AFTER_MS = 2_000
 
 const personSchema = lazyZodSchema(() =>
-  z.object({ id: z.string(), name: z.string().optional(), bot: z.boolean().optional() })
+  z.object({
+    id: z.string(),
+    name: z.string().optional(),
+    handle: z.string().optional(),
+    bot: z.boolean().optional()
+  })
 )
 const planSchema = lazyZodSchema(() =>
   z.object({
@@ -56,10 +69,13 @@ const accountSchema = lazyZodSchema(() =>
     /** Who was seen in which chat, with the name used there. */
     members: z.array(z.tuple([z.string(), z.string()])).default([]),
     groups: z.array(z.string()),
+    directs: z.array(z.string()).default([]),
+    chatNames: z.array(z.tuple([z.string(), z.string()])).default([]),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
     plans: z.array(z.tuple([z.string(), planSchema])).default([]),
     questions: z.array(z.tuple([z.string(), z.literal(true)])).default([]),
     working: z.array(z.tuple([z.string(), workingSchema])).default([]),
+    moved: z.unknown().optional(),
     datesPosts: z.boolean().optional(),
     since: z.number().optional(),
     last: z
@@ -83,12 +99,15 @@ class AccountState {
   readonly people: Map<string, Person>
   readonly members: Map<string, string>
   readonly groups: Set<string>
+  readonly directs: Set<string>
+  readonly chatNames: Map<string, string>
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
   readonly threads: Map<string, string>
   readonly plans: Map<string, ChatAppPlan>
   /** Posts that showed a question: a reply to a closed one must not become an order. */
   readonly questions: Map<string, true>
   readonly working: Map<string, ChatAppShown>
+  readonly moved: MovedGroups
   /** Whether the app says when a post was sent. */
   datesPosts: boolean | undefined
   /** When the first message that Orca took was written, by the clock of the app. */
@@ -102,10 +121,13 @@ class AccountState {
     this.people = new Map(saved?.people.map((person) => [person.id, person]))
     this.members = new Map(saved?.members)
     this.groups = new Set(saved?.groups)
+    this.directs = new Set(saved?.directs)
+    this.chatNames = new Map(saved?.chatNames)
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
     this.questions = new Map(saved?.questions)
     this.working = new Map(saved?.working)
+    this.moved = readMovedGroups(saved?.moved, (id) => id !== '')
     this.datesPosts = saved?.datesPosts
     this.since = saved?.since
     this.last = new Map(saved?.last)
@@ -118,10 +140,13 @@ class AccountState {
       people: [...this.people.values()],
       members: [...this.members],
       groups: [...this.groups],
+      directs: [...this.directs],
+      chatNames: [...this.chatNames],
       threads: [...this.threads],
       plans: [...this.plans],
       questions: [...this.questions],
       working: [...this.working],
+      moved: this.moved,
       datesPosts: this.datesPosts,
       since: this.since,
       last: [...this.last]
@@ -182,19 +207,69 @@ export class ChatAppStateStore {
     this.file.close()
   }
 
-  /** The kind of a chat never changes, so once a group it stays one, whatever is said later. */
+  /** The kind of a chat never changes, so what it was first stays, whatever is said later. */
   isGroup(account: string, chat: ChatIncoming['chat']): boolean {
-    const groups = this.accounts.get(account)?.groups
-    if (groups?.has(chat.id)) {
-      return true
+    const { groups, directs, chatNames } = this.of(account)
+    if (chat.name && chatNames.get(chat.id) !== chat.name) {
+      keep(chatNames, chat.id, chat.name, MAX_CHATS)
+      this.file.changed()
     }
-    if (chat.kind !== 'group') {
+    if (groups.has(chat.id) || directs.has(chat.id)) {
+      return groups.has(chat.id)
+    }
+    const isGroup = chat.kind === 'group'
+    if (groups.size + directs.size < MAX_CHATS) {
+      const known = isGroup ? groups : directs
+      known.add(chat.id)
+      this.file.changed()
+    }
+    return isGroup
+  }
+
+  /** The groups that Orca had a message from, the newest first, under the ids of now. */
+  groupsOf(account: string): ChatIncoming['chat'][] {
+    const { groups, chatNames } = this.accounts.get(account) ?? {}
+    return [...(groups ?? [])]
+      .toReversed()
+      .filter((id) => this.chatNow(account, id) === id)
+      .map((id) => ({ id, kind: 'group', name: chatNames?.get(id) }))
+  }
+
+  isDirect = (account: string, chat: string): boolean =>
+    this.accounts.get(account)?.directs.has(chat) ?? false
+
+  /** The chat of two with somebody, once they wrote or the app opened it. */
+  directWith(account: string, person: string): string | undefined {
+    const { directs, members } = this.accounts.get(account) ?? {}
+    return [...(directs ?? [])].findLast((chat) => members?.has(messageKey(chat, person)))
+  }
+
+  lastAt = (account: string, chat: string): number =>
+    this.accounts.get(account)?.last.get(chat)?.sentAt ?? 0
+
+  movedGroups = (account: string): MovedGroups => this.accounts.get(account)?.moved ?? []
+
+  /** The first id of a chat. What Orca knows of it stays under that one; only its messages have the
+   *  id that the app uses now. */
+  homeOf = (account: string, chat: string): string => firstGroupId(this.movedGroups(account), chat)
+
+  chatNow = (account: string, home: string): string => groupIdNow(this.movedGroups(account), home)
+
+  /** False when it changes nothing. Only from a group that Orca knows to an id that it never saw:
+   *  so nobody gets into another chat, and no chat of two becomes a group. */
+  moved(account: string, from: string, to: string): boolean {
+    const { moved, groups, directs, last, chatNames } = this.of(account)
+    const isNew = !groups.has(to) && !directs.has(to) && groups.size + directs.size < MAX_CHATS
+    if (!isNew || !groups.has(from) || !noteMovedGroup(moved, from, to)) {
       return false
     }
-    const known = this.of(account).groups.add(chat.id)
-    if (known.size > MAX_GROUPS) {
-      known.delete(known.values().next().value!)
+    groups.add(to)
+    const name = chatNames.get(from)
+    if (name) {
+      keep(chatNames, to, name, MAX_CHATS)
     }
+    // There is nothing to fetch any more.
+    last.delete(from)
     this.file.changed()
     return true
   }
@@ -238,7 +313,8 @@ export class ChatAppStateStore {
   passed(account: string, { id: message, chat, sentAt }: ChatIncoming): void {
     const state = this.of(account)
     state.since ??= sentAt
-    if ((sentAt ?? Infinity) >= (state.last.get(chat.id)?.sentAt ?? 0)) {
+    const isLeft = this.chatNow(account, chat.id) !== chat.id
+    if (!isLeft && (sentAt ?? Infinity) >= (state.last.get(chat.id)?.sentAt ?? 0)) {
       keep(state.last, chat.id, { message, sentAt }, MAX_LAST)
     }
     this.file.changed()
@@ -318,12 +394,18 @@ export class ChatAppStateStore {
   }
 
   met(account: string, person: Person, chat: string): void {
-    const { id, name, bot } = person
+    const { id, name, handle, bot } = person
     this.metIn(account, chat, person)
     const { people } = this.of(account)
     const known = people.get(id)
-    keep(people, id, { id, name: name ?? known?.name, bot }, MAX_PEOPLE)
-    if (!known || (name && known.name !== name) || known.bot !== bot) {
+    keep(
+      people,
+      id,
+      { id, name: name ?? known?.name, handle: handle ?? known?.handle, bot },
+      MAX_PEOPLE
+    )
+    const isNew = (name && known?.name !== name) || (handle && known?.handle !== handle)
+    if (!known || isNew || known.bot !== bot) {
       this.file.changed()
     }
   }

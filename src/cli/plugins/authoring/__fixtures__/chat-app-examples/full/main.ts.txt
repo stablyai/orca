@@ -19,7 +19,7 @@ function toMessage(app: App, m: Message): Incoming {
     text: m.text.replaceAll(app.botTag, '').trim(),   // the library writes others as @Name
     addressed: forMe ? 'me' : m.mentions.length > 0 ? 'others' : 'nobody',
     replyTo: m.quoted && { id: m.quoted.id, ...words(m.quoted) },
-    forwarded: m.forwarded?.map(words),
+    forwarded: m.forwarded?.map(words) ?? [],
     files: m.files,
     link: m.link,
     replyNote: m.replyKey
@@ -63,8 +63,12 @@ function listen(app: App, chat: Chat) {
   })
   app.onRoom((r) => {
     const room = { id: r.room.id, kind: r.room.type, name: r.room.name }
-    const by = r.by && person(r.by)
-    confirm(r, chat.chatChanged?.({ what: r.what, chat: room, from: r.oldId, by }))
+    const change = r.what === 'moved'
+      ? { what: r.what, from: r.oldId, chat: { ...room, kind: 'group' as const } }
+      : r.what === 'joined'
+        ? { what: r.what, chat: room, by: r.by && person(r.by) }
+        : { what: r.what, chat: room }
+    confirm(r, chat.chatChanged?.(change))
   })
   app.onPress(async (click) => {
     const { id, at, button, answers, replyKey } = click   // answers: a form was sent
@@ -109,12 +113,7 @@ export default function activate(orca: OrcaWorkerApi) {
         },
         async send(post, signal) {
           const answer = await app.post(post, { signal })
-          if (answer.status === 'moved') {
-            if (!chat.chatChanged) return { kind: 'never', why: 'refused' }   // an older Orca
-            const room = { id: answer.newId, kind: 'group' as const }
-            await chat.chatChanged({ what: 'moved', chat: room, from: post.chat })
-            return { kind: 'later', afterMs: 0 }   // Orca sends it to the new id
-          }
+          if (answer.status === 'moved') return { kind: 'moved', to: answer.newId }
           return answer.status === 'ok'
             ? { kind: 'done', id: answer.id, thread: answer.threadId, sentAt: answer.time }
             : result(answer)

@@ -5,7 +5,7 @@ import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-cont
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { closeBlock, fitPromptWords, PROMPT_CUT_LINE } from './cut-prompt-text'
 
-type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
+export type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
 
 const BEFORE_CMD_BOUNDARY = /[\s`'"([:]/
 const AFTER_CMD_BOUNDARY = /[\s`'")\],.;!?]/
@@ -34,7 +34,8 @@ function descriptionContainsCommand(description: string, command: string): boole
   return false
 }
 
-function fenced(inner: string): string {
+/** In a block no sign of it can count as formatting. */
+export function fenced(inner: string): string {
   const runs = inner.match(/`+/g) ?? []
   const fence = '`'.repeat(runs.reduce((longest, run) => Math.max(longest, run.length + 1), 3))
   return `${fence}\n${inner}\n${fence}`

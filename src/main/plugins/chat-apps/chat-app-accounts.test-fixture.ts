@@ -5,6 +5,7 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import type {
   ChatOptionalCall,
   ChatOutgoing,
+  ChatDone,
   ChatSendResult
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginService } from '../plugin-service'
@@ -18,6 +19,7 @@ export const emptyInbox = {
   connected: () => undefined,
   seen: async () => undefined,
   received: async () => undefined,
+  moved: async () => true,
   people: async () => [],
   forget: async () => undefined,
   leave: async () => undefined,
@@ -28,6 +30,7 @@ export const emptyOutbox = {
   disconnected: () => undefined,
   repliesFilled: () => undefined
 }
+export const noPresses = { pressed: async () => ({}), forget: () => undefined }
 /** For an Orca in which nobody writes. */
 export const noConversations = {
   bot: () => undefined,
@@ -44,7 +47,7 @@ export const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
 const INSTALLED = {
   pluginKey: APP.pluginKey,
   manifest: {
-    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields: [] }] }
+    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-2', fields: [] }] }
   }
 }
 
@@ -64,7 +67,7 @@ export class FakePlugin {
   /** The functions a plugin may leave out, and what was asked of them. */
   can: ChatOptionalCall[] = []
   changes: [ChatOptionalCall, string, string?][] = []
-  onChange: () => ChatSendResult = () => ({ kind: 'done' })
+  onChange: () => ChatDone = () => ({ kind: 'done' })
   private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
@@ -108,11 +111,15 @@ export class FakePlugin {
   }
 
   mentions = false
+  /** Set before the plugin starts again; it then has a `signIn`. */
+  onSignIn: PluginWorkerChatHandle['signIn'] | null = null
   onHistory: PluginChatConnection['history'] = async () => ({ kind: 'unknown' })
 
   private newProcess(): PluginWorkerChatHandle {
     return {
       apps: ['my-app'],
+      signIns: this.onSignIn ? ['my-app'] : [],
+      signIn: (input) => this.onSignIn!(input),
       connect: (input) => this.connect(input),
       holdPosts: async () => () => undefined
     }
@@ -152,6 +159,9 @@ export class FakePlugin {
       },
       download: async () => ({ kind: 'unknown' }),
       history: async (...asked) => this.onHistory(...asked),
+      openDirect: async () => ({ kind: 'unknown' }),
+      find: async () => ({ kind: 'unknown' }),
+      canSee: async () => ({ kind: 'unknown' }),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()
@@ -177,7 +187,7 @@ class ChatAppTestWorld {
   begin(): void {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     vi.resetModules()
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
     this.folder = mkdtempSync(join(tmpdir(), 'orca-chat-apps-'))
     this.plugin = new FakePlugin()
     this.cleared.length = 0
@@ -188,7 +198,7 @@ class ChatAppTestWorld {
     await this.quitOrca()
     this.quitOrca = async () => undefined
     vi.useRealTimers()
-    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
     for (const folder of [this.folder, ...this.killed.splice(0)]) {
       rmSync(folder, { recursive: true, force: true })
     }
@@ -232,6 +242,7 @@ class ChatAppTestWorld {
       listAccounts: async () => undefined,
       inbox: emptyInbox,
       outbox: emptyOutbox,
+      presses: noPresses,
       clearPluginData: (pluginKey, account) => {
         if (this.clearFails) {
           throw new Error('disk is full')

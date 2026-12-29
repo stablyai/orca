@@ -11,7 +11,8 @@ import type {
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
-import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
+import type { ChatAppOwnerNotice } from './chat-app-answer-rows'
+import { ChatAppOutbox } from './chat-app-outbox'
 import { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppStateStore } from './chat-app-state-store'
 
@@ -47,7 +48,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   quit()
-  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -79,6 +80,9 @@ function startOrca(max = 4_000, shows: Partial<ChatConnected['limits']['text']> 
     busy: async () => ({ kind: 'unknown' }),
     download: async () => ({ kind: 'unknown' }),
     history: async () => ({ kind: 'unknown' }),
+    openDirect: async () => ({ kind: 'unknown' }),
+    find: async () => ({ kind: 'unknown' }),
+    canSee: async () => ({ kind: 'unknown' }),
     gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {
@@ -138,8 +142,7 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
     linkedChat: () => ({ sessionId: 'chat-1' })
   }
   app = () => ({ kind: 'unknown' })
-  const { outbox } = startOrca()
-  const state = { ready: async () => undefined, datesAll: () => true }
+  const { outbox, state } = startOrca()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
   const deps = {
     seam: () => seam,
@@ -157,6 +160,16 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   expect(asked).toHaveLength(1)
   expect(told).toMatchObject([{ code: 'answerUnsure', sessionId: 'chat-1' }])
   expect(told[0]!.detail).toContain('Which one?')
+})
+
+it('does not call a question sent whose last post, with the buttons, did not go', async () => {
+  const { outbox } = startOrca(12)
+  app = () => {
+    outbox.disconnected(ID)
+    return { kind: 'done', id: 'p1' }
+  }
+  const buttons = [{ id: 'a', label: 'Yes' }]
+  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toEqual({ kind: 'later' })
 })
 
 it('sends no part twice when Orca quits in the middle of a long answer', async () => {
@@ -177,9 +190,10 @@ it('sends no part twice when Orca quits in the middle of a long answer', async (
 it('goes on with the next part when Orca quits during a pause between two', async () => {
   app = ({ text }) => (text === PARTS[1] ? { kind: 'later', afterMs: 60_000 } : { kind: 'done' })
   owe(LONG)
-  startOrca(12)
+  const { state } = startOrca(12)
   await expect.poll(() => asked.length).toBe(2)
   await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0)
+  await state.saved()
   app = () => ({ kind: 'done' })
   startOrca(12)
   await expect.poll(waiting).toBe(0)
@@ -530,7 +544,7 @@ async function reply(
   const files = names.map((name) => ({ name, path: join(folder, name) }))
   files.forEach(({ name, path }) => writeFileSync(path, name === 'big' ? 'x'.repeat(101) : 'x'))
   const key = { source: 'plugin' as const, externalId: `${ID}:${place}` }
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   vi.resetModules()
   const { sendLocalFiles } = await import('../../local-connectors/outbound-files')
   return sendLocalFiles({
@@ -634,4 +648,82 @@ it('says which files are there when one of them fails, and sends none that is to
   expect(asked).toHaveLength(3)
   await expect(reply(outbox, ['f', 'big'])).rejects.toThrow('Nothing was posted')
   expect(asked).toHaveLength(3)
+})
+
+// The app says so as the answer to a post.
+it('sends every kind of post to the new id, without numbers that mean another message there', async () => {
+  const { outbox, state } = startOrca()
+  state.isGroup(ID, { id: 'room', kind: 'group' })
+  app = ({ chat }) => {
+    if (chat === 'room') {
+      state.moved(ID, 'room', 'big')
+      return { kind: 'moved', to: 'big' }
+    }
+    return { kind: 'done', id: '7' }
+  }
+  const chain = `${ID}:room:reply/5`
+  owe('hello', { place: 'room:reply/5', message: '6' })
+  outbox.repliesFilled()
+  await expect.poll(waiting).toBe(0)
+  const id = asked[0]!.id
+  expect(asked).toEqual([
+    { id, chat: 'room', text: 'hello', replyTo: '6' },
+    { id, chat: 'big', text: 'hello' }
+  ])
+  // Whoever answers that post goes on in the same conversation.
+  expect(state.chainOf(ID, 'big', '7')).toBe(chain)
+  asked = []
+  const replyTo = { chat: 'room', message: '6' }
+  await outbox.say(ID, chain, 'Which one?', { replyTo })
+  await outbox.working(ID, chain, 'Working', replyTo)
+  await reply(outbox, ['a.png'], undefined, undefined, 'room:reply/5')
+  await outbox.say(ID, `${ID}:room:thread/t1`, 'in the topic', { replyTo })
+  expect(asked.map(({ chat, replyTo, thread }) => [chat, replyTo, thread])).toEqual([
+    ['big', undefined, undefined],
+    ['big', undefined, undefined],
+    ['big', undefined, undefined],
+    ['big', undefined, 't1']
+  ])
+})
+
+it('says that a post was refused when the chat became one that is not the same', async () => {
+  const { outbox, state } = startOrca()
+  state.isGroup(ID, { id: 'room', kind: 'group' })
+  app = () => ({ kind: 'moved', to: 'known' })
+  await expect(outbox.say(ID, `${ID}:room:thread/t1`, 'secret')).resolves.toMatchObject({
+    kind: 'never'
+  })
+  expect(asked.map(({ chat }) => chat)).toEqual(['room'])
+  // Nor does a chat of two ever become a group.
+  expect(state.moved(ID, 'dm', 'other')).toBe(false)
+})
+
+it('goes on in the same conversation when its topic is gone', async () => {
+  const { outbox, state } = startOrca(12)
+  const topic = 'room:thread/t1'
+  app = ({ thread }) =>
+    thread ? { kind: 'never', why: 'gone' } : { kind: 'done', id: `p${asked.length}` }
+  owe('first part.\n\nsecond one.', { place: topic, message: 'q1' })
+  outbox.repliesFilled()
+  await expect.poll(waiting).toBe(0)
+  await reply(outbox, ['a.png'], undefined, undefined, topic)
+  const arrived = asked.flatMap(({ thread }, index) => (thread ? [] : [`p${index + 1}`]))
+  expect(arrived).toHaveLength(3)
+  for (const post of arrived) {
+    expect(state.chainOf(ID, 'room', post)).toBe(`${ID}:${topic}`)
+  }
+})
+
+it('gives up on a post whose group moves without end', async () => {
+  const { outbox, state } = startOrca()
+  state.isGroup(ID, { id: 'room', kind: 'group' })
+  app = ({ chat }) => {
+    const to = `${chat}+`
+    state.moved(ID, chat, to)
+    return { kind: 'moved', to }
+  }
+  await expect(outbox.say(ID, `${ID}:room:thread/t1`, 'hello')).resolves.toMatchObject({
+    kind: 'never'
+  })
+  expect(asked).toHaveLength(5)
 })

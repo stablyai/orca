@@ -44,6 +44,7 @@ import type {
 import type {
   ConnectorPluginClaim,
   ConnectorPluginRefusal,
+  ConnectorPluginSignIn,
   ConnectorPluginState
 } from '#shared/connector-bot-plugin-contract'
 import { CHAT_CONNECT_TIMEOUT_MS } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -261,12 +262,26 @@ export function botPluginCalls(hostId: ExecutionHostId) {
       accountId?: string
       replaceUnreadable?: true
     }) =>
-      call<ConnectorPluginClaim | ConnectorPluginRefusal>(
+      call<ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn>(
         hostId,
         'bots.plugin.connect',
         args,
         PLUGIN_CONNECT_TIMEOUT_MS
       ),
+    /** The answer that ends it also connects the account. */
+    signIn: (args: {
+      botId: string
+      signIn: string
+      answer?: { ask: string; typed: Record<string, string> }
+    }) =>
+      call<ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn>(
+        hostId,
+        'bots.plugin.signIn',
+        args,
+        PLUGIN_CONNECT_TIMEOUT_MS
+      ),
+    stopSignIn: (args: { botId: string; signIn: string }) =>
+      call<undefined>(hostId, 'bots.plugin.stopSignIn', args),
     claimState: (args: { botId: string; accountId: string }) =>
       call<ConnectorPluginClaim | null>(hostId, 'bots.plugin.claimState', args),
     retry: (args: { botId: string; accountId: string }) =>

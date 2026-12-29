@@ -1,11 +1,20 @@
+import { randomBytes } from 'node:crypto'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatMessageAt } from '#shared/plugins/workers/plugin-chat-protocol'
+import { parsePluginConversation, pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
+import type {
+  ChatButton,
+  ChatMessageAt,
+  ChatPress,
+  ChatPressed
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationEvent } from '../../external-conversations/external-conversation-events'
+import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
+import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
 import { turnStatusText } from '../../local-connectors/plan-steps'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
+import { isPressedAt } from './chat-app-file-posts'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import { cutPosts, escapePostText } from './chat-app-post-text'
 import type { ChatAppShown, ChatAppStateStore } from './chat-app-state-store'
@@ -17,6 +26,19 @@ const LEAVE_MS = 3_000
 /** To take one of them away, on one connection. */
 const MOST_TRIES = 5
 
+const STOP = 'stop-'
+export const isStop = ({ button }: ChatPress): boolean => button.startsWith(STOP)
+export const NOT_STOPPED: ChatPressed = { note: "Couldn't stop it. Stop it in Orca." }
+const stopButton = (): ChatButton => ({
+  id: `${STOP}${randomBytes(6).toString('hex')}`,
+  label: 'Stop',
+  style: 'bad'
+})
+const NOTHING: ChatPressed = { note: 'No active turn to stop.' }
+const NOT_YET: ChatPressed = {
+  note: 'The work has not begun, so it cannot be stopped yet. Try again in a moment.'
+}
+
 /** A "working" post. `at`: once the app has it. */
 type Post = {
   account: string
@@ -24,6 +46,7 @@ type Post = {
   deliveryIds: string[]
   at?: ChatMessageAt
   text?: string
+  stop?: ChatButton
   nextEditAt: number
 }
 
@@ -32,6 +55,8 @@ type Post = {
  *  questions are still open, the shared outbox knows. */
 export class ChatAppWorkingPosts {
   private readonly posts = new Map<string, Post>()
+  /** The last turn of a conversation. Orca itself knows whether it still runs. */
+  private readonly turns = new Map<string, number>()
   /** Questions on their way to the chat, so not in the outbox yet. */
   private readonly onTheWay = new Set<string>()
   /** The call under way about a post or a sign; the one that takes it away comes after it. */
@@ -87,13 +112,16 @@ export class ChatAppWorkingPosts {
         account,
         conversation: externalId,
         deliveryIds: [deliveryId],
+        ...(live.limits.buttons ? { stop: stopButton() } : {}),
         nextEditAt
       }
       this.posts.set(externalId, post)
       void this.deps.outbox
-        .working(account, externalId, turnStatusText({}), question.message)
-        .then((at) => {
+        .working(account, externalId, turnStatusText({}), question, post.stop && [post.stop])
+        .then((shown) => {
+          const { at } = shown ?? {}
           post.at = at
+          post.stop = shown?.buttons[0]
           this.savePost(post)
           if (!at && this.posts.get(externalId) === post) {
             this.posts.delete(externalId)
@@ -105,6 +133,36 @@ export class ChatAppWorkingPosts {
       this.onTheWay.delete(way)
       this.clean(account)
     }
+  }
+
+  /** Somebody who may stop it pressed the button. */
+  async stop(
+    seam: ExternalConversationSeam,
+    host: ExternalConversationHost,
+    account: string,
+    press: ChatPress
+  ): Promise<ChatPressed> {
+    const { id, at, button } = press
+    const post = [...this.posts.values()].find(({ stop }) => stop?.id === button)
+    const chat = this.deps.state.chatNow(
+      account,
+      parsePluginConversation(post?.conversation ?? '').chat
+    )
+    if (!post || post.account !== account || !isPressedAt(post.at ?? { chat }, at)) {
+      return NOTHING
+    }
+    const key = { source: 'plugin' as const, externalId: post.conversation }
+    const turn = this.turns.get(post.conversation)
+    if (turn !== undefined) {
+      const delivery = [at.chat, at.message, 'stop', id].map(pluginIdPart).join('/')
+      const said = await seam.cancel(host, key, delivery, turn)
+      if (said.outcome !== 'refused' || said.reason !== 'turn_not_running') {
+        return said.outcome === 'accepted' ? { note: 'Stopping…' } : NOT_STOPPED
+      }
+    }
+    // Without a turn a stop would hit whatever comes to run.
+    const isWaiting = post.deliveryIds.some((its) => this.onTheWay.has(`${account}\0${its}`))
+    return isWaiting ? NOT_YET : NOTHING
   }
 
   private savePost({ account, conversation, at, deliveryIds }: Post): void {
@@ -123,6 +181,12 @@ export class ChatAppWorkingPosts {
     const { externalId } = event.conversation
     const { account } = parsePluginConversation(externalId)
     const post = this.posts.get(externalId)
+    if (event.kind === 'turn-started' || event.kind === 'activity') {
+      const turn = event.kind === 'activity' ? event.turnId : event.at
+      this.turns.set(externalId, Math.max(turn, this.turns.get(externalId) ?? 0))
+    } else if (event.kind === 'unlinked') {
+      this.turns.delete(externalId)
+    }
     const live = post && this.deps.outbox.connectionOf(account)
     if (live && event.kind === 'activity') {
       const [text] = cutPosts(escapePostText(turnStatusText(event)), live.limits.text)
@@ -131,7 +195,7 @@ export class ChatAppWorkingPosts {
       if (at && mayEdit && !this.calls.has(at) && text && text !== post.text) {
         post.text = text
         post.nextEditAt = Date.now() + EDIT_GAP_MS
-        const edit = live.edit(at, { text }).then((said) => {
+        const edit = live.edit(at, { text, buttons: post.stop ? [post.stop] : [] }).then((said) => {
           this.calls.delete(at)
           if (said.kind === 'later') {
             post.nextEditAt = Date.now() + (said.afterMs ?? EDIT_GAP_MS)
@@ -201,7 +265,7 @@ export class ChatAppWorkingPosts {
       this.tries.set(live, [...tries, at])
       clearTimeout(this.waits.get(account)?.timer)
       const isLimit = said.kind === 'later'
-      const ms = (isLimit && said.afterMs) || RETRY_MS
+      const ms = (isLimit ? said.afterMs : undefined) ?? RETRY_MS
       const again = () => this.waits.delete(account) && this.clean(account)
       const timer = setTimeout(again, Math.min(Math.max(ms, 1_000), 60 * RETRY_MS))
       timer.unref?.()
@@ -222,6 +286,11 @@ export class ChatAppWorkingPosts {
   }
 
   forget(account: string): void {
+    for (const conversation of this.turns.keys()) {
+      if (parsePluginConversation(conversation).account === account) {
+        this.turns.delete(conversation)
+      }
+    }
     clearTimeout(this.waits.get(account)?.timer)
     this.waits.delete(account)
     for (const [conversation, post] of this.posts) {

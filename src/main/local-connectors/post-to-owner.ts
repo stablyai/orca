@@ -25,7 +25,11 @@ export type PostToOwnerInput = {
 type LazyHost<THost> = { startIfConfigured(): Promise<THost | null> } | null | undefined
 type OwnerPlaceHost = { ownerPlace(botId: string): Promise<OwnerPlaceTarget | null> }
 
-export type PostToOwnerRuntime = ReplyDrainers & {
+export type PostToOwnerRuntime = Omit<ReplyDrainers, 'parts'> & {
+  /** Chat apps of plugins. */
+  parts?: {
+    bots?: { chatAppHostLifecycle?: (OwnerPlaceHost & { repliesFilled(): void }) | null }
+  }
   larkHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
   larkHostLifecycle?: LazyHost<OwnerPlaceHost>
   telegramHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
@@ -59,7 +63,8 @@ export async function ownerPostTarget(
     await Promise.all([
       hostOwnerPlace(runtime.larkHost, runtime.larkHostLifecycle, botId),
       hostOwnerPlace(runtime.telegramHost, runtime.telegramHostLifecycle, botId),
-      runtime.imessageHost ? runtime.imessageHost.ownerPlace(botId) : null
+      runtime.imessageHost ? runtime.imessageHost.ownerPlace(botId) : null,
+      runtime.parts?.bots?.chatAppHostLifecycle?.ownerPlace(botId) ?? null
     ])
   ).filter((target): target is OwnerPlaceTarget => target !== null)
   return places.length === 0
