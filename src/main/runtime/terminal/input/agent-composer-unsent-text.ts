@@ -12,11 +12,13 @@ import {
   piComposerHoldsDraft
 } from '../../../../shared/terminal/input/pi-composer'
 import {
+  claudeComposerSuggestion,
   detectTerminalComposerDraft,
+  isClaudeComposerStart,
   readTerminalComposerTypedText,
   type TerminalCursorContext
 } from '../../../../shared/terminal/input/terminal-composer-draft'
-import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
+import type { RuntimeTerminalProjection } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { providerVisibleScreenHasComposerDraft } from './agent-composer-draft-reader'
 
 /** Whether the composer holds text the person has not sent. A placeholder or dim suggestion is not theirs. */
@@ -43,6 +45,9 @@ export function agentComposerHoldsUnsentText(
           ? readMiniMaxCodeComposerDraft(context)
           : null
   const typed = agentDraft ?? readTerminalComposerTypedText(context)
+  if (agent === 'claude' && context && typed === '') {
+    return claudeComposerSuggestion(context) === 'ambiguous'
+  }
   // Why the fallback: a Codex draft taller than its composer reads as null typed text (#51750).
   return Boolean(
     typed ?? (agent === 'codex' ? detectTerminalComposerDraft(context)?.text : undefined)
@@ -55,6 +60,14 @@ export function agentComposerHoldsTextAtCursor(
   context: TerminalCursorContext | null,
   agent: TerminalAgent | null
 ): boolean {
+  // A colored frame distinguishes Ctrl+A in Claude from a possible NO_COLOR suggestion.
+  if (
+    agent === 'claude' &&
+    context?.rowsBelowCustomForeground?.[0] &&
+    isClaudeComposerStart(context)
+  ) {
+    return Boolean(readTerminalComposerTypedText(context))
+  }
   return agentComposerHoldsUnsentText(
     context && { ...context, afterCursor: '', rawAfterCursor: '' },
     agent
@@ -74,7 +87,7 @@ export function composerDraftCursor(
 
 /** `agentComposerHoldsUnsentText` for a provider snapshot, which has no live cursor context; null when it can't tell. */
 export function providerScreenHoldsUnsentText(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,
+  screen: RuntimeTerminalProjection | null,
   agent: TerminalAgent | null,
   isAntigravity: boolean
 ): boolean | null {
@@ -83,6 +96,9 @@ export function providerScreenHoldsUnsentText(
   }
   if (isAntigravity) {
     return providerVisibleScreenHasComposerDraft(screen, agent, true, false)
+  }
+  if (agent === 'claude' && screen.claudeSuggestion === 'ambiguous' && screen.draft === undefined) {
+    return null
   }
   const holds =
     agent === 'minimax-code' ? miniMaxCodeProjectedDraftHolds(screen.draft) : Boolean(screen.draft)

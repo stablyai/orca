@@ -1,4 +1,5 @@
 import {
+  claudeComposerSuggestion,
   detectTerminalComposerDraft,
   readTerminalComposerTypedText,
   type TerminalComposerDraft
@@ -27,9 +28,19 @@ type TerminalProjectionEmulator = Pick<
 function projectComposer(
   emulator: TerminalProjectionEmulator,
   options?: TerminalGridReadOptions
-): { region: TerminalComposerDraft | null; typed: string | undefined } {
+): {
+  region: TerminalComposerDraft | null
+  typed?: string
+  claudeSuggestion?: RuntimeTerminalProjection['claudeSuggestion']
+} {
   const context = emulator.getCursorLineContext(undefined, options)
   const region = detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
+  if (context && region?.promptGlyph === '❯') {
+    const claudeSuggestion = claudeComposerSuggestion(context)
+    if (claudeSuggestion) {
+      return { region, claudeSuggestion }
+    }
+  }
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
   // A projection has no agent, so MiniMax Code's editor is known by its rules around the `›` row.
   const typed =
@@ -94,21 +105,17 @@ export function projectTerminalTailLines(
 export function projectTerminalVisibleLines(
   emulator: TerminalProjectionEmulator,
   options?: TerminalGridReadOptions
-): {
-  lines: string[]
-  tailRows: RuntimeTerminalRowMetadata[]
-  draft?: string
-  composerDraft?: string
-} {
+): RuntimeTerminalProjection & { tailRows: RuntimeTerminalRowMetadata[] } {
   const visible = emulator.getVisibleRows(options)
-  const { region, typed } = projectComposer(emulator, options)
+  const { region, typed, claudeSuggestion } = projectComposer(emulator, options)
   if (region) {
     blankComposerRows(visible, region)
   }
   return {
     ...projectTerminalRows(visible),
     ...(typed ? { draft: typed } : {}),
-    ...(region ? { composerDraft: region.text } : {})
+    ...(region ? { composerDraft: region.text } : {}),
+    ...(claudeSuggestion ? { claudeSuggestion } : {})
   }
 }
 

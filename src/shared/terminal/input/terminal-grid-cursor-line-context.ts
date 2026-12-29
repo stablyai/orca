@@ -16,6 +16,15 @@ function isPlaceholderStyledGlyph(cell: TerminalCursorCell): boolean {
   return !cell.isFgDefault() && !cell.isBold()
 }
 
+function isClaudeHintGlyph(cell: TerminalCursorCell): boolean {
+  return (
+    !cell.isBold() &&
+    !cell.isInverse() &&
+    ((cell.isFgRGB() && cell.getFgColor() === 0x5f5f5f) ||
+      (cell.isFgPalette() && cell.getFgColor() === 240))
+  )
+}
+
 // Wrapped rows keep their padding. Vendored xterm counts cells here, including wide glyphs.
 function cursorTextScanEnd<Cell extends TerminalCursorCell>(
   line: TerminalCursorLine<Cell>,
@@ -30,11 +39,15 @@ export function readTextAfterCursor<Cell extends TerminalCursorCell>(
   line: TerminalCursorLine<Cell>,
   fromX: number,
   trimRight: boolean,
+  cursorHidden: boolean,
   reusableCell?: Cell,
   clipped?: ClippedTerminalLineColumns
-): { text: string; placeholderStyle: boolean } {
+): { text: string; placeholderStyle: boolean; claudeHintStyle: boolean; plain: boolean } {
   let text = ''
   let placeholderStyle: boolean | undefined
+  let claudeHintStyle = false
+  let hasGlyphAfterCaret = false
+  let plain = true
   const end = clipped?.textEnd ?? cursorTextScanEnd(line, trimRight)
   for (let x = fromX; x < end; x += 1) {
     const cell = line.getCell(x, reusableCell)
@@ -44,13 +57,27 @@ export function readTextAfterCursor<Cell extends TerminalCursorCell>(
     const chars = cell.getChars()
     if (chars.trim()) {
       placeholderStyle = (placeholderStyle ?? true) && isPlaceholderStyledGlyph(cell)
+      const caret = x === fromX && cursorHidden && Boolean(cell.isInverse())
+      plain = plain && Boolean(cell.isFgDefault()) && !cell.isBold() && (caret || !cell.isInverse())
+      if (x === fromX) {
+        // Claude's painted caret inverts the first glyph and resets its foreground.
+        claudeHintStyle = (caret && plain) || isClaudeHintGlyph(cell)
+      } else if (claudeHintStyle) {
+        hasGlyphAfterCaret = true
+        claudeHintStyle = isClaudeHintGlyph(cell)
+      }
     }
     text += chars || ' '
   }
   if (!trimRight && clipped?.splitWideCell && fromX <= end) {
     text += ' '
   }
-  return { text: trimRight ? text.trimEnd() : text, placeholderStyle: placeholderStyle === true }
+  return {
+    text: trimRight ? text.trimEnd() : text,
+    placeholderStyle: placeholderStyle === true,
+    claudeHintStyle: claudeHintStyle && hasGlyphAfterCaret,
+    plain
+  }
 }
 
 function scanUndimmedText<Cell extends TerminalCursorCell>(
@@ -179,6 +206,7 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
     cursorLine,
     buffer.cursorX,
     trimAfterCursor,
+    cursorHidden,
     reusableCell,
     cursorColumns
   )
@@ -205,6 +233,8 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
       : cursorLine.translateToString(true, 0, buffer.cursorX),
     afterCursor: afterCursor.text,
     afterCursorPlaceholderStyle: afterCursor.placeholderStyle,
+    claudeHintStyle: afterCursor.claudeHintStyle,
+    afterCursorPlain: afterCursor.plain,
     rawAfterCursor: cursorColumns
       ? translateClippedTerminalLine(
           cursorLine,

@@ -219,6 +219,8 @@ export type RuntimeTerminalProjection = Pick<RuntimeTerminalRead, 'draft' | 'tai
   lines: string[]
   /** The composer as painted, dim suggestions included, for internal held-prompt checks. */
   composerDraft?: string
+  /** Evidence from the cursor cells, lost when the projection blanks the composer rows. */
+  claudeSuggestion?: 'confirmed' | 'ambiguous'
 }
 
 export type RuntimeTerminalRead = {

@@ -8,10 +8,13 @@ import {
 
 export type TerminalCursorCell = {
   getChars(): string
+  getFgColor(): number
   getWidth(): number
   isBold(): boolean | number
   isDim(): boolean | number
   isFgDefault(): boolean | number
+  isFgRGB(): boolean
+  isFgPalette(): boolean
   isBgDefault(): boolean | number
   isInverse(): boolean | number
 }
@@ -111,6 +114,7 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     cursorLine,
     buffer.cursorX,
     !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),
+    cursorHidden,
     reusableCell
   )
   return {
@@ -127,6 +131,8 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     beforeCursor: cursorLine.translateToString(true, 0, buffer.cursorX),
     afterCursor: afterCursor.text,
     afterCursorPlaceholderStyle: afterCursor.placeholderStyle,
+    claudeHintStyle: afterCursor.claudeHintStyle,
+    afterCursorPlain: afterCursor.plain,
     rawAfterCursor: cursorLine.translateToString(
       !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),
       buffer.cursorX
