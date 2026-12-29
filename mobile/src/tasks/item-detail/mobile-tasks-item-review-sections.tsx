@@ -92,6 +92,7 @@ export function renderMobileTasksItemBodyEditor(model: ConnectionPresentationMod
     <MobileMarkdown
       content={detailPayloadBody(detailPayload)}
       autoLoadRemoteImages
+      imageUrls={'imageUrls' in detailPayload ? detailPayload.imageUrls : undefined}
       fallback={t('tasks.itemReviewSections.noDescription', 'No description.')}
     />
   )

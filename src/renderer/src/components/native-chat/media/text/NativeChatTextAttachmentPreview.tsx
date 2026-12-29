@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
+import { ImagePreviewEscapeContext } from '@/components/editor/document-images/image-preview-escape-context'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
 import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachmentPreviewHeader'
@@ -189,22 +190,24 @@ export function NativeChatTextAttachmentPreview({
           {copied &&
             t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')}
         </span>
-        <NativeChatAttachmentPreviewHeader
-          filePath={text !== undefined ? 'pasted.txt' : path}
-          title={name}
-          copy={{
-            onCopy: () => void run('copy'),
-            disabled: busy || source.size === null || copyTooLarge,
-            copied,
-            tooLarge: copyTooLarge
-          }}
-          save={{
-            onSave: () => void run('save'),
-            disabled: busy || source.size === null,
-            saving: busy && busyAction === 'save'
-          }}
-          menu={menu}
-        />
+        <ImagePreviewEscapeContext value={busy ? null : close}>
+          <NativeChatAttachmentPreviewHeader
+            filePath={text !== undefined ? 'pasted.txt' : path}
+            title={name}
+            copy={{
+              onCopy: () => void run('copy'),
+              disabled: busy || source.size === null || copyTooLarge,
+              copied,
+              tooLarge: copyTooLarge
+            }}
+            save={{
+              onSave: () => void run('save'),
+              disabled: busy || source.size === null,
+              saving: busy && busyAction === 'save'
+            }}
+            menu={menu}
+          />
+        </ImagePreviewEscapeContext>
         {error ? (
           <div
             role="alert"

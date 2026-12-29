@@ -388,13 +388,12 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
     )
   }
 
-  if (isReasoning && run === undefined) {
+  if (isReasoning && !run?.blocks.length) {
     return (
       <div ref={rowRef}>
         <NativeChatReasoningRow
-          message={message}
+          thoughts={workRun ?? [message]}
           turnIsWorking={activeTurnIsWorking}
-          markdown={markdown}
         />
       </div>
     )

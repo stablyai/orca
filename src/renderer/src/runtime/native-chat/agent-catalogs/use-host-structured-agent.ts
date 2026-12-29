@@ -1,3 +1,4 @@
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback } from 'react'
@@ -27,7 +28,7 @@ export function useHostStructuredAgent(
   target: RuntimeClientTarget,
   agent: string
 ): AgentSessionRegisteredAgent | undefined {
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const environmentId = agent && target.kind === 'environment' ? target.environmentId : null
   const runtimeId = useRuntimeHostStatusViewSelector(environmentId, (entry) =>
     environmentId === null ? null : lastVerifiedRuntimeStatus(entry)?.runtimeId
   )
@@ -35,10 +36,16 @@ export function useHostStructuredAgent(
     environmentId === null ? LOCAL_EXECUTION_HOST_ID : toRuntimeExecutionHostId(environmentId)
   const read = useCallback(
     () =>
-      readHostStructuredAgentsForRuntime(executionHostId, runtimeId)?.find(
-        (row) => row.agent === agent
-      ),
+      !agent
+        ? undefined
+        : readHostStructuredAgentsForRuntime(executionHostId, runtimeId)?.find(
+            (row) => row.agent === agent
+          ),
     [agent, executionHostId, runtimeId]
   )
-  return useAppViewExternalStore(subscribeHostStructuredAgents, read, read)
+  return useAppViewExternalStore(
+    agent ? subscribeHostStructuredAgents : subscribeToNothing,
+    read,
+    read
+  )
 }

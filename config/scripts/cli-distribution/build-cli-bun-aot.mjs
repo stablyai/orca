@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Compile a standalone Bun AOT `orca` CLI executable with `--aot --trim --no-compile-function-source`
 // so CLI invocations start in ~20ms (~22 MB RSS) without booting Electron via ELECTRON_RUN_AS_NODE.
+import '../test-runtime/environment/remove-live-orca-env.mjs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'

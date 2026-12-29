@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  isRepoOnCatalogHost,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
@@ -21,6 +22,8 @@ import {
 } from './worktree-runtime-owner-index'
 import { findIndexedRepoOwnerForHost, resolveIndexedRepoOwner } from './repo-owner-index'
 import { resolveExplicitWorktreeOperationRouteResult } from './worktree-operation-catalog-route'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { onPairedWebClientHost } from '../../../app-shell/platform/paired-web-client-host'
 import {
   findFolderWorkspaceOwner,
@@ -215,6 +218,25 @@ function resolveSelectedHostRoute(
   }
 }
 
+// A desktop listing leaves local rows unstamped. A bare id can follow focus to a paired copy.
+export function catalogRemovalHostId(
+  state: Pick<WorktreeOperationRouteState, 'repos'>,
+  row: WorktreeOperationOwnerRecord
+): ExecutionHostId | undefined {
+  if (row.hostId || row.runtimeOwnerEnvironmentId || isPairedWebClientWindow()) {
+    return row.hostId
+  }
+  const local = findIndexedRepoOwnerForHost(state.repos, row.repoId, LOCAL_EXECUTION_HOST_ID)
+  return local && isRepoOnCatalogHost(local) ? LOCAL_EXECUTION_HOST_ID : undefined
+}
+
+export function toWorktreeRemovalTarget(
+  state: Pick<WorktreeOperationRouteState, 'repos'>,
+  row: WorktreeOperationOwnerRecord
+): WorktreeRemovalTarget {
+  return { id: row.id, executionHostId: catalogRemovalHostId(state, row) ?? null }
+}
+
 /** Known owner hosts: multiple makes unqualified destructive routing ambiguous; none means legacy hydration lacks provenance. */
 export function getWorktreeOperationOwnerHostIds(
   state: WorktreeOperationRouteState,
@@ -222,13 +244,13 @@ export function getWorktreeOperationOwnerHostIds(
 ): ExecutionHostId[] {
   const hostIds = new Set<ExecutionHostId>()
   for (const worktree of findIndexedWorktreeOwners(state.worktreesByRepo, worktreeId)) {
-    const hostId = parseExecutionHostId(worktree.hostId)?.id
+    const hostId = parseExecutionHostId(catalogRemovalHostId(state, worktree))?.id
     if (hostId) {
       hostIds.add(hostId)
     }
   }
   for (const worktree of findIndexedDetectedWorktrees(state.detectedWorktreesByRepo, worktreeId)) {
-    const hostId = parseExecutionHostId(worktree.hostId)?.id
+    const hostId = parseExecutionHostId(catalogRemovalHostId(state, worktree))?.id
     if (hostId) {
       hostIds.add(hostId)
     }

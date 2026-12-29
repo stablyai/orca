@@ -83,6 +83,10 @@ export const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+/** A Claude older than the first to list a model on Orca's list refused it; at most once a day on a fixed 5% of installs. */
+export const claudeAddedModelRefusedSchema = lazyZodSchema(() =>
+  z.object({ sample_rate: z.literal(0.05) }).strict()
+)
 /** OpenCode late-model wait outcome; a fixed eighth of installs, never drawn per event. */
 export const nativeChatLateModelOutcomeSchema = lazyZodSchema(() =>
   z
@@ -101,6 +105,7 @@ export const nativeChatEventSchemas = {
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
+  claude_added_model_refused: claudeAddedModelRefusedSchema,
   native_chat_late_model_outcome: nativeChatLateModelOutcomeSchema
 } as const
 

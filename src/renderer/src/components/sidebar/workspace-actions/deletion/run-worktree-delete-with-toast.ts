@@ -191,7 +191,7 @@ export function runWorktreeDeleteWithToast(
         ? { assertBeforeDispatch: options.assertBeforeDispatch }
         : {})
     })
-    leaveActiveWorktreeBeingDeleted([deleteTarget])
+    leaveActiveWorktreeBeingDeleted([currentRow() ?? deleteTarget])
     retryRemoval
       .then((result) => {
         if (!result.ok) {

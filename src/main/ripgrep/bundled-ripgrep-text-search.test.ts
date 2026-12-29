@@ -85,6 +85,7 @@ it('matches across line breaks and places each match on its own line', async () 
     ])
   }
   expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+  expect(await matchesByFile('a = 1;[\\s\\S]*?b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   // The `]` of [:alpha:] does not end the class, and \\Q...\\E is literal text.
   writeFileSync(join(root, 'text.txt'), 'x?;\n\\n$\n')
   expect(await matchesByFile('[[:alpha:]\\n];', 'text.txt')).toEqual([])
@@ -98,6 +99,12 @@ it('keeps an include filter for a folder whose name starts with #', async () => 
   mkdirSync(join(root, '#drafts'))
   writeFileSync(join(root, '#drafts', 'note.txt'), 'a = 1;\n')
   expect(await matchesByFile('1;$', '#drafts/**')).toEqual([['#drafts/note.txt', [[1, 5, 2]]]])
+})
+
+it('searches the root folder when the include is ./', async () => {
+  // Why: rg reads `./` as a gitignore line that matches no file, so every result disappeared.
+  const result = await search('1;$', './')
+  expect(result.files.map((file) => file.relativePath)).toEqual(['unix.txt', 'win.txt'])
 })
 
 it('searches every folder named in the include, at any depth, and matches nothing for a bare /', async () => {

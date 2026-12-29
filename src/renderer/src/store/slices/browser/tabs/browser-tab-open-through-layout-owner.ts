@@ -17,7 +17,7 @@ type BrowserTabOpen = {
   page: BrowserPage
   options: CreateBrowserTabOptions | undefined
   /** The window's own view of the tab, written once main's frame drew it. */
-  showView: () => void
+  showView: (activate: boolean) => void
   /** Today's draw, for a twin main may route to a paired server. */
   drawHere: () => void
 }
@@ -37,7 +37,6 @@ export function openBrowserTabThroughLayoutOwner(get: AppStoreGet, open: Browser
   if (!placement) {
     return false
   }
-  const activate = options?.activate ?? true
   // A page in this desktop's own webview: a frame-drawn server records it as this desktop's tab.
   const hostClientId = page.browserRuntimeEnvironmentId === null ? readBrowserClientHostId() : null
   return openContentTabThroughLayoutOwner(state, {
@@ -63,7 +62,9 @@ export function openBrowserTabThroughLayoutOwner(get: AppStoreGet, open: Browser
     },
     facts: { label: browserTab.title, browser: { record: browserTab, pages: [page] } },
     shown: (shownId) => {
-      open.showView()
+      const activate =
+        (options?.activate ?? true) && options?.isCurrentRequest?.(browserTab.id) !== false
+      open.showView(activate)
       if (!activate) {
         return
       }

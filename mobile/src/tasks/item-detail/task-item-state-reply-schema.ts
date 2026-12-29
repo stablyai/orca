@@ -49,8 +49,3 @@ export const githubPullRequestFileContentsSchema = z.looseObject({
   originalTooLarge: prFlag('originalTooLarge'),
   modifiedTooLarge: prFlag('modifiedTooLarge')
 })
-
-// Only true confirms viewed-state writes; preserve false for the caller’s failure copy.
-
-// Preserve existing behavior: Linear’s in-band failure payload is unread here; only outer refusal raises an error.
-export const linearIssueUpdatedSchema = z.unknown()
