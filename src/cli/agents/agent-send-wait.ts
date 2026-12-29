@@ -100,7 +100,7 @@ function agentMethodMissing(
     : error
 }
 
-function agentSendError(error: unknown, client: RuntimeClient, isReplay: boolean): unknown {
+export function agentSendError(error: unknown, client: RuntimeClient, isReplay: boolean): unknown {
   const missing = agentMethodMissing(error, client, 'send', ' Nothing was sent.')
   if (missing !== error || !(error instanceof RuntimeClientError)) {
     return missing
