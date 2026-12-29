@@ -1,10 +1,10 @@
 import SyncDatabase from '../../../sqlite/sync-database'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { copyFile, mkdtemp } from 'node:fs/promises'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import { readSqliteFlag } from './browser-cookie-source-partition'
 import {
   readFirefoxOriginAttributes,

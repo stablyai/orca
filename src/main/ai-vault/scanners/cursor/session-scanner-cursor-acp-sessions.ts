@@ -1,10 +1,7 @@
 import { basename, dirname, join } from 'node:path'
-import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   cursorAcpSessionMetaPath,

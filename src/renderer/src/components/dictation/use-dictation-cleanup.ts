@@ -69,7 +69,8 @@ export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | 
       kept.target
     )
     if (result.status === 'failed') {
-      console.warn('[dictation] AI cleanup failed:', result.reason)
+      // The reason can quote the agent's output, which can hold the dictated words.
+      console.warn('[dictation] AI cleanup failed:', result.errorCode)
     }
     if (result.status === 'failed' || result.status === 'timed-out') {
       setNotice({ kind: result.status, anchor: dictationPillAnchorFor(kept.target) })

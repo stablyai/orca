@@ -1,11 +1,10 @@
-import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
+import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-vi.mock('electron', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0', isPackaged: false },
   ipcMain: {
     handle: () => {},
@@ -16,10 +15,10 @@ vi.mock('electron', async (importOriginal) => ({
 }))
 
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import { getEnvironmentStorePath } from '../../../shared/remote-runtime/host-store/runtime-environment-store-records'
-import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-host-keys'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { getEnvironmentStorePath } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
+import { setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   newSharedBotHostEntry,
   SHARED_BOT_HOSTS_FILENAME,
@@ -29,9 +28,9 @@ import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-hos
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
-} from '../../../shared/remote-runtime/pairing/paired-teammate-views'
-import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { setForgetRemovedRuntimeEnvironments } from './catalog/runtime-environment-removal-hooks'
+} from '#shared/remote-runtime/pairing/paired-teammate-views'
+import { toRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { setForgetRemovedRuntimeEnvironments } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { registerRuntimeEnvironmentHandlers } from './runtime-environments'
 
 const WORKSPACE = 'folder:555ad402-d19d-41c0-8bd5-f440de57d16b'

@@ -10,7 +10,7 @@ import {
   launchSourceSchema,
   requestKindSchema
 } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
+import type { PtySpawnIpcArgs } from '../spawn/spawn-types'
 
 export function recordAgentStartTelemetry(
   telemetry: NonNullable<PtySpawnIpcArgs['telemetry']>,

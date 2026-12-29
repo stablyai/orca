@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getStartupTerminalIngressIntent } from '../../../../main/ipc/pty/host-env/terminal-startup-color-query-replies'
+import { getStartupTerminalIngressIntent } from '../../../../main/pty/host-env/terminal-startup-color-query-replies'
 import { PtyStartupIngress } from './pty-startup-ingress'
 import { parsePtyStartupIngressIntent } from './pty-startup-ingress-intent'
 import type { PtyStartupIngressOptions } from './pty-startup-ingress-contract'

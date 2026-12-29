@@ -41,7 +41,7 @@ import { ConnectorDeliveryAcks } from './connector-delivery-acks'
 import { fakeMachine } from './fake-connector-seam.test-fixture'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connectors/connector-leave-thread'
 import { leaveLines } from '../external-conversations/external-conversation-leave-lines'
 
 const THREAD = 'T1:C1:1800000000.000100'
@@ -296,9 +296,8 @@ function leaver(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leaving reads only these runtime fields.
   const context = {
     runtime: {
-      bots: { enabled: () => true },
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-      requireStore: () => store,
+      parts: { bots: { records: { enabled: () => true } }, host: { requireStore: () => store } },
       // A cloud that marks a reply mentioning the bot, so a mention can bring it back.
       getConnectorCloud: () => ({ cloudFeatures: () => new Set(features) }),
       getExternalConversationSeam: () => ({

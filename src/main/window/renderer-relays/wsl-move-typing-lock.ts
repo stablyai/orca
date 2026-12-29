@@ -8,7 +8,7 @@ import {
   type WslMoveTypingLockResponse,
   type WslMoveUnsavedFile,
   type WslMoveWindowSave
-} from '../../../shared/wsl-move/wsl-move-typing-lock'
+} from '#shared/wsl-move/wsl-move-typing-lock'
 import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 
 const ANSWER_TIMEOUT_MS = 10_000

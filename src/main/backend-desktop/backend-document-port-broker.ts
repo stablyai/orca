@@ -14,7 +14,7 @@ import {
   type BackendDocumentAdmission,
   type BackendDocumentRetirement,
   type BackendPortDelivery
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import { admitBackendPortRequest } from './backend-desktop-capabilities'
 
 type RetirementReason = BackendDocumentRetirement['reason']

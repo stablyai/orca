@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { WorkspaceCleanupScanProgress } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import type { WorkspaceCleanupRunFinishedEvent } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceCleanupScanProgress } from '#shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupRunFinishedEvent } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import type { PreloadApi } from '../../api-types'
 
 export const workspaceCleanupApi = {

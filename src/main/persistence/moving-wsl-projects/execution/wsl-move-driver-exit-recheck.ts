@@ -1,5 +1,5 @@
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveChatBlockers } from '../quiescence/wsl-move-terminal-gate'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import type { WslMovePrepared } from './wsl-move-driver-plan'

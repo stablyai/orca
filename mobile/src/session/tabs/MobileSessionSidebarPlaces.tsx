@@ -47,7 +47,7 @@ export function MobileSessionSidebarPlaces({
   const { hostId, worktreeId, isFloatingWorkspaceRoute } = controller.route
   const { itemsOnPhone, routeBot, openBotPanel } = controller.bot
   const { showChecksAction, handlePanelTap } = controller.panelRoutes
-  const { canDockPanel, activePanel } = controller.screenLayout
+  const { canDockPanel, canDockItems, activePanel } = controller.screenLayout
   // The PR state from the host list's cached catalog, as the bar's source control button showed it.
   const worktrees = useCachedHostWorktrees(hostId)
   const pr = useMemo(
@@ -56,19 +56,24 @@ export function MobileSessionSidebarPlaces({
   )
   const prState = pr && pr.state !== UNCACHED_LINKED_PR_STATE ? pr.state : null
   // An overlay sidebar closes for a place that docks beside the session; a pushed page slides over it.
-  const go = (open: () => void) => () => {
-    if (!sidebar.docked && canDockPanel) {
+  const go = (canDock: boolean, open: () => void) => () => {
+    if (!sidebar.docked && canDock) {
       sidebar.close()
     }
     open()
   }
-  const panel = (key: Exclude<ActivePanel, null>, label: string, icon: Place['icon']) => ({
+  const panel = (
+    key: Exclude<ActivePanel, null>,
+    label: string,
+    icon: Place['icon'],
+    canDock = canDockPanel
+  ) => ({
     key,
     label,
     icon,
-    current: canDockPanel && activePanel === key,
-    opensPage: !canDockPanel,
-    onPress: go(() => handlePanelTap(key))
+    current: canDock && activePanel === key,
+    opensPage: !canDock,
+    onPress: go(canDock, () => handlePanelTap(key))
   })
   // A bot's home isn't a repository: its Items take Source control's place, and its Files are a tab there.
   const botItems = itemsOnPhone && routeBot
@@ -76,11 +81,11 @@ export function MobileSessionSidebarPlaces({
     ...(botItems
       ? [
           {
-            ...panel('items', t('session.header.items', 'Items'), ListChecks),
+            ...panel('items', t('session.header.items', 'Items'), ListChecks, canDockItems),
             badge: routeBot.needsYou,
             // Its list, read afresh; a docked one closes again as Files does.
-            onPress: go(() =>
-              canDockPanel && activePanel === 'items'
+            onPress: go(canDockItems, () =>
+              canDockItems && activePanel === 'items'
                 ? handlePanelTap('items')
                 : openBotPanel({ tab: 'items' })
             )

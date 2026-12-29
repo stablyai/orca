@@ -1,5 +1,6 @@
 import { defineMethod } from '../../core'
-import { ownerOnly } from '../bots-caller-gates'
+import { projectRemovalRpcCaller } from '../../callers/rpc-caller-identity'
+import { ownerOnly } from '../bots/access/caller-gates'
 import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-drive-folder-exemption'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'
@@ -27,9 +28,10 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'project.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ProjectList,
     handler: (params, { runtime }) => {
-      runtime.enrichMissingRepoGitRemoteIdentities?.()
+      runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       const { rows, ...icons } = projectCatalogIcons(
         runtime.listProjects(),
         params.deferInlineIcons
@@ -41,21 +43,26 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'project.readInlineIcons',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectReadInlineIcons,
     handler: ({ ids }, { runtime }) =>
-      readCatalogIcons([...runtime.listVisibleRepos(), ...runtime.listProjects()], ids)
+      readCatalogIcons(
+        [...runtime.parts.catalog.listVisibleRepos(), ...runtime.listProjects()],
+        ids
+      )
   }),
   defineMethod({
     name: 'project.update',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectUpdate,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can update project configuration.')
       // Members are validated before any write; a Git member never sources from a Windows drive.
       await refuseWindowsDriveGitMembers(
         params.updates.members,
-        (repoId) => context.runtime.requireStore?.().getRepo(repoId)?.path
+        (repoId) => context.runtime.parts.host.requireStore().getRepo(repoId)?.path
       )
       return {
         project: context.runtime.updateProject(params.projectId, params.updates)
@@ -66,9 +73,10 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'projectHostSetup.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime }) => {
-      runtime.enrichMissingRepoGitRemoteIdentities?.()
+      runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       return { setups: runtime.listVisibleProjectHostSetups() }
     }
   }),
@@ -76,6 +84,7 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'projectHostSetup.create',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupCreate,
     handler: (params, { runtime }) => ({
       result: runtime.createProjectHostSetup(params)
@@ -85,6 +94,7 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'projectHostSetup.setupExistingFolder',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupExistingFolder,
     handler: async (params, context) => ({
       result: projectRepoResultVisibilityForClient(
@@ -97,6 +107,7 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'projectHostSetup.clone',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupClone,
     handler: async (params, context) => ({
       result: projectRepoResultVisibilityForClient(
@@ -109,6 +120,7 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'projectHostSetup.update',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupUpdate,
     handler: async (params, context) => ({
       result: projectRepoResultVisibilityForClient(
@@ -121,10 +133,11 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'projectHostSetup.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupDelete,
     handler: (params, context) => ({
       result: projectRepoResultVisibilityForClient(
-        context.runtime.deleteProjectHostSetup(params),
+        context.runtime.deleteProjectHostSetup(params, projectRemovalRpcCaller(context)),
         context
       )
     })
@@ -133,6 +146,7 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'project.listSecretBindings',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectSecretBindingsList,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can inspect project secret bindings.')
@@ -145,6 +159,7 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'project.setSecretBinding',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectSecretBindingSet,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can modify project secret bindings.')
@@ -161,6 +176,7 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'project.deleteSecretBinding',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectSecretBindingDelete,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can delete project secret bindings.')
@@ -176,6 +192,7 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'project.checkSecretsReadiness',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectSecretsReadinessCheck,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can check project secret readiness.')

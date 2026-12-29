@@ -206,9 +206,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     }
   }
 
-  /** Lets held output through, in order, once the consumer can route it. */
-  releaseOutput = (): void => void this.drainOutput()
-  drainOutput = (): Promise<void> =>
+  /** A held replay isn't all handed on yet. */
+  holdsOutput = (): boolean => this.output.holding
+  /** Lets held output through, in order, once the consumer can route it; settles once all is. */
+  releaseOutput = (): Promise<void> =>
     this.output.release().then(() => {
       const parked = this.parkedEnd
       this.parkedEnd = null

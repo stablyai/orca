@@ -32,6 +32,9 @@ declare module '@xterm/addon-serialize' {
      */
     public serialize(options?: ISerializeOptions): string;
 
+    /** Orca: emit DECSC with the active buffer's saved style at the current position. */
+    public serializeCursorSave(): string;
+
     /**
      * Serializes terminal content as HTML, which can be written to the clipboard using the
      * `text/html` mimetype. For applications that support it, the pasted text should then retain
@@ -48,6 +51,9 @@ declare module '@xterm/addon-serialize' {
   }
 
   export interface ISerializeOptions {
+    /** Orca: reports a replaceable normal-buffer repaint as offsets in the returned string. Ignored with range. */
+    onNormalBufferWrap?: (start: number, end: number, replacement: string) => void;
+
     /**
      * The row range to serialize. The an explicit range is specified, the cursor will get its final
      * repositioning.

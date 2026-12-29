@@ -17,7 +17,7 @@ import { isGroupStorageBusy, retryBotGroupWrite } from './bot-group-write-retry'
 import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { botWorkAttempt, pendingBotWorkResume } from '../../runtime/construction/bot-work-allowed'
 import { AutomationLaunchWithdrawnError } from '../../automations/launch/automation-launch-gate'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import { botRunAdmission, type BotRunFields } from '../runs/bot-run-message-body'
@@ -31,7 +31,7 @@ import { botSessionCliCommand } from '../chats/bot-session-cli-command'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
+import { placeRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 
@@ -74,7 +74,7 @@ export async function sendBotGroupMessage(
     const requestedImages = input.images ?? []
     const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
-      await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await groups.runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
     const images = await admitBotGroupMessageAttachments(
       {
@@ -99,7 +99,8 @@ export async function sendBotGroupMessage(
       history,
       completed,
       { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
-      groups.store.get(group.id).name
+      groups.store.get(group.id).name,
+      (id) => groups.store.message(id)
     )
     const stored = groups.store.append(
       {
@@ -173,13 +174,23 @@ export async function deliverTurn(
     const original =
       (message.mentioned && message.rootRequestId && groups.store.message(message.rootRequestId)) ||
       message
+    const group = groups.store.get(message.groupId)
     const body = message.command
       ? structuredAgentSessionCompactBody(message.command.instructions)
       : botGroupTurnBody({
           message,
           original,
           botName: turn.botName,
-          roomName: botGroupRoomTitle(groups.store.get(message.groupId), message.threadId),
+          roomName: botGroupRoomTitle(group, message.threadId),
+          peerNames: groups.runtime.parts.bots.records
+            .list()
+            .filter(
+              (bot) =>
+                bot.id !== turn.botId &&
+                !bot.paused &&
+                group.members.some((member) => member.botId === bot.id)
+            )
+            .map((bot) => bot.name),
           context,
           run,
           cliCommand: botSessionCliCommand(turn.sessionId)
@@ -281,10 +292,13 @@ export function readBotGroup(
   threadId?: string
 ) {
   const group = groups.store.room(groupId, threadId)
-  const messages = collectRemoteAnswers(
-    groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
-  )
+  const read = () => groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
+  const stored = read()
+  const { outdated } = placeRemoteAnswers(groups, stored)
+  const messages = outdated ? read() : stored
+  if (outdated) {
+    groups.changed(groupId)
+  }
   settleDeadGroupMailTurns(groups, messages)
   const page = presentPageAnswers(messages).map(presentBotGroupPageMessage)
   let start = page.length

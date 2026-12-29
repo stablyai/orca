@@ -1,7 +1,7 @@
 import type {
   CursorAccountStatus,
   ProviderRateLimits
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { SiblingProviderHost } from './sibling-provider-host'
 
 function hasKnownProvenanceChange(

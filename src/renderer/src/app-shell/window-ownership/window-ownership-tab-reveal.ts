@@ -3,6 +3,7 @@ import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structure
 import { useAppStore } from '@/store/index'
 import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explorer-dir-state'
 import type { UiActivateWorktreePayload } from '../../../../preload/api/window-ui/ui-activate-worktree-payload'
+import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import {
   captureWorkspaceSelection,
@@ -60,14 +61,12 @@ let cancelPendingReveal: (() => void) | null = null
 
 function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string): boolean {
   const state = useAppStore.getState()
-  const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-    (candidate) => candidate.id === tabId
-  )
+  const tab = findTabByIdOrChatAlias(state.unifiedTabsByWorktree[worktreeId], tabId)
   if (!tab) {
     return false
   }
   if (tab.contentType === 'agent-session') {
-    return activateStructuredAgentSessionTab({ worktreeId, tabId })
+    return activateStructuredAgentSessionTab({ worktreeId, tabId: tab.id })
   }
   state.focusGroup(worktreeId, tab.groupId)
   state.activateTab(tab.id, { worktreeId })

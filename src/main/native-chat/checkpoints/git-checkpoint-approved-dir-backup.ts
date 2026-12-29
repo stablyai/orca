@@ -1,4 +1,4 @@
-import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 import { RawWorkspaceBackup, type ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 

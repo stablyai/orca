@@ -1,5 +1,5 @@
 // Non-throwing desktop telemetry tracker for scheduled bot workspace cleanup runs.
-import type * as S from '../../shared/telemetry/schemas/telemetry-bot-outcome-schemas'
+import type * as S from '#shared/telemetry/schemas/telemetry-bot-outcome-schemas'
 import { getEventSamplingSessionGeneration } from './event-sampling'
 import { canEmit, clamp, emit, safe, sumReasons } from './bot-outcomes'
 
@@ -16,7 +16,7 @@ const K_GRPS = [
   ['bot_storage_unverified', 'bot-storage-unverified'],
   ['bot_work_active', 'bot-work-active'],
   ['bot_workspace_shared', 'bot-workspace-shared'],
-  ['git_unknown', 'git-unknown'],
+  ['git_unknown', 'git-unknown,wsl-stopped'],
   ['git_dirty', 'uncommitted-changes,unsaved-editor-changes,ignored-files,locked-by-git'],
   ['active_session', 'active-workspace,agent-running,terminal-running,terminal-unknown'],
   ['git_unpushed', 'unpushed-commits,open-pr'],
@@ -36,9 +36,9 @@ function hashRow(s: string): bigint {
   }
   return ((h ^ (h >> 30n)) * 0xbf58476d1ce4e5b9n) & M64
 }
-type BotStore = { getBots?: () => readonly unknown[] }
+type BotStore = { getBots: () => readonly unknown[] }
 export const hasBotCleanupScope = (s: BotStore, rules: Iterable<string>) =>
-  Boolean(s.getBots?.().length) && [...rules].some((k) => k.includes(':botWorkspaces:{'))
+  s.getBots().length > 0 && [...rules].some((k) => k.includes(':botWorkspaces:{'))
 type R = readonly { reason: string }[]
 export function createBotWorkspaceCleanupTracker() {
   let last: { gen: number; count: number; hXor: bigint; hSum: bigint } | null = null

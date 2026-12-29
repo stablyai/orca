@@ -1,13 +1,10 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
-import { resolvedTuiAgentArgsBypassPermissions } from '../choices/tui-agent-launch-defaults'
-import { YOLO_TUI_AGENT_ARGS } from './tui-agent-permissions'
 import {
   hasTypedAgentPermission,
   resolveAgentPermission,
   type AgentPermissionSettings
 } from './tui-agent-permission-choice'
 import { isTuiAgent } from '../catalog/tui-agent-config'
-import type { TuiAgent } from '../catalog/tui-agent'
 
 import {
   isAgentChatPermissionMode,
@@ -117,18 +114,4 @@ export function configuredChatPermissionMode(
     return support ? savedChatPermissionMode(support, picked) : null
   }
   return resolveConfiguredPermission(agent, settings, support)?.choice ?? null
-}
-
-/** Pre-mode chats inherit argument bypass as Full access; agents without bypass use the new-chat setting. */
-export function preModeChatGetsFullAccess(
-  agent: TuiAgent,
-  settings: AgentPermissionSettings &
-    Partial<
-      Pick<GlobalSettings, 'agentDefaultArgs' | 'terminalWindowsShell' | 'nativeChatPermissionMode'>
-    >,
-  platform: NodeJS.Platform
-): boolean {
-  return agent in YOLO_TUI_AGENT_ARGS
-    ? resolvedTuiAgentArgsBypassPermissions(agent, settings, platform)
-    : settings.nativeChatPermissionMode === 'full-access'
 }

@@ -7,7 +7,11 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
-import { openAccessRequestLink, openBotLinkHome, openBotLinkItem } from '@/lib/bot-link-open'
+import {
+  openAccessRequestLink,
+  openBotLinkHome,
+  openBotLinkItem
+} from '@/app-shell/ipc-events/bot-link-open'
 import { logBotDeepLinkOutcome, logBotDeepLinkReceived } from '@/lib/bot-link-open-feedback'
 import { openBotShareLink } from '@/components/bots/sharing/bot-share-receive-open'
 import {
@@ -15,7 +19,8 @@ import {
   connectorConnectedMessage,
   connectorTripErrorMessage
 } from '@/components/bots/connectors/connector-trip-copy'
-import { redeemConnectorLink } from '@/lib/connector-connect-state'
+import { openTeamsSetup } from '@/components/bots/teams/teams-setup-request'
+import { redeemConnectorLink, redeemTeamsLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -66,6 +71,21 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
     // The "Open Orca" fallback of a connect trip: redeemed at once; an open setup dialog carries on.
     const { source, token } = outcome
     if (source === 'slack' && !readTeamSharingOffered()) {
+      return
+    }
+    if (source === 'teams') {
+      // An open setup carries on by itself.
+      const wasOpen = isConnectorSetupOpen()
+      void redeemTeamsLink(token).then((ended) => {
+        const setup = ended?.link.teamsSetup
+        const bot =
+          setup &&
+          readBots().find((entry) => entry.id === setup.botId && entry.hostId === ended.hostId)
+        // Open before means closed meanwhile, and it stays closed.
+        if (bot && !wasOpen && !isConnectorSetupOpen()) {
+          openTeamsSetup(bot, setup.company.companyId)
+        }
+      })
       return
     }
     void redeemConnectorLink(source, token).then((result) => {

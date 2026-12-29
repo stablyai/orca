@@ -247,7 +247,7 @@ export function runInline(
       }
       if (child.nodeType === Node.TEXT_NODE && child.textContent) {
         flushCode()
-        text += inline.textAfterBareUrl(child, parts)
+        text += inline.holdSpelledAngle(child, inline.textAfterBareUrl(child, parts))
       }
       if (!(child instanceof Element)) {
         continue

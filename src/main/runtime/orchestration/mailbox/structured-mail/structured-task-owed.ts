@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 
 /** Whether a Dispatch still wants its queued brief run. Nothing sends a brief again, so only a read
@@ -12,9 +13,7 @@ export function structuredTaskOwed(
   }
   try {
     const dispatch = db.dispatches.getDispatchContextById(dispatchId)
-    const open = dispatch?.status === 'pending' || dispatch?.status === 'dispatched'
-    // worker-stop revokes the capability at once, before the stop is proven and settles the Dispatch.
-    return open && !dispatch.capability_revoked_at ? 'owed' : 'stale'
+    return dispatch && dispatchReadsMail(dispatch) ? 'owed' : 'stale'
   } catch {
     return 'unavailable'
   }

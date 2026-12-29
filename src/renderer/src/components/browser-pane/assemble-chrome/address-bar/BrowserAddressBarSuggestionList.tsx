@@ -45,6 +45,12 @@ export default function BrowserAddressBarSuggestionList({
             <CommandItem
               key={entry.url}
               value={entry.url}
+              // Keep the address focused so blur cannot dismiss the row before click.
+              onMouseDown={(event) => {
+                if (event.button === 0) {
+                  event.preventDefault()
+                }
+              }}
               onSelect={() => onSelect(entry.url)}
               className="flex items-center gap-2 px-3 py-2"
             >

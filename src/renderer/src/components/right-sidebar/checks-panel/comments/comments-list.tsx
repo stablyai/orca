@@ -54,6 +54,7 @@ export function PRCommentsList(
     setDisplayMode,
     replyingCommentId,
     setReplyingCommentId,
+    startReply,
     isAddingComment,
     botAuthorOverrides,
     commentCounts,
@@ -200,7 +201,7 @@ export function PRCommentsList(
                 replyDisabledReason={commentsDisabledReason}
                 presentation={presentation}
                 onResolve={onResolve}
-                onStartReply={setReplyingCommentId}
+                onStartReply={startReply}
                 onCancelReply={(commentId) =>
                   setReplyingCommentId((current) => (current === commentId ? null : current))
                 }

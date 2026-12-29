@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { canRevealRightSidebar } from '@/store/slices/right-sidebar/right-sidebar-visibility'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { getSelectedTextForFileSearch } from '@/lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
@@ -8,7 +9,7 @@ import {
   findPluginCommandForKeybinding,
   globalShortcutTargetYields
 } from '@/lib/plugins/commands/plugin-command-keybindings'
-import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '@/components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
@@ -36,10 +37,12 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import {
   createAppCommandHandlers,
+  type AppShortcutState
+} from '@/app-shell/app-commands/app-command-handlers'
+import {
   getKeybindingContext,
-  type AppShortcutState,
   type ShortcutDispatchInput
-} from '@/lib/app-commands/app-command-handlers'
+} from '@/lib/app-commands/app-command-input'
 import { useAppShortcutActions } from '@/hooks/app-commands/use-app-shortcut-actions'
 import { shortcutDispatchInputFromKeyDown } from './shortcut-dispatch-input'
 import type { AppChromeLayout } from '@/app-shell/chrome/use-app-chrome-layout'
@@ -73,7 +76,6 @@ export function useGlobalKeybindings(args: {
   const shortcutState: Omit<AppShortcutState, 'activeWorktreeId'> = {
     activeView: layout.activeView,
     actions,
-    creationLayoutActive: layout.creationLayoutActive,
     floatingWorkspaceShortcutsActive,
     floatingTerminalOpen: floatingWorkspace.open,
     floatingVisibleTabCount: floatingWorkspace.visibleTabCount,
@@ -136,7 +138,6 @@ export function useGlobalKeybindings(args: {
         activeView,
         activeWorktreeId,
         actions,
-        creationLayoutActive,
         floatingWorkspaceShortcutsActive,
         floatingTerminalOpen,
         floatingVisibleTabCount,
@@ -175,7 +176,10 @@ export function useGlobalKeybindings(args: {
       const notifyCapture = (actionId: KeybindingActionId): void =>
         notifyTerminalCapture(actionId, context, state)
 
-      const rightSidebarRevealable = canRevealRightSidebar({ activeView, creationLayoutActive })
+      const rightSidebarRevealable = canRevealRightSidebar({
+        activeView,
+        creationLayoutActive: selectPendingCreationShown(useAppStore.getState())
+      })
 
       if (matchShortcut('sidebar.search.toggle') && rightSidebarRevealable) {
         // Find in Folder uses the selected folder as an include pattern.

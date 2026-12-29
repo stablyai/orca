@@ -1,15 +1,19 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { projectWorkerListFleet } from './worker/fleet/worker-list-projection'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
-import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
+import {
+  orchestrationReader,
+  readUntilAborted
+} from '../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { WorkerTerminalListRow } from '../../../orchestration/db/worker-terminal/worker-terminal-list-page-read'
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
 const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
-const CODE_WORK_TIP =
-  'Tell your owner once: another agent does this in the background, and they can ask you to make code changes yourself.'
 const FINISH_MAILBOX = 'Finish the rest of your mail.'
 const MORE_MAIL = 'More mail is waiting: run check again.'
 const AWAIT_WORKER_REPORTS =
@@ -37,12 +41,7 @@ function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTermi
   const deadline = AbortSignal.timeout(WORKER_REPORT_WAIT_READ_DEADLINE_MS)
   const read = orchestrationReader().read(db, 'workerReportWaitRows', { runId }, deadline)
   // A read already running at the deadline still finishes, but no check waits for it.
-  const bounded = Promise.race([
-    read,
-    new Promise<never>((_, reject) => {
-      deadline.addEventListener('abort', () => reject(deadline.reason), { once: true })
-    })
-  ])
+  const bounded = readUntilAborted(read, deadline)
   reads.set(runId, bounded)
   void read.finally(() => reads.delete(runId)).catch(() => {})
   return bounded
@@ -72,11 +71,11 @@ const EmptyRunCheck = lazyZodSchema(() =>
   })
 )
 
-export function withWorkerStartNext(
-  receipt: unknown,
+export function withWorkerStartNext<T>(
+  receipt: T,
   /** Set when an older execution host will not report this worker's turn stops. */
   silentHost?: { name: string; dispatchId: string; cli: string }
-): unknown {
+): T {
   const ready = ReadyWorkerStart.safeParse(receipt)
   if (!ready.success) {
     return receipt
@@ -84,34 +83,42 @@ export function withWorkerStartNext(
   const next = silentHost
     ? `${AWAIT_WAKE} ${silentHost.name} cannot report a worker that stops without worker_done, so if no report arrives, run \`${silentHost.cli} orchestration worker-show --dispatch ${silentHost.dispatchId}\`.`
     : AWAIT_WAKE
-  return { ...ready.data, next }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a loose schema's output keeps every field of `receipt`.
+  return { ...ready.data, next } satisfies AddedReplyField<WorkerStartReceipt, 'next'> as T &
+    typeof ready.data
 }
 
 /** Adds the one-time tip to a ready start's receipt, if `claim` wins it. */
-export async function withCodeWorkTipNext(
-  receipt: unknown,
-  claim: () => Promise<boolean>
-): Promise<unknown> {
+export function withCodeWorkTipNext<T>(receipt: T, tip: string, claim: () => boolean): T {
   const ready = ReadyWorkerStart.safeParse(receipt)
-  if (!ready.success || !(await claim())) {
+  if (!ready.success || !claim()) {
     return receipt
   }
   const { next } = ready.data
-  return { ...ready.data, next: next ? `${next} ${CODE_WORK_TIP}` : CODE_WORK_TIP }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a loose schema's output keeps every field of `receipt`.
+  return {
+    ...ready.data,
+    next: next ? `${next} ${tip}` : tip
+  } satisfies AddedReplyField<WorkerStartReceipt, 'next'> as T & typeof ready.data
 }
 
 export async function withRunCheckNext(
   runtime: OrcaRuntimeService,
-  result: unknown
-): Promise<unknown> {
+  result: OrchestrationCheckResult
+): Promise<OrchestrationCheckResult> {
   // A batch is capped, so a take that leaves unread mail behind is the one case that needs another check.
   const taken = TakenRunCheck.safeParse(result)
   if (taken.success) {
-    return withTakenRunCheckNext(runtime.getOrchestrationDb(), result, taken.data.runId)
+    return withTakenRunCheckNext(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      result,
+      taken.data.runId
+    )
   }
   const empty = EmptyRunCheck.safeParse(result)
   return empty.success && (await awaitsWorkerReports(runtime, empty.data.runId))
-    ? { ...empty.data, next: AWAIT_WORKER_REPORTS }
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a loose schema's output keeps every field of `result`.
+      ({ ...empty.data, next: AWAIT_WORKER_REPORTS } as typeof result & typeof empty.data)
     : result
 }
 
@@ -134,7 +141,7 @@ export function withAnswerNext<T extends object>(receipt: T): T & { next: string
 
 /** A worker still runs and worker-list owes no action: each running worker's stop or exit sends mail. */
 async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const workers: Awaited<ReturnType<typeof projectWorkerListFleet>>['workers'] = []
   // Settled history projects to no action, so a long Run's past workers are never projected here.
   // The seed reads the whole fleet's unsettled rows, so it runs off main. The hint is optional: a read

@@ -21,7 +21,7 @@ type ClaudeUsageSourceRecord = {
   type?: string
   sessionId?: string
   timestamp?: string
-  cwd?: string
+  cwd?: unknown
   gitBranch?: string
   requestId?: string
   /** Stable row id when present; preserved across fork-copied history. */
@@ -30,7 +30,7 @@ type ClaudeUsageSourceRecord = {
   agentId?: string
   message?: {
     id?: string
-    model?: string
+    model?: unknown
     usage?: {
       input_tokens?: number
       output_tokens?: number
@@ -100,7 +100,8 @@ function parseClaudeUsageSourceRecord(
     return null
   }
 
-  const usage = parsed.message?.usage
+  const { cwd, message } = parsed
+  const usage = message?.usage
   const inputTokens = usage?.input_tokens ?? 0
   const outputTokens = usage?.output_tokens ?? 0
   const cacheReadTokens = usage?.cache_read_input_tokens ?? 0
@@ -118,8 +119,11 @@ function parseClaudeUsageSourceRecord(
   return {
     sessionId,
     timestamp: parsed.timestamp,
-    model: labelClaudeModelForSpeed(parsed.message?.model ?? null, usage?.speed),
-    cwd: parsed.cwd ?? null,
+    model: labelClaudeModelForSpeed(
+      typeof message?.model === 'string' ? message.model : null,
+      usage?.speed
+    ),
+    cwd: typeof cwd === 'string' ? cwd : null,
     gitBranch: parsed.gitBranch ?? null,
     // Forks rewrite sessionId; message IDs and UUID fallbacks preserve ownership across files.
     dedupeKey: buildClaudeUsageDedupeKey(parsed),

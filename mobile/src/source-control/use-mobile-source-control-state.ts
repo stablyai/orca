@@ -9,6 +9,7 @@ import { useDurableDraftField } from '../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useMobileGitRequests } from './git/use-mobile-git-requests'
 import { useMobileSourceControlLoaders } from './changes/use-mobile-source-control-loaders'
+import { useStoppedSyncUpstream } from './changes/use-stopped-sync-upstream'
 import { useMobileSourceControlOpeners } from './panel/use-mobile-source-control-openers'
 import type { MobileSourceControlPrimaryActionArgs } from './workflows/mobile-source-control-primary-action'
 import { useMobileSourceControlSections } from './changes/mobile-source-control-sections'
@@ -30,6 +31,7 @@ import type { MobileGitStatusEntry } from './git/git-status-reply-schema'
 import { getMobileCommitFailureStagedEntries } from './commits/mobile-commit-failure-recovery'
 import { useMobileSourceControlCommitFailure } from './commits/use-mobile-source-control-commit-failure'
 import { useMobileSourceControlAiEnabled } from './commits/use-mobile-source-control-ai-enabled'
+import { mobileStatusReadError } from './changes/mobile-status-read-error'
 import {
   buildMobileGitStatusEntryViews,
   formatBranchLabel,
@@ -98,6 +100,18 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const { router, openDiffForFile } = useMobileSourceControlOpeners({ hostId, worktreeId, name })
 
   const status = screenState.kind === 'ready' ? screenState.status : null
+  // Kept apart from `status`: Create PR prepares from the plain status and must not act on this.
+  const { heldUpstreamStatus, heldUpstreamPending, keepStoppedSync } = useStoppedSyncUpstream({
+    hostId,
+    client,
+    target: { exec: executionHost ?? 'local', worktree: worktreeId },
+    scope: `${statusIdentityKey}\0${executionHost ?? 'local'}`,
+    status,
+    statusReadAt: loaders.statusReadAt,
+    statusFetching: loaders.refreshing,
+    subscribed: loaders.focused,
+    actionRunning: busyAction !== null
+  })
   const entries = status?.entries ?? []
   const derivedEntries = useMemo(() => buildMobileGitStatusEntryViews(entries), [entries])
   const sections = useMobileSourceControlSections(derivedEntries, settings.groupOrder)
@@ -142,7 +156,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const { sendGitRequest, sendCommitRequest, runGitSyncSteps } = useMobileGitRequests({
     client,
     connState,
-    worktreeId
+    worktreeId,
+    onSyncStopped: keepStoppedSync
   })
 
   const runners = useMobileSourceControlRunners({
@@ -223,7 +238,11 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     insets,
     router,
     setRootRef,
-    worktreeLabel: status ? branchLabel : worktreeLabel,
+    // A failed read names no branch or commit, so the workspace's own name stays.
+    worktreeLabel:
+      status && !(mobileStatusReadError(status) && !status.branch && !status.head)
+        ? branchLabel
+        : worktreeLabel,
     screenState,
     branchCompareState,
     busyAction,
@@ -260,6 +279,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     branchLabel,
     upstreamKnown,
     primaryActionArgs,
+    heldUpstreamStatus,
+    heldUpstreamPending,
     createPrAction,
     loadStatus,
     rebaseBaseRef: loaders.rebaseBaseRef,

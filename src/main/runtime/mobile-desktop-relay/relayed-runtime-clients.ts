@@ -1,8 +1,8 @@
 import {
   DELEGATED_PHONE_NAME_MAX_CHARS,
   type DelegatedPhone
-} from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { DeviceEntry } from '../rpc/server/pairing/device-entry'
 
 type RelayedRuntimeClient = { deviceId: string; browser: boolean; connections: Set<string> }

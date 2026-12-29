@@ -1,4 +1,4 @@
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import { getBrowserExtensionProfileStateStore } from '../profile-storage/browser-extension-profile-state-store'
 import {
@@ -43,10 +43,9 @@ export async function loadBrowserExtensionIntoSession(
   }
   const store = getBrowserExtensionInstallStore()
   const generation = store.removalGeneration(extension.id)
-  if (
-    getBrowserExtensionProfileStateStore().read(profileId, extension.id).removalGeneration !==
-    generation
-  ) {
+  const saved = getBrowserExtensionProfileStateStore().read(profileId, extension.id)
+  // Why only when known: an unread generation must not delete a current install's data.
+  if (saved && saved.removalGeneration !== generation) {
     await removeReinstalledBrowserExtensionData(sess, profileId, extension.id)
   }
   throwIfBrowserExtensionLoadCancelled(load)

@@ -3,12 +3,13 @@ import {
   encodeBrowserScreencastUpdateViewport,
   readBrowserScreencastFrameSeq
 } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog'
-import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
 import { remoteBrowserStreamUnsupportedError } from './remote-browser-stream-errors'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const ACK_COALESCE_FRAMES = 2
 const ACK_COALESCE_MS = 32
@@ -16,7 +17,12 @@ const ACK_COALESCE_MS = 32
 export async function assertRemoteBrowserScreencastSupported(args: {
   environmentId: string
   supportsScreencast?: (environmentId: string) => boolean | undefined
-  callRpc: RemoteBrowserRpcCall
+  callRpc: (
+    target: RuntimeClientTarget,
+    method: 'status.get',
+    params?: RpcSendParams<'status.get'>,
+    options?: RuntimeRpcCallOptions
+  ) => Promise<RpcResultByMethod['status.get']>
 }): Promise<void> {
   const cached = args.supportsScreencast?.(args.environmentId)
   if (cached === true) {
@@ -25,7 +31,7 @@ export async function assertRemoteBrowserScreencastSupported(args: {
   if (cached === false) {
     throw remoteBrowserStreamUnsupportedError()
   }
-  const status = await args.callRpc<RuntimeStatus>(
+  const status = await args.callRpc(
     { kind: 'environment', environmentId: args.environmentId },
     'status.get',
     undefined,

@@ -21,7 +21,12 @@ import {
   type FileExplorerRow,
   type ToggleDirectory
 } from './file-tree'
-import { contentSearchRows, listedPathMatches, searchResultRows } from './file-search-rows'
+import {
+  contentSearchRows,
+  continuesFileSearch,
+  listedPathMatches,
+  searchResultRows
+} from './file-search-rows'
 import { useFileExplorerCompactFolders } from './file-explorer-compact-folders-preference'
 import { useUploadRows } from './mobile-file-explorer-upload-queue'
 import { withUploadRows } from './mobile-file-explorer-upload-rows'
@@ -85,7 +90,8 @@ export function useMobileFileExplorerRows({
   }
   const typed = normalizeFileSearchQuery(filter)
   // While the next answer is out, the last one stays only if the new text narrows it.
-  const answer = held?.scope === scope && filtering && typed.startsWith(held.query) ? held : null
+  const answer =
+    held?.scope === scope && filtering && continuesFileSearch(typed, held.query) ? held : null
   const searchPending = filtering && answer?.query !== typed
   const searchPaths = useMemo(() => {
     if (!filtering) {
@@ -106,23 +112,26 @@ export function useMobileFileExplorerRows({
     connected
   })
   const contentFiles = content.result?.files
+  const hits = useMemo(() => (contentFiles ? contentSearchRows(contentFiles) : []), [contentFiles])
+  // Carry a previous warning through a new search only while its content rows are visible.
+  const showIncompleteNotice = content.incomplete && (!content.pending || hits.length > 0)
+  const listedRows = useMemo(
+    () =>
+      filtering
+        ? searchResultRows(searchPaths, directoryCache)
+        : flattenDirectoryCache(directoryCache, expanded, compactFolders),
+    [compactFolders, directoryCache, expanded, filtering, searchPaths]
+  )
   const rows = useMemo<FileExplorerRow[]>(() => {
-    if (!filtering) {
-      return withUploadRows(
-        flattenDirectoryCache(directoryCache, expanded, compactFolders),
-        uploads,
-        expanded
-      )
+    // Uploads alone must not hide the searching or no-matches state.
+    if (filtering && listedRows.length === 0 && hits.length === 0) {
+      return listedRows
     }
-    const hits = contentFiles ? contentSearchRows(contentFiles) : []
-    return [
-      ...searchResultRows(searchPaths, directoryCache),
-      ...(hits.length > 0
-        ? [{ id: 'section:content', relativePath: '', depth: 0 as const, kind: 'section' as const }]
-        : []),
-      ...hits
-    ]
-  }, [compactFolders, contentFiles, directoryCache, expanded, filtering, searchPaths, uploads])
+    const listed = withUploadRows(listedRows, uploads, filtering ? 'search' : expanded)
+    return filtering && hits.length > 0
+      ? [...listed, { id: 'section:content', relativePath: '', depth: 0, kind: 'section' }, ...hits]
+      : listed
+  }, [expanded, filtering, hits, listedRows, uploads])
 
   // Subscribe to all newly discovered levels of open chains in the same render.
   if (compactFolders && !filtering) {
@@ -181,7 +190,7 @@ export function useMobileFileExplorerRows({
     rows,
     searchPending,
     contentPending: content.pending,
-    incompleteNotice: content.result?.truncated
+    incompleteNotice: showIncompleteNotice
       ? t(
           'files.fileExplorerPanel.contentSearchIncomplete',
           'Some matches inside files may be missing.'

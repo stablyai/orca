@@ -39,6 +39,7 @@ export function PluginRollbackDialog({
         size="confirm"
         showCloseButton
         scrollable
+        busy={busy}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           cancelRef.current?.focus()

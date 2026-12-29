@@ -8,7 +8,7 @@ import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readStructuredAgentSessionConversationOutline } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
-import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
+import { handBackStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import { setStructuredAgentSessionSendNotice } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { isRecord } from '#shared/validation/record'
 // Return legacy unsent copies to the composer only if the host holds neither message nor card; delete only after durable hand-back.

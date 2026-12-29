@@ -53,7 +53,8 @@ export class PaneAgentStatuses {
   /** The agent each pane shows, from `rows` and the slept panes among `savedRecords`. */
   list(
     rows: readonly AgentStatusIpcPayload[] = this.sources.allRows(),
-    savedRecords: Iterable<SleepingAgentSessionRecord> = []
+    savedRecords: Iterable<SleepingAgentSessionRecord> = [],
+    savedSleepPaneKeys?: Set<string>
   ): AgentStatusIpcPayload[] {
     const paneKeys = new Set(rows.map((row) => row.paneKey))
     const statuses = rows.flatMap((row) => {
@@ -76,6 +77,7 @@ export class PaneAgentStatuses {
       const identity = this.readIdentity(record.paneKey, record)
       if (identity && !identity.ended) {
         paneKeys.add(record.paneKey)
+        savedSleepPaneKeys?.add(record.paneKey)
         statuses.push(identity.status)
       }
     }

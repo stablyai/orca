@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCookieImportSites } from '../../../../shared/browser/cookies/cookie-import-sites'
+import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
 import { importValidatedCookies } from '../imports/import-validated-cookies'
 import type { CookieImportSessionStore } from '../imports/cookie-import-contracts'
 import type { ValidatedCookie } from '../sources/browser-cookie-validation'

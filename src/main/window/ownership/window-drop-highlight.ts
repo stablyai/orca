@@ -2,9 +2,9 @@ import { ipcMain, type IpcMainEvent } from 'electron'
 import type {
   WindowOwnershipSnapshot,
   WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { FloatingRowOutcome } from '../../../shared/window-ownership/floating-drag-row-contract'
-import { shareIdOfSharedHostId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/window-ownership/window-claims'
+import type { FloatingRowOutcome } from '#shared/window-ownership/floating-drag-row-contract'
+import { shareIdOfSharedHostId } from '#shared/workspace/identity/shared-folder-workspace-id'
 import {
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
   OWNERSHIP_DROP_HIGHLIGHT_CHANNEL,
@@ -13,7 +13,7 @@ import {
   type WindowDropHighlightRequest,
   type WindowDropLabel,
   type WindowDropTab
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   appWindowByKey,
   isAppWindowRendererCrashed,

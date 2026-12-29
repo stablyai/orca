@@ -1,7 +1,7 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { TerminalAgentWorkspaceLabels } from './terminal-agent-phone-push'
 
 /** A terminal agent alert's workspace and project names, from memory only; `fallback` names a
@@ -14,7 +14,7 @@ export function readTerminalAgentWorkspaceLabels(
 ): TerminalAgentWorkspaceLabels {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
-    const folder = store?.getFolderWorkspaces?.().find((f) => f.id === scope.folderWorkspaceId)
+    const folder = store?.getFolderWorkspaces().find((f) => f.id === scope.folderWorkspaceId)
     const group = folder
       ? store?.getProjectGroups().find((item) => item.id === folder.projectGroupId)
       : undefined

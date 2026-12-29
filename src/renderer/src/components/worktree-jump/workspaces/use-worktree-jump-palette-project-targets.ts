@@ -84,12 +84,13 @@ export function useWorktreeJumpPaletteProjectTargets({
         ids.add(repo.id)
       }
     }
-    for (const repoId of buildImportedWorktreesCardCandidates({
+    for (const { repo } of buildImportedWorktreesCardCandidates({
       repos,
+      allRepos: repos,
       detectedWorktreesByRepo,
       visibilityDefaultsByHost: worktreeVisibilityDefaultsByHost
-    }).keys()) {
-      ids.add(repoId)
+    }).values()) {
+      ids.add(repo.id)
     }
     for (const creation of Object.values(pendingWorktreeCreations)) {
       ids.add(creation.request.repoId)

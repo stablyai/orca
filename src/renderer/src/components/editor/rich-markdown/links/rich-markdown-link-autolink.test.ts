@@ -113,4 +113,15 @@ describe('rich markdown typed urls left unlinked', () => {
       )
     ).toBe('[https://example.com/docs](https://example.com/docs)![](https://example.com/x.png)')
   })
+
+  it('pastes web text without the page style of its links and headings, keeping real formatting', () => {
+    const page = `<h2 style="font-weight: 600"><span style="font-weight: bold">Install</span> <i>it</i></h2>
+      <p>See <a href="https://example.com/a" style="text-decoration: underline">a <b>b</b></a>,
+      <a href="https://example.com/c"><span style="text-decoration: underline">c</span></a>,
+      <u>d</u> and <span style="font-weight: 600">e</span></p>`
+    expect(saved((editor) => editor.view.pasteHTML(page))).toBe(
+      '## Install *it*\n\nSee [a **b**](https://example.com/a), ' +
+        '[c](https://example.com/c), ++d++ and **e**'
+    )
+  })
 })

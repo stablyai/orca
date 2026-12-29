@@ -140,7 +140,7 @@ import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-wo
 import {
   BACKEND_CONNECTION_CHANGED,
   BACKEND_STALL_REPORT
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import type { WebContents } from 'electron'
 
 const emptyStore: UsageWorktreeSource = {

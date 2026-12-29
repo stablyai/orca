@@ -45,7 +45,7 @@ import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent
 import { hasPairedServerCards } from '../../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botNewChatOptions, findReusableEmptyBotChat } from '../chats/bot-start-options'
-import type { BotNewChatOptions } from '../chats/bot-start-options'
+import type { ReusableBotChatOptions } from '../chats/bot-start-options'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -100,7 +100,7 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
 /** The bot's newest empty side chat on its agent that is still open (its tab, or none for a
  *  teammate's), so New chat opens it again; `reusable` narrows it to the chats the asker may have. */
 export async function openEmptyBotChat(
-  host: BotChatTreeHost & BotNewChatOptions,
+  host: BotChatTreeHost & ReusableBotChatOptions,
   bot: Bot,
   reusable: (chatId: string) => boolean = () => true
 ): Promise<string | null> {
@@ -286,28 +286,31 @@ export function readSharedBotChatTreeParts(
 
 export function runtimeBotChatTreeHost(
   runtime: OrcaRuntimeService
-): BotChatTreeHost & BotNewChatOptions {
+): BotChatTreeHost & ReusableBotChatOptions {
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       return readAgentSessionRecordStore()
     },
-    db: () => runtime.getOrchestrationDb(),
+    db: () => runtime.parts.orchestration.getOrchestrationDb(),
     dispatchWorkers: async (dispatchIds) => {
       const { readDispatchWorkers } =
         await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
       return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
     },
     backgroundRuns: runtime.lookAround,
-    unreadForTree: () => botChatUnreadForTree(runtime),
+    unreadForTree: () => botChatUnreadForTree(runtime.parts.events),
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
-    pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
+    pairedServerCards: (botId) =>
+      hasPairedServerCards(runtime.parts.orchestration.getOrchestrationDb(), botId),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
-    ...botNewChatOptions(() => runtime.requireStore().getSettings())
+    ...botNewChatOptions(() => runtime.parts.host.requireStore().getSettings()),
+    fellBackToAsk: (chatId) =>
+      getStructuredAgentSessionHost()?.firstStartFellBackToAsk(chatId) ?? false
   }
 }
 
@@ -316,13 +319,16 @@ export function runtimeBotChatTreeHost(
 export function runtimeBotChatTreeIndex(runtime: OrcaRuntimeService): BotChatTreeIndex {
   const activity = runtimeBotActivityHost(runtime)
   return createBotChatTreeIndex({
-    bots: () => runtime.bots.list(),
+    bots: () => runtime.parts.bots.records.list(),
     records: readAgentSessionRecordStore,
-    db: () => runtime.getOrchestrationDb(),
+    db: () => runtime.parts.orchestration.getOrchestrationDb(),
     backgroundRuns: runtime.lookAround,
     inputs: (bot) => readBotChatInputs(activity, bot),
     changed: (scope) => runtime.notifyBotsChanged(scope),
     // Full checks wait for a host with nothing working.
-    idle: () => !(runtime.getAgentStatusSnapshotFn?.() ?? []).some((row) => row.state === 'working')
+    idle: () =>
+      !(runtime.parts.host.getAgentStatusSnapshotFn?.() ?? []).some(
+        (row) => row.state === 'working'
+      )
   })
 }

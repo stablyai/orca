@@ -148,6 +148,7 @@ export interface IBufferLine {
   isCombined(index: number): number;
   getString(index: number): string;
   getExtended(index: number): IExtendedAttrs;
+  mayHaveExtendedAttrs?(): boolean;
 }
 
 export interface IMarker extends IDisposable {
@@ -184,7 +185,7 @@ export interface IBuffer {
   getBlankLine(attr: IAttributeData, isWrapped?: boolean): IBufferLine;
   getNullCell(attr?: IAttributeData): ICellData;
   getWhitespaceCell(attr?: IAttributeData): ICellData;
-  addMarker(y: number): IMarker;
+  addMarker(y: number, followReflow?: boolean): IMarker; // Orca: followReflow
   clearMarkers(y: number): void;
   clearAllMarkers(): void;
   setWrapped(row: number, value: boolean): void;
