@@ -82,6 +82,13 @@ export class PtyBuffer {
     const chunkHasLineBreak = chunk.includes('\n') || chunk.includes('\r')
     // Keep the suffix directly so oversized chunks never materialize a throwaway full concatenation.
     if (chunk.length >= PER_PTY_BUFFER_LIMIT) {
+      // A BEL or ESC in the discarded gap breaks the OSC match across the two pieces.
+      if (prefix && chunk.length > PER_PTY_BUFFER_LIMIT) {
+        const osc = prefix.search(/\x1b\][^\x07\x1b]*$/)
+        if (osc !== -1 && /[\x07\x1b]/.test(chunk.slice(0, -PER_PTY_BUFFER_LIMIT))) {
+          prefix = `${prefix.slice(0, osc)}\n`
+        }
+      }
       const suffix = chunk.slice(-PER_PTY_BUFFER_LIMIT)
       if (chunkHasLineBreak && (suffix.endsWith('\n') || suffix.endsWith('\r'))) {
         this.raw = ''

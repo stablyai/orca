@@ -393,6 +393,15 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     watcher.ingest('pty-a', '\nhttps://localhost:3000\x07\n', t0 + 10_000)
     setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
     expect((await scanRows(3000)).map(advertisedOrigin)).toEqual([null])
+
+    // The first bell ends the title even though it falls outside the retained suffix.
+    watcher.ingest('pty-a', '\x1b]0;title', t0 + 11_000)
+    watcher.ingest(
+      'pty-a',
+      `\n\x07${'x'.repeat(4096)}\nhttps://localhost:3000\n\x07\n`,
+      t0 + 11_000
+    )
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://localhost:3000'])
   })
 
   it('keeps a split origin when a large PTY chunk finishes its line', async () => {
