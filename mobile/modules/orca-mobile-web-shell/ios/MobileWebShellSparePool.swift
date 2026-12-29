@@ -48,10 +48,9 @@ final class MobileWebShellSpare: MobileWebShellDocumentSink {
   func documentBridgeMessage(_ json: String) {
     if json != frames.first {
       if let kept = frames.firstIndex(of: json) {
-        frames.remove(at: kept)
-      } else {
-        keptBytes += json.utf8.count
+        keptBytes -= frames.remove(at: kept).utf8.count
       }
+      keptBytes += json.utf8.count
       frames.append(json)
     }
     guard frames.count <= maximumKeptFrames, keptBytes <= maximumKeptBytes else {
