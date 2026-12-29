@@ -1,4 +1,5 @@
 // Pre-handoff gate: runs the checks a change's paths need, in parallel, printing failures in full.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
@@ -443,29 +444,6 @@ async function runPool(tasks, concurrency, run) {
   return results
 }
 
-export async function main(root, argv) {
-  const startedAt = performance.now()
-  const options = parseArgs(argv)
-  const { ref, mergeBase } = resolveMergeBase(root, options.base)
-  const changed = collectChangedFiles(root, mergeBase)
-  if (changed.length === 0) {
-    console.log(`check:changed: no changes against ${ref}.`)
-    return 0
-  }
-  const previous = !options.force && !options.related && readPassHash(root)
-  if (previous && previous === computePassHash(root, mergeBase, changed)) {
-    console.log('Nothing changed since last passing run.')
-    return 0
-  }
-
-  const turn = await acquireGateTurn()
-  try {
-    return await runChecks(root, { options, ref, mergeBase, startedAt })
-  } finally {
-    turn?.release()
-  }
-}
-
 export function planForFiles(root, files, readVersions) {
   return planChangedChecks(files, {
     scriptsDir: path.join(root, 'config', 'scripts'),
@@ -480,22 +458,92 @@ export function planForFiles(root, files, readVersions) {
   })
 }
 
-async function runChecks(root, { options, ref, mergeBase, startedAt }) {
-  // Read after the wait: the tree may have changed in the queue.
+function pendingChanges(root, { options, ref, mergeBase }) {
   const files = collectChangedFiles(root, mergeBase)
-  const hash = computePassHash(root, mergeBase, files)
-  // Another run in this worktree may have passed while we waited.
-  if (!options.force && !options.related && readPassHash(root) === hash) {
-    console.log('Nothing changed since last passing run.')
-    return 0
+  if (files.length === 0) {
+    console.log(`check:changed: no changes against ${ref}.`)
+    return null
   }
+  const previous = !options.force && !options.related && readPassHash(root)
+  // A large file list triggers whole-tree formatting. Hash possible immediate runs before planning.
+  const metadataOnly = fitsCommandLine(files) && !files.some((file) => LINTABLE.test(file))
+  const hash = previous || metadataOnly ? computePassHash(root, mergeBase, files) : null
+  if (previous && previous === hash) {
+    console.log('Nothing changed since last passing run.')
+    return null
+  }
+  return { files, hash, metadataOnly }
+}
+
+function inputsStillMatch(root, mergeBase, hash) {
+  return computePassHash(root, mergeBase, collectChangedFiles(root, mergeBase)) === hash
+}
+
+function planChecks(root, mergeBase, files) {
   // Working-tree and merge-base text; null where the file is absent on that side.
-  const plan = planForFiles(root, files, (file) => [
+  return planForFiles(root, files, (file) => [
     existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile()
       ? readFileSync(path.join(root, file), 'utf8')
       : null,
     gitShow(root, `${mergeBase}:${file}`)
   ])
+}
+
+// File formatting and the two diff checks need no build slot.
+async function metadataPlan(root, { options, mergeBase }, files) {
+  const plan = planChecks(root, mergeBase, files)
+  const { checks, typecheckProjects, unitTests } = plan
+  if (checks.length || typecheckProjects.length || unitTests.colocated.length) {
+    return null
+  }
+  if (!unitTests.related.length) {
+    return plan
+  }
+  // A workflow or JSON file may have direct importers. Discovery errors need the normal fallback.
+  if (options.related) {
+    return null
+  }
+  const { explicit, error } = selectUnitTests(root, unitTests)
+  if (error !== null || explicit.length) {
+    return null
+  }
+  const { workspacePackagesCurrent } =
+    await import('../../workspace-package-build/build-workspace-packages.mjs')
+  if (!workspacePackagesCurrent(root)) {
+    return null
+  }
+  return { ...plan, unitTests: { related: [], colocated: [] } }
+}
+
+export async function main(root, argv) {
+  const startedAt = performance.now()
+  const options = parseArgs(argv)
+  const context = { options, startedAt, ...resolveMergeBase(root, options.base) }
+  const initial = pendingChanges(root, context)
+  if (!initial) {
+    return 0
+  }
+  const plan = initial.metadataOnly ? await metadataPlan(root, context, initial.files) : null
+  if (plan && inputsStillMatch(root, context.mergeBase, initial.hash)) {
+    const status = await runChecks(root, context, initial, plan)
+    if (status !== null) {
+      return status
+    }
+  }
+  const turn = await acquireGateTurn()
+  try {
+    // Edits, reverts or a passing run in this checkout can all arrive during the wait.
+    const current = turn || initial.metadataOnly ? pendingChanges(root, context) : initial
+    return current ? await runChecks(root, context, current) : 0
+  } finally {
+    turn?.release()
+  }
+}
+
+async function runChecks(root, { options, ref, mergeBase, startedAt }, change, preparedPlan) {
+  const { files } = change
+  const hash = change.hash ?? computePassHash(root, mergeBase, files)
+  const plan = preparedPlan ?? planChecks(root, mergeBase, files)
   const env = {
     ...process.env,
     ORCA_BACKGROUND_LAUNCH: '1',
@@ -569,6 +617,11 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
       `\n✗ ${failed.length} of ${results.length} check(s) failed in ${seconds(startedAt)}: ${failed.map((result) => result.task.name).join(', ')}`
     )
     return 1
+  }
+  // An edit during file-only checks can add tests or a build. Replan under the normal queue.
+  if (preparedPlan && !inputsStillMatch(root, mergeBase, hash)) {
+    console.log('Files changed during preflight. Checking the updated diff.')
+    return null
   }
   writePassHash(root, hash)
   console.log(`✓ ${results.length} check(s) passed in ${seconds(startedAt)}.`)

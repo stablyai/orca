@@ -8,6 +8,7 @@ import type {
   StructuredSessionOpenSource,
   StructuredSessionOpenTarget
 } from './structured-session-open-types'
+import { HOSTS_BEFORE, isMethodMissing } from '../../older-versions/hosts-before'
 
 export type { StructuredSessionWorkspaceRemovedDetails } from './structured-session-open-failure-detail'
 
@@ -222,7 +223,7 @@ export async function openStructuredAgentSession(
     if (
       source.kind === 'sender' &&
       resolved.kind === 'failed' &&
-      (resolved.failure.code === 'method_not_found' ||
+      (isMethodMissing(resolved.failure, HOSTS_BEFORE.v1_4_246) ||
         (fallbackOnForbidden && resolved.failure.code === 'forbidden'))
     ) {
       const root = source.party.orcaSessionId
@@ -331,7 +332,8 @@ function openingOrLocating(
       opened = structuredSessionOpenFailure(error)
     }
     return 'reason' in opened &&
-      (opened.code === 'method_not_found' || (fallbackOnForbidden && opened.code === 'forbidden'))
+      (isMethodMissing(opened, HOSTS_BEFORE.v1_4_248) ||
+        (fallbackOnForbidden && opened.code === 'forbidden'))
       ? locate(address, messageIds)
       : opened
   }

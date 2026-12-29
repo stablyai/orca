@@ -2,11 +2,13 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { describe, expect, it } from 'vitest'
+import { showSlackMentionTokens, slackPeopleOf } from './slack-mention-tokens'
 import {
   showSlackCodeEscapes,
   slackMarkupSegments,
   slackMarkupShownText
 } from './slack-message-markup'
+import { withTeamsNames } from './teams-tags'
 
 describe('slackMarkupSegments', () => {
   it('reads every token kind', () => {
@@ -185,5 +187,39 @@ describe('slackMarkupShownText', () => {
     expect(slackMarkupShownText('```a\nb```\n[x](orca-mention:)')?.markdown).toBe(
       '```\na\nb\n```\n[x](orca-mention\u200d:)'
     )
+  })
+})
+
+describe('Teams tags', () => {
+  const ada = '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const bo = '22222222-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const asked = (source: 'teams' | 'slack', name?: string) => ({
+    asker: { source, userId: ada, ...(name ? { name } : {}) }
+  })
+  const drawn = (text: string, message: ReturnType<typeof asked>) => {
+    const people = slackPeopleOf([message])
+    const tree = unified().use(remarkParse).parse(text)
+    if (people) {
+      showSlackMentionTokens(tree, people, (value) => ({ type: 'text', value }))
+    }
+    let words = ''
+    visit(tree, 'text', (node) => void (words += node.value))
+    return words
+  }
+  const preview = (text: string, message: ReturnType<typeof asked>) =>
+    withTeamsNames(text, () => [message.asker])
+  const text = `<@${ada}>, <@${bo}>, <@USER>`
+
+  it('names who asked, in the chat and in a preview', () => {
+    const named = '@Ada, @user, <@USER>'
+    expect(drawn(text, asked('teams', 'Ada'))).toBe(named)
+    expect(preview(text, asked('teams', 'Ada'))).toBe(named)
+    expect(drawn(text, asked('teams'))).toBe('@user, @user, <@USER>')
+  })
+
+  it('leaves them as written in a chat from anywhere else', () => {
+    const slack = asked('slack', 'Ada')
+    expect(drawn(text, slack)).toBe(`<@${ada}>, <@${bo}>, @user`)
+    expect(preview(text, slack)).toBe(text)
   })
 })

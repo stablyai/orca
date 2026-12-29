@@ -37,7 +37,7 @@ export async function recordGroupWorker(
     groups.changed()
     for (const handle of bound.mailboxes) {
       if (restoredMailNeedsRunningAgent(handle)) {
-        groups.runtime.redriveVerifiedGroupMail(bound.session, new Set([handle]))
+        groups.runtime.parts.bots.redriveVerifiedGroupMail(bound.session, new Set([handle]))
       } else {
         groups.runtime.parts.mail.deliverPendingMessagesForHandle(handle)
       }

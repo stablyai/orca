@@ -125,6 +125,7 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime fixture supplies the host subset used to read and remove real Git worktrees.
     runtime: {
       parts: {
+        bots: {},
         host: {
           readStoreInstallationId: async () => undefined,
           getLocalProvider: () => ({ listProcesses: async () => [] })
@@ -132,7 +133,10 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
         orchestration: { getExistingOrchestrationDb: () => null },
         queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
         commands: { hostPRCache: null },
-        events: { notifyWorkspaceCleanupRunFinished: () => {} },
+        events: {
+          clientEvents: { on: () => () => {} },
+          notifyWorkspaceCleanupRunFinished: () => {}
+        },
         overview: {
           getWorktreePs: async () => ({
             truncated: false,
@@ -335,8 +339,8 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
     const runner = new WorkspaceCleanupRunner({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
-        onClientEvent: () => () => {},
         parts: {
+          bots: {},
           host: {
             readStoreInstallationId: async () => undefined,
             getLocalProvider: () => ({ listProcesses: async () => [] })
@@ -344,7 +348,10 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
           orchestration: { getExistingOrchestrationDb: () => null },
           queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
           commands: { hostPRCache: null },
-          events: { notifyWorkspaceCleanupRunFinished: () => {} },
+          events: {
+            clientEvents: { on: () => () => {} },
+            notifyWorkspaceCleanupRunFinished: () => {}
+          },
           overview: {
             getWorktreePs: async () => ({
               truncated: false,

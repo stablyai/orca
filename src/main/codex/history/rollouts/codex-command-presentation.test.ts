@@ -17,6 +17,15 @@ describe('redactCodexCommand', () => {
     expect(redactCodexCommand(`${before}${LEGACY_KEY}`)).toBe(`${before}[REDACTED_SECRET]`)
   })
 
+  it.each(['AKIA', 'ASIA'])('redacts %s AWS access key IDs', (prefix) => {
+    const key = [prefix, '0123456789ABCDEF'].join('')
+    expect(redactCodexCommand(`AWS_ACCESS_KEY_ID=${key} aws s3 ls`)).toBe(
+      'AWS_ACCESS_KEY_ID=[REDACTED_SECRET] aws s3 ls'
+    )
+    expect(redactCodexCommand(`echo MY${key}`)).toBe(`echo MY${key}`)
+    expect(redactCodexCommand(`echo ${key}X`)).toBe(`echo ${key}X`)
+  })
+
   it.each(['cat disk-project-management-tool-2026.md', 'echo sk-proj-short'])(
     'leaves %j as written',
     (command) => {

@@ -23,6 +23,8 @@ export type BrowserImportSourceOption = {
   profileDirectory: string
   profileName: string
   account?: string
+  /** The computer it was listed on, for a paired server's import from Settings. */
+  machine?: 'client' | 'remote'
 }
 
 /** A started import: the source and sites a Retry repeats. */
@@ -58,7 +60,8 @@ export function supportsChromiumOnlyCategories(browserFamily: string): boolean {
 }
 
 export function buildBrowserImportSourceOptions(
-  browsers: readonly DetectedImportBrowser[]
+  browsers: readonly DetectedImportBrowser[],
+  machine?: BrowserImportSourceOption['machine']
 ): BrowserImportSourceOption[] {
   const options: BrowserImportSourceOption[] = []
   for (const browser of browsers) {
@@ -68,11 +71,12 @@ export function buildBrowserImportSourceOptions(
         : [{ name: browser.selectedProfile, directory: browser.selectedProfile }]
     for (const profile of profiles) {
       options.push({
-        key: `${browser.family}\0${profile.directory}`,
+        key: `${machine ?? ''}\0${browser.family}\0${profile.directory}`,
         browserFamily: browser.family,
         browserLabel: browser.label,
         profileDirectory: profile.directory,
         profileName: profile.name,
+        ...(machine ? { machine } : {}),
         ...(profile.account ? { account: profile.account } : {})
       })
     }
