@@ -37,11 +37,11 @@ type CodexRestartPromptAccounts = readonly {
 export async function markLiveCodexSessionsForRestart(args: {
   previousAccountLabel: string
   nextAccountLabel: string
+  /** Names a launch account other than the one just left. */
+  resolvePreviousAccountLabel: (accountId: string | null) => string
   /** Keep account IDs: equal labels cannot distinguish switching back to the launch account from selecting a different account. */
   previousAccountId?: string | null
   nextAccountId?: string | null
-  /** The owner's accounts after the change, to name a launch account other than the one just left. */
-  accounts: CodexRestartPromptAccounts
   target?: CodexAccountSelectionTarget | null
   /** Host whose roster the change wrote; never inferred from focus. */
   owner: RuntimeClientTarget
@@ -110,11 +110,9 @@ async function publishLiveCodexSessionRestartNotices(
   }
 
   const labelOf = (accountId: string | null): string =>
-    accountId === args.previousAccountId
-      ? args.previousAccountLabel
-      : accountId === args.nextAccountId
-        ? args.nextAccountLabel
-        : resolveCodexRestartPromptAccountLabel(args.accounts, accountId)
+    accountId === args.nextAccountId
+      ? args.nextAccountLabel
+      : args.resolvePreviousAccountLabel(accountId)
   useAppStore.getState().markCodexRestartNotices(
     scans.flatMap((scan) => {
       if (!scan.eligible || isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)) {

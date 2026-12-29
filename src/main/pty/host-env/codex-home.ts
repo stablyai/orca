@@ -295,9 +295,9 @@ export function codexAccountOfSpawn(args: {
       homeRoute: 'real-home'
     }
   }
-  // The daemon drops a home whose distro is not exactly the launch's.
+  // The daemon drops a home of another distro.
   const homeDistro = home && args.target.wslDistro ? parseWslPath(home)?.distro : undefined
-  if (homeDistro && homeDistro !== args.target.wslDistro) {
+  if (homeDistro && homeDistro.toLowerCase() !== args.target.wslDistro?.toLowerCase()) {
     return null
   }
   return home !== undefined && codexHomeSelectionsEqual(home, args.preparedCodexHomePath)

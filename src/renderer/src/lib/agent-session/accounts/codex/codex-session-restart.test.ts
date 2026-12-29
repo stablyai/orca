@@ -9,7 +9,6 @@ import { markLiveCodexSessionsForRestart } from './codex-session-restart'
 
 // Codex runs on A. A lost notice lets people type into the wrong account; a needless one blocks them.
 const PTY = 'remote:server@@term-1'
-const accounts = ['A', 'B', 'C'].map((id) => ({ id, email: id }))
 let selected: string | null
 let answers: 'with account' | 'without account' | 'none'
 
@@ -26,7 +25,7 @@ function switchTo(
     previousAccountLabel: from ?? 'System default',
     nextAccountId: next,
     nextAccountLabel: next ?? 'System default',
-    accounts,
+    resolvePreviousAccountLabel: (id) => id ?? 'System default',
     ...account
   })
 }
