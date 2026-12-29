@@ -73,6 +73,7 @@ export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSign
   let publishedGroups: readonly BotGroup[] | undefined
   const read = Promise.resolve()
     .then(async () => {
+      const startedEpoch = readBotGroupOfferGenerationEpoch(hostId)
       const result = await waitForPromiseWithSignal(
         callRuntimeRpc<RpcResultByMethod['bots.groups.list']>(
           botHostTarget(hostId),
@@ -85,13 +86,18 @@ export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSign
         signal
       )
       if (requests.get(hostId) === read) {
-        // A list read while a drop is saving may predate it; include generations and truncation flag so omitted offers can resolve directly.
-        publishBotGroups(
-          withOrders(result.groups, pendingOrders.get(hostId)?.shown),
-          hostId,
-          result.offerGenerations ?? {},
-          result.offerGenerationsTruncated === true
-        )
+        const nextGroups = withOrders(result.groups, pendingOrders.get(hostId)?.shown)
+        // Only apply generation fields when no single-offer lookup or newer publish changed them in flight.
+        if (readBotGroupOfferGenerationEpoch(hostId) === startedEpoch) {
+          publishBotGroups(
+            nextGroups,
+            hostId,
+            result.offerGenerations ?? {},
+            result.offerGenerationsTruncated === true
+          )
+        } else {
+          publishBotGroups(nextGroups, hostId)
+        }
         publishedGroups = readBotGroupsOnHost(hostId)
       }
     })

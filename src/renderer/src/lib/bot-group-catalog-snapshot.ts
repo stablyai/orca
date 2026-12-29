@@ -237,6 +237,7 @@ export function recordBotGroupOfferGeneration(
   if (current?.[offerId] === generation) {
     return true
   }
+  offerGenerationEpochs.set(hostId, (offerGenerationEpochs.get(hostId) ?? 0) + 1)
   offerGenerationsByHost.set(hostId, { ...current, [offerId]: generation })
   reflatten()
   return true
@@ -289,7 +290,7 @@ export function readBotGroupsOnHost(hostId: ExecutionHostId): readonly BotGroup[
   return byHost.get(hostId)
 }
 
-/** The current server-side generation for an offer card; undefined when omitted from a truncated bulk list. */
+/** The current server-side generation for an offer card; undefined before any live list answers or when omitted from a truncated bulk list. */
 export function readKnownBotGroupOfferGeneration(
   hostId: ExecutionHostId,
   offerId: string
@@ -298,7 +299,10 @@ export function readKnownBotGroupOfferGeneration(
   if (known !== undefined) {
     return known
   }
-  return offerGenerationsTruncatedByHost.has(hostId) ? undefined : 1
+  if (!livePublishedHosts.has(hostId) || offerGenerationsTruncatedByHost.has(hostId)) {
+    return undefined
+  }
+  return 1
 }
 
 /** The current server-side generation for an offer card; defaults to 1 before any delete/reopen. */

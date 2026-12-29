@@ -5,6 +5,7 @@ import {
   readBotGroupOfferGeneration,
   readBotGroupOfferGenerationEpoch,
   readBotGroups,
+  readKnownBotGroupOfferGeneration,
   recordBotGroupOfferGeneration,
   subscribeToBotGroupChanges
 } from './bot-group-catalog-snapshot'
@@ -77,5 +78,32 @@ describe('bot-group-catalog-snapshot offer generations', () => {
 
     publishBotGroups([], LOCAL_EXECUTION_HOST_ID, {}, false)
     expect(readBotGroupOfferGeneration(LOCAL_EXECUTION_HOST_ID, 'offer-omitted')).toBe(1)
+  })
+
+  it('returns undefined before any live list answers and advances the epoch when a single-offer lookup changes a generation', () => {
+    const unlistedHost = 'runtime:unlisted-host-test' as const
+    expect(readKnownBotGroupOfferGeneration(unlistedHost, 'offer-unlisted')).toBeUndefined()
+
+    // Once a completed untruncated live list answers, absent offers default to generation 1.
+    publishBotGroups([], unlistedHost, {}, false)
+    expect(readKnownBotGroupOfferGeneration(unlistedHost, 'offer-unlisted')).toBe(1)
+
+    // When a single-offer lookup records a new generation, epoch advances so an older in-flight bulk list skips overwriting it.
+    const epochBeforeList = readBotGroupOfferGenerationEpoch(unlistedHost)
+    expect(recordBotGroupOfferGeneration(unlistedHost, 'offer-x', 2, epochBeforeList)).toBe(true)
+    const epochAfterLookup = readBotGroupOfferGenerationEpoch(unlistedHost)
+    expect(epochAfterLookup).toBeGreaterThan(epochBeforeList)
+
+    // Same-value write does not bump the epoch unnecessarily.
+    expect(recordBotGroupOfferGeneration(unlistedHost, 'offer-x', 2, epochAfterLookup)).toBe(true)
+    expect(readBotGroupOfferGenerationEpoch(unlistedHost)).toBe(epochAfterLookup)
+
+    // Publishing groups without generation args (what refreshBotHostGroups does on epoch mismatch) preserves generation 2.
+    publishBotGroups([], unlistedHost)
+    expect(readKnownBotGroupOfferGeneration(unlistedHost, 'offer-x')).toBe(2)
+
+    // Truncated live list returns undefined for omitted offers.
+    publishBotGroups([], unlistedHost, { 'offer-other': 3 }, true)
+    expect(readKnownBotGroupOfferGeneration(unlistedHost, 'offer-missing')).toBeUndefined()
   })
 })
