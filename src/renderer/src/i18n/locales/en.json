@@ -2863,7 +2863,12 @@
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay is turned off by your team. Use LAN."
+      "teamDisabledRelay": "Orca Relay is turned off by your team. Use LAN.",
+      "viewsBanner": {
+        "title": "Threads are coming to mobile soon",
+        "body": "Workspaces and Bots work on mobile today. Threads arrives in the next app update.",
+        "eta": "ETA {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Computer Use is turned off by your team."

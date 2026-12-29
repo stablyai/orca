@@ -3748,6 +3748,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "준비됨",
+      "unconfirmed": "워크스페이스를 확인하지 못했습니다"
+    },
     "loadingDrawer": {
       "downloadProgress": "다운로드 중… {{progress}}",
       "downloading": "다운로드 중",
@@ -3756,6 +3760,7 @@
     "createdSetupReview": {
       "hostUnsupported": "승인했습니다. 기존 워크스페이스의 설정을 실행하려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
       "changedAgain": "설정이 실행되지 않았습니다. 검토한 이후 이 워크스페이스의 orca.yaml이 다시 변경되었습니다.",
+      "changedAfterClose": "설정이 실행되지 않았습니다. 이 워크스페이스의 orca.yaml이 승인한 것과 다릅니다.",
       "runFailed": "설정을 시작할 수 없습니다."
     },
     "groupProjects_one": "그룹 · 프로젝트 {{count}}개",
@@ -3773,9 +3778,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "호스트 {{count}}개 구성됨"
-    },
-    "hostPicker": {
-      "startOn": "시작할 위치"
     },
     "launcher": {
       "draftLoadFailed": "초안을 불러올 수 없습니다",
@@ -3805,6 +3807,8 @@
       "gitlab": "GitLab 이슈 및 MR",
       "branches": "브랜치",
       "attachmentHostChanged": "다른 컴퓨터에 있는 파일입니다. 이전 컴퓨터로 전환하거나 첨부를 해제하고 다시 첨부하세요.",
+      "filesStayed": "파일은 {{name}}에 그대로 있습니다.",
+      "machine": "컴퓨터: {{name}}",
       "agent": "에이전트 및 모델: {{name}}",
       "setupAsk": "설정 스크립트를 실행할까요?",
       "setupRun": "실행",
@@ -3823,7 +3827,12 @@
       "threadNeedsNewerOrca": "기존 워크스페이스에서 에이전트를 시작하려면 더 최신 버전이 필요합니다.",
       "botGone": "해당 봇을 더 이상 사용할 수 없습니다. 누구에게 맡길지 선택하세요.",
       "mayHaveOpened": "이미 열렸을 수 있습니다. 다시 시도하기 전에 해당 워크스페이스를 확인하세요.",
-      "start": "시작"
+      "start": "시작",
+      "noProject": "프로젝트 없음",
+      "noProjectNeedsNewerOrca": "프로젝트 없이 시작하려면 최신 버전이 필요합니다.",
+      "noProjectNeedsUpdate": "Orca 업데이트",
+      "startWithoutProject": "프로젝트 없이 시작",
+      "updateForNoProject": "프로젝트 없이 시작하려면 해당 컴퓨터의 Orca를 업데이트하세요."
     }
   },
   "notifications": {
