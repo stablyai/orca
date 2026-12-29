@@ -1,3 +1,4 @@
+import type * as NodeFs from 'node:fs'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Pass-through, so a test can fail one marker read while the durable replace still works.
 const fsReads = vi.hoisted(() => ({ failNextMarkerRead: false }))
 vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs')>()
+  const actual = await importOriginal<typeof NodeFs>()
   const readFileSyncWithFault = ((...args: Parameters<typeof actual.readFileSync>) => {
     if (fsReads.failNextMarkerRead && String(args[0]).endsWith('gpu-preference.json')) {
       fsReads.failNextMarkerRead = false

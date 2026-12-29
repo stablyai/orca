@@ -59,3 +59,25 @@ export const tooltipBodies = defineFixture({
     </div>
   )
 })
+
+/** An uncatalogued provider error is shown verbatim; it must wrap inside the 220px tooltip. */
+export const uncataloguedFailure = defineFixture({
+  width: 260,
+  render: () => (
+    <div className="max-w-[220px] rounded-md border bg-popover px-3 py-1.5 text-xs">
+      <VmStateTooltipBody
+        state="provision_failed"
+        failure={{
+          error:
+            'provider rejected the request: https://api.example-vm-provider.dev/v1/recipes/0e97274d8e7b6c5a4f3e2d1c0b9a8f7e6d5c4b3a/provision'
+        }}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    const line = frame.querySelector<HTMLElement>('.text-destructive')
+    if (!line || line.scrollWidth > line.clientWidth + 1) {
+      throw new Error('An uncatalogued VM error must wrap inside the tooltip')
+    }
+  }
+})

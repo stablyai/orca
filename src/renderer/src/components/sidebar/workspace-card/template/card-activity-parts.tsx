@@ -1,10 +1,9 @@
 import React, { Suspense } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import WorktreeCardAgents from '../activity/WorktreeCardAgents'
 import { WorktreeCardAgentMarkStack } from '../activity/WorktreeCardAgentMarkStack'
-import { WorktreeCardLineAgents } from '../activity/worktree-card-line-agents'
-import { WorktreeCardLineAgentMore } from '../activity/worktree-card-line-agent-more'
 import {
   renderWorktreeCardIndicators,
   WorktreeCardIdentityHover,
@@ -16,6 +15,7 @@ import {
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeCardStatusLane } from '../surface/worktree-card-status-lane'
 import { WorktreeLineageToggle } from '../identity/WorktreeLineageToggle'
+import { CardThreadRows } from '../../threads/unified/CardThreadRows'
 import { cardElement } from './card-template-compiler'
 
 const LinearAgentSkillSetupPrompt = lazy(() =>
@@ -26,6 +26,20 @@ const LinearAgentSkillSetupPrompt = lazy(() =>
 
 type Card = WorktreeCardController
 const part = cardElement<Card>
+
+function WorktreeCardLinearSetupPrompt({ repo }: Pick<Card, 'repo'>) {
+  const settings = useAppStoreKey('settings')
+  return (
+    <Suspense fallback={null}>
+      <LinearAgentSkillSetupPrompt
+        linked
+        remote={Boolean(repo?.connectionId || settings?.activeRuntimeEnvironmentId?.trim())}
+        surface="modal"
+        settings={settings}
+      />
+    </Suspense>
+  )
+}
 
 function optionalText(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined
@@ -78,12 +92,11 @@ export const CARD_ACTIVITY_PARTS = {
       hasHoverDetails={props.hasHoverDetails === true}
     />
   )),
-  LineAgents: part([], (_props, _children, card) => (
-    <WorktreeCardLineAgents worktreeId={card.worktree.id} />
-  )),
-  LineAgentMore: part([], (_props, _children, card) => (
-    <WorktreeCardLineAgentMore worktreeId={card.worktree.id} />
-  )),
+  ThreadRows: part(['tight'], (props, _children, card) =>
+    card.threadRows ? (
+      <CardThreadRows card={card} rows={card.threadRows} tight={props.tight === true} />
+    ) : null
+  ),
   RemoteBranchConflict: part([], (_props, _children, { remoteBranchConflict }) =>
     remoteBranchConflict ? (
       <WorktreeCardRemoteBranchConflict
@@ -95,19 +108,12 @@ export const CARD_ACTIVITY_PARTS = {
   DeleteFailed: part([], (_props, _children, { worktree }) =>
     worktree.removalError ? <WorktreeCardDeleteFailed error={worktree.removalError} /> : null
   ),
-  LinearSetupPrompt: part([], (_props, _children, { repo, settings }) => (
-    <Suspense fallback={null}>
-      <LinearAgentSkillSetupPrompt
-        linked
-        remote={Boolean(repo?.connectionId || settings?.activeRuntimeEnvironmentId?.trim())}
-        surface="modal"
-        settings={settings}
-      />
-    </Suspense>
+  LinearSetupPrompt: part([], (_props, _children, { repo }) => (
+    <WorktreeCardLinearSetupPrompt repo={repo} />
   )),
   ChildToggle: part(['inline', 'hasHoverDetails'], (props, _children, card) => (
     <WorktreeLineageToggle
-      childWorktreeIds={card.lineageChildWorktreeIds}
+      childRefs={card.lineageChildRefs}
       collapsed={card.lineageCollapsed}
       ariaLabel={card.lineageChildAriaLabel}
       label={card.childWorkspaceShortLabel}

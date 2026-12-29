@@ -3,6 +3,7 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { useCoveredTerminalFocusHandoff } from './use-covered-terminal-focus-handoff'
 import { requestNativeChatCoverPaste } from '../input/paste/native-chat-cover-paste'
+import { setWebglChatCoverOccluded } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-hidden-canvas-release'
 import { restoreWebglAfterChatCover } from '@/lib/pane-manager/terminal-rendering/pane-webgl-reattach'
 
 /** The cover owns focus and paste for its pane until a chat input can take them. */
@@ -15,8 +16,14 @@ export function NativeChatPaneCover({
 }): React.JSX.Element {
   const coverRef = useRef<HTMLDivElement>(null)
   useCoveredTerminalFocusHandoff(coverRef, pane.terminal)
-  // An atlas rebuild leaves covered panes detached; reattach once the terminal shows again.
-  useLayoutEffect(() => () => restoreWebglAfterChatCover(pane.terminal), [pane.terminal])
+  // Collapse the occluded WebGL backing/atlas while covered (keeping the context alive) and restore synchronously when the terminal shows again.
+  useLayoutEffect(() => {
+    setWebglChatCoverOccluded(pane.terminal, true)
+    return () => {
+      setWebglChatCoverOccluded(pane.terminal, false)
+      restoreWebglAfterChatCover(pane.terminal)
+    }
+  }, [pane.terminal])
   return (
     <div
       ref={coverRef}

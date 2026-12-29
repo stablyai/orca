@@ -3,10 +3,28 @@ import type { NativeSettingsProjection } from '../core-desktop/native-settings-p
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
+import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
+import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 import { writeGpuPreferenceMarker } from './gpu-preference/gpu-preference-marker'
-import { normalizeGpuPreference } from '../../shared/settings/gpu-preference'
+import { normalizeGpuPreference } from '#shared/settings/gpu-preference'
 import { mainProcessState } from './main-process-state'
 import { enqueueGpuPreferenceRegistrySync } from './gpu-preference/windows-gpu-preference-sync-queue'
+
+function syncBrowserExtensionSupport(nativeSettings: NativeSettingsProjection): void {
+  // Extension sessions attach to the hub's browser profiles.
+  void Promise.all([import('../browser/extensions/browser-extension-startup'), loadBrowserHub()])
+    .then(([{ switchBrowserExtensionSupport }]) =>
+      switchBrowserExtensionSupport(
+        nativeSettings.getSettings().browserExtensionsEnabled !== false &&
+          !isTeamBrowserExtensionsBlocked()
+      )
+    )
+    .catch((error: unknown) =>
+      console.warn('[browser-extensions] Could not switch browser extension support:', error)
+    )
+}
 
 /** Startup GPU choice: the pre-ready marker for Chromium and, on Windows, the per-app graphics registry value. */
 function applyGpuPreferenceSetting(
@@ -45,6 +63,9 @@ export function followNativeSettingChanges(
     hangWatchdog: MainThreadHangWatchdogHandle | null
   }
 ): void {
+  onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions, () =>
+    syncBrowserExtensionSupport(nativeSettings)
+  )
   // Refresh at startup too: the marker may be missing and an update can move the exe path.
   applyGpuPreferenceSetting(nativeSettings.getSettings().gpuPreference, options)
   nativeSettings.onSettingsChanged((updates, settings) => {
@@ -59,12 +80,7 @@ export function followNativeSettingChanges(
       applyGpuPreferenceSetting(settings.gpuPreference, options)
     }
     if ('browserExtensionsEnabled' in updates) {
-      const enabled = settings.browserExtensionsEnabled !== false
-      void import('../browser/extensions/browser-extension-startup')
-        .then(({ switchBrowserExtensionSupport }) => switchBrowserExtensionSupport(enabled))
-        .catch((error: unknown) =>
-          console.warn('[browser-extensions] Could not switch browser extension support:', error)
-        )
+      syncBrowserExtensionSupport(nativeSettings)
     }
     if ('showMenuBarIcon' in updates) {
       options.hangWatchdog?.setMenuBarIconSetting(settings.showMenuBarIcon !== false)

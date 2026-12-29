@@ -1,11 +1,13 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import { readWslRepositoryPaths } from './git-checkpoint-wsl-paths'
 export { readCaptureConfig } from './git-checkpoint-capture-config'
 
 /** Resolve the repository root containing .git for a local directory without spawning Git. */
@@ -71,6 +73,11 @@ export async function resolveLocalGitCommonDir(cwd: string): Promise<string | nu
   }
 }
 
+/** Detect a `git worktree add` checkout, which shares its repository's refs, without spawning Git. */
+export async function isLocalLinkedWorktree(cwd: string): Promise<boolean> {
+  return (await resolveLocalGitDir(cwd)) !== (await resolveLocalGitCommonDir(cwd))
+}
+
 /** Resolve gitCommonDir for local or WSL targets before publishing any checkpoint ref. */
 export async function resolveCheckpointGitCommonDir(
   target: CheckpointGitTarget
@@ -79,14 +86,7 @@ export async function resolveCheckpointGitCommonDir(
   if (!wslDistro) {
     return resolveLocalGitCommonDir(target.cwd)
   }
-  const result = await runCheckpointGit(target, ['rev-parse', '--git-common-dir'], {
-    allowNonZeroExit: true
-  })
-  const raw = result.exitCode === 0 ? result.stdout.replace(/\r?\n$/, '') : ''
-  if (!raw) {
-    return null
-  }
-  return raw.startsWith('/') ? raw : path.posix.resolve(target.cwd, raw)
+  return (await readWslRepositoryPaths(target)).gitCommonDir
 }
 
 /** Resolve the index file path for a local repo or linked worktree without spawning Git. */
@@ -95,30 +95,23 @@ export async function resolveLocalGitIndexPath(cwd: string): Promise<string | nu
   return gitDir ? path.join(gitDir, 'index') : null
 }
 
-/** Fast check for an active .git/index.lock without spawning Git. */
-export async function isLocalGitIndexLocked(
-  cwd: string,
-  wslDistro?: string | null
-): Promise<boolean> {
-  if (checkpointWslDistro(cwd, wslDistro)) {
-    return false
-  }
-  const indexPath = await resolveLocalGitIndexPath(cwd)
-  if (!indexPath) {
-    return false
-  }
-  try {
-    await stat(`${indexPath}.lock`)
-    return true
-  } catch {
-    return false
-  }
-}
-
 export async function isGitCheckpointRepository(target: CheckpointGitTarget): Promise<boolean> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  if (!wslDistro && (await resolveLocalGitTopLevel(target.cwd)) === null) {
-    return false
+  if (!wslDistro) {
+    try {
+      const info = await stat(target.cwd)
+      if (!info.isDirectory()) {
+        return false
+      }
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return false
+      }
+      throw error
+    }
+    if ((await resolveLocalGitTopLevel(target.cwd)) === null) {
+      return false
+    }
   }
   const result = await runCheckpointGit(target, ['rev-parse', '--is-inside-work-tree'], {
     allowNonZeroExit: true
@@ -271,7 +264,8 @@ export async function hasFlaggedIndexEntries(target: CheckpointGitTarget): Promi
     ...(wslDistro ? { wslDistro } : {}),
     ...(target.signal ? { signal: target.signal } : {}),
     ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
-    admissionTier: 'interactive',
+    admissionTier: target.admissionTier ?? 'interactive',
+    terminationBarrier: target.terminationBarrier,
     onStdout: (chunk) => {
       let start = 0
       while (start < chunk.length && !flagged) {

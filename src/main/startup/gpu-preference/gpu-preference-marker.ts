@@ -1,13 +1,14 @@
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
-import { bestEffortFsyncDirectorySync } from '../../../shared/secure-storage/secure-file'
+import { bestEffortFsyncDirectorySync } from '#shared/secure-storage/secure-file'
 import {
   DEFAULT_GPU_PREFERENCE,
   GPU_PREFERENCES,
   isGpuPreferenceSupportedPlatform,
   type GpuPreference
-} from '../../../shared/settings/gpu-preference'
+} from '#shared/settings/gpu-preference'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
   readActiveProfileId
@@ -30,10 +31,6 @@ function markerPath(userDataPath: string): string {
   return join(userDataPath, GPU_PREFERENCE_MARKER_FILE)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function toGpuPreference(value: unknown): GpuPreference | undefined {
   return GPU_PREFERENCES.find((preference) => preference === value)
 }
@@ -47,7 +44,7 @@ export function parseGpuPreferenceMarkerEntries(text: string): Map<string, GpuPr
   } catch {
     return entries
   }
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     return entries
   }
   if (parsed.schemeVersion === SINGLE_PROFILE_MARKER_SCHEME_VERSION) {
@@ -57,7 +54,7 @@ export function parseGpuPreferenceMarkerEntries(text: string): Map<string, GpuPr
     }
     return entries
   }
-  if (parsed.schemeVersion !== MARKER_SCHEME_VERSION || !isRecord(parsed.preferences)) {
+  if (parsed.schemeVersion !== MARKER_SCHEME_VERSION || !isPlainRecord(parsed.preferences)) {
     return entries
   }
   for (const [profileId, value] of Object.entries(parsed.preferences)) {

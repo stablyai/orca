@@ -1,5 +1,7 @@
 import React from 'react'
 import { FileText, ListChecks, MessageSquare, RefreshCw } from 'lucide-react'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -27,9 +29,17 @@ import {
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { ConversationTab } from '../conversation/tab'
 import { ChecksTab } from '../checks/tab'
-import { PRFilesCombinedDiffViewer } from '../files/combined-diff-viewer'
 import { PRFilesLoading } from '../files/files-loading'
 import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+
+// Why: the viewer pulls in Monaco; a static import would make every Tasks open load it.
+const PRFilesCombinedDiffViewer = lazyWithPreload(
+  () =>
+    loadAfterMonacoUiLocale(() => import('../files/combined-diff-viewer')).then((module) => ({
+      default: module.PRFilesCombinedDiffViewer
+    })),
+  { reloadKey: 'pull-request-page-files' }
+)
 
 export function PullRequestPageTabs({
   tab,
@@ -93,7 +103,13 @@ export function PullRequestPageTabs({
   onFixingChecksChange: (fixing: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  React.useEffect(() => PRFilesCombinedDiffViewer.preload(), [])
   const brokenChecksCount = getBrokenChecks(checks).length
+  const hasFiles = files.length > 0
+  const prRepo = React.useMemo(
+    () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
+    [hasFiles, workItem, projectOrigin]
+  )
   return (
     <Tabs
       value={tab}
@@ -108,7 +124,11 @@ export function PullRequestPageTabs({
       {/* Why: the line variant already underlines the active tab via ::after; a second border would box the trigger. */}
       <div className="flex h-[38px] shrink-0 items-end border-b border-border/60 px-6">
         {/* Why: pull the list left by its own padding so the first tab's box, and its underline, start on the page edge. */}
-        <TabsList variant="line" className="-ml-[3px]">
+        <TabsList
+          variant="line"
+          aria-label={t('pullRequestTab.title', 'Pull Request')}
+          className="-ml-[3px]"
+        >
           <TabsTrigger value="conversation">
             <MessageSquare className="size-3.5" />
             {t('auto.components.PullRequestPage.9e8d45700e', 'Conversation')}
@@ -156,6 +176,7 @@ export function PullRequestPageTabs({
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={bodyImageUrls}
             comments={comments}
             files={files}
@@ -242,14 +263,15 @@ export function PullRequestPageTabs({
               {t('auto.components.PullRequestPage.6ad2c1ab9c', 'No files changed.')}
             </div>
           ) : (
-            <PRFilesCombinedDiffViewer
+            <PRFilesCombinedDiffViewer.WithFallback
+              fallback={<PRFilesLoading />}
               files={files}
               comments={comments}
               repoPath={repoPath ?? ''}
               repoId={effectiveRepoId ?? ''}
               sourceContext={sourceContext}
               prNumber={workItem.number}
-              prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
+              prRepo={prRepo}
               prUrl={workItem.url}
               headSha={details?.headSha}
               baseSha={details?.baseSha}

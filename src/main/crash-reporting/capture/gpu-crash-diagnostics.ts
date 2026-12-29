@@ -1,4 +1,5 @@
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 type GpuInfoLevel = 'basic' | 'complete'
 const DEFAULT_GPU_CRASH_DIAGNOSTICS_WAIT_MS = 1_000
@@ -43,12 +44,6 @@ function waitForFirstAvailable(promises: Promise<boolean>[]): Promise<void> {
   return availableGate.promise
 }
 
-function recordValue(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
@@ -76,7 +71,7 @@ function activeGpuDevice(info: Record<string, unknown>): {
   count: number
 } {
   const devices = Array.isArray(info.gpuDevice)
-    ? info.gpuDevice.map(recordValue).filter((device) => device !== null)
+    ? info.gpuDevice.map(asPlainRecord).filter((device) => device !== null)
     : []
   return {
     device: devices.find((device) => device.active === true) ?? devices[0] ?? null,
@@ -86,20 +81,20 @@ function activeGpuDevice(info: Record<string, unknown>): {
 
 /** Human name of the GPU Chromium is rendering on, from app.getGPUInfo(); null when unknown. */
 export function activeGpuDisplayName(gpuInfo: unknown): string | null {
-  const info = recordValue(gpuInfo)
+  const info = asPlainRecord(gpuInfo)
   if (!info) {
     return null
   }
   const { device } = activeGpuDevice(info)
   return (
     nonEmptyString(device?.deviceString) ??
-    nonEmptyString(recordValue(info.auxAttributes)?.glRenderer) ??
+    nonEmptyString(asPlainRecord(info.auxAttributes)?.glRenderer) ??
     null
   )
 }
 
 function addFeatureStatuses(details: CrashReportBreadcrumbData, featureStatus: unknown): void {
-  const status = recordValue(featureStatus)
+  const status = asPlainRecord(featureStatus)
   if (!status) {
     return
   }
@@ -118,7 +113,7 @@ export function buildGpuCrashDiagnostics(
     gpuInfoLevel: snapshot?.level ?? 'unavailable'
   }
   addFeatureStatuses(details, featureStatus)
-  const info = recordValue(snapshot?.info)
+  const info = asPlainRecord(snapshot?.info)
   if (!info) {
     return details
   }
@@ -134,7 +129,7 @@ export function buildGpuCrashDiagnostics(
     addString(details, 'gpuDriverVersion', device.driverVersion)
   }
 
-  const aux = recordValue(info.auxAttributes)
+  const aux = asPlainRecord(info.auxAttributes)
   if (aux) {
     addString(details, 'gpuGlVendor', aux.glVendor)
     addString(details, 'gpuGlRenderer', aux.glRenderer)

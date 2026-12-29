@@ -18,10 +18,12 @@ import { useTranslate } from '@/i18n/use-translate'
 
 /** Submit stays in the footer; Enter in this field still submits its form. */
 export function SkillShareLinkInputForm({
+  error,
   link,
   onLinkChange,
   onSubmit
 }: {
+  error: string | null
   link: string
   onLinkChange: (link: string) => void
   onSubmit: () => void
@@ -40,6 +42,8 @@ export function SkillShareLinkInputForm({
       </Label>
       <Input
         id="skill-share-link"
+        aria-invalid={!!error}
+        aria-describedby={error ? 'skill-link-error' : undefined}
         value={link}
         onChange={(event) => onLinkChange(event.target.value)}
         placeholder={t(
@@ -49,6 +53,11 @@ export function SkillShareLinkInputForm({
         className="font-mono text-xs"
         autoFocus
       />
+      {error ? (
+        <p id="skill-link-error" role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.skills.install.linkHint',
@@ -117,6 +126,7 @@ export function SkillInstallReview({
   destinationPreview,
   result,
   busy,
+  hostBlocked,
   riskSummary,
   onDiscard,
   children
@@ -125,6 +135,8 @@ export function SkillInstallReview({
   destinationPreview: SkillInstallPreview | null
   result: SkillInstallResult | null
   busy: boolean
+  /** The chosen WSL host can't take an install now. */
+  hostBlocked: boolean
   riskSummary: SkillInstallRiskSummary
   onDiscard: () => void
   children: ReactNode
@@ -188,7 +200,13 @@ export function SkillInstallReview({
               'content and left it untouched. Keep it, or explicitly discard and replace it with this version.'
             )}
           </p>
-          <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={onDiscard}>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={busy || hostBlocked}
+            onClick={onDiscard}
+          >
             {t(
               'auto.components.skills.SkillInstallReviewContent.89e2601162',
               'Discard and replace'

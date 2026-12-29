@@ -54,6 +54,7 @@ export abstract class SessionSearchCursorSnapshot {
   }
   resumableCursor(candidate: SessionFileCandidate) {
     const { file } = candidate
+    const stamp = fileVersionStamp(file)
     const row = this.row(
       file.path,
       typeof file.dev === 'number' && typeof file.ino === 'number'
@@ -65,8 +66,8 @@ export abstract class SessionSearchCursorSnapshot {
       row.prefixHash &&
       row.byteOffset !== null &&
       row.byteOffset > 0 &&
-      typeof file.sizeBytes === 'number' &&
-      row.byteOffset <= file.sizeBytes
+      typeof stamp === 'number' &&
+      row.byteOffset <= stamp
       ? { byteOffset: row.byteOffset, prefixHash: row.prefixHash }
       : null
   }

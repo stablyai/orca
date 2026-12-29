@@ -1,10 +1,12 @@
+import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import {
+  CHECKPOINT_IDENTITY_GIT_ENV,
+  PATHSPEC_MODE_RESET_GIT_ENV
+} from '../../git/command-runner/git-environment/git-process-env'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
 export const CHECKPOINT_REFS_PREFIX = 'refs/orca/checkpoints'
-export const GIT_INDEX_LOCKED_DETAIL =
-  'Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.'
-
 export const CHECKPOINT_INDEX_CONFIG = [
   '-c',
   'core.fsmonitor=false',
@@ -18,25 +20,24 @@ export const CHECKPOINT_INDEX_CONFIG = [
   'core.ignorestat=false'
 ] as const
 
-export const CHECKPOINT_IDENTITY_ENV: NodeJS.ProcessEnv = {
-  GIT_AUTHOR_NAME: 'Orca',
-  GIT_AUTHOR_EMAIL: 'orca@users.noreply.github.com',
-  GIT_COMMITTER_NAME: 'Orca',
-  GIT_COMMITTER_EMAIL: 'orca@users.noreply.github.com'
-}
+/**
+ * For `git status`: with the cache, it warns about a folder it can't open only once. Not for
+ * `git add`, which never uses the cache but would drop it from the index of a changed submodule.
+ */
+export const NO_UNTRACKED_CACHE = ['-c', 'core.untrackedCache=false'] as const
 
-const CHECKPOINT_PATHSPEC_ENV: NodeJS.ProcessEnv = {
-  GIT_LITERAL_PATHSPECS: '0',
-  GIT_GLOB_PATHSPECS: '0',
-  GIT_NOGLOB_PATHSPECS: '0',
-  GIT_ICASE_PATHSPECS: '0'
-}
+export const CHECKPOINT_IDENTITY_ENV: NodeJS.ProcessEnv = CHECKPOINT_IDENTITY_GIT_ENV
 
 export type CheckpointGitTarget = {
   cwd: string
   wslDistro?: string | null
   signal?: AbortSignal
   timeoutMs?: number
+  admissionTier?: GitAdmissionTier
+  /** Background pass only: a branch switch during a real capture could mix two branches in one checkpoint. */
+  privateIndexOnly?: boolean
+  /** Settle only once each Git child has exited, so stopping also frees the folder on Windows. */
+  terminationBarrier?: boolean
 }
 
 export type CheckpointGitResult = {
@@ -77,6 +78,7 @@ export async function runCheckpointGit(
   } = {}
 ): Promise<CheckpointGitResult> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
+  let childEnded: Promise<void> | undefined
   try {
     const result = await gitExecFileAsync([...args], {
       cwd: target.cwd,
@@ -84,12 +86,18 @@ export async function runCheckpointGit(
       ...(target.signal ? { signal: target.signal } : {}),
       ...(target.timeoutMs !== undefined ? { timeout: target.timeoutMs } : {}),
       env: options.env ?? buildCheckpointEnv(),
+      wslCheckpointIdentity: args[0] === 'commit-tree',
+      ...(target.privateIndexOnly ? { privateIndexOnly: true } : {}),
       ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
       ...(options.terminationBarrier
         ? { terminationBarrier: process.platform === 'win32' ? true : 'wait-for-posix-group' }
         : {}),
-      admissionTier: 'interactive'
+      // Observed rather than passed on as a barrier, which would start Git on the main thread.
+      ...(target.terminationBarrier
+        ? { observeChildTermination: (ended) => (childEnded = ended) }
+        : {}),
+      admissionTier: target.admissionTier ?? 'interactive'
     })
     return { exitCode: 0, stdout: result.stdout, stderr: result.stderr }
   } catch (error) {
@@ -106,10 +114,12 @@ export async function runCheckpointGit(
       }
     }
     throw error
+  } finally {
+    await childEnded
   }
 }
 
-export function quoteGitAlternatePath(value: string): string {
+function quoteGitAlternatePath(value: string): string {
   if (!/["\\\n\r\t:;]/.test(value)) {
     return value
   }
@@ -117,20 +127,16 @@ export function quoteGitAlternatePath(value: string): string {
   return `"${escaped}"`
 }
 
-export function gitConfigEnv(
-  baseEnv: NodeJS.ProcessEnv,
-  key: string,
-  value: string
-): NodeJS.ProcessEnv {
-  const rawCount = Number(baseEnv.GIT_CONFIG_COUNT ?? '0')
-  const count = Number.isInteger(rawCount) && rawCount >= 0 ? rawCount : 0
+/** Git writes new objects to `privateObjects` and still reads those in `sharedObjects`. */
+export function privateObjectsEnv(privateObjects: string, sharedObjects: string) {
+  const alternate = quoteGitAlternatePath(sharedObjects)
   return {
-    GIT_CONFIG_COUNT: String(count + 1),
-    [`GIT_CONFIG_KEY_${count}`]: key,
-    [`GIT_CONFIG_VALUE_${count}`]: value
+    GIT_OBJECT_DIRECTORY: privateObjects,
+    GIT_QUARANTINE_PATH: privateObjects,
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: alternate.startsWith('"') ? alternate : `"${alternate}"`
   }
 }
 
 export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
-  return { ...process.env, ...CHECKPOINT_PATHSPEC_ENV, ...overrides }
+  return { ...process.env, ...PATHSPEC_MODE_RESET_GIT_ENV, ...overrides }
 }

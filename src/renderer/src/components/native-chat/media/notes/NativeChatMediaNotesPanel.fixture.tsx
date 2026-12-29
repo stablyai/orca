@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { translate } from '@/i18n/i18n'
-import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
+import { NativeChatMediaNotesStatus } from './NativeChatMediaNotesStatus'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
 
@@ -16,25 +16,18 @@ const NOTES: NativeChatMediaNote[] = [
 ]
 const noop = (): void => {}
 
-/** The notes sheet of a narrow window after Close found the message box can't take the notes: the
- *  reason, with Discard beside it. Made-up notes only. */
+/** The line by the toolbar after Close found the message box can't take the notes: the reason, with
+ *  Copy notes and Discard. Made-up notes only. */
 function ClosedWithReason({ reason }: { reason: string }): React.JSX.Element {
   const editor = useNativeChatNotesEditor({ notes: NOTES })
   const { setStatus } = editor
   useLayoutEffect(
-    () => setStatus({ kind: 'error', message: reason, discard: noop }),
+    () => setStatus({ kind: 'error', message: reason, discard: noop, copy: noop }),
     [reason, setStatus]
   )
   return (
-    <div className="bg-media-canvas p-0 pt-24">
-      <NativeChatMediaNotesPanel
-        editor={editor}
-        preciseTimes={false}
-        narrow
-        onHide={noop}
-        onConfirmed={noop}
-        onEditorClosed={noop}
-      />
+    <div className="flex justify-center bg-media-canvas px-3 pt-24 pb-3">
+      <NativeChatMediaNotesStatus editor={editor} inTab={false} keepRemovalNotice={false} />
     </div>
   )
 }

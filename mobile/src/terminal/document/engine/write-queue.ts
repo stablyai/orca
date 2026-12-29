@@ -1,4 +1,5 @@
 import type { TerminalDocumentScope } from '../document-scope'
+import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { C1_CSI, ESC } from '../surface-input/escape-introducers'
 import { resetKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
 
@@ -17,7 +18,64 @@ const PRIVATE_MODE_SCAN_TAIL_LIMIT = 4096
 // xterm yields to input and paint only between writes, so bound each one.
 const TERMINAL_WRITE_SLICE_UNITS = 16 * 1024
 
+// Yield live bursts to the next frame once a frame's parse budget is spent so touch/paint stays smooth.
+const TERMINAL_WRITE_FRAME_BUDGET_MS = 8
+
+// Bound rAF yields so backgrounded or non-drawing WebViews never stall output draining.
+const TERMINAL_WRITE_YIELD_FALLBACK_MS = 50
+
+function nowMs() {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now()
+}
+
+type WriteQueueRuntime = {
+  offset: number
+  frameStart: number | null
+  yieldToken: number
+  yieldFrameId: number | null
+  yieldTimer: ReturnType<typeof setTimeout> | null
+}
+
+const writeQueueRuntime = new WeakMap<TerminalDocumentScope, WriteQueueRuntime>()
+
+function queueRuntimeOf(scope: TerminalDocumentScope): WriteQueueRuntime {
+  let runtime = writeQueueRuntime.get(scope)
+  if (!runtime) {
+    runtime = { offset: 0, frameStart: null, yieldToken: 0, yieldFrameId: null, yieldTimer: null }
+    writeQueueRuntime.set(scope, runtime)
+  }
+  return runtime
+}
+
+function clearPendingYield(scope: TerminalDocumentScope, runtime: WriteQueueRuntime): boolean {
+  let hadPending = false
+  if (runtime.yieldFrameId !== null) {
+    cancelDocumentFrame(scope, runtime.yieldFrameId)
+    runtime.yieldFrameId = null
+    hadPending = true
+  }
+  if (runtime.yieldTimer !== null) {
+    clearTimeout(runtime.yieldTimer)
+    runtime.yieldTimer = null
+    hadPending = true
+  }
+  if (hadPending) {
+    runtime.yieldToken += 1
+  }
+  return hadPending
+}
+
 export function resetWriteQueue(scope: TerminalDocumentScope) {
+  const runtime = writeQueueRuntime.get(scope)
+  if (runtime) {
+    if (clearPendingYield(scope, runtime)) {
+      scope.writesDraining = false
+    }
+    runtime.offset = 0
+    runtime.frameStart = null
+  }
   scope.writeQueue = []
   scope.writeQueueHead = 0
 }
@@ -36,6 +94,9 @@ export function endsWithStatusDotPresentationSequence(data: string) {
 
 export function normalizeStatusDotPresentation(scope: TerminalDocumentScope, data: string) {
   if (typeof data !== 'string' || data.length === 0) {
+    return data
+  }
+  if (!scope.statusDotPendingSelector && !data.includes(CLAUDE_STATUS_DOT)) {
     return data
   }
   if (scope.statusDotPendingSelector) {
@@ -122,19 +183,23 @@ export function extractMouseModeScanTail(input: string) {
   return ''
 }
 
-// Join queued strings up to a slice and split longer ones; a boundary callback ends the slice.
+// Join queued strings up to a slice and split longer ones without O(N^2) tail copies; a boundary callback ends the slice.
 function nextWriteSlice(scope: TerminalDocumentScope) {
+  const runtime = queueRuntimeOf(scope)
   const head = scope.writeQueue[scope.writeQueueHead]
-  if (typeof head === 'string' && head.length > TERMINAL_WRITE_SLICE_UNITS) {
+  if (typeof head === 'string' && head.length - runtime.offset > TERMINAL_WRITE_SLICE_UNITS) {
     // xterm's decoder and parser carry split surrogates and escape sequences across writes.
-    scope.writeQueue[scope.writeQueueHead] = head.slice(TERMINAL_WRITE_SLICE_UNITS)
-    return head.slice(0, TERMINAL_WRITE_SLICE_UNITS)
+    const start = runtime.offset
+    runtime.offset = start + TERMINAL_WRITE_SLICE_UNITS
+    return head.slice(start, runtime.offset)
   }
+  const offset = runtime.offset
+  runtime.offset = 0
   const next = nextQueuedWrite(scope)
   if (typeof next !== 'string') {
     return next
   }
-  let slice = next
+  let slice = offset > 0 ? next.slice(offset) : next
   let following = scope.writeQueue[scope.writeQueueHead]
   while (
     typeof following === 'string' &&
@@ -147,21 +212,65 @@ function nextWriteSlice(scope: TerminalDocumentScope) {
   return slice
 }
 
+function shouldYieldLiveWritePump(scope: TerminalDocumentScope, runtime: WriteQueueRuntime) {
+  // Never yield hidden initial/replacement replay before init commits; only pace live visible output.
+  if (
+    runtime.frameStart === null ||
+    scope.pendingTerm !== null ||
+    scope.surface?.style.visibility === 'hidden'
+  ) {
+    return false
+  }
+  if (
+    typeof document === 'undefined' ||
+    document.visibilityState !== 'visible' ||
+    typeof requestAnimationFrame !== 'function'
+  ) {
+    return false
+  }
+  return nowMs() - runtime.frameStart >= TERMINAL_WRITE_FRAME_BUDGET_MS
+}
+
 export function pumpWrites(scope: TerminalDocumentScope, gen: number): void {
   if (!scope.ready || !scope.term || scope.writesDraining || gen !== scope.terminalGeneration) {
     return
+  }
+  const runtime = queueRuntimeOf(scope)
+  const head = scope.writeQueue[scope.writeQueueHead]
+  if (typeof head === 'string' && shouldYieldLiveWritePump(scope, runtime)) {
+    const token = ++runtime.yieldToken
+    const resume = () => {
+      if (runtime.yieldToken !== token || gen !== scope.terminalGeneration) {
+        return
+      }
+      clearPendingYield(scope, runtime)
+      scope.writesDraining = false
+      runtime.frameStart = null
+      pumpWrites(scope, gen)
+    }
+    const frameId = scheduleDocumentFrame(scope, resume)
+    if (frameId !== -1) {
+      scope.writesDraining = true
+      runtime.yieldFrameId = frameId
+      runtime.yieldTimer = setTimeout(resume, TERMINAL_WRITE_YIELD_FALLBACK_MS)
+      return
+    }
   }
   const next = nextWriteSlice(scope)
   if (typeof next !== 'string') {
     if (typeof next === 'function') {
       return (next(), pumpWrites(scope, gen))
     }
+    runtime.frameStart = null
     const callbacks = scope.afterDrainCallbacks
     scope.afterDrainCallbacks = []
     for (let i = 0; i < callbacks.length; i++) {
       callbacks[i]()
     }
     return
+  }
+  if (runtime.frameStart === null) {
+    runtime.frameStart = nowMs()
   }
   scope.writesDraining = true
   // xterm parses writes asynchronously; wait for replayed attributes before resizing rows.

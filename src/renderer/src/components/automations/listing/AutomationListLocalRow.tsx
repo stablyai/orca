@@ -1,10 +1,9 @@
-import { automationNextRunDisplay } from '../details/automation-when-label'
+import { automationCadenceLabel, automationNextRunDisplay } from '../details/automation-when-label'
 import { useBots } from '@/lib/bot-catalog'
 import { automationWebhookUrlCopy } from '@/components/bots/webhooks/automation-webhook-url'
 import { automationTargetLabel } from '../authoring/automation-bot-target-label'
 import { automationAgentLabel, runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
 import { AutomationWontFireMark } from '../details/AutomationWontFireNote'
-import { botAutomationWhen } from '../../bots/bot-automation-when'
 import {
   capturedAutomationOwner,
   type AutomationCapturedOwner,
@@ -40,7 +39,6 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
-import { formatUiAutomationSchedule } from '../details/automation-schedule-label'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -69,14 +67,13 @@ import {
 } from '@/lib/list-interaction/list-row-interaction'
 import { AutomationListNextRunCell } from './AutomationListNextRunCell'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { wslMovedProjectForAutomation } from '@/store/repos/wsl-moved-projects'
 
 export type AutomationListLocalRowProps = {
   row: AutomationListRow
   capturedOwners?: ReadonlyMap<string, AutomationCapturedOwner>
-  selectedRowKey: string | null | undefined
-  isSelectedLocal: boolean
+  isSelected: boolean
   lastRunByAutomationId: ReadonlyMap<string, AutomationRun>
   relativeNow: number
   repoMap: ReadonlyMap<string, Repo>
@@ -103,11 +100,10 @@ export type AutomationListLocalRowProps = {
 
 const EMPTY_HOST_LABELS: ReadonlyMap<string, string> = new Map()
 
-export function AutomationListLocalRow({
+export const AutomationListLocalRow = React.memo(function AutomationListLocalRow({
   capturedOwners,
   row,
-  selectedRowKey,
-  isSelectedLocal,
+  isSelected,
   lastRunByAutomationId,
   relativeNow,
   repoMap,
@@ -162,16 +158,14 @@ export function AutomationListLocalRow({
     ? automationTargetLabel(automation, automationRepo, bots)
     : (automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
       t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
-  const scheduleLabel = automation.bot
-    ? botAutomationWhen(automation)
-    : formatUiAutomationSchedule(automation.rrule, t, intlLocale)
-  const nextRunLabel = automationNextRunDisplay(automation, relativeNow, t, intlLocale).label
-  const nextRunTitle = automation.nextRunAt
-    ? formatAutomationDateTime(automation.nextRunAt, t, intlLocale)
+  const scheduleLabel = automationCadenceLabel(automation, t, intlLocale)
+  const nextRun = automationNextRunDisplay(automation, relativeNow, t, intlLocale, row.pausedBot)
+  const nextRunTitle = nextRun.scheduledAt
+    ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
     : undefined
-  const isSelected = isSelectedLocal && selectedRowKey === row.key
-  const movedToDistro = useAppStore(
-    (state) => wslMovedProjectForAutomation(state.wslMovedProjects, automation)?.distro ?? null
+  const movedToDistro = useAppStoreKey(
+    'wslMovedProjects',
+    (wslMovedProjects) => wslMovedProjectForAutomation(wslMovedProjects, automation)?.distro ?? null
   )
   const onChatAgent = runsOnChatAgent(automation)
   const agentLabel = automationAgentLabel(automation)
@@ -305,8 +299,10 @@ export function AutomationListLocalRow({
               </TooltipContent>
             </Tooltip>
             <span className="flex min-w-0 flex-col">
-              <span className="min-w-0 truncate font-medium">{automation.name}</span>
-              <AutomationWontFireMark automation={automation} bots={bots} />
+              <span className="flex min-w-0 items-center">
+                <span className="min-w-0 truncate font-medium">{automation.name}</span>
+                <AutomationWontFireMark automation={automation} bots={bots} />
+              </span>
               <span
                 className="min-w-0 truncate text-xs text-muted-foreground"
                 title={scheduleLabel}
@@ -324,8 +320,8 @@ export function AutomationListLocalRow({
             </span>
           ) : null}
           <AutomationListNextRunCell
-            enabled={automation.enabled}
-            nextRunLabel={nextRunLabel}
+            enabled={automation.enabled && !row.pausedBot}
+            nextRunLabel={nextRun.label}
             nextRunTitle={nextRunTitle}
             movedToDistro={movedToDistro}
             needsMigration={needsMigration?.(row)}
@@ -398,4 +394,4 @@ export function AutomationListLocalRow({
       <ContextMenuContent className="w-48">{actionItems}</ContextMenuContent>
     </ContextMenu>
   )
-}
+})

@@ -1,5 +1,5 @@
 import type { AgentSessionSendResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import { SHARED_BOT_HOST_ERRORS } from '../../../../../../src/shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import { agentSessionRefusalOperationState } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-retry'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { StructuredAgentSessionMutationCallResult } from '../../agent-session/mobile-structured-agent-session-rpc'

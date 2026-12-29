@@ -1,12 +1,12 @@
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '../ui/button'
 import { WorkspaceSpaceManagerPanel } from '../status-bar/workspace-storage/WorkspaceSpaceManagerPanel'
-import { useAppStore } from '../../store/index'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export default function WorkspaceSpacePage(): React.JSX.Element {
   const t = useTranslate()
-  const closeSpacePage = useAppStore((state) => state.closeSpacePage)
+  const closeSpacePage = appStoreActions.closeSpacePage
   const isSeparateWindow = window.location.pathname.endsWith('/space.html')
 
   return (

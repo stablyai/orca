@@ -1,4 +1,7 @@
-import type { BrowserCookieImportFailureParams } from '../cookies/browser-cookie-import-failure-copy'
+import type {
+  BrowserCookieImportFailure,
+  BrowserCookieImportFailureParams
+} from '../cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookieImportSummary,
   BrowserHistoryEntry
@@ -72,6 +75,8 @@ export type BrowserDataImportRequest = {
   browserProfile?: string
   categories: BrowserDataImportSelection
   sshTargetId?: string
+  /** Registrable domains to import cookies for; omitted imports every site. */
+  sites?: string[]
 }
 
 export type BrowserDataImportResult =
@@ -82,7 +87,4 @@ export type BrowserDataImportResult =
       profileLabel?: string
       categories: BrowserDataImportCategoryResults
     }
-  | {
-      ok: false
-      reason: string
-    }
+  | BrowserCookieImportFailure

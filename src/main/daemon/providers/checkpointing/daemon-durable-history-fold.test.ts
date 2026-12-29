@@ -92,6 +92,25 @@ describe('foldDurableHistorySnapshot', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it.each([
+    ['overwrite', 'old', '\x1b[Hnew', 1],
+    ['reverse index then delete', 'old', '\x1b[H\x1bM\x1b[2;1H\x1b[M\x1b[Hnew', 1],
+    ['moving a second copy over the first', 'keep', '\x1b[H\x1bM\x1b[2M', 0]
+  ] as const)(
+    'keeps surviving OSC 8 links after %s during checkpoint replay',
+    async (_, first, update, row) => {
+      writeDurableHistoryFoldSession(dir, 'links', {
+        base: `${linked(first)}\r\n${linked('keep')}`,
+        log: [output(update)],
+        pending: []
+      })
+      const restored = await reader.detectColdRestore('links', { ignoreCleanEnd: true })
+      expect(restored?.oscLinks).toEqual([
+        { row, startCol: 0, endCol: 4, uri: 'https://example.com/keep' }
+      ])
+    }
+  )
+
   it.each(Object.keys(sessions))('matches the serialize-and-replay fold: %s', async (name) => {
     const { pending } = sessions[name]
     const liveSnapshot = writeDurableHistoryFoldSession(dir, name, sessions[name])
@@ -105,6 +124,7 @@ describe('foldDurableHistorySnapshot', () => {
       requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ
     })
     const serialized = await buildDurableCheckpointSnapshot({
+      sessionId: name,
       liveSnapshot,
       restoreInfo: await reader.detectColdRestore(name, { ignoreCleanEnd: true }),
       pendingRecords: pending,

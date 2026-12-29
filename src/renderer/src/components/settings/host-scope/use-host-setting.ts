@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -14,8 +15,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings, type HostSettings } from './host-settings-read'
-import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
+import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings } from './host-settings-read'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
@@ -31,15 +31,11 @@ export type HostSetting<V> =
   | { state: 'error' }
   | { state: 'ready'; value: V }
 
-/** What settings.get/update answer with: this host's client-visible settings. */
-export type HostSettingsReply = Partial<GlobalSettings> & {
-  hostNotifications?: Partial<HostNotificationSettings>
-}
-
 /** Reads one value from a server's settings and writes updates back. `read` must be stable and
  *  returns undefined for an older host; settings.update is strict, so such a host would refuse the write. */
 export function useServerSettingValue<T>(args: {
   environmentId: string | null
+  connectionEpoch?: string
   read: (settings: HostSettingsReply) => T | undefined
   updateFailedMessage: string
 }): {
@@ -48,13 +44,15 @@ export function useServerSettingValue<T>(args: {
   update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
   retry: () => void
 } {
-  const { environmentId, read, updateFailedMessage } = args
+  const { environmentId, connectionEpoch, read, updateFailedMessage } = args
   const pairingRevision = useSyncExternalStore(
     onRuntimeEnvironmentRevisionsPublished,
     () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined),
     () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined)
   )
-  const ownerKey = environmentId ? `${environmentId}@${pairingRevision ?? ''}` : null
+  const ownerKey = environmentId
+    ? `${environmentId}@${pairingRevision ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
+    : null
   const [remote, setRemote] = useState<{
     ownerKey: string
     confirmed: HostSetting<T>
@@ -127,7 +125,7 @@ export function useServerSettingValue<T>(args: {
     }
     let current = true
     // A read already under way may predate the failed write, so its re-read waits for a newer answer.
-    const read = readHostSettings(environmentId, retrying || rereading)
+    const read = readHostSettings(environmentId, retrying || rereading, connectionEpoch)
     void read.result.then(
       (result) => {
         if (current && loaded === generation.current) {
@@ -145,7 +143,16 @@ export function useServerSettingValue<T>(args: {
       current = false
       read.release()
     }
-  }, [environmentId, ownerKey, settle, failRead, attempt, rereads, regainedContact])
+  }, [
+    environmentId,
+    connectionEpoch,
+    ownerKey,
+    settle,
+    failRead,
+    attempt,
+    rereads,
+    regainedContact
+  ])
 
   const selected = remote?.ownerKey === ownerKey ? remote : null
   return {
@@ -167,7 +174,7 @@ export function useServerSettingValue<T>(args: {
         }))
       }
       try {
-        const result = await callRuntimeRpc<HostSettings>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'settings.update',
           updates,

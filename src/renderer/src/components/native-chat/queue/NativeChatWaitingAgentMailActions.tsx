@@ -8,6 +8,10 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import {
+  QueuedMessageRowTool,
+  QueuedMessagesBlockedReason
+} from './NativeChatQueuedMessageRowTools'
 import { NativeChatPendingIcon } from './NativeChatPendingIcon'
 import {
   QueuedMessageSendNowIcon,
@@ -15,6 +19,7 @@ import {
 } from './NativeChatQueuedMessageSendNow'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
+import { useUsageLimitHoldsQueue } from './use-usage-limit-holds-queue'
 
 /** Other agents' waiting mail and what a person can do with it before the agent takes it. */
 export type NativeChatWaitingAgentMail = Pick<
@@ -48,6 +53,8 @@ export function NativeChatWaitingAgentMailActions({
   const t = useTranslate()
   const actions = useContext(NativeChatWaitingAgentMailContext)
   const ref = useRef<HTMLSpanElement>(null)
+  const limitHeld = useUsageLimitHoldsQueue()
+  const blockedReason = useContext(QueuedMessagesBlockedReason)
   const store = actions?.editable ?? NOT_EDITABLE
   const readEditable = (): boolean => store.has(queuedMessageId)
   const editable = useSyncExternalStore(store.subscribe, readEditable, readEditable)
@@ -71,68 +78,46 @@ export function NativeChatWaitingAgentMailActions({
     // As on a queued card's tool row: the buttons' own padding spaces their glyphs, each keeps a 24px floor
     // at any text size, and a 1px seam stops a neighbor's hit area reaching into one at a fractional x.
     <span ref={ref} className="flex items-center gap-px">
-      {sendNow ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className="min-h-[24px] min-w-[24px]"
-              disabled={actions.steerHeld || busy}
-              onClick={() => refocusAfter(actions.steer(queuedMessageId))}
-            >
-              <NativeChatPendingIcon pending={pending === 'send'} className="size-3">
-                <QueuedMessageSendNowIcon action={sendNow.action} className="size-3" />
-              </NativeChatPendingIcon>
-              {sendNow.label}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {sendNow.hint}
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
-      {editable ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="min-h-[24px] min-w-[24px]"
-              aria-label={editLabel}
-              disabled={busy}
-              onClick={() => void actions.edit(queuedMessageId)}
-            >
-              <Pencil className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {editLabel}
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs"
+            size="xs"
             className="min-h-[24px] min-w-[24px]"
-            aria-label={deleteLabel}
-            disabled={busy}
-            onClick={() => refocusAfter(actions.remove(queuedMessageId))}
+            disabled={actions.steerHeld || limitHeld || busy}
+            onClick={() => refocusAfter(actions.steer(queuedMessageId))}
           >
-            <NativeChatPendingIcon pending={pending === 'delete'} className="size-3.5">
-              <Trash2 className="size-3.5" />
+            <NativeChatPendingIcon pending={pending === 'send'} className="size-3">
+              <QueuedMessageSendNowIcon action={sendNow.action} className="size-3" />
             </NativeChatPendingIcon>
+            {sendNow.label}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>
-          {deleteLabel}
+          {sendNow.hint}
         </TooltipContent>
       </Tooltip>
+      {editable ? (
+        <QueuedMessageRowTool
+          label={editLabel}
+          disabled={busy}
+          blockedReason={blockedReason}
+          onClick={() => void actions.edit(queuedMessageId)}
+        >
+          <Pencil className="size-3.5" />
+        </QueuedMessageRowTool>
+      ) : null}
+      <QueuedMessageRowTool
+        label={deleteLabel}
+        disabled={busy}
+        blockedReason={blockedReason}
+        onClick={() => refocusAfter(actions.remove(queuedMessageId))}
+      >
+        <NativeChatPendingIcon pending={pending === 'delete'} className="size-3.5">
+          <Trash2 className="size-3.5" />
+        </NativeChatPendingIcon>
+      </QueuedMessageRowTool>
     </span>
   )
 }

@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2, RotateCw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   GPU_PREFERENCES,
   normalizeGpuPreference,
   type GpuPreference,
   type GpuPreferenceStatus
-} from '../../../../../shared/settings/gpu-preference'
+} from '#shared/settings/gpu-preference'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
@@ -33,7 +33,7 @@ export function GpuPreferenceSetting({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const preference = normalizeGpuPreference(settings.gpuPreference)
-  const initialPreferenceRef = useRef(preference)
+  const [initialPreference] = useState(preference)
   const [relaunching, setRelaunching] = useState(false)
   const [status, setStatus] = useState<GpuPreferenceStatus | null>(null)
   const activeGpuName = status?.activeGpuName ?? null
@@ -41,7 +41,7 @@ export function GpuPreferenceSetting({
   // a safe-graphics launch (launchedWith null) ignores the setting, so a restart would not apply it.
   const restartRequired = status
     ? status.launchedWith !== null && preference !== status.launchedWith
-    : preference !== initialPreferenceRef.current
+    : preference !== initialPreference
   const entry = getAdvancedSearchEntry().gpuPreference
 
   useEffect(() => {

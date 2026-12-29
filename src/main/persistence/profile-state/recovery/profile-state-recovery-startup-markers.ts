@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import type { ProfileStateExportsResult } from '../../../../shared/orca-profiles/profile-state-recovery-command'
+import type { ProfileStateExportsResult } from '#shared/orca-profiles/profile-state-recovery-command'
 import { getActiveProfileStateLocation } from '../offline-access/profile-state-active-location'
 import { readProfileStateDomain } from '../documents/profile-state-domain-reader'
-import { isRecord } from '../documents/profile-state-document-validation'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   invalidateHttp1CompatibilityMarker,
   writeHttp1CompatibilityMarker
@@ -11,7 +11,7 @@ import {
   invalidateGpuPreferenceMarker,
   writeGpuPreferenceMarker
 } from '../../../startup/gpu-preference/gpu-preference-marker'
-import { normalizeGpuPreference } from '../../../../shared/settings/gpu-preference'
+import { normalizeGpuPreference } from '#shared/settings/gpu-preference'
 
 function isActiveProfile(userDataPath: string, profileId: string): boolean {
   return getActiveProfileStateLocation(userDataPath)?.profileId === profileId
@@ -23,7 +23,7 @@ export function syncHttp1CompatibilityMarkerFromDatabase(
 ): void {
   const settings = readProfileStateDomain(result.databaseFile, result.profileId, 'settings')
   if (settings.kind !== 'unreadable') {
-    const values = settings.kind === 'value' && isRecord(settings.value) ? settings.value : {}
+    const values = settings.kind === 'value' && isPlainRecord(settings.value) ? settings.value : {}
     writeStartupMarkers(userDataPath, values, result.profileId)
   }
 }
@@ -56,7 +56,7 @@ export function syncHttp1CompatibilityMarkerAfterRollback(
   let settings: Record<string, unknown> = {}
   try {
     const parsed: unknown = JSON.parse(readFileSync(dataFile, 'utf8'))
-    if (isRecord(parsed) && isRecord(parsed.settings)) {
+    if (isPlainRecord(parsed) && isPlainRecord(parsed.settings)) {
       settings = parsed.settings
     }
   } catch {

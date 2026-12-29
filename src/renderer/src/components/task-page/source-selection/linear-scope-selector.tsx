@@ -6,6 +6,10 @@ import type {
   LinearWorkspaceSelection
 } from '../../../../../shared/linear/workspace-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -58,13 +62,13 @@ export function filterLinearScopeTeams(
   if (!trimmed) {
     return teams
   }
-  const normalizedQuery = trimmed.toLowerCase()
+  const searchQuery = toComposedSearchQuery(trimmed)
   return teams.filter((team) => {
     const workspaceName =
       team.workspaceName ??
       (team.workspaceId ? workspaceById.get(team.workspaceId)?.organizationName : '')
     return [team.name, team.key, workspaceName ?? ''].some((value) =>
-      value.toLowerCase().includes(normalizedQuery)
+      includesComposedSearchText(value.toLowerCase(), searchQuery)
     )
   })
 }
@@ -253,6 +257,7 @@ export function LinearScopeSelector({
           type="button"
           variant="outline"
           role="combobox"
+          aria-label={t('auto.components.linear.scope.selector.e1ae6bebb0', 'Teams')}
           aria-expanded={open}
           className={cn(
             'h-8 w-[220px] max-w-[calc(100vw-5rem)] justify-between rounded-md border-border/50 bg-muted/50 px-2 text-xs font-medium shadow-sm transition hover:bg-muted/50 focus:ring-2 focus:ring-ring/20 focus:outline-none',

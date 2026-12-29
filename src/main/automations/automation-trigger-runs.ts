@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-event-triggers'
@@ -9,7 +10,8 @@ import {
   automationRunFailure,
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
-import { onceClaimed } from '../../shared/automation-once'
+import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -21,20 +23,21 @@ export type AutomationOnceEffects = {
 }
 
 export type AutomationTriggerRunContext = {
-  store: Pick<
-    Store,
-    | 'listAutomations'
-    | 'listAutomationRuns'
-    | 'getLatestAutomationOccurrence'
-    | 'getAutomationScheduleSpreadMs'
-  > &
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'> &
+    StorePartsPick<{
+      automations: 'getLatestAutomationOccurrence' | 'getAutomationScheduleSpreadMs'
+    }> &
     Partial<Pick<Store, 'listAutomationRunsByAutomation'>>
   runs: AutomationRunWriter
   /** The wait the wake gate imposed before this scheduler pass. */
   wakeGateDelayMs: number
   /** The automation's dispatch lane; the operation must not dispatch itself. */
   inLane<T>(automationId: string, operation: () => Promise<T>): Promise<T>
-  describeRefusal(target: AutomationRunTargetResult): Promise<AutomationRunFailure | null>
+  describeRefusal(
+    target: AutomationRunTargetResult,
+    automation: Automation,
+    trigger: AutomationRun['trigger']
+  ): Promise<AutomationRunFailure | null>
   resolveTarget(automation: Automation): AutomationRunTargetResult
   dispatch(
     automation: Automation,
@@ -56,9 +59,17 @@ export async function runScheduledOccurrence(
   automation: Automation,
   now: number
 ): Promise<void> {
-  const scheduledFor = ctx.store.getLatestAutomationOccurrence(automation, now)
+  const scheduledFor = ctx.store.parts.automations.getLatestAutomationOccurrence(automation, now)
   if (scheduledFor === null) {
     await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
+  // After a missed tick, the latest occurrence can be newer than the one the due pass checked.
+  const spreadMs = ctx.store.parts.automations.getAutomationScheduleSpreadMs(
+    automation,
+    scheduledFor
+  )
+  if (now < scheduledFor + spreadMs) {
     return
   }
   if (
@@ -67,7 +78,7 @@ export async function runScheduledOccurrence(
       scheduledFor,
       now,
       wakeGateDelayMs: ctx.wakeGateDelayMs,
-      spreadMs: ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
+      spreadMs
     })
   ) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
@@ -77,7 +88,7 @@ export async function runScheduledOccurrence(
 
   // Fold recurring refusals before creating rows so they do not evict real run history.
   const target = ctx.resolveTarget(automation)
-  const refusal = await ctx.describeRefusal(target)
+  const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
   // Once WSL owns the schedule, avoid churning skips on the retained local copy.
   if (refusal?.errorCode === 'wslMoveOwnedByHost') {
     await ctx.runs.advanceNextRun(automation.id, now)
@@ -97,6 +108,38 @@ export async function runScheduledOccurrence(
 
   const run = await ctx.runs.createRun(automation, scheduledFor)
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
+}
+
+/** Retries an occurrence whose agent failed to start, while it is still the latest and within Grace. */
+export async function retryScheduledStart(
+  ctx: AutomationTriggerRunContext,
+  automation: Automation,
+  scheduledFor: number,
+  now: number
+): Promise<void> {
+  if (
+    ctx.store.parts.automations.getLatestAutomationOccurrence(automation, now) !== scheduledFor ||
+    missedBeyondGrace({
+      automation,
+      scheduledFor,
+      now,
+      wakeGateDelayMs: ctx.wakeGateDelayMs,
+      spreadMs: ctx.store.parts.automations.getAutomationScheduleSpreadMs(automation, scheduledFor)
+    })
+  ) {
+    return
+  }
+  const target = ctx.resolveTarget(automation)
+  // A refusal records nothing: the failed run already shows, and a later tick asks again.
+  if (await ctx.describeRefusal(target, automation, 'scheduled')) {
+    return
+  }
+  // Run now may have started during that check.
+  if (scheduledStartRetryDue(ctx.store.listAutomationRuns(automation.id), now) !== scheduledFor) {
+    return
+  }
+  const run = await ctx.runs.createRun(automation, scheduledFor)
+  ctx.launch(automation, run, target)
 }
 
 const EARLIER_RUN_QUEUED = automationRunFailure('earlierRunQueued')
@@ -184,8 +227,12 @@ async function admitEvent(
   gate: EventStartGate | undefined
 ): Promise<EventAdmission | null> {
   const automation = takingAutomation(ctx.store, automationId, event)
-  // A wait whose run started, on an event or its deadline, takes nothing more.
-  if (!automation || (automation.once && onceClaimed(ctx.store.listAutomationRuns(automationId)))) {
+  // A wait whose run started (or is retrying a failed start) takes nothing more.
+  const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
+  if (
+    !automation ||
+    (existingRuns && (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)))
+  ) {
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
@@ -199,7 +246,7 @@ async function admitEvent(
     return { run: await recordMissedRun({ runs: ctx.runs, automation, scheduledFor, event }) }
   }
   const target = ctx.resolveTarget(automation)
-  const refusal = await ctx.describeRefusal(target)
+  const refusal = await ctx.describeRefusal(target, automation, 'event')
   const repeated = refusal
     ? await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)
     : null

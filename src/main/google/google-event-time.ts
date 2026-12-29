@@ -2,7 +2,7 @@
 // offset, or a bare local time in the event's zone; lengths like 30m, 1h or 1h30m.
 import { GoogleToolError } from './google-api-client'
 import { addDays, LOCAL_TIME, timeInstant } from './google-time-zone'
-import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
+import { hasImpossibleLeadingDate } from '#shared/validation/calendar-date'
 
 /** An event's length when only its start is given. */
 export const DEFAULT_EVENT_MINUTES = 30
@@ -60,12 +60,16 @@ export function validTimeZone(value: string | undefined): string | undefined {
     return undefined
   }
   try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: value.trim() }).resolvedOptions().timeZone
+    const zone = new Intl.DateTimeFormat('en-US', { timeZone: value.trim() }).resolvedOptions()
+      .timeZone
+    // Intl also takes offsets like +05:30, but Google's timeZone field takes only IANA names.
+    if (!/^[+-]/.test(zone)) {
+      return zone
+    }
   } catch {
-    throw new GoogleToolError(
-      `"${value}" isn't a time zone; use an IANA name like America/New_York.`
-    )
+    // Intl throws for names it does not know.
   }
+  throw new GoogleToolError(`"${value}" isn't a time zone; use an IANA name like America/New_York.`)
 }
 
 /** Google's start and end for a time and a length or an end; all-day ends are days included. */
@@ -73,7 +77,8 @@ export function startAndEnd(
   start: EventTime,
   end: EventTime | null,
   minutes: number | null,
-  timeZone: string
+  timeZone: string,
+  endTimeZone = timeZone
 ): { start: object; end: object } {
   if (start.kind === 'day') {
     if (minutes !== null) {
@@ -98,7 +103,7 @@ export function startAndEnd(
   }
   return {
     start: { dateTime: new Date(start.ms).toISOString(), timeZone },
-    end: { dateTime: new Date(endMs).toISOString(), timeZone }
+    end: { dateTime: new Date(endMs).toISOString(), timeZone: endTimeZone }
   }
 }
 

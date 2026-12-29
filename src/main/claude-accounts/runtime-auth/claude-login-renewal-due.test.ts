@@ -16,14 +16,14 @@ describe('claudeLoginRenewalDue', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function due(oauth: Record<string, unknown> | null): Promise<boolean> {
+  async function due(oauth: Record<string, unknown> | null, now = NOW): Promise<boolean> {
     if (oauth) {
       await writeFile(
         path.join(dir, '.credentials.json'),
         JSON.stringify({ claudeAiOauth: { accessToken: 'a', ...oauth } })
       )
     }
-    return claudeLoginRenewalDue({ CLAUDE_CONFIG_DIR: dir }, NOW)
+    return claudeLoginRenewalDue({ CLAUDE_CONFIG_DIR: dir }, now)
   }
 
   it('holds helper runs only while starting one would spend the refresh token', async () => {
@@ -34,11 +34,14 @@ describe('claudeLoginRenewalDue', () => {
     expect(await claudeLoginRenewalDue({ ...env, CLAUDE_CODE_USE_BEDROCK: 'off' }, NOW)).toBe(true)
     expect(await due({ refreshToken: 'r', expiresAt: NOW + 9 * MINUTE })).toBe(true)
     expect(await due({ refreshToken: 'r', expiresAt: NOW + 11 * MINUTE })).toBe(false)
-    expect(await due({ expiresAt: NOW - MINUTE })).toBe(false)
+    expect(await due({ expiresAt: NOW - MINUTE }, NOW + MINUTE)).toBe(false)
     expect(
-      await due({ refreshToken: 'r', expiresAt: NOW - MINUTE, refreshTokenExpiresAt: NOW - 1 })
+      await due(
+        { refreshToken: 'r', expiresAt: NOW - MINUTE, refreshTokenExpiresAt: NOW - 1 },
+        NOW + 2 * MINUTE
+      )
     ).toBe(false)
     await rm(path.join(dir, '.credentials.json'))
-    expect(await due(null)).toBe(false)
+    expect(await due(null, NOW + 3 * MINUTE)).toBe(false)
   })
 })

@@ -134,6 +134,7 @@ export type PrefetchedAntigravityTranscriptReads = {
   userPrompts: Map<string, string | undefined>
   /** Present only when the caller requested Stop-reply prefetching (e.g. relay spool replay). */
   stopReplies?: Map<string, string | undefined>
+  sideConversationId?: string
 }
 
 let prefetched: PrefetchedAntigravityTranscriptReads | undefined
@@ -192,4 +193,8 @@ export function prefetchedAntigravityStopReply(
         ? prefetched.stopReplies.get(transcriptPath)
         : undefined
   }
+}
+
+export function prefetchedAntigravitySideConversation(id: string | undefined): boolean {
+  return id !== undefined && prefetched?.sideConversationId === id
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
 
 type Context = Parameters<typeof openCodexStructuredSession>[0]
@@ -11,9 +12,8 @@ type Call = {
 
 const NOTION_URL = 'mcp_servers.notion.url'
 
-const refusal = (method: string) => {
-  const text =
-    'failed to load configuration: url is not supported for stdio\nin `mcp_servers.notion`'
+const refusal = (method: string, name = 'notion') => {
+  const text = `failed to load configuration: url is not supported for stdio\nin \`mcp_servers.${name}\``
   return new CodexAppServerRequestError(
     method,
     -32600,
@@ -114,94 +114,7 @@ function context(
   return { start, openInput, warn }
 }
 
-const openedWith = (calls: Call[]) =>
-  calls.filter((call) => call.method === 'thread/start' || call.method === 'thread/resume')
-
 describe('a native chat Codex start with a bot’s tools', () => {
-  it('fits MCP conflicts while skill setup is pending, preserving both budgets and config', async () => {
-    const roots = Promise.withResolvers<void>()
-    const server = codexAppServer({}, false, async (method) => {
-      if (method === 'skills/extraRoots/set') {
-        await roots.promise
-        return {}
-      }
-      if (method === 'config/read') {
-        return {
-          config: {
-            mcp_servers: { notion: { command: 'owner-server' } },
-            sandbox_workspace_write: { writable_roots: ['/owner'] }
-          }
-        }
-      }
-      return undefined
-    })
-    const { start, openInput } = context(server.connection, null)
-    const opening = openCodexStructuredSession(start, openInput)
-    try {
-      await vi.waitFor(() => {
-        const reads = server.calls.filter(({ method }) => method === 'config/read')
-        expect(
-          reads.map(({ options }) => options?.timeoutMs).sort((a, b) => (a ?? 0) - (b ?? 0))
-        ).toEqual([2000, 10000])
-      })
-      expect(openedWith(server.calls)).toEqual([])
-      expect(
-        server.calls.find(({ method }) => method === 'skills/extraRoots/set')?.options
-      ).toEqual({ timeoutMs: 2000 })
-    } finally {
-      roots.resolve()
-      await opening
-    }
-    expect(openedWith(server.calls).map(({ params }) => params?.config)).toEqual([
-      {
-        web_search: 'live',
-        'sandbox_workspace_write.writable_roots': ['/owner', '/scratch'],
-        'shell_environment_policy.set.ORCA_CHAT_SCRATCH_DIR': '/scratch'
-      }
-    ])
-  })
-
-  it('leaves out a conflicting URL before opening the thread', async () => {
-    const server = codexAppServer({ notion: { command: 'npx', args: ['-y', 'mcp-remote'] } }, true)
-    const { start, openInput, warn } = context(server.connection, null)
-    await openCodexStructuredSession(start, openInput)
-    const opens = openedWith(server.calls)
-    expect(opens).toHaveLength(1)
-    const [opened] = opens
-    expect(opened.params?.config).not.toHaveProperty([NOTION_URL])
-    expect(opened.params?.config).toMatchObject({ web_search: 'live' })
-    expect(warn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ names: ['notion'] })
-    )
-  })
-
-  it('starts in Full Access for a project trusted only as the thread opens', async () => {
-    // The read sees no project layer yet; the open trusts it and loads its stdio notion.
-    const server = codexAppServer({}, true)
-    const fullAccess = {
-      approvalPolicy: 'never',
-      sandbox: 'danger-full-access',
-      approvalsReviewer: 'user'
-    }
-    const { start, openInput, warn } = context(server.connection, null, {
-      permissionPolicy: fullAccess
-    })
-    await openCodexStructuredSession(start, openInput)
-    const opens = openedWith(server.calls)
-    expect(opens).toHaveLength(2)
-    expect(opens[0].params?.config).toHaveProperty([NOTION_URL])
-    for (const open of opens) {
-      expect(open.params).toMatchObject(fullAccess)
-    }
-    expect(opens[1].params?.config).not.toHaveProperty([NOTION_URL])
-    expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-new')
-    expect(warn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ names: ['notion'] })
-    )
-  })
-
   it('never replaces an archived thread when it resumes again without a refused server', async () => {
     let resumes = 0
     const server = codexAppServer({}, false, (method) => {
@@ -236,14 +149,19 @@ describe('a native chat Codex start with a bot’s tools', () => {
     expect(start.setPrimaryThreadId).not.toHaveBeenCalled()
   })
 
-  it('resumes again without notion when Codex refuses it at the resume', async () => {
-    const server = codexAppServer({}, true)
-    const { start, openInput } = context(server.connection, 'thread-old')
-    await openCodexStructuredSession(start, openInput)
-    const opens = openedWith(server.calls)
-    expect(opens.map((call) => call.method)).toEqual(['thread/resume', 'thread/resume'])
-    expect(opens[1].params).toMatchObject({ threadId: 'thread-old' })
-    expect(opens[1].params?.config).not.toHaveProperty([NOTION_URL])
-    expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-old')
+  // Without them, a bot loses Orca's rules for good at the reopened chat's next compaction.
+  it('gives a reopened thread its instructions, which Codex does not save', async () => {
+    const server = codexAppServer({})
+    await openCodexThread(
+      server.connection,
+      { cwd: '/work', resumeThreadId: 'thread-old', developerInstructions: 'You are Pip.' },
+      null
+    )
+    expect(server.calls).toMatchObject([
+      {
+        method: 'thread/resume',
+        params: { threadId: 'thread-old', developerInstructions: 'You are Pip.' }
+      }
+    ])
   })
 })

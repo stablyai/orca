@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
+import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { loadWindowsNativeRegistry, WINDOWS_REG_SZ } from '../../windows/windows-native-registry'
-import type { GpuPreference } from '../../../shared/settings/gpu-preference'
+import type { GpuPreference } from '#shared/settings/gpu-preference'
 import {
   parseWindowsGpuPreferenceState,
   planWindowsGpuPreference,
@@ -40,7 +40,7 @@ async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Pro
     return
   }
   const statePath = join(userDataPath, STATE_FILE)
-  const entries = readState(statePath)
+  const entries = await readState(statePath)
   if (entries === null) {
     return
   }
@@ -49,7 +49,7 @@ async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Pro
   if (plan.ownership !== null && plan.action.kind !== 'none') {
     // Record the original and both the value in the registry and the one being written,
     // so a failed reg.exe or a crash on either side of it still recognises Orca's value.
-    writeState(
+    await writeState(
       statePath,
       withOwnership(entries, stateKey, {
         previous: plan.ownership.previous,
@@ -59,7 +59,7 @@ async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Pro
     )
   }
   await applyAction(exePath, plan.action)
-  writeState(statePath, withOwnership(entries, stateKey, plan.ownership))
+  await writeState(statePath, withOwnership(entries, stateKey, plan.ownership))
 }
 
 /** undefined = unreadable; null = no value for this exe. */
@@ -78,10 +78,12 @@ function readCurrentValue(exePath: string): string | null | undefined {
 }
 
 /** Only a missing file means no ownership; a locked or corrupt one must not be overwritten. */
-function readState(statePath: string): Record<string, WindowsGpuPreferenceOwnership> | null {
+async function readState(
+  statePath: string
+): Promise<Record<string, WindowsGpuPreferenceOwnership> | null> {
   let text: string
   try {
-    text = readFileSync(statePath, 'utf-8')
+    text = await readFile(statePath, 'utf-8')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return {}
@@ -96,11 +98,11 @@ function readState(statePath: string): Record<string, WindowsGpuPreferenceOwners
   return entries
 }
 
-function writeState(
+async function writeState(
   statePath: string,
   entries: Record<string, WindowsGpuPreferenceOwnership>
-): void {
-  writeFileDurableSync(
+): Promise<void> {
+  await writeFileDurable(
     durableWriteTempPath(statePath),
     statePath,
     serializeWindowsGpuPreferenceState(entries)

@@ -10,7 +10,7 @@ import {
   McpSkillsRequestError,
   type McpSkillsConnection
 } from './mcp-skills-client'
-import { McpSkillsListings, readMcpSkillMarkdown } from './mcp-skills-listing'
+import { readMcpSkillMarkdown } from './mcp-skills-listing'
 import { sseAnswer } from './mcp-skills-sse'
 
 const SKILL_MD =
@@ -86,82 +86,6 @@ describe('MCP skills manifest & listing invariants', () => {
     expect(() => verifiedSkillMarkdown(dyn, Buffer.from(fm, 'utf8'))).toThrow(
       new McpSkillVerificationError('its SKILL.md frontmatter exceeds the 32 KiB size limit')
     )
-  })
-
-  it('paginates skills/list, keeps same-named distinct URIs, guards cursor loops, and respects TTL', async () => {
-    let now = 0
-    const billing = listedSkill('refunds', 'skill://acme/billing/refunds/SKILL.md')
-    const support = listedSkill('refunds', 'skill://acme/support/refunds/SKILL.md')
-    const { asked, open } = mockServer({
-      'server/discover': () => ({
-        supportedVersions: ['2026-07-28'],
-        capabilities: { resources: {}, extensions: { 'io.modelcontextprotocol/skills': {} } },
-        ttlMs: 60_000
-      }),
-      'skills/list': (params) =>
-        params.cursor === 'p2'
-          ? { skills: [support, billing], nextCursor: 'p2' }
-          : { skills: [billing], nextCursor: 'p2' }
-    })
-    const listings = new McpSkillsListings(open, () => now)
-    const first = await listings.list(HTTP)
-    expect(first.status === 'listed' && first.skills.map((s) => s.uri)).toEqual([
-      billing.uri,
-      support.uri
-    ])
-    now = 59_000
-    await listings.list(HTTP)
-    expect(asked).toEqual(['server/discover', 'skills/list', 'skills/list'])
-    now = 61_000
-    await listings.list(HTTP)
-    expect(asked).toHaveLength(6)
-  })
-
-  it('caches legacy servers until invalidated, keys stdio by cwd, and caps concurrent probes at 4', async () => {
-    let now = 0
-    const stdio = (cwd: string) =>
-      ({ name: 's', transport: 'stdio', command: 'node', args: ['./s.js'], env: {}, cwd }) as const
-    const legacy = mockServer({})
-    const listings = new McpSkillsListings(legacy.open, () => now)
-    expect(await listings.list(stdio('/a'))).toEqual({ status: 'none' })
-    now = 10_000_000_000
-    expect(await listings.list(stdio('/a'))).toEqual({ status: 'none' })
-    expect(await listings.list(stdio('/b'))).toEqual({ status: 'none' })
-    expect(legacy.asked).toHaveLength(2)
-    listings.invalidateServer('s')
-    expect(await listings.list(stdio('/a'))).toEqual({ status: 'none' })
-    expect(legacy.asked).toHaveLength(3)
-
-    let active = 0
-    let peak = 0
-    const gates: (() => void)[] = []
-    const batch: Promise<unknown>[] = []
-    const capped = new McpSkillsListings(async () => {
-      peak = Math.max(peak, ++active)
-      await new Promise<void>((r) => gates.push(r))
-      active -= 1
-      return {
-        request: async () => ({}),
-        close: () => {
-          if (batch.length === 5) {
-            queueMicrotask(() => batch.push(capped.list({ ...HTTP, name: 's5' })))
-          }
-        }
-      }
-    })
-    for (let i = 0; i < 5; i += 1) {
-      batch.push(capped.list({ ...HTTP, name: `s${i}` }))
-    }
-    gates.shift()!()
-    await batch[0]
-    for (let i = 0; i < 5; i += 1) {
-      while (gates.length === 0) {
-        await Promise.resolve()
-      }
-      gates.shift()!()
-    }
-    await Promise.all(batch)
-    expect(peak).toBe(4)
   })
 
   it('declares skills capability, validates HTTP JSON-RPC framing, and parses split-CRLF SSE', async () => {

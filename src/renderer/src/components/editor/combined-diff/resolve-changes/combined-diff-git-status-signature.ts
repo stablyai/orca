@@ -45,6 +45,7 @@ function getCombinedGitStatusEntries(
       oldPath: entry.oldPath ?? null,
       area: entry.area,
       status: entry.status,
+      indexOid: entry.indexOid ?? null,
       added: entry.added ?? null,
       removed: entry.removed ?? null
     }))

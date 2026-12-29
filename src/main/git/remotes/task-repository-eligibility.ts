@@ -1,7 +1,7 @@
-import { parseGitRemoteVerboseOutput } from '../../../shared/git/remotes/git-remote-identity'
-import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
-import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
-import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
+import { parseGitRemoteVerboseOutput } from '#shared/git/remotes/git-remote-identity'
+import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
 import {
   hasPossibleGitHubEnterpriseHost,
   isGitHubHostAuthenticated
@@ -28,9 +28,7 @@ async function githubCandidateHost(
   // The identity parser expects a user, but OpenSSH can supply it for an SCP-style remote.
   const userlessScp = /^([^@:/\\\s]+):(?!\/\/)(\S+)$/.exec(url)
   const transportUrl =
-    userlessScp && !/^[a-z]:[/\\]/i.test(url)
-      ? `git@${userlessScp[1]}:${userlessScp[2].replace(/^\/+/, '')}`
-      : url
+    userlessScp && !/^[a-z]:[/\\]/i.test(url) ? `git@${userlessScp[1]}:${userlessScp[2]}` : url
   const identity = parseGitHubRemoteIdentity(transportUrl)
   if (!identity) {
     return null

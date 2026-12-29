@@ -7,7 +7,8 @@ export function formatByteCeiling(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
   let value = bytes
   let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
+  // Why: pick the unit from the rounded value so 1073741823 bytes reads "1 GB", not "1024 MB".
+  while (Math.ceil(value * 10) / 10 >= 1024 && unit < units.length - 1) {
     value /= 1024
     unit += 1
   }

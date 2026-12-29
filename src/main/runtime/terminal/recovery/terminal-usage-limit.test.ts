@@ -1,7 +1,13 @@
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import { GOOD_PANE, PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
+import type { Store } from '../../../persistence/loading-store/store'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -9,100 +15,64 @@ import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { initTelemetry, shutdownTelemetry } from '../../../telemetry/client'
+import { validate } from '../../../telemetry/validator'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
+import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
 import {
-  createAntigravityAutomaticTerminalAdapter,
-  createClaudeAutomaticTerminalAdapter,
-  type AutomaticTerminalRuntime
-} from '../../session-lifecycle/projection/automatic-terminal-adapters'
-import { createCodexAutomaticTerminalAdapter } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
-import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+  createClaudeHookGate,
+  makeMoverTestDouble,
+  makeOnwardTestAdapter,
+  type AccountPane
+} from './terminal-usage-limit-gate.test-fixture'
+import {
+  makeCompletedTurn,
+  makeEarlyLimit,
+  makeMockRuntime,
+  makePty,
+  makeRow,
+  movedToDone,
+  NOW,
+  observeLimitThenMove,
+  PANE_KEY,
+  PTY_ID
+} from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
-const NOW = Date.UTC(2026, 11, 8, 18, 0, 0)
-const PANE_KEY = 'tab-1:leaf-1'
-const PTY_ID = 'pty-1'
-
-const makePty = (ptyId = PTY_ID): RuntimePtyWorktreeRecord =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal PTY record fixture for unit tests
-  ({
-    ptyId,
-    worktreeId: 'wt-1',
-    cwd: '/tmp/wt-1',
-    connectionId: null,
-    connected: true
-  }) as unknown as RuntimePtyWorktreeRecord
-
-const makeRow = (overrides: Partial<AgentStatusIpcPayload> = {}) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook status payload fixture for unit tests
-  ({
-    agentType: 'claude',
-    state: 'done',
-    paneKey: PANE_KEY,
-    connectionId: null,
-    receivedAt: NOW,
-    stateStartedAt: NOW - 1000,
-    mainAgent: {
-      state: 'done',
-      stateStartedAt: NOW - 1000,
-      failure: { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" }
-    },
-    ...overrides
-  }) as AgentStatusIpcPayload
-
-const movedToDone = (
-  overrides: Partial<Extract<AgentPaneChange, { kind: 'moved' }>> = {}
-): AgentPaneChange => ({
-  kind: 'moved',
-  paneKey: PANE_KEY,
-  workspace: { worktreeId: 'wt-1', sshHostId: null },
-  from: 'working',
-  to: 'done',
-  at: NOW,
-  transition: 'errored',
-  ...overrides
+type CapturedTelemetry = { event: string; properties: Record<string, unknown> }
+const { capturedTelemetry } = vi.hoisted(() => {
+  Object.assign(globalThis, {
+    ORCA_BUILD_IDENTITY: 'stable',
+    ORCA_POSTHOG_WRITE_KEY: 'phc_test_key'
+  })
+  const captured: CapturedTelemetry[] = []
+  return { capturedTelemetry: captured }
 })
 
-const flush = async () => {
-  for (let i = 0; i < 8; i++) {
-    await Promise.resolve()
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({
+    getVersion: () => '1.5.0',
+    isPackaged: () => false,
+    getPath: tmpdir
+  }),
+  hasAppEnvironment: () => true
+}))
+vi.mock('posthog-node', () => ({
+  PostHog: class {
+    optedOut = false
+    capture = (msg: CapturedTelemetry) => void capturedTelemetry.push(msg)
+    optIn = () => Promise.resolve()
+    optOut = () => Promise.resolve()
+    on = () => () => {}
+    flush = () => Promise.resolve()
+    shutdown = () => Promise.resolve()
   }
-}
-
-const makeMockRuntime = (
-  pty: RuntimePtyWorktreeRecord,
-  overrides: Partial<AutomaticTerminalRuntime> = {}
-): AutomaticTerminalRuntime =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AutomaticTerminalRuntime test double
-  ({
-    ptysById: new Map([[pty.ptyId, pty]]),
-    ptyController: () => null,
-    restartedClaudePanes: new Map(),
-    getClaudeSelectionEpoch: () => 1,
-    agyTerminalNotes: new Map(),
-    agyPanePlans: async () => {},
-    handleByPtyId: new Map(),
-    claudeAgentTeams: { holdsHandle: () => false },
-    accounts: {
-      getClaudeAccountsSnapshot: () => ({
-        activeAccountId: null,
-        systemDefaultDir: '/tmp/sys',
-        accountDirs: {}
-      })
-    },
-    store: () => undefined,
-    isReattachedPty: () => false,
-    getPtyRecordForPaneKey: () => pty,
-    paneOfPty: () => ({ paneKey: PANE_KEY }),
-    listClaudePanes: () => [],
-    snapshotAgyHostPtys: () => [],
-    claudePaneOf: () => null,
-    getAgentStatusRowsForPane: () => [],
-    agyTerminalOf: () => null,
-    agyInFront: async () => true,
-    forgetAgyInvocation: () => {},
-    ...overrides
-  }) as unknown as AutomaticTerminalRuntime
+}))
 
 function makeClaudeHarness(options?: {
   row?: AgentStatusIpcPayload | null
@@ -113,6 +83,9 @@ function makeClaudeHarness(options?: {
   paneAccount?: string | null | undefined
   cooldowns?: Record<string, number>
   cannotFollow?: boolean
+  followup?: { deliver: (handle: string) => Promise<boolean>; adopted?: boolean }
+  replacementRow?: () => AgentStatusIpcPayload | null
+  laterPaneRestart?: Promise<void>
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
   ) => Promise<AutomaticAccountSwitchResult | undefined>
@@ -130,18 +103,28 @@ function makeClaudeHarness(options?: {
   }
   let currentPane = pane
   let currentPaneAccount = paneAccount
+  const laterPane = { ...pane, paneKey: 'tab-2:leaf-2', pty: makePty('pty-2'), session: null }
   const snapshotReads = vi.fn(() => ({
     accounts: [],
     activeAccountId: hostAccount,
     systemDefaultDir: '/tmp/sys',
     accountDirs: { 'acc-a': '/tmp/a', 'acc-b': '/tmp/b' }
   }))
+  let cooldowns = options?.cooldowns
   const realClaude = createClaudeAutomaticTerminalAdapter(
     makeMockRuntime(pty, {
       accounts: {
         getClaudeAccountsSnapshot: () => snapshotReads()
       },
-      store: () => ({ getSettings: () => ({ activeClaudeManagedAccountId: hostAccount }) }),
+      store: () => ({
+        getSettings: () => ({
+          activeClaudeManagedAccountId: hostAccount,
+          accountCooldowns: { claude: cooldowns }
+        }),
+        updateSettings: (patch) => {
+          cooldowns = patch.accountCooldowns?.claude
+        }
+      }),
       listClaudePanes: () => [{ pty, session: pane.session }],
       claudePaneOf: () => ({ pty, session: pane.session }),
       getAgentStatusRowsForPane: () => (row ? [row] : [])
@@ -155,10 +138,34 @@ function makeClaudeHarness(options?: {
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: async (ptyId, s) => {
+      if (ptyId === laterPane.pty.ptyId && options?.laterPaneRestart) {
+        await options.laterPaneRestart
+        return { ok: false, reason: 'busy' }
+      }
       restarted.push({ ptyId, followupPrompt: s.followupPrompt })
       const nextPtyId = `${ptyId}-next`
       currentPane = { ...currentPane, pty: makePty(nextPtyId) }
-      return { ok: true, ptyId: nextPtyId }
+      const followup = s.followupPrompt ? Promise.withResolvers<boolean>() : undefined
+      if (followup && s.followupPrompt) {
+        const startupFollowup = {
+          agent: s.agent,
+          prompt: s.followupPrompt,
+          onSettled: followup.resolve
+        }
+        Reflect.apply(
+          AgentTerminalLaunches.prototype.deliverFollowup,
+          {
+            host: {
+              deliverStartupFollowup: async (handle: string) => {
+                await s.followupBeforePaste?.(handle)
+                return options?.followup?.deliver(handle) ?? true
+              }
+            }
+          },
+          [{ handle: nextPtyId }, { startupFollowup }, options?.followup?.adopted ?? false]
+        )
+      }
+      return { ok: true, ptyId: nextPtyId, followupAccepted: followup?.promise }
     }
   })
   const paneAccountSpy = vi.fn((candidate: AutomaticSwitchTerminalPane) =>
@@ -167,8 +174,8 @@ function makeClaudeHarness(options?: {
   const hostAccountSpy = vi.fn(() => hostAccount)
   const terminalAdapter = {
     ...realClaude,
-    panes: async () => [currentPane],
-    paneForKey: (key: string) => (key === PANE_KEY ? currentPane : null),
+    panes: async () => (options?.laterPaneRestart ? [currentPane, laterPane] : [currentPane]),
+    paneForKey: (key: string) => (key === row?.paneKey ? { ...currentPane, paneKey: key } : null),
     paneAccount: paneAccountSpy,
     hostAccount: hostAccountSpy,
     paneStillMoves: () => true,
@@ -180,9 +187,7 @@ function makeClaudeHarness(options?: {
     if (options?.switchImpl) {
       return options.switchImpl(req.cuts)
     }
-    const from = hostAccount
     hostAccount = 'acc-b'
-    void paneMover.moveAfterSwitch('claude', terminalAdapter, from)
     return { ...req.cuts[0], movedTo: 'Account B' }
   })
   const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -204,13 +209,17 @@ function makeClaudeHarness(options?: {
     adapters: () => adapters,
     paneMover: () => paneMover,
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-    readHookRow: () => row ?? null,
+    readHookRow: () =>
+      currentPane.pty.ptyId === PTY_ID ? (row ?? null) : (options?.replacementRow?.() ?? null),
     phaseOf: () => 'done',
-    readCooldowns: () => options?.cooldowns,
+    readCooldowns: () => cooldowns,
     now: () => NOW
   })
   return {
     trigger,
+    paneMover,
+    cooldowns: () => cooldowns,
+    currentPtyId: () => currentPane.pty.ptyId,
     switchSpy,
     restarted,
     snapshotReads,
@@ -223,480 +232,564 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
-  it.each([
-    [
-      'pooled Claude reply',
-      {
-        row: makeRow({
-          mainAgent: {
-            state: 'done',
-            stateStartedAt: NOW - 1000,
-            failure: {
-              error: 'rate_limit',
-              message:
-                'All available accounts have exhausted a shared session or weekly usage limit; earliest reset at 2026-12-08T20:00:00Z'
+  it.each(['restore', 'drag'])('continues once on reattach after %s', async (scenario) => {
+    const row = makeEarlyLimit()
+    const fresh = makeClaudeHarness({ row })
+    if (scenario === 'drag') {
+      fresh.switchSpy.mockImplementationOnce(async () => {
+        row.paneKey = PANE_KEY.replace('tab-1:', 'tab-2:')
+        return undefined
+      })
+      fresh.trigger.observe(movedToDone())
+      await fresh.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+    }
+    fresh.trigger.reconcileHydratedPane(row.paneKey)
+    fresh.trigger.reconcileHydratedPane(row.paneKey)
+    expect(await fresh.trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
+    expect(fresh.restarted).toHaveLength(1)
+    const completed = makeCompletedTurn(CONTINUE_PROMPT)
+    const again = makeClaudeHarness({ row: completed })
+    again.trigger.reconcileHydratedPane(PANE_KEY)
+    expect(again.trigger.awaitLimitSwitch(PANE_KEY, completed.stateStartedAt)).toBeNull()
+  })
+
+  it.each(['early', 'refused', 'timeout', 'adopted', 'accepted', 'off', 'queued', 'hook', 'title'])(
+    'reports the original worker stop when continuation fails before a new turn (%s)',
+    async (delivery) => {
+      const early = delivery === 'early'
+      if (!early) {
+        vi.useFakeTimers()
+      }
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const row = early ? makeEarlyLimit() : makeRow()
+        const continuations: string[] = []
+        const laterPane = delivery === 'queued' ? Promise.withResolvers<void>() : null
+        const titleTurn = delivery === 'title'
+        const heldRefusal =
+          titleTurn || delivery === 'hook' ? Promise.withResolvers<boolean>() : null
+        const accepts = delivery === 'accepted' || laterPane !== null
+        let replacementRow: AgentStatusIpcPayload | null = null
+        const h = makeClaudeHarness({
+          row,
+          switchImpl: early ? async () => undefined : undefined,
+          continuesAfterLimit: delivery !== 'off',
+          laterPaneRestart: laterPane?.promise,
+          replacementRow: () => replacementRow,
+          followup: {
+            adopted: delivery === 'adopted',
+            deliver: (handle) => {
+              if (accepts) {
+                replacementRow = makeRow({
+                  state: 'working',
+                  stateStartedAt: NOW,
+                  turnStartedAt: NOW
+                })
+                continuations.push(handle)
+              }
+              return delivery === 'timeout'
+                ? new Promise<boolean>(() => {})
+                : (heldRefusal?.promise ?? Promise.resolve(accepts))
             }
           }
         })
-      }
-    ],
-    [
-      'non-limit turn end with nothing cooling',
-      { row: makeRow({ mainAgent: { state: 'done', stateStartedAt: NOW - 1000 } }) }
-    ],
-    ['turn ended at or before switch floor', { after: NOW - 1000 }],
-    [
-      'reset already passed',
-      {
-        row: makeRow({
-          mainAgent: {
-            state: 'done',
-            stateStartedAt: NOW - 2 * 3600_000,
-            failure: { error: 'rate_limit', message: "You've hit your limit · resets 5pm (UTC)" }
-          }
+        const run = db.runs.createRun({
+          objective: 'collect a report',
+          coordinatorHandle: 'coordinator',
+          coordinatorPaneKey: 'coordinator-tab:coordinator-leaf'
         })
+        const task = db.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+        const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+          creator: { kind: 'system' },
+          maxDepth: 10,
+          taskId: task.id,
+          startOptions: { topology: 'current', agent: 'claude' }
+        })
+        db.workerAuthority.prepareStartingWorkerAuthority({
+          dispatchId: dispatch.id,
+          handle: PTY_ID,
+          paneKey: PANE_KEY,
+          processIncarnation: `incarnation:${PTY_ID}`,
+          worktreeId: 'wt-1',
+          terminalOwnership: 'created',
+          effects: [],
+          setupState: 'not_applicable'
+        })
+        db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+        const stops = new TerminalWorkerTurnStops({
+          getDb: () => db,
+          getHandle: h.currentPtyId,
+          getProcessIncarnation: (handle) => `incarnation:${handle}`,
+          readHookRow: () => (h.currentPtyId() === PTY_ID ? row : replacementRow),
+          awaitLimitSwitch: (key, startedAt) => h.trigger.awaitLimitSwitch(key, startedAt),
+          classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
+          readScreen: vi.fn().mockRejectedValue(new Error('No original stop screen')),
+          setTimer: startUnrefTimeout,
+          takeOpenApproval: async () => null,
+          markApprovalReported: () => {},
+          isWaitingForMail: () => false,
+          notify: () => {}
+        })
+        const reports = () => db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
+        if (early) {
+          await withTelemetryCapture(true, async () => {
+            await observeLimitThenMove(row, h.trigger, (change) => stops.observe(change))
+            expect(capturedTelemetry.map((e) => e.event)).toEqual([
+              'automatic_account_switch_limit_reached',
+              'automatic_account_switch_attempt'
+            ])
+            expect(reports().map(({ payload }) => JSON.parse(payload ?? '{}').failureKind)).toEqual(
+              ['usageLimitReached']
+            )
+            expect(readWorkerPresence(db, dispatch.id)?.fence).toBe(`incarnation:${PTY_ID}:${NOW}`)
+          })
+          return
+        }
+        const end = movedToDone()
+        h.trigger.observe(end)
+        stops.observe(end)
+        const outcome = h.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+        if (delivery === 'timeout') {
+          await vi.advanceTimersByTimeAsync(89_999)
+          expect(h.currentPtyId()).toBe('pty-1-next')
+          expect(reports()).toHaveLength(0)
+          await vi.advanceTimersByTimeAsync(1)
+        }
+        if (laterPane) {
+          await vi.advanceTimersByTimeAsync(90_001)
+          laterPane.resolve()
+        }
+        if (heldRefusal) {
+          await vi.advanceTimersByTimeAsync(0)
+          if (titleTurn) {
+            const working: AgentPaneChange = {
+              ...end,
+              kind: 'seeded',
+              phase: 'working',
+              fromTitle: true
+            }
+            h.trigger.observe(working)
+            stops.observe(working)
+          } else {
+            replacementRow = makeRow({ state: 'working', stateStartedAt: NOW, turnStartedAt: NOW })
+          }
+          heldRefusal.resolve(false)
+        }
+        expect(await outcome).toEqual(
+          titleTurn ? { outcome: 'superseded' } : { outcome: 'moved', continued: accepts }
+        )
+        await vi.advanceTimersByTimeAsync(0)
+        expect(continuations).toEqual(accepts ? ['pty-1-next'] : [])
+        const reportExpected = !accepts && !heldRefusal
+        const failures = reports().map(({ payload }) => JSON.parse(payload ?? '{}').failureKind)
+        expect(failures).toEqual(reportExpected ? ['usageLimitReached'] : [])
+        if (reportExpected) {
+          expect(readWorkerPresence(db, dispatch.id)?.fence).toBe(
+            `incarnation:${PTY_ID}:${row.stateStartedAt}`
+          )
+        }
+      } finally {
+        db.close()
+        vi.useRealTimers()
       }
-    ],
-    ['unknown launch-seeded account', { paneAccount: undefined }],
-    ['different account not cooling', { paneAccount: 'acc-b', hostAccount: 'acc-a' }],
-    ['switching disabled', { switchingEnabled: false }]
-  ])('does nothing for %s', async (_label, opts) => {
-    const h = makeClaudeHarness(opts)
-    h.trigger.observe(movedToDone())
-    await flush()
-    expect(h.switchSpy).not.toHaveBeenCalled()
-    expect(h.restarted).toEqual([])
-  })
+    }
+  )
 
-  it('reads zero account snapshots on non-limit ends while idle, and ignores SSH panes', async () => {
-    const h = makeClaudeHarness({
-      row: makeRow({ mainAgent: { state: 'done', stateStartedAt: NOW - 1000 } })
-    })
-    h.trigger.observe(movedToDone())
-    await flush()
-    expect(h.snapshotReads).not.toHaveBeenCalled()
-    expect(h.paneAccountSpy).not.toHaveBeenCalled()
-    expect(h.hostAccountSpy).not.toHaveBeenCalled()
-
-    const ssh = makeClaudeHarness()
-    ssh.trigger.observe(movedToDone({ workspace: { worktreeId: 'wt-1', sshHostId: 'ssh:box' } }))
-    await flush()
-    expect(ssh.switchSpy).not.toHaveBeenCalled()
-  })
-
-  it('switches, resumes with continue prompt (or none when off), and resolves moved silently', async () => {
-    const h = makeClaudeHarness({ continuesAfterLimit: true })
-    h.trigger.observe(movedToDone())
-    const moved = { outcome: 'moved', continued: true }
-    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual(moved)
-    expect(h.switchSpy).toHaveBeenCalledTimes(1)
-    expect(h.restarted).toEqual([
-      { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
-    ])
-
-    const off = makeClaudeHarness({ continuesAfterLimit: false })
-    off.trigger.observe(movedToDone())
-    expect(await off.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-      outcome: 'moved',
-      continued: false
-    })
-    expect(off.restarted).toEqual([{ ptyId: PTY_ID, followupPrompt: undefined }])
-  })
-
-  it('returns unmoved reason on skip and switches without restarting Agent Teams', async () => {
-    const h = makeClaudeHarness({
-      switchImpl: async (cuts) => ({ reasons: [{ cut: cuts[0], reason: 'no-other-account' }] })
-    })
-    h.trigger.observe(movedToDone())
-    const outcome = await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
-    expect(outcome?.outcome).toBe('unmoved')
-    expect(outcome && 'reasonText' in outcome ? outcome.reasonText : '').toContain(
-      'one Claude account'
-    )
-
-    const team = makeClaudeHarness({ cannotFollow: true })
-    team.trigger.observe(movedToDone())
-    expect(await team.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-      outcome: 'unmoved'
-    })
-    expect(team.switchSpy).toHaveBeenCalledTimes(1)
-    expect(team.restarted).toEqual([])
-  })
-
-  it('moves spent-account panes at turn end (normal finish or concurrent switch) with no second switch', async () => {
-    const normal = makeClaudeHarness({
-      row: makeRow({ mainAgent: { state: 'done', stateStartedAt: NOW - 1000 } }),
+  it('keeps a restored pane in place when its refusal predates a manual switch', async () => {
+    const manualFloor = makeClaudeHarness({
       hostAccount: 'acc-b',
       paneAccount: 'acc-a',
+      after: NOW,
       cooldowns: { 'acc-a': NOW + 3600_000 }
     })
-    normal.trigger.observe(movedToDone({ transition: 'turn-finished' }))
-    await flush()
-    expect(normal.switchSpy).not.toHaveBeenCalled()
-    expect(normal.restarted).toEqual([{ ptyId: PTY_ID, followupPrompt: undefined }])
-
-    let setHost!: (next: string | null) => void
-    const concurrent = makeClaudeHarness({
-      hostAccount: 'acc-a',
-      paneAccount: 'acc-a',
-      cooldowns: { 'acc-a': NOW + 3600_000 },
-      switchImpl: async () => {
-        setHost('acc-b')
-        return undefined
-      }
+    manualFloor.trigger.observe({
+      kind: 'seeded',
+      paneKey: PANE_KEY,
+      workspace: { worktreeId: 'wt-1', sshHostId: null },
+      phase: 'done',
+      at: NOW
     })
-    setHost = concurrent.setHostAccount
-    concurrent.trigger.observe(movedToDone())
-    expect(await concurrent.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-      outcome: 'moved',
-      continued: true
+    expect(await manualFloor.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
+      outcome: 'unmoved'
     })
-    expect(concurrent.restarted).toEqual([
-      { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
-    ])
+    expect(manualFloor.switchSpy).not.toHaveBeenCalled()
+    expect(manualFloor.restarted).toEqual([])
   })
+})
 
-  it('moves a busy Antigravity pane at turn end and skips fleet inventory for unmovable team panes', async () => {
-    const pty = makePty('pty-agy')
-    const agyRow = makeRow({
-      agentType: 'antigravity',
-      mainAgent: { state: 'done', stateStartedAt: NOW - 1000 }
-    })
-    const realAgy = createAntigravityAutomaticTerminalAdapter(
-      makeMockRuntime(pty, {
-        agyTerminalNotes: new Map([
-          [pty.ptyId, { account: 'user-a@example.com', conversationId: 'conv-1', exit: () => {} }]
-        ]),
-        snapshotAgyHostPtys: () => [pty],
-        getAgentStatusRowsForPane: () => [agyRow],
-        agyTerminalOf: () => ({ pty, session: { key: 'session_id', id: 'conv-1' } })
-      })
-    )
-    const restarted: { ptyId: string; followupPrompt?: string }[] = []
-    const paneMover = new AutomaticPaneMover({
-      isSwitchingEnabled: () => true,
-      continuesAfterUsageLimit: () => true,
-      phaseOf: () => 'done',
-      restartRefusalBeforeStop: () => null,
-      restartAgentPaneInPlace: async (ptyId, session) => {
-        restarted.push({ ptyId, followupPrompt: session.followupPrompt })
-        return { ok: true, ptyId: `${ptyId}-next` }
-      }
-    })
-    const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
-      [
-        'antigravity',
-        {
-          provider: 'antigravity',
-          label: 'Antigravity',
-          after: () => 0,
-          idle: () => true,
-          stateKey: () => 'k',
-          terminal: {
-            ...realAgy,
-            hostAccount: () => 'user-b@example.com',
-            paneStillMoves: () => true
-          },
-          switch: vi.fn(async () => undefined)
-        }
-      ]
-    ])
-    const trigger = new TerminalUsageLimit({
-      isSwitchingEnabled: () => true,
-      adapters: () => adapters,
-      paneMover: () => paneMover,
-      hostLaunchHome: async () => ({ variable: 'ANTIGRAVITY_HOME', path: '/tmp/agy-a' }),
-      readHookRow: () => agyRow,
-      phaseOf: () => 'done',
-      readCooldowns: () => ({ 'user-a@example.com:gemini': NOW + 3600_000 }),
-      now: () => NOW
-    })
-    trigger.observe(movedToDone({ transition: 'turn-finished' }))
-    await flush()
-    expect(restarted).toEqual([{ ptyId: 'pty-agy', followupPrompt: undefined }])
+const REFUSED_ORG = 'API Error: 403 This conversation belongs to another organization.'
+const LOGIN_EXPIRED = 'Login expired · Please run /login'
 
-    const panesSpy = vi.fn(async () => [])
-    const moved = await paneMover.movePane(
-      'claude',
-      {
-        agents: ['claude'],
-        resumes: true,
-        panes: panesSpy,
-        paneAccount: () => 'acc-a',
-        hostAccount: () => 'acc-b'
-      },
-      {
-        agent: 'claude',
-        pty: makePty('pty-team'),
-        paneKey: PANE_KEY,
-        session: { key: 'session_id', id: 's-team' },
-        cannotFollow: true
-      }
-    )
-    expect(moved).toBe(false)
-    expect(panesSpy).not.toHaveBeenCalled()
-  })
-
-  it('single-flights concurrent limits on two panes and gives both the continue prompt', async () => {
-    let host: string | null = 'acc-a'
-    const panes: AutomaticSwitchTerminalPane[] = [1, 2].map((n) => ({
-      agent: 'claude',
-      pty: makePty(`pty-${n}`),
-      paneKey: `t:${n}`,
-      session: { key: 'session_id', id: `s${n}` }
-    }))
-    const accountByPty = new Map<string, string | null | undefined>([
-      ['pty-1', 'acc-a'],
-      ['pty-2', 'acc-a']
-    ])
-    const restarted: { ptyId: string; followupPrompt?: string }[] = []
-    const paneMover = new AutomaticPaneMover({
-      isSwitchingEnabled: () => true,
-      continuesAfterUsageLimit: () => true,
-      phaseOf: () => 'done',
-      restartRefusalBeforeStop: () => null,
-      restartAgentPaneInPlace: async (ptyId, s) => {
-        restarted.push({ ptyId, followupPrompt: s.followupPrompt })
-        const nextPtyId = `${ptyId}-next`
-        const idx = panes.findIndex((p) => p.pty.ptyId === ptyId)
-        if (idx !== -1) {
-          panes[idx] = { ...panes[idx]!, pty: makePty(nextPtyId) }
-        }
-        return { ok: true, ptyId: nextPtyId }
-      }
-    })
-    const terminal: NonNullable<AutomaticSwitchAdapter['terminal']> = {
-      agents: ['claude'],
-      resumes: true,
-      limit: () => ({ resetsAt: NOW + 3600_000 }),
-      panes: async () => panes,
-      paneForKey: (k) => panes.find((p) => p.paneKey === k) ?? null,
-      paneAccount: (p) => accountByPty.get(p.pty.ptyId),
-      hostAccount: () => host,
-      paneStillMoves: () => true,
-      noteRestarted: (ptyId, nextAccount) => {
-        accountByPty.set(ptyId, nextAccount)
-      }
+async function withTelemetryCapture(
+  optedIn: boolean,
+  run: (continued: () => CapturedTelemetry[]) => Promise<void>
+): Promise<void> {
+  for (const k of ['DO_NOT_TRACK', 'ORCA_TELEMETRY_DISABLED', 'CI', 'GITHUB_ACTIONS']) {
+    vi.stubEnv(k, undefined)
+  }
+  capturedTelemetry.length = 0
+  const defaults = getDefaultSettings('/tmp')
+  let settings: GlobalSettings = {
+    ...defaults,
+    telemetry: {
+      ...defaults.telemetry,
+      installId: '11111111-1111-4111-8111-111111111111',
+      optedIn,
+      existedBeforeTelemetryRelease: false
     }
-    const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
-      await Promise.resolve()
-      host = 'acc-b'
-      void paneMover.moveAfterSwitch('claude', terminal, 'acc-a')
-      return { ...req.cuts[0], movedTo: 'Account B' }
-    })
-    const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
-      [
-        'claude',
-        {
+  }
+  const storeObj = {
+    getSettings: () => settings,
+    updateSettings: (p: Partial<GlobalSettings>) => void (settings = { ...settings, ...p }),
+    getActivityBarPosition: () => 'left' as const
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Store test double for telemetry capture
+  const store = storeObj as unknown as Store
+  const starts: (() => void)[] = []
+  initTelemetry(store, (fn) => (starts.push(fn), () => {}))
+  starts[0]?.()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  try {
+    await run(() =>
+      capturedTelemetry.filter((e) => e.event === 'automatic_account_switch_continued')
+    )
+  } finally {
+    await shutdownTelemetry()
+    vi.unstubAllEnvs()
+  }
+}
+
+describe('TerminalUsageLimit Claude refusal and onward gate', () => {
+  it('binds the first prompt hook after accepting a resumed launch before its working report', async () => {
+    for (const { message, worker } of [
+      { message: 'Please run /login · API Error: 401 OAuth token has expired' },
+      { message: 'OAuth token revoked · Please run /login' },
+      { message: 'API Error: 403 QA policy refuses this conversation' },
+      { message: 'Please run /login · API Error: 401 OAuth token has expired', worker: true }
+    ]) {
+      await withTelemetryCapture(true, async (events) => {
+        const g = await createClaudeHookGate()
+        try {
+          await g.triggerQuotaOnA(PANE)
+          g.launchReplacement(PANE, worker)
+          await g.accept(PANE)
+          const refused = message.startsWith('API Error')
+          const resume = () => g.post(PANE, { hook_event_name: 'SessionStart', source: 'resume' })
+          if (refused) {
+            await resume()
+          }
+          g.reportWorking()
+          if (!refused) {
+            await resume()
+          }
+          if (worker) {
+            const resumeRow = g.detector.latestRow(PANE)
+            expect(resumeRow?.sessionBoundary).toBe(true)
+            expect(resumeRow?.launchToken).toBe(`new-${PANE}`)
+          }
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+          await g.stopAuth(PANE, message)
+          expect(g.moves).toEqual(refused ? ['1:acc-b'] : ['1:acc-b', '1:acc-c'])
+          expect(events().filter((e) => e.properties.reason === 'request_refused')).toHaveLength(
+            refused ? 1 : 0
+          )
+        } finally {
+          g.cleanup()
+        }
+      })
+    }
+  })
+
+  it('continues on C once for proved sign-out after resume/prompt before acceptance and ignores late old stops', async () => {
+    await withTelemetryCapture(true, async (events) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE, 0)
+        await g.stopAuth(PANE, LOGIN_EXPIRED, {
+          oldProcess: true,
+          promptId: '11111111-1111-4111-8111-111111111111'
+        })
+        expect(g.moves).toEqual(['1:acc-b'])
+        await g.stopAuth(PANE, LOGIN_EXPIRED)
+        expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+        expect(g.switches).toEqual([
+          { paneKey: PANE, onward: false, hop: 0 },
+          { paneKey: PANE, onward: true, hop: 1 }
+        ])
+        await g.followupAndAccept(PANE, 1)
+        await g.stopAuth(PANE, REFUSED_ORG)
+        await g.stopAuth(PANE, REFUSED_ORG)
+        expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+        const failed = events().filter((e) => e.properties.result === 'failed_other')
+        expect(failed).toHaveLength(1)
+        expect(failed[0]!.properties).toMatchObject({
           provider: 'claude',
-          label: 'Claude',
-          after: () => 0,
-          idle: () => true,
-          stateKey: () => 'k',
-          terminal,
-          switch: switchSpy
-        }
-      ]
-    ])
-    const trigger = new TerminalUsageLimit({
-      isSwitchingEnabled: () => true,
-      adapters: () => adapters,
-      paneMover: () => paneMover,
-      hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-      readHookRow: (k) => makeRow({ paneKey: k }),
-      phaseOf: () => 'done',
-      readCooldowns: () => undefined,
-      now: () => NOW
+          surface: 'terminal',
+          hop: 1,
+          result: 'failed_other',
+          reason: 'request_refused'
+        })
+        expect(failed[0]!.properties.recover_ms_bucket).toBeUndefined()
+      } finally {
+        g.cleanup()
+      }
     })
-    trigger.observe(movedToDone({ paneKey: 't:1' }))
-    trigger.observe(movedToDone({ paneKey: 't:2' }))
-    const moved = { outcome: 'moved', continued: true }
-    expect(
-      await Promise.all([
-        trigger.awaitLimitSwitch('t:1', NOW - 1000),
-        trigger.awaitLimitSwitch('t:2', NOW - 1000)
-      ])
-    ).toEqual([moved, moved])
-    expect(switchSpy).toHaveBeenCalledTimes(1)
-    expect(restarted).toEqual([
-      { ptyId: 'pty-1', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE },
-      { ptyId: 'pty-2', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
-    ])
   })
 
-  it('switches and resumes a Codex terminal on usage_limit_exceeded, and skips non-limit / WSL / history-sharing-off', async () => {
-    const pty = makePty('pty-codex')
-    let hostAccount: string | null = 'codex-a'
-    let paneAccountRecord: { selectionKey: string; accountId: string | null } | null = {
-      selectionKey: 'host',
-      accountId: 'codex-a'
-    }
-    let shareHistory = true
-    let accountsWarm = false
-    const codexRow = (failure?: { error: string; message?: string; resetsAt?: number }) =>
-      makeRow({
-        agentType: 'codex',
-        providerSession: {
-          key: 'session_id',
-          id: '019b-codex-thread',
-          transcriptPath: '/tmp/codex-a/sessions/rollout-019b-codex-thread.jsonl'
-        },
-        mainAgent: {
-          state: 'done',
-          outcome: 'failure',
-          stateStartedAt: NOW - 1000,
-          ...(failure ? { failure } : {})
+  it('keeps B on refusal, emits one strict telemetry event (none on opt-out), and reports worker once', async () => {
+    const cases: [string, 'request_refused' | 'upstream_error' | 'auth_unconfirmed'][] = [
+      [`Please run /login · ${REFUSED_ORG}`, 'request_refused'],
+      ['API Error: 403 Just a moment', 'request_refused'],
+      [
+        'Your organization has disabled API key authentication · Run /login to sign in with your claude.ai account',
+        'request_refused'
+      ],
+      ['API Error: 403 <!DOCTYPE html><html>Just a moment</html>', 'upstream_error'],
+      ['Invalid API key · Fix external API key', 'auth_unconfirmed']
+    ]
+    for (const [idx, [message, expectedReason]] of cases.entries()) {
+      await withTelemetryCapture(true, async (events) => {
+        const g = await createClaudeHookGate()
+        const db = idx === 0 ? new OrchestrationDb(':memory:') : null
+        try {
+          await g.triggerQuotaOnA(PANE)
+          let runId = ''
+          if (db) {
+            const run = db.runs.createRun({
+              objective: 'verify refusal report',
+              coordinatorHandle: 'coordinator',
+              coordinatorPaneKey: 'coordinator-tab:coordinator-leaf'
+            })
+            runId = run.id
+            const task = db.tasks.createTask({ spec: 'run work', runId })
+            const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+              creator: { kind: 'system' },
+              maxDepth: 10,
+              taskId: task.id,
+              startOptions: { topology: 'current', agent: 'claude' }
+            })
+            const handle = () => g.panes.get(PANE)!.pty.ptyId
+            db.workerAuthority.prepareStartingWorkerAuthority({
+              dispatchId: dispatch.id,
+              handle: handle(),
+              paneKey: PANE,
+              processIncarnation: `inc:${handle()}`,
+              worktreeId: 'wt-1',
+              terminalOwnership: 'created',
+              effects: [],
+              setupState: 'not_applicable'
+            })
+            db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+            const stops = new TerminalWorkerTurnStops({
+              getDb: () => db,
+              getHandle: handle,
+              getProcessIncarnation: (h) => `inc:${h}`,
+              readHookRow: (k) => g.detector.latestRow(k),
+              awaitLimitSwitch: (k, at) => g.trigger.awaitLimitSwitch(k, at),
+              classifyLimit: (row, now) => g.trigger.classifyLimit(row, now),
+              readScreen: async (h) => ({
+                handle: h,
+                status: 'running',
+                tail: [message],
+                truncated: false,
+                nextCursor: null
+              }),
+              setTimer: (fn) => (fn(), { cancel: () => {} }),
+              takeOpenApproval: async () => null,
+              markApprovalReported: () => {},
+              isWaitingForMail: () => false,
+              notify: () => {}
+            })
+            g.detector.subscribe((c) => stops.observe(c))
+          }
+          if (idx === 1) {
+            await g.clearAndResume(PANE)
+            await g.accept(PANE, 0)
+            await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+          } else {
+            await g.followupAndAccept(PANE, 0)
+          }
+          await g.stopAuth(PANE, message)
+          await g.stopAuth(PANE, message)
+          expect(g.host()).toBe('acc-b')
+          expect(g.moves).toEqual(['1:acc-b'])
+          const failed = events().filter((e) => e.properties.result === 'failed_other')
+          expect(failed).toHaveLength(1)
+          const { provider, surface, hop, result, reason } = failed[0]!.properties
+          const props = { provider, surface, hop, result, reason }
+          expect(props).toEqual({
+            provider: 'claude',
+            surface: 'terminal',
+            hop: 0,
+            result: 'failed_other',
+            reason: expectedReason
+          })
+          expect(validate('automatic_account_switch_continued', props).ok).toBe(true)
+          expect(validate('automatic_account_switch_continued', { ...props, message }).ok).toBe(
+            false
+          )
+          expect(failed[0]!.properties.recover_ms_bucket).toBeUndefined()
+          if (db) {
+            const mailbox = db.runDeliveries.getUnreadRunMailbox(runId, 20, ['escalation'])
+            expect(mailbox).toHaveLength(1)
+            const payload = JSON.parse(mailbox[0]!.payload ?? '{}')
+            expect(payload.stopReason).toBe('errored')
+            expect(payload.failureKind).toBeUndefined()
+            expect(mailbox[0]!.body).toContain(message)
+          }
+        } finally {
+          db?.close()
+          g.cleanup()
         }
       })
-
-    let currentRow = codexRow({
-      error: 'usage_limit_exceeded',
-      message: "You've hit your usage limit.",
-      resetsAt: NOW + 3600_000
-    })
-    const realCodex = createCodexAutomaticTerminalAdapter({
-      ...makeMockRuntime(pty, {
-        getAgentStatusRowsForPane: () => [currentRow],
-        snapshotAgyHostPtys: () => [pty]
-      }),
-      store: () => ({
-        getSettings: () => ({
-          activeCodexManagedAccountId: hostAccount,
-          codexShareHistoryAcrossAccounts: shareHistory
-        })
-      }),
-      isCodexPaneAccountsWarm: () => accountsWarm,
-      warmCodexPaneAccounts: async () => {
-        accountsWarm = true
-      },
-      codexPaneAccount: (id) =>
-        id === pty.ptyId ? paneAccountRecord : { selectionKey: 'host', accountId: hostAccount }
-    })
-
-    expect(realCodex.paneForKey).toBeUndefined()
-    expect(await realCodex.panes()).toHaveLength(1)
-    expect(realCodex.paneForKey).toBeDefined()
-    expect(realCodex.limit?.(codexRow(), NOW)).toBeNull()
-    expect(realCodex.limit?.(codexRow({ error: 'cyber_policy' }), NOW)).toBeNull()
-    expect(realCodex.limit?.(currentRow, NOW)).toEqual({ resetsAt: NOW + 3600_000 })
-
-    paneAccountRecord = { selectionKey: 'wsl:Ubuntu', accountId: 'codex-a' }
-    expect(realCodex.paneAccount(realCodex.paneForKey!(PANE_KEY)!)).toBeUndefined()
-    paneAccountRecord = { selectionKey: 'host', accountId: 'codex-a' }
-    shareHistory = false
-    expect(realCodex.resumes).toBe(false)
-    shareHistory = true
-    expect(realCodex.resumes).toBe(true)
-
-    const restarted: { ptyId: string; followupPrompt?: string; useSelectedAccount?: true }[] = []
-    let currentPty = pty
-    const paneMover = new AutomaticPaneMover({
-      isSwitchingEnabled: () => true,
-      continuesAfterUsageLimit: () => true,
-      phaseOf: () => 'done',
-      restartRefusalBeforeStop: () => null,
-      restartAgentPaneInPlace: async (ptyId, s) => {
-        restarted.push({
-          ptyId,
-          followupPrompt: s.followupPrompt,
-          useSelectedAccount: s.useSelectedAccount
-        })
-        currentPty = makePty(`${ptyId}-next`)
-        return { ok: true, ptyId: currentPty.ptyId }
-      }
-    })
-    const terminal = {
-      ...realCodex,
-      paneForKey: (k: string) => {
-        const p = realCodex.paneForKey!(k)
-        return p ? { ...p, pty: currentPty } : null
-      },
-      panes: async () => {
-        const p = realCodex.paneForKey!(PANE_KEY)
-        return p ? [{ ...p, pty: currentPty }] : []
-      },
-      paneStillMoves: () => true
     }
-    const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
-      hostAccount = 'codex-b'
-      void paneMover.moveAfterSwitch('codex', terminal, 'codex-a')
-      return { ...req.cuts[0], movedTo: 'Codex B' }
-    })
-    const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
-      [
-        'codex',
-        {
-          provider: 'codex',
-          label: 'Codex',
-          after: () => 0,
-          idle: () => true,
-          stateKey: () => 'k',
-          terminal,
-          switch: switchSpy
-        }
-      ]
-    ])
-    const trigger = new TerminalUsageLimit({
-      isSwitchingEnabled: () => true,
-      adapters: () => adapters,
-      paneMover: () => paneMover,
-      hostLaunchHome: async () => ({ variable: 'CODEX_HOME', path: '/tmp/codex-a' }),
-      readHookRow: () => currentRow,
-      phaseOf: () => 'done',
-      readCooldowns: () => undefined,
-      now: () => NOW
-    })
-
-    trigger.observe(movedToDone())
-    expect(await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-      outcome: 'moved',
-      continued: true
-    })
-    expect(switchSpy).toHaveBeenCalledTimes(1)
-    expect(restarted).toEqual([
-      {
-        ptyId: 'pty-codex',
-        followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
-        useSelectedAccount: true
-      }
-    ])
-
-    // Disabling history sharing before stop cancels an admitted move, and keptOldAccount reports unmoved.
-    const moveResults: boolean[] = []
-    let keptFallback = false
-    const mover2 = new AutomaticPaneMover({
-      isSwitchingEnabled: () => true,
-      continuesAfterUsageLimit: () => true,
-      phaseOf: () => 'done',
-      restartRefusalBeforeStop: () => null,
-      restartAgentPaneInPlace: async (ptyId, _s, stillCurrent, beforeStop) => {
-        if (!(await stillCurrent()) || !beforeStop(makePty(ptyId))) {
-          return { ok: false, reason: 'busy' }
-        }
-        return keptFallback
-          ? { ok: true, ptyId: `${ptyId}-fallback`, keptOldAccount: true }
-          : { ok: true, ptyId: `${ptyId}-ok` }
+    await withTelemetryCapture(false, async (events) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE, 0)
+        await g.stopAuth(PANE, REFUSED_ORG)
+        expect(events()).toHaveLength(0)
+      } finally {
+        g.cleanup()
       }
     })
-    hostAccount = 'codex-b'
-    currentPty = pty
-    paneAccountRecord = { selectionKey: 'host', accountId: 'codex-a' }
-    const paneForMove = { ...realCodex.paneForKey!(PANE_KEY)!, pty }
-    // Disable sharing during stillCurrent -> refused before stop.
-    const terminalToggle = {
-      ...terminal,
-      get resumes() {
-        return shareHistory
-      },
-      paneStillMoves: async () => {
-        shareHistory = false
-        return true
+  })
+
+  it('does not arm a delivery superseded by working activity during the cleared gap', async () => {
+    await withTelemetryCapture(true, async (events) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        g.clear(PANE)
+        g.trigger.observe({
+          ...movedToDone(),
+          paneKey: PANE,
+          kind: 'seeded',
+          phase: 'working',
+          fromTitle: true
+        })
+        await g.accept(PANE)
+        await g.post(PANE, { hook_event_name: 'SessionStart', source: 'resume' })
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+        await g.stopAuth(PANE, REFUSED_ORG)
+        expect(events().filter((e) => e.properties.result === 'failed_other')).toHaveLength(0)
+      } finally {
+        g.cleanup()
+      }
+    })
+  })
+
+  it('keeps the refused terminal and its follower on B when only the follower expires', async () => {
+    await withTelemetryCapture(true, async (events) => {
+      const g = await createClaudeHookGate([PANE, GOOD_PANE])
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.triggerQuotaOnA(GOOD_PANE)
+        await g.followupAndAccept(PANE, 0)
+        await g.followupAndAccept(GOOD_PANE, 0)
+        await g.stopAuth(PANE, REFUSED_ORG)
+        await g.stopAuth(GOOD_PANE, LOGIN_EXPIRED)
+        expect(g.moves).toEqual(['1:acc-b', '2:acc-b'])
+        expect(g.switches).toEqual([{ paneKey: PANE, onward: false, hop: 0 }])
+        expect(events().filter((e) => e.properties.result === 'failed_other')).toHaveLength(1)
+      } finally {
+        g.cleanup()
+      }
+    })
+  })
+
+  it('keeps Codex and Antigravity onward behavior unchanged', async () => {
+    for (const provider of ['codex', 'antigravity'] as const) {
+      for (const stampChanged of [false, true]) {
+        let host = 'acc-a'
+        let pane: AccountPane = {
+          agent: provider,
+          paneKey: PANE_KEY,
+          session: { key: 'session_id', id: 'sess-1' },
+          pty: { ...makePty('pty-a'), incarnationId: 'inc-a' },
+          account: 'acc-a'
+        }
+        const failRow = (at: number, error: string) =>
+          makeRow({
+            agentType: provider,
+            stateStartedAt: at,
+            mainAgent: {
+              state: 'done',
+              outcome: 'failure',
+              stateStartedAt: at,
+              failure: { error, message: 'text' }
+            }
+          })
+        let row: AgentStatusIpcPayload | null = failRow(NOW - 1000, 'usage_limit_exceeded')
+        const movedToB = Promise.withResolvers<void>()
+        const gate = Promise.withResolvers<boolean>()
+        const moves: string[] = []
+        const adapter = makeOnwardTestAdapter({
+          provider,
+          panes: () => [pane],
+          paneForKey: () => pane,
+          host: () => host,
+          limit: (r) =>
+            r.mainAgent?.failure?.error === 'usage_limit_exceeded'
+              ? { resetsAt: NOW + 60_000 }
+              : null,
+          onSwitch: (cut) => ({
+            ...cut,
+            movedTo: (host = host === 'acc-a' ? 'acc-b' : 'acc-c')
+          })
+        })
+        const mover = makeMoverTestDouble(async (_p, _t, _pane, opts) => {
+          const target = opts?.target ?? ''
+          moves.push(target)
+          pane = {
+            ...pane,
+            pty: { ...makePty(`pty-${target}`), incarnationId: `inc-${target}` },
+            account: target
+          }
+          opts?.beforeFollowup?.(pane.pty.ptyId)
+          if (target === 'acc-b') {
+            movedToB.resolve()
+          }
+          return {
+            moved: true as const,
+            ptyId: pane.pty.ptyId,
+            followupAccepted: target === 'acc-b' ? gate.promise : Promise.resolve(true)
+          }
+        })
+        const trigger = new TerminalUsageLimit({
+          isSwitchingEnabled: () => true,
+          adapters: () => new Map([[provider, adapter]]),
+          paneMover: () => mover,
+          hostLaunchHome: async () => ({ variable: 'HOME', path: '/tmp/a' }),
+          readHookRow: () => row,
+          phaseOf: () => 'done',
+          readCooldowns: () => undefined,
+          now: () => NOW
+        })
+        trigger.observe(movedToDone())
+        expect((await withTimeoutResult(movedToB.promise, 2000)).ok).toBe(true)
+        row = stampChanged
+          ? makeRow({
+              agentType: provider,
+              stateStartedAt: NOW - 500,
+              mainAgent: { state: 'done', stateStartedAt: NOW - 500 }
+            })
+          : null
+        if (stampChanged) {
+          trigger.observe(movedToDone())
+        }
+        gate.resolve(true)
+        await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+        row = failRow(NOW, provider === 'codex' ? 'unauthorized' : 'authentication_failed')
+        trigger.observe(movedToDone({ at: NOW + 10 }))
+        await trigger.awaitLimitSwitch(PANE_KEY, NOW)
+        expect(moves).toEqual(stampChanged ? ['acc-b'] : ['acc-b', 'acc-c'])
       }
     }
-    moveResults.push(await mover2.movePane('codex', terminalToggle, paneForMove))
-    shareHistory = true
-    keptFallback = true
-    moveResults.push(await mover2.movePane('codex', terminal, paneForMove))
-    expect(moveResults).toEqual([false, false])
   })
 })

@@ -189,7 +189,16 @@ export function createAgentListVerdictTracker() {
   ): AgentListVerdict | undefined {
     const thread = sources.thread(paneKey)
     if (thread) {
-      const verdict = threadVerdict(thread)
+      const base = threadVerdict(thread)
+      // Include history the renderer checks when a paired client acts on this turn.
+      const sortAt =
+        sources.statuses
+          .get(paneKey)
+          ?.stateHistory?.reduce(
+            (latest, state) => Math.max(latest, state.startedAt),
+            base.sortAt
+          ) ?? base.sortAt
+      const verdict = sortAt === base.sortAt ? base : { ...base, sortAt }
       const childOf = parentByChild.get(paneKey)
       if (!childOf) {
         return verdict
@@ -256,5 +265,3 @@ export function createAgentListVerdictTracker() {
     }
   }
 }
-
-export type AgentListVerdictTracker = ReturnType<typeof createAgentListVerdictTracker>

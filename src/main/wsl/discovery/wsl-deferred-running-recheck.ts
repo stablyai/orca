@@ -8,10 +8,10 @@ export const WSL_DEFERRED_RECHECK_MAX_MS = 120_000
 type RecheckDeps = {
   /** Drops waiting work nobody wants any more (e.g. its distro was unregistered). */
   prune?: () => Promise<void>
-  /** Work the poll still serves; work past its lifetime waits for focus or Retry instead. */
+  /** Work the poll still serves; past its lifetime, a once-a-minute focus list or Retry serves it. */
   hasDeferredWork: () => boolean
-  /** False while no window is visible: the poll pauses and window focus rechecks instead. */
-  canProbe: () => boolean
+  /** False while no window is visible: the poll pauses; a return's focus lists at most once a minute. */
+  canProbe: () => boolean | Promise<boolean>
   /** Lists running distros; a confirmed list drains the work for those running. */
   probe: () => Promise<unknown>
 }
@@ -20,18 +20,26 @@ let timer: ReturnType<typeof setTimeout> | null = null
 let dueAt = 0
 let delayMs = WSL_DEFERRED_RECHECK_FIRST_MS
 let ticking = false
+let runId = 0
 // A distro first refused while a tick was in flight: that tick's list may predate its refusal.
 let restartAfterTick = false
 // Distros this run of the poll already watches: one list answers every reader of a distro.
 const watched = new Set<string>()
 
 async function tick(deps: RecheckDeps): Promise<void> {
+  const id = runId
   ticking = true
   try {
     // Hidden: neither prune (a registry read) nor list; back off like a listing tick would.
-    const visible = deps.canProbe()
+    const visible = await deps.canProbe()
+    if (id !== runId) {
+      return
+    }
     if (visible) {
       await deps.prune?.().catch(() => {})
+      if (id !== runId) {
+        return
+      }
     }
     if (!deps.hasDeferredWork()) {
       endRun()
@@ -39,13 +47,18 @@ async function tick(deps: RecheckDeps): Promise<void> {
     }
     if (visible) {
       await deps.probe().catch(() => {})
+      if (id !== runId) {
+        return
+      }
     }
     delayMs = restartAfterTick
       ? WSL_DEFERRED_RECHECK_FIRST_MS
       : Math.min(delayMs * 2, WSL_DEFERRED_RECHECK_MAX_MS)
   } finally {
-    ticking = false
-    restartAfterTick = false
+    if (id === runId) {
+      ticking = false
+      restartAfterTick = false
+    }
   }
   if (!deps.hasDeferredWork()) {
     // This tick's list drained the last of it: a distro refused later starts a fresh run.
@@ -105,6 +118,7 @@ export function forgetWslDeferredRecheckDistro(distro: string): void {
 
 /** Stops the recheck; for shutdown and tests. */
 export function disposeWslDeferredRunningRecheck(): void {
+  runId += 1
   if (timer) {
     clearTimeout(timer)
     timer = null

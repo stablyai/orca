@@ -2,7 +2,10 @@ import {
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { broadcastWhenRegisteredWslDistroRuns } from './wsl-renderer-reask-deferrals'
+import {
+  broadcastWhenRegisteredWslDistroRuns,
+  type WslDistrosInUse
+} from './wsl-renderer-reask-deferrals'
 
 export {
   broadcastWhenWslDistroRunning,
@@ -10,12 +13,12 @@ export {
 } from './wsl-renderer-reask-deferrals'
 
 /**
- * A background read a stopped distro refused: renderers hear once it runs, so they re-ask (E9).
- * `key` separates readers; `stillWanted` drops the wait once nothing could show the re-read.
+ * A background read a stopped distro refused: renderers hear once it runs, so they re-ask.
+ * `key` separates readers; `inUse` drops the wait once nothing could show the re-read.
  */
 export function broadcastWhenRefusedWslDistroRuns(
   error: unknown,
-  options: { key?: string; stillWanted?: (distro: string) => boolean } = {}
+  options: { key?: string; inUse?: WslDistrosInUse } = {}
 ): Promise<void> {
   if (error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError) {
     return broadcastWhenRegisteredWslDistroRuns(
@@ -27,7 +30,7 @@ export function broadcastWhenRefusedWslDistroRuns(
   return Promise.resolve()
 }
 
-/** A refused background check is deferred, not done: renderers re-ask once the distro runs (E9). */
+/** A refused background check is deferred, not done: renderers re-ask once the distro runs. */
 export async function deferRefusedPreflight<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run()

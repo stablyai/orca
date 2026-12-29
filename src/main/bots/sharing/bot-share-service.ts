@@ -3,15 +3,18 @@
 // never makes a second one; Stop sharing revokes it.
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotShareCandidateSummary, BotSharePartFile } from '../../../shared/bots/bot-package'
+import type {
+  BotShareCandidateSummary,
+  BotSharePartFile
+} from '../../../shared/bots/sharing/bot-package'
 import {
   botPackageName,
   botShareStatusOf,
   type BotOwnedShare,
   type BotShareStatus
-} from '../../../shared/bots/bot-share-status'
+} from '../../../shared/bots/sharing/bot-share-status'
 import type { SkillCloudOperation } from '../../../shared/skills/sharing/skill-cloud-contract'
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
 import type { BotShareCandidates, BotShareSelection, NotedCandidate } from './bot-package-export'
 import { restoredPicks, savedPicks } from './bot-share-outside-picks'
 import type {
@@ -23,21 +26,23 @@ import type {
 import {
   BOT_SHARE_RECEIVE_ERRORS,
   type BotShareReview
-} from '../../../shared/bots/bot-share-received'
+} from '../../../shared/bots/sharing/bot-share-received'
 import {
+  classifyBotShareReviewFailure,
   fetchSharedBot,
+  reviewFailureLogDetail,
+  unpackFetchedSharedBot,
   type BotShareDownloadPolicy,
+  type BotShareFetchStep,
   type FetchedSharedBot
 } from './bot-share-receive'
-import { buildBotPackageContent } from './bot-package-content'
-import { archiveRawFiles } from './bot-package-content-files'
-import { prepareRecipientContent, reviewOf, type BotRecipientContent } from './bot-share-recipient'
+import { reviewOf, type BotRecipientContent } from './bot-share-recipient'
 import { BotShareReviews } from './bot-share-reviews'
 import { listedShareOwner } from './bot-share-stop'
 import { botSharePartFiles } from './bot-share-part-view'
 import { BotShareSkillReads, type BotShareSkillsRead } from './bot-share-skill-reads'
 import type { BotShareable } from './bot-share-sources'
-import type { BotSharePicks } from '../../../shared/bots/bot-share-picks'
+import type { BotSharePicks } from '../../../shared/bots/sharing/bot-share-picks'
 import type { BotSharePicksStore } from './bot-share-picks-store'
 
 export type BotSharePublished = { share: BotCloudShare; version: BotCloudVersion }
@@ -102,44 +107,34 @@ export class BotShareService {
   }
 
   /** A link's version, unpacked: the one it serves now, or `versionId` exactly. */
-  fetch(shareId: string, versionId?: string): Promise<FetchedSharedBot | BotShareMoved | null> {
+  fetch(
+    shareId: string,
+    versionId?: string,
+    onStep?: (step: BotShareFetchStep) => void
+  ): Promise<FetchedSharedBot | BotShareMoved | null> {
     if (!this.deps.download) {
       throw new Error('Receiving a bot needs the Orca desktop app.')
     }
-    return fetchSharedBot(this.deps.client, this.deps.download, shareId, versionId)
+    return fetchSharedBot(this.deps.client, this.deps.download, shareId, versionId, onStep)
   }
 
   /** What a link shares now, or exactly `versionId` (a copy's original), as Create would write it,
    *  kept here under the review's id. Null when the link was stopped or has moved past `versionId`. */
   async review(shareId: string, versionId?: string): Promise<BotShareReview | null> {
-    const fetched = await this.fetch(shareId, versionId)
-    if (!fetched || 'moved' in fetched) {
-      return null
-    }
-    let recipient: BotRecipientContent
+    let step: BotShareFetchStep = 'resolve'
     try {
-      const { read, version } = fetched
-      const content = buildBotPackageContent({
-        bot: read.bot,
-        files: await archiveRawFiles(fetched.directory, read.transport)
+      const fetched = await this.fetch(shareId, versionId, (next) => {
+        step = next
       })
-      recipient = prepareRecipientContent(
-        content,
-        {
-          shareId,
-          packageId: version.packageId,
-          versionId: version.versionId,
-          archiveSha256: read.archiveSha256,
-          packageDigest: read.transport.botDigest,
-          publisher: version.publisher.displayName,
-          publishedAt: version.publishedAt
-        },
-        read.droppedKeys
-      )
-    } finally {
-      await fetched.cleanup()
+      if (!fetched || 'moved' in fetched) {
+        return null
+      }
+      const recipient = await unpackFetchedSharedBot(shareId, fetched)
+      return reviewOf(recipient, this.reviews.put(recipient))
+    } catch (error) {
+      console.warn(`[bot-share] review failed (${reviewFailureLogDetail(step, error)})`)
+      throw classifyBotShareReviewFailure(error)
     }
-    return reviewOf(recipient, this.reviews.put(recipient))
   }
 
   /** A review's content for Create, once the link is checked to still serve its version. */

@@ -6,7 +6,7 @@ import { StatusDot } from '../components/feedback/StatusDot'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { pressedStyle } from '../theme/mobile-theme'
+import { pressedStyle, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
@@ -52,7 +52,12 @@ export function MobileSessionTitleBlock({
   const subtitleRow = (
     <>
       {status ? <StatusDot state={status.state} verdict={status.verdict} /> : null}
-      <Text style={styles.subtitle} numberOfLines={1}>
+      {/* An outage is said here only, so here it is read out. */}
+      <Text
+        style={styles.subtitle}
+        numberOfLines={1}
+        accessibilityLiveRegion={status ? 'polite' : 'none'}
+      >
         {subtitle}
       </Text>
     </>
@@ -64,6 +69,7 @@ export function MobileSessionTitleBlock({
       leading: <MobileSessionTabMark row={row} size={16} />
     }
   const layers = [side(swipe?.previous), { title, forked, leading }, side(swipe?.next)]
+  // A button's label replaces the text in it, so whichever holds the outage names it too.
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (
     <View ref={ref} style={styles.block}>
@@ -76,7 +82,9 @@ export function MobileSessionTitleBlock({
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : 'header'}
-        accessibilityLabel={accessibilityLabel}
+        accessibilityLabel={
+          status && !showConnectionRetry ? `${accessibilityLabel}, ${subtitle}` : accessibilityLabel
+        }
         accessibilityHint={
           onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined
         }
@@ -115,7 +123,7 @@ export function MobileSessionTitleBlock({
           style={({ pressed }) => [styles.subtitleRow, pressed && pressedStyle]}
           onPress={onRetry}
           accessibilityRole="button"
-          accessibilityLabel={t('session.header.reconnectToDesktop', 'Reconnect to desktop')}
+          accessibilityLabel={`${t('session.header.reconnectToDesktop', 'Reconnect to desktop')}, ${subtitle}`}
         >
           {subtitleRow}
         </Pressable>
@@ -144,7 +152,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Keeps web SVGs from shrinking before the title ellipsizes.
   leading: { flexShrink: 0 },
-  title: { flexShrink: 1, minWidth: 0, color: colors.textPrimary, fontSize: 16, fontWeight: '600' },
+  title: {
+    ...type.navTitle,
+    flexShrink: 1,
+    minWidth: 0,
+    color: colors.textPrimary
+  },
   pathTitle: { flexShrink: 1, minWidth: 0 },
   subtitleRow: {
     flexDirection: 'row',
@@ -153,5 +166,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     maxWidth: '100%'
   },
-  subtitle: { flexShrink: 1, color: colors.textSecondary, fontSize: 12 }
+  subtitle: { ...type.navSubtitle, flexShrink: 1, color: colors.textSecondary }
 }))

@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type net from 'node:net'
-import { release, tmpdir } from 'node:os'
+import { release } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import { connectMacOSProviderSocket } from './macos-native-provider-socket'
 import {
   reapMacOSProviderProcess,
@@ -98,7 +99,8 @@ export async function startMacOSNativeProviderSocket({
   isCurrent: (socketPath: string) => boolean
   providerProcess: MacOSProviderProcessOwner
 }): Promise<StartedMacOSProviderSocket> {
-  const socketDirectory = mkdtempSync(join(tmpdir(), 'orca-computer-use-'))
+  // Why: macOS caps socket paths at 104 bytes and TMPDIR can already exceed it (#63955).
+  const socketDirectory = mkdtempSync(join('/tmp', 'orca-computer-use-'))
   chmodSync(socketDirectory, 0o700)
   const socketPath = join(socketDirectory, 'provider.sock')
   const socketToken = randomUUID()
@@ -149,7 +151,10 @@ function spawnProvider(
   if (process.env[COMPUTER_SIDECAR_DEV_BUILD_ENV] === '1') {
     args.push('--self-responsible')
   }
-  const provider = spawn(helperExecutablePath, args, { detached: true, stdio: 'ignore' })
+  // Sidecar runtime flags can make an Electron app launched by the helper start as plain Node.
+  const env = { ...process.env }
+  deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  const provider = spawn(helperExecutablePath, args, { detached: true, stdio: 'ignore', env })
   provider.unref()
   return provider
 }

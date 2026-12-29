@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { structuredChatDisplayName } from '../../../../../../shared/agent-session/view/structured-chat-row-name'
@@ -15,7 +15,6 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { supportsStructuredAgentSessionContinuationContext } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { buildAgentSessionHandoffContext } from '../../../../../../shared/native-chat/transcript/agent-session-handoff-context'
-import type { AgentSessionContinuationContext } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
@@ -71,9 +70,9 @@ export function useNativeChatHandOff({
       retire()
     }
   }, [intentKey, retire])
-  const chatTab = useAppStore((state) =>
+  const chatTab = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
     directory
-      ? structuredChatTabById(state.unifiedTabsByWorktree, directory.worktreeId, pane.tabId)
+      ? structuredChatTabById(unifiedTabsByWorktree, directory.worktreeId, pane.tabId)
       : undefined
   )
   const chatNaming = useStructuredChatTabNaming(chatTab)
@@ -111,15 +110,11 @@ export function useNativeChatHandOff({
         ) {
           return null
         }
-        return callStructuredAgentSession<AgentSessionContinuationContext>(
-          pane.target,
-          'agentSession.continuationContext',
-          {
-            sessionId: pane.sessionId,
-            workspaceId: directory.worktreeId,
-            expectedCursor: { epoch, sequence: 0 }
-          }
-        )
+        return callStructuredAgentSession(pane.target, 'agentSession.continuationContext', {
+          sessionId: pane.sessionId,
+          workspaceId: directory.worktreeId,
+          expectedCursor: { epoch, sequence: 0 }
+        })
       })(),
       30_000,
       null

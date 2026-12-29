@@ -1,4 +1,4 @@
-import type { GpuPreference } from '../../../shared/settings/gpu-preference'
+import type { GpuPreference } from '#shared/settings/gpu-preference'
 
 /** The full value before Orca first changed it (null = absent), and the full value Orca wrote. */
 export type WindowsGpuPreferenceOwnership = {

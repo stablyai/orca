@@ -36,7 +36,8 @@ function compatOf(manifest: MobileWebBundleManifestRead): MobileWebBundleCompatM
     schemaVersion: manifest.schemaVersion,
     runtimeProtocolVersion: manifest.runtimeProtocolVersion,
     minCompatibleRuntimeProtocolVersion: manifest.minCompatibleRuntimeProtocolVersion,
-    pageVersion: manifest.pageVersion
+    pageVersion: manifest.pageVersion,
+    ...(manifest.desktopVersion === undefined ? {} : { desktopVersion: manifest.desktopVersion })
   }
 }
 
@@ -115,7 +116,7 @@ type FetchArgs = {
 async function fetchAndStage(
   args: FetchArgs,
   foreground: boolean,
-  land: (staged: StagedGeneration) => Promise<void>
+  land: (staged: StagedGeneration, signal: AbortSignal) => Promise<void>
 ): Promise<void> {
   const { client, store, hostKey, flow, send } = args
   const controller = new AbortController()
@@ -150,7 +151,7 @@ async function fetchAndStage(
       await store.abortStagedGeneration(staged).catch(() => undefined)
       return
     }
-    await land(staged)
+    await land(staged, controller.signal)
   } catch (error) {
     if (!controller.signal.aborted) {
       send({
@@ -171,13 +172,25 @@ export async function download(
     startedAt: number
   }
 ): Promise<void> {
-  const { client, store, flow, runtime, send } = args
+  const { client, store, hostKey, flow, runtime, send, opened } = args
   if (client === null) {
     send({ type: 'download-failed', flow, cause: NO_CONNECTION })
     return
   }
-  await fetchAndStage({ ...args, client }, true, async (staged) => {
-    const committed = await store.commitGeneration(staged)
+  // Skip restaging over an already-waiting build while another mounted page still holds the old build.
+  if (opened !== undefined && store.isDeferredForReaders(hostKey, opened.manifest.buildId)) {
+    send({ type: 'download-deferred', flow })
+    return
+  }
+  await fetchAndStage({ ...args, client }, true, async (staged, signal) => {
+    const committed = await store.activateStaged(staged)
+    if (signal.aborted) {
+      return
+    }
+    if (committed === null) {
+      send({ type: 'download-deferred', flow })
+      return
+    }
     send({
       type: 'activated',
       flow,
@@ -187,6 +200,29 @@ export async function download(
       totalBytes: committed.manifest.totalBytes,
       elapsedMs: runtime.now() - args.startedAt
     })
+  })
+}
+
+// Yield briefly after connect so foreground workspace/chat RPCs finish before background bundle downloads share the socket.
+const BACKGROUND_STAGE_UPDATE_DELAY_MS = 2_000
+
+function waitWithSignal(delayMs: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) {
+    return Promise.resolve(false)
+  }
+  if (delayMs <= 0) {
+    return Promise.resolve(true)
+  }
+  return new Promise<boolean>((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(!signal.aborted)
+    }, delayMs)
+    signal.addEventListener('abort', onAbort, { once: true })
   })
 }
 
@@ -202,6 +238,11 @@ export async function stageUpdate(
   // Wait out another page fetching it, and skip it once staged; restaging would rewrite the waiting tree.
   const leaving = new AbortController()
   args.downloads.add(leaving)
+  const ready = await waitWithSignal(BACKGROUND_STAGE_UPDATE_DELAY_MS, leaving.signal)
+  if (!ready) {
+    args.downloads.delete(leaving)
+    return
+  }
   const release = await store.claimUpdate(hostKey, opened.manifest.buildId)
   args.downloads.delete(leaving)
   if (release === null) {

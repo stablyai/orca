@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliUpdateStartable } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
@@ -145,6 +146,7 @@ export type StatusBarAttentionHandlers = Readonly<{
   onOpenUpdate: (id: AttentionUpdateId) => void
   onUpdateCli: AttentionPopoverActions['onUpdateCli']
   onUpdateAllClis: () => void
+  onRetryFailedClis?: () => void
 }>
 
 export type HostAdmission = Readonly<{ key: string; admission: RestartContinueAdmission }>
@@ -189,7 +191,7 @@ function OpenablePill({
   )
   const lastFocused = useRef<HTMLElement | null>(null)
   // A CLI failure dialog opened from a row closes back onto that row.
-  const modalOpen = useAppStore((state) => state.activeModal !== 'none')
+  const modalOpen = useAppStoreKey('activeModal', (activeModal) => activeModal !== 'none')
   // Runs after rows re-render, which may remove the focused button.
   useEffect(() => {
     if (open) {
@@ -242,7 +244,9 @@ function OpenablePill({
     onOpenUpdate: closing(handlers.onOpenUpdate),
     // Updating a CLI keeps the list open, as its own popover did, so progress stays in view.
     onUpdateCli: handlers.onUpdateCli,
-    onUpdateAllClis: handlers.onUpdateAllClis
+    onUpdateAllClis: handlers.onUpdateAllClis,
+    onRetryFailedClis: handlers.onRetryFailedClis,
+    onDismiss: () => setPopoverOpen(false)
   }
   const aria = attentionPillAria(headline, dot, t)
   const tooltip =
@@ -311,12 +315,14 @@ function OpenablePill({
           }
         }}
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+        tone="panel"
+        wheelScroll
         side="top"
         align="end"
         sideOffset={6}
         aria-label={t('statusBar.attention.popoverLabel', 'Agents and updates')}
         // Hidden, not closed, under a dialog it opened, so the dialog is never covered.
-        className={`w-80 max-w-[calc(100vw-1rem)] ${modalOpen ? 'invisible' : ''}`}
+        className={`w-[360px] max-w-[calc(100vw-1rem)] ${modalOpen ? 'invisible' : ''}`}
       >
         {/* Why a wrapper: the popover owns its own styling; the scroll box lives inside it. */}
         <div className="max-h-[min(32rem,var(--radix-popover-content-available-height))] overflow-y-auto scrollbar-sleek">
@@ -390,7 +396,13 @@ export function attentionHandlers(
     onUpdateAllClis: () => {
       cliGroups
         .flatMap((group) => group.rows)
-        .filter(agentCliUpdateStartable)
+        .filter((row) => agentCliUpdateStartable(row) && row.run?.phase !== 'failed')
+        .forEach(runAgentCliUpdateRow)
+    },
+    onRetryFailedClis: () => {
+      cliGroups
+        .flatMap((group) => group.rows)
+        .filter((row) => row.run?.phase === 'failed' && !row.update?.message)
         .forEach(runAgentCliUpdateRow)
     }
   }

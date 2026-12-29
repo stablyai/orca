@@ -1,4 +1,4 @@
-// Layout-owner build: the startup a window tab's `terminal.create` hands main, and its pane-side fences.
+// The startup a window tab's `terminal.create` hands main, and its pane-side fences.
 import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { agentDeliversDraftViaNativePrefill } from '@/lib/agent-session/messaging/paste/agent-native-draft-prefill'
 import {
@@ -8,10 +8,11 @@ import {
 } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../../types'
+import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
-/** Starts only the window runs: a saved resume until main publishes its outcome (L251), and a window-typed startup. */
+/** Starts only the window runs: a saved resume until main publishes its outcome, and a window-typed startup. */
 export function startupNeedsWindowSpawn(
   startup:
     | Pick<TabStartup, 'resumeSource' | 'resumeOrigin' | 'showSessionRestoredBanner' | 'delivery'>
@@ -98,6 +99,7 @@ export function windowTabStartupParams(startup: TabStartup | undefined): Record<
     ...(startup.launchAgent ? { launchAgent: startup.launchAgent } : {}),
     ...(startup.trustWorktreeId ? { trustWorktreeId: startup.trustWorktreeId } : {}),
     ...(startup.agentLaunch ? { agentLaunch: startup.agentLaunch } : {}),
+    ...commandSessionOptions(startup),
     ...(startup.telemetry ? { telemetry: startup.telemetry } : {}),
     ...(draftPaste ? { draftPaste } : {})
   }
