@@ -8,7 +8,7 @@ import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/
 import { getHistory, getHistoryRefs } from '../../git/source-control/history'
 import { gitFastForward, gitFetch, gitPull, gitPush } from '../../git/remotes/remote'
 import { getRemoteCommitUrl, getRemoteFileUrl } from '../../git/remotes/repo-remote-queries'
-import { forgeRemotes } from './forge-web-remote'
+import type { ForgeRemoteResolvers } from '../../git/remotes/self-hosted-remote'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -47,6 +47,7 @@ import type { GitDiffContentOptions } from '../../git/source-control/diffs/git-b
 /** Per-worktree execution options; build one provider per call and never cache it (WSL routing). */
 export type LocalGitProviderOptions = GitRuntimeOptions & {
   diffContent?: GitDiffContentOptions
+  forgeRemotes?: ForgeRemoteResolvers
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
   getSharedLinkPaths?: (purpose: 'read' | 'stage') => readonly string[] | Promise<readonly string[]>
 }
@@ -71,7 +72,7 @@ const remoteRebaseModule = () => import('../../git/remotes/remote-rebase')
 const rebaseContinueModule = () => import('../../git/source-control/mutations/rebase-continue')
 
 export function createLocalGitProvider(options: LocalGitProviderOptions = {}): LocalGitProvider {
-  const { getSharedLinkPaths = () => [], diffContent, ...base } = options
+  const { getSharedLinkPaths = () => [], diffContent, forgeRemotes, ...base } = options
   const interactive = { ...base, admissionTier: 'interactive' as const }
   return {
     getStatus: async (worktreePath, statusOptions) => {
