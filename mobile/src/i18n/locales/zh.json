@@ -3683,6 +3683,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "已就绪",
+      "unconfirmed": "无法确认工作区是否已创建"
+    },
     "loadingDrawer": {
       "downloadProgress": "正在下载… {{progress}}",
       "downloading": "正在下载",
@@ -3691,6 +3695,7 @@
     "createdSetupReview": {
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "changedAfterClose": "设置脚本未运行：此工作区的 orca.yaml 与你批准的版本不同",
       "runFailed": "无法启动设置脚本"
     },
     "groupProjects_one": "分组 · {{count}} 个项目",
@@ -3708,9 +3713,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
-    },
-    "hostPicker": {
-      "startOn": "启动位置"
     },
     "launcher": {
       "draftLoadFailed": "无法加载草稿",
@@ -3740,6 +3742,8 @@
       "gitlab": "GitLab 议题和 MR",
       "branches": "分支",
       "attachmentHostChanged": "这些文件在另一台电脑上。请切回原来的电脑，或移除附件后重新添加。",
+      "filesStayed": "文件仍在 {{name}} 上。",
+      "machine": "电脑：{{name}}",
       "agent": "智能体和模型：{{name}}",
       "setupAsk": "运行设置脚本？",
       "setupRun": "运行",
@@ -3758,7 +3762,12 @@
       "threadNeedsNewerOrca": "在现有工作区中启动智能体需要更新的版本。",
       "botGone": "该 bot 已不可用。请选择由谁来完成。",
       "mayHaveOpened": "它可能已经打开。重试前请先检查该工作区。",
-      "start": "开始"
+      "start": "开始",
+      "noProject": "没有项目",
+      "noProjectNeedsNewerOrca": "不选项目直接开始需要更新的版本。",
+      "noProjectNeedsUpdate": "请更新 Orca",
+      "startWithoutProject": "不选项目直接开始",
+      "updateForNoProject": "请更新那台电脑上的 Orca，才能不选项目直接开始。"
     }
   },
   "notifications": {

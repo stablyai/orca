@@ -3758,6 +3758,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "Bereit",
+      "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden"
+    },
     "loadingDrawer": {
       "downloadProgress": "Wird heruntergeladen… {{progress}}",
       "downloading": "Wird heruntergeladen",
@@ -3766,6 +3770,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Genehmigt. Orca auf dem Host des Arbeitsbereichs aktualisieren, um die Einrichtung für einen bestehenden Arbeitsbereich auszuführen.",
       "changedAgain": "Die Einrichtung wurde nicht ausgeführt: Die orca.yaml dieses Arbeitsbereichs hat sich seit der Prüfung erneut geändert.",
+      "changedAfterClose": "Die Einrichtung wurde nicht ausgeführt: Die orca.yaml dieses Arbeitsbereichs unterscheidet sich von der genehmigten.",
       "runFailed": "Die Einrichtung konnte nicht gestartet werden."
     },
     "groupProjects_one": "Gruppe · {{count}} Projekt",
@@ -3783,9 +3788,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
-    },
-    "hostPicker": {
-      "startOn": "Starten auf"
     },
     "launcher": {
       "draftLoadFailed": "Dein Entwurf konnte nicht geladen werden",
@@ -3815,6 +3817,8 @@
       "gitlab": "GitLab-Issues und -MRs",
       "branches": "Branches",
       "attachmentHostChanged": "Diese Dateien liegen auf einem anderen Computer. Wechsle zurück oder entferne sie und hänge sie erneut an.",
+      "filesStayed": "Die Dateien sind noch auf {{name}}.",
+      "machine": "Computer: {{name}}",
       "agent": "Agent und Modell: {{name}}",
       "setupAsk": "Einrichtungsskript ausführen?",
       "setupRun": "Ausführen",
@@ -3833,7 +3837,12 @@
       "threadNeedsNewerOrca": "Das Starten eines Agenten in einem vorhandenen Arbeitsbereich erfordert eine neuere Version.",
       "botGone": "Dieser Bot ist nicht mehr verfügbar. Wähle aus, wer das übernehmen soll.",
       "mayHaveOpened": "Der Thread wurde möglicherweise geöffnet. Prüfe den Arbeitsbereich, bevor du es erneut versuchst.",
-      "start": "Starten"
+      "start": "Starten",
+      "noProject": "Kein Projekt",
+      "noProjectNeedsNewerOrca": "Zum Starten ohne Projekt wird eine neuere Version benötigt.",
+      "noProjectNeedsUpdate": "Orca aktualisieren",
+      "startWithoutProject": "Ohne Projekt starten",
+      "updateForNoProject": "Aktualisiere Orca auf diesem Computer, um ohne Projekt zu starten."
     }
   },
   "notifications": {
