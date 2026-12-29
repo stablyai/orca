@@ -1,1 +1,22 @@
-{"adhoc":"1.4.326","helper_run":"","check":[{"os":"macos-15-intel","part":"quittime"}]}
+{
+ "adhoc": "1.4.327",
+ "helper_run": "",
+ "check": [
+  {
+   "os": "macos-15",
+   "part": "identity takeover"
+  },
+  {
+   "os": "macos-15-intel",
+   "part": "identity takeover"
+  },
+  {
+   "os": "macos-15",
+   "part": "privacy fresh crash frozen switchoff"
+  },
+  {
+   "os": "macos-15-intel",
+   "part": "privacy fresh crash frozen switchoff"
+  }
+ ]
+}
