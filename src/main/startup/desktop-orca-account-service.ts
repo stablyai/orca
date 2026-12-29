@@ -13,7 +13,7 @@ export function createDesktopOrcaAccountService(
   const account = new OrcaAccountService({
     openBrowser,
     accountBoundLinks: botAccountSwitchBlocker({
-      bots: () => state.core.runtime?.bots ?? null,
+      bots: () => state.core.runtime?.parts.bots.records ?? null,
       profileId: () => state.activeOrcaProfile?.profile.id ?? null
     }),
     hooks: {

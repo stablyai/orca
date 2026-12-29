@@ -29,17 +29,11 @@ export function bindStructuredAgentSessionStream(
     ctx.signal?.removeEventListener('abort', onTransportAbort)
     onClose()
   }
-  let registration: { releaseIfCurrent: () => void }
-  if (typeof ctx.runtime.registerOwnedSubscriptionCleanup === 'function') {
-    registration = ctx.runtime.registerOwnedSubscriptionCleanup(
-      subscriptionId,
-      cleanup,
-      ctx.connectionId
-    )
-  } else {
-    ctx.runtime.registerSubscriptionCleanup(subscriptionId, cleanup, ctx.connectionId)
-    registration = { releaseIfCurrent: () => ctx.runtime.cleanupSubscription(subscriptionId) }
-  }
+  const registration = ctx.runtime.parts.events.subscriptions.registerOwned(
+    subscriptionId,
+    cleanup,
+    ctx.connectionId
+  )
   releaseTransportSubscription = registration.releaseIfCurrent
   ctx.signal?.addEventListener('abort', onTransportAbort, { once: true })
   if (ctx.signal?.aborted) {
@@ -111,8 +105,7 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       const mobile = ctx.clientKind === 'mobile'
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
         const base = mobile ? projectMobileStatusSummary(session) : session
-        return ctx.runtime.bots !== undefined &&
-          runsForBot(ctx.runtime.bots, session.sessionId, host)
+        return runsForBot(ctx.runtime.parts.bots.records, session.sessionId, host)
           ? { ...base, keepRunningOnClose: true }
           : base
       }

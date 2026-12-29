@@ -136,10 +136,14 @@ export async function discardInstalledBot(
   botId: string
 ): Promise<{ deleted: boolean }> {
   const warn = (error: unknown) => console.warn('[bots] signing out a discarded bot failed', error)
-  const discarded = await runtime.bots.discardUnfinished(botId, false, async (bot) => {
-    await composioBotsOf(runtime).willDelete(bot.id).catch(warn)
-    await forgetDeletedBotTools(runtime, bot).catch(warn)
-  })
+  const discarded = await runtime.parts.bots.records.discardUnfinished(
+    botId,
+    false,
+    async (bot) => {
+      await composioBotsOf(runtime).willDelete(bot.id).catch(warn)
+      await forgetDeletedBotTools(runtime, bot).catch(warn)
+    }
+  )
   await composioBotsOf(runtime).forget(botId).catch(warn)
   return discarded
 }
@@ -149,7 +153,7 @@ export async function deleteBotHandler(
   params: BotDeleteParams,
   runtime: OrcaRuntimeService
 ): Promise<{ deleted: boolean }> {
-  const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
   if (bot) {
     // Refuses early with the owner's message; the controller checks again from the saved record.
     assertBotNotProtected(bot)
@@ -157,7 +161,7 @@ export async function deleteBotHandler(
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   // After the controller's protection check, which also keeps the bot from being protected while
   // this runs, so a refused delete leaves the bot's tools and sign-ins as they were.
-  const deleted = await runtime.bots.delete(params, false, async (stored) => {
+  const deleted = await runtime.parts.bots.records.delete(params, false, async (stored) => {
     refuseUnsavedFolderDrafts(runtime.parts.host.requireStore(), stored.folderWorkspaceId)
     await composioBotsOf(runtime).willDelete(stored.id)
     await forgetDeletedBotTools(runtime, stored)

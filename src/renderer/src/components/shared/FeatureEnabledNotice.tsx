@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 
 type NoticeAction = { label: string; onClick: () => void }
@@ -8,17 +7,13 @@ export function FeatureEnabledNotice({
   description,
   settings,
   turnOff,
-  gotIt,
-  saving = false,
-  children
+  gotIt
 }: {
   title: string
   description: string
   settings: NoticeAction
   turnOff: NoticeAction
   gotIt: NoticeAction
-  saving?: boolean
-  children?: ReactNode
 }): React.JSX.Element {
   return (
     <div
@@ -30,28 +25,20 @@ export function FeatureEnabledNotice({
         <p className="mt-1.5 leading-[1.45] text-(--notice-description) [overflow-wrap:anywhere]">
           {description}
         </p>
-        {children}
         <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <Button
             type="button"
             variant="link-underlined"
             size="inlineInherit"
-            disabled={saving}
             onClick={settings.onClick}
           >
             {settings.label}
           </Button>
           <div className="ml-auto flex gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={saving}
-              onClick={turnOff.onClick}
-            >
+            <Button type="button" variant="secondary" size="sm" onClick={turnOff.onClick}>
               {turnOff.label}
             </Button>
-            <Button type="button" size="sm" disabled={saving} onClick={gotIt.onClick}>
+            <Button type="button" size="sm" onClick={gotIt.onClick}>
               {gotIt.label}
             </Button>
           </div>

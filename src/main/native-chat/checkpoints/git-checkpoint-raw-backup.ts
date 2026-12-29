@@ -6,12 +6,16 @@ import {
   copyFileNoFollow,
   filesHaveSameBytes,
   findLinkedParent,
+  linkedParentIdentity,
+  isUnreadableLinkError,
+  UNREADABLE_LINK_FINGERPRINT,
   gitPathFingerprint,
   pathStatFingerprint,
   resolveContainedHostTarget,
   snapshotDirectoryTree,
   snapshotPolicyFilesForPath
 } from './git-checkpoint-file-identity'
+import { writeBackupFileList } from './git-checkpoint-backup-file-list'
 import {
   rollbackBackupEntries,
   type BackupEntry,
@@ -34,6 +38,7 @@ export type ApprovedDirectorySnapshot = {
 export class RawWorkspaceBackup {
   private readonly entries = new Map<string, BackupEntry>()
   private readonly verified = new Set<string>()
+  private readonly linkedParents = new Map<string, string | null>()
   private counter = 0
 
   private constructor(
@@ -96,9 +101,21 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
+      if (isUnreadableLinkError(error, hostPath)) {
+        this.entries.set(hostPath, {
+          ...loc,
+          kind: 'symlink',
+          target: null,
+          preFingerprint: UNREADABLE_LINK_FINGERPRINT,
+          ...extra
+        })
+        return
       }
+      // Rollback deletes what it finds at a path recorded as absent.
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+      await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
       this.entries.set(hostPath, {
         ...loc,
         kind: 'absent',
@@ -161,14 +178,24 @@ export class RawWorkspaceBackup {
       if (!ancestor) {
         throw new Error(`Unsafe or out-of-workspace ancestor path during restore: ${current}`)
       }
-      try {
-        const info = await lstat(ancestor.hostPath)
-        if (!info.isDirectory()) {
-          await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
-          return true
+      const isDirectory = await lstat(ancestor.hostPath).then(
+        (info) => info.isDirectory(),
+        (error: unknown) => {
+          if (isUnreadableLinkError(error, ancestor.hostPath)) {
+            return false
+          }
+          if (!isDefinitiveAbsence(error)) {
+            throw error
+          }
+          return null
         }
-      } catch {
+      )
+      if (isDirectory === null) {
         return false
+      }
+      if (!isDirectory) {
+        await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
+        return true
       }
     }
     return false
@@ -191,7 +218,10 @@ export class RawWorkspaceBackup {
     let info: Awaited<ReturnType<typeof lstat>>
     try {
       info = await lstat(hostPath, { bigint: true })
-    } catch {
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
       return 'missing'
     }
     if (
@@ -204,6 +234,12 @@ export class RawWorkspaceBackup {
       return 'changed'
     }
     await assertParentContainedInRoot(hostBaseDir, hostPath)
+    const folder = path.dirname(hostPath)
+    let linkedParent = this.linkedParents.get(folder)
+    if (linkedParent === undefined) {
+      linkedParent = await linkedParentIdentity({ hostBaseDir, hostPath })
+      this.linkedParents.set(folder, linkedParent)
+    }
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     await rename(hostPath, backupPath)
     const recordMoved = () => {
@@ -218,6 +254,7 @@ export class RawWorkspaceBackup {
         wslDistro,
         kind: 'moved',
         backupPath,
+        linkedParent,
         ...(commitOid ? { commitOid } : {}),
         ...(expectedBlobOid ? { expectedBlobOid } : {})
       })
@@ -285,6 +322,10 @@ export class RawWorkspaceBackup {
     assertFolderHolds?: () => Promise<void>
   ): Promise<{ failed: number; errors: unknown[] }> {
     return rollbackBackupEntries([...this.entries.values()], assertFolderHolds)
+  }
+
+  writeFileList(showPath: (hostPath: string) => string): Promise<void> {
+    return writeBackupFileList(this.backupDir, [...this.entries.values()], showPath)
   }
 
   async cleanup(): Promise<void> {

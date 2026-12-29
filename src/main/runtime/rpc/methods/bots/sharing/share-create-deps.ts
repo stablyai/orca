@@ -11,13 +11,13 @@ export function botShareCreateDeps(
 ): BotShareCreateDeps {
   return {
     bots: {
-      create: (params, origin) => runtime.bots.create(params, origin),
-      setAvatarImage: (botId, bytes) => runtime.bots.setAvatarImage(botId, bytes),
+      create: (params, origin) => runtime.parts.bots.records.create(params, origin),
+      setAvatarImage: (botId, bytes) => runtime.parts.bots.records.setAvatarImage(botId, bytes),
       discardUnfinished: (botId) => discardInstalledBot(runtime, botId)
     },
     filesystem: localBotHomeFilesystem,
     botsRoot: () => botsRootFolder(),
-    reviewed: async (reviewId) => (await runtime.botShares()).reviewed(reviewId),
+    reviewed: async (reviewId) => (await runtime.parts.bots.botShares()).reviewed(reviewId),
     createPausedSchedule: async (bot, schedule) => {
       await runtime.createAutomation(
         {

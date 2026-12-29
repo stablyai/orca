@@ -183,6 +183,12 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it('keeps every closing tag when a nested title has a lone backtick', () => {
+    const source =
+      '<details><summary>Outer</summary>\n\n<details><summary>Use `</summary><p>Body</p></details> and ` outside\n\n</details>'
+    expect(roundTripMarkdown(source)).toBe(source)
+  })
+
   it('keeps tags in quoted and list code inside a collapsible section', () => {
     for (const code of [
       '> ~~~html\n> <p>one<br>two</p>\n> ~~~',

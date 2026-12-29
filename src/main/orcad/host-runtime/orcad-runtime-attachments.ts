@@ -180,7 +180,7 @@ export function registerOrcadRuntimeShutdownSteps(
   // Run after RPC stops and before final profile flush; capture live agent resume records for restarts.
   registerCleanup(() => persistLocalQuitResumeRecords(runtime.parts.resume, store))
   // Run after RPC stops; later dismissal records save synchronously until exit.
-  registerCleanup(() => runtime.closeNotificationDismissals())
+  registerCleanup(() => runtime.parts.events.mobileNotifications.closeDismissals())
   // Stop recovery retries before final profile flush.
   registerCleanup(() => runtime.parts.mail.stopRestoredMailRedrive())
   registerCleanup(() => runtime.parts.workers.stopLegacyWorkerTerminalRecovery())

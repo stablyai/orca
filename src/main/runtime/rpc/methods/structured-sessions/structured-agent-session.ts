@@ -165,7 +165,11 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
       // A teammate sleeps their own list's chats in their agent's Home; the owner sleeps them all.
-      const list = callerListIn(ctx.runtime.bots.list(), params.workspaceId, ctx.callerScope)
+      const list = callerListIn(
+        ctx.runtime.parts.bots.records.list(),
+        params.workspaceId,
+        ctx.callerScope
+      )
       const member =
         list === 'host'
           ? undefined
@@ -284,11 +288,11 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       requireStructuredCleanupHost(ctx)
       const base = subscriptionBaseFor(ctx, params.sessionId)
       if (params.subscriptionId) {
-        ctx.runtime.cleanupSubscription(`${base}:${params.subscriptionId}`)
+        ctx.runtime.parts.events.subscriptions.cleanup(`${base}:${params.subscriptionId}`)
         return { unsubscribed: true }
       }
-      ctx.runtime.cleanupSubscription(base)
-      ctx.runtime.cleanupSubscriptionsByPrefix(`${base}:`)
+      ctx.runtime.parts.events.subscriptions.cleanup(base)
+      ctx.runtime.parts.events.subscriptions.cleanupByPrefix(`${base}:`)
       return { unsubscribed: true }
     }
   }),
