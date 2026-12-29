@@ -1,5 +1,4 @@
 import { translate } from '../../i18n/mobile-i18n'
-import type { ProjectBoard } from './use-project-board'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import {
@@ -23,17 +22,30 @@ import {
   githubProjectViewListRead,
   githubProjectViewTableRead
 } from './mobile-task-project-board-operations'
+import type { ProjectBoardRepositories } from './use-project-board-repositories'
+import type { ProjectBoardRows } from './use-project-board-rows'
+import type { ProjectBoardSettings } from './use-project-board-settings'
+import type { ProjectBoardState } from './use-project-board-state'
 
 export function useMobileTasksProjectLoadingActions(
-  model: TaskPaginationActionsModel,
-  board: ProjectBoard
+  model: Pick<
+    TaskPaginationActionsModel,
+    'client' | 'connState' | 'taskStateHydrated' | 'tasksSupported'
+  > &
+    ProjectBoardState &
+    Pick<ProjectBoardRepositories, 'activeGitHubProject' | 'activeGitHubProjectHost'> &
+    Pick<ProjectBoardRows, 'activeGitHubProjectViewId'> &
+    Pick<ProjectBoardSettings, 'persistGitHubProjectSettings'>
 ) {
   const {
     activeGitHubProject,
     activeGitHubProjectHost,
     activeGitHubProjectViewId,
+    client,
+    connState,
     githubProjectPasteInput,
     githubProjectSettings,
+    persistGitHubProjectSettings,
     setAppliedGithubProjectSearch,
     setGithubProjectError,
     setGithubProjectLoading,
@@ -45,16 +57,10 @@ export function useMobileTasksProjectLoadingActions(
     setGithubProjectTable,
     setGithubProjectViews,
     setGithubProjects,
+    setGithubProjectsLoad,
     setPendingGitHubProjectViewSelection,
     setShowGitHubProjectPicker,
-    setShowGitHubProjectViewPicker
-  } = board
-  const {
-    client,
-    connState,
-    loadTasks,
-    persistGitHubProjectSettings,
-    repoListReload,
+    setShowGitHubProjectViewPicker,
     taskStateHydrated,
     tasksSupported
   } = model
@@ -64,17 +70,37 @@ export function useMobileTasksProjectLoadingActions(
   const projectAddRef = useRef(0)
   // The same for table loads: only the latest load writes the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
+  // Catalog replies may land in any order: only the newest load reports an error, and only a newer good list replaces a list.
+  const projectListLoadRef = useRef({ started: 0, landed: 0 })
   const loadGitHubProjects = useCallback(async (): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported) {
       return
     }
+    const loads = projectListLoadRef.current
+    const load = ++loads.started
+    setGithubProjectsLoad('loading')
     setGithubProjectError('')
     setGithubProjectPartialFailures([])
-    const reply = await githubProjectListRead.request(client, {})
-    const result = githubProjectListRead.interpret(reply)
-    if (!result.ok) {
-      throw new Error(result.error.message)
+    let result: ReturnType<typeof githubProjectListRead.interpret>
+    try {
+      result = githubProjectListRead.interpret(await githubProjectListRead.request(client, {}))
+      if (!result.ok) {
+        throw new Error(result.error.message)
+      }
+    } catch (err) {
+      if (load < loads.started) {
+        return
+      }
+      setGithubProjectsLoad('failed')
+      throw err
     }
+    if (load === loads.started) {
+      setGithubProjectsLoad('idle')
+    }
+    if (load < loads.landed) {
+      return
+    }
+    loads.landed = load
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the owner/ownerType/number a project is keyed by plus the `title` the picker search lowercases, and types the rest; `id`, `url` and `source` are declared non-optional by GitHubProjectSummary but absent from the reply main records, so defaulting them here would put bytes in the picker's state the host never sent.
     setGithubProjects(result.projects as GitHubProjectSummary[])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same shape rule for the per-org banner rows.
@@ -351,21 +377,12 @@ export function useMobileTasksProjectLoadingActions(
     tasksSupported
   ])
 
-  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
-  const refreshTasks = useCallback(() => {
-    void repoListReload().catch(() => {})
-    void loadTasks({ silent: true, wakeWslDistro: true })
-  }, [loadTasks, repoListReload])
   return {
-    ...model,
     loadGitHubProjects,
     loadGitHubProjectViews,
     loadGitHubProjectTable,
     commitGitHubProjectView,
     selectGitHubProject,
-    resolveGitHubProjectFromInput,
-    refreshTasks
+    resolveGitHubProjectFromInput
   }
 }
-
-export type ProjectLoadingActionsModel = ReturnType<typeof useMobileTasksProjectLoadingActions>

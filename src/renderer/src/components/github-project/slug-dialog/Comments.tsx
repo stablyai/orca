@@ -10,6 +10,10 @@ import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import { projectViewSourceScope } from '@/store/github/cache/cache-identity'
+import { githubWorkItemTargetKey } from '#shared/github/work-items/work-item-target'
+import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -171,23 +175,26 @@ function CommentRow({
 }
 
 export function NewCommentForm({
-  owner,
-  repo,
-  host,
-  number,
+  projectOrigin,
   sourceTarget,
   onAdded
 }: {
-  owner: string
-  repo: string
-  host?: string
-  number: number
+  projectOrigin: GitHubWorkItemProjectOrigin
   sourceTarget: RuntimeClientTarget
   onAdded: (c: PRComment) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [draft, setDraft] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const { owner, repo, host, number, type } = projectOrigin
+  const item = githubWorkItemTargetKey({ repository: projectOrigin, type, number })
+  // Slug requests can use a different GitHub login from a registered repo.
+  const {
+    body: draft,
+    setBody: setDraft,
+    sending: submitting,
+    send
+  } = useUnsentReviewText(
+    `github-project\0${projectViewSourceScope(sourceTarget)}\0${item}\0comment`
+  )
   const field = useCommentField(draft)
   const draftLabel = t(
     'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
@@ -214,8 +221,7 @@ export function NewCommentForm({
             if (bodyState.status !== 'ready') {
               return
             }
-            setSubmitting(true)
-            try {
+            await send(async () => {
               const res = await gitHubSlugApiForTarget(sourceTarget).addIssueCommentBySlug({
                 owner,
                 repo,
@@ -226,13 +232,11 @@ export function NewCommentForm({
               })
               if (!res.ok) {
                 toast.error(projectViewErrorMessage(res.error))
-                return
+                return false
               }
               onAdded(res.comment)
-              setDraft('')
-            } finally {
-              setSubmitting(false)
-            }
+              return true
+            }).catch((err: unknown) => console.error('Failed to post the comment:', err))
           }}
         >
           <Send className="mr-1 size-3.5" />{' '}

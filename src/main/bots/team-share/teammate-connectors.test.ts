@@ -36,6 +36,8 @@ import { beginLarkRegistration } from '../../lark/lark-register-client'
 import { LarkApiError } from '../../lark/lark-http-transport'
 import { startTelegramPairing } from '../../telegram/telegram-setup-service'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
+import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
+import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
@@ -126,7 +128,7 @@ const device: BotShareDevice = {
   botId: AGENT.id,
   accountId: 'acct-mate'
 }
-const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
+const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
 
 let runtime: OrcaRuntimeService
 let dispatcher: RpcDispatcher
@@ -139,6 +141,7 @@ function fake<T>(value: unknown): T {
 
 const hasBots = (...bots: Bot[]) => vi.mocked(runtime.parts.bots.records.list).mockReturnValue(bots)
 beforeEach(() => {
+  runBotsDbWorkerInProcess()
   runtime = new OrcaRuntimeService(
     fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
   )
@@ -154,6 +157,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  closeBotsDbStores()
   vi.restoreAllMocks()
 })
 

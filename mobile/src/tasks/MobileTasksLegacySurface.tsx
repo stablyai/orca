@@ -50,6 +50,7 @@ import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
+import { resolveGitHubPRMergeMethods } from '../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
 import { useSendTaskToBot } from '../bots/send-to-bot/use-send-task-to-bot'
 import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-project'
 
@@ -73,7 +74,7 @@ export function MobileTasksLegacySurface({
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
-  const sendToBot = useSendTaskToBot(screen)
+  const sendToBot = useSendTaskToBot(screen, projectRow)
   const {
     error,
     githubMode,
@@ -101,7 +102,7 @@ export function MobileTasksLegacySurface({
     toggleGitLabStatus
   } = screen
   const { githubProjectTable } = projectBoard
-  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr } = projectRow
+  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <MobileTasksItemDetailPush
@@ -201,7 +202,12 @@ export function MobileTasksLegacySurface({
 
           <MobileTasksOfflineBanner model={screen} />
 
-          {renderMobileTasksListSurface(boardScreen, colorScheme, bottomBarHeight)}
+          {renderMobileTasksListSurface(
+            boardScreen,
+            setProjectRowItem,
+            colorScheme,
+            bottomBarHeight
+          )}
 
           {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
         </View>
@@ -231,7 +237,7 @@ export function MobileTasksLegacySurface({
           colorScheme={colorScheme}
         />
 
-        {renderMobileTasksProjectMissingRepoDrawer(screen, addProject)}
+        {renderMobileTasksProjectMissingRepoDrawer(screen, projectRow, addProject)}
 
         {renderMobileTasksProjectDetailDrawer(
           projectRowSheet,
@@ -279,7 +285,8 @@ export function MobileTasksLegacySurface({
             mergeMethodTaskItem
               ? (mergeMethodTaskItem.item.provider === 'gitlab'
                   ? (['merge', 'squash', 'rebase'] as const)
-                  : (['squash', 'merge', 'rebase'] as const)
+                  : resolveGitHubPRMergeMethods(mergeMethodTaskItem.item.source.mergeMethodSettings)
+                      .methods
                 ).map((method) => ({
                   label:
                     mergeMethodTaskItem.item.provider === 'gitlab' && method === 'merge'

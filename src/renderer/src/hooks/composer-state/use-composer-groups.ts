@@ -192,11 +192,10 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   })
   const branchStartPointActions = useBranchStartPointActions({
     initialTargetState,
+    runtimeTargetSelection,
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
-    githubSourceApplication,
-    sourceIdentityActions,
     targetChangeActions
   })
   const githubProviderSelection = useGitHubProviderSelection({
@@ -279,6 +278,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState,
     setupAgentStartupPolicy,
+    setupScript,
     sparseCheckout,
     multipleCreateReset,
     quickSubmitPreparation

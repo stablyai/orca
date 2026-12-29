@@ -84,7 +84,7 @@ type Props = {
   onReturnToTail: () => void
 }
 
-// End anchoring preserves position when history prepends; restore after below-reader changes only at rest or on regroup.
+// End anchoring handles prepends. Scroll writes during a WebKit fling stop its momentum.
 export function MobileNativeChatPageList({
   ref,
   itemJump,
@@ -200,17 +200,23 @@ export function MobileNativeChatPageList({
     askToFill.current = onUnderfilled
   })
 
-  const write = useCallback((s: MobileNativeChatScrollNode, to: number) => {
+  const write = useCallback((s: MobileNativeChatScrollNode, to: number, layoutFrom?: number) => {
     const top = Math.min(0, Math.max(to, s.clientHeight - s.scrollHeight))
     if (Math.abs(top - s.scrollTop) >= 0.5) {
       s.scrollTop = top
       own.current = s.scrollTop
+      // A coalesced event includes reader movement on both sides of a layout adjustment.
+      const pending = layoutFrom === undefined ? 0 : layoutFrom - scrollMotion.current.top
+      scrollMotion.current.top = own.current - pending
+    } else if (layoutFrom === undefined && sendPin.easing()) {
+      own.current = s.scrollTop
     }
   }, [])
 
-  const { notePlace, keepPlace, forgetPlace } = useMobileNativeChatPlaceKeeper({
+  const { notePlace, noteScroll, keepPlace, forgetPlace } = useMobileNativeChatPlaceKeeper({
     latest,
     roots,
+    rowBox,
     isFollowing,
     resting,
     write,
@@ -354,7 +360,7 @@ export function MobileNativeChatPageList({
       if (!resting() && !scrollWritesStopMomentum()) {
         const top = s.scrollTop
         s.scrollTop = top - 1
-        write(s, top)
+        write(s, top, top)
       }
     }
     // Track bottom-spacer shrink (not `last` index) so history prepends do not look like below-viewport mounts.
@@ -384,6 +390,10 @@ export function MobileNativeChatPageList({
       if (!s) {
         return
       }
+      if (own.current !== null && sendPin.easing()) {
+        // Rows undrawn or folded mid-ease shorten the chat, and the browser clamps our write to its new top.
+        own.current = Math.max(own.current, Math.min(0, s.clientHeight - s.scrollHeight))
+      }
       const byReader = own.current === null || Math.abs(s.scrollTop - own.current) >= 1
       // RN Web repeats the last scroll event 100 ms after scrolling stops; keep our write so that repeat is ours too.
       if (byReader) {
@@ -403,7 +413,7 @@ export function MobileNativeChatPageList({
         hold()
       }
       if (byReader) {
-        notePlace(s, rowBox())
+        noteScroll(s)
       }
       drawAndFetch(s)
     },
@@ -414,8 +424,7 @@ export function MobileNativeChatPageList({
       isFollowing,
       hold,
       unhold,
-      notePlace,
-      rowBox,
+      noteScroll,
       drawAndFetch,
       sendPin,
       slack,
