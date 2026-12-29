@@ -11,6 +11,7 @@ import {
   BrowserClientFileChannelWriteResult
 } from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
 import { normalizeBrowserDownloadFilename } from '#shared/browser/downloads/browser-download-filename'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
@@ -71,8 +72,9 @@ function fileChannelFilename(filename: string): string {
   if (filename.length <= maxLength) {
     return filename
   }
-  // Use portable character rules but the channel's UTF-16 limit. The host fits it to disk.
-  return normalizeBrowserDownloadFilename(filename, 'win32', { maxLength, countsBytes: false })
+  // An extension can supply a huge relative path. Bound main-thread work at the basename end.
+  const tail = sliceTailAtCodeUnitLimit(filename, 4096)
+  return normalizeBrowserDownloadFilename(tail, 'win32', { maxLength, countsBytes: false })
 }
 
 /** Streams a finished staged download to its host; resolves where the host saved it. */
