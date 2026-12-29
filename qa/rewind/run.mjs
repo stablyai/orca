@@ -384,6 +384,12 @@ if (PHASE === 'modes') {
       verdict(`modes: ${ignored ? '3d a folder of root (700), data/* ignored' : '3c a folder of root (700), not ignored'}, two messages`, row === 'ready' && row2 === 'ready' && r.ok === true && r2.ok === true && same && mine() === before && look() === was && !left.length, { row, row2, restore: r, restore2: r2, filesAsBefore: mine() === before, rootFolder: look() === was ? 'untouched' : 'CHANGED', differ: mine() === before ? [] : mine().split('\n').filter((x) => !before.includes(x)), left, git, warnings: c.warnings })
     } finally { asRoot(`rm -rf ${p}/${S}`) }
   })
+  // The closed folder is recorded at the message; the agent renames its parent and it is still closed at the rewind.
+  await guarded('wrap home', async () => {
+    const p = setup('wrap'), c = chat(unc(p)); sh(`cd ${p}; mkdir -p wrap/c; echo 'of the user' > wrap/c/mine; echo open > wrap/open; sleep 2.2; chmod 000 wrap/c`); await c.capture(); const row = (await c.row())?.status ?? 'missing'; sh(`cd ${p}; mv wrap wrap2; echo agent > a.txt; echo agent > agent-new.txt`); const r = await c.restore()
+    const all = sh(`cd ${p}; find . \\( -path ./.git/objects -o -path ./.git/hooks \\) -prune -o -print 2>/dev/null | grep -E 'wrap|/c$|mine|orca-rewind' || true`).trim().split('\n'), closed = all.filter((x) => /\/c$/.test(x)); for (const x of closed) sh(`cd ${p}; stat -c '%a %n' '${x}'; chmod 755 '${x}'`); const mine = closed.map((x) => x + ' = ' + cat(p, x + '/mine')), hidden = closed.some((x) => x.startsWith('./.git/'))
+    verdict('modes: wrap in /home, the agent renames the parent of the closed folder', row !== 'ready' ? null : !hidden && mine.some((x) => x.endsWith(' = of the user')), { row, restore: r, closedFolderNow: mine, all, a: cat(p, 'a.txt'), agentFile: cat(p, 'agent-new.txt'), warnings: c.warnings })
+  })
   await guarded('rewind 000', async () => {
     const p = setup('r'), c = chat(unc(p)); await c.capture(); const row = (await c.row())?.status; sh(`cd ${p}; echo agent > a.txt; echo agent > d/f; chmod 000 d`); const git = said(p), r = await c.restore(); sh(`chmod 755 ${p}/d`); const a = cat(p, 'a.txt'), f = cat(p, 'd/f'), left = leftovers(p)
     verdict('modes: checkpoint saved, the folder is chmod 000 at the rewind', row !== 'ready' ? null : r.reason === 'file-restore-failed' && a === 'agent' && f === 'agent', { a, 'd/f': f, row, restore: r, left, git, warnings: c.warnings })
@@ -410,6 +416,13 @@ if (PHASE === 'modes') {
     const p = lfsSetup(`deny-${n}-${lfs}`, lfs), d = join(p, 'd'); if (other) writeFileSync(join(p, 'lf.txt'), 'edited too\n'); await sleep(2500)
     const c = chat(p, 'one', null), denied = acl(d, '/deny', me + ':(OI)(CI)(R)'), read = readable(d), git = winSaid(p); await c.capture(); const row = (await c.row())?.status ?? 'missing', undone = acl(d, '/remove:d', me); writeFileSync(join(p, 'a.txt'), 'agent\r\n'); const r = await c.restore(), f = text(join(d, 'f'))
     verdict(`modes: 7 tracked folder on C:, reading denied while the checkpoint is taken, ${other ? 'another file edited too' : 'nothing else edited'}${lfs ? ', LFS filter' : ''}`, read === 'f' ? null : f === 'edited by the user' && r.reason === 'checkpoint-unavailable', { userEdit: f, readWhileDenied: read, denied, undone, row, restore: r, git, warnings: c.warnings })
+  })
+  await guarded('wrap windows', async () => {
+    const p = winSetup('wrap'), u = join(p, 'wrap', 'c'); mkdirSync(u, { recursive: true }); writeFileSync(join(u, 'mine'), 'of the user\n'); writeFileSync(join(p, 'wrap', 'open'), 'open\n'); await sleep(2500)
+    const c = chat(p, 'one', null), denied = acl(u, '/deny', me + ':(OI)(CI)(R)'), read = readable(u); await c.capture(); const row = (await c.row())?.status ?? 'missing'; fs.renameSync(join(p, 'wrap'), join(p, 'wrap2')); writeFileSync(join(p, 'a.txt'), 'agent\r\n'); writeFileSync(join(p, 'agent-new.txt'), 'agent\r\n'); const r = await c.restore()
+    const walk = (d, rel = '') => { let l = []; try { l = readdirSync(d, { withFileTypes: true }) } catch {} return l.flatMap((e) => (rel === '.git/' && /^(objects|hooks)$/.test(e.name) ? [] : e.isDirectory() ? [rel + e.name + '/', ...walk(join(d, e.name), rel + e.name + '/')] : [rel + e.name])) }
+    const all = walk(p).filter((x) => /wrap|\/c\/$|^c\/$|orca-rewind/.test(x)), closed = all.filter((x) => /(^|\/)c\/$/.test(x)); for (const x of closed) acl(join(p, x), '/remove:d', me); const mine = closed.map((x) => x + ' = ' + text(join(p, x, 'mine'))), hidden = closed.some((x) => x.startsWith('.git/'))
+    verdict('modes: wrap on C:, the agent renames the parent of the closed folder', read === 'mine' || row !== 'ready' ? null : !hidden && mine.some((x) => x.endsWith(' = of the user')), { row, readWhileDenied: read, denied, restore: r, closedFolderNow: mine, all, a: text(join(p, 'a.txt')), agentFile: text(join(p, 'agent-new.txt')), warnings: c.warnings })
   })
   for (const lfs of [false, true]) for (const still of [false, true]) await guarded(`windows untracked deny ${still} ${lfs}`, async () => {
     const p = lfsSetup(`udeny-${still}-${lfs}`, lfs), u = join(p, 'u'); mkdirSync(u); writeFileSync(join(u, 'mine'), 'of the user\n'); await sleep(2500)
