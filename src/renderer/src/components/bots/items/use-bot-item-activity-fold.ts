@@ -217,7 +217,14 @@ export function useBotItemActivityFold({
       return
     }
     const onExpand = (event: Event): void => {
-      const eventId = (event as CustomEvent<{ eventId?: string }>).detail?.eventId
+      const detail: unknown = event instanceof CustomEvent ? event.detail : null
+      const eventId =
+        typeof detail === 'object' &&
+        detail !== null &&
+        'eventId' in detail &&
+        typeof detail.eventId === 'string'
+          ? detail.eventId
+          : undefined
       if (!eventId || !earlierCommentIdsRef.current.has(eventId)) {
         return
       }

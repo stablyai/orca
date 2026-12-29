@@ -43,6 +43,8 @@ export function useBotItemActivityFollow(args: {
   const offset = useRef(0)
   const viewHeight = useRef(0)
   const contentHeight = useRef(0)
+  const lastScrollViewHeight = useRef(0)
+  const lastScrollContentHeight = useRef(0)
   const userScrolledScope = useRef<string | null>(null)
   const [userScrolledInScope, setUserScrolledInScope] = useState<string | null>(null)
   const markUserScrolled = useCallback(() => {
@@ -107,14 +109,16 @@ export function useBotItemActivityFollow(args: {
     (event: { nativeEvent: MobileScrollTailMetrics }) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
       const prevOffset = offset.current
-      const prevContentHeight = contentHeight.current
-      const prevViewHeight = viewHeight.current
+      const prevContentHeight = lastScrollContentHeight.current
+      const prevViewHeight = lastScrollViewHeight.current
       // A sent comment grows the page and shrinks its box: a scroll event told after that isn't the reader's.
       const resized =
         contentSize.height !== prevContentHeight || layoutMeasurement.height !== prevViewHeight
       offset.current = contentOffset.y
       viewHeight.current = layoutMeasurement.height
       contentHeight.current = contentSize.height
+      lastScrollViewHeight.current = layoutMeasurement.height
+      lastScrollContentHeight.current = contentSize.height
       const max = Math.max(0, contentSize.height - layoutMeasurement.height)
       const own = centring.current?.scope === scopeKey ? centring.current : null
       const step = own ? centringStep(own, contentOffset.y, max) : 'reader'

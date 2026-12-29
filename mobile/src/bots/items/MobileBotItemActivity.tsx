@@ -44,6 +44,7 @@ import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
+import { usePhoneAccountOn } from '../../account/phone-account'
 
 const ICON = 14
 
@@ -147,6 +148,12 @@ export function MobileBotItemActivity({
     hasEarlier === true &&
     waitingOn !== undefined &&
     !events.some((event) => event.id === waitingOn)
+  const viewerAccountId = usePhoneAccountOn()?.account?.userId ?? null
+  const scrollViewer = {
+    shareViewer: viewer.shareViewer,
+    viewerAccountId,
+    isPairedViewer: true
+  }
   const { lastReplyView, nextFold, earlier, recent, expandFromIndex } = resolveMobileActivityFold({
     entries: visibleEntries,
     liveAsk,
@@ -154,7 +161,7 @@ export function MobileBotItemActivity({
     initialScrollPositionReady,
     waitingLoading,
     readerMoved,
-    viewer,
+    viewer: scrollViewer,
     foldVisit
   })
   // Target comes from pre-fold visible entries so folding the viewer's last reply never maps to 'top'.

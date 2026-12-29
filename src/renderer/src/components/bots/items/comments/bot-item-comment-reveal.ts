@@ -287,6 +287,10 @@ export function useScrollToInitialBotItemQuestion(
       const targetKey =
         initialTarget.kind === 'entry' ? `entry:${initialTarget.entryKey}` : initialTarget.kind
       if (readerMoved.current) {
+        const card = questionCard(scrollRef.current, questionId)
+        if (card && leftAt.current !== null) {
+          scrollMessageToTop(card, undefined, leftAt.current)
+        }
         settled.current = { targetKey, final: true }
         return
       }

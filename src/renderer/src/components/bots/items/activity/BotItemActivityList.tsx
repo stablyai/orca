@@ -296,8 +296,8 @@ export function BotItemActivityList({
   }
   // A reply's quote leads to its question, focused so Tab goes on from there.
   const jump = useCallback(
-    (eventId: string): void => revealBotItemComment(listRef.current, eventId, 'focus'),
-    []
+    (eventId: string): void => revealBotItemComment(windowListRef.current, eventId, 'focus'),
+    [windowListRef]
   )
   const unanswered = pending?.shown.at(-1)?.event ?? botItemUnansweredComment(events)
   // Null while the early question stands alone and nothing was sent: the read says what was there before.
