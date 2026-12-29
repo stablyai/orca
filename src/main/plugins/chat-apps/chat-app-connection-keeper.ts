@@ -164,10 +164,12 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   }
 
   /** `id`: a new login for that account. When its login is lost it connects anew, but only the
-   *  same account and while the bot still lists it: a page left open must not bring back what was removed. */
+   *  same account and while the bot still lists it: a page left open must not bring back what was removed.
+   *  `owner`: who signed in, for an account that has none yet. */
   async connectListed(
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId' | 'login'>,
-    id?: string
+    id?: string,
+    owner?: ChatIncoming['sender']
   ): Promise<ConnectorPluginClaim | ConnectorPluginRefusal> {
     const known = id === undefined ? undefined : this.listed(input.botId, id)
     const bot = this.deps.bot(input.botId)
@@ -181,6 +183,10 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       return listedRefusal(result)
     }
     this.claimCodes.expire(result.account)
+    const record = this.deps.store.rows[result.account]
+    if (owner && record && !record.owner) {
+      await this.own(record, owner)
+    }
     const row = this.list().find(({ account }) => account === result.account)
     const claim = row && this.claimState(input.botId, row.listedId)
     return claim ?? { status: 'refused', reason: 'gone' }
@@ -197,11 +203,20 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     if (this.claimCodes.check(record.account, text) !== 'match') {
       return false
     }
-    const { id, name } = sender
+    await this.own(record, sender)
+    return true
+  }
+
+  private async own(record: ChatAppAccount, { id, name }: ChatIncoming['sender']): Promise<void> {
     await this.deps.store.update(record.account, { owner: { id, ...(name ? { name } : {}) } })
     await this.updateBot(record.botId)
     this.deps.onStateChanged?.()
-    return true
+  }
+
+  /** What an account signs in with today; its plugin may need it to sign in again. */
+  loginOf(botId: string, id: string): ChatLogin | undefined {
+    const row = this.listed(botId, id)
+    return row && this.deps.store.rows[row.account]?.login
   }
 
   repliesFilled(): void {

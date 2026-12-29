@@ -44,7 +44,7 @@ class FakeWorkerProcess extends EventEmitter {
 }
 
 type WorkerApi = {
-  chat: { register(id: string, app: { connect: PluginConnect }): void }
+  chat: { register(id: string, app: { connect: PluginConnect; signIn?: PluginSignIn }): void }
   host: { call(method: string, params: unknown): Promise<unknown> }
 }
 
@@ -76,6 +76,13 @@ type PluginChat = {
   chatChanged: (change: unknown) => Promise<void>
 }
 type PluginConnect = (input: { chat: PluginChat; signal: AbortSignal }) => unknown
+
+type PluginSignIn = (input: {
+  fields: Record<string, string>
+  show: (step: unknown) => void
+  ask: (fields: unknown) => Promise<Record<string, string>>
+  signal: AbortSignal
+}) => unknown
 
 const ME = { me: { id: 'scout' }, limits: { text: { max: 4000 } } }
 const POST = { id: '7c1f', chat: 'ops', text: 'Hello Maya' }
@@ -686,5 +693,71 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(seen).toEqual([false])
     expect(handle.chat).toBeUndefined()
     expect(hostCalls).toEqual(['chat.received'])
+  })
+
+  async function signIn(plugin: PluginSignIn, signal = new AbortController().signal) {
+    const { handle } = await startWorker(
+      (orca) => orca.chat.register('my-app', { connect: () => ME, signIn: plugin }),
+      true
+    )
+    const shown: unknown[] = []
+    const answers = [{ password: 'hunter-22' }]
+    const result = handle.chat!.signIn({
+      app: 'my-app',
+      name: 'Scout',
+      fields: { token: 'xoxo-secret' },
+      secrets: ['xoxo-secret'],
+      signal,
+      show: (step) => shown.push(step),
+      ask: async () => answers.pop() ?? new Promise(() => undefined)
+    })
+    return { handle, shown, result }
+  }
+
+  // The window is the only place where a login could be seen by whoever looks on.
+  it('keeps what was typed for a sign-in out of every text, and opens only web pages', async () => {
+    const seen: unknown[] = []
+    const { handle, shown, result } = await signIn(async ({ fields, show, ask }) => {
+      show({ text: `Trying ${fields.token}`, link: 'https://chat.example.com/a' })
+      const { password } = await ask([{ key: 'password', title: 'Password', secret: true }])
+      for (const link of ['file:///etc/hosts', 'my-app://open']) {
+        expect(() => show({ link })).toThrow()
+      }
+      seen.push(password)
+      throw new Error(`no access with ${password} and ${fields.token}`)
+    })
+    expect(handle.chat!.signIns).toEqual(['my-app'])
+    await expect(result).rejects.toThrow('no access with [hidden] and [hidden]')
+    expect(seen).toEqual(['hunter-22'])
+    expect(shown).toEqual([{ text: 'Trying [hidden]', link: 'https://chat.example.com/a' }])
+
+    const wrong = await signIn(() => ({ login: { token: 7, secret: 'abc-secret' } }))
+    await expect(wrong.result).rejects.toThrow(/^signIn\(\) must return a login[^:]*$/)
+  })
+
+  it('ends a question and the sign-in with the window, and takes what comes first', async () => {
+    const window = new AbortController()
+    const ends: string[] = []
+    const closed = await signIn(async ({ ask, signal }) => {
+      await ask([])
+      signal.addEventListener('abort', () => ends.push('signal'))
+      await ask([]).catch(() => ends.push('question'))
+      return { login: { token: 'late' } }
+    }, window.signal)
+    closed.result.catch(() => undefined)
+    await settle()
+    window.abort()
+    await expect(closed.result).rejects.toMatchObject({ code: 'cancelled' })
+    await settle()
+    expect(ends.toSorted()).toEqual(['question', 'signal'])
+
+    let open: Promise<unknown> | undefined
+    const scanned = await signIn(async ({ ask }) => {
+      await ask([])
+      open = ask([]).catch(() => 'ended')
+      return { login: { token: 'scanned' }, owner: { id: 'maya', mail: 'x' } }
+    })
+    expect(await scanned.result).toEqual({ login: { token: 'scanned' }, owner: { id: 'maya' } })
+    expect(await open).toBe('ended')
   })
 })

@@ -13,12 +13,16 @@ import {
   type ChatAppAccount
 } from './chat-app-account-store'
 import { onChatAppPluginsChanged } from './chat-app-plugin-slot'
+import { ChatAppSignIns, type ChatAppSignInInput } from './chat-app-sign-ins'
 import type { ChatAppInboxDeps } from './chat-app-inbox'
 import type { ChatAppOutbox, ChatAppOutboxDeps } from './chat-app-outbox'
 import type {
   ChatAppConnectionKeeper,
   ChatAppConnectionKeeperDeps
 } from './chat-app-connection-keeper'
+
+/** `replaceUnreadable`: the owner gives up the saved logins that nobody can open any more. */
+export type ChatAppConnectInput = ChatAppSignInInput & { replaceUnreadable?: true }
 
 export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnectionKeeper> & {
   /** Rejects when it could not be written down that the bot's accounts go; then they stay. */
@@ -28,6 +32,7 @@ export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnection
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>,
     listedAs?: string
   ) => Promise<ConnectorPluginRefusal | null>
+  signIns: ChatAppSignIns<ChatAppConnectInput>
   /** Something waits in the shared outbox. */
   repliesFilled: () => void
   filesTo: ChatAppOutbox['filesTo']
@@ -125,16 +130,19 @@ export function installChatAppHost(options: {
   )
   // Open pages ask again when a plugin brings, changes or takes a chat app.
   const stopWatching = onChatAppPluginsChanged(() => deps.onStateChanged?.())
+  const signIns = new ChatAppSignIns<ChatAppConnectInput>()
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
     checkLogin: async (input, listedAs) =>
       (await import('./chat-app-login-check')).checkChatAppLogin(input, listedAs, clearPluginData),
+    signIns,
     repliesFilled: () => running?.repliesFilled(),
     filesTo: (externalId) => posts?.filesTo(externalId) ?? null,
     stop: () => {
       stopRemoving()
       stopWatching()
+      signIns.close()
       installed.stop()
     }
   }

@@ -111,11 +111,15 @@ export class FakePlugin {
   }
 
   mentions = false
+  /** Set before the plugin starts again; it then has a `signIn`. */
+  onSignIn: PluginWorkerChatHandle['signIn'] | null = null
   onHistory: PluginChatConnection['history'] = async () => ({ kind: 'unknown' })
 
   private newProcess(): PluginWorkerChatHandle {
     return {
       apps: ['my-app'],
+      signIns: this.onSignIn ? ['my-app'] : [],
+      signIn: (input) => this.onSignIn!(input),
       connect: (input) => this.connect(input),
       holdPosts: async () => () => undefined
     }
