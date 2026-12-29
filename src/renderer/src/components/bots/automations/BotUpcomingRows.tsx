@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
+import { automationPausedBot } from '#shared/automations/automation-paused-bot'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
 import type { UpNextState } from '../../../../../shared/bots/look-around/bot-look-around'
@@ -39,6 +40,7 @@ import {
 import { openBotAutomation } from './bot-automation-open'
 import { botAutomationWhen } from './bot-automation-when'
 import { botErrorMessage } from '../core/bot-presentation'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { ranText, upcomingAt } from './bot-upcoming-copy'
 import { waitRowDetail } from './bot-wait-copy'
@@ -53,7 +55,7 @@ import {
 import { LookAroundRow } from '../look-around/BotLookAroundRow'
 import {
   ICON,
-  paused,
+  pausedState,
   pauseResume,
   PauseResumeButton,
   updateBotReporting
@@ -65,7 +67,8 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
     return null
   }
   const setting = botTidyUp(bot)
-  const rowState = setting.on ? null : paused(t)
+  const canChange = botMemberReason(bot) === null
+  const rowState = pausedState(t, setting.on, bot.paused ? bot : null)
   const time = formatTidyUpTime(setting.at, (date, options) =>
     uiDateTimeFormat(options).format(date)
   )
@@ -76,7 +79,7 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
       icon={<BotRowStateIcon state={rowState} kind={<Moon className={ICON} />} />}
       title={t('bots.upcoming.tidyUp', 'Tidy memory')}
       state={rowState?.label}
-      dimmed={!setting.on}
+      dimmed={rowState !== null}
       card={{
         state: rowState,
         facts: [
@@ -88,23 +91,25 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
           }
         ]
       }}
-      onOpen={() => openBotSettings(bot, 'tidy-up')}
+      onOpen={canChange ? () => openBotSettings(bot, 'tidy-up') : undefined}
       actions={
-        <>
-          <PauseResumeButton item={toggle} />
-          <BotRowMoreMenu
-            groups={[
-              [toggle],
-              [
-                {
-                  icon: <Settings />,
-                  label: t('bots.upcoming.tidySettings', 'Tidy memory settings'),
-                  onSelect: () => openBotSettings(bot, 'tidy-up')
-                }
-              ]
-            ]}
-          />
-        </>
+        canChange ? (
+          <>
+            <PauseResumeButton item={toggle} />
+            <BotRowMoreMenu
+              groups={[
+                [toggle],
+                [
+                  {
+                    icon: <Settings />,
+                    label: t('bots.upcoming.tidySettings', 'Tidy memory settings'),
+                    onSelect: () => openBotSettings(bot, 'tidy-up')
+                  }
+                ]
+              ]}
+            />
+          </>
+        ) : undefined
       }
     />
   )
@@ -157,6 +162,8 @@ function AutomationRow({
   const owner = deletion?.owner ?? null
   const enabled = automationEnabled(automation, saved, owner)
   const membershipState = botAutomationMembershipState(card, membership, t, enabled)
+  const nextAt =
+    enabled && !automationPausedBot({ ...automation, enabled }, [bot]) ? card.nextAt : null
   const trouble = isBotRowTrouble(membershipState)
   const pending = deletion?.pending === true
   if (folded && !trouble && !(pending && deletion?.admittedAsTrouble)) {
@@ -212,16 +219,16 @@ function AutomationRow({
       state={rowState?.label}
       dimmed={rowState?.kind === 'paused'}
       // An event-only row has no next; one whose events won't fire still runs on its schedule.
-      next={!pending && enabled && card.nextAt !== null ? { at: card.nextAt, now } : null}
+      next={!pending && nextAt !== null ? { at: nextAt, now } : null}
       card={{
         state: rowState,
         facts: pending
           ? []
           : [
-              enabled && card.nextAt !== null
+              nextAt !== null
                 ? {
                     label: t('bots.automations.next', 'Next'),
-                    text: `${upcomingAt(card.nextAt, now)} · ${when}`
+                    text: `${upcomingAt(nextAt, now)} · ${when}`
                   }
                 : { text: when },
               ...(card.mark?.kind === 'ran' ? [{ text: ranText(card.mark.at, now) }] : [])
@@ -275,6 +282,7 @@ function WaitRow({
   if (folded) {
     return null
   }
+  const rowState = pausedState(t, true, automationPausedBot(automation, [bot]))
   const cancel = (): void => {
     setCancelling(true)
     void deleteAutomationForTarget(automation, botTarget(bot))
@@ -284,10 +292,14 @@ function WaitRow({
   return (
     <BotPanelRow
       rowKey={`wait:${row.key}`}
-      icon={<Hourglass className={ICON} />}
+      icon={<BotRowStateIcon state={rowState} kind={<Hourglass className={ICON} />} />}
       title={automation.name}
+      state={rowState?.label}
+      dimmed={rowState !== null}
       card={
-        automation.once ? { state: null, facts: [{ text: waitRowDetail(automation.once) }] } : null
+        automation.once
+          ? { state: rowState, facts: [{ text: waitRowDetail(automation.once) }] }
+          : null
       }
       actionsShown={cancelling}
       actions={

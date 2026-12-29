@@ -58,6 +58,7 @@ jobs:
         !/*/
         /.github/actions/
         /config/
+        !/config/reliability-gates.jsonc
         /mobile/pnpm-lock.yaml
         /native/
         /resources/build/icon.ico
@@ -86,9 +87,6 @@ jobs:
         if: github.event_name == 'pull_request' && !github.event.repository.private
         background: true
         shell: bash
-        # One shard can delay the PR for minutes while still exceeding Git's low-speed threshold.
-        env:
-          ORCA_FIRST_FETCH_TIMEOUT: 90s
         run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       - uses: ./.github/actions/install-node-dependencies
@@ -96,6 +94,7 @@ jobs:
           native-runtime: node
           node-version: ${{ matrix.node }}
           cache-electron-package: 'true'
+          restore-xterm-build: ${{ inputs.module_cache == 'shared' }}
 
       - wait: full-source
 

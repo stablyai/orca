@@ -77,7 +77,7 @@ function commandFor(
 function reattachedDuringCheck(handoverPgid?: number) {
   const { runtime } = setupLayoutOwnerRuntime()
   const retired = new Promise<unknown>((resolve) => {
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,
