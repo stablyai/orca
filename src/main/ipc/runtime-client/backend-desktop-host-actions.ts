@@ -459,6 +459,8 @@ export function routeBackendHostSend(
   }
   if (
     (parsed.channel === 'speech:downloadProgress' && parsed.senderId === null) ||
+    parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
+    parsed.channel === 'app:agentSessionUploadRemoved' ||
     parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
     parsed.channel === RATE_LIMIT_UPDATE_CHANNEL

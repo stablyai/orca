@@ -88,6 +88,10 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         }
         return true
       }
+      if (req.call === 'openBotDeepLink') {
+        const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
+        return openBotDeepLink(store, req.args, runtime)
+      }
       if (req.call === 'restoreTerminals') {
         const { restoreTerminalsForWindow } =
           await import('../startup/pty-startup/legacy-worker-renderer-recovery')
