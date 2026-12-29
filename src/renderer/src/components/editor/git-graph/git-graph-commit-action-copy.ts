@@ -35,7 +35,7 @@ export function gitGraphActionMessage(result: GitCommitActionResult): string | u
     return translate('gitGraph.invalidBranchName', HOST_COPY.branchNameInvalid)
   }
   const existingBranch =
-    /^A local branch named (.+) already exists\. Switch to that branch instead\.$/.exec(
+    /^A local branch named (.+) already exists\. Switch to that branch instead\.$/s.exec(
       message ?? ''
     )?.[1]
   if (existingBranch) {
