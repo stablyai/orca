@@ -85,7 +85,9 @@ describe('Lark Stop authority across asynchronous cancellation', () => {
     })
     const seam = new ExternalConversationSeam({
       store: h.store,
-      receipts: new DeliveryReceipts(() => h.ownerDmRuntime.getExistingOrchestrationDb()),
+      receipts: new DeliveryReceipts(() =>
+        h.ownerDmRuntime.parts.orchestration.getExistingOrchestrationDb()
+      ),
       onWorkspaceRemoved: () => () => {},
       readHookRow: (pk) => hookRows.get(pk) ?? null,
       onAgentPaneChange: (fn) => {
@@ -237,7 +239,13 @@ describe('Lark Stop authority across asynchronous cancellation', () => {
       getBots: () => [bot],
       seam: () => seam,
       host: () => h.host,
-      ownerDmChats: runtimeLarkOwnerDmChats({ ...h.ownerDmRuntime, bots: { list: () => [bot] } }),
+      ownerDmChats: runtimeLarkOwnerDmChats({
+        ...h.ownerDmRuntime,
+        parts: {
+          ...h.ownerDmRuntime.parts,
+          bots: { ...h.ownerDmRuntime.parts.bots, records: { list: () => [bot] } }
+        }
+      }),
       credentialStore: credStore,
       stateStore,
       replyJournal: () => h.replyJournal,

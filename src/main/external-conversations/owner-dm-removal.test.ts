@@ -98,7 +98,10 @@ describe('PR #86252 Review 3 Group 1: delayed forgetBot vs replacement bot / new
         host: () => h.host,
         ownerDmChats: runtimeLarkOwnerDmChats({
           ...h.ownerDmRuntime,
-          bots: { list: () => activeBots }
+          parts: {
+            ...h.ownerDmRuntime.parts,
+            bots: { ...h.ownerDmRuntime.parts.bots, records: { list: () => activeBots } }
+          }
         }),
         credentialStore: new LarkCredentialStore(credPath),
         stateStore: new LarkStateStore(statePath),

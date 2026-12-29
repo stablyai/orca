@@ -5,8 +5,8 @@ import {
   type RawGiteaCombinedStatus,
   type RawGiteaPullRequest
 } from './pull-request-mappers'
-import { findPullRequestByHeadFilter } from './pull-request-head-filter'
-import { matchesBranch } from './pull-request-head-ownership'
+import { findPullRequestByHeadFilter, supportsHeadFilter } from './pull-request-head-filter'
+import { matchesBranch, readGiteaPushRepoNames } from './pull-request-head-ownership'
 import {
   findVisibleBranchPullRequest,
   type BranchLookupOptions
@@ -107,7 +107,6 @@ async function findPullRequestByHead(
     sort: 'recentupdate',
     limit: 1
   })
-  // Servers without the filter ignore `head`. An empty list is authoritative either way.
   const first = list[0]
   // A recent comment on an old merged or closed PR can push the open PR past the one-item limit.
   if (first && (first.merged || first.state?.trim().toLowerCase() === 'closed')) {
@@ -216,7 +215,7 @@ export async function getGiteaPullRequestForBranch(
   // Snapshot the base once so a Settings change cannot mix lookups across servers.
   const apiBase = await giteaApiBaseUrlForRepo(repo)
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
-  const findVisible = (pulls: readonly RawGiteaPullRequest[]) =>
+  const findVisible = (pulls: readonly RawGiteaPullRequest[], onUnverifiedFork?: () => void) =>
     findVisibleBranchPullRequest(pulls, {
       apiBase,
       pullsPath,
@@ -224,21 +223,48 @@ export async function getGiteaPullRequestForBranch(
       branchName,
       linkedPRNumber,
       connectionId,
-      options
+      options,
+      onUnverifiedFork
     })
   const scanKey = giteaPullRequestScanKey(repo, apiBase)
-  const findByHeadFilter = () =>
-    findPullRequestByHeadFilter(
+  let hasUnverifiedFork = false
+  const noteUnverifiedFork = () => {
+    hasUnverifiedFork = true
+  }
+  const findByHeadFilter = async () => {
+    const found = await findPullRequestByHeadFilter(
       { apiBase, pullsPath, scanKey, branchName },
       linkedPRNumber,
-      findVisible
+      (pulls) => findVisible(pulls, noteUnverifiedFork)
     )
+    // The shared scan still accepts a recent fork PR.
+    return hasUnverifiedFork ? undefined : found
+  }
   const isInspected = options.active || options.userRefresh
   let direct: RawGiteaPullRequest | null | undefined
   if (branchName && creationBase) {
     const byHead = await findPullRequestByHead(apiBase, pullsPath, branchName)
-    // A stranger's fork PR can hide this branch's own one behind the one-item limit.
-    direct = byHead ? await findVisible([byHead]) : byHead
+    // A stranger's fork PR can hide this branch's own one behind the one-item limit,
+    // so the shared scan decides while the fork is unverified.
+    let isUnverified = false
+    const visible = byHead
+      ? await findVisible([byHead], () => {
+          isUnverified = true
+        })
+      : byHead
+    direct = isUnverified ? undefined : visible
+    if (byHead === null) {
+      // Gitea's head filter omits fork PRs, unlike Forgejo's, so a branch pushed to a fork needs the scan.
+      const pushesTo = await readGiteaPushRepoNames({
+        repoPath,
+        branchName,
+        connectionId,
+        localGitOptions: getHostedReviewLocalGitOptions(options)
+      })
+      const base = `${repo.owner}/${repo.repo}`.toLowerCase()
+      const pushesToFork = pushesTo?.some((name) => name !== base)
+      direct = pushesToFork && !(await supportsHeadFilter(apiBase)) ? undefined : null
+    }
   } else if (branchName && isInspected) {
     // Background cards share the one bounded scan instead of sending a request per branch.
     direct = await findByHeadFilter()
@@ -284,27 +310,37 @@ export async function getGiteaPullRequestForBranch(
       return normalizePullRequest(repo, linked)
     }
   }
+  const reportUndecided = (): null => {
+    if (throwOnFailure) {
+      throw new Error('Gitea pull request scan is incomplete')
+    }
+    return null
+  }
   if (scan?.status === 'capped' && (creationBase || raw === undefined)) {
     const beyondScan = creationBase ? undefined : await findByHeadFilter()
+    if (hasUnverifiedFork) {
+      return reportUndecided()
+    }
     if (beyondScan !== undefined) {
       return beyondScan && normalizePullRequest(repo, beyondScan)
     }
     // Recently updated closed PRs can push an older open PR out of the capped scan.
     const openScan = await scanPulls('open')
-    const open = await findVisible(openScan.pullRequests)
+    const open = await findVisible(openScan.pullRequests, noteUnverifiedFork)
     if (open) {
       return normalizeFound(open)
     }
     // The exact route can name an old closed PR, so every open PR must have been ruled out first.
-    const canProveAbsence = isInspected && openScan.status === 'complete'
+    const canProveAbsence = isInspected && openScan.status === 'complete' && open === undefined
     const exactBase =
-      creationBase ??
+      creationBase ||
       (canProveAbsence
-        ? await getRepoDefaultBranchName(
+        ? scan.pullRequests[0]?.base?.repo?.default_branch?.trim() ||
+          (await getRepoDefaultBranchName(
             repoPath,
             connectionId,
             getHostedReviewLocalGitOptions(options)
-          )
+          ))
         : null)
     // Qualify the source to use the exact route even for branches named `files` or `reviews`.
     const head = encodeURIComponent(`${repo.owner}:${branchName}`)
@@ -328,15 +364,13 @@ export async function getGiteaPullRequestForBranch(
       // The server can mask a permissions failure as a 404. Recheck access to the same pulls API.
       await readPullRequests(apiBase, pullsPath, { limit: 1 })
     }
-    // Creation needs only its own base checked.
-    if (creationBase || canProveAbsence) {
+    // Without a base the exact route was never asked, so absence is unproven.
+    if (exactBase) {
       return null
     }
   }
-  if (throwOnFailure && raw === undefined && scan && scan.status !== 'complete') {
-    throw new Error('Gitea pull request scan is incomplete')
-  }
-  return null
+  const isScanIncomplete = raw === undefined && scan && scan.status !== 'complete'
+  return hasUnverifiedFork || isScanIncomplete ? reportUndecided() : null
 }
 
 /** Surface lookup failures as unavailable rather than a false missing review. */

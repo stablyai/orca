@@ -261,6 +261,9 @@ export async function deliverLarkTopicTurn(params: {
     params.text ||
     (params.routed.isGroup && params.routed.mentionedBot ? `@${params.routed.bot.name}` : '')
   const routed = { ...params.routed, text }
+  const forwarded = params.routed.event.msgType === 'merge_forward'
+  // Their own files are named in the text; other pictures are the quoted message's.
+  const wordless = !params.text
   const input = {
     ...(params.ownerDm ? { validate: params.ownerDm.validate } : {}),
     agent: routed.bot.agent,
@@ -271,7 +274,8 @@ export async function deliverLarkTopicTurn(params: {
       account: larkReplyAccount(routed.app.appId, externalId),
       ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
     },
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    ...(forwarded || wordless ? { notAnAnswer: true as const } : {})
   }
   const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
   if (routed.isGroup && !routed.event.threadId && !routed.senderName) {

@@ -34,6 +34,7 @@ import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
   openLarkMessageTurn,
+  type LarkTurnSlot,
   type LarkTurnUi
 } from './lark-status-cards'
 import {
@@ -51,6 +52,7 @@ export class LarkBridge {
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
   private readonly turns: LarkConversationTurns
+  private readonly admitting = new WeakSet<LarkTurnSlot>()
   readonly replyInThreadDisabled = new Set<string>()
   private readonly ackReactions: ConnectorAckReactions<string>
   private readonly drainer: LarkReplyDrainer
@@ -256,6 +258,9 @@ export class LarkBridge {
       )
     const card = mentioned ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
+    if (turn) {
+      this.admitting.add(turn)
+    }
     const refused = async () => turn && this.turns.refused(turn, messageId)
     const { delivery, markAccepted } = await deliverLarkTopicTurn({
       ...this.deps,
@@ -270,10 +275,16 @@ export class LarkBridge {
       existingThread,
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now
-    }).catch(async (error: unknown) => {
-      await refused()
-      throw error
     })
+      .finally(() => {
+        if (turn) {
+          this.admitting.delete(turn)
+        }
+      })
+      .catch(async (error: unknown) => {
+        await refused()
+        throw error
+      })
     if (delivery.outcome === 'accepted') {
       markAccepted()
       noteLarkRequest(externalId, messageId)
@@ -376,7 +387,10 @@ export class LarkBridge {
       return
     }
     const { appId } = parsed
-    const apply = (run: LarkRun) => this.applyInOrder(appId, event, run)
+    // A deleted chat can unlink while the new message already has its own Working card.
+    const card = event.kind === 'unlinked' ? this.turns.joinable(externalId) : undefined
+    const keep = card && this.admitting.has(card) ? card : undefined
+    const apply = (run: LarkRun) => this.applyInOrder(appId, event, run, keep)
     if (event.kind !== 'turn-ended') {
       await this.turns.run(externalId, apply)
       return
@@ -386,7 +400,12 @@ export class LarkBridge {
     await settleLarkTurnEnd(deps, appId, event, this.now(), apply)
   }
 
-  private async applyInOrder(appId: string, event: ConversationEvent, run: LarkRun): Promise<void> {
+  private async applyInOrder(
+    appId: string,
+    event: ConversationEvent,
+    run: LarkRun,
+    keep?: LarkTurnSlot
+  ): Promise<void> {
     const { externalId } = event.conversation
     if (event.kind === 'turn-started' && !event.adopted) {
       const requests = event.answers ?? (event.deliveryId ? [event.deliveryId] : [])
@@ -411,7 +430,10 @@ export class LarkBridge {
       return
     }
     if (event.kind === 'unlinked') {
-      this.turns.unlinked(run)
+      this.turns.unlinked(run, keep)
+      if (keep) {
+        return
+      }
       await closeLarkCards(this.deps, appId, externalId, 'stopped')
       await this.ackReactions.clearConversation(appId, externalId)
     } else if (event.kind === 'activity') {

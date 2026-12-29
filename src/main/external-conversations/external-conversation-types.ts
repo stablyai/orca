@@ -143,6 +143,8 @@ export type ConnectorMessage = {
   images?: readonly string[]
   /** Async question id this delivery answers; refused if closed before admission. */
   answerAsyncQuestionId?: string
+  /** Forwarded words or a tag alone: a question it closes was not answered. */
+  notAnAnswer?: true
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */
@@ -155,7 +157,7 @@ export type ConnectorLaterText = {
 /** What a connector start carries: the bot's home and its agent, checked by the seam, and who asked. */
 export type ConnectorStartInput = Pick<
   ConnectorMessage,
-  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice' | 'images' | 'validate'
+  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice' | 'images' | 'validate' | 'notAnAnswer'
 > & {
   agent: string
   target: ExternalConversationBot

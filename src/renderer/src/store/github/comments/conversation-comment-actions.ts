@@ -49,7 +49,7 @@ export const createConversationCommentActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRememberedRuntimeWrite<GitHubCommentResult>(
+          ? await callRememberedRuntimeWrite(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addIssueComment',
               {

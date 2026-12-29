@@ -12,6 +12,7 @@ import type { AgentSessionFailureFact } from '../agent-session/failures/agent-se
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { NotificationSourceId } from './notification-source'
+import type { ThreadNotification } from './thread-snooze'
 
 export type NotificationSettings = {
   enabled: boolean
@@ -115,6 +116,18 @@ export type NotificationDispatchRequest = {
   isActiveWorktree?: boolean
   agentType?: AgentType
   agentState?: AgentStatusState
+  /** Turn evidence for snoozes when this window pushes the execution host's phones. */
+  thread?: Pick<
+    ThreadNotification,
+    | 'provider'
+    | 'sentAt'
+    | 'promptAt'
+    | 'promptId'
+    | 'promptInteractionId'
+    | 'requests'
+    | 'faultAt'
+    | 'dispatch'
+  >
   /** Hook time shared by the host and mirrors for this turn end or request for input. */
   agentAttentionAt?: number
   agentPrompt?: string

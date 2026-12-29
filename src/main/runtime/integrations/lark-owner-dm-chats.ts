@@ -13,10 +13,12 @@ import { structuredWorkerProcessIncarnation } from '../orchestration/terminal-au
 import type { LarkOwnerDmChats } from '../../lark/lark-owner-dm-route'
 
 export function runtimeLarkOwnerDmChats(
-  runtime: BotConversationActsForSources & { bots: Pick<BotController, 'list'> }
+  runtime: BotConversationActsForSources & {
+    parts: { bots: { records: Pick<BotController, 'list'> } }
+  }
 ): LarkOwnerDmChats {
   const read = (botId: string, sessionId: string) => {
-    const bot = runtime.bots.list().find((b) => b.id === botId)
+    const bot = runtime.parts.bots.records.list().find((b) => b.id === botId)
     const store = getStructuredAgentSessionHost()?.deps.store
     const record = store?.getConversation(sessionId)
     if (
@@ -32,7 +34,7 @@ export function runtimeLarkOwnerDmChats(
       return null
     }
     const root = createChatOrcaSessionIdResolver(conversationRecordReader(store))(sessionId)
-    const db = runtime.getExistingOrchestrationDb()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
     if (
       db?.dispatchLookup.hasRecordedStructuredWorkerSession(
         root,
@@ -61,7 +63,7 @@ export function runtimeLarkOwnerDmChats(
   }
   return {
     list: (botId) => {
-      const bot = runtime.bots.list().find((b) => b.id === botId)
+      const bot = runtime.parts.bots.records.list().find((b) => b.id === botId)
       const store = getStructuredAgentSessionHost()?.deps.store
       if (!bot || !store) {
         return []
@@ -78,7 +80,7 @@ export function runtimeLarkOwnerDmChats(
     resolve: (botId, selection) => {
       const id =
         selection.mode === 'home'
-          ? runtime.bots.list().find((b) => b.id === botId)?.chatSessionId
+          ? runtime.parts.bots.records.list().find((b) => b.id === botId)?.chatSessionId
           : selection.sessionId
       return id ? read(botId, id) : null
     }

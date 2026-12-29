@@ -1,4 +1,4 @@
-import { useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemIdentity, useMobileTasksSelection } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -7,13 +7,9 @@ import type {
 import type { GitHubRepoSlugCacheEntry } from '../project-board/github-project-repo-match'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostRepoList } from '../repositories/use-host-repo-list'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
-import {
-  useLastConnectedAt,
-  useRelayRecoveryStatus,
-  useReconnectAttempt
-} from '../../transport/connection/client-context-connection-metrics'
+import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff as useRouter } from '../../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -28,7 +24,6 @@ import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-opt
 import { useHiddenTaskSources } from '../task-list/hidden-task-sources'
 import { taskBaseQuery, type TasksView, type TaskState } from '../task-list/task-view'
 import type {
-  GitHubProjectRow,
   GitHubTaskKind,
   LinearDisplayProperty,
   LinearFilter,
@@ -45,9 +40,12 @@ import type {
   TasksSupportState
 } from '../mobile-tasks-provider-detail-types'
 import type {
+  ActionableTaskItem,
   PendingHostedMerge,
   PendingHostedStateChange,
   PendingProjectGitHubMerge,
+  HostedMergeStart,
+  ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
 import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
@@ -62,9 +60,7 @@ export function useMobileTasksRouteAndItemState() {
   const insets = useSafeAreaInsets()
   const { client: desktopClient, state: connState } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
-  const reconnectAttempts = useReconnectAttempt(hostId)
-  const lastConnectedAt = useLastConnectedAt(hostId)
-  const relayRecovery = useRelayRecoveryStatus(hostId)
+  const connectionInputs = useHostConnectionInputs(hostId)
   const clientRef = useRef<RpcClient | null>(null)
   const loadGenerationRef = useRef(0)
   const taskResumeRef = useRef<TaskResumeState>({})
@@ -198,7 +194,17 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [error, setError] = useState('')
+  const [{ error, errorItemKey }, setFailure] = useState({ error: '', errorItemKey: '' })
+  const setError = useCallback((update: SetStateAction<string>, item?: ActionableTaskItem) => {
+    setFailure((current) => {
+      const error = typeof update === 'function' ? update(current.error) : update
+      const errorItemKey = item ? taskItemIdentity(item) : ''
+      return error === current.error &&
+        (typeof update === 'function' || errorItemKey === current.errorItemKey)
+        ? current
+        : { error, errorItemKey }
+    })
+  }, [])
   const itemState = useMobileTasksItemState()
   const itemSelection = useMobileTasksSelection(
     client,
@@ -206,10 +212,8 @@ export function useMobileTasksRouteAndItemState() {
     itemState.reconcilePrFileConnection
   )
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(itemSelection.actionItem)
-  const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<
-    Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }> | null
-  >(null)
-  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<GitHubProjectRow | null>(null)
+  const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
+  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
   const [pendingHostedMerge, setPendingHostedMerge] = useState<PendingHostedMerge | null>(null)
   const [pendingProjectGitHubMerge, setPendingProjectGitHubMerge] =
     useState<PendingProjectGitHubMerge | null>(null)
@@ -223,9 +227,8 @@ export function useMobileTasksRouteAndItemState() {
     desktopClient,
     hostCapabilities,
     connState,
-    reconnectAttempts,
-    lastConnectedAt,
-    relayRecovery,
+    connectionInputs,
+    lastConnectedAt: connectionInputs.lastConnectedAt,
     clientRef,
     loadGenerationRef,
     taskResumeRef,
@@ -346,6 +349,7 @@ export function useMobileTasksRouteAndItemState() {
     tasksSupportState,
     setTasksSupportState,
     error,
+    errorItemKey,
     setError,
     ...itemSelection,
     mergeMethodTaskItem,

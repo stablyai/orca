@@ -431,12 +431,20 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     store,
     seam,
     ownerDmRuntime: {
-      bots: { list: () => [bot] },
-      getExistingOrchestrationDb: () => orchDb,
-      getOrchestrationDb: () => orchDb,
-      listAutomationRuns: () => [],
-      showAutomation: () => {
-        throw new Error('No fixture automations')
+      parts: {
+        bots: { records: { list: () => [bot] } },
+        orchestration: {
+          getExistingOrchestrationDb: () => orchDb,
+          getOrchestrationDb: () => orchDb
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('No fixture automations')
+            }
+          }
+        }
       }
     },
     installChatHost: () => {

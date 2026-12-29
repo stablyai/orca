@@ -142,7 +142,10 @@ function projectTabTerminalLayout(
       if (pane?.ptyId !== undefined) {
         expectedBoundCount += 1
       }
-      if (bound[leafId] !== pane?.ptyId) {
+      if (
+        bound[leafId] !== pane?.ptyId ||
+        current.movedPtyIdsByLeafId?.[leafId] !== pane?.movedPtyId
+      ) {
         matches = false
         break
       }
@@ -166,7 +169,7 @@ function projectTabTerminalLayout(
 
   const leaves: Record<string, LayoutLeaf> = {}
   for (const pane of terminal.panes) {
-    leaves[pane.leafId] = pickStoredFields(pane, ['ptyId', 'title'])
+    leaves[pane.leafId] = pickStoredFields(pane, ['ptyId', 'movedPtyId', 'title'])
   }
   const scrollback: Record<string, PaneScrollback> = {}
   for (const leafId of leafIds) {

@@ -85,7 +85,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     h.addOwnerChat(closed)
     h.retire(closed)
     h.addOwnerChat(worker)
-    const db = h.ownerDmRuntime.getExistingOrchestrationDb()
+    const db = h.ownerDmRuntime.parts.orchestration.getExistingOrchestrationDb()
     const run = db.runs.createRun({
       objective: 'Worker fixture',
       coordinatorHandle: null,

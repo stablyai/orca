@@ -164,7 +164,10 @@ describe('PR #86252 Review 4 Group 2 (5066715827): discard with absent activeBin
         host: () => h.host,
         ownerDmChats: runtimeLarkOwnerDmChats({
           ...h.ownerDmRuntime,
-          bots: { list: () => activeBots }
+          parts: {
+            ...h.ownerDmRuntime.parts,
+            bots: { ...h.ownerDmRuntime.parts.bots, records: { list: () => activeBots } }
+          }
         }),
         credentialStore: storeOverride ?? credStore,
         stateStore: new LarkStateStore(statePath),

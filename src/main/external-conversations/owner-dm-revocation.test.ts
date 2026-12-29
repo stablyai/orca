@@ -494,7 +494,7 @@ describe('owner DM pairing and reply integrity', () => {
       let posted = -1
       const send = () =>
         sendLocalFiles({
-          runtime: { larkHost: s.svc },
+          runtime: { parts: { bots: { larkHost: s.svc } } },
           journal: s.h.replyJournal,
           paneKey: `chat:${s.selected}`,
           replyId: 'pairing_copy',

@@ -9,6 +9,7 @@ import type { WebhookAdapterId } from '../../../../../../src/shared/connector-we
 import { webhookSample, WEBHOOK_WRITE } from '../../../../bots/webhooks/mobile-webhook-operations'
 import {
   webhookErrorMessage,
+  webhookIsGone,
   webhookReplyErrorCode,
   type WebhookErrorCode
 } from '../../../../bots/webhooks/mobile-webhook-copy'
@@ -93,17 +94,13 @@ export function MobileWebhookSetupCard({
     let replied = false
     let gone = false
     let asked = 0
-    const read = (): void => {
+    const read = () => {
       // Only the newest answer counts.
       const ticket = ++asked
-      void webhookCardRead
+      return webhookCardRead
         .request(client, { hookId })
         .then((reply) => {
-          // The host sends this error as the message of a runtime_error.
-          gone =
-            !reply.ok &&
-            (reply.error.code === 'webhook_not_found' ||
-              reply.error.message === 'webhook_not_found')
+          gone = !reply.ok && webhookIsGone(webhookReplyErrorCode(reply.error))
           return webhookCardRead.interpret(reply)
         })
         .then(
@@ -209,7 +206,7 @@ export function MobileWebhookSetupCard({
         .then((reply) =>
           reply.ok
             ? { text: t('bots.webhooks.sample.sent', 'Sample call sent'), failed: false }
-            : refusalNote(webhookReplyErrorCode(reply.error.code))
+            : refusalNote(webhookReplyErrorCode(reply.error))
         )
     )
   }
