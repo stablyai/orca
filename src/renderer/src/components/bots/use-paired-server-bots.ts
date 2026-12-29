@@ -53,7 +53,7 @@ export function usePairedServerBots(): PairedServerBotsView[] {
       const current = reads.latest
       void Promise.all(
         hostIds.map((hostId) =>
-          callBotRpc<unknown>({ hostId }, PAIRED_SERVER_BOTS_METHOD, undefined, {
+          callBotRpc({ hostId }, PAIRED_SERVER_BOTS_METHOD, undefined, {
             background: true
           })
             .then((answer) => (isAnswer(answer) ? [{ hostId, answer }] : []))

@@ -126,7 +126,7 @@ export async function runWorkspacePortScanForTarget(
     )
   }
   try {
-    const result = await callRuntimeRpc<WorkspacePortScanResult>(
+    const result = await callRuntimeRpc(
       target,
       'workspacePorts.scan',
       params,
@@ -231,7 +231,7 @@ export async function requestWorkspacePortKill(
   }
   try {
     return localizeWorkspacePortKillResult(
-      await callRuntimeRpc<WorkspacePortKillResult>(target, 'workspacePorts.kill', args, {
+      await callRuntimeRpc(target, 'workspacePorts.kill', args, {
         timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS
       })
     )
@@ -250,7 +250,7 @@ export async function killWorkspacePortOnExecutionHost(
 ): Promise<WorkspacePortKillResult> {
   try {
     return localizeWorkspacePortKillResult(
-      await callHostRoute<WorkspacePortKillResult>(
+      await callHostRoute(
         host.route,
         'workspacePorts.killHost',
         {
@@ -279,12 +279,9 @@ export async function probeWorkspacePortPageForTarget(
     return window.api.workspacePorts.probePage(request)
   }
   try {
-    return await callRuntimeRpc<WorkspacePortPageProbeResult>(
-      target,
-      'workspacePorts.probePage',
-      request,
-      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS }
-    )
+    return await callRuntimeRpc(target, 'workspacePorts.probePage', request, {
+      timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS
+    })
   } catch (error) {
     if (isMethodNotFound(error)) {
       return null

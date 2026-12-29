@@ -60,8 +60,7 @@ import {
   botItemPersonMark,
   botPersonPick,
   botItemsWhoseOfPick,
-  botPickedOther,
-  type BotChatPersonPick
+  botPickedOther
 } from '../../../../../shared/bots/chats/bot-chat-people'
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
 import { BotItemsSection } from '../items/list/BotItemsSection'
@@ -71,7 +70,7 @@ import { BotItemPane } from '../items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { useBotItems } from '../items/list/use-bot-items'
-import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
+import { useBotItemsFilter, useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
 import {
@@ -183,7 +182,7 @@ function BotActivityTab({
   }
   // Whose items, per screen: a shared bot opens on the viewer's own, the owner's or a teammate's.
   const entries = useBotPeoplePick(bot)
-  const [picked, setPicked] = useState<BotChatPersonPick | null>(null)
+  const [picked, setPicked] = useBotPersonFilter(botRefKey(bot))
   const pick = botPersonPick(entries, picked)
   const personPick: BotItemsPeople | null = entries
     ? {
