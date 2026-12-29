@@ -17514,8 +17514,7 @@
             "fileCount_other": "파일 {{value0}}개",
             "databaseCount_one": "데이터베이스 {{value0}}개",
             "databaseCount_other": "데이터베이스 {{value0}}개",
-            "scanning": "{{value0}} 스캔 중",
-            "checking": "{{value0}} 확인 중",
+            "loadingSessions": "세션 로드 중: {{value0}}",
             "agentCheckedCount_one": "{{agent}}: 기록 후보 {{total}}개 중 {{settled}}개 확인함",
             "agentCheckedCount_other": "{{agent}}: 기록 후보 {{total}}개 중 {{settled}}개 확인됨",
             "historyRefreshed": "기록을 새로고침함"
@@ -19713,8 +19712,6 @@
           "912e136cd9": "보내기",
           "a743da52ff": "세부 정보 확장",
           "a41fb5376e": "세부 정보 축소",
-          "5ae84475cc": "닫기",
-          "b06e13fcf7": "에이전트 닫기",
           "0272969e28": "이 에이전트에게 보내기",
           "justNow": "방금",
           "timeAgo": "{{duration}} 전",
@@ -26234,6 +26231,12 @@
         "addedCount_other": "파일 {{count}}개 추가됨",
         "moreFailures": "…외 {{count}}개"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "닫기",
+        "closeAgent": "에이전트 닫기"
+      }
     }
   },
   "dashboardPopout": {
@@ -28064,6 +28067,7 @@
       "sortResultsAriaLabel": "결과 정렬: {{value0}}",
       "remoteDisabled": "이 컴퓨터에서는 검색이 비활성화되어 있습니다. 세션을 검색하려면 해당 컴퓨터에서 기록 색인화를 활성화하세요.",
       "titleOnly": "이 컴퓨터에서는 전체 텍스트 검색이 꺼져 있어 세션 제목만 일치시킵니다.",
+      "listIncomplete": "세션 목록을 로드하는 중이므로 결과가 완전하지 않을 수 있습니다.",
       "notReady": "검색 색인이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
       "noService": "이 컴퓨터에서는 검색을 사용할 수 없습니다. Orca 업데이트나 검색 지원이 가능한 런타임이 필요할 수 있습니다.",
       "failed": "이 컴퓨터를 검색할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
