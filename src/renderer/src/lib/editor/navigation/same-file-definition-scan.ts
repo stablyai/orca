@@ -142,7 +142,11 @@ export async function scanSameFileDefinitions(
         /^(?:type|namespace)_identifier$/.test(
           findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
         )
-      const definitionNodes = captures.definitionNodes.filter(
+      const definitionNodes = keepReachablePrivateNames(
+        captures.definitionNodes,
+        lineNumber,
+        column
+      ).filter(
         (node) =>
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
           !(isCppType && isNestedCppFunctionName(node))
@@ -267,6 +271,38 @@ function isLocalToFunctionOutside(
     }
   }
   return false
+}
+
+/** A `#name` means the one in the innermost class around the cursor that declares it. */
+function keepReachablePrivateNames(nameNodes: Node[], lineNumber: number, column: number): Node[] {
+  const classBodyOf = (node: Node) =>
+    node.type === 'private_property_identifier' ? node.parent?.parent : null
+  let innermost: Node | null = null
+  for (const node of nameNodes) {
+    const classBody = classBodyOf(node)
+    if (
+      classBody &&
+      isCursorInsideSite(lineNumber, column, nodeToSite(classBody)) &&
+      (!innermost || classBody.startIndex > innermost.startIndex)
+    ) {
+      innermost = classBody
+    }
+  }
+  return nameNodes.filter((node) => {
+    const classBody = classBodyOf(node)
+    return !classBody || classBody.id === innermost?.id
+  })
+}
+
+/** The editor's word at the cursor leaves out the `#` of a private class member. */
+export function privateNameAtCursor({
+  lineText,
+  column,
+  symbolName
+}: Pick<ResolveDefinitionRequest, 'lineText' | 'column' | 'symbolName'>): string | null {
+  return textBeforeSymbolAtCursor(lineText, column, symbolName).endsWith('#')
+    ? `#${symbolName}`
+    : null
 }
 
 function textBeforeSymbolAtCursor(lineText: string, column: number, symbolName: string): string {
