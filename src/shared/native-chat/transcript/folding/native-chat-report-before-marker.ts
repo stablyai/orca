@@ -1,5 +1,5 @@
 import { nativeChatReportBeforeMarker } from '../turns/native-chat-quiet-turns'
-import type { NativeChatTurnFoldRow } from './native-chat-turn-fold-row'
+import type { NativeChatTurnFoldRow } from './native-chat-turn-fold'
 
 /** The report a bot gave before closing with a nothing-to-report marker; it stays visible with that marker. */
 export function reportBeforeMarker(

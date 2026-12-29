@@ -1,7 +1,9 @@
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTurnFold } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
-import type { NativeChatTurnFoldRow } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold-row'
+import type {
+  NativeChatTurnFold,
+  NativeChatTurnFoldRow
+} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   barsAreOrdered,

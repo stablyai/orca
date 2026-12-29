@@ -12,9 +12,6 @@ import type { AgentSessionFailureFact } from '../agent-session/failures/agent-se
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 
-/** A client-configured notification source, not authority for executing work. */
-export type NotificationSourceId = ExecutionHostId
-
 export type NotificationSettings = {
   enabled: boolean
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
@@ -44,6 +41,9 @@ export type NotificationSettings = {
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
 }
+
+/** A client-configured notification source, not authority for executing work. */
+export type NotificationSourceId = ExecutionHostId
 
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */
 export type HostNotificationSettings = Pick<

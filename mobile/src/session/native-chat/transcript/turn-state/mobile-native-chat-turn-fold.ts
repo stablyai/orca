@@ -4,9 +4,9 @@ import {
   NATIVE_CHAT_EMPTY_TURN_FOLD,
   nativeChatTurnFold,
   nativeChatTurnFoldRow,
-  type NativeChatTurnFold
+  type NativeChatTurnFold,
+  type NativeChatTurnFoldRow
 } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
-import type { NativeChatTurnFoldRow } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold-row'
 import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'
 import { mobileNativeChatOutlivesTurn } from './mobile-native-chat-turn-summary'
 
