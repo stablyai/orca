@@ -45,8 +45,18 @@ export function codexOpenCodeTokenDays(
   rows: (CodexUsageDailyAggregate | OpenCodeUsageDailyAggregate)[]
 ): AgentTokenDay[] {
   return sumByDay(rows, (row) => {
-    const cacheWrite = 'cacheWriteInputTokens' in row ? (row.cacheWriteInputTokens ?? 0) : 0
-    // Codex/OpenCode include cache hits in input; Claude records them separately.
+    // Codex stores cacheWriteTokens disjoint from cachedInputTokens; OpenCode includes
+    // cacheWriteInputTokens inside cachedInputTokens. Both include cache buckets in inputTokens.
+    if ('cacheWriteTokens' in row) {
+      const cacheWrite = row.cacheWriteTokens ?? 0
+      return {
+        input_tokens: row.inputTokens - row.cachedInputTokens - cacheWrite,
+        output_tokens: row.outputTokens,
+        cached_input_tokens: row.cachedInputTokens,
+        cache_write_input_tokens: cacheWrite
+      }
+    }
+    const cacheWrite = row.cacheWriteInputTokens ?? 0
     return {
       input_tokens: row.inputTokens - row.cachedInputTokens,
       output_tokens: row.outputTokens,
