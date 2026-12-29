@@ -161,7 +161,8 @@ export async function collectImportGraph(
         disableVariable: 'ORCA_IMPORT_SCAN_CACHE',
         signature: () =>
           analysisSignature(path.join(import.meta.dirname, 'source-import-scan.mjs'), []),
-        maxEntries: 60_000
+        maxEntries: 60_000,
+        shardByBase64Prefix: true
       })
   const scanImports = (file) => {
     const text = sources?.get(file) ?? readFileSync(path.join(root, file), 'utf8')
