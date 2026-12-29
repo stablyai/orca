@@ -216,7 +216,7 @@ export function assertThreadReplies(
 ): void {
   if (
     next?.resultsTo === 'thread' &&
-    !next.chat &&
+    !(next.runsIn === 'chat' && next.chat) &&
     current?.bot?.resultsTo !== 'thread' &&
     !hostAnswersThreads(on) &&
     !takesThreadReplies()
@@ -282,6 +282,7 @@ export async function withCheckedBotChat(
   const toThread = target.resultsTo === 'thread'
   if (
     saved?.chat &&
+    target.botId === saved.botId &&
     target.chat.sessionId === saved.chat.sessionId &&
     (!toThread || saved.chat.toConversation)
   ) {
