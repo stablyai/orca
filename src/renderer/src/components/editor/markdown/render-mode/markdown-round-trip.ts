@@ -87,18 +87,23 @@ export function getRichMarkdownRoundTripOutput(content: string): string | null {
   }
 }
 
+function cutLineIndents(text: string): string {
+  return text.replace(/\n[ \t]+/g, '\n')
+}
+
 // Why: callers strip inline code from both sides because code spans are not HTML.
 export function preservesEmbeddedHtml(
   contentWithoutCode: string,
   roundTripOutput: string
 ): boolean {
+  // A list writes its own indentation in front of the lines of a tag or comment.
+  const output = cutLineIndents(roundTripOutput)
   let searchIndex = 0
-  return forEachEmbeddedHtmlFragment(contentWithoutCode, (fragment) => {
+  return forEachEmbeddedHtmlFragment(cutLineIndents(contentWithoutCode), (fragment) => {
     const normalized = normalizeDetailsOpeningTag(fragment)
-    const exactIndex = roundTripOutput.indexOf(fragment, searchIndex)
+    const exactIndex = output.indexOf(fragment, searchIndex)
     // Details serialization canonicalizes supported attributes.
-    const normalizedIndex =
-      normalized === fragment ? -1 : roundTripOutput.indexOf(normalized, searchIndex)
+    const normalizedIndex = normalized === fragment ? -1 : output.indexOf(normalized, searchIndex)
     const useNormalized =
       normalizedIndex !== -1 && (exactIndex === -1 || normalizedIndex < exactIndex)
     const foundIndex = useNormalized ? normalizedIndex : exactIndex
