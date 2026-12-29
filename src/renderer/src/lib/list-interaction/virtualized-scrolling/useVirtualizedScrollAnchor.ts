@@ -46,6 +46,8 @@ type UseVirtualizedScrollAnchorOptions<
   rekeyedRowKeys?: ReadonlyMap<string, string>
   // Reuse a caller’s stable key/index map to avoid rebuilding it; it must agree with getRowKey over rows.
   rowIndexByKey?: ReadonlyMap<string, number>
+  // Disable when the virtualizer already starts at the saved offset (initialOffset).
+  restoreOffsetOnAttach?: boolean
   // Restore on structural signal changes or pending convergence; measurement churn belongs to the virtualizer.
   restoreSignal?: string
   rows: readonly TRow[]
@@ -72,6 +74,7 @@ export function useVirtualizedScrollAnchor<
   recordAnchorOnCleanup = true,
   recordAnchorOnScroll = true,
   rekeyedRowKeys,
+  restoreOffsetOnAttach = true,
   restoreSignal,
   rowIndexByKey: providedRowIndexByKey,
   rows,
@@ -93,7 +96,6 @@ export function useVirtualizedScrollAnchor<
   }, [getRowKey, providedRowIndexByKey, rows])
   // Keep the source-row anchor until rendered geometry confirms restoration.
   const pendingRestoreRef = useRef(false)
-  const cancelMountRestoreRef = useRef<(() => void) | null>(null)
 
   const recordVirtualScrollAnchor = useCallback(
     (scrollTop: number) => {
@@ -158,6 +160,8 @@ export function useVirtualizedScrollAnchor<
   recordAnchorOnCleanupRef.current = recordAnchorOnCleanup
   const recordAnchorOnScrollRef = useRef(recordAnchorOnScroll)
   recordAnchorOnScrollRef.current = recordAnchorOnScroll
+  const restoreOffsetOnAttachRef = useRef(restoreOffsetOnAttach)
+  restoreOffsetOnAttachRef.current = restoreOffsetOnAttach
   const programmaticScrollMarksRef = useRef(programmaticScrollMarks)
   programmaticScrollMarksRef.current = programmaticScrollMarks
   const prevRestoreSignalRef = useRef<string | undefined>(undefined)
@@ -218,10 +222,9 @@ export function useVirtualizedScrollAnchor<
         recordVirtualScrollAnchorRef.current(scrollTop)
         scheduleRecordAnchor()
       },
-      targetOffset: scrollOffsetRef.current,
+      targetOffset: restoreOffsetOnAttachRef.current ? scrollOffsetRef.current : 0,
       scrollOffsetRef
     })
-    cancelMountRestoreRef.current = cancelMountRestore
     const recordRequestedAnchor = (event: Event): void => {
       cancelMountRestore()
       pendingRestoreRef.current = false
@@ -247,7 +250,6 @@ export function useVirtualizedScrollAnchor<
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, recordRequestedAnchor)
     return () => {
-      cancelMountRestoreRef.current = null
       cancelScheduledRecord()
       if (recordAnchorOnCleanupRef.current) {
         scrollOffsetRef.current = el.scrollTop
@@ -306,8 +308,6 @@ export function useVirtualizedScrollAnchor<
       getItemElementKey,
       getItemElementRect,
       itemElementSelector,
-      // The row is in place; the older pixel offset must not claim a later scroll.
-      onRowLandingConfirmed: () => cancelMountRestoreRef.current?.(),
       pendingRestoreRef,
       programmaticScrollMarks: programmaticScrollMarksRef.current,
       recordScrollAnchor,

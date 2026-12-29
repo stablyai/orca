@@ -154,6 +154,7 @@ export function useCombinedDiffScrollAnchors({
     programmaticScrollMarks,
     recordAnchorOnCleanup: false,
     recordAnchorOnScroll: false,
+    restoreOffsetOnAttach: false,
     restoreSignal: combinedDiffRestoreSignal,
     rowIndexByKey: sectionIndexByKey,
     rows: sections,
