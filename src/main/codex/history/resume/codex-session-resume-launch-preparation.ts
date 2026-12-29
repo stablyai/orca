@@ -1,6 +1,11 @@
 import { trustedCodexResumeHomes } from './codex-session-resume-home'
 import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
-import { prepareCodexSessionResume } from './codex-session-resume-preparation'
+import {
+  prepareCodexSessionResume,
+  type VerifiedCodexResumeSource
+} from './codex-session-resume-preparation'
+import { isArchivedCodexRolloutPath, liveCodexRolloutPath } from './codex-rollout-layout'
+import { cancelCodexThreadArchive, restoreCodexThread } from '../archive/codex-thread-archive'
 import {
   prepareCodexAccountRestartResume,
   prepareLegacySharedCodexSessionResume,
@@ -33,6 +38,17 @@ import {
   resolveEligibleSelectedCodexTarget,
   type CodexResumeBlockedSelectionInput
 } from './codex-resume-account-eligibility'
+
+/** `codex resume` refuses an archived thread, and Orca archives finished workers' threads. */
+async function restoreArchivedResumeSource(
+  threadId: string,
+  source: VerifiedCodexResumeSource
+): Promise<VerifiedCodexResumeSource> {
+  return isArchivedCodexRolloutPath(source.transcriptPath) &&
+    (await restoreCodexThread(threadId, source.homePath))
+    ? { ...source, transcriptPath: liveCodexRolloutPath(source.transcriptPath) }
+    : source
+}
 
 async function resolveWriterLockDirs(homes: string[], create: boolean) {
   const dirs = new Map<string, string>()
@@ -136,6 +152,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         observations: observations(),
         now: (deps.now ?? Date.now)()
       })
+    await cancelCodexThreadArchive(args.providerSession.id)
     const preparation = await prepareCodexSessionResume({
       sessionId: args.providerSession.id,
       transcriptPath,
@@ -143,7 +160,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       getSelectedAccountCodexHome: () => selectedAccountCodexHome,
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
-      resolveVerifiedResumeHome: async (sessionSource) => {
+      resolveVerifiedResumeHome: async (verifiedSource) => {
+        const sessionSource = await restoreArchivedResumeSource(
+          args.providerSession.id,
+          verifiedSource
+        )
         const posixRestart = process.platform !== 'win32' ? args.accountRestart : undefined
         const originalOwner = args.accountRestart
         const originalHomes =

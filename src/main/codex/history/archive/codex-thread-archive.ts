@@ -1,0 +1,110 @@
+import { join } from 'node:path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { sleep } from '#shared/timers/sleep'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { listHostCodexRolloutHomes } from '../cleanup/codex-host-rollout-homes'
+import { findCodexArchivedRollout } from '../rollouts/codex-store-rollout'
+import { runCodexThreadCommand } from './codex-thread-command'
+
+const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Codex refuses while the closing agent still holds the thread's writer lock.
+const ARCHIVE_RETRY_DELAYS_MS = [0, 2_000, 10_000] as const
+
+type ArchiveJob = { cancelled: boolean; running: Promise<boolean> | null }
+
+const jobs = new Map<string, ArchiveJob>()
+let queue: Promise<void> = Promise.resolve()
+
+/**
+ * Archives a finished thread in the background, so the ChatGPT app stops listing it. It runs in the
+ * user's own home because that is the list the app reads; account homes share its rollouts.
+ */
+export function archiveCodexThreadSoon(threadId: string): void {
+  const id = threadId.toLowerCase()
+  if (!THREAD_ID.test(id) || jobs.has(id)) {
+    return
+  }
+  const job: ArchiveJob = { cancelled: false, running: null }
+  jobs.set(id, job)
+  void archiveWithRetries(id, job).finally(() => {
+    if (jobs.get(id) === job) {
+      jobs.delete(id)
+    }
+  })
+}
+
+async function archiveWithRetries(threadId: string, job: ArchiveJob): Promise<void> {
+  for (const delay of ARCHIVE_RETRY_DELAYS_MS) {
+    await sleep(delay)
+    // One at a time: a startup sweep can release many workers at once.
+    const turn = queue.then(async () => {
+      if (job.cancelled) {
+        return true
+      }
+      job.running = runCodexThreadCommand('archive', threadId, getSystemCodexHomePath())
+      return job.running
+    })
+    queue = turn.then(() => undefined)
+    if (await turn) {
+      return
+    }
+  }
+}
+
+/** Call before resuming a thread: drops its pending archive and waits out one already running. */
+export async function cancelCodexThreadArchive(threadId: string): Promise<void> {
+  const job = jobs.get(threadId.toLowerCase())
+  if (job) {
+    job.cancelled = true
+    await job.running
+  }
+}
+
+/** Whether the thread's rollout sits in the archive these homes share. */
+export async function isCodexThreadArchived(threadId: string, codexHome: string): Promise<boolean> {
+  for (const home of uniqueHomes([codexHome, getSystemCodexHomePath()])) {
+    if (await findCodexArchivedRollout(join(home, 'sessions'), threadId)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Makes an archived thread resumable from `codexHome`. Each home indexes the shared rollouts itself:
+ * a home that never saw the archive cannot undo it, so the user's own home, which made it, does.
+ */
+export async function restoreCodexThread(threadId: string, codexHome: string): Promise<boolean> {
+  await cancelCodexThreadArchive(threadId)
+  for (const home of uniqueHomes([codexHome, getSystemCodexHomePath()])) {
+    if (await runCodexThreadCommand('unarchive', threadId, home)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * For a home that still calls a thread archived after another home restored it. Codex only clears
+ * that by unarchiving there, so a home that agrees the thread is live archives it again first.
+ */
+export async function reindexRestoredCodexThread(
+  threadId: string,
+  codexHome: string
+): Promise<boolean> {
+  const { homes } = await listHostCodexRolloutHomes({})
+  for (const other of uniqueHomes([codexHome, getSystemCodexHomePath(), ...homes]).slice(1)) {
+    if (await runCodexThreadCommand('archive', threadId, other)) {
+      return (
+        (await runCodexThreadCommand('unarchive', threadId, codexHome)) ||
+        (await runCodexThreadCommand('unarchive', threadId, other))
+      )
+    }
+  }
+  return false
+}
+
+function uniqueHomes(homes: readonly string[]): string[] {
+  const keys = homes.map(normalizeRuntimePathForComparison)
+  return homes.filter((_home, index) => keys.indexOf(keys[index]) === index)
+}

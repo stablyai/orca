@@ -14,6 +14,13 @@ import {
   waitForCodexThreadClosings,
   waitForCodexWriterRelease
 } from '../../app-server/codex-thread-closings'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import {
+  cancelCodexThreadArchive,
+  isCodexThreadArchived,
+  reindexRestoredCodexThread,
+  restoreCodexThread
+} from '../../history/archive/codex-thread-archive'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
@@ -106,6 +113,8 @@ export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
   launch: {
     cwd: string
+    /** null is the user's own home. */
+    codexHome?: string | null
     resumeThreadId: string | null
     supersedeIfUnsaved?: boolean
     permissionPolicy?: CodexStructuredPermissionPolicy
@@ -186,22 +195,38 @@ export async function openCodexThread(
       })
     // A retry without a refused MCP server must still protect an archived conversation.
     const evidence = launch.resumeEvidence ?? { archived: false }
+    const codexHome = launch.codexHome === null ? getSystemCodexHomePath() : launch.codexHome
     try {
+      await cancelCodexThreadArchive(resumeThreadId)
       opened = await resume().catch(async (error: unknown) => {
         if (!isCodexArchivedThreadError(error, resumeThreadId)) {
+          // An account home that never saw the archive only finds the rollout gone.
+          if (
+            codexHome &&
+            isCodexNoRolloutError(error, resumeThreadId) &&
+            (await isCodexThreadArchived(resumeThreadId, codexHome))
+          ) {
+            evidence.archived = true
+            if (await restoreCodexThread(resumeThreadId, codexHome)) {
+              return resume()
+            }
+          }
           throw error
         }
         evidence.archived = true
         throwIfSignalAborted(signal)
         await connection
           .request('thread/unarchive', { threadId: resumeThreadId }, { timeoutMs })
-          .catch((unarchiveError: unknown) => {
+          .catch(async (unarchiveError: unknown) => {
             // Something else already unarchived it; the retry below reopens it.
             if (
               !isCodexAppServerRequestError(unarchiveError) ||
               !/\bno archived rollout found for thread id\b/i.test(unarchiveError.message)
             ) {
               throw Object.assign(error, { cause: unarchiveError })
+            }
+            if (codexHome) {
+              await reindexRestoredCodexThread(resumeThreadId, codexHome)
             }
           })
         return resume()

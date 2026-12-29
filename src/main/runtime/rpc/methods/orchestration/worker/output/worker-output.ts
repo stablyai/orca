@@ -1,3 +1,4 @@
+import { liveCodexRolloutPath } from '../../../../../../codex/history/resume/codex-rollout-layout'
 import type {
   ExactWorkerProviderSession,
   OrchestrationWorkerReadFallbackReason,
@@ -128,7 +129,8 @@ export function liveWorkerTranscriptIdentity(
     session.providerSession.key,
     session.providerSession.id,
     session.connectionId ?? 'local',
-    transcript.filePath,
+    // Archiving moves the rollout without changing it, so cursors must outlive the move.
+    liveCodexRolloutPath(transcript.filePath),
     transcript.sourceFingerprint
   ])
 }

@@ -20,6 +20,22 @@ export function isArchivedCodexRolloutPath(filePath: string): boolean {
   return filePath.split(/[\\/]/).at(-2) === 'archived_sessions'
 }
 
+const DATED_ROLLOUT_PATH =
+  /^(.*[\\/])sessions([\\/])\d{4}[\\/]\d{2}[\\/]\d{2}[\\/](rollout-[^\\/]+\.jsonl(?:\.zst)?)$/
+const ARCHIVED_ROLLOUT_PATH =
+  /^(.*[\\/])archived_sessions([\\/])(rollout-(\d{4})-(\d{2})-(\d{2})T[^\\/]+)$/
+
+/** Where Codex moves this live rollout when its thread is archived; null for any other path. */
+export function archivedCodexRolloutPath(livePath: string): string | null {
+  const [, home, separator, name] = DATED_ROLLOUT_PATH.exec(livePath) ?? []
+  return name ? `${home}archived_sessions${separator}${name}` : null
+}
+
+/** Where an archived rollout lives once restored; any other path is returned as it is. */
+export function liveCodexRolloutPath(filePath: string): string {
+  return filePath.replace(ARCHIVED_ROLLOUT_PATH, '$1sessions$2$4$2$5$2$6$2$3')
+}
+
 /** Whether a path relative to a Codex archive names a rollout; Codex keeps that folder flat. */
 export function isArchivedCodexRolloutName(relativePath: string): boolean {
   return ARCHIVED_ROLLOUT_NAME.test(relativePath)
