@@ -29,6 +29,8 @@ type Trip = {
   latest: number
   owner: string | null
   resume: string | null
+  /** Teams: the start's place among the questions about Teams. */
+  question?: number
   /** Where a client-returned trip begun here comes back. */
   paired?: PairedConnectorReturn
   redemption?: {
