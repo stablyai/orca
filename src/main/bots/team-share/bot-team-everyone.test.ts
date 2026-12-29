@@ -10,7 +10,11 @@ import {
   type BotAccountShare,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
-import { answerBotShare, resolveBotShareInvite } from '../sharing/bot-team-share-deliveries'
+import {
+  acceptBotShare,
+  answerBotShare,
+  resolveBotShareInvite
+} from '../sharing/bot-team-share-deliveries'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { BotShareRoles } from './bot-share-roles'
 import { BotTeamEveryone } from './bot-team-everyone'
@@ -508,6 +512,50 @@ describe('Everyone on the team', () => {
     expect([host.access('ben'), host.offered()]).toEqual(['full', [lea]])
     r.later(HOUR + 1)
     await nobodyNew()
+  })
+
+  it('makes no pairing offer for a saved share of the team while it is paused or once they left', async () => {
+    const r = rig([byHand('zoe')])
+    const host = r.start()
+    r.state.answer = listOf(MAYA, member('lea'))
+    await host.everyone.set('scout', SEEN, true)
+    // Asked again after declining: saved, and not accepted.
+    const lea = { ...byHand('lea'), shareId: `${host.offered()[0]!.shareId}-again` }
+    r.state.bots = [{ ...r.state.bots[0]!, shares: [byHand('zoe'), lea] }]
+    const paired = async (share: BotAccountShare) => {
+      const mintOffer = vi.fn(() => Promise.reject(new Error('made')))
+      await acceptBotShare(
+        {
+          bots: host.records,
+          accessOf: (person) => host.roles.accessOf(person),
+          mintOffer,
+          revokeDevices: async () => true,
+          putOffer: async () => ({ ok: true })
+        },
+        {
+          kind: 'share_accept',
+          deliveryId: 'late',
+          expiresAt: clock + HOUR,
+          conversation: { source: 'orca', externalId: share.shareId },
+          shareId: share.shareId,
+          botId: 'scout',
+          accountId: share.accountId,
+          devicePublicKey: 'device',
+          sealKey: 'seal'
+        }
+      ).catch(() => {})
+      return mintOffer.mock.calls.length > 0
+    }
+    const both = async () => [await paired(lea), await paired(byHand('zoe'))]
+    expect(await both()).toEqual([true, true])
+    r.state.account = 'acct-sam'
+    expect(await both()).toEqual([false, true])
+    r.state.account = 'acct-maya'
+    r.later(HOUR + 1)
+    expect(await both()).toEqual([false, true])
+    r.state.answer = listOf(MAYA)
+    await host.everyone.view('scout', true)
+    expect(await both()).toEqual([false, true])
   })
 
   it('one read is for every bot of the team, and a failed one is not kept', async () => {

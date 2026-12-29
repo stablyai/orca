@@ -77,6 +77,7 @@ function deps(sent: { ok: true } | { ok: false; error: string }) {
   const mintOffer = vi.fn<BotShareAcceptDeps['mintOffer']>(async () => offer)
   const value: BotShareAcceptDeps = {
     bots: { list: () => [{ id: 'bot-1', shares }] },
+    accessOf: () => 'full',
     mintOffer,
     revokeDevices: vi.fn(async () => true),
     putOffer

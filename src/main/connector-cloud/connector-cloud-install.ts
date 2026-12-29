@@ -247,6 +247,7 @@ export function createConnectorCloud({
         return await shares.acceptBotShare(
           {
             bots: runtime.parts.bots.records,
+            accessOf: (person) => runtime.parts.bots.records.shareRoles.accessOf(person),
             mintOffer: async (ask) => {
               if (!runtime.parts.host.botShareDevices) {
                 throw new Error('share_offer_unavailable')
