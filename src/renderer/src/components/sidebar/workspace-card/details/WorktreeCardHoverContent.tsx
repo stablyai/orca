@@ -65,6 +65,7 @@ export function WorktreeCardHoverContent({
   bot,
   branchName,
   workspaceTitle,
+  titleTab,
   identityNotes,
   renameFrom,
   identityOrder = 'workspace-first',
@@ -132,6 +133,7 @@ export function WorktreeCardHoverContent({
             <WorktreeCardHoverIdentityHeader
               branchName={branchName}
               workspaceTitle={workspaceTitle}
+              tab={titleTab}
               identityNotes={identityNotes}
               renameFrom={renameFrom}
               identityOrder={identityOrder}
