@@ -132,6 +132,14 @@ beforeEach(async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these ports are used, over real item, attachment and mail stores.
   runtime = {
     parts: {
+      bots: {
+        records: {
+          list: () => [MAKER, FIXER],
+          assertEnabled: () => {},
+          setHome: async () => MAKER,
+          workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+        }
+      },
       orchestration: {
         getOrchestrationDb: () => mail,
         getExistingOrchestrationDb: () => mail
@@ -141,12 +149,6 @@ beforeEach(async () => {
       mail: { notifyMessageArrived: () => {} }
     },
     lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
-    bots: {
-      list: () => [MAKER, FIXER],
-      assertEnabled: () => {},
-      setHome: async () => MAKER,
-      workChoices: () => BOT_WORK_CHOICE_DEFAULTS
-    },
     botItems: {
       store: () => memoryBotItemsRemote(items),
       showView: async (item: BotItemRecord, after: number, limit: number) => {
