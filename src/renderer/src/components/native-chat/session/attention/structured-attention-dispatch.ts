@@ -23,6 +23,7 @@ import {
   readAgentAttentionNotificationSound
 } from '@/attention/agent-attention-notification-delivery'
 import { useAppStore } from '@/store'
+import { chatNotificationRequests } from '#shared/notifications/thread-snooze'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { readBots } from '@/lib/bot-catalog'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
@@ -33,6 +34,7 @@ import { isBotAttentionSilenced } from '../../../../../../shared/bot-notificatio
 import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
@@ -213,7 +215,22 @@ function dispatchStructuredAttention(
       }
       // Per-worktree mute keeps the unread writes above but drops the interruption.
       const deliveryState = useAppStore.getState()
+      const requests = chatNotificationRequests(edge, statusSummary)
+      const thread = {
+        faultAt:
+          edge.type === 'completion'
+            ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
+            : undefined,
+        sentAt: statusSummary?.personSentAt ?? row?.personSentAt,
+        requests,
+        dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined
+      }
       if (
+        isSnoozedFinish(paneKey, news.agentState, news.outcome, {
+          workspace: request.workspaceId,
+          host: botHostId,
+          ...thread
+        }) ||
         isWorktreeNotificationDeliveryMuted(deliveryState, request.workspaceId) ||
         (botHome !== null && isWorktreeNotificationDeliveryMuted(deliveryState, botHome))
       ) {
@@ -251,6 +268,7 @@ function dispatchStructuredAttention(
           isActiveWorktree: request.workspaceIsActive,
           ...(row?.agentType ? { agentType: row.agentType } : {}),
           agentState: news.agentState,
+          thread,
           ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
           ...(edge.type === 'completion' && edge.completion.failure
             ? { agentFailure: edge.completion.failure }

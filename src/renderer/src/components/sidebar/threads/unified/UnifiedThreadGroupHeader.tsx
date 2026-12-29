@@ -23,7 +23,7 @@ import { SectionHeaderCollapseAffordance } from '../../worktree-list/rows/Sectio
 import { SectionHeaderIcon } from '../../worktree-list/rows/SectionHeaderIcon'
 import type { ProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { ThreadMarkGlyph } from './ThreadMarkGlyph'
-import { ARCHIVED_GROUP_KEY, type ThreadListHeader } from './unified-thread-rows'
+import { isSectionKey, type ThreadListHeader } from './unified-thread-rows'
 
 const createInProjectGroup = (group: ProjectGroup): void =>
   appStoreActions.openModal('new-workspace-composer', {
@@ -46,8 +46,8 @@ export function UnifiedThreadGroupHeader({
   onToggleAll: (() => void) | null
 }): React.JSX.Element {
   const { repo, projectGroup } = row
-  // Done stands beside the sidebar's sections, so it is titled like them.
-  const isSection = row.key === ARCHIVED_GROUP_KEY
+  // Snoozed and Done stand beside the sidebar's sections, so they are titled like them.
+  const isSection = isSectionKey(row.key)
   // Alt-click folds every project, as on the cards' headings.
   const toggle = ({ altKey }: { altKey: boolean }): void =>
     altKey && onToggleAll && !isSection

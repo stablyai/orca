@@ -102,9 +102,14 @@ function featureGuard(name: string, body: (string | null)[]): string | null {
   return `  if __orca_has_feature ${name}; then\n${indentBlock(joinBlocks(blocks).replace(/\n$/, ''), '    ')}\n  fi`
 }
 
+/** Assigning a variable the user made readonly aborts the whole hook, before the ready mark.
+ * `|| :` keeps a failed step from firing the user's ZERR trap. */
+function onItsOwn(block: string | null): string | null {
+  return block && `{\n${indentBlock(block, '  ')}\n} always { TRY_BLOCK_ERROR=0 } || :`
+}
+
 function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
-  return [
-    spec.overlayRestoreComment,
+  const restores = [
     spec.restores.agentTeamsPath ? AGENT_TEAMS_PATH_RESTORE_BLOCK : null,
     OPENCODE_CONFIG_DIR_RESTORE,
     MANAGED_DATA_ACCOUNT_POSIX_RESTORE,
@@ -113,6 +118,7 @@ function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
     getPosixOmpShellWrapper(),
     spec.restores.codexHome ? CODEX_HOME_RESTORE : null
   ]
+  return [spec.overlayRestoreComment, ...restores.map(onItsOwn)]
 }
 
 function buildDeferredInit(spec: ZshStartupHookSpec): string {
@@ -159,7 +165,7 @@ ${joinBlocks([
     /\n$/,
     ''
   ),
-  `  if [[ -n "\${_orca_histfile:-}" && "\${HISTFILE:-}" != "$_orca_histfile" ]]; then
+  onItsOwn(`  if [[ -n "\${_orca_histfile:-}" && "\${HISTFILE:-}" != "$_orca_histfile" ]]; then
     # Before this hook, zsh loaded the file that the startup files named (macOS /etc/zshrc).
     # fc -p assigns both sizes: an unset one would become 0, and restoring a readonly HISTSIZE would abort this hook.
     if (( $+HISTSIZE && $+SAVEHIST )) && [[ -o share_history && -r "$_orca_histfile" && "\${(t)HISTSIZE}" != *readonly* ]]; then
@@ -180,7 +186,7 @@ ${joinBlocks([
       HISTFILE="$_orca_histfile"
       [[ ! -r "$HISTFILE" ]] || builtin fc -R
     fi
-  fi`,
+  fi`),
   ZSH_MACOS_HOME_END_BLOCK,
   lineInitRegistration,
   ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION
