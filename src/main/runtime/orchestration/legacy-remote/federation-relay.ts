@@ -28,12 +28,12 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
         items: (params.replayUnacknowledged
-          ? runtime
+          ? runtime.parts.orchestration
               .getOrchestrationDb()
               .relayAcks.listPendingFederationRelay(params.dispatchId, 'to_home', params.limit)
-          : runtime.getOrchestrationDb().relayReports.listFederationRelay({
+          : runtime.parts.orchestration.getOrchestrationDb().relayReports.listFederationRelay({
               dispatchId: params.dispatchId,
               direction: 'to_home',
               afterSequence: params.afterSequence ?? 0,
@@ -83,7 +83,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
           `Federation acknowledgment for ${params.dispatchId} contains conflicting settlements.`
         )
       }
-      runtime.getOrchestrationDb().relayAcks.acknowledgeFederationRelay({
+      runtime.parts.orchestration.getOrchestrationDb().relayAcks.acknowledgeFederationRelay({
         dispatchId: params.dispatchId,
         direction: 'to_home',
         throughSequence: params.throughSequence,
@@ -120,7 +120,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: FederationImportParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const attachment = requireHomeAttachment(
         runtime,
         params.dispatchId,
@@ -184,7 +184,10 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
             imported += controlMessage.imported ? 1 : 0
             if (controlMessage.imported) {
               notify = () =>
-                runtime.notifyMessageArrived(`dispatch:${params.dispatchId}`, controlMessage.type)
+                runtime.parts.mail.notifyMessageArrived(
+                  `dispatch:${params.dispatchId}`,
+                  controlMessage.type
+                )
             }
           } else {
             throw new OrchestrationError(
@@ -212,7 +215,7 @@ function requireHomeAttachment(
   dispatchId: string,
   callerFingerprint: string | undefined
 ) {
-  const attachment = runtime
+  const attachment = runtime.parts.orchestration
     .getOrchestrationDb()
     .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment || attachment.home_peer_fingerprint !== callerFingerprint) {

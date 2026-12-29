@@ -68,7 +68,7 @@ export const OPERATION_MUTATIONS = {
   },
   // Read the wrong envelope level so an accepted push test reports failure.
   'push-test-envelope': {
-    file: 'notification-display-test.tsx',
+    file: 'run-notification-display-test.ts',
     before: 'const result = delivered.value',
     after: 'const result = reply as unknown as typeof delivered.value'
   },

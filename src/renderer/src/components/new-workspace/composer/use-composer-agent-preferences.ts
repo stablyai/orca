@@ -18,7 +18,7 @@ type Observation = Pick<
 /** The rows' host default and list govern picks; until a paired server states them, this computer's apply. Set as default saves to the same place. */
 export function useComposerAgentPreferences(
   observation: Observation,
-  settings: GlobalSettings | null
+  settings: Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents'> | null
 ): Pick<
   NewWorkspaceComposerCardProps,
   'defaultTuiAgent' | 'disabledTuiAgents' | 'onSetDefaultAgent'
