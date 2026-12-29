@@ -290,34 +290,36 @@ async function showPaired(files: Files) {
   )
   let seq = 0
   /** What the server sends whole on every (re)connect. */
-  const connect = (shown: Files, epoch = 'epoch'): void => {
+  const connect = (shown: Files | null, epoch = 'epoch'): void => {
     const applied = cache.applyFrame({
       type: 'snapshot',
       epoch,
       seq: ++seq,
-      workspaces: [
-        {
-          key: WS,
-          layout: {
-            worktreeId: WS,
-            groups: (['g1', 'g2'] as const).map((id) => ({
-              id,
-              tabIds: tabsOf(shown).flatMap((tab) => (tab.groupId === id ? [tab.id] : []))
-            })),
-            tabs: tabsOf(shown).map(({ id, name }) => ({
-              id,
-              kind: 'editor',
-              entityId: `/ws/${name}`,
-              executionHostId: 'local',
-              createdAt: 1,
-              customTitle: null,
-              color: null
-            })),
-            editorFiles: namesOf(shown).map(fileOf),
-            browserTabs: []
-          }
-        }
-      ]
+      workspaces: shown
+        ? [
+            {
+              key: WS,
+              layout: {
+                worktreeId: WS,
+                groups: (['g1', 'g2'] as const).map((id) => ({
+                  id,
+                  tabIds: tabsOf(shown).flatMap((tab) => (tab.groupId === id ? [tab.id] : []))
+                })),
+                tabs: tabsOf(shown).map(({ id, name }) => ({
+                  id,
+                  kind: 'editor',
+                  entityId: `/ws/${name}`,
+                  executionHostId: 'local',
+                  createdAt: 1,
+                  customTitle: null,
+                  color: null
+                })),
+                editorFiles: namesOf(shown).map(fileOf),
+                browserTabs: []
+              }
+            }
+          ]
+        : []
     })
     if (applied.kind === 'resync') {
       throw new Error(applied.reason)
@@ -352,6 +354,7 @@ async function showPaired(files: Files) {
   return {
     ...windows,
     publish: async (next: Files) => connect(next),
+    unlist: () => connect(null),
     reconnectToRestartedServer: (next: Files) => connect(next, 'next epoch')
   }
 }
@@ -434,6 +437,28 @@ it('leaves the text to the owner when the popped-out window skipped the layout i
   await drawBoth()
   expect([main.reopened(), popOut.reopened()]).toEqual([['typed'], []])
 })
+
+it.each(['let go', 'drawn anew', 'removed'])(
+  'compares with nothing drawn before the workspace was %s',
+  async (since) => {
+    const { main, popOut, publish, unlist } = await showPaired(POPPED_ONLY)
+    await publish(BOTH)
+    await main.draw()
+    if (since === 'removed') {
+      unlist()
+    }
+    await publish(CLOSED)
+    popOut.beThisWindow()
+    if (since === 'let go') {
+      popOut.sync.release()
+    } else if (since === 'drawn anew') {
+      popOut.sync.redraw([WS])
+    }
+    // All in one flush.
+    await popOut.draw()
+    expect(popOut.reopened()).toEqual([])
+  }
+)
 
 it('knows nothing of a layout whose write failed', async () => {
   const { popOut, publish } = await showLocally(BOTH)
