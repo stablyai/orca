@@ -300,6 +300,11 @@ final class PrivilegedCUASecurityTests: XCTestCase {
             XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: owner, ownerName: "Window Server", layer: 24, systemProcess: true))
         }
         XCTAssertFalse(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil, ownerName: "Window Server", layer: 24, systemProcess: true))
+        let cursorLayer = Int(CGWindowLevelForKey(.cursorWindow))
+        XCTAssertFalse(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil, ownerName: "Window Server", layer: cursorLayer, systemProcess: true))
+        XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil, ownerName: "Window Server", layer: cursorLayer, systemProcess: false))
+        XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil, ownerName: "Window Server", layer: Int(CGWindowLevelForKey(.maximumWindow)), systemProcess: true))
+        XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: "com.apple.SecurityAgent", ownerName: "Window Server", layer: cursorLayer, systemProcess: true))
         XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil, ownerName: "Window Server", layer: 24, systemProcess: false))
         XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil, ownerName: "unknown", layer: 0, systemProcess: true))
         XCTAssertFalse(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: "com.apple.dock", layer: 20, systemProcess: true))
@@ -312,8 +317,10 @@ final class PrivilegedCUASecurityTests: XCTestCase {
         let rows = try XCTUnwrap(CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]])
         var chrome = 0
         for row in rows {
-            if row[kCGWindowOwnerName as String] as? String == "Window Server", row[kCGWindowLayer as String] as? Int == 24 {
-                chrome += 1
+            if row[kCGWindowOwnerName as String] as? String == "Window Server",
+               let layer = row[kCGWindowLayer as String] as? Int,
+               layer == 24 || layer == Int(CGWindowLevelForKey(.cursorWindow)) {
+                if layer == 24 { chrome += 1 }
                 XCTAssertFalse(SensitiveSurfacePolicy.visibleWindowIsProtected(row))
             }
             if let pid = row[kCGWindowOwnerPID as String] as? pid_t,

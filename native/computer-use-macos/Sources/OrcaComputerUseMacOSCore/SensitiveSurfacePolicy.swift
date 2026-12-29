@@ -24,7 +24,8 @@ public enum SensitiveSurfacePolicy {
     public static func visibleOwnerIsProtected(bundle: String?, ownerName: String? = nil, layer: Int? = nil, systemProcess: Bool = false) -> Bool {
         if let bundle, promptBundles.contains(bundle) { return true }
         if systemProcess, let layer {
-            if bundle == nil, ownerName == "Window Server", layer == 24 || layer == 25 || layer < 0 { return false }
+            if bundle == nil, ownerName == "Window Server",
+               layer == 24 || layer == 25 || layer < 0 || layer == Int(CGWindowLevelForKey(.cursorWindow)) { return false }
             if let bundle, chromeBundles.contains(bundle) {
                 if layer < 0 { return false }
                 if bundle == "com.apple.dock", layer == 20 { return false }
