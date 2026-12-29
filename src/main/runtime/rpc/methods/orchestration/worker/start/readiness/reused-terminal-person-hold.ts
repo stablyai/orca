@@ -50,7 +50,7 @@ export async function readReusedTerminalPersonHold(
       shown ??
       (await runtime.parts.input.readTerminalPersonHold(terminalHandle)) ??
       (agent.status === 'permission' ||
-      runtime.readTerminalMailHold(terminalHandle)?.kind === 'prompt'
+      runtime.parts.mail.readTerminalMailHold(terminalHandle)?.kind === 'prompt'
         ? 'agent-interactive-prompt'
         : null)
     )

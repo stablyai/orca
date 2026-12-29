@@ -123,8 +123,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
           return result.name
         }
         failure = 'error' in result ? result : chatNamingFailure('noName')
-      } catch (error) {
-        warn(record.sessionId, error)
+      } catch {
+        // The exception can quote the prompt or agent output; the log keeps only this fixed line.
+        logger.warn('Chat name generation failed', { scope: 'conversation-name' })
         failure = chatNamingFailure('agentNotRun')
       }
       if (!stillCurrent()) {
