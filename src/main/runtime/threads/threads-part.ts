@@ -53,6 +53,8 @@ const loosePath = (workspace: string): string =>
     .replaceAll('\\', '/')
     .toLowerCase()
     .replace('//wsl$/', '//wsl.localhost/')
+    .replace('::/private/', '::/')
+    .replace(/\/+$/, '')
 
 type NamedRow = Pick<
   AgentStatusIpcPayload,
