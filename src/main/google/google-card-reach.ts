@@ -21,7 +21,7 @@ export function registerGoogleCardRenderer(): () => void {
  *  both draws the card and could open Google's sign-in page for this host. */
 export function noWindowAnswersGoogleCards(runtime: OrcaRuntimeService): boolean {
   return (
-    runtime.servesWithoutWindow() &&
+    runtime.parts.host.servesWithoutWindow() &&
     !(
       cardRenderers > 0 &&
       canPlacePairedPage({

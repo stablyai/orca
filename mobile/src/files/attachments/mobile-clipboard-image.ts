@@ -96,7 +96,7 @@ async function uploadMobileClipboardImageTransaction(
   const startResponse = await clipboardImageUploadStart.request(client, {
     expectedBase64Length: contentBase64.length,
     connectionId,
-    // Image uploads keep the exact request shape older hosts and recordings expect.
+    // Image uploads keep the exact request shape older hosts expect.
     ...(fileName ? { fileName } : {})
   })
 

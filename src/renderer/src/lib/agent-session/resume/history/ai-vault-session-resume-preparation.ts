@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { AiVaultChatForkSourceSchema } from '../../../../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -44,10 +45,11 @@ export async function prepareAiVaultSessionForCopy(
   session: AiVaultSession,
   commandOverride?: string | null
 ): Promise<AiVaultSession> {
-  if (session.agent !== 'opencode2' || commandOverride?.trim()) {
+  const host = parseRoutableExecutionHostId(session.executionHostId)
+  const clientCommand = host?.kind !== 'runtime' && commandOverride?.trim()
+  if (session.agent !== 'opencode2' || clientCommand) {
     return prepareAiVaultSessionForResume(session)
   }
-  const host = parseRoutableExecutionHostId(session.executionHostId)
   if (!host || host.kind === 'ssh') {
     return session
   }
@@ -111,8 +113,7 @@ function isMissingPairedResumePreparation(error: unknown): boolean {
   return (
     (desktopPrepareError &&
       readIpcErrorMessage(error) === 'aiVault.prepareSessionResume: method_not_found') ||
-    ('code' in error &&
-      error.code === 'method_not_found' &&
+    (isMethodMissing(error, HOSTS_BEFORE.v1_4_149) &&
       error.message === 'Unknown method: aiVault.prepareSessionResume')
   )
 }
