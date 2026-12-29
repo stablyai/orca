@@ -4,8 +4,9 @@ import type { editor, IPosition } from 'monaco-editor'
 /** A run of old lines replaced by new ones; 0-based start, either side may be empty. */
 export type LinesHunk = { oldStart: number; oldCount: number; newLines: string[] }
 
-/** Word changes per old line number, so many carets in one line share one diff. */
-type WordChangesByLine = Map<number, ChangeObject<string>[]>
+type RewrittenLine = { text: string; changes: ChangeObject<string>[] }
+/** Per old line number, so many carets in one line share one diff. */
+type RewrittenLines = Map<number, RewrittenLine | undefined>
 
 /** `viewState` for `oldLines` after `hunks`: carets and the first visible line stay on their text. */
 export function viewStateAfterLineEdits(
@@ -13,10 +14,10 @@ export function viewStateAfterLineEdits(
   oldLines: string[],
   hunks: LinesHunk[]
 ): editor.ICodeEditorViewState {
-  const wordChangesByLine: WordChangesByLine = new Map()
+  const rewrittenLines: RewrittenLines = new Map()
   const followText = (position: IPosition, other: IPosition): IPosition => {
     const { lineNumber, column } = position
-    const followed = positionAfterEdits(position, oldLines, hunks, wordChangesByLine)
+    const followed = positionAfterEdits(position, oldLines, hunks, rewrittenLines)
     if (column > 1 || lineNumber <= other.lineNumber) {
       return followed
     }
@@ -26,7 +27,7 @@ export function viewStateAfterLineEdits(
       // A hidden tab's saved selection can lie past the end of the text.
       column: (oldLines.at(lineNumber - 2)?.length ?? 0) + 1
     }
-    const above = positionAfterEdits(endOfLineAbove, oldLines, hunks, wordChangesByLine)
+    const above = positionAfterEdits(endOfLineAbove, oldLines, hunks, rewrittenLines)
     return { lineNumber: Math.min(followed.lineNumber, above.lineNumber + 1), column }
   }
   const { firstPosition, firstPositionDeltaTop } = viewState.viewState
@@ -70,38 +71,53 @@ function positionAfterEdits(
   { lineNumber, column }: IPosition,
   oldLines: string[],
   hunks: LinesHunk[],
-  wordChangesByLine: WordChangesByLine
+  rewrittenLines: RewrittenLines
 ): IPosition {
   const kept = { lineNumber: lineAfterEdits(lineNumber, hunks), column }
-  const rewritten = textInPlaceOf(lineNumber - 1, hunks)
-  if (!rewritten || column === 1) {
+  if (column === 1) {
     return kept
   }
-  const changes =
-    wordChangesByLine.get(lineNumber) ?? wordChanges(oldLines[lineNumber - 1], rewritten)
-  wordChangesByLine.set(lineNumber, changes)
-  const offset = offsetAfterChanges(changes, column - 1)
+  if (!rewrittenLines.has(lineNumber)) {
+    rewrittenLines.set(lineNumber, rewrittenLine(lineNumber - 1, oldLines, hunks))
+  }
+  const rewritten = rewrittenLines.get(lineNumber)
+  if (!rewritten) {
+    return kept
+  }
+  const offset = offsetAfterChanges(rewritten.changes, column - 1)
   if (offset === undefined) {
     return kept
   }
-  const before = rewritten.slice(0, offset).split('\n')
+  const before = rewritten.text.slice(0, offset).split('\n')
   return { lineNumber: kept.lineNumber + before.length - 1, column: before.at(-1)!.length + 1 }
 }
 
-/** The text that replaced this line; undefined when nothing did, or when it is unclear which part. */
-function textInPlaceOf(index: number, hunks: LinesHunk[]): string | undefined {
+/** What replaced this line; undefined when nothing did, or when it is unclear which part. */
+function rewrittenLine(
+  index: number,
+  oldLines: string[],
+  hunks: LinesHunk[]
+): RewrittenLine | undefined {
   const hunk = hunks.find(
     ({ oldStart, oldCount }) => index >= oldStart && index < oldStart + oldCount
   )
-  if (!hunk) {
+  if (!hunk || (hunk.oldCount !== 1 && hunk.oldCount !== hunk.newLines.length)) {
     return undefined
   }
-  const { oldStart, oldCount, newLines } = hunk
-  // A formatter may split one line into several.
-  if (oldCount === 1) {
-    return newLines.join('\n')
-  }
-  return oldCount === newLines.length ? newLines[index - oldStart] : undefined
+  const oldText = oldLines[index]
+  const split = hunk.newLines.join('\n')
+  // One line became several: split by a formatter if the words are the same, else lines were added.
+  const text =
+    hunk.oldCount === 1 &&
+    oldText.length + split.length <= MAX_REWRITTEN_CHARACTERS &&
+    wordsOf(oldText) === wordsOf(split)
+      ? split
+      : hunk.newLines[index - hunk.oldStart]
+  return text ? { text, changes: wordChanges(oldText, text) } : undefined
+}
+
+function wordsOf(text: string): string {
+  return text.replace(/[^\p{L}\p{N}]+/gu, '')
 }
 
 // A minified or fully rewritten line must not stall the update.
@@ -125,7 +141,7 @@ function offsetAfterChanges(changes: ChangeObject<string>[], offset: number): nu
       if (!removed) {
         return newAt + inside
       }
-      const replacement = changes[i + 1]?.added ? changes[i + 1].value.length : 0
+      const replacement = changes[i + 1]?.added ? changes[i + 1].value.split('\n', 1)[0].length : 0
       return newAt + (inside === value.length ? replacement : Math.min(inside, replacement))
     }
     oldAt += added ? 0 : value.length

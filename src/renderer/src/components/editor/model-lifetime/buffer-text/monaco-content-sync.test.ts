@@ -81,7 +81,11 @@ it.each([
     at: [2, 1, 1, 19],
     result: 'add(\n  first,\n  second,\n)Xend'
   },
-  { typed: ' foo', formatted: '    foo', at: [1, 2, 1, 2], result: '    Xfoo\nend' }
+  { typed: ' foo', formatted: '    foo', at: [1, 2, 1, 2], result: '    Xfoo\nend' },
+  { typed: 'x = 1', formatted: 'x = 2\ny = 5', at: [1, 1, 1, 6], result: 'X\ny = 5\nend' },
+  { typed: 'x = 1', formatted: 'x = 2\ny = 5', at: [1, 1, 2, 1], result: 'Xy = 5\nend' },
+  { typed: 'a += 1', formatted: 'a += 2\nb += 1', at: [1, 1, 2, 1], result: 'Xb += 1\nend' },
+  { typed: '# Title ', formatted: '# Title\n', at: [1, 9, 1, 9], result: '# TitleX\n\nend' }
 ])(
   'types at the same word when a save formats $typed with selection $at',
   ({ typed, formatted, at: [startLine, startColumn, line, column], result }) => {
