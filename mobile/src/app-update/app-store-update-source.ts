@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { isValidAppVersion } from '../../../src/shared/app-lifecycle/identity/app-version'
 import type { AppUpdateCheckResult, AppUpdateSource } from './app-update-source'
 import { isNewerReleaseVersion } from './app-update-source'
 
@@ -24,7 +25,10 @@ export function createAppStoreUpdateSource(fetchImpl: Fetch): AppUpdateSource {
         throw new Error(`App Store lookup HTTP ${reply.status}`)
       }
       const listing = parseAppStoreLookup(await reply.json())
-      return listing && isNewerReleaseVersion(listing.version, installedVersion)
+      if (!listing || !isValidAppVersion(listing.version)) {
+        throw new Error('App Store lookup did not return a valid listing')
+      }
+      return isNewerReleaseVersion(listing.version, installedVersion)
         ? { kind: 'available', version: listing.version, url: listing.url }
         : { kind: 'current' }
     }

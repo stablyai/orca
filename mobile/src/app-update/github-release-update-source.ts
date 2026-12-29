@@ -10,7 +10,7 @@ export const ANDROID_RELEASE_TAG_PREFIX = 'android-v'
 /** com.stably.orca.mobile releases, signed with the Expo debug key. */
 export const RETIRED_ANDROID_RELEASE_TAG_PREFIX = 'mobile-android-v'
 // Probe bounded older candidates: workflow tags before APK build, so failed build can leave unpublished tag.
-const MAX_RELEASE_PROBES = 3
+const MAX_RELEASE_PROBES = 6
 
 type Fetch = typeof fetch
 
@@ -46,7 +46,7 @@ function installableRelease(version: string, release: unknown): InstallableRelea
     : null
 }
 
-/** The newest published release under the tag prefix that carries an APK, or null. */
+/** The newest matching release with an APK, or null after checking all candidates. */
 export async function findNewestInstallableRelease(
   fetchImpl: Fetch,
   tagPrefix: string,
@@ -60,8 +60,10 @@ export async function findNewestInstallableRelease(
   const candidates = parseTagVersions(await refsReply.json(), tagPrefix)
     .filter(isCandidate)
     .sort((left, right) => compareAppVersions(right, left))
-    .slice(0, MAX_RELEASE_PROBES)
-  for (const version of candidates) {
+  for (const [index, version] of candidates.entries()) {
+    if (index === MAX_RELEASE_PROBES) {
+      throw new Error('Android release probe limit reached with unchecked tags')
+    }
     const releaseReply = await fetchImpl(
       `${REPO_API}/releases/tags/${encodeURIComponent(`${tagPrefix}${version}`)}`,
       { signal }
