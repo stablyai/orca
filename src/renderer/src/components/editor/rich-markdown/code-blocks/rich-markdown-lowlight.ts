@@ -5,7 +5,10 @@ import { Plugin, PluginKey, type PluginView, type Transaction } from '@tiptap/pm
 import { Mapping, StepMap } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
-import { subscribeChromiumAccessibility } from '@/lib/markdown/chromium-accessibility-state'
+import {
+  isChromiumAccessibilityActive,
+  subscribeChromiumAccessibility
+} from '@/lib/markdown/chromium-accessibility-state'
 import {
   highlightMarkdownCodeSpans,
   MAX_DOM_SPAN_HIGHLIGHT_LENGTH,
@@ -196,8 +199,10 @@ function resolveCodeBlockContentElement(nodeDom: Node | null): HTMLElement | nul
   )
 }
 
+// Cap the ProseMirror inline-decoration fallback when CSS.highlights is unavailable.
+const FALLBACK_MAX_HIGHLIGHTED_CODE = 8_192
 // Every span slows opening and typing: in a 555 KB note, 64 KB of colored code adds about 0.1 s to opening, 256 KB 0.7 s or more.
-const FALLBACK_MAX_HIGHLIGHTED_CODE = 65_536
+const ACCESSIBILITY_MAX_HIGHLIGHTED_CODE = 65_536
 
 /** Recreates the highlight view when accessibility switches between CSS.highlights and span decorations. */
 function restartWhenAccessibilityChanges(
@@ -227,10 +232,15 @@ function createRichMarkdownHighlightPlugin({
 }: HighlightOptions & { name: string }): Plugin<DecorationSet> {
   const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
   let initializedWithHighlights = false
-  const fallbackOptions: HighlightOptions = {
+  const fallbackOptions = (): HighlightOptions => ({
     ...options,
-    maxHighlightedCode: Math.min(options.maxHighlightedCode, FALLBACK_MAX_HIGHLIGHTED_CODE)
-  }
+    maxHighlightedCode: Math.min(
+      options.maxHighlightedCode,
+      isChromiumAccessibilityActive()
+        ? ACCESSIBILITY_MAX_HIGHLIGHTED_CODE
+        : FALLBACK_MAX_HIGHLIGHTED_CODE
+    )
+  })
   return new Plugin<DecorationSet>({
     key,
     state: {
@@ -239,13 +249,16 @@ function createRichMarkdownHighlightPlugin({
           return DecorationSet.empty
         }
         initializedWithHighlights = isPierreHighlightsReady()
-        return createDecorations(doc, name, fallbackOptions)
+        return createDecorations(doc, name, fallbackOptions())
       },
       apply: (transaction, decorationSet) => {
         if (supportsMarkdownCodeCssHighlights()) {
           return DecorationSet.empty
         }
-        return updateDecorations(transaction, decorationSet, name, fallbackOptions, key)
+        if (transaction.getMeta(key)) {
+          initializedWithHighlights = isPierreHighlightsReady()
+        }
+        return updateDecorations(transaction, decorationSet, name, fallbackOptions(), key)
       }
     },
     view: restartWhenAccessibilityChanges(key, (editorView) => {
