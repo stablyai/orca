@@ -27,12 +27,12 @@ import { agentStartDetail } from './agent-model-start-detail'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
+import { useGroupedAgents } from './use-grouped-picker-agents'
 import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
 import { agentPickerRowDraft, usePickerRowDraft } from './use-picker-row-draft'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import {
-  agentPickerGroupedAgents,
   agentPickerListsModels,
   agentPickerModelRowKey,
   orderAgentPickerGroups
@@ -43,44 +43,16 @@ import {
   agentPickerEffectiveChoices,
   type AgentPickerDraft,
   type AgentPickerDraftOwner,
-  type AgentPickerEntry
+  type AgentPickerEntry,
+  type AgentPickerSurface
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 
 const NO_CHOICES: readonly AgentPickerChoice[] = []
 const TAB_STOPS = 'input, button, [role="slider"]'
-/** Saved lists answer within this; past it the list shows with what is known. */
-const SETTLE_MS = 400
 /** Long enough to cross the gap between the list and the setup card. */
 const LEAVE_MS = 200
-
-const unanswered = ({ catalog, catalogRead }: AgentPickerEntry): boolean =>
-  (catalogRead === undefined || catalogRead === 'pending') &&
-  catalog.origin === 'unknown' &&
-  !catalog.unavailable &&
-  !catalog.listingInProgress
-
-/** The agents that get a group, decided once the first answers are in; undefined until then. */
-function useGroupedAgents(
-  entries: readonly AgentPickerEntry[],
-  agent: TuiAgent | null,
-  loading: boolean
-): ReadonlySet<TuiAgent> | undefined {
-  const [grouped, setGrouped] = useState<ReadonlySet<TuiAgent>>()
-  const [waited, setWaited] = useState(false)
-  useEffect(() => {
-    if (loading) {
-      return
-    }
-    const timer = setTimeout(() => setWaited(true), SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [loading])
-  if (!grouped && !loading && (waited || !entries.some(unanswered))) {
-    setGrouped(agentPickerGroupedAgents(entries, agent))
-  }
-  return grouped
-}
 
 /** One search over the user's bots and every agent's models, grouped by agent. */
 export function AgentModelPicker({
@@ -176,8 +148,12 @@ export function AgentModelPicker({
     rememberDraft(draftScope, next, picked)
     onPick(next.agent, picked, next, picked.surface)
   }
-  const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices | null): void => {
-    take(next, agentPickerRowDraft(next, patch, value, draftScope))
+  const pick = (
+    next: AgentPickerEntry,
+    patch?: AgentDedicatedChoices | null,
+    surface?: AgentPickerSurface
+  ): void => {
+    take(next, agentPickerRowDraft(next, patch, surface, value, draftScope))
     // A row picked from the list stays where it was; a searched one joins its agent's first rows.
     setKeptFrom((from) => (searching ? undefined : (from ?? current)))
     setEdited(undefined)
@@ -255,7 +231,13 @@ export function AgentModelPicker({
     shown?.setup?.patch !== undefined && !shown.current && shown.key !== edited
       ? JSON.stringify(shown.setup.patch)
       : undefined
-  const shownDraft = usePickerRowDraft(shownEntry, shownPatch, value, draftScope)
+  const shownDraft = usePickerRowDraft(
+    shownEntry,
+    shownPatch,
+    shownPatch ? shown?.setup?.surface : undefined,
+    value,
+    draftScope
+  )
   const editShown = (next: AgentPickerDraft): void => {
     if (shown && shownEntry) {
       take(shownEntry, next)

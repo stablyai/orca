@@ -7,7 +7,12 @@ import { pickerModelName, rowDetail } from './agent-launch-model-label'
 import { agentStartBlocked } from './agent-model-start-detail'
 import { choiceMatches, setupRowKey, type AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
-import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import type {
+  AgentPickerEntry,
+  AgentPickerSurface
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import { nativeChatSessionChoiceLabel } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { searchAgentPickerModelsForgivingly } from '#shared/agent-launch/picker/agent-launch-picker-forgiving-search'
 import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { filterAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-search'
@@ -37,7 +42,11 @@ export function agentModelSearchSections({
   blankTerminal: AgentPickerChoice | undefined
   agentRow: (entry: AgentPickerEntry) => Row
   choiceRow: (choice: AgentPickerChoice, detail?: string) => Row
-  pick: (entry: AgentPickerEntry, patch?: AgentDedicatedChoices) => void
+  pick: (
+    entry: AgentPickerEntry,
+    patch?: AgentDedicatedChoices,
+    surface?: AgentPickerSurface
+  ) => void
   t: Translate
 }): Section[] {
   const setups = searchAgentPickerModelsForgivingly(entries, query)
@@ -59,9 +68,16 @@ export function agentModelSearchSections({
     const { name, provider } = pickerModelName(setup.entry, setup.model)
     const source = (shownNames.get(shownName(setup)) ?? 0) > 1 ? setup.model.id : provider
     const key = setupRowKey(setup)
-    const named = setup.choices.options?.effort
-    const effort = named && key === edited ? currentEffort : named
-    const level = setup.model.efforts.find(({ value }) => value === effort)?.label
+    const named = setup.effort
+    const shown = named && key === edited ? currentEffort : named?.value
+    const level =
+      named &&
+      shown &&
+      nativeChatSessionChoiceLabel(
+        shown === named.value ? named : { value: shown, label: shown },
+        say,
+        'effort'
+      )
     return {
       ...agentRow(setup.entry),
       key,
@@ -71,10 +87,10 @@ export function agentModelSearchSections({
       // A row that names a level is the pick only while that level is.
       current:
         agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey &&
-        (!level || effort === currentEffort),
+        (!level || shown === currentEffort),
       legacy: setup.model.isLegacy,
-      setup: { entry: setup.entry, patch: setup.choices },
-      onSelect: () => pick(setup.entry, setup.choices)
+      setup: { entry: setup.entry, patch: setup.choices, surface: setup.surface },
+      onSelect: () => pick(setup.entry, setup.choices, setup.surface)
     }
   })
   const others = [

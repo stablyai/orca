@@ -79,19 +79,21 @@ export function switchSurface(
   }
 }
 
-/** The agent's setup, or the one a row with `patch` would start. `value` is what the form holds. */
+/** The agent's setup, or the one a row with `patch` would start, on `surface` when the row needs one. `value` is what the form holds. */
 export function ownDraft(
   entry: AgentPickerEntry,
   value: AgentPickerDraft | undefined,
   scope: AgentPickerDraftOwner,
-  patch?: AgentDedicatedChoices
+  patch?: AgentDedicatedChoices,
+  surface?: AgentPickerSurface
 ): AgentPickerDraft {
   // A form that holds nothing shows its defaults, so no kept setup may stand in for them.
   const kept = value && setupsOf.get(scope)?.get(setupsKey(entry))
   const own = value?.agent === entry.agent ? value : kept?.last
-  const draft = own
+  const held = own
     ? { ...launchAgentPickerDraft(entry, own), surface: offeredSurface(entry, own.surface) }
     : agentPickerDraft(entry, offeredSurface(entry, openedIn.get(scope)?.get(entry.agent)))
+  const draft = surface ? switchSurface(entry, held, surface) : held
   if (!patch) {
     return draft
   }

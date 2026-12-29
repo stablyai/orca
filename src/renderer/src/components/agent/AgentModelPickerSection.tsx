@@ -6,7 +6,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
-import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import type {
+  AgentPickerEntry,
+  AgentPickerSurface
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 export type AgentModelPickerRow = {
   key: string
@@ -18,8 +21,12 @@ export type AgentModelPickerRow = {
   disabled?: boolean
   /** Shows or hides further rows in place, rather than picking anything. */
   toggles?: 'open' | 'closed'
-  /** The agent this row starts, and what the row chooses for it; `null` drops any choice. */
-  setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices | null }
+  /** The agent this row starts, what the row chooses for it (`null` drops any choice), and where it has to open for that. */
+  setup?: {
+    entry: AgentPickerEntry
+    patch?: AgentDedicatedChoices | null
+    surface?: AgentPickerSurface
+  }
   onSelect: (close: boolean) => void
 }
 

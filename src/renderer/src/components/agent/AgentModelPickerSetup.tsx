@@ -24,10 +24,12 @@ import { NativeChatSessionOptionRows } from '../native-chat/session/options/cont
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import {
+  AGENT_DEFAULT_EFFORT,
   displayedEffortLevel,
-  effortLevelUnderUltracode,
   effortSliderLevels,
-  ULTRACODE_EFFORT
+  effortWithLevel,
+  effortWithUltracode,
+  splitEffort
 } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import {
   isReadOnlySessionOptionValue,
@@ -40,6 +42,7 @@ import {
   loneFastTier,
   speedButtonTiers
 } from '#shared/native-chat/input/session-options/native-chat-session-speed-tiers'
+import { TEXT_ACTION_DEFAULT_MODEL } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
   AgentPickerDraft,
@@ -88,12 +91,11 @@ function Reasoning({
     return null
   }
   const { choices, currentValue } = descriptor.kind
-  const { stops: levels, ultracode } = effortSliderLevels(choices)
-  const active = currentValue ?? modelDefault
-  const ultracodeOn = active === ULTRACODE_EFFORT
+  const effort = effortSliderLevels(choices)
+  const levels = effort.stops
+  const ultracodeOn = splitEffort(currentValue).ultracode
   const remembered = saved?.scope === scope ? saved.value : undefined
-  const underlying = effortLevelUnderUltracode(levels, remembered)
-  const value = displayedEffortLevel(levels, active)
+  const value = displayedEffortLevel(levels, currentValue) ?? modelDefault
   const disabled = !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
   // Arguments can own the level, which is then named rather than offered.
   const current =
@@ -125,23 +127,25 @@ function Reasoning({
           disabled={disabled}
           onValueChange={([next]) => {
             const level = levels[next ?? 0]
-            if (level && level.value !== active) {
-              onSet(level.value)
+            if (level && level.value !== splitEffort(currentValue).level) {
+              onSet(effortWithLevel(effort, currentValue, level.value))
             }
           }}
         />
       ) : null}
-      {ultracode ? (
+      {effort.ultracode ? (
         <SwitchRow
-          label={levelName(ultracode)}
+          label={say('ultracode')}
           checked={ultracodeOn}
-          disabled={disabled || !underlying}
+          disabled={disabled}
           onChange={(on) => {
             if (on) {
-              previousEffort.set(draftScope, { scope, value: active })
-              onSet(ultracode.value)
-            } else if (underlying) {
-              onSet(underlying)
+              previousEffort.set(draftScope, { scope, value: currentValue ?? modelDefault })
+            }
+            const next = effortWithUltracode(effort, currentValue, on, remembered)
+            if (next) {
+              // Unset stays unset: the agent picks its level again.
+              onSet(next === AGENT_DEFAULT_EFFORT ? TEXT_ACTION_DEFAULT_MODEL : next)
             }
           }}
         />
