@@ -1,3 +1,4 @@
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
@@ -308,6 +309,7 @@ export function installBackendWindowRelays(deps: {
       }
       deps.syncLimitsWindows?.(dir.byKey.get(MAIN_WINDOW_KEY)?.window ?? null, dir.byKey.size > 0)
       syncSleepingMail()
+      resumeSyntheticTitleSpinnerTimer()
       if (!awaitingRestore) {
         reminder.sync()
       }
@@ -346,6 +348,11 @@ export function installBackendWindowRelays(deps: {
   const reminder = createStarNagWindows(dir, windowsPort)
 
   setWindowSurface({
+    isWindowVisible(key) {
+      const entry = dir.live(dir.byKey.get(key))
+      const win = entry && !entry.row.crashed && entry.window
+      return !!win && win.isVisible() && !win.isMinimized()
+    },
     hasWindow: (id) => dir.live(dir.byId.get(id)) !== null,
     hasLiveRenderer: (id) => liveRow(id) !== null,
     windowIdOfKey: (key) => {

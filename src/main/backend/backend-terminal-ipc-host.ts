@@ -1,4 +1,6 @@
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
 import type { PtyIpcSession } from '../ipc/pty/session'
@@ -14,6 +16,7 @@ import type {
 import { createBackendSyntheticSenderRegistry } from './backend-core-ipc-host'
 import {
   setPtyHostBindings,
+  type PtyRendererDelivery,
   type PtyIpcEvent,
   type PtyIpcSurface,
   type PtyWebContents
@@ -28,13 +31,17 @@ import {
 } from '../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
-export type BackendDesktopWindowSurface = Partial<RuntimeDesktopSurface>
+export type BackendDesktopWindowSurface = Partial<RuntimeDesktopSurface> & {
+  isWindowVisible?: (key: string) => boolean
+}
 
 type PtyInvokeListener = Parameters<PtyIpcSurface['handle']>[1]
 type PtyOnListener = Parameters<PtyIpcSurface['on']>[1]
 type Direct = Required<BackendDocumentDirect>
 
 export type BackendTerminalIpcHost = {
+  isVisible(window: PtyRendererDelivery): boolean
+  getSettings(): Pick<GlobalSettings, 'terminalMainSideEffectAuthority'> | undefined
   direct: Direct
   desktopTerminal: {
     onInstalled(session: PtyIpcSession, hooks?: BackendAdoptedPtyHooks): void
@@ -152,6 +159,11 @@ export function createBackendTerminalIpcHost(
   }
 
   return {
+    isVisible(window) {
+      const key = documents?.windowKeyOfSender(window.webContents)
+      return !!key && !!windowSurface?.isWindowVisible?.(key)
+    },
+    getSettings: () => documents?.getSettings(),
     desktopTerminal: {
       sendTerminalSideEffects,
       onInstalled(session, hooks) {
@@ -169,7 +181,10 @@ export function createBackendTerminalIpcHost(
       }
     },
     direct: {
-      onAdmit: (binding, send) => documents?.admit(binding, send),
+      onAdmit(binding, send) {
+        documents?.admit(binding, send)
+        resumeSyntheticTitleSpinnerTimer()
+      },
       onRetire: (binding, reason) => documents?.onRetire(binding, reason),
       closeRetired: (id) => documents?.closeRetired(id),
       onStream(binding, frame) {

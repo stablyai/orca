@@ -139,6 +139,10 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     return entry?.slot.webContents
   }
 
+  getSettings() {
+    return this.session.store?.getSettings()
+  }
+
   windowKeyOfSender(sender: PtyWebContents): string | null {
     const entry = this.bySender.get(sender.id)
     return entry?.slot.webContents === sender ? entry.binding.windowKey : null

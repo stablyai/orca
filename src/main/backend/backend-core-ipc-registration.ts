@@ -3,10 +3,9 @@ import {
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
-import {
-  getSyntheticAgentTitleProfile,
-  shouldDriveSyntheticAgentTitleFromHook
-} from '../../shared/agent-status/title/synthetic-agent-title'
+import { initializeSyntheticTitleRuntime } from '../startup/main-window/synthetic-title-runtime'
+import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import {
   configureAiVaultSessionSources,
   folderWorkspacePathsFromList,
@@ -29,7 +28,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
-import type { BackendExposedCoreServices } from './core-runtime'
+import type { BackendCoreHost, BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
 const channelsByPrefix = (prefix: string) =>
@@ -51,37 +50,23 @@ export type RegisterBackendCoreIpcOptions = {
   onSenderCleanupRegistered?: (cb: (senderId: number) => void) => void
 }
 
-function syncBackendSyntheticTitle(
-  runtime: OrcaRuntimeService,
-  paneKey: string,
-  agentType: string | undefined,
-  state: Parameters<typeof shouldDriveSyntheticAgentTitleFromHook>[1]
-): void {
-  const profile = getSyntheticAgentTitleProfile(agentType)
-  const ptyId = profile ? getPtyIdForPaneKey(paneKey) : undefined
-  if (!profile || !ptyId) {
-    return
-  }
-  const title = shouldDriveSyntheticAgentTitleFromHook(agentType, state)
-    ? state === 'working'
-      ? `⠋ ${profile.workingLabel}`
-      : state === 'blocked' || state === 'waiting'
-        ? profile.permissionLabel
-        : profile.idleLabel
-    : state === 'working' &&
-        profile.synthesizeTerminalTitle !== false &&
-        [profile.idleLabel, profile.permissionLabel].includes(
-          runtime.parts.output.getTrackedPtyTitle(ptyId) ?? ''
-        )
-      ? `⠋ ${profile.workingLabel}`
-      : null
-  if (title) {
-    runtime.parts.ingestion.ingestSyntheticTitleFrame(ptyId, `\x1b]0;${title}\x07`)
-  }
+export function backendAgentStatusPublisher(
+  hostSend: RegisterBackendCoreIpcOptions['hostSend'],
+  terminal: Pick<BackendTerminalIpcHost, 'isVisible' | 'getSettings'>
+): NonNullable<BackendCoreHost['installDesktopAgentStatusPublisher']> {
+  return (runtime, agentHookServer, registerCleanup) =>
+    installBackendAgentStatusPublisher({
+      runtime,
+      agentHookServer,
+      hostSend,
+      registerCleanup,
+      terminal
+    })
 }
 
 /** Installs desktop status/clear/migration/awake-lease push bridges on backend's `agentHookServer`. */
 export function installBackendAgentStatusPublisher(opts: {
+  terminal: Pick<BackendTerminalIpcHost, 'isVisible' | 'getSettings'>
   runtime: OrcaRuntimeService
   agentHookServer: AgentHookServer
   hostSend: RegisterBackendCoreIpcOptions['hostSend']
@@ -105,10 +90,15 @@ export function installBackendAgentStatusPublisher(opts: {
   const stopDrop = agentHookServer.subscribeStatusDrop((paneKey) => {
     queuedSends.forEach((queued) => queued.paneKey === paneKey && (queued.dropped = true))
   })
+  registerCleanup(
+    initializeSyntheticTitleRuntime(agentHookServer, {
+      runtime: () => runtime,
+      windowFor: resolvePtyHolderWindow,
+      isVisible: opts.terminal.isVisible,
+      getSettings: opts.terminal.getSettings
+    })
+  )
   agentHookServer.setListener((row) => {
-    if (!row.providerSessionOnly && !row.structuredHost) {
-      syncBackendSyntheticTitle(runtime, row.paneKey, row.payload.agentType, row.payload.state)
-    }
     const push = buildAgentStatusWindowPush(row, runtime)
     if (push) {
       enqueue('agentStatus:set', [push], row.paneKey)

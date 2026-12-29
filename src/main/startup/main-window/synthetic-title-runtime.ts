@@ -1,5 +1,5 @@
 import { registerPaneKeyTeardownListener, getPtyIdForPaneKey } from '../../pty/pane/key-state'
-import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isTransientAuthBlockStatus } from '../../../shared/agent-status/lifecycle/agent-transitions'
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
@@ -16,9 +16,8 @@ import {
 } from '../../runtime/terminal/title/synthetic-title-spinner'
 import { shouldSendSyntheticTitleFrame } from '../../runtime/terminal/title/synthetic-title-visibility'
 import { shouldCopySyntheticTitleFrameToPtyData } from '../../runtime/terminal/title/synthetic-title-frame-routing'
-import { mainProcessState as state } from '../main-process-state'
-import { mainWindow } from '../../window/app-window-registry'
-import { resolvePtyHolderWindow } from '../../ipc/pty/delivery/pty-window-holder'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 
@@ -41,9 +40,17 @@ type NeedsInputBellState = {
 // question stays open), so ringing on each restatement becomes an OS notification every few seconds.
 const needsInputBellByPaneKey = new Map<string, NeedsInputBellState>()
 
-function isSyntheticTitleWindowVisible(ptyId?: string): boolean {
-  const window = (ptyId ? resolvePtyHolderWindow(ptyId) : null) ?? mainWindow()
-  return window !== null && !window.isDestroyed() && window.isVisible() && !window.isMinimized()
+type SyntheticTitleHost = {
+  runtime: () => OrcaRuntimeService | null | undefined
+  windowFor: (ptyId: string) => PtyRendererDelivery | null
+  isVisible: (window: PtyRendererDelivery) => boolean
+  getSettings: () => Parameters<typeof shouldCopySyntheticTitleFrameToPtyData>[0]
+}
+
+let host: SyntheticTitleHost | undefined
+
+function isSyntheticTitleWindowVisible(window: PtyRendererDelivery | null | undefined): boolean {
+  return !!window && !window.isDestroyed() && !!host?.isVisible(window)
 }
 
 function sendSyntheticTitle(
@@ -51,42 +58,31 @@ function sendSyntheticTitle(
   data: string,
   options: { force?: boolean; semantic?: boolean } = {}
 ): void {
+  const window = host?.windowFor(ptyId)
   // Throttle decorative frames; force final/permission frames because they drive BEL.
   const deliverToWindow = shouldSendSyntheticTitleFrame({
     force: options.force === true,
-    windowVisible: isSyntheticTitleWindowVisible(ptyId)
+    windowVisible: isSyntheticTitleWindowVisible(window)
   })
   // Semantic updates must reach unseen/headless trackers or readiness retains stale ready titles.
   if (!deliverToWindow && options.semantic !== true) {
     return
   }
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
-  state.core.runtime?.parts.ingestion.ingestSyntheticTitleFrame(ptyId, data)
-  const window = resolvePtyHolderWindow(ptyId) ?? mainWindow()
+  host?.runtime()?.parts.ingestion.ingestSyntheticTitleFrame(ptyId, data)
   if (!deliverToWindow || !window || window.isDestroyed() || !windowHearsPty(ptyId)) {
     return
   }
   // Only legacy renderer authority parses these bytes; main authority would mint phantom ACKs (synthetic-title-frame-routing.ts).
-  if (shouldCopySyntheticTitleFrameToPtyData(state.store?.getSettings())) {
+  if (shouldCopySyntheticTitleFrameToPtyData(host?.getSettings())) {
     window.webContents.send('pty:data', { id: ptyId, data })
   }
 }
 
 function canSendDecorativeSyntheticTitle(): boolean {
-  if (
-    shouldSendSyntheticTitleFrame({ force: false, windowVisible: isSyntheticTitleWindowVisible() })
-  ) {
-    return true
-  }
   for (const paneKey of syntheticTitleSpinnerByPaneKey.keys()) {
     const ptyId = getPtyIdForPaneKey(paneKey)
-    if (
-      ptyId &&
-      shouldSendSyntheticTitleFrame({
-        force: false,
-        windowVisible: isSyntheticTitleWindowVisible(ptyId)
-      })
-    ) {
+    if (ptyId && isSyntheticTitleWindowVisible(host?.windowFor(ptyId))) {
       return true
     }
   }
@@ -210,7 +206,7 @@ export function driveSyntheticTitleFromHook(
 // as at rest for the whole next turn, to tui-idle, mailbox delivery and the tab alike.
 function retractSyntheticRestTitle(paneKey: string, profile: SyntheticAgentTitleProfile): void {
   const ptyId = getPtyIdForPaneKey(paneKey)
-  const title = ptyId ? state.core.runtime?.parts.output.getTrackedPtyTitle(ptyId) : null
+  const title = ptyId ? host?.runtime()?.parts.output.getTrackedPtyTitle(ptyId) : null
   if (
     !ptyId ||
     !title ||
@@ -226,19 +222,33 @@ function retractSyntheticRestTitle(paneKey: string, profile: SyntheticAgentTitle
   })
 }
 
-export function initializeSyntheticTitleRuntime(): void {
+export function initializeSyntheticTitleRuntime(
+  agentHookServer: AgentHookServer,
+  desktop: SyntheticTitleHost
+): () => void {
+  host = desktop
   // Drop torn-down PTYs explicitly or the shared timer loops forever on no-op sends.
-  registerPaneKeyTeardownListener((paneKey) => stopSyntheticTitleSpinner(paneKey))
+  const offTeardown = registerPaneKeyTeardownListener(stopSyntheticTitleSpinner)
   // Retire spinners on both pane-status clear and user dismissal; either can otherwise leave finished agents looking active (#13890).
-  agentHookServer.subscribePaneStatusClear((clear) => {
+  const offClear = agentHookServer.subscribePaneStatusClear((clear) => {
     const paneKey = getSyntheticTitleSpinnerPaneKeyToStop(clear)
     if (paneKey) {
       stopSyntheticTitleSpinner(paneKey)
     }
   })
-  agentHookServer.subscribeStatusDrop(stopSyntheticTitleSpinner)
-  // Process-scope subscription covers headless readiness without any window listener.
-  agentHookServer.subscribeEnrichedStatus(driveSyntheticTitleFromHookStatus)
+  const offDrop = agentHookServer.subscribeStatusDrop(stopSyntheticTitleSpinner)
+  // Window listeners replay saved approvals on reconnect. Only live transitions should ring.
+  const offStatus = agentHookServer.subscribeEnrichedStatus(driveSyntheticTitleFromHookStatus)
+  return () => {
+    offStatus()
+    offDrop()
+    offClear()
+    offTeardown()
+    stopSyntheticTitleSpinnerTimer()
+    syntheticTitleSpinnerByPaneKey.clear()
+    needsInputBellByPaneKey.clear()
+    host = undefined
+  }
 }
 
 export function driveSyntheticTitleFromHookStatus(event: {
