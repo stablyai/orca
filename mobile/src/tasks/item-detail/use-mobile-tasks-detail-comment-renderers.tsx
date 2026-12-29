@@ -22,7 +22,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 
-function TaskCommentAge({ at }: { at: string }): ReactNode {
+export function TaskCommentAge({ at }: { at: string }): ReactNode {
   const age = useTaskAge(at)
   return age ? ` · ${age}` : null
 }

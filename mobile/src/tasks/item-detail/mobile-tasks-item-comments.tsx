@@ -82,14 +82,6 @@ export function commentAuthor(comment: DetailComment, t?: Translate): string {
   )
 }
 
-export function commentDate(value: string | undefined): string {
-  if (!value) {
-    return ''
-  }
-  const time = Date.parse(value)
-  return Number.isFinite(time) ? new Date(time).toLocaleDateString() : ''
-}
-
 export function commentSourceLabel(comment: DetailComment, t: Translate = translate): string {
   if (comment.path) {
     const line =

@@ -16,9 +16,9 @@ import {
   isResolvedDetailCommentGroup,
   commentAuthor,
   commentSourceLabel,
-  commentDate,
   renderCommentReactions
 } from '../item-detail/mobile-tasks-item-comments'
+import { TaskCommentAge } from '../item-detail/use-mobile-tasks-detail-comment-renderers'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import { SHOW_MOBILE_COMMENT_THREAD_TOOLS } from '../task-list/mobile-tasks-options'
 import { projectRowType } from '../item-detail/mobile-tasks-item-mapping'
@@ -139,7 +139,7 @@ export function renderMobileTasksProjectComments(model: ProjectRowSheetModel) {
                 </Text>
                 <Text style={styles.commentMeta}>
                   {commentAuthor(comment, t)}
-                  {commentDate(comment.createdAt) ? ` · ${commentDate(comment.createdAt)}` : ''}
+                  <TaskCommentAge at={comment.createdAt ?? ''} />
                 </Text>
                 {isEditingComment ? (
                   <MessageBox
