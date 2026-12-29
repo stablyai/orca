@@ -79,16 +79,12 @@ function watchDeadline(flags: Flags, now: number): string {
 export function watchPrCreateFlags(
   flags: Flags,
   now: number,
-  bot: Pick<HostBot, 'name' | 'codeWork' | 'workChoiceDefaults' | 'githubCiFinished'>
+  bot: Pick<HostBot, 'id' | 'codeWork' | 'workChoiceDefaults' | 'githubCiFinished'>
 ): Flags {
   const pr = parseWatchedPr(getRequiredStringFlag(flags, 'pr'))
   const steps =
     getOptionalPromptFlag(flags) ??
-    defaultWatchPrPrompt(
-      bot.codeWork ?? bot.workChoiceDefaults?.codeWork ?? 'workers',
-      pr,
-      bot.name
-    )
+    defaultWatchPrPrompt(bot.codeWork ?? bot.workChoiceDefaults?.codeWork ?? 'workers', pr, bot.id)
   const prompt = `${steps}\n\n${deadlineLine(pr)}`
   const created = new Map(flags)
   for (const own of ['pr', 'for']) {

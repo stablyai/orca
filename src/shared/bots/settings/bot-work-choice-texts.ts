@@ -3,7 +3,6 @@
 // in these tables, not beside its caller; a skill guide that says to use one gets a line in `guideNotes`.
 import { AGENT_STATUS_RULE, agentStatusRule } from '../../orchestration/mailbox/agent-status-rule'
 import { BOT_QUIET_MARKER } from '../../bot-quiet-result'
-import { quotePosixShellUnlessPlainNoAt } from '../../shell/launch/shell-argument-quoting'
 import {
   botWorkSettingsLink,
   type BotWorkChoices,
@@ -230,16 +229,17 @@ export const BOT_NOTED_GUIDES: ReadonlySet<string> = new Set(
   )
 )
 
-/** The prompt of a `watch-pr` wait made without one: the same steps, on their first attempt. */
+/** The prompt of a `watch-pr` wait made without one: the same steps, on their first attempt.
+ *  Its command names the bot by id, which needs no quoting in any shell. */
 export function defaultWatchPrPrompt(
   codeWork: BotWorkChoices['codeWork'],
   pr: string,
-  bot: string
+  botId: string
 ): string {
   const steps = botCodeWorkTexts(codeWork)
     .pullRequestPrompt.replace('<owner/repo#n>', pr)
     .replace('<k>', '1')
-  return `${steps}\n\nOrca wrote this prompt, so look up what stands in <...> (\`orca bot work list\` shows a pull request's worker). To make this wait again, run \`orca automations watch-pr ${pr} --bot ${quotePosixShellUnlessPlainNoAt(bot)} --prompt '...'\` with this whole prompt, its <...> filled in and the attempt it is then on.`
+  return `${steps}\n\nOrca wrote this prompt, so look up what stands in <...> (\`orca bot work list\` shows a pull request's worker). To make this wait again, run \`orca automations watch-pr ${pr} --bot ${botId} --prompt '...'\` with this whole prompt, its <...> filled in and the attempt it is then on.`
 }
 
 /** What a print of these guides starts with for a bot that works this way; null for nothing. */
