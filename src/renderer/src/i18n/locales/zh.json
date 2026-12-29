@@ -10198,7 +10198,7 @@
         "GeneralPane": {
           "5cb5475664": "关闭固定标签页前确认",
           "editor_preview_tabs": "浏览文件时复用预览标签页",
-          "confirm_running_work_close": "关闭运行中的聊天或终端前确认"
+          "confirm_running_work_close": "关闭活动聊天或终端前确认"
         },
         "GeneralSupportSection": {
           "6922c1fa2b": "点击 Orca Star 支持项目",
@@ -11568,7 +11568,7 @@
             "d819755b02": "使用 Gemini CLI 凭据",
             "35b461d817": "登入",
             "f2d666a886": "可选",
-            "8b06729e0f": "当前使用",
+            "8b06729e0f": "活跃",
             "5b3f18ef4a": "切换",
             "06662af91e": "账户",
             "70d1b8def5": "codex",
@@ -11628,7 +11628,7 @@
             "f0e6678f99": "OpenCode Go 会话 Cookie",
             "8eef999193": "OpenCode Go 工作区 ID",
             "54c541fc6e": "Codex 账户",
-            "4518496456": "当前使用的 Codex 账户",
+            "4518496456": "活跃 Codex 账户",
             "be3a748ebb": "Claude 账户",
             "9b6ce52c36": "MiniMax 使用情况",
             "deepseek": {
@@ -13191,7 +13191,7 @@
             "match_dark_mode_title": "匹配深色模式",
             "f785374072": "深色",
             "13f6310dd3": "选择深色模式下使用的终端主题",
-            "f036794286": "激活",
+            "f036794286": "活跃",
             "846a7a1204": "窗格",
             "d1fa00a9cb": "徘徊",
             "b5116e7b12": "如下",
@@ -13247,7 +13247,7 @@
               "keyword_yaml": "yaml",
               "keyword_custom": "自定义"
             },
-            "ask_before_closing_running_terminals_description": "关闭仍有命令或智能体在运行的终端前要求确认。",
+            "ask_before_closing_running_terminals_description": "关闭有活动命令或智能体的终端前要求确认。",
             "scrollSpeed": {
               "description": "调整普通、快速和全屏终端滚动。",
               "dd481aaad2": "滚动速度"
@@ -28588,7 +28588,7 @@
       },
       "oauthUsage": {
         "title": "检查 Claude 用量",
-        "description": "使用 Claude Code 登录检查用量、额度和当前未使用的账户。关闭后仅使用终端读取的用量。",
+        "description": "使用 Claude Code 登录检查用量、额度和非活跃账户。关闭后仅使用终端读取的用量。",
         "about": "关于 Claude 用量检查"
       },
       "organizationSuffix": "组织 ···{{suffix}}",
@@ -28686,7 +28686,7 @@
       "signInHold": "请重新登录此账号以读取其用量",
       "unsupportedSignIn": "仅 Google 登录会显示用量",
       "oldAgy": "请更新 agy 以读取此账号的用量",
-      "notReadInactive": "此账户为当前使用的账户时更新"
+      "notReadInactive": "此账号处于活跃状态时更新"
     },
     "directory": {
       "active": "当前使用",
@@ -28703,7 +28703,7 @@
       "loadError": "无法加载账户",
       "loading": "正在加载账户…",
       "more": "更多提供商",
-      "multiple": "{{value0}} 个当前账户",
+      "multiple": "{{value0}} 个活跃",
       "noWsl": "此主机上无法使用 WSL。",
       "order": "当 Claude、Codex 或 Antigravity 有两个或更多已保存的账户时，可拖动以设置优先级。仍可手动切换到已暂停的账户。",
       "pending": "请先完成或取消当前登录。",
