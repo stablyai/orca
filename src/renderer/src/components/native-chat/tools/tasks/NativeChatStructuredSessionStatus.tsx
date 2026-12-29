@@ -1,3 +1,4 @@
+import { useChatMemberLimits } from '@/lib/bots/use-bot-member-limit'
 import { workflowAgentViewId } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -77,7 +78,8 @@ export function NativeChatStructuredSessionStatus(props: {
       : null,
     ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY
   )
-  const ownerActionsAvailable = target.kind === 'local' || pairedOwnerActions
+  const memberReason = useChatMemberLimits(target, null).bot
+  const ownerActionsAvailable = target.kind === 'local' || (pairedOwnerActions && !memberReason)
   const expandedHere = expanded?.sessionId === props.sessionId && expanded.expanded
   const childViews = useMemo(
     () => (finishedRuns?.length ? [...(children ?? []), ...finishedRuns] : children),
@@ -271,6 +273,7 @@ export function NativeChatStructuredSessionStatus(props: {
             <Suspense fallback={null}>
               <WorkerDockProviderDetailsDialog
                 row={shownDetails.row}
+                childViews={childViews}
                 opener={shownDetails.opener}
                 openerPane={shownDetails.pane}
                 sessionId={props.sessionId}

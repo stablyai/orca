@@ -44,8 +44,8 @@ function setup() {
   let onNotify: ((to: string, type: string) => void) | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replacement and worker-ask notices read only these members.
   const runtime = {
-    listAutomations: () => [],
     parts: {
+      commands: { automations: { list: () => [] } },
       bots: { botItems: { existingStore: async () => null }, records: { list: () => [bot] } },
       orchestration: {
         getExistingOrchestrationDb: () => db,

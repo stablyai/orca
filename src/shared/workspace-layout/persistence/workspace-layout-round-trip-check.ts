@@ -60,6 +60,7 @@ export const KNOWN_LOAD_CHANGES: ReadonlySet<string> = new Set([
     'ptyIdsByLeafId',
     'titlesByLeafId',
     'lastGridsByLeafId',
+    'movedPtyIdsByLeafId',
     'buffersByLeafId',
     'scrollbackRefsByLeafId'
   ].map((field) => `layout.${field}`),
