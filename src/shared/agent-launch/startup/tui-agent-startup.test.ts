@@ -196,3 +196,21 @@ describe('quoted executable override head (#62791)', () => {
     }
   })
 })
+
+describe('launch auto-compact window', () => {
+  it('replaces the one in Arguments, on the launch and on its resume', () => {
+    const plan = buildAgentStartupPlan({
+      agent: 'claude',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'cmd',
+      agentArgs: '--autocompact=300k --verbose',
+      sessionOptions: { autoCompactWindow: '500000' },
+      sessionOptionsOverrideAgentArgs: true
+    })
+    expect(plan?.launchCommand).toBe('claude "--verbose" "--autocompact" "500000"')
+    expect(plan?.launchConfig.agentArgs).toBe('"--verbose" "--autocompact" "500000"')
+  })
+})

@@ -510,6 +510,14 @@
       "acceptPromptSuggestion": "Öneriyi kabul et",
       "draftNotSaved": "Taslak kaydedilemedi. Uygulamayı kapatırsanız kaybolabilir."
     },
+    "autoCompactWindow": {
+      "title": "Otomatik sıkıştırma penceresi",
+      "default": "Claude varsayılanını kullan",
+      "auto": "Otomatik",
+      "hint": "Sonraki mesajınızdan itibaren, yalnızca bu sohbette geçerlidir.",
+      "environmentOverride": "Bu sohbeti çalıştıran bilgisayardaki CLAUDE_CODE_AUTO_COMPACT_WINDOW tarafından belirleniyor.",
+      "alreadyFull": "Bu sohbet zaten {{used}} token kullanıyor; Claude sonraki mesajınızda sohbeti sıkıştıracak."
+    },
     "contextUsage": {
       "title": "Bağlam",
       "left": "Bağlamın %{{percent}} kadarı kaldı",

@@ -132,6 +132,17 @@ async function launchedWithOutdatedCli(
   return await outdated().catch(() => false)
 }
 
+/** The chat's saved launch settings changed since this child launched; only a start reads them. */
+async function launchedWithOtherOptions(
+  child: OutgrownChildReading['child'],
+  changed: (() => Promise<boolean>) | undefined
+): Promise<boolean> {
+  if (child?.phase !== 'ready' || child.close || !changed) {
+    return false
+  }
+  return await changed().catch(() => false)
+}
+
 export type OutgrownAccountSwitchOutcome = 'current' | 'retired' | 'deferred'
 
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
@@ -152,6 +163,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
     launchCliOutdated?: () => Promise<boolean>
+    launchOptionsChanged?: () => Promise<boolean>
     runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
@@ -248,7 +260,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
                   ? 'tools'
                   : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
                     ? 'cli-upgrade'
-                    : null
+                    : (await launchedWithOtherOptions(session.child, deps.launchOptionsChanged))
+                      ? 'launch-option'
+                      : null
   if (reason === null) {
     return 'current'
   }

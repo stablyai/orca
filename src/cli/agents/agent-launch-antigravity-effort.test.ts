@@ -36,3 +36,26 @@ it('sends an Antigravity effort outside the built-in list only to a host that ch
   await launch('xhigh', [...OLDER_HOST, 'agent.launch.antigravity-listed-effort.v1'])
   expect(call).toHaveBeenCalledTimes(2)
 })
+
+it("sends Claude's auto-compact window only to a host that applies it", async () => {
+  const call = vi.fn(async () => ({ result: {} }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callAgentLaunch uses only client.call.
+  const client = { call } as unknown as RuntimeClient
+  const launch = (capabilities: string[]) =>
+    callAgentLaunch(
+      client,
+      readCliAgentLaunch(new Map([['autocompact', '300k']]), 'claude', { createsWorktree: false }),
+      { target: { kind: 'existing', worktree: 'id:wt-1' } },
+      capabilities
+    )
+
+  await expect(launch(OLDER_HOST)).rejects.toThrow("cannot set Claude's auto-compact window")
+  expect(call).not.toHaveBeenCalled()
+
+  await launch([...OLDER_HOST, 'agent.launch.auto-compact-window.v1'])
+  expect(call).toHaveBeenCalledWith(
+    'agent.launch',
+    expect.objectContaining({ sessionOptions: { autoCompactWindow: '300000' } }),
+    undefined
+  )
+})

@@ -32,6 +32,11 @@ import {
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import { decodeCatalogOptionValue } from '../selection/structured-agent-session-option-codec'
 import { launchModelValues } from './agent-session-option-launch-values'
+import {
+  autoCompactWindowArgs,
+  autoCompactWindowLaunchOption,
+  removeAutoCompactWindowArgs
+} from './auto-compact-window-launch'
 
 export type AgentLaunchOptionInputs = {
   sessionOptions?: Record<string, SessionOptionValue>
@@ -49,8 +54,11 @@ export type ResolvedSessionOptionLaunch = {
 export function removeOverriddenAgentSessionArgs(
   agent: AgentType,
   values: Record<string, SessionOptionValue> | null | undefined,
-  tokens: readonly string[]
+  userTokens: readonly string[]
 ): readonly string[] {
+  const tokens = autoCompactWindowArgs(agent, values).length
+    ? removeAutoCompactWindowArgs(agent, userTokens)
+    : userTokens
   if (!hasAgentModelOptionValues(values)) {
     return tokens
   }
@@ -140,15 +148,20 @@ export function resolveAgentSessionOptionLaunch(
   effortContext?: string,
   listedEfforts?: readonly string[]
 ): ResolvedSessionOptionLaunch {
-  const resolved = resolveModelOptionLaunch(
+  const resolved = withAutoCompactWindow(
     agent,
     values,
     trailingAgentArgs,
-    includeCatalogDefaults,
-    permissionTrailingArgs,
-    modelContext,
-    effortContext,
-    listedEfforts
+    resolveModelOptionLaunch(
+      agent,
+      values,
+      trailingAgentArgs,
+      includeCatalogDefaults,
+      permissionTrailingArgs,
+      modelContext,
+      effortContext,
+      listedEfforts
+    )
   )
   const permission = allowedAgentPermission(readLaunchPermissionChoice(values))
   if (!permission || !isTuiAgent(agent) || !agentPermissionHasTerminalChoice(agent, permission)) {
@@ -165,6 +178,26 @@ export function resolveAgentSessionOptionLaunch(
     args: [...resolved.args, ...permissionArgs],
     permissionArgs,
     appliedValues: { ...resolved.appliedValues, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission }
+  }
+}
+
+/** Kept out of the model catalog, whose options appear in every picker and as saved defaults. */
+function withAutoCompactWindow(
+  agent: AgentType,
+  values: Record<string, SessionOptionValue> | null | undefined,
+  trailingAgentArgs: readonly string[],
+  resolved: ResolvedSessionOptionLaunch
+): ResolvedSessionOptionLaunch {
+  const args = autoCompactWindowArgs(agent, values)
+  if (
+    !args.length ||
+    removeAutoCompactWindowArgs(agent, trailingAgentArgs).length !== trailingAgentArgs.length
+  ) {
+    return resolved
+  }
+  return {
+    args: [...resolved.args, ...args],
+    appliedValues: { ...resolved.appliedValues, ...autoCompactWindowLaunchOption(agent, values) }
   }
 }
 

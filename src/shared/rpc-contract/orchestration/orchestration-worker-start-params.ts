@@ -39,6 +39,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      /** Claude's auto-compact window for this worker only; its value is checked with the agent. */
+      autoCompactWindow: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),

@@ -4,7 +4,11 @@ import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { checkLaunchAutoCompactWindow } from '#shared/agent-session/options/launch/auto-compact-window-launch'
+import {
+  ORCHESTRATION_WORKER_AUTO_COMPACT_WINDOW_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -20,7 +24,8 @@ export type OrchestrationWorkerLaunchSelection = {
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
-  requested: OrchestrationWorkerLaunchSelection
+  /** The window is only ever a request: Claude's version or the host's environment can overrule it. */
+  requested: OrchestrationWorkerLaunchSelection & { autoCompactWindow?: string }
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
   /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
   effectiveSource?: 'session' | 'unavailable'
@@ -30,13 +35,20 @@ export function createWorkerLaunchReceipt(args: {
   agent: TuiAgent | null
   model?: string
   effort?: string
+  autoCompactWindow?: string
 }): OrchestrationWorkerLaunchReceipt {
   const selection = {
     agent: args.agent,
     model: args.model ?? null,
     effort: args.effort ?? null
   }
-  return { requested: selection, effective: { ...selection } }
+  return {
+    requested: {
+      ...selection,
+      ...(args.autoCompactWindow ? { autoCompactWindow: args.autoCompactWindow } : {})
+    },
+    effective: selection
+  }
 }
 
 /** A chat worker launches with the model and effort its session was seeded with, not only those the caller asked for. */
@@ -81,15 +93,9 @@ export function createPendingWorkerLaunchReceipt(args: {
   agent: TuiAgent | null
   model?: string
   effort?: string
+  autoCompactWindow?: string
 }): OrchestrationWorkerLaunchReceipt {
-  return {
-    requested: {
-      agent: args.agent,
-      model: args.model ?? null,
-      effort: args.effort ?? null
-    },
-    effective: null
-  }
+  return { requested: createWorkerLaunchReceipt(args).requested, effective: null }
 }
 
 export function formatDroppedInheritedLaunchWarning(
@@ -145,35 +151,57 @@ export function settleWorkerLaunchPreferencesForMode(
 export function resolveWorkerLaunchPreferences(
   args: Parameters<typeof checkAgentLaunchModelPreferences>[0] & {
     inheritedLaunchPreferences?: boolean
+    autoCompactWindow?: string
   }
 ): {
   preferences: AgentLaunchPreferences | undefined
   receipt: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
+  const window = requireWorkerAutoCompactWindow(args.agent, args.autoCompactWindow)
   const checked = checkAgentLaunchModelPreferences(args)
   if ('refusal' in checked) {
     if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
       return {
-        preferences: undefined,
-        receipt: createWorkerLaunchReceipt({ agent: args.agent }),
+        preferences: window.autoCompactWindow ? window : undefined,
+        receipt: createWorkerLaunchReceipt({ agent: args.agent, ...window }),
         warning: formatDroppedInheritedLaunchWarning(args, checked.refusal.message)
       }
     }
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
   }
-  const { preferences } = checked
+  const preferences = window.autoCompactWindow
+    ? { ...checked.preferences, ...window }
+    : checked.preferences
   return {
     preferences,
     receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences })
   }
 }
 
+function requireWorkerAutoCompactWindow(
+  agent: string | null | undefined,
+  requested: string | undefined
+): { autoCompactWindow?: string } {
+  const checked = checkLaunchAutoCompactWindow(agent, requested)
+  if ('refusal' in checked) {
+    throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
+  }
+  return checked.autoCompactWindow ? { autoCompactWindow: checked.autoCompactWindow } : {}
+}
+
 export function assertWorkerLaunchPreferencesCreateTerminal(args: {
   terminal?: string
   model?: string
   effort?: string
+  autoCompactWindow?: string
 }): void {
+  if (args.terminal && args.autoCompactWindow !== undefined) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--autocompact cannot be applied when reusing an existing terminal.'
+    )
+  }
   if (args.terminal && (args.model || args.effort)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -204,6 +232,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     agent?: string
     model?: string
     effort?: string
+    autoCompactWindow?: string
     inheritedLaunchPreferences?: boolean
   }
   createsWorktree: boolean
@@ -214,6 +243,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
 }): {
   model: string | undefined
   effort: string | undefined
+  autoCompactWindow?: string
   requestedLaunch: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
@@ -221,6 +251,17 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   let { model, effort } = params
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
+  // A name only the server can resolve is checked there.
+  const window = requireWorkerAutoCompactWindow(tuiAgent, params.autoCompactWindow)
+  if (
+    window.autoCompactWindow &&
+    !capabilities?.includes(ORCHESTRATION_WORKER_AUTO_COMPACT_WINDOW_RUNTIME_CAPABILITY)
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Connected server ${serverName} does not support --autocompact for workers. Update Orca there, or omit it.`
+    )
+  }
   if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
@@ -256,7 +297,13 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   return {
     model,
     effort,
-    requestedLaunch: createPendingWorkerLaunchReceipt({ agent: tuiAgent, model, effort }),
+    ...window,
+    requestedLaunch: createPendingWorkerLaunchReceipt({
+      agent: tuiAgent,
+      model,
+      effort,
+      ...window
+    }),
     ...(warning ? { warning } : {})
   }
 }

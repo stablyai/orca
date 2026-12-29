@@ -84,24 +84,26 @@ export function MobileNativeChatContextRingButton({
   usage,
   onPress
 }: {
-  usage: NativeChatContextUsageSummary
+  /** Null before the chat reports any, when the page still holds its auto-compact window. */
+  usage: NativeChatContextUsageSummary | null
   onPress: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { filled } = contextUsageRingReadout(usage)
+  const filled = usage ? contextUsageRingReadout(usage).filled : 0
+  const title = t('chat.contextUsage.title', 'Context')
   const used = t('chat.contextUsage.used', '{{percent}}% used', {
     percent: String(Math.round(filled))
   })
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t('chat.contextUsage.title', 'Context')}, ${used}`}
+      accessibilityLabel={usage ? `${title}, ${used}` : title}
       onPress={onPress}
       style={({ pressed }) => [styles.ringButton, pressed && pressedStyle]}
     >
-      <ContextRing filled={filled} tint={contextTint(usage.percentage, colors)} />
+      <ContextRing filled={filled} tint={contextTint(usage?.percentage ?? 0, colors)} />
     </Pressable>
   )
 }

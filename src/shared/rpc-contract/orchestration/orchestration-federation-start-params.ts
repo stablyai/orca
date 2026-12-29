@@ -32,6 +32,8 @@ export const FederationAttachStartParams = lazyZodSchema(() =>
     agent: OptionalString,
     model: OptionalWorkerLaunchPreference,
     effort: OptionalWorkerLaunchPreference,
+    /** Sent only to servers advertising orchestration.worker-auto-compact-window.v1. */
+    autoCompactWindow: OptionalWorkerLaunchPreference,
     timeoutMs: OptionalFiniteNumber,
     devMode: z.boolean().optional(),
     /** The coordinator's workspace, for `--on <server> --worktree new-child`; sent only to servers

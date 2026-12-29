@@ -8,7 +8,12 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_AUTO_COMPACT_WINDOW_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { readAutoCompactWindowFlag } from '../../agents/agent-launch-request'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
@@ -39,9 +44,33 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const agent = getOptionalStringFlag(flags, 'agent')
+    // The host checks a configured agent name, or the one --retry-of supplies.
+    const autoCompactWindow = readAutoCompactWindowFlag(
+      flags,
+      isTuiAgent(agent) ? agent : undefined
+    )
+    if (autoCompactWindow && terminalFlag) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--autocompact cannot be applied when reusing an existing terminal.'
+      )
+    }
+    if (model || effort || autoCompactWindow) {
       const status = await client.call('status.get')
       if (
+        autoCompactWindow &&
+        !status.result.capabilities?.includes(
+          ORCHESTRATION_WORKER_AUTO_COMPACT_WINDOW_RUNTIME_CAPABILITY
+        )
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'The connected Orca runtime does not support --autocompact for workers. Update or restart Orca and try again.'
+        )
+      }
+      if (
+        (model || effort) &&
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
         )
@@ -86,9 +115,10 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
-      agent: getOptionalStringFlag(flags, 'agent'),
+      agent,
       model,
       effort,
+      ...(autoCompactWindow ? { autoCompactWindow } : {}),
       terminal,
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),

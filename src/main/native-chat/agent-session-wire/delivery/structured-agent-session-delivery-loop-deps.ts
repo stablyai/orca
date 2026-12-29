@@ -155,11 +155,11 @@ export function launchToolsRefreshDue(
   }
 }
 
-/** Combined pre-write launch refresh check for changed tools or an upgraded CLI. */
+/** Combined pre-write launch refresh check for changed tools, launch options or an upgraded CLI. */
 export async function launchRefreshDue(
   deps: Pick<
     StructuredAgentSessionDeliveryLoopDeps,
-    'sessions' | 'adapter' | 'retainedWork' | 'launchToolsRefreshDue'
+    'sessions' | 'adapter' | 'record' | 'retainedWork' | 'launchToolsRefreshDue'
   >,
   sessionId: string,
   continuingId: string
@@ -169,15 +169,20 @@ export async function launchRefreshDue(
     return tools
   }
   const child = deps.sessions.get(sessionId)?.child
-  if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
+  if (child?.phase !== 'ready' || child.close) {
     return 'not-due'
   }
-  const outdated = await deps.adapter.requiresCliUpgradeRestart(
-    sessionId,
-    child.fence,
-    async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
-  )
-  return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
+  const { fence } = child
+  const owesWork = async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
+  const outdated =
+    (await deps.adapter.requiresCliUpgradeRestart?.(sessionId, fence, owesWork)) ||
+    (await deps.adapter.requiresLaunchOptionRestart?.({
+      sessionId,
+      fence,
+      options: deps.record(sessionId)?.options,
+      owesWork
+    }))
+  return outdated === 'pending' ? 'pending' : outdated ? 'due' : 'not-due'
 }
 
 export function structuredAgentSessionPermissionRequiresAcquisition(

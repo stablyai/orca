@@ -556,6 +556,14 @@
       "acceptPromptSuggestion": "Vorschlag annehmen",
       "draftNotSaved": "Entwurf konnte nicht gespeichert werden. Er geht beim Schließen der App möglicherweise verloren."
     },
+    "autoCompactWindow": {
+      "title": "Autokomprimierungs-Fenster",
+      "default": "Claude-Standard folgen",
+      "auto": "Automatisch",
+      "hint": "Gilt ab der nächsten Nachricht und nur für diesen Chat.",
+      "environmentOverride": "Durch CLAUDE_CODE_AUTO_COMPACT_WINDOW auf dem Computer festgelegt, auf dem dieser Chat läuft.",
+      "alreadyFull": "Dieser Chat nutzt bereits {{used}} Tokens, daher komprimiert Claude ihn bei der nächsten Nachricht."
+    },
     "contextUsage": {
       "title": "Kontext",
       "left": "{{percent}} % Kontext übrig",

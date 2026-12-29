@@ -87,6 +87,7 @@ export function structuredAgentSessionOptionStamp(
         | 'fastMode'
         | 'serviceTier'
         | 'interactionMode'
+        | 'autoCompactWindow'
       >
     | undefined
 ): string {
@@ -98,7 +99,8 @@ export function structuredAgentSessionOptionStamp(
     summary?.effort,
     summary?.fastMode,
     summary?.serviceTier,
-    summary?.interactionMode
+    summary?.interactionMode,
+    summary?.autoCompactWindow
   ]
     .map((value) => value ?? '')
     .join('|')

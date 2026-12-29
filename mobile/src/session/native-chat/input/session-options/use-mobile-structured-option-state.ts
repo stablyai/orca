@@ -162,6 +162,7 @@ export function useMobileStructuredOptionState(args: {
               compactInstructions: support.result.compactInstructions === true,
               forkSupport: support.result.forkSupport,
               contextUsage: support.result.contextUsage,
+              autoCompactWindow: support.result.autoCompactWindow,
               accountUsage: support.result.accountUsage === true,
               steering: support.result.steering
             },

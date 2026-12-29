@@ -555,6 +555,14 @@
       "acceptPromptSuggestion": "提案を確定",
       "draftNotSaved": "下書きを保存できませんでした。アプリを閉じると失われる可能性があります。"
     },
+    "autoCompactWindow": {
+      "title": "自動圧縮ウィンドウ",
+      "default": "Claude のデフォルトに従う",
+      "auto": "自動",
+      "hint": "次のメッセージから、このチャットにのみ適用されます。",
+      "environmentOverride": "このチャットを実行しているコンピューターの CLAUDE_CODE_AUTO_COMPACT_WINDOW で設定されています。",
+      "alreadyFull": "このチャットはすでに {{used}} トークンを使用しているため、次のメッセージの送信時に Claude が圧縮します。"
+    },
     "contextUsage": {
       "title": "コンテキスト",
       "left": "コンテキスト残り {{percent}}%",

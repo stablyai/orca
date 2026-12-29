@@ -13,6 +13,7 @@ import {
 import { wireClaudeModels } from './claude-structured-catalog-listing'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { asPlainRecord } from '#shared/validation/plain-record'
+import { settleClaudeAutoCompactFlag } from './claude-auto-compact-window'
 
 export function claudeObservedEffort(
   effort: string | null | undefined,
@@ -147,6 +148,7 @@ export async function readClaudeStructuredSessionOptions(
   session: ClaudeSession,
   _timeoutMs?: number
 ): Promise<StructuredAgentSessionLiveOptions> {
+  await settleClaudeAutoCompactFlag(session)
   return claudeStructuredSessionOptionsFrom(session, null)
 }
 
@@ -242,6 +244,11 @@ export function claudeStructuredSessionOptionsFrom(
     models: wireClaudeModels(models),
     ...(changesLive ? {} : { fastModeSupport: CLAUDE_CLI_UPDATE_REQUIRED }),
     ...(changesLive ? {} : { effortFixed: true as const }),
+    ...(session.autoCompactWindow?.flag === 'unsupported'
+      ? { autoCompactWindowControl: 'unsupported' as const }
+      : session.autoCompactWindow?.environmentOverride
+        ? { autoCompactWindowControl: 'environment' as const }
+        : {}),
     current: {
       model,
       reportedPermissionMode: session.reportedOptions.reportedPermissionMode,

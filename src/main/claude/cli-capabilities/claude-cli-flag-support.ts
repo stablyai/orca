@@ -39,6 +39,11 @@ export const CLAUDE_EFFORT_FLAG: ClaudeCliFlag = {
   firstVersion: '2.1.38'
 }
 
+export const CLAUDE_AUTOCOMPACT_FLAG: ClaudeCliFlag = {
+  option: '--autocompact',
+  firstVersion: '2.1.221'
+}
+
 /** The control request behind live effort and Fast changes; older CLIs never answer it. */
 export const CLAUDE_APPLY_FLAG_SETTINGS_CONTROL: ClaudeCliFlag = {
   option: 'apply_flag_settings',

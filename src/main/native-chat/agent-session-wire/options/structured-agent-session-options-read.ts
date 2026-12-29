@@ -12,9 +12,14 @@ import {
 import { structuredAgentSessionThreadGoalReport } from '../operations/structured-agent-session-thread-goal'
 // Saved choices, catalog defaults and actual execution reports remain separate facts.
 
+import {
+  AUTO_COMPACT_WINDOW_OPTION_ID,
+  DEFAULT_AUTO_COMPACT_WINDOW
+} from '#shared/agent-session/options/auto-compact-window'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import {
   structuredAgentSessionCapabilityView,
+  type StructuredAgentSessionLiveOptions,
   type StructuredAgentSessionRestingOptions as RestingOptions
 } from './structured-agent-session-option-models'
 import { structuredAgentSessionCapabilityReport } from './structured-agent-session-capability-report'
@@ -63,7 +68,13 @@ export async function readStructuredAgentSessionOptions(
     ))
   let options: Omit<AgentSessionOptionsResult, 'rewind'>
   if (live) {
-    const { catalogListing, effortFixed: _fixed, projectCurrent: _project, ...answer } = live
+    const {
+      catalogListing,
+      effortFixed: _fixed,
+      projectCurrent: _project,
+      autoCompactWindowControl: _window,
+      ...answer
+    } = live
     options = answer
     // Fill missing live listings from saved catalog state; absent records keep the child’s answer.
     if (!catalogListing && !answer.listedModelIds && store.getConversation(sessionId)) {
@@ -188,6 +199,7 @@ export async function readStructuredAgentSessionOptions(
         ? { reportedPermissionMode: options.current.reportedPermissionMode }
         : { reportedPermissionMode: undefined })
     },
+    ...autoCompactWindowAnswer(definition?.restingOptions, record?.options, live),
     rewind:
       phase === 'prepared' || phase === 'provider-succeeded'
         ? { supported: false, reason: 'outcome-unknown' }
@@ -200,5 +212,23 @@ export async function readStructuredAgentSessionOptions(
       afterFence: record?.providerContextBoundary?.afterFence
     }),
     ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
+  }
+}
+
+/** Nothing where this agent or CLI has no such setting. */
+function autoCompactWindowAnswer(
+  restingOptions: { acceptsKey: (key: string) => boolean } | undefined,
+  saved: Readonly<Record<string, string>> | undefined,
+  live: Pick<StructuredAgentSessionLiveOptions, 'autoCompactWindowControl'> | null | undefined
+): Pick<AgentSessionOptionsResult, 'autoCompactWindow'> {
+  const control = live?.autoCompactWindowControl
+  if (!restingOptions?.acceptsKey(AUTO_COMPACT_WINDOW_OPTION_ID) || control === 'unsupported') {
+    return {}
+  }
+  return {
+    autoCompactWindow: {
+      value: saved?.[AUTO_COMPACT_WINDOW_OPTION_ID] ?? DEFAULT_AUTO_COMPACT_WINDOW,
+      ...(control === 'environment' ? { environmentOverride: true } : {})
+    }
   }
 }

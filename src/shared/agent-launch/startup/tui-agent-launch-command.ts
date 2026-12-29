@@ -19,6 +19,7 @@ import {
 import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-defaults'
 import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import { autoCompactWindowArgs } from '../../agent-session/options/launch/auto-compact-window-launch'
 import { insertBeforeAgentArgTerminator } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
@@ -162,7 +163,7 @@ export function resolveAgentLaunchCommand(
       return {
         ok: false,
         error:
-          'Agent command override conflicts with the requested launch preferences. Remove model, effort or permission flags from the command override.'
+          'Agent command override conflicts with the requested launch preferences. Remove model, effort, --autocompact or permission flags from the command override.'
       }
     }
   }
@@ -188,9 +189,10 @@ export function resolveAgentLaunchCommand(
     args.shell,
     args.suppressAntigravityAgentView
   )
-  // Claude resumes keep the launch model; agy also keeps its composed --effort so restart preserves effort.
+  // Claude resumes keep the launch model and auto-compact window; agy also keeps its composed --effort so restart preserves effort.
   const resumeOptionArgs = [
     ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
+    ...autoCompactWindowArgs(args.agent, resolvedOptions.appliedValues),
     ...(resolvedOptions.permissionArgs ?? [])
   ]
   const resumeArgs = render(

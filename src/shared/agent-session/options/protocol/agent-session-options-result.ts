@@ -42,6 +42,13 @@ export type AgentSessionOptionsResult = {
   reportedThreadGoal?: { current: AgentJournalThreadGoal | null; contextFloor?: AgentJournalCursor }
   /** Present for sessions writing turn context facts; current takes each part from the whole journal, including unloaded pages. */
   contextUsage?: { current: AgentSessionContextUsage; contextFloor?: AgentJournalCursor }
+  /** Claude's auto-compact window as this chat saved it (`auto-compact-window.ts`). Absent: this
+   *  host, agent or CLI has no such setting. */
+  autoCompactWindow?: {
+    value: string
+    /** The host's CLAUDE_CODE_AUTO_COMPACT_WINDOW decides it, whatever the chat saved. */
+    environmentOverride?: true
+  }
   /** This session takes image attachments. Absent = unknown (an older host). */
   acceptsImages?: boolean
   /** Under `queue`, a mid-turn send cancels the running turn first. Absent = unknown (an older host). */

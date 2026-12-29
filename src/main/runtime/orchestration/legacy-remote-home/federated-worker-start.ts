@@ -215,6 +215,7 @@ export async function startFederatedWorker(
             agent: params.agent,
             model,
             effort,
+            autoCompactWindow: launchPlan.autoCompactWindow,
             timeoutMs: budgets.readinessTimeoutMs,
             devMode: params.devMode
           },

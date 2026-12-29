@@ -31,9 +31,24 @@ import { HostUpdateNotice } from '../../../../host-update-notice/HostUpdateNotic
 import { LEGACY_HOST_PERMISSION_VALUE } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
-export function SessionOptionCaption({ children }: { children: string }): React.JSX.Element {
+export function SessionOptionCaption({
+  children,
+  warning = false
+}: {
+  children: string
+  /** Something to know before going on: amber, and announced. */
+  warning?: boolean
+}): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  return <Text style={styles.caption}>{children}</Text>
+  return (
+    <Text
+      accessibilityRole={warning ? 'alert' : undefined}
+      accessibilityLiveRegion={warning ? 'polite' : undefined}
+      style={[styles.caption, warning && styles.captionWarning]}
+    >
+      {children}
+    </Text>
+  )
 }
 
 export function SessionOptionLockCaption(): React.JSX.Element {
@@ -384,6 +399,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingTop: spacing.sm
   },
+  captionWarning: { color: colors.statusAmberText },
   value: {
     fontSize: 15,
     flexShrink: 1,

@@ -557,6 +557,14 @@
       "acceptPromptSuggestion": "Aceitar sugestão",
       "draftNotSaved": "Não foi possível salvar o rascunho. Ele pode ser perdido se você fechar o app."
     },
+    "autoCompactWindow": {
+      "title": "Janela de compactação automática",
+      "default": "Seguir o padrão do Claude",
+      "auto": "Automático",
+      "hint": "Vale a partir da próxima mensagem, somente neste chat.",
+      "environmentOverride": "Definido por CLAUDE_CODE_AUTO_COMPACT_WINDOW no computador que executa este chat.",
+      "alreadyFull": "Este chat já usa {{used}} tokens, então o Claude vai compactá-lo na próxima mensagem."
+    },
     "contextUsage": {
       "title": "Contexto",
       "left": "{{percent}}% de contexto restante",

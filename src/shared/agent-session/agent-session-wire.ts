@@ -245,6 +245,8 @@ export type AgentSessionStatusSummary = {
   effort?: string
   fastMode?: string
   serviceTier?: string
+  /** The chat's saved auto-compact window; moves clients' option stamps. Absent from older hosts. */
+  autoCompactWindow?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
   /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */

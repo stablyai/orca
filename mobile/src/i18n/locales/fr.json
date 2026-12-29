@@ -565,6 +565,14 @@
       "acceptPromptSuggestion": "Accepter la suggestion",
       "draftNotSaved": "Impossible d’enregistrer le brouillon. Il risque d’être perdu si vous fermez l’app."
     },
+    "autoCompactWindow": {
+      "title": "Fenêtre de compaction auto",
+      "default": "Suivre la valeur par défaut de Claude",
+      "auto": "Automatique",
+      "hint": "S'applique à partir du prochain message, uniquement dans ce chat.",
+      "environmentOverride": "Défini par CLAUDE_CODE_AUTO_COMPACT_WINDOW sur l'ordinateur qui exécute ce chat.",
+      "alreadyFull": "Ce chat utilise déjà {{used}} tokens ; Claude le compactera à votre prochain message."
+    },
     "contextUsage": {
       "title": "Contexte",
       "left": "{{percent}} % de contexte restant",

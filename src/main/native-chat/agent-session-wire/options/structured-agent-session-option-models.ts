@@ -17,6 +17,8 @@ export type StructuredAgentSessionLiveOptions = AgentSessionOptionsResult & {
   catalogListing?: AgentModelCatalogLiveListing
   /** The running CLI cannot change effort mid-chat, whatever its catalog lists. */
   effortFixed?: true
+  /** What this child's launch says of its auto-compact window; absent, nothing rules it out. */
+  autoCompactWindowControl?: 'unsupported' | 'environment'
 }
 
 export type StructuredAgentSessionRestingOptions = Pick<
