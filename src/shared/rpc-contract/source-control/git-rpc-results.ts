@@ -9,6 +9,7 @@ import type {
 import type { GitHistoryItemRef, GitHistoryResult } from '../../git/history/git-history-types'
 import type { GitStageWorktreeScopeReceipt } from '../../git/paths/git-stage-worktree-scope'
 import type { GitForkSyncResult } from '../../git/remotes/git-fork-sync'
+import type { RemoteRepoWebLink } from '../../git/remotes/remote-repo-web-link'
 import type {
   ContinueRebaseResult,
   GitConflictOperation,
@@ -93,6 +94,7 @@ export type GitRpcResults = {
   'git.refs': GitHistoryItemRef[]
   'git.remoteCommitUrl': string | null
   'git.remoteFileUrl': string | null
+  'git.remoteRepoLink': RemoteRepoWebLink | null
   'git.resolveConflict': Ok
   'git.retryStaleBase': StaleWorktreeBaseRetryResult
   'git.revert': GitCommitActionResult

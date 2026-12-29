@@ -43,6 +43,7 @@ export const GIT_REMOTE_URL_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none', member: false }
     },
     params: GitRemoteRepoLink,
-    handler: async (params, { runtime }) => runtime.getRuntimeGitRemoteRepoLink(params.worktree)
+    handler: async (params, { runtime }) =>
+      runtime.parts.commands.gitCommands.getRuntimeGitRemoteRepoLink(params.worktree)
   })
 ]

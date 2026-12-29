@@ -280,6 +280,41 @@
     "count": 1
   },
   {
+    "filePath": "src/renderer/src/components/sidebar/workspace-actions/open/WorktreeRemoteRepoMenuItem.tsx",
+    "kind": "object-property:label",
+    "text": "GitHub",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/sidebar/workspace-actions/open/WorktreeRemoteRepoMenuItem.tsx",
+    "kind": "object-property:label",
+    "text": "GitLab",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/sidebar/workspace-actions/open/WorktreeRemoteRepoMenuItem.tsx",
+    "kind": "object-property:label",
+    "text": "Bitbucket",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/sidebar/workspace-actions/open/WorktreeRemoteRepoMenuItem.tsx",
+    "kind": "object-property:label",
+    "text": "Gitea",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/sidebar/workspace-actions/open/WorktreeRemoteRepoMenuItem.tsx",
+    "kind": "object-property:label",
+    "text": "Azure DevOps",
+    "dynamic": false,
+    "count": 1
+  },
+  {
     "filePath": "src/renderer/src/components/sidebar/workspace-card/identity/worktree-card-header-items.tsx",
     "kind": "jsx-attribute:label",
     "text": "sidebar",

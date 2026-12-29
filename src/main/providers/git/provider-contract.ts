@@ -11,7 +11,7 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../shared/git/remotes/git-fork-sync'
-import type { RemoteRepoWebLink } from '../../../shared/git/remotes/remote-repo-web-link'
+import type { RemoteRepoWebLink } from '#shared/git/remotes/remote-repo-web-link'
 import type { GitUpstreamDivergedProbeMode } from '../../../shared/git/remotes/git-upstream-status'
 import type {
   GitAbortOperationRequest,

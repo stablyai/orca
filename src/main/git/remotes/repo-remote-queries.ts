@@ -11,7 +11,7 @@ import {
 import { getRemoteFileTarget } from './repo-remote-file-target'
 import { resolveSelfHostedRemote, type WebRemoteOptions } from './self-hosted-remote'
 import { resolveSshAliasRemote } from './ssh-alias-remote'
-import type { RemoteRepoWebLink } from '../../../shared/git/remotes/remote-repo-web-link'
+import type { RemoteRepoWebLink } from '#shared/git/remotes/remote-repo-web-link'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
   getDefaultBaseRefAsync,

@@ -1,4 +1,4 @@
-import type { RemoteRepoWebLink } from '../../../../shared/git/remotes/remote-repo-web-link'
+import type { RemoteRepoWebLink } from '#shared/git/remotes/remote-repo-web-link'
 import { readFolderAwareDiff } from '../../../source-control/original-folder-diff'
 import type {
   GitBranchCompareResult,

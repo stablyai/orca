@@ -4,7 +4,7 @@ import {
 } from '../../../shared/git/remotes/git-remote-host-alias'
 import { parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
-import type { RemoteRepoWebLink } from '../../../shared/git/remotes/remote-repo-web-link'
+import type { RemoteRepoWebLink } from '#shared/git/remotes/remote-repo-web-link'
 import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 
 // Scoped local fork of the hosted-git-info@9.0.3 behavior Orca used.

@@ -10,7 +10,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { WorktreeRowOpenInOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
-import type { RemoteRepoWebLink } from '../../../../../../shared/git/remotes/remote-repo-web-link'
+import type { RemoteRepoWebLink } from '#shared/git/remotes/remote-repo-web-link'
 
 const PROVIDERS: Record<
   RemoteRepoWebLink['provider'],
@@ -45,7 +45,7 @@ export function useWorktreeRemoteRepoLink(
       return
     }
     let cancelled = false
-    callRuntimeRpc<RemoteRepoWebLink | null>(
+    callRuntimeRpc(
       runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
       'git.remoteRepoLink',
       { worktree: toRuntimeWorktreeSelector(worktreeId) },
