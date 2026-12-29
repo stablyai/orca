@@ -285,10 +285,10 @@ describe.skipIf(!hasGnuTools)('Linux links that the agent or the user made', () 
     ]
 
     expect((await readDistroLinks([link, root])).get(link)?.target).toBe('target\n')
-    await expect(removeDistroLinks(at(link, 'target'))).rejects.toThrow()
-    await expect(removeDistroLinks(at(aliased, 'target\n'))).rejects.toThrow()
+    await expect(removeDistroLinks(at(link, 'target'), root)).rejects.toThrow()
+    await expect(removeDistroLinks(at(aliased, 'target\n'), root)).rejects.toThrow()
     expect(await readlink(link)).toBe('target\n')
-    await removeDistroLinks(at(link, 'target\n'))
+    await removeDistroLinks(at(link, 'target\n'), root)
     expect(await readdir(path.join(root, 'real'))).toEqual([])
 
     await expect(createDistroLinks(at(aliased, 'x'))).rejects.toThrow()

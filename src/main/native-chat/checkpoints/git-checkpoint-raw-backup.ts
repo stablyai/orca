@@ -322,7 +322,7 @@ export class RawWorkspaceBackup {
       return { hostPath: loc.hostPath, link }
     })
     await this.writeFileList()
-    await removeDistroLinks(removals).catch((error: unknown) => {
+    await removeDistroLinks(removals, this.backupDir).catch((error: unknown) => {
       if (error instanceof DistroLinkTimeoutError) {
         this.removalTimeout = error
       }
@@ -386,7 +386,11 @@ export class RawWorkspaceBackup {
   async rollback(
     assertFolderHolds?: () => Promise<void>
   ): Promise<{ failed: number; errors: unknown[] }> {
-    const { errors } = await rollbackBackupEntries([...this.entries.values()], assertFolderHolds)
+    const { errors } = await rollbackBackupEntries(
+      [...this.entries.values()],
+      this.backupDir,
+      assertFolderHolds
+    )
     // It may have outlived its wsl.exe, so the backup stays even if every link looks right by now.
     const all = this.removalTimeout ? [...errors, this.removalTimeout] : errors
     return { failed: all.length, errors: all }

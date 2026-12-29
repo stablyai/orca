@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { distroPathOf } from './git-checkpoint-path-containment'
 
@@ -54,6 +56,7 @@ done`
 const REMOVE_SCRIPT = String.raw`${ENTER_PARENT}
 trap 'exit 255' HUP INT TERM
 while [ $# -gt 0 ]; do
+  [ -e "$permit" ] || exit 255
   enter "$1" && leads_to "$2" && rm -f -- "$leaf" && [ ! -L "$leaf" ] || bad=1
   shift 2
 done
@@ -75,26 +78,28 @@ for round in 1 2 3 4 5 6 7 8 9 10; do
 done
 exit 1`
 
-/** Failed removals, by tag, that may still be running in the distro: ending wsl.exe does not end them. */
+/** Failed removals, by the host path of their permit. Ending wsl.exe does not end them in the distro. */
 const unendedRemovals = new Map<string, string>()
 
 /** Throws without proof that no failed removal is running, since it would take away links put back by then. */
 async function endFailedRemovals(distro: string): Promise<void> {
-  for (const [tag, removalDistro] of unendedRemovals) {
+  for (const [permit, removalDistro] of unendedRemovals) {
     if (removalDistro !== distro) {
       continue
     }
+    // First, so that a removal that has not started yet, which the script can't see, removes nothing.
+    await rm(permit, { force: true })
     const { code } = await runWslProcess({
       distro,
       loginPath: 'none',
       script: END_REMOVAL_SCRIPT,
-      input: `${tag}\n`,
+      input: `${path.basename(permit)}\n`,
       timeoutMs: LINK_CALL_TIMEOUT_MS
     })
     if (code !== 0) {
       throw new Error('The distro may still be removing Linux links.')
     }
-    unendedRemovals.delete(tag)
+    unendedRemovals.delete(permit)
   }
 }
 
@@ -116,7 +121,7 @@ export class DistroLinkTimeoutError extends Error {}
 async function runInDistro(
   script: string,
   records: readonly { hostPath: string; fields?: readonly string[] }[],
-  tag = 'sh'
+  permit?: string
 ): Promise<string> {
   const inDistro = records.map((record) => {
     const file = distroPathOf(record.hostPath)
@@ -139,13 +144,14 @@ async function runInDistro(
     distro: first.distro,
     loginPath: 'none',
     script:
-      'LC_ALL=C; deadline=$(($(date +%s) + $4)); export LC_ALL deadline; exec xargs -0 -n "$1" sh -c "$2" "$3"',
+      'LC_ALL=C; deadline=$(($(date +%s) + $4)); permit=$5; export LC_ALL deadline permit; exec xargs -0 -n "$1" sh -c "$2" "$3"',
     // xargs may split a record that does not fit into one run; 255 makes it stop there.
     args: [
       String(perRun * perRecord),
       `[ $(($# % ${perRecord})) -eq 0 ] || exit 255\n${script}`,
-      tag,
-      String(Math.floor((timeoutMs - STOPS_EARLIER_MS) / 1000))
+      permit ? path.basename(permit) : 'sh',
+      String(Math.floor((timeoutMs - STOPS_EARLIER_MS) / 1000)),
+      (permit && distroPathOf(permit)?.linuxPath) ?? ''
     ],
     input: stdin.join(''),
     timeoutMs,
@@ -208,20 +214,28 @@ export async function readDistroLinks(
 
 export type DistroLinkAt = { hostPath: string; link: Pick<DistroLink, 'target' | 'modified'> }
 
-/** Removes only links that still lead to their `target`; throws if one was left. */
-export async function removeDistroLinks(links: readonly DistroLinkAt[]): Promise<void> {
+/**
+ * Removes only links that still lead to their `target`; throws if one was left.
+ * It goes on only while its permit, a file in `backupDir`, exists.
+ */
+export async function removeDistroLinks(
+  links: readonly DistroLinkAt[],
+  backupDir: string
+): Promise<void> {
   const distro = links[0] && distroPathOf(links[0].hostPath)?.distro
   if (!distro) {
     return
   }
-  const tag = `orca-rewind-${randomUUID()}`
+  const permit = path.join(backupDir, `orca-rewind-${randomUUID()}`)
+  await writeFile(permit, '')
   try {
     const records = links.map(({ hostPath, link }) => ({ hostPath, fields: [link.target] }))
-    await runInDistro(REMOVE_SCRIPT, records, tag)
+    await runInDistro(REMOVE_SCRIPT, records, permit)
   } catch (error) {
-    unendedRemovals.set(tag, distro)
+    unendedRemovals.set(permit, distro)
     throw error
   }
+  await rm(permit, { force: true }).catch(() => {})
 }
 
 /** Creates links where nothing is; throws if one could not be made. */

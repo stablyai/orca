@@ -22,24 +22,38 @@ type Distro = {
   bin: string
   /** Settles a call early, as when wsl.exe is ended while its command goes on in the distro. */
   lostCall: Promise<void> | null
+  /** The next command starts only then, long after its wsl.exe ended. */
+  lateStart: Promise<void> | null
   ended: Promise<unknown>[]
 }
-const distro = vi.hoisted((): Distro => ({ bin: '', lostCall: null, ended: [] }))
+const distro = vi.hoisted((): Distro => ({ bin: '', lostCall: null, lateStart: null, ended: [] }))
+const hasProc = existsSync('/proc/self/cmdline')
+const run = async ({ script, args = [], input }: WslSpec) => {
+  const child = spawn('sh', ['-c', script ?? '', '--', ...args], {
+    env: { PATH: `${distro.bin}:${process.env.PATH}` }
+  })
+  let stdout = ''
+  child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text))
+  child.stderr.resume()
+  child.stdin.end(input)
+  const ended = new Promise<number | null>((resolve) => child.on('close', resolve))
+  distro.ended.push(ended)
+  const lost = distro.lostCall?.then(() => null)
+  distro.lostCall = null
+  const code = await (lost ? Promise.race([lost, ended]) : ended)
+  return { code, stdout, stderr: '', timedOut: code === null }
+}
 vi.mock('../../wsl/execution/wsl-runner', () => ({
-  runWslProcess: async ({ script, args = [], input }: WslSpec) => {
-    const child = spawn('sh', ['-c', script ?? '', '--', ...args], {
-      env: { PATH: `${distro.bin}:${process.env.PATH}` }
-    })
-    let stdout = ''
-    child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text))
-    child.stderr.resume()
-    child.stdin.end(input)
-    const ended = new Promise<number | null>((resolve) => child.on('close', resolve))
-    distro.ended.push(ended)
-    const lost = distro.lostCall?.then(() => null)
-    distro.lostCall = null
-    const code = await (lost ? Promise.race([lost, ended]) : ended)
-    return { code, stdout, stderr: '', timedOut: code === null }
+  runWslProcess: async (spec: WslSpec) => {
+    const isProof = spec.script?.includes('/proc/')
+    const { lateStart } = distro
+    if (lateStart && !isProof) {
+      distro.lateStart = null
+      distro.ended.push(lateStart.then(() => run(spec)))
+      return { code: null, stdout: '', stderr: '', timedOut: true }
+    }
+    // macOS can't prove that a removal ended; the test that needs the proof is skipped there.
+    return !hasProc && isProof ? { code: 0, stdout: '', stderr: '', timedOut: false } : run(spec)
   }
 }))
 
@@ -79,14 +93,14 @@ describe.skipIf(!hasGnuTools)('many Linux links', () => {
       'exec /usr/bin/xargs -s 30720 "$@"'
     )
 
-    await removeDistroLinks(links)
+    await removeDistroLinks(links, distro.bin)
     expect(await readdir(folder)).toEqual([])
     await createDistroLinks(links)
     const made = await readDistroLinks(links.map(({ hostPath }) => hostPath))
     expect([...made.values()].map((link) => link?.target)).toEqual(targets)
   })
 
-  it.skipIf(!existsSync('/proc/self/cmdline'))(
+  it.skipIf(!hasProc)(
     'loses no link when the removal goes on after its wsl.exe ended',
     async () => {
       const targets = Array.from({ length: 100 }, () => 'nowhere')
@@ -98,7 +112,7 @@ describe.skipIf(!hasGnuTools)('many Linux links', () => {
       const removed = path.join(distro.bin, 'removed')
       distro.lostCall = vi.waitFor(() => expect(existsSync(removed)).toBe(true), 10_000)
 
-      await expect(removeDistroLinks(links)).rejects.toThrow()
+      await expect(removeDistroLinks(links, distro.bin)).rejects.toThrow()
       const left = await readDistroLinks(links.map(({ hostPath }) => hostPath))
       await createDistroLinks(links.filter(({ hostPath }) => !left.get(hostPath)))
       await Promise.all(distro.ended)
@@ -113,7 +127,19 @@ describe.skipIf(!hasGnuTools)('many Linux links', () => {
       'echo >>"$0.calls"; [ "$(wc -l <"$0.calls")" -gt 5 ] && echo 2000 || echo 1000'
     )
 
-    await expect(removeDistroLinks(links)).rejects.toThrow()
+    await expect(removeDistroLinks(links, distro.bin)).rejects.toThrow()
     expect(await readdir(folder)).toHaveLength(6)
+  })
+
+  it('removes nothing when it starts after the rollback did', async () => {
+    const { folder, links } = await createLinks(['nowhere', 'nowhere'], 'unused', '')
+    const late = Promise.withResolvers<void>()
+    distro.lateStart = late.promise
+
+    await expect(removeDistroLinks(links, distro.bin)).rejects.toThrow()
+    await readDistroLinks(links.map(({ hostPath }) => hostPath))
+    late.resolve()
+    await Promise.all(distro.ended)
+    expect(await readdir(folder)).toHaveLength(2)
   })
 })

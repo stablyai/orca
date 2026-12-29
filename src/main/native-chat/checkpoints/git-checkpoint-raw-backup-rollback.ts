@@ -51,12 +51,13 @@ export type BackupEntry =
  */
 export async function rollbackBackupEntries(
   entries: readonly BackupEntry[],
+  backupDir: string,
   assertFolderHolds?: () => Promise<void>
 ): Promise<{ failed: number; errors: unknown[] }> {
   const errors: unknown[] = []
   const linksToMake: DistroLinkAt[] = []
   try {
-    const targets = await removeRestoredDistroLinks(entries, assertFolderHolds).catch(
+    const targets = await removeRestoredDistroLinks(entries, backupDir, assertFolderHolds).catch(
       (error: unknown) => {
         errors.push(error)
         return new Map<string, string>()
@@ -85,6 +86,7 @@ export async function rollbackBackupEntries(
 /** Takes away the Linux links that Git put in place of something else; returns where the others lead. */
 async function removeRestoredDistroLinks(
   entries: readonly BackupEntry[],
+  backupDir: string,
   assertFolderHolds?: () => Promise<void>
 ): Promise<Map<string, string>> {
   const linked: BackupEntry[] = []
@@ -112,7 +114,7 @@ async function removeRestoredDistroLinks(
   }
   if (removals.length > 0) {
     await assertFolderHolds?.()
-    await removeDistroLinks(removals)
+    await removeDistroLinks(removals, backupDir)
   }
   return targets
 }
