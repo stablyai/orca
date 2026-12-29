@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -85,6 +85,7 @@ async function phoneDeleteRetry(
     requestedAt: 1
   }
   const meta = { taskFolderRoot: taskRoot, taskFolderMembers: [member] }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store only serves repo/meta/settings lookups used by interrupted removal.
   const store = {
     getRepo: () => repo,
     getRepos: () => [repo],
