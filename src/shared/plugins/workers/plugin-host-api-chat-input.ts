@@ -4,7 +4,7 @@ import { FRAMES_ONLY, spec } from './plugin-host-method-spec'
 import { PLUGIN_HOST_TEXT_MAX_LENGTH } from './plugin-host-api-workspace-methods'
 
 /** Release floor of the `chat:input` capability; its method is proposed until promoted. */
-export const PLUGIN_CHAT_INPUT_SINCE = '1.4.327'
+export const PLUGIN_CHAT_INPUT_SINCE = '1.4.328'
 
 const chatInsertInputParams = lazyZodSchema(() =>
   z.union([
