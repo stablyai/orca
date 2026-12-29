@@ -1,10 +1,9 @@
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { parse } from 'jsonc-parser'
 import {
   isProductTypeScriptPath,
+  listTrackedFiles,
   listWorkingTreeFiles,
   readTrackedSources,
   readTrackedSourcesMatching,
@@ -141,7 +140,9 @@ export function liveGateReferences(text) {
 
 /** Without files deleted on disk, so a reference to a moved file fails before the move is staged. */
 function listPresentFiles(root, folder) {
-  return listWorkingTreeFiles(root, [folder]).filter((file) => existsSync(path.join(root, file)))
+  // Not a look at the disk: a sparse checkout also lacks files that nobody deleted.
+  const deleted = new Set(listTrackedFiles(root, ['--deleted', '--', folder]))
+  return listWorkingTreeFiles(root, [folder]).filter((file) => !deleted.has(file))
 }
 
 function collectMissingCommentDocs(root) {
