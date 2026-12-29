@@ -5980,7 +5980,8 @@
         "a26a48252e": "Anzeigeeigenschaften",
         "5d2d835467": "Sortierung",
         "5659da12fc": "Gruppierung",
-        "9c57663908": "Ansicht",
+        "9c57663908": "Ansehen",
+        "viewNoun": "Ansicht",
         "af377b13b1": "{{value0}}-Ansicht",
         "d47248df4d": "Linear-Ansichtsmodus",
         "f397d513e3": "Zurück",
@@ -24320,7 +24321,7 @@
         "restoreFilesDescription": "Macht sowohl Agenten- als auch manuelle Dateiänderungen seit diesem Durchgang rückgängig.",
         "checkingSnapshot": "Datei-Snapshot wird geprüft…",
         "folderUnverified": "Orca konnte nicht prüfen, worauf dieses Laufwerk verweist. Es wurde nichts geändert. Erneut versuchen. Falls das Problem weiterhin auftritt, Orca neu starten oder aktualisieren.",
-        "folderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde. Es wurde nichts geändert.",
+        "folderChanged": "Orca kann nicht bestätigen, dass dieser Pfad noch auf den Ordner verweist, in dem der Snapshot erstellt wurde. Es wurde nichts geändert.",
         "checkpointUnavailable": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar. Es wurde nichts geändert.",
         "workspaceBusy": "Ein anderer Chat ist in diesem Arbeitsbereich aktiv. Stoppe ihn zuerst, um Dateien zurückzusetzen, oder behalte die Dateiänderungen.",
         "gitIndexLocked": "Git ist in diesem Arbeitsbereich beschäftigt (.git/index.lock ist gesperrt). Warte, bis der andere Git-Vorgang abgeschlossen ist, und versuche es erneut.",
@@ -24330,7 +24331,7 @@
         "unavailableCaptureFailed": "Der Datei-Snapshot für diese Nachricht konnte nicht gespeichert werden.",
         "unavailableNoCheckpoint": "Für diese Nachricht wurde kein Datei-Snapshot gespeichert.",
         "unavailableFolderUnverified": "Orca konnte nicht prüfen, worauf dieses Laufwerk verweist. Erneut versuchen. Falls das Problem weiterhin auftritt, Orca neu starten oder aktualisieren.",
-        "unavailableFolderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde.",
+        "unavailableFolderChanged": "Orca kann nicht bestätigen, dass dieser Pfad noch auf den Ordner verweist, in dem der Snapshot erstellt wurde.",
         "unavailableExpired": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar.",
         "filesRestoreFailedAfterRewind": "Der Chat wurde zurückgesetzt, aber die Arbeitsbereichsdateien konnten nicht wiederhergestellt werden. Dateiänderungen auf dem Datenträger wurden behalten.",
         "filesKeptAfterRewind": "Einige Dateien wurden behalten, weil Orca nicht feststellen konnte, ob sie schon vor dieser Nachricht vorhanden waren.",
@@ -33550,6 +33551,9 @@
       "orca": {
         "only": "Nur {{name}} verbinden",
         "already": "{{workspace}} hat Orca bereits in Slack. Klicke dort auf „Zulassen“, um {{name}} hinzuzufügen.",
+        "first": "Genehmige Orca in Slack, um {{name}} hinzuzufügen. Das ist nur einmal nötig.",
+        "unopened": "Genehmige Orca in Slack, um {{name}} hinzuzufügen.",
+        "declined": "Orca wurde in Slack nicht genehmigt.",
         "waitingDetail": "Schließe den Vorgang in Slack ab. Wenn ein Admin Orca genehmigen muss, komm danach hierher zurück.",
         "continue": "In Slack fortfahren",
         "adding": "{{name}} wird zu Slack hinzugefügt…",
@@ -35567,14 +35571,10 @@
       }
     },
     "workIntro": {
-      "title": "Worker-Agenten und Aufgabenverfolgung sind jetzt optional",
-      "body": "Deine Bots können die Arbeit auch selbst erledigen und Aufgaben sowie Fragen nur im Chat behalten.",
-      "openSettings": "Einstellungen öffnen",
-      "keep": "Unverändert lassen",
-      "exampleRequest": "Login-Fehler beheben",
-      "exampleTask": "Ursache finden und beheben",
-      "exampleWorker": "Login-Problem beheben",
-      "exampleQuestion": "Node 18 entfernen?"
+      "eyebrow": "Neu bei Bots",
+      "title": "Worker-Agenten sind für Bots jetzt optional",
+      "body": "Deine Bots können die Codearbeit selbst erledigen. Auch die Aufgabenverfolgung ist optional.",
+      "openSettings": "Einstellungen öffnen"
     },
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
@@ -35897,6 +35897,26 @@
         "entries": "Er antwortet nicht mehr. Zwei Einträge sind übrig, die nur ein Admin von {{company}} löschen kann.",
         "entriesUnnamed": "Er antwortet nicht mehr. Zwei Einträge sind übrig, die nur ein Admin deiner Firma löschen kann.",
         "message": "Der Assistent {{name}} wird in Microsoft Teams nicht mehr verwendet.\nBitte lösche ihn im Teams Admin Center unter „Apps verwalten“ und seine Identität in Microsoft Entra: {{link}}"
+      },
+      "itsMe": {
+        "title": "Verbinde dein Microsoft-Konto",
+        "why": "damit deine Assistenten dich in Teams erkennen",
+        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
+        "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
+        "goBack": "Geh zurück zu Teams und frag noch einmal.",
+        "done": "Dein Microsoft-Konto ist verbunden"
+      },
+      "update": {
+        "button": "In Teams aktualisieren",
+        "old": "In Teams steht noch der alte Name oder das alte Bild von {{name}}.",
+        "title": "{{name}} in Teams aktualisieren",
+        "how": "Teams zeigt noch den alten Namen und das alte Bild. Dein Teams-Admin aktualisiert sie mit dieser Datei.",
+        "message": "Bitte aktualisiere den Assistenten {{name}} im Teams Admin Center: Öffne ihn unter „Apps verwalten“, wähle „Datei hochladen“ und dann die angehängte Datei.",
+        "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr."
+      },
+      "unreadable": {
+        "team": "{{name}} kann frühere Nachrichten in {{team}} nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen.",
+        "unnamed": "{{name}} kann frühere Nachrichten in einem Team nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen."
       }
     }
   },

@@ -249,7 +249,9 @@ export async function readBotChatTreeParts(
     ? {
         ...built,
         chats: built.chats.map((chat) =>
-          chat.origin === 'home' && !chat.closed ? { ...chat, live: 'needs-you' as const } : chat
+          chat.origin === 'home' && !chat.closed
+            ? { ...chat, live: 'needs-you' as const, waitsOnBackground: undefined }
+            : chat
         )
       }
     : built

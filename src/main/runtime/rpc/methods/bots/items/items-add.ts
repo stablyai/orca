@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import type { BotItemsAddParams } from '../../../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { BOT_ITEM_LIMITS } from '../../../../../../shared/bots/items/bot-items'
+import { botItemHandoffMailId } from '#shared/bots/items/bot-item-note-runs'
 import { botItemRequestMail } from '../../../../../bots/items/bot-items-mail-text'
 import {
   assertBotItemAddable,
@@ -78,7 +79,7 @@ export async function addItem(
   const sent = await sendItemRequest(context, {
     type: 'handoff',
     to,
-    messageId: `msg_item_${uid.replaceAll('-', '')}`,
+    messageId: botItemHandoffMailId(uid),
     ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
   })
   try {
