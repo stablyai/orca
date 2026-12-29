@@ -2,7 +2,8 @@
 export const GLOB_DOUBLE_STAR_PATTERN = String.raw`\*\*(?<=[/\\]\*\*)(?=[/\\]|\.\w)`
 
 // A rejected match can end at the opening quote of the next glob.
-const QUOTED_PATH = /(["'])!?((?=[^\s"'*]*\*)[\p{L}\p{M}\p{N}_.,{}@~$/?*[\]-]+)(?=\1)/gu
+const QUOTED_PATH =
+  /(["'])!?((?! )(?=(?:[^\s"'*]| )*\*)[\p{L}\p{M}\p{N}_.,{}@~$/?*[\] -]+)(?<! )(?=\1)/gu
 
 // Protect the entire pattern, including single wildcards and names like __tests__.
 export function replaceQuotedGlobs(text: string, hold: (glob: string) => string): string {
