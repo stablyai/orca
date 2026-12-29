@@ -44,7 +44,14 @@ export function filesystemPathToFileUri(filePath: string): string {
     const [, host, share, rest = ''] = uncMatch
     const pathSegments = [share, ...rest.replaceAll('\\', '/').split('/').filter(Boolean)]
     // UNC hosts belong in URI authority; file:////server/share loses the host on decode.
-    return `file://${encodeURIComponent(host)}/${pathSegments.map(encodeURIComponent).join('/')}`
+    const encodedPath = pathSegments.map(encodeURIComponent).join('/')
+    const authorityUri = `file://${encodeURIComponent(host)}/${encodedPath}`
+    try {
+      new URL(authorityUri)
+      return authorityUri
+    } catch {
+      return `file:////${encodeURIComponent(host)}/${encodedPath}`
+    }
   }
 
   const normalizedPath = filePath.startsWith('/') ? filePath : filePath.replaceAll('\\', '/')
