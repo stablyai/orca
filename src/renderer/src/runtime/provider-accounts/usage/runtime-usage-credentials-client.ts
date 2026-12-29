@@ -1,4 +1,6 @@
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { MiniMaxCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { ZcodePlanCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { DeepSeekCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
@@ -18,11 +20,16 @@ export class UsageCredentialsHostOutdatedError extends Error {
   }
 }
 
-async function callHost<TResult>(
+async function callHost<Method extends TypedReplyMethod>(
   environmentId: string,
-  method: RpcMethodName,
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>>
+): Promise<RpcResultByMethod[Method]>
+async function callHost<Method extends TypedReplyMethod>(
+  environmentId: string,
+  method: Method,
   params?: unknown
-): Promise<TResult> {
+): Promise<RpcResultByMethod[Method]> {
   // Why never local on refusal: the key belongs to the host whose poller reads it.
   if (
     !(await runtimeEnvironmentSupportsCapability(
@@ -33,9 +40,14 @@ async function callHost<TResult>(
     throw new UsageCredentialsHostOutdatedError()
   }
   try {
-    return await callRuntimeRpc<TResult>({ kind: 'environment', environmentId }, method, params, {
-      timeoutMs: HOST_CREDENTIAL_TIMEOUT_MS
-    })
+    return await callRuntimeRpc<RpcResultByMethod[Method]>(
+      { kind: 'environment', environmentId },
+      method,
+      params,
+      {
+        timeoutMs: HOST_CREDENTIAL_TIMEOUT_MS
+      }
+    )
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
       throw new UsageCredentialsHostOutdatedError()

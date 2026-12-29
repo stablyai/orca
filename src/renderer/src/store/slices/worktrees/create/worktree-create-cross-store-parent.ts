@@ -3,7 +3,6 @@ import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-
 import { buildCrossStoreParentRef } from '../metadata/cross-store-parent-ref'
 import type { WorktreeCreateParentPick } from './worktree-create-parent-pick'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   CrossStoreInferredSource,
   CrossStoreParentRef
@@ -99,7 +98,7 @@ async function inferWithin(
   note: string,
   signal: AbortSignal
 ): Promise<InferredNoteParent | undefined> {
-  const status = await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, { signal })
+  const status = await callRuntimeRpc(target, 'status.get', undefined, { signal })
   const serverInstallationId = status.hostDescriptor?.installationId
   if (!serverInstallationId || !supportsCrossStoreLineage(status.capabilities)) {
     return undefined

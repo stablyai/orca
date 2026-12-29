@@ -16,6 +16,7 @@ import { BotOwnerAvatar } from '../connectors/bot-connector-people'
 import {
   teamSharePersonName,
   teamSharePersonWaiting,
+  teamShareWaitingStatus,
   type TeamShareOwner,
   type TeamSharePerson,
   type TeamShareSuggestion
@@ -30,21 +31,6 @@ function PersonAvatar(): React.JSX.Element {
       <BotOwnerAvatar iconClassName="size-4" />
     </span>
   )
-}
-
-function useSubline(person: TeamSharePerson): string {
-  const t = useTranslate()
-  switch (person.kind) {
-    case 'account':
-      // Someone with access shows their email; anyone else, only where they stand.
-      return person.answer === 'declined'
-        ? t('bots.teamShare.declined', 'Declined')
-        : person.answer === 'pending'
-          ? t('bots.teamShare.invited', 'Invited')
-          : person.email
-    case 'invite':
-      return t('bots.teamShare.invited', 'Invited')
-  }
 }
 
 function RowShell({
@@ -116,7 +102,8 @@ export function TeamSharePersonRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const name = teamSharePersonName(person)
-  const subline = useSubline(person)
+  // Someone with access shows their email; anyone else, only where they stand.
+  const subline = teamSharePersonWaiting(person) ? teamShareWaitingStatus(person, t) : person.email
   const removeLabel = t('bots.teamShare.remove', 'Remove')
   const answer = person.kind === 'account' ? (person.answer ?? 'accepted') : null
   const trailing =

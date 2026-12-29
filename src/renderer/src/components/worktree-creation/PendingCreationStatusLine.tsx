@@ -1,7 +1,6 @@
 import React from 'react'
 import { Loader2 } from 'lucide-react'
 import { Progress } from '@/components/ui/progress'
-import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getCreationProgressLabel,
@@ -37,19 +36,13 @@ export function PendingCreationStatusLine({
           {formatElapsedTime(now - (entry.chatHandedOffAt ?? entry.startedAt))}
         </span>
       </div>
-      <div
-        aria-hidden={!checkoutProgress}
-        className={cn(
-          'h-1 w-full transition-opacity motion-reduce:transition-none',
-          checkoutProgress ? 'opacity-100' : 'opacity-0'
-        )}
-      >
+      {checkoutProgress ? (
         <Progress
-          value={checkoutProgress?.percent ?? 0}
-          aria-labelledby={checkoutProgress ? progressLabelId : undefined}
+          value={checkoutProgress.percent}
+          aria-labelledby={progressLabelId}
           className="h-1 w-full"
         />
-      </div>
+      ) : null}
     </div>
   )
 }

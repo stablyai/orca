@@ -3,7 +3,11 @@
 // in these tables, not beside its caller; a skill guide that says to use one gets a line in `guideNotes`.
 import { AGENT_STATUS_RULE, agentStatusRule } from '../../orchestration/mailbox/agent-status-rule'
 import { BOT_QUIET_MARKER } from '../../bot-quiet-result'
-import type { BotWorkChoices } from './bot-work-choices'
+import {
+  botWorkSettingsLink,
+  type BotWorkChoices,
+  type BotWorkTopic
+} from './bot-work-choice-values'
 
 /** The guides a choice changes, by `<guide>` or `<guide>/<reference>`. */
 type GuideNotes = Readonly<Record<string, string>>
@@ -20,6 +24,8 @@ type CodeWorkTexts = {
   filesOutsideHome: string
   /** How the skills of linked projects are used. */
   linkedSkills: string
+  /** Added once per person at a bot's first worker; null when it already works that way. */
+  introTip: string | null
   guideNotes: GuideNotes
 }
 
@@ -43,6 +49,8 @@ type QuestionsTexts = {
   ownStatus: string
   /** What a Needs you write prints; null for the advice on its wording. */
   needsYouTip: string | null
+  /** Added once per person at a bot's first question on an item. */
+  introTip: string | null
   expiredWait: string
   /** After the chat's items that wait on the owner. */
   openAsks: string
@@ -52,6 +60,9 @@ type QuestionsTexts = {
   keepsFinishedChats: boolean
   guideNotes: GuideNotes
 }
+
+const introTip = (topic: BotWorkTopic, words: string): string =>
+  `Say this once in your answer to your owner, in their language, the link's label too, but its address as written: "${words} ${botWorkSettingsLink(topic)}."`
 
 /** The wait a bot makes on a pull request; signed off (2026-11-13), not placeholder copy. */
 const pullRequestPrompt = (own: {
@@ -96,6 +107,10 @@ const CODE_WORK: Readonly<Record<BotWorkChoices['codeWork'], CodeWorkTexts>> = {
     filesOutsideHome: "a worker's files",
     linkedSkills:
       "use them to plan and drive that project's work; code work still goes to a worker in that project, which has them too; name the skill in the spec.",
+    introTip: introTip(
+      'codeWork',
+      'I started a worker agent for this, so you can keep chatting with me. If you would rather have me do the work myself, you can change that in'
+    ),
     guideNotes: {}
   },
   self: {
@@ -112,6 +127,7 @@ const CODE_WORK: Readonly<Record<BotWorkChoices['codeWork'], CodeWorkTexts>> = {
       `You can't reach its files from here, so start a new worker in its workspace for code follow-ups: ${start}.`,
     filesOutsideHome: 'files outside your home',
     linkedSkills: 'use them when they fit your work in that project.',
+    introTip: null,
     guideNotes: {
       'orca-cli/automations': `Your owner wants you to do code work yourself. For a pull request you opened, give \`watch-pr\` this prompt, not the one with a worker: ${OWN_PULL_REQUEST_PROMPT}`,
       orchestration:
@@ -141,6 +157,10 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
     agentStatus: AGENT_STATUS_RULE,
     ownStatus: "Yours: orca bot item comment <n> --text '<where it stands>'",
     needsYouTip: null,
+    introTip: introTip(
+      'questions',
+      'I also added this question to Needs you, so it does not get lost. You can turn that off in'
+    ),
     expiredWait: 'wait again, move the item, or close it',
     openAsks: 'Keep Needs you for asks still open.',
     lostItem: 'If it is still wanted, add it with `orca bot item add`.',
@@ -167,6 +187,7 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
     ownStatus: 'Yours: say it in your own chat',
     needsYouTip:
       'Posted. Tip: your owner wants questions in the chat, not on items. Ask it there, and set this item back to In progress or close it.',
+    introTip: null,
     expiredWait: 'wait again, or say in this chat that you stopped waiting',
     openAsks: 'If something is still open, ask it here in one line, not on the item.',
     lostItem: 'If it is still wanted, say so in your chat.',

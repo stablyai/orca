@@ -1,9 +1,6 @@
 import { isRemoteExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { GitStatusEntry, GitStatusResult } from '../../shared/git/status/git-status-types'
-import type {
-  MultiRepoRepositoryStatus,
-  MultiRepoWorkspaceStatusSnapshot
-} from '../../shared/project/source-control/multi-repo-source-control-types'
+import type { GitStatusEntry } from '../../shared/git/status/git-status-types'
+import type { MultiRepoRepositoryStatus } from '../../shared/project/source-control/multi-repo-source-control-types'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -54,7 +51,7 @@ export async function readFileChanges(client: RuntimeClient, selector: string) {
   })
   const row = shown.result.worktree
   if (!row.taskFolderRoot) {
-    const status = await client.call<GitStatusResult>('git.status', {
+    const status = await client.call('git.status', {
       worktree: selector,
       includeUpstreamStatus: false,
       wakeWslDistro: true
@@ -68,7 +65,7 @@ export async function readFileChanges(client: RuntimeClient, selector: string) {
     )
   }
   const worktree = row.identity ? `identity:${row.identity.key}` : `id:${row.id}`
-  const snapshot = await client.call<MultiRepoWorkspaceStatusSnapshot>('git.taskFolderStatus', {
+  const snapshot = await client.call('git.taskFolderStatus', {
     worktree,
     wakeWslDistro: true
   })
