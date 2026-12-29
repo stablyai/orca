@@ -117,6 +117,15 @@ await step('turn on Chat UI from its card', async () => {
   await b.click()
   await b.waitFor({ state: 'hidden' })
 })
+// Newer builds greet with cards that cover the page whenever they come up.
+if (process.env.RECORD)
+  for (const [card, button] of [
+    ['Start anywhere, follow in Threads', 'Not now'],
+    ['Get the latest models sooner', 'Got it']
+  ]) {
+    const at = p().getByRole('complementary', { name: card })
+    await p().addLocatorHandler(at, () => at.getByRole('button', { name: button }).last().click())
+  }
 await step('add the SSH host', () => ui.addHost('h1'), fatal)
 await looked(
   'first connect installs the server',

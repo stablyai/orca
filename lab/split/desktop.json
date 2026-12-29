@@ -1,5 +1,7 @@
 {
-  "apps": { "recorder": 52539463323 },
+  "apps": {
+    "recorder": 52539463323
+  },
   "jobs": [
     {
       "name": "requests",
@@ -9,5 +11,6 @@
       "version": "1.4.326-hourly.202612291500",
       "order": ["recorder"]
     }
-  ]
+  ],
+  "again": 1
 }
