@@ -45,7 +45,8 @@ type PendingLocalSshPartition = {
 
 const preparedByIdentityKey = new Map<string, PendingLocalSshPartition>()
 const preparedByPartition = new Map<string, PreparedLocalSshPartition>()
-const releaseByPartition = new Map<string, () => void>()
+// Checked and skipped probes have separate records but share one Electron session.
+const bindings = new Map<string, { records: number; release: () => void }>()
 const partitionBySession = new WeakMap<Session, string>()
 
 export function isLocalSshBrowserPartition(partition: string): boolean {
@@ -162,6 +163,7 @@ async function prepareFresh(
     input.browserProfileId
   )
   storage.partition = derived.partition
+  let bound = false
   await prepareBrowserRouteSessionPolicy({
     partition: derived.partition,
     browserProfileId: input.browserProfileId,
@@ -170,12 +172,14 @@ async function prepareFresh(
       getSession: (partition) => session.fromPartition(partition),
       setupPolicies: ({ partition, browserProfileId, bindSession }) => {
         if (bindSession) {
-          releaseByPartition.set(partition, bindSession(session.fromPartition(partition)))
+          const release = bindSession(session.fromPartition(partition))
+          bindings.set(partition, { records: (bindings.get(partition)?.records ?? 0) + 1, release })
+          bound = true
         }
         return browserSessionRegistry.setupRoutePartitionPolicies(partition, browserProfileId)
       },
       clearPolicies: ({ partition }) => {
-        if (!hasOtherRecord(partition, storage)) {
+        if (bound || !bindings.has(partition)) {
           clearPartitionPolicies(partition)
         }
       }
@@ -193,18 +197,13 @@ async function prepareFresh(
   return prepared
 }
 
-function hasOtherRecord(partition: string, storage: PendingLocalSshPartition['storage']): boolean {
-  for (const pending of preparedByIdentityKey.values()) {
-    if (pending.storage !== storage && pending.storage.partition === partition) {
-      return true
-    }
-  }
-  return false
-}
-
 function clearPartitionPolicies(partition: string): void {
-  releaseByPartition.get(partition)?.()
-  releaseByPartition.delete(partition)
+  const binding = bindings.get(partition)
+  if (binding && --binding.records > 0) {
+    return
+  }
+  binding?.release()
+  bindings.delete(partition)
   browserSessionRegistry.clearRoutePartitionPolicies(partition)
 }
 
@@ -252,11 +251,8 @@ async function releasePreparedPartitions(
       if (pending.storage.partition) {
         released.add(pending.storage.partition)
       }
-      if (prepared) {
+      if (prepared && preparedByIdentityKey.get(identityKey) === pending) {
         preparedByIdentityKey.delete(identityKey)
-        if (hasOtherRecord(prepared.partition, pending.storage)) {
-          continue
-        }
         preparedByPartition.delete(prepared.partition)
         // Close guests before clearing storage so they cannot recreate cookies after bindings are removed.
         const partitionSession = session.fromPartition(prepared.partition)
