@@ -1,5 +1,5 @@
-import { TextWrap } from 'lucide-react-native'
-import { memo, useContext, useMemo } from 'react'
+import { Maximize2, TextWrap } from 'lucide-react-native'
+import { memo, useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { NATIVE_CHAT_CODE_DATASET } from '../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -19,6 +19,7 @@ import {
 import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { MobileMarkdownEdgeFadeScroll } from './MobileMarkdownEdgeFadeScroll'
+import { MobileMarkdownCodeViewer } from './MobileMarkdownCodeViewer'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
 const CODE_PROPS = { dataSet: NATIVE_CHAT_CODE_DATASET }
@@ -47,6 +48,8 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const [fullscreen, setFullscreen] = useState(false)
+  const label = language || t('components.markdownBlocks.codeLabel', 'Code')
   // In chat the transcript keeps the wrap choice, never persisted; elsewhere it is local.
   const rowKey = useContext(MobileNativeChatMarkdownRowKeyContext)
   const [wrapped, setWrapped] = useMobileNativeChatDisclosure(
@@ -77,7 +80,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
         <Text numberOfLines={1} style={[styles.codeLanguage, { fontSize: languageSize }]}>
-          {language || t('components.markdownBlocks.codeLabel', 'Code')}
+          {label}
         </Text>
         {/* An open fence keeps its buttons from its first line, so the header never grows. */}
         {code || streaming ? (
@@ -102,9 +105,35 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
               padded
               accessibilityLabel={t('components.markdownBlocks.copyCode', 'Copy code')}
             />
+            {code ? (
+              <Pressable
+                style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  'chat.nativeChatVisual.openFullscreen',
+                  'Open {{title}} full screen',
+                  {
+                    title: label
+                  }
+                )}
+                onPress={() => setFullscreen(true)}
+              >
+                <Maximize2 {...chatActionIcon} color={colors.textMuted} />
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </View>
+      {fullscreen ? (
+        <MobileMarkdownCodeViewer
+          code={code}
+          label={label}
+          segments={segments}
+          codeText={codeText}
+          textScale={textScale}
+          onClose={() => setFullscreen(false)}
+        />
+      ) : null}
       <View style={styles.codeBody}>
         {wrapped ? (
           lines
