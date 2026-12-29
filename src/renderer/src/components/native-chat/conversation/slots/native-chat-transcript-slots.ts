@@ -9,8 +9,8 @@ import { nativeChatAutomationTurnKeys } from '../../../../../../shared/native-ch
 import { nativeChatQuietAnswers } from '../../../../../../shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
 import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import { isAgentSessionReplyBoundary } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
-import { isAgentSessionReplyBoundary } from '../../../../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { nativeChatTurnBarRows } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import {
   nativeChatTurnFold,
@@ -37,6 +37,7 @@ import { nativeChatImageViewSlots } from './native-chat-image-view-slots'
 import { nativeChatGroupedSlots, type BotChatSlotFields } from './native-chat-bot-chat-folds'
 import {
   markNativeChatActivityJoins,
+  markNativeChatReplyBlockEnd,
   markNativeChatTurnContinuations
 } from './native-chat-activity-row-joins'
 import {
@@ -233,8 +234,6 @@ export function buildNativeChatTranscript(
     }
   })
   const slots: NativeChatTranscriptSlot[] = []
-  const replySegmentByTurn = new Map<string, number>()
-  const replySegmentByMessageId = new Map<string, number>()
   let nextHead = 0
   /** Heads whose first row comes before `message`; undefined flushes the rest. */
   const pushHeadsBefore = (message: NativeChatMessage | undefined): void => {
@@ -259,8 +258,8 @@ export function buildNativeChatTranscript(
     }
     pushHeadsBefore(message)
     const turnKey = turnKeys[index]
-    if (turnKey !== undefined && isAgentSessionReplyBoundary(message)) {
-      replySegmentByTurn.set(turnKey, (replySegmentByTurn.get(turnKey) ?? 0) + 1)
+    if (isAgentSessionReplyBoundary(message)) {
+      markNativeChatReplyBlockEnd(slots.at(-1), turnKey)
     }
     const receipt = receipts.get(message.id)
     const bar = turnKey === undefined || turnKey === introTurn ? undefined : bars.get(turnKey)
@@ -329,9 +328,6 @@ export function buildNativeChatTranscript(
       if (input.unfoldBotUpdates && (quiet.rows.has(index) || leaving.rows.has(index))) {
         slot.quietTurnFound = true
       }
-      if (turnKey !== undefined) {
-        replySegmentByMessageId.set(message.id, replySegmentByTurn.get(turnKey) ?? 0)
-      }
       slots.push(slot)
     }
   }
@@ -343,10 +339,10 @@ export function buildNativeChatTranscript(
     input
   )
   placeNativeChatLeavingLines(drawn, leaving)
-  // One action holder per turn segment (split by reply-boundary): its last drawn response with
-  // words, else (when folding hid them) its last drawn image response. Tools and thoughts never hold them.
-  const lastWordsBySegment = new Map<string, NativeChatMessageSlot>()
-  const lastImageBySegment = new Map<string, NativeChatMessageSlot>()
+  // One action holder per turn: its last drawn response with words, else (when folding hid them)
+  // its last drawn image response. Tools and thoughts never hold them.
+  const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
+  const lastImageByTurn = new Map<string, NativeChatMessageSlot>()
   let newestOffered: NativeChatMessageSlot | undefined
   for (const slot of drawn) {
     if (slot.kind !== 'message') {
@@ -365,32 +361,21 @@ export function buildNativeChatTranscript(
     if (!slot.drawsMessage || slot.message.role !== 'assistant' || slot.turnKey === introTurn) {
       continue
     }
-    const segmentKey = `${slot.turnKey}:${replySegmentByMessageId.get(slot.message.id) ?? 0}`
     if (
       !slot.message.blocks.some(isImageOperation) &&
       nativeChatAgentRowWords(slot.message, t).length > 0
     ) {
-      lastWordsBySegment.set(segmentKey, slot)
+      lastWordsByTurn.set(slot.turnKey, slot)
     } else if (nativeChatAgentRowHasImages(slot.message, t)) {
-      lastImageBySegment.set(segmentKey, slot)
+      lastImageByTurn.set(slot.turnKey, slot)
     }
   }
-  const markSegmentResponse = (slot: NativeChatMessageSlot): void => {
+  for (const slot of lastWordsByTurn.values()) {
     slot.endsResponse = true
-    if (
-      slot.turnKey !== undefined &&
-      (replySegmentByMessageId.get(slot.message.id) ?? 0) <
-        (replySegmentByTurn.get(slot.turnKey) ?? 0)
-    ) {
-      slot.endsBlock = true
-    }
   }
-  for (const slot of lastWordsBySegment.values()) {
-    markSegmentResponse(slot)
-  }
-  for (const [segmentKey, slot] of lastImageBySegment) {
-    if (!lastWordsBySegment.has(segmentKey)) {
-      markSegmentResponse(slot)
+  for (const [turnKey, slot] of lastImageByTurn) {
+    if (!lastWordsByTurn.has(turnKey)) {
+      slot.endsResponse = true
     }
   }
   const latestResponse = drawn.findLast(

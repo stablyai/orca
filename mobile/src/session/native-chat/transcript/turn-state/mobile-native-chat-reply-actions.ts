@@ -1,4 +1,3 @@
-import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 
@@ -26,7 +25,7 @@ export function mobileNativeChatReplyActionIndices(
     const turnKey = turnKeys[index]
     const row = rows[index]!
     if (turnKey === undefined) {
-      if (row.role === 'user' || isAgentSessionReplyBoundary(row)) {
+      if (row.role === 'user') {
         laterKeylessSpeaker = false
       } else if (!laterKeylessSpeaker && speaks(row)) {
         if (!inLiveWorkingTurn(index)) {
@@ -34,10 +33,6 @@ export function mobileNativeChatReplyActionIndices(
         }
         laterKeylessSpeaker = true
       }
-      continue
-    }
-    if (isAgentSessionReplyBoundary(row)) {
-      seenTurns.delete(turnKey)
       continue
     }
     if (!seenTurns.has(turnKey) && speaks(row) && !givesWay?.(index)) {

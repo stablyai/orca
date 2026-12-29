@@ -14,6 +14,7 @@ import {
   nativeChatRowContentMetrics,
   type NativeChatRowTypography
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { nativeChatRowRendersProse } from '#shared/native-chat/transcript/folding/native-chat-trailing-run'
 import type { NativeChatTimedRow } from './native-chat-timed-rows'
 import type {
   NativeChatMessageSlot,
@@ -79,6 +80,22 @@ function endsWorkAboveReply(
     nativeChatMetricsEndOnWork(nativeChatRowContentMetrics(slot.message, typography)) &&
     nativeChatMetricsDrawProse(nativeChatRowContentMetrics(next.message, typography))
   )
+}
+
+// The marker draws no slot. Keep the full gap after the reply it closes.
+export function markNativeChatReplyBlockEnd(
+  slot: NativeChatTranscriptSlot | undefined,
+  turnKey: string | undefined
+): void {
+  if (
+    slot?.kind === 'message' &&
+    slot.turnKey === turnKey &&
+    slot.drawsMessage &&
+    slot.message.role === 'assistant' &&
+    nativeChatRowRendersProse(slot.message)
+  ) {
+    slot.endsBlock = true
+  }
 }
 
 /** Marks each drawn turn row followed by another assistant/reasoning step in the same turn
