@@ -296,8 +296,9 @@ export function inServer(container) {
 // Two counters over the same frames. The first ones read xterm's rows, as in the two judged runs before; `seen` reads
 // the layer that the user sees (lab/frames-rule.txt).
 const METER = `function () {
+  if (this.__metered && globalThis.__meter === this.__metered) return 'measuring'
   const s = this, t = s.pane.terminal, screen = t.element.querySelector('.xterm-screen'), rows = screen.querySelector('.xterm-rows')
-  const m = (globalThis.__meter = { on: false })
+  const m = (globalThis.__meter = s.__metered = { on: false })
   m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false, held: 0, seenBack: 0, seenBlank: 0, seenGap: 0, seenTop: 0, seenText: null, seenAt: 0, max: 0, setback: null, setbacks: [], ready: false, stale: undefined, first: null, losses: [] })
   m.stop = () => { m.on = false; if (m.setback) m.setbacks.push([Math.round(performance.now() - m.setback.at), m.max - m.setback.low, 'open']); if (m.seenText !== m.first) m.ready = true; const losses = m.losses.map((l) => [l.kind, l.picture, l.hold, l.visible, l.more]); const { setbacks, ready, images, pushed, asked, back, blank, gap, gapFed, held, seenBack, seenBlank, seenGap } = m; return { losses, setbacks, ready, images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed), held, seenBack, seenBlank, seenGap: Math.round(seenGap) } }
   const wrap = (o, k, f) => { const was = o[k]; o[k] = function (...a) { if (m.on) f(...a); return was.apply(this, a) } }

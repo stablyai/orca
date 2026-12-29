@@ -1,0 +1,64 @@
+# SCRATCH, never merged: one terminal with two viewers (lab/two/rule.txt)
+name: scratch two
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/two/run.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { jobs: '${{ steps.m.outputs.jobs }}', name: '${{ steps.m.outputs.name }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: jq -r '"jobs=\(.jobs|tojson)", "name=\(.name)"' lab/two/run.json >> "$GITHUB_OUTPUT"
+  two:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
+    name: ${{ matrix.job.server }} ${{ matrix.job.second }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { GH_TOKEN: '${{ github.token }}', SERVER: '${{ matrix.job.server }}', SECOND: '${{ matrix.job.second }}', MODE: '${{ matrix.job.server }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Get the builds
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"; j() { jq -r "$1" lab/two/run.json; }; mkdir -p ~/out ~/b
+          for b in $(j '[.arms[]|.app,.server]|unique[]'); do
+            mkdir -p ~/b/$b/{deb,bun}
+            gh run download "$(j .appRun)" -R "$R" -n app-$b -D ~/b/$b/deb; gh run download "$(j .serverRun)" -R "$R" -n bun-server-$b -D ~/b/$b/bun
+            (cd ~/b/$b/bun; head -n 1 *.sha256 | sha256sum --check --strict); dpkg-deb -x ~/b/$b/deb/*.deb ~/b/$b/x
+            zstd -dq ~/b/$b/bun/*.zst -o ~/b/$b/server.tar
+          done
+      - name: Prepare the runner
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox "$(ls "$HOME"/b/*/deb/*.deb | head -1)" > "$HOME/out/apt.log" 2>&1
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          for d in 99 98; do (Xvfb :$d -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:$d openbox >/dev/null 2>&1 &); done
+      - name: Which build is which
+        run: python3 -I lab/pair_up.py lab/two/run.json "$HOME" "$MODE"
+      - name: Two viewers
+        run: |
+          set -euo pipefail
+          export SIZE=$(jq -c .size lab/two/run.json); cd lab/two; bad=0
+          for arm in main both; do
+            export L="$HOME/lab-$arm" O="$HOME/out/$arm"; mkdir -p "$L" "$O"; ssh-keygen -q -t ed25519 -N '' -f "$L/key"
+            ( . "$HOME/pairs/$arm/test"; PW_TEST_SCREENSHOT_NO_FONTS_READY=1 ARM=$arm LABHOME="$L" OUT="$O" timeout 3000 node two.mjs ) || { echo "$arm ended with $?"; bad=1; }
+            pkill -f orca-ide || true; sleep 3
+            docker exec h1 bash -c 'cd /home/tester/.orca-remote && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > "$O/host.tgz" || true
+            rm -rf "$L" "$L"-*
+          done
+          exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: '${{ needs.plan.outputs.name }}-${{ matrix.job.server }}-${{ matrix.job.second }}', path: ~/out, retention-days: 14 }

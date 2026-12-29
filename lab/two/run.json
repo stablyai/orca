@@ -1,0 +1,13 @@
+{
+ "name": "two-trial",
+ "appRun": 52560112864,
+ "serverRun": 52560112890,
+ "jobs": [
+  { "server": "node", "second": "window" },
+  { "server": "node", "second": "phone" },
+  { "server": "bun", "second": "window" },
+  { "server": "bun", "second": "phone" }
+ ],
+ "arms": { "main": { "app": "main", "server": "main" }, "both": { "app": "both", "server": "both" } },
+ "size": { "control": 1, "still": 2, "natural": 2, "resize": 2, "leave": 2 }
+}
