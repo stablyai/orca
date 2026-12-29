@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   agentSessionLeaseFixture,
@@ -401,7 +401,8 @@ it('names a chat at rest in the selected account unless a copy home ran it last'
   const { cwd, record } = returningClaudeChat()
   const { copyHome: _copy, ...launchedAccount } = record.launchedAccount
   const home = async (chat: AgentSessionRecord) => (await namingSnapshot(cwd)(chat)).home
-  expect(await home({ ...record, launchedAccount })).toBe(record.accountHome.path)
+  const selected = join(dirname(record.accountHome.path), '.claude')
+  expect(await home({ ...record, launchedAccount })).toBe(selected)
   expect(await home(record)).toBe(launchedAccount.accountHome.path)
 })
 
