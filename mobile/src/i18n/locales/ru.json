@@ -3484,7 +3484,10 @@
       "pinPlace": "Закреплено, {{position}} из {{count}}",
       "pinnedOne": "Закреплено: {{name}}",
       "pinsNotSaved": "Не удалось сохранить закрепление",
-      "unpinnedOne": "Закрепление снято: {{name}}"
+      "unpinnedOne": "Закрепление снято: {{name}}",
+      "viewAll": "Показать все",
+      "viewAllNeedsYou": "Показать все: {{title}}, {{asks}}, {{bots}}",
+      "searchNeedsYou": "Поиск в «Ждёт вас»"
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"
@@ -9789,7 +9792,8 @@
       "hitLimit": "Лимит исчерпан · сброс: {{time}}"
     },
     "activity": {
-      "loading": "Загрузка активности…"
+      "loading": "Загрузка активности…",
+      "waitsOnBackground": "Ждёт завершения фоновой задачи"
     },
     "sheet": {
       "automations": "Автоматизации",
@@ -10115,6 +10119,9 @@
       "orca": {
         "only": "Подключить только {{name}}",
         "already": "В Slack {{workspace}} уже есть Orca. Нажмите там «Разрешить», чтобы добавить {{name}}.",
+        "first": "Одобрите Orca в Slack, чтобы добавить {{name}}. Это нужно сделать только один раз.",
+        "unopened": "Одобрите Orca в Slack, чтобы добавить {{name}}.",
+        "declined": "Orca не получила одобрения в Slack.",
         "waitingDetail": "Завершите настройку в Slack. Если Orca должен одобрить администратор, вернитесь сюда после одобрения.",
         "continue": "Продолжить в Slack",
         "adding": "Добавляем {{name}} в Slack…",
