@@ -2,12 +2,12 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { codexDestinationAccountKey } from '@/components/status-bar/accounts/codex-restart-status-summary'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import { isCodexForegroundProcess } from '@/lib/agent-session/accounts/codex/codex-pane-restart-eligibility'
 import { collectScopedCodexPanes } from '@/lib/agent-session/accounts/codex/codex-pane-scan'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import type { AppState } from '@/store/types'
 import type { CodexRestartConsent } from '@/store/terminals/terminal-contracts'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
@@ -47,18 +47,15 @@ function followCodexRestartClick(ptyIds: readonly string[]): {
   valid: ReadonlySet<string>
   stop: () => void
 } {
-  const destinationOf = (state: AppState, ptyId: string): string | null => {
-    const notice = state.codexRestartNoticeByPtyId[ptyId]
+  const destinationOf = (ptyId: string): string | null => {
+    const notice = useAppStore.getState().codexRestartNoticeByPtyId[ptyId]
     return notice && awaitsCodexRestartAnswer(notice) ? codexDestinationAccountKey(notice) : null
   }
-  const clicked = useAppStore.getState()
-  const valid = new Set(ptyIds.filter((ptyId) => destinationOf(clicked, ptyId) !== null))
-  const stop = useAppStore.subscribe((state, previous) => {
-    if (state.codexRestartNoticeByPtyId === previous.codexRestartNoticeByPtyId) {
-      return
-    }
+  const clicked = new Map(ptyIds.map((ptyId) => [ptyId, destinationOf(ptyId)]))
+  const valid = new Set(ptyIds.filter((ptyId) => clicked.get(ptyId) !== null))
+  const stop = subscribeAppStoreKeys(['codexRestartNoticeByPtyId'], () => {
     for (const ptyId of valid) {
-      if (destinationOf(state, ptyId) !== destinationOf(clicked, ptyId)) {
+      if (destinationOf(ptyId) !== clicked.get(ptyId)) {
         valid.delete(ptyId)
       }
     }
