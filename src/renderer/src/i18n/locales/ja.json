@@ -24317,6 +24317,10 @@
           },
           "telegram": {
             "message": "メッセージ"
+          },
+          "teams": {
+            "mentioned": "メンション",
+            "message": "メッセージ"
           }
         },
         "afterThirtyDays": "30 日後",
@@ -24341,7 +24345,8 @@
         "waiting": "待機中",
         "waitsFor": "待機対象",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "{{bot}} とのあなたの DM にも投稿します",
@@ -31421,7 +31426,10 @@
         "telegramGroup_other": "{{count}} 件の Telegram グループ",
         "telegramBot_other": "{{count}} 件の Telegram ボット",
         "telegramGroup_one": "Telegram グループ",
-        "telegramBot_one": "Telegram ボット"
+        "telegramBot_one": "Telegram ボット",
+        "teamsChannel_other": "{{count}} 件の Microsoft Teams チャンネル",
+        "teamsChannel": "{{count}} 件の Microsoft Teams チャンネル",
+        "teamsChannel_one": "Microsoft Teams チャンネル"
       },
       "newDraft": "次の場合に実行されるオートメーションを設定してください: ",
       "addDraft": "オートメーション「{{name}}」が次の場合にも実行されるよう変更してください: ",
@@ -34142,7 +34150,9 @@
         "gmailNewEmail": "新着メール受信時",
         "calendarStartingSoon": "会議の開始前",
         "larkMessage": "Feishu / Lark のメッセージ受信時",
-        "telegramMessage": "Telegram のメッセージ受信時"
+        "telegramMessage": "Telegram のメッセージ受信時",
+        "teamsMentioned": "Microsoft Teams でメンションされたとき",
+        "teamsMessage": "Microsoft Teams のメッセージ受信時"
       },
       "google": {
         "minutesBefore": "{{count}} 分前",
