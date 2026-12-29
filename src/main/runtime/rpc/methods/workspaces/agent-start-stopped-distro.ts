@@ -1,16 +1,16 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import {
+  isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { parseWslDistroHold } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
-import { withoutWin32Namespace } from '../../../../filesystem/win32-namespaced-project-path'
 import { resolveLocalWorkspaceRuntime } from '../../../../workspaces/execution-host/local-project-runtime-resolution'
 import { getWorktreeCreationLayout } from '../../../../workspaces/paths/worktree-logic'
 import { blockedWslDistroForPath } from '../../../../wsl/filesystem/wsl-path-blocked-distro'
-import { admitProjectFolder } from '../../../../wsl/host-lifecycle/wsl-offline-project-admission'
 import type { BackgroundStartHold } from '../../../agent-session/records/agent-session-background-start-hold'
 import { stoppedDistroRefusal } from '../../../agent-session/records/agent-triggered-start-refusal'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -98,16 +98,6 @@ export async function creationPlaces(
   ]
 }
 
-/** A folder to add as a project, or to clone into. */
-export async function newProjectPlaces(
-  runtime: OrcaRuntimeService,
-  path: string
-): Promise<StartPlace[]> {
-  const store = runtime.parts.host.requireStore()
-  const { folder, saved } = await admitProjectFolder(store, withoutWin32Namespace(path))
-  return saved ? [] : [{ path: folder, wslDistro: undefined }]
-}
-
 /** Deleting runs Git in the project and reads the checkout. */
 export async function removalPlaces(
   runtime: OrcaRuntimeService,
@@ -130,7 +120,20 @@ export async function removalPlaces(
     : places
 }
 
-function distroOf(resolution: ProjectExecutionRuntimeResolution | undefined): string | undefined {
+/** The archive script of a folder workspace runs in its folder and is read from its group's. */
+export function folderArchivePlaces(runtime: OrcaRuntimeService, folderId: string): StartPlace[] {
+  const store = runtime.parts.host.requireStore()
+  const folder = store.getFolderWorkspaces().find((entry) => entry.id === folderId)
+  const group = store.getProjectGroups().find((entry) => entry.id === folder?.projectGroupId)
+  const owner = group && projectGroupHookOwner(group)
+  return folder && owner && isRepoOnCatalogHost(owner)
+    ? [folder.folderPath, owner.path].map((path) => ({ path, wslDistro: undefined }))
+    : []
+}
+
+export function distroOf(
+  resolution: ProjectExecutionRuntimeResolution | undefined
+): string | undefined {
   return resolution?.status === 'resolved' && resolution.runtime.kind === 'wsl'
     ? resolution.runtime.distro
     : undefined

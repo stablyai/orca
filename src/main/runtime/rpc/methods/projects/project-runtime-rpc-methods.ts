@@ -98,7 +98,7 @@ export const PROJECT_RUNTIME_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupExistingFolder,
     handler: async (params, context) => {
-      await refuseAgentProjectInStoppedDistro(context, params.path, params.hostId)
+      await refuseAgentProjectInStoppedDistro(context, params)
       return {
         result: projectRepoResultVisibilityForClient(
           await context.runtime.setupProjectExistingFolder(params),
@@ -114,7 +114,12 @@ export const PROJECT_RUNTIME_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupClone,
     handler: async (params, context) => {
-      await refuseAgentProjectInStoppedDistro(context, params.destination, params.hostId)
+      await refuseAgentProjectInStoppedDistro(context, {
+        path: params.destination,
+        clone: true,
+        projectId: params.projectId,
+        hostId: params.hostId
+      })
       return {
         result: projectRepoResultVisibilityForClient(
           await context.runtime.setupProjectClone(params),

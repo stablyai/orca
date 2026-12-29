@@ -44,6 +44,7 @@ describe('the session a connector call names', () => {
       'projectHostSetup.setupExistingFolder',
       'projectHostSetup.clone',
       'automation.runNow',
+      'folderWorkspace.delete',
       'worktree.rm'
     ]) {
       expect(

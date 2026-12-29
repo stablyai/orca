@@ -1,3 +1,7 @@
+import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -12,6 +16,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
 import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro-cache'
+import { AutomationService } from '../../automations/automation-service'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import type { OrchestrationSessionCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -24,6 +29,10 @@ import { WORKTREE_METHODS } from '../rpc/methods/workspaces/worktree'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { CHAT } from './agent-conversation-send-wait-turns.test-fixture'
 
+vi.mock('electron', () => ({
+  app: { getPath: () => testState.dir },
+  safeStorage: { isEncryptionAvailable: () => false }
+}))
 const list = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
 vi.mock('../../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
@@ -42,6 +51,11 @@ afterEach(async () => {
   await rig?.dispose()
   rig = undefined
   h.cleanup()
+  await closeTestStores()
+  if (testState.dir) {
+    rmSync(testState.dir, { recursive: true, force: true })
+    testState.dir = ''
+  }
   vi.restoreAllMocks()
 })
 
@@ -133,14 +147,25 @@ const agentCaller: OrchestrationSessionCaller = {
   workspaceId: HOST_TEST_LOCATION.workspaceId
 }
 
-function placeIn(distro: string, runtime: Awaited<ReturnType<typeof chatIn>>['runtime']) {
+function placeIn(
+  distro: string,
+  runtime: Awaited<ReturnType<typeof chatIn>>['runtime'],
+  saved: object = {}
+) {
   const path = `\\\\wsl.localhost\\${distro}\\home\\dev\\repo`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
   const place = { id: `repo::${path}`, repoId: 'repo', path } as never
   vi.spyOn(runtime, 'showRepo').mockResolvedValue(place)
   vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
-    { getSettings: () => ({ workspaceDir: 'C:\\work' }), getProjects: () => [] } as never
+    {
+      getSettings: () => ({ workspaceDir: 'C:\\work' }),
+      getProjects: () => [],
+      getRepos: () => [],
+      getFolderWorkspaces: () => [{ id: 'folder', projectGroupId: 'group', folderPath: path }],
+      getProjectGroups: () => [{ id: 'group', name: 'group', parentPath: 'C:\\group' }],
+      ...saved
+    } as never
   )
   const shown = vi
     .spyOn(runtime.parts.catalog, 'showManagedTerminalWorkspace')
@@ -216,11 +241,49 @@ it.each([
       destination: '\\\\wsl.localhost\\add-clone\\home\\dev'
     }
   },
+  {
+    method: 'repo.add',
+    distro: 'worktree-folder',
+    params: { path: 'C:\\code\\proj' },
+    saved: {
+      getSettings: () => ({ workspaceDir: '\\\\wsl.localhost\\worktree-folder\\home\\dev\\work' })
+    }
+  },
+  {
+    method: 'repo.add',
+    distro: 'default-runtime',
+    params: { path: 'C:\\code\\proj' },
+    saved: {
+      getSettings: () => ({
+        workspaceDir: 'C:\\work',
+        localWindowsRuntimeDefault: { kind: 'wsl', distro: 'default-runtime' }
+      })
+    }
+  },
+  {
+    method: 'projectHostSetup.setupExistingFolder',
+    distro: 'project-runtime',
+    params: { projectId: 'p', hostId: 'local', path: 'C:\\code\\proj' },
+    saved: {
+      getProjects: () => [
+        {
+          id: 'p',
+          sourceRepoIds: ['other'],
+          localWindowsRuntimePreference: { kind: 'wsl', distro: 'project-runtime' }
+        }
+      ]
+    }
+  },
   { method: 'worktree.rm', distro: 'remove-worktree', params: {} },
-  { method: 'automation.runNow', distro: 'run-automation', params: { id: 'automation' } }
+  {
+    method: 'folderWorkspace.delete',
+    distro: 'archive-folder',
+    params: { folderWorkspaceId: 'folder', runHooks: true }
+  },
+  { method: 'automation.runNow', distro: 'run-automation', params: {} }
 ])('refuses an agent’s $method in a stopped distro before any effect ($distro)', async (target) => {
   const { runtime } = await chatIn(target.distro)
-  const { worktree } = placeIn(target.distro, runtime)
+  const { worktree } = placeIn(target.distro, runtime, 'saved' in target ? target.saved : {})
   const path = worktree.slice('id:repo::'.length)
   const { workspaceCreation, launches, host, window, workspaces } = runtime.parts
   vi.spyOn(workspaces, 'resolveWorktreeRemovalTarget').mockResolvedValue({
@@ -228,15 +291,22 @@ it.each([
     repoId: 'repo',
     path
   })
-  vi.spyOn(runtime, 'showAutomation').mockReturnValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its move check reads it.
-    { id: 'automation' } as never
-  )
-  const runNow = vi.fn()
-  runtime.setAutomationService(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a manual run calls only these.
-    { runPlace: () => ({ path, wslDistro: undefined }), runNow } as never
-  )
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-stopped-distro-test-'))
+  const store = createStore()
+  store.addRepo({ id: 'repo', path, displayName: 'repo', badgeColor: '#fff', addedAt: 1 })
+  const automation = store.createAutomation({
+    name: 'Check',
+    prompt: 'Check',
+    agentId: 'claude',
+    projectId: 'repo',
+    workspaceMode: 'new_per_run',
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY',
+    dtstart: HOST_TEST_NOW
+  })
+  vi.spyOn(runtime, 'showAutomation').mockReturnValue(automation)
+  const automations = new AutomationService(store)
+  runtime.setAutomationService(automations)
   // The first thing each command does.
   const effects = [
     vi.spyOn(workspaceCreation, 'createManagedWorktree'),
@@ -247,7 +317,8 @@ it.each([
     vi.spyOn(runtime, 'setupProjectExistingFolder'),
     vi.spyOn(runtime, 'setupProjectClone'),
     vi.spyOn(workspaces, 'removeManagedWorktree'),
-    runNow
+    vi.spyOn(runtime, 'deleteFolderWorkspace'),
+    vi.spyOn(automations, 'runNow')
   ].map((effect) => effect.mockRejectedValue(new Error('reached')))
   const call = (agentSessionId?: string) =>
     new RpcDispatcher({
@@ -273,7 +344,8 @@ it.each([
               operationId: mintAgentSessionOperationId(HOST_TEST_NOW)
             }
           : {}),
-        ...target.params
+        ...target.params,
+        ...(target.method === 'automation.runNow' ? { id: automation.id } : {})
       },
       ...(agentSessionId ? { orchestrationCompatibilityEvidence: { agentSessionId } } : {})
     })

@@ -116,7 +116,7 @@ export const REPO_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: RepoPath,
     handler: async (params, context) => {
-      await refuseAgentProjectInStoppedDistro(context, params.path)
+      await refuseAgentProjectInStoppedDistro(context, { path: params.path, kind: params.kind })
       return {
         repo: projectRepoVisibilityForClient(
           await context.runtime.addRepo(
