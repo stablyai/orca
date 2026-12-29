@@ -7,7 +7,7 @@ import {
 } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
-import { openFileIndex } from '../tabs/workspace-editor-files'
+import { editorPlacementIndex, openFileIndex } from '../tabs/workspace-editor-files'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
@@ -30,6 +30,16 @@ function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Rec
     delete next[key]
   }
   return next
+}
+
+function hasPreviewPlacement(s: AppState, fileId: string): boolean {
+  const { tabIdsByEntityId, tabById } = editorPlacementIndex(s.unifiedTabsByWorktree)
+  for (const tabId of tabIdsByEntityId.get(fileId) ?? []) {
+    if (tabById.get(tabId)?.isPreview) {
+      return true
+    }
+  }
+  return false
 }
 
 function endPreviewTabsOfFile(s: AppState, fileId: string): AppState['unifiedTabsByWorktree'] {
@@ -170,7 +180,7 @@ export function createOpenFileMutations(
           return s
         }
         const buffer = editorBufferOf(s, file)
-        const needsPreviewClear = dirty && file.isPreview
+        const needsPreviewClear = dirty && (file.isPreview || hasPreviewPlacement(s, fileId))
         // Clear disk-equal drafts from clean tabs or shared models can restore stale text; keep differing Markdown whitespace as real unsaved edits.
         const draft = s.editorDrafts[fileId]
         const dropDraft =
