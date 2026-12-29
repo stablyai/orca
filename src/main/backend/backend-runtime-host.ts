@@ -54,6 +54,7 @@ import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
+import { prepareDesktopBackendBrowserHost } from './backend-browser-startup'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
@@ -130,6 +131,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   })
   let pendingNotebookShutdown: Promise<void> | undefined
   registerCleanup(() => pendingNotebookShutdown)
+  const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
@@ -150,7 +152,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
-      prepareFirstRunEducation: async (store) => {
+      prepareFirstRunEducation: async (store, startup) => {
+        backendBrowser.bindStore(store, startup)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
