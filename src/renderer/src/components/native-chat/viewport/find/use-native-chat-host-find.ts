@@ -87,7 +87,7 @@ export function useNativeChatHostFind({
     query.length > 0 &&
     !isTextSearchQueryTooLarge(query)
   const [answer, setAnswer] = useState<SearchAnswer | null>(null)
-  const [hostActive, setHostActive] = useState<{ answer: SearchAnswer; index: number } | null>(null)
+  const [hostActive, setHostActive] = useState<{ index: number; landed: boolean } | null>(null)
   const [range, setRange] = useState<DrawnRange | undefined>()
   const [drawnMatches, setDrawnMatches] = useState<readonly Range[]>([])
   const landingRef = useRef<Landing | null>(null)
@@ -117,11 +117,8 @@ export function useNativeChatHostFind({
     const index = match ? matches.indexOf(match) : -1
     if (index !== -1) {
       dropLanding()
-      // A jump outside the old window still needs its host index until the new count arrives.
-      const covered = hostActive?.answer.result?.range
-      if (covered && landing.sequence >= covered.from && landing.sequence <= covered.to) {
-        setHostActive(null)
-      }
+      // Until the new window is counted, keep the host index only for this selection.
+      setHostActive((step) => step && { ...step, landed: true })
       drawn.select(index)
       return
     }
@@ -171,7 +168,11 @@ export function useNativeChatHostFind({
   }
   const drawnMatchesRef = useRef<readonly Range[]>([])
   const allMatchesRef = useRef<readonly Range[]>([])
-  const onSearched = (matches: readonly Range[], allMatches: readonly Range[]): void => {
+  const onSearched = (
+    matches: readonly Range[],
+    allMatches: readonly Range[],
+    moved: boolean
+  ): void => {
     if (!host) {
       return
     }
@@ -183,6 +184,9 @@ export function useNativeChatHostFind({
     drawnMatchesRef.current = matches
     allMatchesRef.current = allMatches
     setDrawnMatches(matches)
+    if (moved) {
+      setHostActive((step) => (step?.landed ? null : step))
+    }
     settleLanding(matches, allMatches)
   }
   const drawn = useNativeChatFindMatches({
@@ -222,6 +226,7 @@ export function useNativeChatHostFind({
     return () => {
       stepRef.current?.abort()
       dropLanding()
+      setHostActive(null)
     }
   }, [active, request])
   useEffect(() => {
@@ -246,7 +251,10 @@ export function useNativeChatHostFind({
           const full = await search({ query, range, anchor: range?.from }, signal)
           signal.throwIfAborted()
           searchedQueryRef.current = query
-          setHostActive(null)
+          // A recount can finish before a step for the same query reaches its row.
+          setHostActive((step) =>
+            full.complete && step && !step.landed && step.index < full.totalMatches ? step : null
+          )
           setAnswer({ request, result: full.complete ? { ...full, range } : null })
         })().catch((error: unknown) => fail(error, signal))
       },
@@ -281,9 +289,10 @@ export function useNativeChatHostFind({
     () => (result ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf) : null),
     [drawnMatches, result, itemOf]
   )
-  const pendingIndex = hostActive?.answer === current ? hostActive.index : undefined
   const drawnPlace =
     merge && drawn.activeIndex >= 0 ? (merge.positions[drawn.activeIndex] ?? -1) : -1
+
+  const pendingIndex = hostActive?.landed && drawnPlace >= 0 ? undefined : hostActive?.index
 
   const step = useCallback(
     (direction: 1 | -1) => {
@@ -303,7 +312,12 @@ export function useNativeChatHostFind({
             ? 0
             : total - 1
           : (activePlace + direction + total) % total
-      const index = positions.indexOf(next)
+      // After a scroll, the selected row can be drawn before the host can place it.
+      const adjacent = drawn.activeIndex + direction
+      const index =
+        activePlace < 0 && drawn.activeIndex >= 0 && positions[adjacent] !== undefined
+          ? adjacent
+          : positions.indexOf(next)
       stepRef.current?.abort()
       dropLanding()
       if (index !== -1) {
@@ -312,7 +326,7 @@ export function useNativeChatHostFind({
         return
       }
       const hostIndex = nativeChatFindHostIndexAt(merge, next)
-      setHostActive({ answer: current, index: hostIndex })
+      setHostActive({ index: hostIndex, landed: false })
       const controller = new AbortController()
       stepRef.current = controller
       const incompleteStep = (): void => {
@@ -326,6 +340,12 @@ export function useNativeChatHostFind({
             if (!answer.complete) {
               incompleteStep()
             } else if (answer.match) {
+              // This step can place the new window's tool and file hits before its recount.
+              if (range !== current.result?.range) {
+                setAnswer((latest) =>
+                  latest === current ? { request, result: { ...answer, range } } : latest
+                )
+              }
               landRef.current(answer.match, query)
             } else {
               setHostActive(null)

@@ -46,12 +46,11 @@ export function NativeChatFindBar({
     inputRef.current?.select()
   }, [inputRef, takeOpenFocus])
 
-  const position = activeIndex < 0 && matchCount > 0 ? '—' : activeIndex + 1
   const status = incomplete
     ? t('components.native-chat.find.incomplete', 'Chat search incomplete')
     : searchQuery && matchCount === 0
       ? t('components.native-chat.find.noResults', 'No results')
-      : `${position}/${matchCount}`
+      : `${activeIndex + 1}/${matchCount}`
   const previousLabel = t('components.native-chat.find.previousMatch', 'Previous match')
   const nextLabel = t('components.native-chat.find.nextMatch', 'Next match')
   const closeLabel = t('components.native-chat.find.close', 'Close')

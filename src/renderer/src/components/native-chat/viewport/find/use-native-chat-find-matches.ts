@@ -132,7 +132,7 @@ export function useNativeChatFindMatches({
   /** Match the host's casing, quotes and final sigma. */
   foldSearchVariants?: FindFoldMode
   /** After each search, with its matches: a caller picks its own match among them. */
-  onSearched?: (matches: readonly Range[], allMatches: readonly Range[]) => void
+  onSearched?: (matches: readonly Range[], allMatches: readonly Range[], moved: boolean) => void
 }): NativeChatFindMatches {
   const query = nativeChatFindQuery(inputQuery)
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
@@ -212,8 +212,11 @@ export function useNativeChatFindMatches({
     onSearchedRef.current = onSearched
   })
   const search = useCallback(() => {
+    const previous = anchorRef.current
     const found = searchDrawn()
-    onSearchedRef.current?.(matchesRef.current, found)
+    const current = anchorRef.current
+    const moved = previous?.node !== current?.node || previous?.offset !== current?.offset
+    onSearchedRef.current?.(matchesRef.current, found, moved)
   }, [searchDrawn])
 
   useEffect(() => {

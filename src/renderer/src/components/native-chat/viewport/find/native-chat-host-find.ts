@@ -169,9 +169,7 @@ export function nativeChatFindPlaceOf(merge: NativeChatFindMerge, host: number):
   return host + countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] <= host)
 }
 
-/** The host index at a merged place, or -1 for a drawn-only match. */
+/** A drawn-only hit keeps the preceding host index, or -1 before the first host hit. */
 export function nativeChatFindHostIndexAt(merge: NativeChatFindMerge, place: number): number {
-  const extrasBefore = countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] + at < place)
-  const host = place - extrasBefore
-  return merge.extrasAt[extrasBefore] === host ? -1 : host
+  return place - countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] + at <= place)
 }
