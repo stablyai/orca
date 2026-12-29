@@ -124,7 +124,7 @@ export function installConnectorHost({
       runtime.runAutomationForEvent(automationId, event, gate)
   })
   const avatars = new BotAvatarSync({
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     cloud: () => runtime.getConnectorCloud()
   })
   runtime.setConnectorCloud(
@@ -181,14 +181,14 @@ export function installConnectorHost({
     const ids = gitHubInstallations.ids()
     for (const bot of store.getBots()) {
       if (withGitHubMembersTagged(bot, ids) !== bot) {
-        runtime.bots
+        runtime.parts.bots.records
           .update(bot.id, (saved) => ({ members: withGitHubMembersTagged(saved, ids).members }))
           .catch((error: unknown) => console.warn('[bots] could not tag GitHub people', error))
       }
     }
   })
   runtime.onBotsWritten(() => avatars.changed())
-  stops.push(runtime.bots.slackIcons.onStored((botId) => avatars.iconStored(botId)))
+  stops.push(runtime.parts.bots.records.slackIcons.onStored((botId) => avatars.iconStored(botId)))
   // Turning bots on or off runs a pass of the pictures.
   stops.push(
     store.onSettingsChanged((updates) => {
@@ -210,7 +210,7 @@ export function installConnectorHost({
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
     ...botAccessHost(runtime),
-    botsEnabled: () => runtime.bots.enabled(),
+    botsEnabled: () => runtime.parts.bots.records.enabled(),
     notify: runtimeBotOwnerNotice(runtime).notify,
     changed: () => runtime.notifyBotAccessRequestsChanged(),
     seen: botAccessSeenFile(userDataPath),
@@ -258,7 +258,7 @@ export function installConnectorHost({
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
-      updateBot: (id, updater) => runtime.bots.update(id, updater),
+      updateBot: (id, updater) => runtime.parts.bots.records.update(id, updater),
       messageTriggers,
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
     },
@@ -280,7 +280,7 @@ export function installConnectorHost({
       messageTriggers,
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
       onOwnerPaired: async (botId, appId, ownerOpenId, metadata) => {
-        await runtime.bots
+        await runtime.parts.bots.records
           .update(botId, (saved) => ({
             larkApps: (saved.larkApps ?? []).map((entry) =>
               entry.appId === appId

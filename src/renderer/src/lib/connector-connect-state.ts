@@ -195,6 +195,9 @@ async function startTrip(
   if (loopback && !activeLoopback) {
     loopback.cancel()
   }
+  if (started.value.allowUrl) {
+    setConnectorTrip(trip, { status: 'waiting', allowUrl: started.value.allowUrl })
+  }
   let opened: HttpLinkDestination | 'unrouted'
   const useChosenBrowser = Boolean(
     destination &&

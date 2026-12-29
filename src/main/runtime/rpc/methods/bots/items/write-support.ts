@@ -49,7 +49,7 @@ export type BotItemWriteResult = {
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session
  *  the host verified; a different `callerSessionId` is refused. */
 export function writerOf(params: { callerSessionId?: string }, context: RpcContext): BotItemWriter {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
   if (
     !sessionId ||
@@ -65,7 +65,7 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
 
 /** By how that bot asks its owner; the default's for a caller that is none. */
 export const lostItemOf = ({ runtime }: Pick<RpcContext, 'runtime'>, bot: Bot | null): string =>
-  botWorkChoiceTexts(runtime.bots.workChoices(bot)).questions.lostItem
+  botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot)).questions.lostItem
 
 /** The item a number (as the CLI shows it) or uid names on this host. */
 export async function resolveItem(
@@ -120,7 +120,7 @@ export async function writeResult(
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
     if (!later.some((event) => event.kind === 'status')) {
-      const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
+      const owner = runtime.parts.bots.records.list().find((bot) => bot.id === record.ownerBotId)
       notifyBotItemQuestion(
         runtimeBotOwnerNotice(runtime),
         owner,

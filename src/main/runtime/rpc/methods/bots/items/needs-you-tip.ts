@@ -22,7 +22,9 @@ export async function withNeedsYouTip(
   }
   const posted = result.eventId !== null && asked.wrote
   const wording = posted ? botItemAskAdvice(asked) : null
-  const { needsYouTip: tip } = botWorkChoiceTexts(runtime.bots.workChoices(writer.bot)).questions
+  const { needsYouTip: tip } = botWorkChoiceTexts(
+    runtime.parts.bots.records.workChoices(writer.bot)
+  ).questions
   // `slackQuestion` already says who asks; the chat tip next to it would contradict it.
   const told = tip && result.slackQuestion
   const advice = told ? null : posted && tip ? { codes: [], tip } : wording

@@ -21,7 +21,7 @@ export async function requireMakerCommentChat(
   runtime: OrcaRuntimeService,
   item: Pick<BotItemRecord, 'ownerBotId' | 'chatId' | 'number'>
 ): Promise<{ title: string | null; sessionId: string }> {
-  const target = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)
+  const target = runtime.parts.bots.records.list().find((bot) => bot.id === item.ownerBotId)
   const chat = target ? await botChatTakingMail(runtime, target, item.chatId) : null
   if (!target || !chat) {
     // Never another chat: the comment is about this one's work.

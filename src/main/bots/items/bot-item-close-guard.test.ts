@@ -143,8 +143,10 @@ describe('bot item close guard', () => {
     const context = {
       runtime: {
         botItems,
-        parts: { orchestration: { getOrchestrationDb: () => db } },
-        bots: { list: () => [{ id: BOT.botId, name: 'Builder' }] },
+        parts: {
+          bots: { records: { list: () => [{ id: BOT.botId, name: 'Builder' }] } },
+          orchestration: { getOrchestrationDb: () => db }
+        },
         showAutomation: (id: string) => {
           const found = automations.find((a) => a.id === id)
           if (!found) {
@@ -287,7 +289,9 @@ describe('bot item close guard', () => {
     const { runtime } = h.context
     let origin: object | null = { source: 'slack', accountId: 'acct-1' }
     let comes = true
-    Object.assign(runtime.bots, { workChoices: () => ({ codeWork: 'workers', questions: 'chat' }) })
+    Object.assign(runtime.parts.bots.records, {
+      workChoices: () => ({ codeWork: 'workers', questions: 'chat' })
+    })
     Object.assign(runtime.botItems.store(), { itemSlackOrigin: async () => origin })
     Object.assign(runtime.botItems, { slackDrain: { cardComes: async () => comes } })
     const ask = () =>

@@ -22,7 +22,7 @@ const runtimeLocalItemCards = (runtime: OrcaRuntimeService): LocalItemCards =>
 export function installRuntimeLocalItemCards(runtime: OrcaRuntimeService): () => void {
   installLocalItemCards(runtimeLocalItemCards(runtime))
   const silenced = () =>
-    runtime.bots
+    runtime.parts.bots.records
       .list()
       .flatMap((bot) => (botWantsNoCards(bot) ? [bot.id] : []))
       .join()
