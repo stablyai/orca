@@ -107,6 +107,7 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a default-tab create reaches.
   const runtime = new Runtime(store as never, undefined, deps)
+  const ownLaunchScope = runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope
   Object.assign(runtime.parts.catalog, {
     resolveTerminalWorkspaceLaunchScope: vi.fn(async () => ({
       id: WORKTREE_ID,
@@ -145,7 +146,7 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
     terminalFitOverrideChanged: vi.fn(),
     terminalDriverChanged: vi.fn()
   })
-  return { runtime, store, spawn, renameTerminal, session: () => session }
+  return { runtime, store, spawn, renameTerminal, ownLaunchScope, session: () => session }
 }
 
 export const OTHER_WORKTREE_ID = 'repo-1::/workspace-b'
@@ -156,7 +157,7 @@ export async function setupTerminals(
   deps?: RuntimeConstructionDependencies,
   worktreeIds: readonly string[] = [WORKTREE_ID]
 ) {
-  const { runtime, store } = createLayoutOwnerRuntime(OrcaRuntimeService, deps)
+  const { runtime, store, ownLaunchScope } = createLayoutOwnerRuntime(OrcaRuntimeService, deps)
   const rows = new Map(
     worktreeIds.map((id) => [
       id,
@@ -239,5 +240,5 @@ export async function setupTerminals(
       ...store.getWorkspaceSession(),
       activeWorktreeId: worktreeId
     })
-  return { runtime, store, terminals, showInWindow, openEditor, focus }
+  return { runtime, store, terminals, ownLaunchScope, showInWindow, openEditor, focus }
 }

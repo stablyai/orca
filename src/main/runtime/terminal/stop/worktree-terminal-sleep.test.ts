@@ -1,9 +1,14 @@
+import { mkdtempSync, rmdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { tryLiveStatusEdit } from '../../../persistence/terminal-topology/command-application/live-status-record-edit'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
 import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
 import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
+import { committingSpawn } from '../layout/bind-first-pane.test-fixture'
 import { recordFreshLaunch } from '../launch/launch-evidence'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
 import { holdInFlightWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
@@ -210,4 +215,57 @@ it('stops a workspace the lookup misses only for a move, and not while it is bei
     stoppedPtyIds: [ptyId]
   })
   expect(running).toBe(false)
+})
+
+it('reopens on a click what a move slept in a workspace the lookup misses', async () => {
+  const path = mkdtempSync(join(tmpdir(), 'orca-unlisted-'))
+  const worktreeId = `repo-1::${path}`
+  const { runtime, store, terminals, ownLaunchScope } = await setupTerminals(1, undefined, [
+    worktreeId
+  ])
+  const { catalog, ptyHost, workspaces } = runtime.parts
+  const { ptyId, tabId } = terminals[0]!
+  const leafId = Object.keys(
+    store.getWorkspaceSession().terminalLayoutsByTabId[tabId!]!.ptyIdsByLeafId!
+  )[0]!
+  const missed = async () => {
+    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+  }
+  Object.assign(store, { getRepoForHost: () => store.getRepo('repo-1') })
+  Object.assign(catalog, {
+    resolveWorkspaceSelector: missed,
+    resolveGitWorktreeSelector: missed,
+    resolveTerminalWorkspaceLaunchScope: ownLaunchScope
+  })
+  let running = true
+  const startedIn: unknown[] = []
+  ptyHost.setPtyController({
+    spawn: committingSpawn(runtime, async ({ cwd, refuseSleptWorktree }) => {
+      const release = await ptyHost.acquireWorktreeTerminalSpawn(
+        spawnWorktreeTarget(worktreeId, null),
+        { refuseSleptWorktree }
+      )
+      release()
+      startedIn.push(cwd)
+      return { id: 'reopened' }
+    }),
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    listProcesses: async () => (running ? [{ id: ptyId!, worktreeId, cwd: '', title: '' }] : []),
+    stopAndWait: async () => {
+      running = false
+      await runtime.parts.exits.onPtyExit(ptyId!, 0)
+      return true
+    }
+  })
+  await runtime.parts.stops.sleepTerminalsForWorktree(`id:${worktreeId}`, { savedIfUnlisted: true })
+  const open = (automatic: boolean) =>
+    workspaces.workspaceSleep.resumePane({ worktreeId, tabId: tabId!, leafId }, automatic)
+
+  await expect(open(true)).rejects.toThrow('worktree_terminals_sleeping')
+  expect(startedIn).toEqual([])
+  await expect(open(false)).resolves.toBe(true)
+  expect(startedIn).toEqual([path])
+  rmdirSync(path)
 })
