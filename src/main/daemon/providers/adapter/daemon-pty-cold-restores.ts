@@ -4,9 +4,11 @@ import type { CheckpointNeeds } from '../checkpointing/daemon-checkpoint-needs'
 import { sleptScreenOf } from '../checkpointing/daemon-slept-screen-fold'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import {
+  coldRestorePayloadFromInfo,
   ColdRestorePayloadCache,
   type ColdRestorePayload
 } from '../../history/restoration/cold-restore-payload-cache'
+import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { markMemorySeededForCheckpoint } from '../../history/seed-transfer/terminal-history-seed-segments'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryRecoveryFreeze } from '../../history/storage/terminal-history-recovery-quarantine'
@@ -109,6 +111,27 @@ export class DaemonPtyColdRestores {
       markMemorySeededForCheckpoint(sessionId, needs.full, needs.lastFullAt, markSessionDirty)
     }
     return true
+  }
+
+  /** An app that died before the first save left this shell unsaved on its damaged files. */
+  saveRunningShell(
+    sessionId: string,
+    result: Pick<CreateOrAttachResult, 'isNew' | 'historySeeded'>,
+    historyRecovery: HistoryRecoveryContext,
+    old: ColdRestoreInfo | null,
+    size: Omit<SessionSize, 'cwd'> & { cwd: string | undefined }
+  ): void {
+    const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
+    const screen = old && coldRestorePayloadFromInfo(old)
+    if (
+      !this.saveOnDamagedFiles(sessionId, result, historyRecovery, recoveryFreeze, screen, {
+        ...size,
+        cwd: old?.cwd ?? size.cwd ?? ''
+      })
+    ) {
+      // The daemon retains seed failure across adapters; do not promote a fresh-only snapshot after restart.
+      this.parts.historyManager?.suspendSession(sessionId, recoveryFreeze)
+    }
   }
 
   keep(sessionId: string, payload: ColdRestorePayload): void {
