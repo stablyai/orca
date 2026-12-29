@@ -1,5 +1,5 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
-import { NativeChatComposerFormatToolbar } from './markdown/NativeChatComposerFormatToolbar'
+import { NativeChatComposerFormatToolbar as FormatToolbar } from './markdown/NativeChatComposerFormatToolbar'
 import { removeComposerAttachment } from './native-chat-attachment-removal'
 import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
@@ -403,9 +403,7 @@ export function NativeChatComposerField({
                 />
               ))}
             </ComposerAttachmentRow>
-            {launch ? null : (
-              <NativeChatComposerFormatToolbar inputRef={textareaRef} disabled={disabled} />
-            )}
+            {launch ? null : <FormatToolbar inputRef={textareaRef} disabled={disabled} />}
             <div className={oneRow ? 'flex items-start' : undefined}>
               <div className={cn('group/suggestion relative', oneRow && 'min-w-0 flex-1')}>
                 <NativeChatPromptEditor
