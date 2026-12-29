@@ -57,6 +57,8 @@ export type NativeChatQuestionCardProps = {
   draft?: NativeChatQuestionCardDraft
   /** The prompt's identity in its chat, so a half-made answer survives the chat view being released. */
   memoryKey?: string
+  /** The chat whose saved drafts also keep that answer, so it survives a window reload. */
+  draftSessionId?: string
   /** A card drawn flush on top (the dock's usage-limit card); the card squares its top corners under it. */
   joinedAbove?: React.ReactNode
   attachments?: NativeChatQuestionAttachments

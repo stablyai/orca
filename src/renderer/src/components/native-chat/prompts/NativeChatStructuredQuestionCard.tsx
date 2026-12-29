@@ -65,6 +65,7 @@ function StructuredQuestionCard({
   answerInputRef,
   memoryKey,
   joinedAbove,
+  attachTo,
   attachments
 }: Props & { attachments?: NativeChatQuestionAttachments }): React.JSX.Element {
   const card = structuredQuestionCard(questions)
@@ -72,6 +73,7 @@ function StructuredQuestionCard({
     <NativeChatQuestionCard
       prompt={card.prompt}
       memoryKey={memoryKey}
+      draftSessionId={attachTo?.sessionId}
       allowOther={card.allowOther}
       freeTextInputs={card.freeTextInputs}
       onAnswer={(selections) => {
