@@ -55,11 +55,6 @@ export function SetProjectLocationDialog({
   // Radix captures document Escape first; delegate browser back-out here so the form survives leaving the browser.
   const exitHostBrowser = useRef<(() => boolean) | null>(null)
   const hasUnsavedDraft = useRef(false)
-  const guardOutsideDismiss = (event: { preventDefault: () => void }): void => {
-    if (hasUnsavedDraft.current) {
-      event.preventDefault()
-    }
-  }
 
   return (
     <Dialog
@@ -73,8 +68,12 @@ export function SetProjectLocationDialog({
       <DialogContent
         data-testid="set-project-location-dialog"
         className="sm:max-w-lg"
-        onPointerDownOutside={guardOutsideDismiss}
-        onInteractOutside={guardOutsideDismiss}
+        onInteractOutside={(event) => {
+          // As `preventOutsideDismissWhenDirty`, which may not be handed a ref while rendering.
+          if (hasUnsavedDraft.current) {
+            event.preventDefault()
+          }
+        }}
         onEscapeKeyDown={(event) => {
           if (exitHostBrowser.current?.()) {
             // Radix only skips onDismiss when the escape was defaultPrevented.
