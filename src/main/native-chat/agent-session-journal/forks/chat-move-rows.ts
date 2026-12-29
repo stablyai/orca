@@ -1,3 +1,9 @@
+import { dirname } from 'node:path'
+import type Database from '../../../sqlite/sync-database'
+import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
+import { collectMoveReferences, moveBody, type MoveReferences } from './chat-move-paths'
+import { MoveQueue, type MovedQueue } from './chat-move-queue'
+import type { IncomingAssets } from './chat-move-assets'
 // Runs in the journal's workers only: a row can be tens of megabytes, so main never holds one.
 import { createHash, type Hash } from 'node:crypto'
 import { closeSync, fstatSync, fsyncSync, openSync, readSync, writeFileSync } from 'node:fs'
@@ -25,6 +31,7 @@ export type MovedChatSource = {
   movedFrom: NonNullable<AgentSessionRecord['movedFrom']>
   file: ChatMoveFile
   path: string
+  assets: IncomingAssets
 }
 export type MovedChatRow = JournalReplacementItem & { submission?: AgentJournalSubmission }
 /** Where a stage page takes its rows from. */
@@ -34,7 +41,13 @@ export type JournalForkStageRows = {
   rowBytes(row: MovedChatRow): number
   acceptRow(): void
 }
-export type ChatMovePlace = { offset: number; digest: Hash; rows: number; ended: boolean }
+export type ChatMovePlace = {
+  offset: number
+  digest: Hash
+  rows: number
+  ended: boolean
+  queue?: MovedQueue
+}
 
 /** One line for the header, one per row, one with the row count; later entries may follow it. */
 export class ChatMoveWriter {
@@ -42,7 +55,14 @@ export class ChatMoveWriter {
   private readonly digest = createHash('sha256')
   private byteLength = 0
 
-  constructor(source: { path: string; sessionId: string; installationId: string }) {
+  private readonly refs: MoveReferences = { uploads: new Map(), visuals: new Set() }
+  private readonly root: string
+  constructor(
+    private readonly source: { path: string; sessionId: string; installationId: string },
+    private readonly queue: MovedQueue,
+    private readonly db: Database.Database
+  ) {
+    this.root = agentSessionAttachmentStoreRoot(dirname(dirname(source.path)))
     this.fd = openSync(source.path, 'wx', 0o600)
     try {
       this.line({ version: 1, sessionId: source.sessionId, installationId: source.installationId })
@@ -55,14 +75,31 @@ export class ChatMoveWriter {
   write(step: JournalForkPreparationResult): JournalForkPreparationResult {
     if (step.kind === 'page') {
       for (const { identity, ...row } of step.items) {
+        collectMoveReferences(this.root, row.body, this.refs)
         this.line({ itemId: agentJournalItemKey(identity), ...row })
       }
       return { kind: 'progress', sourceReleased: true }
     }
     if (step.kind === 'complete') {
       this.line({ rows: step.count })
+      this.line(this.queue)
+      for (const card of this.queue) {
+        collectMoveReferences(this.root, card.body, this.refs)
+      }
+      const claimed = this.db.prepare(
+        'SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=? AND session_id=?'
+      )
+      for (const id of this.refs.uploads.keys()) {
+        if (!claimed.get(id, this.source.sessionId)) {
+          this.refs.uploads.delete(id)
+        }
+      }
       fsyncSync(this.fd)
-      return { ...step, file: { byteLength: this.byteLength, sha256: this.digest.digest('hex') } }
+      return {
+        ...step,
+        refs: this.refs,
+        file: { byteLength: this.byteLength, sha256: this.digest.digest('hex') }
+      }
     }
     return step
   }
@@ -92,6 +129,7 @@ export class ChatMoveReader implements JournalForkStageRows {
 
   constructor(
     private readonly source: MovedChatSource,
+    private readonly root: string,
     place?: ChatMovePlace
   ) {
     this.fd = openSync(source.path, 'r')
@@ -119,14 +157,31 @@ export class ChatMoveReader implements JournalForkStageRows {
         return undefined
       }
       if (value && typeof value === 'object' && 'itemId' in value) {
-        return decodeRow(value)
+        const row = decodeRow(value)
+        moveBody(row.body, this.source.assets.paths, this.root)
+        return row
       }
       z.strictObject({ rows: z.literal(this.place.rows) }).parse(value)
       this.accept()
-      const { file } = this.source
+      const {
+        assets: { rows: file, paths }
+      } = this.source
+      const queue = MoveQueue.parse(this.line(CHAT_MOVE_LIMIT))
+      this.accept()
+      for (const card of queue) {
+        if (
+          card.body.role !== 'user' ||
+          card.body.origin !== undefined ||
+          card.body.from !== undefined
+        ) {
+          throw new Error('chat_move_invalid_card')
+        }
+        moveBody(card.body, paths, this.root)
+      }
+      this.place.queue = queue
       if (
         this.place.offset !== file.byteLength ||
-        fstatSync(this.fd).size !== file.byteLength ||
+        fstatSync(this.fd).size !== this.source.file.byteLength ||
         this.place.digest.copy().digest('hex') !== file.sha256
       ) {
         throw new Error('the bytes differ from the sent file')
@@ -171,7 +226,7 @@ export class ChatMoveReader implements JournalForkStageRows {
   }
 
   private line(limit: number): unknown {
-    const left = this.source.file.byteLength - this.place.offset
+    const left = this.source.assets.rows.byteLength - this.place.offset
     for (let size = BLOCK; ; size *= 16) {
       const end = this.window.indexOf(10)
       if (end + 1 > limit || (end === -1 && this.window.length > limit)) {

@@ -269,8 +269,14 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     input: Omit<JournalForkStageBegin, 'target' | 'identity' | 'source'>
   ): Promise<JournalForkInstall> {
     const { target, identity, stateDirectory } = this
-    const source = { ...move, path: chatMovePath(stateDirectory, move.file, 'in') }
+    const path = chatMovePath(stateDirectory, move.file, 'in')
     try {
+      const { receiveAssets } = await import('../forks/chat-move-assets')
+      const source = {
+        ...move,
+        path,
+        assets: await receiveAssets(stateDirectory, target.sessionId, path, move.file)
+      }
       return await this.admit((writer) =>
         stageMovedChat(writer, { ...input, target, identity, source })
       )

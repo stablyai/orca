@@ -106,7 +106,7 @@ const REFERENCE_PATTERN = new RegExp(REFERENCE_SOURCE, 'g')
 const WINDOWS_REFERENCE_PATTERN = new RegExp(REFERENCE_SOURCE, 'gi')
 
 /** Match exact decoded store roots; quoting/spaces cannot hide references and Windows accepts either separator. */
-function* textReferences(
+export function* textReferences(
   root: string,
   text: string,
   platform: NodeJS.Platform
@@ -205,7 +205,7 @@ export function agentSessionAttachmentClaimWithoutUploads(
 }
 
 /** An image block is the whole path; a text reference ends at its quote, or at whitespace because only paths without any go unquoted. */
-function referencedFileName({ block, text, rootStart, idEnd }: AttachmentReference): string | null {
+function rawFileName({ block, text, rootStart, idEnd }: AttachmentReference): string | null {
   if (!/[\\/]/.test(text.charAt(idEnd))) {
     return null
   }
@@ -217,7 +217,20 @@ function referencedFileName({ block, text, rootStart, idEnd }: AttachmentReferen
       : opening === '"' || opening === "'"
         ? rest.indexOf(opening)
         : rest.search(/\s/)
-  const name = (end === -1 ? rest : rest.slice(0, end)).split(/[\\/]/)[0]
+  return end === -1 ? rest : rest.slice(0, end)
+}
+
+export function* referencedUploads(root: string, body: AgentSessionAttachmentReferrer) {
+  for (const ref of attachmentReferences(root, body, process.platform)) {
+    const name = rawFileName(ref)
+    if (name && sanitizeAgentSessionAttachmentName(name) === name) {
+      yield { uploadId: ref.uploadId, name }
+    }
+  }
+}
+
+function referencedFileName(ref: AttachmentReference) {
+  const name = rawFileName(ref)?.split(/[\\/]/)[0]
   return name ? sanitizeAgentSessionAttachmentName(name) : null
 }
 

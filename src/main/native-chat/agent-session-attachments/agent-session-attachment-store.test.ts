@@ -1,4 +1,7 @@
 // @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
+import { createHash } from 'node:crypto'
+import { moveText } from '../agent-session-journal/forks/chat-move-paths'
+import { appendAssets, receiveAssets } from '../agent-session-journal/forks/chat-move-assets'
 import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -259,4 +262,50 @@ it('keeps the part and the committed file when expiry lands during a slow commit
   await vi.advanceTimersByTimeAsync(TTL_PAST)
   expect(await readFile(committed.path, 'utf8')).toBe('mine')
   expect(await readFile(theirs, 'utf8')).toBe('theirs')
+})
+
+it('keeps quoted upload paths intact across Windows, Linux and a Mac with spaces', () => {
+  const id = '10000000-0000-0000-0000-000000000001'
+  const linux = '/data/agent-session-attachments'
+  const mac = '/Library/Application Support/agent-session-attachments'
+  const win = 'C:\\User Files\\agent-session-attachments'
+  const names = new Map([[id, ['one.png', 'two files.txt']]])
+  const a = `@${linux}/${id}/one.png @"${linux}/${id}/two files.txt"`
+  const b = `@"${mac}/${id}/one.png" @"${mac}/${id}/two files.txt"`
+  const c = `@"${win}\\${id}\\one.png" @"${win}\\${id}\\two files.txt"`
+  expect(moveText(a, { root: linux, windows: false, names }, mac)).toBe(b)
+  expect(moveText(b, { root: mac, windows: false, names }, win)).toBe(c)
+  expect(moveText(c, { root: win, windows: true, names }, linux)).toBe(
+    `@"${linux}/${id}/one.png" @"${linux}/${id}/two files.txt"`
+  )
+})
+
+it('refuses an upload escaping its folder even with a matching transfer checksum', async () => {
+  const state = await mkdtemp(join(tmpdir(), 'move-files-'))
+  roots.push(state)
+  const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(state), {
+    hasSession: () => true
+  })
+  const path = await store.storeFile('image.png', Buffer.from('pixels'))
+  const id = basename(dirname(path))
+  const move = join(state, 'incoming')
+  await writeFile(move, 'rows')
+  const file = await appendAssets(
+    state,
+    'source',
+    move,
+    { byteLength: 4, sha256: createHash('sha256').update('rows').digest('hex') },
+    { uploads: new Map([[id, new Set(['image.png'])]]), visuals: new Set() }
+  )
+  const bytes = await readFile(move)
+  bytes.write('../escape', bytes.lastIndexOf('image.png'))
+  await writeFile(move, bytes)
+  await expect(
+    receiveAssets(state, 'target', move, {
+      ...file,
+      id,
+      sha256: createHash('sha256').update(bytes).digest('hex')
+    })
+  ).rejects.toThrow('chat_move_invalid_file')
+  expect(await readdir(store.rootDir)).toEqual([id])
 })
