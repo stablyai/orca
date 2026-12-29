@@ -22,7 +22,7 @@ type ProjectMemberCardProps = {
   onUpdateDefaults?: (updates: {
     defaultRemote?: string
     defaultBaseBranch?: string
-  }) => Promise<unknown>
+  }) => Promise<boolean>
 }
 
 type RecognizedRemote = {
@@ -94,35 +94,25 @@ export function ProjectMemberCard({
   onUpdateDefaults
 }: ProjectMemberCardProps): React.JSX.Element {
   const t = useTranslate()
-  const [remoteDraft, setRemoteDraft] = useState(member.defaultRemote ?? '')
-  const [baseBranchDraft, setBaseBranchDraft] = useState(member.defaultBaseBranch ?? '')
-  const [syncedRemote, setSyncedRemote] = useState(member.defaultRemote)
-  const [syncedBaseBranch, setSyncedBaseBranch] = useState(member.defaultBaseBranch)
-  if (syncedRemote !== member.defaultRemote) {
-    setSyncedRemote(member.defaultRemote)
-    setRemoteDraft((draft) =>
-      draft === (syncedRemote ?? '') ? (member.defaultRemote ?? '') : draft
-    )
-  }
-  if (syncedBaseBranch !== member.defaultBaseBranch) {
-    setSyncedBaseBranch(member.defaultBaseBranch)
-    setBaseBranchDraft((draft) =>
-      draft === (syncedBaseBranch ?? '') ? (member.defaultBaseBranch ?? '') : draft
-    )
-  }
+  // What is typed and not stored yet; null shows what is stored.
+  const [remoteDraft, setRemoteDraft] = useState<string | null>(null)
+  const [baseBranchDraft, setBaseBranchDraft] = useState<string | null>(null)
+  const remoteText = remoteDraft ?? member.defaultRemote ?? ''
+  const baseBranchText = baseBranchDraft ?? member.defaultBaseBranch ?? ''
   const remote = recognizeGitRemote(remoteIdentity)
   const commitDefaults = async (): Promise<void> => {
-    if (!onUpdateDefaults) {
+    if (!onUpdateDefaults || (remoteDraft === null && baseBranchDraft === null)) {
       return
     }
-    const nextRemote = remoteDraft.trim() || undefined
-    const nextBase = baseBranchDraft.trim() || undefined
-    // During a save, `member` is still the old one, so a text put back to it is a change.
-    const unchanged = nextRemote === member.defaultRemote && nextBase === member.defaultBaseBranch
-    if (unchanged && !saving) {
-      return
+    const saved = await onUpdateDefaults({
+      defaultRemote: remoteText.trim() || undefined,
+      defaultBaseBranch: baseBranchText.trim() || undefined
+    })
+    if (saved) {
+      // The fields stay usable meanwhile, so what was typed since is kept.
+      setRemoteDraft((draft) => (draft === remoteDraft ? null : draft))
+      setBaseBranchDraft((draft) => (draft === baseBranchDraft ? null : draft))
     }
-    await onUpdateDefaults({ defaultRemote: nextRemote, defaultBaseBranch: nextBase })
   }
   useSaveBeforeWindowClose(`${remoteDraft}\0${baseBranchDraft}`, commitDefaults)
   const removeDisabledReason = isAnchor
@@ -211,7 +201,7 @@ export function ProjectMemberCard({
                 <span>{t('settings.project.members.defaultRemoteLabel', 'Remote')}</span>
                 <input
                   type="text"
-                  value={remoteDraft}
+                  value={remoteText}
                   onChange={(event) => setRemoteDraft(event.target.value)}
                   onBlur={() => void commitDefaults()}
                   onKeyDown={(event) => {
@@ -228,7 +218,7 @@ export function ProjectMemberCard({
                 <span>{t('settings.project.members.defaultBaseBranchLabel', 'Base branch')}</span>
                 <input
                   type="text"
-                  value={baseBranchDraft}
+                  value={baseBranchText}
                   onChange={(event) => setBaseBranchDraft(event.target.value)}
                   onBlur={() => void commitDefaults()}
                   onKeyDown={(event) => {

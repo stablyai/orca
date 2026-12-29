@@ -116,8 +116,8 @@ export function ProjectMembersSection({
     change: (current: ProjectMember[]) => ProjectMember[]
   ): Promise<boolean> => {
     setSaving(true)
-    setErrorText(null)
     return runKeyedSerializedOperation(pendingWrites, project.id, async () => {
+      setErrorText(null)
       const latest = useAppStore.getState().projects.find((entry) => entry.id === project.id)
       return updateProject(project.id, { members: change(membersOf(latest, repo)) })
     }).then(
