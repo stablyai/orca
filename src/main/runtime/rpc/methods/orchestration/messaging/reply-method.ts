@@ -25,6 +25,7 @@ import {
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
 import { botRequestRecord } from './bot-request-record'
+import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { assertReplyDeliverable, resolveCheckedReplyRecipient } from './reply-follow-up'
@@ -84,6 +85,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
+    const joining = joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
+    const joinWorker = joining && (await joining)
+    if ('question' in access) {
+      joinWorker?.({ to: `dispatch:${access.question.dispatch_id}` })
+    }
     const answerWithHold = <T extends { message: { to_handle: string } }>(
       receipt: T,
       question: { message_id: string; dispatch_id: string; run_id: string },
@@ -271,6 +277,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
       })
       bindGroupMail(stored.id)
+      joinWorker?.(recipient)
       db.inbox.markAsRead([original.id], { kind: 'reply' })
       return stored
     })
