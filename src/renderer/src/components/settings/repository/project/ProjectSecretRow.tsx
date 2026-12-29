@@ -14,6 +14,7 @@ import {
 } from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
+import { reservedProjectEnvNamesText } from './reserved-project-env-names-text'
 import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
 
 type ProjectSecretRowProps = {
@@ -46,6 +47,9 @@ export function ProjectSecretRow({
   onRemoveSecret
 }: ProjectSecretRowProps): React.JSX.Element {
   const t = useTranslate()
+  const reservedText = reservedProjectEnvNamesText([name], t)
+  const isReady = readiness?.status === 'resolved' && !reservedText
+  const problem = reservedText ?? (isReady ? null : readiness?.error)
 
   const sourceCell = (() => {
     if (!summary) {
@@ -142,7 +146,7 @@ export function ProjectSecretRow({
         <>
           {hasChecked ? (
             <span className="flex w-20 shrink-0 items-center gap-1 text-xs">
-              {readiness?.status === 'resolved' ? (
+              {isReady ? (
                 <>
                   <CheckCircle2 className="size-3.5 shrink-0 text-status-success" />
                   <span className="text-muted-foreground">
@@ -206,9 +210,9 @@ export function ProjectSecretRow({
         </>
       }
       below={
-        readiness && readiness.status !== 'resolved' && readiness.error ? (
-          <p title={readiness.error} className="line-clamp-2 text-xs text-destructive">
-            {readiness.error}
+        problem ? (
+          <p title={problem} className="line-clamp-2 text-xs text-destructive">
+            {problem}
           </p>
         ) : null
       }

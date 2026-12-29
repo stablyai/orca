@@ -8,6 +8,7 @@ import type {
 } from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isAllowedProjectEnvName } from '#shared/project/project-env-names'
 import { useAppStore } from '@/store/index'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
@@ -78,7 +79,9 @@ export function ProjectSecretsSection({
   const checkedEntries = state.declarations
     .map((decl) => state.readinessByName[decl.name])
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
-  const readyCount = checkedEntries.filter((entry) => entry.status === 'resolved').length
+  const readyCount = checkedEntries.filter(
+    (entry) => entry.status === 'resolved' && isAllowedProjectEnvName(entry.name)
+  ).length
   const hasChecked = checkedEntries.length > 0
 
   const handleRemoveSecret = async (name: string): Promise<void> => {
