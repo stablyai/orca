@@ -20,8 +20,6 @@ type ClaudePluginInstall = {
   scope: 'user' | 'project' | 'local'
   installPath: string
   projectPath?: string
-  installedAt?: string
-  lastUpdated?: string
 }
 
 const defaultPathApi: SkillDiscoveryPathApi = { basename, isAbsolute, join, relative, sep }
@@ -109,9 +107,7 @@ function parseInstall(value: unknown): ClaudePluginInstall | null {
   return {
     scope: record.scope,
     installPath: record.installPath,
-    ...(typeof record.projectPath === 'string' ? { projectPath: record.projectPath } : {}),
-    ...(typeof record.installedAt === 'string' ? { installedAt: record.installedAt } : {}),
-    ...(typeof record.lastUpdated === 'string' ? { lastUpdated: record.lastUpdated } : {})
+    ...(typeof record.projectPath === 'string' ? { projectPath: record.projectPath } : {})
   }
 }
 
@@ -147,15 +143,7 @@ function isProjectInstallApplicable(
   )
 }
 
-function installPriority(install: ClaudePluginInstall): number {
-  return install.scope === 'local' ? 2 : install.scope === 'project' ? 1 : 0
-}
-
-function installTimestamp(install: ClaudePluginInstall): number {
-  const timestamp = Date.parse(install.lastUpdated ?? install.installedAt ?? '')
-  return Number.isFinite(timestamp) ? timestamp : 0
-}
-
+/** Claude loads the first applicable install in file order, whatever its scope, path or age. */
 function selectActiveInstall(
   values: unknown[],
   cwd: string | undefined,
@@ -165,18 +153,12 @@ function selectActiveInstall(
   return (
     values
       .map(parseInstall)
-      .filter((install): install is ClaudePluginInstall => install !== null)
-      .filter(
+      .find(
         (install) =>
+          install !== null &&
           pathApi.isAbsolute(install.installPath) &&
           isProjectInstallApplicable(install, cwd, pathApi, mainRepoPath)
-      )
-      .sort(
-        (a, b) =>
-          installPriority(b) - installPriority(a) ||
-          (b.projectPath?.length ?? 0) - (a.projectPath?.length ?? 0) ||
-          installTimestamp(b) - installTimestamp(a)
-      )[0] ?? null
+      ) ?? null
   )
 }
 
