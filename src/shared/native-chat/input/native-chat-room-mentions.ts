@@ -1,4 +1,4 @@
-import { match as matchPinyin } from 'pinyin-pro'
+import { polyphonic } from 'pinyin-pro'
 import {
   buildContextualLocaleLowercaseIndex,
   type LocaleLowercaseIndex
@@ -115,16 +115,27 @@ function matchPinyinName(
   if (!/\p{Script=Han}/u.test(name)) {
     return null
   }
-  // Only Han runs: matching the whole name would also find "cat" inside "Bobcat".
+  // Keep each possible query offset after a character (差 can consume "cha" or "chai").
   for (const run of name.matchAll(/\p{Script=Han}+/gu)) {
-    const hit = matchPinyin(run[0], query, {
-      continuous: true,
-      precision: 'every',
-      lastPrecision: 'start',
-      v: true
-    })
-    if (hit) {
-      return { tier: 4, hits: [{ start: run.index + hit[0], length: hit.length }] }
+    const readings = polyphonic(run[0], { type: 'array', toneType: 'none', v: true })
+    let starts = new Map<number, number>()
+    let at = run.index
+    for (const [index, char] of Array.from(run[0]).entries()) {
+      starts.set(0, at)
+      const next = new Map<number, number>()
+      for (const [offset, start] of starts) {
+        const rest = query.slice(offset)
+        for (const syllable of readings[index]) {
+          if (syllable.startsWith(rest)) {
+            return { tier: 4, hits: [{ start, length: at + char.length - start }] }
+          }
+          if (rest.startsWith(syllable)) {
+            next.set(offset + syllable.length, start)
+          }
+        }
+      }
+      starts = next
+      at += char.length
     }
   }
   return null
@@ -347,14 +358,17 @@ export function rankNativeChatRoomMembers(
     return { matches: [], recentCount: 0 }
   }
 
-  const pinyin = query.length <= MAX_JOINED && /^[a-zü]+$/i.test(query)
+  const pinyin =
+    query.length <= MAX_JOINED && /^[a-zü]+$/i.test(query)
+      ? query.toLowerCase().replaceAll('ü', 'v')
+      : null
   const named: NativeChatRoomMemberMatch[] = []
   const namedValues = new Set<string>()
   for (const member of members) {
     const value = member.key ?? member.name
     const match =
       matchName(byValue.get(value)!.p, words, compact, raw) ??
-      (pinyin ? matchPinyinName(member.name, query) : null)
+      (pinyin ? matchPinyinName(member.name, pinyin) : null)
     if (match) {
       named.push(entry(member, match.tier, match.hits))
       namedValues.add(value)
