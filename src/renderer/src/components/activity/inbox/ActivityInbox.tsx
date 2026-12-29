@@ -213,8 +213,14 @@ export default function ActivityInbox({
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
-  const { view, messagesOnly, messageReadFailures, messagesUnknown, messagesOmitted } =
-    useActivityInboxView()
+  const {
+    view,
+    messagesOnly,
+    messageReadFailures,
+    messagesUnknown,
+    messagesOmitted,
+    messagesPending
+  } = useActivityInboxView()
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -327,7 +333,7 @@ export default function ActivityInbox({
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
   const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
-  const listPending = itemsPending && !messagesOnly
+  const listPending = (itemsPending && !messagesOnly) || messagesPending
   const hasRows = entries.some((entry) => matchesActivityInboxView(entry, view))
   const headerActions = actionsTarget
     ? createPortal(

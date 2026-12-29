@@ -18,11 +18,19 @@ type OwnerMessagesSnapshot = {
   messages: readonly HostedOwnerMessage[]
   failedHosts: readonly OwnerMessageHost[]
   omitted: number
+  /** A listed host has not answered its first read yet. */
+  pending: boolean
 }
 
-const EMPTY: OwnerMessagesSnapshot = { messages: [], failedHosts: [], omitted: 0 }
+const NOT_YET_READ: OwnerMessagesSnapshot = {
+  messages: [],
+  failedHosts: [],
+  omitted: 0,
+  pending: true
+}
+const EMPTY: OwnerMessagesSnapshot = { ...NOT_YET_READ, pending: false }
 
-let snapshot = EMPTY
+let snapshot = NOT_YET_READ
 // A read that started before the clear must not bring them back.
 const clearing = new Set<string>()
 const listeners = new Set<() => void>()
@@ -35,11 +43,13 @@ function publish(): void {
   const messages: HostedOwnerMessage[] = []
   const failedHosts: OwnerMessageHost[] = []
   let omitted = 0
+  let pending = false
   for (const host of readOwnerMessageHosts()) {
     const read = hostReads.reads.get(host.hostId)
     if (read?.failed) {
       failedHosts.push(host)
     }
+    pending ||= !read?.failed && !read?.value
     omitted += read?.value?.omitted ?? 0
     for (const message of read?.value?.messages ?? []) {
       if (!clearing.has(refKey(host.hostId, message.id))) {
@@ -51,8 +61,10 @@ function publish(): void {
   messages.sort((a, b) => a.message.createdAt - b.message.createdAt)
   snapshot =
     messages.length === 0 && failedHosts.length === 0 && omitted === 0
-      ? EMPTY
-      : { messages, failedHosts, omitted }
+      ? pending
+        ? NOT_YET_READ
+        : EMPTY
+      : { messages, failedHosts, omitted, pending }
   for (const listener of listeners) {
     listener()
   }
@@ -77,7 +89,7 @@ function subscribe(listener: () => void): () => void {
     if (listeners.size === 0) {
       stopReads?.()
       stopReads = null
-      snapshot = EMPTY
+      snapshot = NOT_YET_READ
     }
   }
 }
@@ -93,13 +105,21 @@ export function useHasOwnerMessages(): boolean {
   return useSyncExternalStore(subscribe, readHasMessages)
 }
 
-export function useOwnerMessageReadGaps(): Pick<OwnerMessagesSnapshot, 'failedHosts' | 'omitted'> {
+export function useOwnerMessageReadGaps(): Pick<
+  OwnerMessagesSnapshot,
+  'failedHosts' | 'omitted' | 'pending'
+> {
   return useSyncExternalStore(subscribe, readSnapshot)
 }
 
+/** Retry: lists the servers again, and reads again only the hosts whose read failed. */
 export function retryOwnerMessages(): void {
   retryOwnerMessageHostListing()
-  hostReads.readAll()
+  for (const read of hostReads.reads.values()) {
+    if (read.failed && !read.reading) {
+      hostReads.readOne(read.host.hostId)
+    }
+  }
 }
 
 export function clearOwnerMessages(refs: readonly OwnerMessageRef[]): void {

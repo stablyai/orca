@@ -156,12 +156,23 @@ export function readUnreadableOwnerMessageHosts(): readonly OwnerMessageHost[] {
   return unreadable
 }
 
+// Matches the status check's own timeout, so repeated presses never stack checks of one server.
+const FORCED_STATUS_CHECK_INTERVAL_MS = 10_000
+const forcedStatusCheckAt = new Map<ExecutionHostId, number>()
+
+/** Asks again which servers hold messages; it reads no messages itself. */
 export function retryOwnerMessageHostListing(): void {
   relistSharedBotHosts()
+  const now = Date.now()
   const { refreshRuntimeEnvironmentStatus } = useAppStore.getState()
   for (const host of unreadable) {
     const parsed = parseExecutionHostId(host.hostId)
-    if (parsed?.kind === 'runtime') {
+    const last = forcedStatusCheckAt.get(host.hostId)
+    if (
+      parsed?.kind === 'runtime' &&
+      (last === undefined || now - last >= FORCED_STATUS_CHECK_INTERVAL_MS)
+    ) {
+      forcedStatusCheckAt.set(host.hostId, now)
       void refreshRuntimeEnvironmentStatus(parsed.environmentId, undefined, { force: true })
     }
   }
