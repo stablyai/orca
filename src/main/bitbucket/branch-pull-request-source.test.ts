@@ -28,9 +28,6 @@ function servePulls(...pulls: ReturnType<typeof review>[]): void {
   setMainHttpClient({
     fetch: async (input: string | URL) => {
       const url = new URL(input)
-      if (url.pathname.endsWith('/statuses')) {
-        return Response.json({ values: [] })
-      }
       const query = url.searchParams.get('q') ?? ''
       const clauses = [...query.matchAll(/source\.repository\.full_name (=|~) "([^"]+)"/g)]
       const openOnly = query.split(' AND ').includes('state = "OPEN"')
@@ -64,24 +61,38 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-it('excludes a failed staging deployment on the same commit from the fix PR', async () => {
+it('excludes failed builds of another branch on the same commit from every status page', async () => {
   const pull = review(3, 'team/repo')
-  const fix = { key: 'tests', refname: 'fix', state: 'SUCCESSFUL' }
-  const staging = { key: 'deploy', refname: 'staging', state: 'FAILED' }
+  const source = { ...pull.source, commit: { hash: 'abc123' } }
+  const statusPages = [
+    [
+      { key: 'tests', refname: 'fix', state: 'SUCCESSFUL' },
+      { key: 'deploy', refname: 'staging', state: 'FAILED' }
+    ],
+    [
+      { key: 'external', state: 'SUCCESSFUL' },
+      { key: 'smoke', refname: 'staging', state: 'FAILED' }
+    ]
+  ]
   setMainHttpClient({
     fetch: async (input) => {
-      const { pathname } = new URL(input)
+      const { pathname, searchParams } = new URL(input)
       if (pathname.endsWith('/pullrequests')) {
-        const source = { ...pull.source, commit: { hash: 'abc123' } }
         return Response.json({ values: [{ ...pull, source }] })
       }
-      if (pathname.endsWith('/commit/abc123/statuses')) {
-        return Response.json({ values: [fix, staging] })
+      if (!pathname.endsWith('/commit/abc123/statuses')) {
+        return new Response(null, { status: 404 })
       }
-      if (pathname.endsWith('/pullrequests/3/statuses')) {
-        return Response.json({ values: [fix] })
-      }
-      return new Response(null, { status: 404 })
+      const refname = searchParams.get('refname')
+      const page = Number(searchParams.get('page') ?? 1)
+      return Response.json({
+        values: statusPages[page - 1].filter(
+          (status) => !refname || !status.refname || status.refname === refname
+        ),
+        ...(page < statusPages.length
+          ? { next: `https://api.bitbucket.org/2.0/statuses?page=${page + 1}` }
+          : {})
+      })
     },
     proxySession: () => null
   })
@@ -89,7 +100,7 @@ it('excludes a failed staging deployment on the same commit from the fix PR', as
   await expect(lookup()).resolves.toMatchObject({
     headSha: 'abc123',
     status: 'success',
-    checksSummary: { state: 'success', total: 1, passed: 1, failed: 0 }
+    checksSummary: { state: 'success', total: 2, passed: 2, failed: 0 }
   })
 })
 
