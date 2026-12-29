@@ -1,9 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import {
-  PAIRED_REQUEST_PARAMS_MAX_BYTES,
-  pairedRequestFileBudget
-} from '../remote-runtime/paired-request-budget'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../remote-runtime/paired-request-budget'
 import {
   GoogleCallParams as Call,
   GoogleDownloadInParts,
@@ -15,8 +12,6 @@ const Offset = lazyZodSchema(() => z.number().int().nonnegative().optional())
 const Name = lazyZodSchema(() => z.string().trim().min(1).max(1_024))
 // Text and cells ride in one request, which the CLI keeps under PAIRED_REQUEST_PARAMS_MAX_BYTES.
 const Markdown = lazyZodSchema(() => z.string().max(PAIRED_REQUEST_PARAMS_MAX_BYTES))
-// A file rides in one request as base64, beside its name and folder.
-export const DRIVE_UPLOAD_MAX_BYTES = pairedRequestFileBudget(4 * 1024)
 const Cell = lazyZodSchema(() =>
   z.union([z.string().max(50_000), z.number(), z.boolean(), z.null()])
 )

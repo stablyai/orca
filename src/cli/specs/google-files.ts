@@ -1,5 +1,9 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import {
+  DRIVE_UPLOAD_ALTERNATIVE,
+  DRIVE_UPLOAD_LIMIT
+} from '#shared/google/drive-upload-request-budget'
 
 const AS_OWNER =
   "Acts as the Google account connected on this computer (your owner's, in a bot), with --account <email> when there are several. A bot needs its owner to turn Google on for it."
@@ -61,7 +65,9 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['path'],
     notes: [
       AS_OWNER,
-      'Up to 570 KB. --convert makes .docx, .txt, .md or .html a Google Doc, .csv or .xlsx a Sheet, and .pptx Slides.'
+      DRIVE_UPLOAD_LIMIT,
+      DRIVE_UPLOAD_ALTERNATIVE,
+      '--convert makes .docx, .txt, .md or .html a Google Doc, .csv or .xlsx a Sheet, and .pptx Slides.'
     ],
     examples: ['orca drive upload report.pdf --folder "Q4"', 'orca drive upload notes.md --convert']
   },
