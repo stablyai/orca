@@ -4612,7 +4612,7 @@
       "providerExitedRow": "{{agent}} se detuvo mientras esta respuesta estaba en curso. Puede continuar en esta conversación.",
       "providerRateLimited": "{{agent}} alcanzó un límite de solicitudes y está reintentando.",
       "providerUnavailable": "{{agent}} no pudo responder porque el servicio está ocupado. Elige otro modelo o espera un poco y vuelve a enviar el mensaje.",
-      "providerSafetyStopped": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Revisa tu solicitud y vuelve a enviarla.",
+      "providerSafetyStopped": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, envía /clear o inicia un chat nuevo.",
       "providerResponseFailed": "{{agent}} no pudo terminar esta respuesta. Abre los detalles para obtener más información.",
       "providerResponseFailedQuoted": "{{agent}} no pudo terminar esta respuesta: {{detail}}.",
       "selectedModel": "el modelo seleccionado",
