@@ -87,7 +87,8 @@ export async function startThreadWithoutProject(args: {
   const started = await startLauncherThread({
     ...args,
     worktreeId: folderWorkspaceKey(workspace.id),
-    name: workspace.name
+    // The host calls each one "New thread", so several would look the same.
+    name: (args.agent && args.prompt.trim().split('\n')[0]) || workspace.name
   })
   if (started.kind === 'failed') {
     if (!started.uncertain) {
