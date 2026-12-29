@@ -21,7 +21,8 @@ import { installSetWindowSelectionSync } from '@/app-shell/window-ownership/set-
 import { installWindowOwnershipCreatedElsewhereToast } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import {
   installBotOpenRoutingListener,
-  installWindowOwnershipAgentLaunchListener
+  installWindowOwnershipAgentLaunchListener,
+  installWindowOwnershipNotesSendListener
 } from '@/app-shell/window-ownership/window-ownership-routed-listeners'
 import { installEditorOpensFromOtherWindows } from '@/store/slices/editor/opening/open-in-window-showing-file'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
@@ -281,6 +282,7 @@ function installWorkspaceWindowIpcEvents(
   installSetWindowSelectionSync(unsubs)
   installWindowOwnershipCreatedElsewhereToast(unsubs)
   installWindowOwnershipAgentLaunchListener(unsubs)
+  installWindowOwnershipNotesSendListener(unsubs)
   installEditorOpensFromOtherWindows(unsubs, useAppStore.getState)
   registerWorktreeActivationIpcBridge(unsubs, worktreeRuntime)
 

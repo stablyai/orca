@@ -190,6 +190,14 @@ describe('Telegram messages that start automations', () => {
     expect(host.stateStore.findThreadByReply('800101', GROUP, id)?.conversationId).toBe(externalId)
   })
 
+  it('goes on for a group that Telegram gave a new id', async () => {
+    const { host, say, settled } = await setUp({ in: ['telegram:800101:-77'] })
+    say('', { chat: { id: GROUP, type: 'supergroup' }, migrate_from_chat_id: -77 })
+    say('login is broken')
+    expect(await settled()).toMatchObject([{ text: 'login is broken' }])
+    expect(host.stateStore.chatIdNow('800101', -77)).toBe(GROUP)
+  })
+
   it('starts none on a mention, a reply, another topic, or anything a person did not write', async () => {
     const { bot, say, settled } = await setUp()
     bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
@@ -379,7 +387,7 @@ it('saves names and links as refs, and no rule that could never start', async ()
   const busy = { status: 503, errorCode: 503, description: 'Service Unavailable' }
   fake.injectNextError(TOKEN, 'getChat', busy)
   await expect(save({ in: ['help desk'] })).rejects.toThrow("didn't answer")
-  await expect(save({ in: ['telegram:999:-1'] })).rejects.toThrow('in= takes a group')
+  await expect(save({ in: ['telegram:999:-1'] })).rejects.toThrow('Name a group')
   expect(await save({ in: ['telegram:800101:workspace'], subject: `${place}:40:40` })).toBeTruthy()
   bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
   await expect(save({})).rejects.toThrow('several Telegram connections')
