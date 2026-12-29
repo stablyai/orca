@@ -26002,6 +26002,7 @@
       "select": "Sélectionnez {{value0}}",
       "search": "Rechercher des utilisateurs",
       "empty": "Aucun utilisateur trouvé",
+      "failed": "Impossible de charger les utilisateurs",
       "useKnownId": "Utiliser l’identifiant utilisateur connu « {{value0}} »"
     },
     "terminalPane": {

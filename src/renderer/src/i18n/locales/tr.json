@@ -23289,6 +23289,7 @@
       "select": "{{value0}} seçin",
       "search": "Kullanıcı ara",
       "empty": "Kullanıcı bulunamadı",
+      "failed": "Kullanıcılar yüklenemedi",
       "useKnownId": "Bilinen \"{{value0}}\" kullanıcı kimliğini kullan"
     },
     "native-chat": {

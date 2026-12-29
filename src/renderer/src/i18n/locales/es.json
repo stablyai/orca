@@ -26192,6 +26192,7 @@
       "select": "Seleccionar {{value0}}",
       "search": "Buscar usuarios",
       "empty": "No se encontraron usuarios",
+      "failed": "No se pudieron cargar los usuarios",
       "useKnownId": "Usar el ID de usuario conocido \"{{value0}}\""
     },
     "status": {
