@@ -113,7 +113,16 @@ export function BotTeamsCard({
       connector={TEAMS}
       name={title ?? 'Microsoft Teams'}
       description={face.description}
-      status={face.status}
+      status={
+        // Whoever can't finish it still sees that something is left.
+        face.next === 'finish' && !maySetUp
+          ? {
+              label: t('bots.teams.status.making', 'Setting up'),
+              tone: 'neutral',
+              listOnly: true
+            }
+          : face.status
+      }
       fix={face.next === 'retry' ? retry : face.next === 'finish' && maySetUp ? finish : null}
       lead={
         face.problem ? (

@@ -73,7 +73,7 @@ export function useTeamsWhoCanAsk(bot: Bot, link: BotTeamsLink): BotWhoCanAskSer
           'Finish setup first to pick the people who can ask {{name}} in Teams.',
           { name }
         ),
-      accessRequests: { source: 'teams', workspaceId: companyId }
+      accessRequests: ready ? { source: 'teams', workspaceId: companyId } : null
     }
-  }, [botId, hostId, name, companyId, domain, reachable, unsure, hostName, t])
+  }, [botId, hostId, name, companyId, domain, ready, reachable, unsure, hostName, t])
 }

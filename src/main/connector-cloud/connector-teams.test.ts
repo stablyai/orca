@@ -868,6 +868,12 @@ describe('the limits of a report', () => {
     expect(() => applyBotUpdates(full, oneMore)).toThrow(
       'bot_members_full:{"scope":"bot","limit":200'
     )
+    // One company takes 50, as the cloud does.
+    const one = people('teams', 51, guid).map((who) => ({ ...who, workspaceId: guid(1) }))
+    const packed = savedBot({ teamsCompanies, members: one.slice(1) })
+    expect(() => applyBotUpdates(packed, { addMembers: one.slice(0, 1) })).toThrow(
+      'bot_members_full:{"scope":"workspace","limit":50'
+    )
     // A company's five people leave with it, and make room.
     const left = applyBotUpdates(full, { teamsCompanies: teamsCompanies.slice(0, 7) })
     expect(left.members).toHaveLength(195)

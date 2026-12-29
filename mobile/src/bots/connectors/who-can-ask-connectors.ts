@@ -6,9 +6,11 @@ import {
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
+  botTeamsCompanies,
   gitHubMembersOf,
   linearMembersOf,
   slackMembersOf,
+  teamsMembersOf,
   type BotMember
 } from '../../../../src/shared/bot-types'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
@@ -271,6 +273,15 @@ export function whoCanAskConnectors({
         ...unreachable('github', BOT_CONNECTOR_NAMES.github, people, notYet),
         checking: githubRead.checking
       })
+    }
+  }
+  // Teams is set up on the computer; here each company's people can be seen and removed.
+  for (const { companyId, domain = null } of botTeamsCompanies(bot)) {
+    const listed = teamsMembersOf(bot.members, companyId)
+    if (listed.length > 0) {
+      const title = titled(CONNECTOR_SOURCE_NAMES.teams, domain)
+      const row = unreachable('teams', title, listed, '')
+      lists.teams.push({ ...row, key: `teams:${companyId}`, workspace: domain })
     }
   }
   const connectors = Object.values(lists).flat()
