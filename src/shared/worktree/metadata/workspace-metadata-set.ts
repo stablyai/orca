@@ -12,7 +12,10 @@ export type WorkspaceMetadataCursor = { epoch: string; seq: number }
 export type WorkspaceMetadataSetRow = Pick<
   WorktreeMeta,
   'linkedItems' | 'linkedWorkItem' | 'linkedIssue' | 'linkedTaskSourceContext'
->
+> & {
+  /** `replaces` is the saved name it took over from; absent from older hosts. */
+  automaticName?: { instanceId: string; displayName: string; replaces?: string }
+}
 
 /**
  * One addressed `set` record in a producer host's `workspaceMetadata` domain: full current values for one
@@ -62,6 +65,7 @@ export function readWorkspaceMetadataSet(value: unknown): WorkspaceMetadataSet |
   ) {
     return null
   }
+  const name = row.automaticName
   return {
     kind,
     domain,
@@ -72,6 +76,19 @@ export function readWorkspaceMetadataSet(value: unknown): WorkspaceMetadataSet |
     repoId,
     worktreeId,
     row: {
+      ...(isPlainRecord(name) &&
+      typeof name.instanceId === 'string' &&
+      name.instanceId &&
+      typeof name.displayName === 'string' &&
+      name.displayName.trim()
+        ? {
+            automaticName: {
+              instanceId: name.instanceId,
+              displayName: name.displayName,
+              ...(typeof name.replaces === 'string' ? { replaces: name.replaces } : {})
+            }
+          }
+        : {}),
       linkedItems: normalizeWorkspaceAttachments(row.linkedItems),
       linkedWorkItem: normalizeWorkspaceLinkedItem(row.linkedWorkItem),
       linkedIssue: row.linkedIssue,

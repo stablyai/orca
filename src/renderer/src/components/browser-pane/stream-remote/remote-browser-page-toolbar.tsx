@@ -1,3 +1,4 @@
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { setBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
@@ -136,7 +137,8 @@ export function RemoteBrowserPageToolbar({
         goBack: onBack,
         goForward: onForward,
         reload: () => onReload(false),
-        navigate: onNavigateToUrl
+        navigate: onNavigateToUrl,
+        focusPage: () => requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
       }}
       addressSlot={
         <BrowserAddressBar

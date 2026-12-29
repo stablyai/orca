@@ -97,6 +97,7 @@ export function registerGitHubWorkItemHandlers(
         query?: string
         page?: number
         noCache?: boolean
+        skipExhausted?: boolean
         /** A Tasks Refresh/Retry/search or single-repo open: a user act that may start the distro. */
         wakeWslDistro?: boolean
       }
@@ -114,7 +115,7 @@ export function registerGitHubWorkItemHandlers(
             args.page,
             repo.issueSourcePreference,
             getGitHubRepoConnectionId(repo),
-            args.noCache,
+            { noCache: args.noCache, skipExhausted: args.skipExhausted },
             ...getGitHubLocalGitOptionArgs(store, repo)
           ),
         { wake: args.wakeWslDistro === true }
