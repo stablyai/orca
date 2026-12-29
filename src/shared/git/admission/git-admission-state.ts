@@ -52,6 +52,7 @@ export type GitAdmissionEvent = {
 }
 
 export type AdmissionSchedulerConfig = {
+  maxConcurrent?: number
   generalCap: number
   networkCap: number
   checkoutCap: number

@@ -51,6 +51,11 @@ import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { listStoredWorktreeRowsForRepo } from './repo-worktree-row-resolution'
 
 const WATCHED_LARGE_REPO_TTL_MS = 60_000
+const scanIntervalMs = Number(process.env.ORCA_WORKTREE_SCAN_INTERVAL_MS)
+const minimumScanIntervalMs =
+  Number.isSafeInteger(scanIntervalMs) && scanIntervalMs > 0
+    ? Math.min(scanIntervalMs, ScanCache.MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS)
+    : 0
 
 const TRANSIENT_FAILURE_BACKOFF_MIN_MS = 30_000
 
@@ -152,6 +157,7 @@ export class RepoWorktreeScans {
       : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
     const extendIfWatched =
       adminVerifier &&
+      minimumScanIntervalMs < WATCHED_LARGE_REPO_TTL_MS &&
       ttlMs < WATCHED_LARGE_REPO_TTL_MS &&
       !claimsHygiene &&
       known?.current &&
@@ -163,13 +169,15 @@ export class RepoWorktreeScans {
         ? adminVerifier
         : undefined
     const store = this.store
+    // A longer successful listing must not delay failure recovery or extend notification freshness.
+    const successTtlMs =
+      extendIfWatched && isWorktreeAdminWatchLive(repo.id) ? WATCHED_LARGE_REPO_TTL_MS : ttlMs
     const { observation, superseded } = await readWorktreeCatalog(
       repo,
       runtimeKey,
       {
         kind: 'runtime',
-        maxAgeMs:
-          extendIfWatched && isWorktreeAdminWatchLive(repo.id) ? WATCHED_LARGE_REPO_TTL_MS : ttlMs,
+        maxAgeMs: Math.max(minimumScanIntervalMs, successTtlMs),
         reusesFailure: true,
         failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
         // Readers that joined an overtaken scan follow current truth, within the detected listing's bound.

@@ -63,6 +63,15 @@ No tab is open in the current worktree. Open one with `orca browser tab create -
 - Close worktrees you're not actively using. Each worktree keeps file watchers alive.
 - Split layouts with many browser tabs are the biggest RAM users — close browsers you don't need.
 
+### Limit Git activity on a busy host
+
+Set either environment variable on the host that runs Orca, then restart Orca there. For a remote server, set it in the server process environment.
+
+- `ORCA_GIT_MAX_CONCURRENCY=3` allows up to three commands at a time across the Git scheduler's general, network and checkout queues, including interactive work. Lower limits can make interactive commands wait. Each process still applies its own queue and route limits. Exempt commands and Git launched outside the scheduler do not use these slots.
+- `ORCA_WORKTREE_SCAN_INTERVAL_MS=120000` lets the runtime reuse successful workspace listings for two minutes before checking again. The usual minimum is 30 seconds. Slow scans and large repositories can already use longer intervals. The override can only lengthen the interval, up to five minutes. Changes made outside Orca may appear later. Invalidations, verification deadlines and failure retries still apply.
+
+Use positive whole numbers. Unset either variable and restart to restore its default behavior.
+
 ## Windows: RAM disappears but no app is using it
 
 Orca workloads start many short-lived processes (hooks, `git status` polling, agent CLIs). If a buggy kernel driver keeps a reference to every process that exits, exited processes are never freed: RAM drains into kernel memory that Task Manager can't attribute to any app, and starting new processes gets slower, so Orca often gets blamed.
