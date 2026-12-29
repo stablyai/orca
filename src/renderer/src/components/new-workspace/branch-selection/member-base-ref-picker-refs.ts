@@ -18,6 +18,7 @@ import {
   searchRuntimeRepoBaseRefDetails
 } from '@/runtime/source-control/references/runtime-repo-client'
 import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/source-control/references/runtime-repo-search-bounds'
+import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 
 const SEARCH_LIMIT = 30
@@ -28,6 +29,7 @@ export type RefusedWslDistro = { distro: string; state: 'stopped' | 'unverifiabl
 
 type MemberQueryTarget = {
   matchedRepo: Repo | undefined
+  matchedByRepoId: boolean
   queryHostId: ExecutionHostId | undefined
   canQueryBranches: boolean
 }
@@ -59,6 +61,15 @@ function isUnsupportedBaseRefQueryError(error: unknown): boolean {
   return /no handler registered|unknown method|not supported|unsupported/i.test(message)
 }
 
+function noQueryTarget(queryHostId?: ExecutionHostId): MemberQueryTarget {
+  return {
+    matchedRepo: undefined,
+    matchedByRepoId: false,
+    queryHostId,
+    canQueryBranches: false
+  }
+}
+
 function resolveMemberQueryTarget(
   repoMap: Map<string, Repo>,
   member: ProjectMember,
@@ -66,31 +77,38 @@ function resolveMemberQueryTarget(
   isVm: boolean
 ): MemberQueryTarget {
   if (isVm) {
-    return { matchedRepo: undefined, queryHostId: undefined, canQueryBranches: false }
+    return noQueryTarget()
   }
   const targetHostId = executionHostId ?? undefined
-  // Reject incompatible registered bindings before attempting path fallback.
+  // Resolve across all host-qualified rows behind repoMap before rejecting an incompatible binding.
   if (member.repoId) {
-    const byId = repoMap.get(member.repoId)
-    if (byId) {
-      const repoHost = getRepoExecutionHostId(byId)
-      if (targetHostId && repoHost !== targetHostId) {
-        return { matchedRepo: undefined, queryHostId: targetHostId, canQueryBranches: false }
+    const rows = getRepoRowsBehindMap(repoMap, member.repoId)
+    if (rows.length > 0) {
+      const compatible = targetHostId
+        ? rows.find((row) => getRepoExecutionHostId(row) === targetHostId)
+        : rows[0]
+      if (!compatible) {
+        return noQueryTarget(targetHostId)
       }
+      const repoHost = getRepoExecutionHostId(compatible)
       const parsed = parseRoutableExecutionHostId(repoHost)
-      const canQuery = parsed?.kind === 'local' || parsed?.kind === 'runtime'
-      return { matchedRepo: byId, queryHostId: repoHost, canQueryBranches: canQuery }
+      return {
+        matchedRepo: compatible,
+        matchedByRepoId: true,
+        queryHostId: repoHost,
+        canQueryBranches: parsed?.kind === 'local' || parsed?.kind === 'runtime'
+      }
     }
   }
   // Enforce disk-only member host ownership before matching a local repo by path.
   const effectiveSourceHost = member.sourceHostId ?? LOCAL_EXECUTION_HOST_ID
   if (targetHostId && effectiveSourceHost !== targetHostId) {
-    return { matchedRepo: undefined, queryHostId: targetHostId, canQueryBranches: false }
+    return noQueryTarget(targetHostId)
   }
   const resolvedHostId = targetHostId ?? effectiveSourceHost
   const parsedHost = parseRoutableExecutionHostId(resolvedHostId)
   if (parsedHost?.kind === 'ssh') {
-    return { matchedRepo: undefined, queryHostId: resolvedHostId, canQueryBranches: false }
+    return noQueryTarget(resolvedHostId)
   }
   if (member.sourcePath) {
     const targetPath = normalizeRuntimePathForComparison(member.sourcePath)
@@ -99,8 +117,12 @@ function resolveMemberQueryTarget(
         continue
       }
       if (normalizeRuntimePathForComparison(candidate.path) === targetPath) {
-        const canQuery = parsedHost?.kind === 'local' || parsedHost?.kind === 'runtime'
-        return { matchedRepo: candidate, queryHostId: resolvedHostId, canQueryBranches: canQuery }
+        return {
+          matchedRepo: candidate,
+          matchedByRepoId: false,
+          queryHostId: resolvedHostId,
+          canQueryBranches: parsedHost?.kind === 'local' || parsedHost?.kind === 'runtime'
+        }
       }
     }
   }
@@ -109,6 +131,7 @@ function resolveMemberQueryTarget(
     typeof window.api?.projects?.searchMemberBaseRefDetails === 'function'
   return {
     matchedRepo: undefined,
+    matchedByRepoId: false,
     queryHostId: resolvedHostId,
     canQueryBranches: parsedHost?.kind === 'local' && hasMemberIpc
   }
@@ -357,6 +380,7 @@ export function useMemberBaseRefPickerRefs(args: {
   hasConfiguredDefault: boolean
 }): {
   matchedRepo: Repo | undefined
+  matchedByRepoId: boolean
   canQueryBranches: boolean
   defaultBaseRef: string | null
   searchResults: BaseRefSearchResult[]
@@ -377,7 +401,7 @@ export function useMemberBaseRefPickerRefs(args: {
     hasConfiguredDefault
   } = args
   const repoMap = useRepoMap()
-  const { matchedRepo, queryHostId, canQueryBranches } = React.useMemo(
+  const { matchedRepo, matchedByRepoId, queryHostId, canQueryBranches } = React.useMemo(
     () => resolveMemberQueryTarget(repoMap, member, executionHostId, isVm),
     [repoMap, member, executionHostId, isVm]
   )
@@ -495,6 +519,7 @@ export function useMemberBaseRefPickerRefs(args: {
 
   return {
     matchedRepo,
+    matchedByRepoId,
     canQueryBranches,
     defaultBaseRef,
     searchResults,

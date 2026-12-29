@@ -33,11 +33,15 @@ type MemberBaseRefPickerProps = {
   onValueChange: (value: string) => void
 }
 
-function configuredDefaultForMember(member: ProjectMember): string | null {
-  if (member.defaultBaseBranch) {
-    return member.defaultRemote && !member.defaultBaseBranch.includes('/')
-      ? `${member.defaultRemote}/${member.defaultBaseBranch}`
-      : member.defaultBaseBranch
+function configuredDefaultForMember(
+  member: ProjectMember,
+  linkedRepoWorktreeBaseRef?: string | null
+): string | null {
+  const baseBranch = member.defaultBaseBranch || linkedRepoWorktreeBaseRef
+  if (baseBranch) {
+    return member.defaultRemote && !baseBranch.includes('/')
+      ? `${member.defaultRemote}/${baseBranch}`
+      : baseBranch
   }
   return member.defaultRemote ? `${member.defaultRemote}/HEAD` : null
 }
@@ -196,6 +200,7 @@ export function MemberBaseRefPicker({
 
   const {
     matchedRepo,
+    matchedByRepoId,
     canQueryBranches,
     defaultBaseRef,
     searchResults,
@@ -214,6 +219,11 @@ export function MemberBaseRefPicker({
     query,
     hasConfiguredDefault: Boolean(configuredDefault)
   })
+  // Companion creation inherits linkedRepo.worktreeBaseRef for repo-linked members, not path-only matches.
+  const memberDefault = configuredDefaultForMember(
+    member,
+    matchedByRepoId ? matchedRepo?.worktreeBaseRef : null
+  )
 
   const setInputNode = React.useCallback((node: HTMLInputElement | null): void => {
     if (node === null) {
@@ -249,7 +259,7 @@ export function MemberBaseRefPicker({
         spellCheck={false}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
-        placeholder={configuredDefault ?? defaultPlaceholder}
+        placeholder={memberDefault ?? defaultPlaceholder}
         className="w-2/5 max-w-48"
         aria-label={ariaLabel}
       />
@@ -257,9 +267,9 @@ export function MemberBaseRefPicker({
   }
 
   const searchRefs = searchResults.map((result) => result.refName)
-  // Companion members with no configured base start from HEAD, so only anchor repos use the repo probe as default.
+  // Companion members with no configured/linked base start from HEAD, so only anchor repos use the repo probe as default.
   const effectiveDefault =
-    configuredDefault ??
+    memberDefault ??
     (isAnchor
       ? (matchedRepo?.worktreeBaseRef ?? probedDefaultBranchRef(defaultBaseRef, searchRefs))
       : null)
