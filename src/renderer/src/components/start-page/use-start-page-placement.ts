@@ -312,15 +312,13 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),
     startsThread: projectless || workspace !== null,
     start,
-    canOpenQuickTab: projectlessHostId !== null,
     openQuickTab: (tab: StartPageQuickTab) => {
-      if (starting || !projectlessHostId) {
+      if (starting) {
         return
       }
       // A projectless tab consumes nothing from the form. Park it once navigation succeeds.
       void whileStarting(setStarting, () =>
-        openThread(null, projectlessHostId, isCancelled, isInFront, onClose, {
-          projectlessPairing,
+        openThread(null, null, isCancelled, isInFront, onClose, {
           agent: null,
           quickTab: tab,
           launch: { launchSource: 'new_workspace_composer' }
