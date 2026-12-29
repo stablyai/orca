@@ -23,6 +23,8 @@ Claude's `CLAUDE.md` and Codex's `AGENTS.md` (at repo root or nested) stay untou
 
 Orca sets up live status when you open an agent terminal. Opening Claude sets up Claude alone. Codex hooks wait until you open a Codex terminal. Opening a regular shell, starting a chat or reconnecting to a running terminal leaves new status hooks uninstalled.
 
+For a custom launch command, keep the agent and its arguments visible in the command. For example, `nice -n 10 claude` and `bash -lc "source ~/.env && claude"` work. If a script picks the agent dynamically, Orca may skip setup. Open that agent once with its default command in the same profile to set up status.
+
 If you chose Chat during onboarding, Orca waits for you to open an agent terminal directly. A terminal queued behind a workspace setup script uses the current setting, even if setup succeeds. If tracking is already on, Orca prepares that agent's hooks when the terminal opens so the CLI can read them at startup.
 
 The first time a local agent reports live status, its notification lets you turn off tracking for that agent. In **Settings → Agents → Agent status hooks**, you can change individual agents or turn tracking off for all of them. Turning it back on allows setup the next time you open the corresponding agent terminal. You can also use `orca agent hooks status|on|off --json` to check or change the global setting.

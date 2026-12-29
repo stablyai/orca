@@ -126,6 +126,20 @@ function redirectTargetEnd(
   return end > start ? end : -1
 }
 
+/** Only consume a single startup file. Extra statements may prevent the agent from running. */
+export function afterSourcedStartupFile(script: string): string {
+  const prefix = consumeTokenPrefix(
+    script,
+    0,
+    'posix',
+    /^(?:source|\.)[ \t]+/,
+    /^[ \t]*(?:&&|;)[ \t]*/,
+    true,
+    (file) => !!file && !file.startsWith('-') && !/[;&|<>()$`#\r\n]/.test(file)
+  )
+  return prefix ? script.slice(prefix.end) : script
+}
+
 /** Only a configured override can declare a setup chain before the agent. */
 export function finalOverrideCommand(
   override: string,

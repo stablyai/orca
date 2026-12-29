@@ -82,6 +82,7 @@ function resolveHookInvocation(
   const outer = unwrapAgentCommandSlice(startup, shell)
   let codexHome = outer.codexHome
   let launch = extractAgentLaunchCommand(startup.slice(outer.start, outer.end))
+  let configuredSetup = false
   if (override && /[;&]/.test(override)) {
     const span = unwrapAgentCommandSlice(override, shell)
     const expected = extractAgentLaunchCommand(override.slice(span.start, span.end))
@@ -89,6 +90,7 @@ function resolveHookInvocation(
       launch === expected ||
       (launch.startsWith(expected) && /^[ \t]/.test(launch[expected.length]))
     ) {
+      configuredSetup = true
       const last = finalOverrideCommand(expected, shell)
       if (last) {
         const tail = last + launch.slice(expected.length)
@@ -124,7 +126,7 @@ function resolveHookInvocation(
       ? tokenizeCommandLine(invocation)
       : hookCommandTokens(invocation, shell)
   const index = envProgramIndex(tokens)
-  const child = unwrapHookLauncher(tokens, index)
+  const child = unwrapHookLauncher(tokens, index, configuredSetup)
   if (child) {
     const executable = child[envProgramIndex(child)]
     return {

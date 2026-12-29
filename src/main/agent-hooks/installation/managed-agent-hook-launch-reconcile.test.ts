@@ -50,6 +50,10 @@ it('reads only the configured foreground command after setup and keeps its flags
   expect(parse('runner codex', ' resume --last')?.agent).toBe('codex')
   expect(parse('runner codex', ' exec task')).toBeUndefined()
   expect(parse('runner --model codex')).toBeUndefined()
+  const shell = `bash -lc 'source ~/.env && exec codex "$@"' _`
+  expect(parse(shell, ' resume --last')?.agent).toBe('codex')
+  expect(parse(shell, ' exec task')).toBeUndefined()
+  expect(parse(`bash -lc 'source ~/.env && exit 0; codex'`)).toBeUndefined()
   expect(parse(override, ' exec task')).toBeUndefined()
   expect(parse(override, ' --version')).toBeUndefined()
   expect(parse('source .env && codex', 'er')).toBeUndefined()
@@ -58,6 +62,7 @@ it('reads only the configured foreground command after setup and keeps its flags
     'echo codex',
     'command -v codex',
     'npm ls codex',
+    'nix flake show',
     'pgrep codex',
     'Get-Process codex',
     'Start-Process codex',
@@ -83,6 +88,12 @@ it('parses the executable and arguments forwarded through a launcher before gran
   expect(parse('caffeinate -i claude --mcp-config $HOME/work.json')?.agent).toBe('claude')
   expect(parse('caffeinate -i claude -p task')).toBeUndefined()
   expect(parse('firejail codex')?.agent).toBe('codex')
+  expect(parse('nice -n 10 claude')?.agent).toBe('claude')
+  expect(parse('nice -n 10 claude -p query')).toBeUndefined()
+  expect(parse('proxychains4 -q claude')?.agent).toBe('claude')
+  expect(parse('proxychains4 -f claude echo')).toBeUndefined()
+  expect(parse('nix develop -c codex')?.agent).toBe('codex')
+  expect(parse('nix develop -c codex exec query')).toBeUndefined()
   expect(parse('zsh -ic "CODEX_HOME=/work codex"')).toEqual({ agent: 'codex', codexHome: '/work' })
   expect(parse('zsh -ic claude --resume session')?.agent).toBe('claude')
   expect(parse('sh -c \'exec codex "$@"\' _ resume --last')?.agent).toBe('codex')

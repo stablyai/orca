@@ -4,6 +4,7 @@ import {
 } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { extractAgentLaunchCommand } from '#shared/agent-launch/startup/agent-command-line-intent'
+import { afterSourcedStartupFile } from '#shared/agent-launch/startup/agent-command-setup-prefix'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
@@ -47,24 +48,64 @@ function ollamaLaunch(words: string[]): string[] {
   return integration ? [integration] : []
 }
 
+// An option's operand can itself be an agent name. Unknown options make the child ambiguous.
+function launcherOptionWidth(name: string, flag: string, value?: string): number {
+  switch (name) {
+    case 'nice':
+      if (flag === '-n' || flag === '--adjustment') {
+        return value && /^[+-]?\d+$/.test(value) ? 2 : 0
+      }
+      return /^(?:-n|--adjustment=|-)[+-]?\d+$/.test(flag) ? 1 : 0
+    case 'proxychains':
+    case 'proxychains4':
+      return flag === '-f' && value ? 2 : flag === '-q' ? 1 : 0
+    case 'caffeinate':
+      if (flag === '-w' || flag === '-t') {
+        return value && /^\d+$/.test(value) ? 2 : 0
+      }
+      return /^-[dimsu]+$/.test(flag) ? 1 : 0
+    case 'firejail':
+      return /^--(?:quiet|noprofile)$/.test(flag) ? 1 : 0
+    default:
+      return 0
+  }
+}
+
 // Keep only arguments that reach the child. Never evaluate shell source to discover its command.
-export function unwrapHookLauncher(tokens: string[], index: number): string[] | undefined {
+export function unwrapHookLauncher(
+  tokens: string[],
+  index: number,
+  configuredSetup: boolean
+): string[] | undefined {
   const name = executableName(tokens[index] ?? '')
   if (name === 'ollama') {
     return ollamaLaunch(tokens.slice(index))
   }
-  if (name === 'caffeinate' || name === 'firejail') {
+  if (name === 'nix') {
+    if (!['develop', 'shell'].includes(tokens[index + 1])) {
+      return []
+    }
+    let i = index + 2
+    while (['--impure', '--no-write-lock-file'].includes(tokens[i])) {
+      i++
+    }
+    if (tokens[i] && !tokens[i].startsWith('-')) {
+      i++
+    }
+    return ['-c', '--command'].includes(tokens[i]) ? tokens.slice(i + 1) : []
+  }
+  const proxy = name === 'proxychains4' || name === 'proxychains'
+  if (name === 'caffeinate' || name === 'firejail' || name === 'nice' || proxy) {
     let i = index + 1
     while (tokens[i]?.startsWith('-')) {
-      const flag = tokens[i++]
-      if (flag === '--') {
-        break
+      if (tokens[i] === '--' && !proxy) {
+        return tokens.slice(i + 1)
       }
-      if (name === 'caffeinate' && (flag === '-w' || flag === '-t') && /^\d+$/.test(tokens[i])) {
-        i++
-      } else if (!(name === 'caffeinate' ? /^-[dimsu]+$/ : /^--(?:quiet|noprofile)$/).test(flag)) {
+      const width = launcherOptionWidth(name, tokens[i], tokens[i + 1])
+      if (!width) {
         return []
       }
+      i += width
     }
     return tokens.slice(i)
   }
@@ -75,7 +116,8 @@ export function unwrapHookLauncher(tokens: string[], index: number): string[] | 
     const source = tokens[index + 2]?.trim() ?? ''
     // The first argument after -c's script becomes $0. Only "$@" forwards the remaining arguments.
     const forward = name !== 'fish' && /[ \t]"\$@"$/.test(source)
-    const command = (forward ? source.slice(0, -4).trimEnd() : source).replace(
+    const script = forward ? source.slice(0, -4).trimEnd() : source
+    const command = (configuredSetup ? afterSourcedStartupFile(script) : script).replace(
       /^(?:exec|command)[ \t]+(?:--[ \t]+)?/,
       ''
     )
