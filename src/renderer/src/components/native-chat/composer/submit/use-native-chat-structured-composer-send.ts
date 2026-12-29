@@ -46,6 +46,7 @@ import {
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { recordDeferredCompositionClear } from '@/lib/text-input/ime/ime-composed-segment'
 import { nativeChatComposerDraftLeftAfterSend } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import {
   admitNativeChatPastedText,
@@ -227,6 +228,9 @@ export function useNativeChatStructuredComposerSend({
         updateNativeChatComposerDraft(draftScopeKey, { images: left.images }, 'immediate')
         // A live composition owns the field, which keeps only what it composed once cleared.
         const composing = isComposing()
+        if (composing) {
+          recordDeferredCompositionClear(draftScopeKey, submitted.text)
+        }
         setDraft(composing ? '' : left.text)
         setCaret(composing ? 0 : left.text.length)
         clearSkillOrigin()

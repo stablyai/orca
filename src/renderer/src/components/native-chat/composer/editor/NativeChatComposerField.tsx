@@ -26,7 +26,7 @@ import { nativeChatComposerPlaceholder } from '../controls/native-chat-composer-
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
-import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
+import * as imeClear from '@/lib/text-input/ime/ime-composed-segment'
 import { useMacHangulSendChord } from '@/lib/text-input/ime/mac-hangul-send-chord'
 import {
   acceptNativeChatPromptSuggestion,
@@ -154,8 +154,12 @@ export function NativeChatComposerField({
       : autocomplete.mode === 'mention'
         ? mentionFiles.files.length
         : 0
-  // Value the IME started from, and whether a programmatic clear was dropped on top of it.
-  const compositionBaseRef = useRef('')
+  // Value and selection the IME started from, and whether a programmatic clear was dropped on top of it.
+  const imeStateRef = useRef<imeClear.ImeCompositionState>({
+    value: '',
+    selection: null,
+    droppedAll: false
+  })
   const imageRow = useMemo(() => imageAttachments.map(({ id }) => id), [imageAttachments])
   const reorderHint =
     imageRow.length > 1
@@ -164,17 +168,11 @@ export function NativeChatComposerField({
           'Drag to reorder, or press Shift with the Left or Right arrow key.'
         )
       : undefined
-  const droppedDraftClearRef = useRef(false)
   // Remember the editor’s last draft because chip node views can flushSync a render before its onChange publishes.
   const editorDraftRef = useRef<string | null>(null)
 
   const settleImeValue = (element: NativeChatComposerInput): void => {
-    if (droppedDraftClearRef.current) {
-      droppedDraftClearRef.current = false
-      const composed = imeComposedSegment(compositionBaseRef.current, element.value)
-      // Empty first: that is the dropped clear, so Undo forgets the sent text here too.
-      element.value = ''
-      element.value = composed
+    if (imeClear.applyDeferredCompositionClear(draftScopeKey, imeStateRef.current, element)) {
       editorDraftRef.current = element.value
     }
     onImeSettled(element)
@@ -258,7 +256,7 @@ export function NativeChatComposerField({
       // Settle the interrupted composition before the new one takes browser ownership.
       flushSync(() => settleImeValue(textareaRef.current!))
     }
-    compositionBaseRef.current = textareaRef.current!.value
+    imeStateRef.current = imeClear.beginImeComposition(draftScopeKey, textareaRef.current!)
     imeEnterGesture.setComposing(true)
   })
   const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
@@ -295,16 +293,17 @@ export function NativeChatComposerField({
     }
     if (imeEnterGesture.isComposing()) {
       // Remember async send clears during composition so sent text cannot leak into the next message; other drafts still yield to IME.
-      droppedDraftClearRef.current =
-        droppedDraftClearRef.current || (draft === '' && textarea.value !== '')
+      imeStateRef.current.droppedAll =
+        imeStateRef.current.droppedAll || (draft === '' && textarea.value !== '')
       return
     }
-    droppedDraftClearRef.current = false
+    imeStateRef.current.droppedAll = false
+    imeClear.clearDeferredCompositionClear(draftScopeKey)
     if (draft !== editorDraftRef.current && textarea.value !== draft) {
       textarea.value = draft
     }
     editorDraftRef.current = draft
-  }, [draft, imeEnterGesture, textareaRef])
+  }, [draft, draftScopeKey, imeEnterGesture, textareaRef])
 
   // Stable so the memoized option pickers keep their identity.
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
