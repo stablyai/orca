@@ -18509,7 +18509,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "No conversation preview available",
-            "dragToResume": "Drag to resume in a new tab",
             "resumeInNewTab": "Resume in New Tab",
             "toggleSessionDetails": "{{value0}} session details",
             "copyResumeCommand": "Copy Resume Command",

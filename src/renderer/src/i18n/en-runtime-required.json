@@ -503,9 +503,6 @@
             "subagentTranscriptCount_one": "{{count}} subagent transcript",
             "subagentTranscriptCount_other": "{{count}} subagent transcripts"
           },
-          "AiVaultSessionRow": {
-            "dragToResume": "Drag to resume in a new tab"
-          },
           "BulkActionBar": {
             "selectedCount_one": "{{count}} selected",
             "selectedCount_other": "{{count}} selected"
