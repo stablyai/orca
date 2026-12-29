@@ -1,16 +1,16 @@
-import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
 import { app } from 'electron'
-import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
-import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
-import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-host-keys'
+import { keepServerSharedBotHosts } from '../../bots/shared-with-me/server-shared-bot-hosts'
 import { join } from 'node:path'
 import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
+import { pairedRuntimeBrowserClientHostsAnyPage } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
 import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { onSystemResume } from '../../power/system-power-lifecycle'
+import { retireStateOfEndedSharedHosts } from '../../runtime/environments/saved-runtime-environments'
 import { whenBotSubsystemsLoaded } from '../../runtime/construction/bot-subsystems-slot'
+import { remoteCliBrowserScopeWorkspaceId } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { mainProcessState as state } from '../main-process-state'
 import {
   isMainProcessCloudFenced,
@@ -29,7 +29,6 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   }
   const runtime = state.core.runtime
   const userDataPath = getProfileUserDataPath()
-  let host: ConnectorHost | null = null
   // Now for a profile that loaded the bot subsystems before its runtime; else once they load on demand.
   whenBotSubsystemsLoaded(({ installConnectorHost }) => {
     if (isMainProcessCloudFenced() || !state.store) {
@@ -53,23 +52,25 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   installGoogleSetupHostWatch(runtime, {
     setStandingDownloadClaim: (resolver) =>
       whenBrowserHubLoaded(({ browserManager }) =>
-        browserManager.setStandingDownloadClaim(resolver)
+        browserManager.downloadClaims.setStandingClaim(resolver)
       ),
     getWorktreeIdForTab: (id) => getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(id),
+    isRemoteHostedPage: (id) =>
+      remoteCliBrowserScopeWorkspaceId() !== undefined ||
+      (id !== undefined &&
+        pairedRuntimeBrowserClientHostsAnyPage(
+          getLoadedBrowserHub()?.browserManager.getOwningTabIdForPage(id) ?? id
+        )),
     keyStagingDir: join(userDataPath, 'google-setup-keys')
   })
   if (serve) {
-    // Its profile's kept shares, read only, so their mail is never taken for a share that ended.
-    const kept = new SharedBotHostStore(userDataPath)
-    const loaded = kept.load()
-    setSharedHosts(
-      keptSharedHostRegistry(
-        kept,
-        () => kept.list(),
-        () => loaded,
-        teamSharingOn
-      )
+    const shared = keepServerSharedBotHosts(
+      userDataPath,
+      state.store,
+      retireStateOfEndedSharedHosts
     )
+    shared.start(runtime, isMainProcessCloudFenced, state.initialProxyApplicationReady)
+    setMainProcessSharedBotHosts(shared.hosts)
     return
   }
   const store = state.store
@@ -83,7 +84,12 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
       deleteFolderWorkspace: (id) =>
         runtime.deleteFolderWorkspace(id, { discardUnsavedDrafts: true })
     },
-    phoneSharesChanged: () => runtime.notifySharedBotsChanged()
+    phoneSharesChanged: () => runtime.notifySharedBotsChanged(),
+    ownAgents: () => ({
+      bots: store.getBots(),
+      hostKey: runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null
+    }),
+    onOwnKeyReady: (listener) => runtime.onBotShareHostKeyReady(listener)
   })
   setMainProcessSharedBotHosts(sharedBotHosts)
   onSystemResume(() => {
@@ -107,10 +113,15 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
 // At most one focus read a minute: switching windows must not poll the cloud.
 const SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS = 60_000
 
+let host: ConnectorHost | null = null
 let connectAsked = false
 
 function connectWhenProxyReady(): void {
-  void state.initialProxyApplicationReady.then(() => mainProcessConnectorCloud()?.connect())
+  void state.initialProxyApplicationReady.then(() => {
+    // First: it needs no poll, so a connector that can't start doesn't stop it.
+    host?.startPhoneAccess()
+    mainProcessConnectorCloud()?.connect()
+  })
 }
 
 // Registered with the relay; like it, the first request waits for the persisted proxy.

@@ -5,7 +5,8 @@
 import { realpathWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
 import { parseWslUncPath, toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 
-const WSL_UNC_PREFIX = /^[\\/]{2}(?:wsl\.localhost|wsl\$)[\\/][^\\/]+/i
+// The namespaced `\\?\UNC\` spelling too, which parseWslUncPath also reads.
+const WSL_UNC_PREFIX = /^[\\/]{2}(?:[?.][\\/]UNC[\\/])?(?:wsl\.localhost|wsl\$)[\\/][^\\/]+/i
 const DRIVE_PATH = /^([A-Za-z]):(?:[\\/](.*))?$/
 
 /** The drive path Windows opens for a UNC path into a distro's drive mount; null for any other. */

@@ -12,7 +12,11 @@ import { BranchEntryRow } from './branch-entry-row'
 import { SectionHeader } from './section-header'
 import { formatSourceControlRefLabel } from '../panel/branch-context-stats'
 import { SourceControlBranchTreeDirectoryRow } from './tree-directory-rows'
-import { VirtualizedList } from '../../../ui/virtualized-list'
+import { SourceControlFileList } from './file-list'
+
+const getTreeRowKey = (node: SourceControlTreeNode<GitBranchChangeEntry, 'branch'>): string =>
+  node.key
+const getListRowKey = (entry: GitBranchChangeEntry): string => `branch::${entry.path}`
 
 /** Count title for Committed on Branch: what its file count measures against the compare base. */
 export function branchSectionCountTitle(
@@ -118,11 +122,13 @@ export function SourceControlBranchSection({
       {!collapsed &&
         (children ??
           (sourceControlViewMode === 'tree' ? (
-            <VirtualizedList
+            <SourceControlFileList
+              worktreeId={currentWorktreeId}
+              connectionId={activeConnectionId}
               rows={visibleBranchTreeRows}
               scrollElement={fileListScrollElement}
               fixedRowHeight
-              getRowKey={(node) => node.key}
+              getRowKey={getTreeRowKey}
               renderRow={(node) => {
                 if (node.type === 'directory') {
                   return (
@@ -143,7 +149,6 @@ export function SourceControlBranchSection({
                     depth={node.depth}
                     isOpenFile={activeOpenRowKeys.has(node.key)}
                     onRevealInExplorer={revealInExplorer}
-                    connectionId={activeConnectionId}
                     onOpen={openEntry}
                     commentCount={getDiffCommentCount(node.entry.path)}
                     workingFileAbsent={workingTreeAbsentPaths.has(node.entry.path)}
@@ -153,11 +158,13 @@ export function SourceControlBranchSection({
               }}
             />
           ) : (
-            <VirtualizedList
+            <SourceControlFileList
+              worktreeId={currentWorktreeId}
+              connectionId={activeConnectionId}
               rows={filteredBranchEntries}
               scrollElement={fileListScrollElement}
               fixedRowHeight
-              getRowKey={(entry) => `branch::${entry.path}`}
+              getRowKey={getListRowKey}
               renderRow={(entry) => (
                 <BranchEntryRow
                   key={`branch::${entry.path}`}
@@ -166,7 +173,6 @@ export function SourceControlBranchSection({
                   currentWorktreeId={currentWorktreeId}
                   worktreePath={worktreePath}
                   onRevealInExplorer={revealInExplorer}
-                  connectionId={activeConnectionId}
                   onOpen={openEntry}
                   commentCount={getDiffCommentCount(entry.path)}
                   workingFileAbsent={workingTreeAbsentPaths.has(entry.path)}

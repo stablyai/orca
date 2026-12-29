@@ -1,3 +1,4 @@
+import { codexRunAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
 import { expect, it } from 'vitest'
 import { setProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
 import {
@@ -71,8 +72,88 @@ it.each([true, false])('opens a kept child with only its proved home (known=%s)'
     expect(child.accountHome).toEqual(known ? first : undefined)
     expect(opened.at(-1)).toEqual(known ? first : undefined)
     expect(await launchedUnderOtherAccount(child, async () => selected, undefined)).toBe(known)
+    expect(
+      await launchedUnderOtherAccount(child, async () => selected, undefined, undefined, true)
+    ).toBe(false)
+    expect(
+      await launchedUnderOtherAccount(
+        child,
+        async () => selected,
+        undefined,
+        () => true,
+        true
+      )
+    ).toBe(true)
     expect(await launchedUnderOtherAccount(child, async () => first, undefined)).toBe(false)
   } finally {
     await rig.dispose()
   }
 })
+
+it.each(['match', 'wrong account', 'wrong home', 'kept'])(
+  'checks a named Codex proof and releases rejected starts: %s',
+  async (mode) => {
+    const home = '/profiles/a'
+    let running = false
+    const rig = await createQueuedMessageTestRig({
+      restartable: true,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => {
+          const acquired = await adapter.acquire(input)
+          if (!input.targetAccount) {
+            return acquired
+          }
+          running = true
+          const checkNamed = async () => {}
+          const launchAccount =
+            mode === 'kept'
+              ? { kind: 'kept' as const }
+              : codexRunAccount({
+                  codexHome: home,
+                  checkNamed,
+                  launchAccount: {
+                    route: 'managed',
+                    accountId: mode === 'wrong account' ? 'b' : 'a',
+                    codexHome: mode === 'wrong home' ? '/profiles/b' : home
+                  }
+                })
+          return { ...acquired, launchAccount, checkNamed }
+        },
+        releaseAcquisition: async (input) => {
+          const released = await adapter.releaseAcquisition!(input)
+          if (released) {
+            running = false
+          }
+          return released
+        }
+      })
+    })
+    try {
+      const { host, store } = rig
+      const { sessions, lifetime } = host.collaboratorsForTests()
+      await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+      await host.serialize(SESSION, () =>
+        lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+      )
+      const fence = store.requireWritableRecord(SESSION).lease.runtimeFence
+      const result = await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence), {
+        targetAccount: { accountId: 'a', current: () => true }
+      })
+      expect(result.ok).toBe(mode === 'match')
+      expect(running).toBe(mode === 'match')
+      const record = store.requireWritableRecord(SESSION)
+      if (mode === 'match') {
+        expect(record.launchedAccount).toMatchObject({
+          route: 'managed',
+          accountId: 'a',
+          accountHome: { path: home }
+        })
+      } else {
+        expect(record.lease.ownerProcess).toBeNull()
+      }
+    } finally {
+      await rig.dispose()
+    }
+  }
+)

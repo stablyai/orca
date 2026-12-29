@@ -45,25 +45,22 @@ export function TerminalMacKeyboardSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.b37edfc65a', fallback: 'option' },
-            { key: 'auto.components.settings.terminal.search.c4427dc5ff', fallback: 'alt' },
-            { key: 'auto.components.settings.terminal.search.38f1b4f4cb', fallback: 'key' },
-            { key: 'auto.components.settings.terminal.search.7ace5beec9', fallback: 'meta' },
-            { key: 'auto.components.settings.terminal.search.983d45cf4c', fallback: 'compose' },
-            { key: 'auto.components.settings.terminal.search.1ab57a0fbd', fallback: 'mac' },
-            { key: 'auto.components.settings.terminal.search.d8d6f7a3c5', fallback: 'macos' },
-            { key: 'auto.components.settings.terminal.search.abaa24752d', fallback: 'keyboard' },
-            { key: 'auto.components.settings.terminal.search.dd4f6cb541', fallback: 'german' },
-            {
-              key: 'auto.components.settings.terminal.search.b3b94cfcb5',
-              fallback: 'international'
-            },
-            {
-              key: 'auto.components.settings.terminal.search.fae142a354',
-              fallback: 'readline',
-              aliases: ['ghostty']
-            }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.b37edfc65a', 'option'],
+            ['auto.components.settings.terminal.search.c4427dc5ff', 'alt'],
+            ['auto.components.settings.terminal.search.38f1b4f4cb', 'key'],
+            ['auto.components.settings.terminal.search.7ace5beec9', 'meta'],
+            ['auto.components.settings.terminal.search.983d45cf4c', 'compose'],
+            ['auto.components.settings.terminal.search.1ab57a0fbd', 'mac'],
+            ['auto.components.settings.terminal.search.d8d6f7a3c5', 'macos'],
+            ['auto.components.settings.terminal.search.abaa24752d', 'keyboard'],
+            ['auto.components.settings.terminal.search.dd4f6cb541', 'german'],
+            ['auto.components.settings.terminal.search.b3b94cfcb5', 'international'],
+            [
+              'auto.components.settings.terminal.search.fae142a354',
+              'readline',
+              { aliases: ['ghostty'] }
+            ]
           ],
           t
         )}
@@ -145,15 +142,15 @@ export function TerminalMacKeyboardSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.9c35f56625', fallback: 'yen' },
-            { key: 'auto.components.settings.terminal.search.98059d0944', fallback: 'backslash' },
-            { key: 'auto.components.settings.terminal.search.24f7977756', fallback: 'japanese' },
-            { key: 'auto.components.settings.terminal.search.abaa24752d', fallback: 'keyboard' },
-            { key: 'auto.components.settings.terminal.search.1ab57a0fbd', fallback: 'mac' },
-            { key: 'auto.components.settings.terminal.search.d8d6f7a3c5', fallback: 'macos' },
-            { key: 'auto.components.settings.terminal.search.b495dc6a9f', fallback: 'jis' },
-            { key: 'auto.components.settings.terminal.search.4cec42dbf7', fallback: 'intl' }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.9c35f56625', 'yen'],
+            ['auto.components.settings.terminal.search.98059d0944', 'backslash'],
+            ['auto.components.settings.terminal.search.24f7977756', 'japanese'],
+            ['auto.components.settings.terminal.search.abaa24752d', 'keyboard'],
+            ['auto.components.settings.terminal.search.1ab57a0fbd', 'mac'],
+            ['auto.components.settings.terminal.search.d8d6f7a3c5', 'macos'],
+            ['auto.components.settings.terminal.search.b495dc6a9f', 'jis'],
+            ['auto.components.settings.terminal.search.4cec42dbf7', 'intl']
           ],
           t
         )}

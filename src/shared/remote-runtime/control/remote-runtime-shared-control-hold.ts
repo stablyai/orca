@@ -63,6 +63,7 @@ export function schedulePreparedControlRetry(
     publish: () => void
   }
 ): void {
+  args.reconnect.prepare()
   void prepareRetryHold(options)
     .then((held) => {
       if (!args.current()) {
@@ -73,6 +74,7 @@ export function schedulePreparedControlRetry(
         manuallyDisconnected: held(),
         capabilityPaused: options.isCapabilityPaused?.() ?? false,
         subscriptionCount: args.subscriptionCount(),
+        notBeforeMs: options.retryNotBeforeMs?.() ?? 0,
         open: args.open
       })
       args.publish()

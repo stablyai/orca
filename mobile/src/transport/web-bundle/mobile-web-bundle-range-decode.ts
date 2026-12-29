@@ -1,6 +1,7 @@
 import { gunzipSync } from 'fflate'
 import { pairedE2EENativeCodec } from '../encryption/paired-e2ee-native-codec'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 // Inflate into a fixed buffer one byte past the slot so gzip bombs stay memory-bounded and length checks can reject excess.
 // Native decoding also rejects bad CRC/length/trailing bytes; Node-zlib host output needs none of that fallback leniency.
@@ -26,7 +27,7 @@ export function decodeMobileWebBundleRange(
   } catch (error) {
     throw new MobileWebBundleFetchError(
       'range-undecodable',
-      `bundle range of ${range.path} at ${range.offset} is not valid gzip: ${error instanceof Error ? error.message : String(error)}`
+      `bundle range of ${range.path} at ${range.offset} is not valid gzip: ${errorMessage(error)}`
     )
   }
 }

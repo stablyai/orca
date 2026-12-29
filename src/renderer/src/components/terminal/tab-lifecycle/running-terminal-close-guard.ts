@@ -2,7 +2,7 @@ import { useAppStore } from '@/store'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import type { TerminalTabCloseReason } from '@/store/terminals/retirement/terminal-tab-retirement'
 import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
-import { resolveBusyPtyCloseCopyKind } from './terminal-close-copy-kind'
+import { resolveBusyPtyCloseSubject } from './terminal-close-copy-kind'
 import { probePtyRunningWork } from './pty-running-work-probe'
 import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './terminal-close-ptys'
 
@@ -17,7 +17,7 @@ export type RunningTerminalCloseGuardOptions = {
 
 type PendingClose = { onCloses: (() => void)[]; onCancels: (() => void)[] }
 
-// Closes still being checked, by tab. A repeated close joins the pending one, so one decision
+// Closes still being checked, by tab or split pane. A repeated close joins the pending one, so one decision
 // answers every caller and a prompt the user already answered cannot come back.
 const pendingCloses = new Map<string, PendingClose>()
 
@@ -38,6 +38,8 @@ export function shouldConfirmRunningTerminalClose(
 
 export function guardRunningTerminalClose(params: {
   terminalTabId: string
+  /** Only this split pane closes, so only its work is asked about. */
+  leafId?: string
   /** The workspace owning the tab; names it in the prompt. */
   worktreeId?: string
   /** Work the user already agreed to stop is not running work to ask about. */
@@ -45,16 +47,22 @@ export function guardRunningTerminalClose(params: {
   onClose: () => void
   onCancel?: () => void
 }): void {
-  const { terminalTabId, worktreeId, consentedPtyId } = params
+  const { terminalTabId, leafId, worktreeId, consentedPtyId } = params
+  const subjectKey = leafId ? `${terminalTabId}:${leafId}` : terminalTabId
   const state = useAppStore.getState()
   const settings = state.settings
-  const ptyIds = collectTabPtyIds(state, terminalTabId).filter((id) => id !== consentedPtyId)
+  const leafPtyId = leafId && state.terminalLayoutsByTabId[terminalTabId]?.ptyIdsByLeafId?.[leafId]
+  const ptyIds = leafId
+    ? leafPtyId
+      ? [leafPtyId]
+      : []
+    : collectTabPtyIds(state, terminalTabId).filter((id) => id !== consentedPtyId)
   // Opt-out and no-PTY closes stay synchronous.
   if (ptyIds.length === 0 || settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
     params.onClose()
     return
   }
-  const joined = pendingCloses.get(terminalTabId)
+  const joined = pendingCloses.get(subjectKey)
   if (joined) {
     joined.onCloses.push(params.onClose)
     if (params.onCancel) {
@@ -66,7 +74,7 @@ export function guardRunningTerminalClose(params: {
     onCloses: [params.onClose],
     onCancels: params.onCancel ? [params.onCancel] : []
   }
-  pendingCloses.set(terminalTabId, pending)
+  pendingCloses.set(subjectKey, pending)
   const onClose = (): void => {
     for (const close of pending.onCloses) {
       close()
@@ -85,7 +93,7 @@ export function guardRunningTerminalClose(params: {
       return
     }
     decided = true
-    pendingCloses.delete(terminalTabId)
+    pendingCloses.delete(subjectKey)
     onClose()
   }
   const confirmClose = (busyPtyIds: readonly string[]): void => {
@@ -98,14 +106,15 @@ export function guardRunningTerminalClose(params: {
     }
     useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
       terminalTabId,
-      copyKind: resolveBusyPtyCloseCopyKind(terminalTabId, busyPtyIds),
+      ...(leafId ? { leafId } : {}),
+      ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds),
       ...(worktreeId ? { worktreeId } : {}),
       onConfirm: onClose,
       onCancel
     })
     // Claim ownership only once the prompt opens so thrown lookups can still fall through.
     decided = true
-    pendingCloses.delete(terminalTabId)
+    pendingCloses.delete(subjectKey)
   }
 
   void probePtyRunningWork(ptyIds, { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })

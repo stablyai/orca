@@ -237,18 +237,46 @@ export function ProjectItemsEmptyState({
   table: VisibleProjectTable
 }): React.JSX.Element {
   const t = useTranslate()
-  if (table.hiddenByRepoSelection || table.selectedView.filter.trim().length > 0) {
+  if (table.hiddenRows) {
+    const { unmatched, unselected } = table.hiddenRows
+    return (
+      <div className="flex min-h-[120px] flex-col items-center justify-center gap-1 p-6 text-center text-sm text-muted-foreground">
+        {unmatched > 0 ? (
+          <span>
+            {t(
+              'projectViews.empty.unmatchedRepos',
+              "{{count}} items are hidden because their repositories aren't added to Orca or couldn't be matched to a GitHub remote.",
+              {
+                count: unmatched,
+                defaultValue_one:
+                  "{{count}} item is hidden because its repository isn't added to Orca or couldn't be matched to a GitHub remote."
+              }
+            )}
+          </span>
+        ) : null}
+        {unselected > 0 ? (
+          <span>
+            {t(
+              'projectViews.empty.unselectedRepos',
+              "{{count}} items are hidden because their repositories aren't selected in Orca.",
+              {
+                count: unselected,
+                defaultValue_one:
+                  "{{count}} item is hidden because its repository isn't selected in Orca."
+              }
+            )}
+          </span>
+        ) : null}
+      </div>
+    )
+  }
+  if (table.selectedView.filter.trim().length > 0) {
     return (
       <div className="flex min-h-[120px] items-center justify-center p-6 text-center text-sm text-muted-foreground">
-        {table.hiddenByRepoSelection
-          ? t(
-              'projectViews.empty.repoSelection',
-              'GitHub returned items, but none match the repositories selected in Orca.'
-            )
-          : t(
-              'auto.components.github.project.ProjectViewList.4f57d2e0b1',
-              "No items match this view's filter."
-            )}
+        {t(
+          'auto.components.github.project.ProjectViewList.4f57d2e0b1',
+          "No items match this view's filter."
+        )}
       </div>
     )
   }

@@ -4,9 +4,13 @@ import type { AgentSessionLatestTurn } from '../../../agent-session/agent-sessio
 import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { readAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
-import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCardSubmission } from '../../../agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionUsageLimit } from '../../../agent-session/failures/agent-session-usage-limit'
+import { isStructuredAgentSessionWakeTurn } from '../../../agent-session/requests/structured-agent-session-wake-turn'
 import type { UsageLimitContinueIdentity } from '../../../agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { findInNativeChatTurn, latestNativeChatTurnSinceRequest } from './native-chat-orca-stop-cut'
 
@@ -14,6 +18,14 @@ import { findInNativeChatTurn, latestNativeChatTurnSinceRequest } from './native
  *  models, or agents read the old limit line as one model's quota and switch models or stop. */
 export const NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE =
   'Continue where you left off. Retry with the same models you were using, including for subagents.'
+
+/** Orca's own continue or a Continue button's: once accepted, only its words tell them from others. */
+export const isNativeChatUsageLimitContinue = (body: AgentJournalItemBody): boolean =>
+  body.kind === 'message' &&
+  body.role === 'user' &&
+  body.blocks.length === 1 &&
+  body.blocks[0].type === 'text' &&
+  body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
 
 /** The limit a row reports, when it is a usage-limit row. */
 export function nativeChatUsageLimitOfRow(
@@ -98,6 +110,44 @@ export function latestUnresolvedNativeChatUsageLimitCut(
   )
 }
 
+/** Rows a client reads back past a no-work wake turn to reach the turn a usage limit ended. */
+const NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_ROWS = 1_000
+/** Bounds the lookback's requests too, since byte-limited pages can be short. */
+export const NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES = 5
+
+/** The loaded rows hold the limit that ended the turn before a no-work wake turn, but not that
+ *  turn's own row, so the cut needs older rows. */
+export function nativeChatUsageLimitCutNeedsOlderRows(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalCardSubmission[],
+  latestTurn: AgentSessionLatestTurn | null | undefined
+): boolean {
+  if (
+    !latestTurn ||
+    !isStructuredAgentSessionWakeTurn(latestTurn.itemId, latestTurn.turn) ||
+    items.length >= NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_ROWS
+  ) {
+    return false
+  }
+  let limitedTurnItemId: string | null = null
+  const latest = latestNativeChatTurnSinceRequest(
+    items,
+    submissions,
+    undefined,
+    (item) => {
+      if (item.turnScope?.kind === 'turn' && nativeChatUsageLimitOfRow(item)) {
+        limitedTurnItemId ??= item.turnScope.turnItemId
+      }
+    },
+    { ignoreUnconfirmedPending: true }
+  )
+  return (
+    latest === null &&
+    limitedTurnItemId !== null &&
+    !items.some((item) => item.itemId === limitedTurnItemId)
+  )
+}
+
 /** The latest root turn, a conversation command's included, when nothing was sent since: its
  *  usage-limit notice is still current even when no cut takes it (a command, or a Stop's verdict). */
 export function latestNativeChatTurnItemIdSinceSend(
@@ -110,16 +160,6 @@ export function latestNativeChatTurnItemIdSinceSend(
       countCommandTurns: true,
       latestTurn
     })?.turnItem.itemId ?? null
-  )
-}
-
-/** The latest cut's automatic-continue identity, when its reset time is known. */
-export function latestUsageLimitContinueIdentity(snapshot: {
-  items: readonly AgentJournalRenderItem[]
-  submissions: readonly AgentJournalCardSubmission[]
-}): UsageLimitContinueIdentity | undefined {
-  return usageLimitContinueIdentity(
-    latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
   )
 }
 

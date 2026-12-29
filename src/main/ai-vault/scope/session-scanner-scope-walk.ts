@@ -15,7 +15,7 @@ import {
 } from '../parse-cache/session-parse-cache-store'
 import type { AntigravityWorkspaceResolver } from '../scanners/antigravity/session-scanner-antigravity-history'
 import { parseSessionCandidates } from '../parsing/session-scanner-candidate-parse'
-import { sessionSortTime } from '../parsing/session-scanner-accumulator'
+import { sortSessionsByRecency } from '../parsing/session-scanner-accumulator'
 import { ScannedSessionCollection } from '../parsing/session-root-dedup'
 import { canStopParsingSessions } from '../parsing/session-scan-cutoff'
 import {
@@ -134,9 +134,22 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
             (!scopeOnly && session.agent !== 'claude') || aiVaultSessionInScope(inScope, session),
           onSessionFound: args.onSessionFound
         })
-  const walked = await walkInScopeSessions({ ...args, alreadyParsedFilePaths }, scopePaths).finally(
-    () => clearSessionScopeCwdKnowledge({ clearReadCache: true })
-  )
+  const walked = await walkInScopeSessions(
+    {
+      prepared: args.prepared,
+      discoveries: args.discoveries,
+      options: args.options,
+      limit: args.limit,
+      alreadyParsedFilePaths,
+      platform: args.platform,
+      executionHostId: args.executionHostId,
+      issues: args.issues,
+      parseStats: args.parseStats,
+      antigravityWorkspaceResolver: args.antigravityWorkspaceResolver,
+      onSessionFound: args.onSessionFound
+    },
+    scopePaths
+  ).finally(() => clearSessionScopeCwdKnowledge({ clearReadCache: true }))
   return bucketed.length === 0 ? walked : [...bucketed, ...walked]
 }
 
@@ -184,9 +197,7 @@ async function walkInScopeSessions(
     }
     noteAiVaultScanWorkChanged(signal)
   }
-  return [...sessions.values()]
-    .sort((left, right) => sessionSortTime(right) - sessionSortTime(left))
-    .slice(0, args.limit)
+  return sortSessionsByRecency(sessions.values()).slice(0, args.limit)
 }
 
 /** Pure membership enumeration; pruning and ranking remain execution decisions. */
@@ -282,6 +293,7 @@ export async function prepareScopeScan(
         scopePaths,
         limit: args.limit,
         scopeOnly: scopeOnlyScan(args.options),
+        excludeArchivedClaude: args.options.includeArchived !== true,
         signal: args.options.signal
       },
       issueLimit

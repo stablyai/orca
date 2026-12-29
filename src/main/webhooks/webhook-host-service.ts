@@ -22,6 +22,8 @@ import type {
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import { checkWebhookCalls, webhookCallText } from './webhook-call-inspection'
+import { isSettledWebhookCall } from './webhook-call-outcomes'
+import { WebhookCallEnds, type WebhookEndReporter } from './webhook-call-ends'
 import { WebhookRecoverySweep } from './webhook-recovery-sweep'
 import { WebhookCallRuns, type WebhookCallRunsDeps } from './webhook-call-runs'
 import {
@@ -33,7 +35,7 @@ import {
 import { WebhookHooks } from './webhook-hooks'
 import { webhookNoticeText } from './webhook-notice-text'
 import { WebhookHostLedger } from './webhook-host-ledger'
-import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 
@@ -68,7 +70,7 @@ export type WebhookHostServiceDeps = {
   /** The bot's "couldn't finish" notification, on this computer and paired phones; never an agent turn. */
   notifyOwner: (
     bot: Bot,
-    automation: Pick<Automation, 'name'>,
+    automation: Pick<Automation, 'name' | 'bot'>,
     notice: { title: string; body: string }
   ) => void
   runForEvent: (
@@ -82,6 +84,7 @@ export type WebhookHostServiceDeps = {
 
 export class WebhookHostService {
   private readonly ledger: WebhookHostLedger
+  private readonly ends: WebhookCallEnds
   private readonly routes: WebhookCloudCalls
   private readonly hooks: WebhookHooks
   private readonly runs: WebhookCallRuns
@@ -91,6 +94,7 @@ export class WebhookHostService {
 
   constructor(private readonly deps: WebhookHostServiceDeps) {
     this.ledger = new WebhookHostLedger(deps.userDataPath, deps.account, deps.newerAgentBotIds)
+    this.ends = new WebhookCallEnds(this.ledger)
     this.routes = deps.routes ?? webhookCloudCalls(deps.cloud)
     this.hooks = new WebhookHooks({
       ledger: this.ledger,
@@ -148,9 +152,13 @@ export class WebhookHostService {
     return this.deps.cloud()?.cloudFeatures()?.has(CLOUD_WEBHOOKS_FEATURE) ?? true
   }
 
-  /** A hello was answered: drop hooks deleted while this host was away. */
-  helloAnswered(answer: { webhookTombstones?: string[] }): void {
+  /** A hello was answered: drop hooks deleted while this host was away, and say which calls are over. */
+  helloAnswered(answer: { webhookTombstones?: string[] }, endsTo: WebhookEndReporter): void {
     this.hooks.dropTombstoned(answer.webhookTombstones ?? [])
+    // This account may have signed in after the start, whose pass then saw none of its calls.
+    this.ledger.prune(Date.now(), isSettledWebhookCall)
+    this.sweep.arm()
+    this.ends.reportTo(endsTo)
     if (this.advertised()) {
       void this.hooks.retryNow()
     }

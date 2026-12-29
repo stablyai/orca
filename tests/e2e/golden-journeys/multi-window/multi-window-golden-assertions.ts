@@ -176,7 +176,7 @@ function findOwnershipViolations(
 
   for (const snap of snapshots) {
     if (snap.windowKind === 'tab') {
-      // J6: a tab window only draws the single workspace whose groups it claims.
+      // A tab window only draws the single workspace whose groups it claims.
       if (snap.drawnWorkspaces.length > 1) {
         violations.push(
           `tab window "${snap.windowKey}" draws multiple workspaces: ${snap.drawnWorkspaces.join(', ')}`

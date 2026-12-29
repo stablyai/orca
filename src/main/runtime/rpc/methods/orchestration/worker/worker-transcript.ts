@@ -1,10 +1,10 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   ORCHESTRATION_WORKER_TRANSCRIPT_METHOD,
   type OrchestrationWorkerTranscript,
   type OrchestrationWorkerTranscriptResult
-} from '../../../../../../shared/orchestration/workers/orchestration-worker-transcript'
-import { WorkerTranscriptParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+} from '#shared/orchestration/workers/orchestration-worker-transcript'
+import { WorkerTranscriptParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
   readWorkerResumeSession,
@@ -33,10 +33,14 @@ export const ORCHESTRATION_WORKER_TRANSCRIPT_METHODS = [
     access: { kind: 'localOnly', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTranscriptParams,
     // Read only: opening a worker whose terminal is gone shows what it did, never restarts it.
     handler: (params, { runtime }): OrchestrationWorkerTranscriptResult => ({
-      transcript: readWorkerTranscript(runtime.getOrchestrationDb(), params.dispatch)
+      transcript: readWorkerTranscript(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        params.dispatch
+      )
     })
   })
 ]

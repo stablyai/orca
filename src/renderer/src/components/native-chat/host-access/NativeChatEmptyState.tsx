@@ -85,7 +85,13 @@ export function NativeChatEmptyState({
           </div>
           <p className="text-sm font-medium text-chat-foreground-strong">{copy.title}</p>
           {copy.subtitle ? (
-            <p className="max-w-sm text-balance text-xs text-chat-foreground-faint">
+            <p
+              className={cn(
+                'max-w-sm text-balance text-xs text-chat-foreground-faint',
+                // A bot's SOUL.md paragraph can run long; its home chat shows only a summary.
+                shownPersona && 'line-clamp-3 wrap-anywhere'
+              )}
+            >
               {copy.subtitle}
             </p>
           ) : null}

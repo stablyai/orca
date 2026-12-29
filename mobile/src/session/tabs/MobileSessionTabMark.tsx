@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Image } from 'react-native'
 import { File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileSessionTabRow } from './mobile-session-tab-rows'

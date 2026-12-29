@@ -10,6 +10,7 @@ import {
   resolveMobileNativeChat,
   type MobileNativeChatTab
 } from '../../conversation/mobile-native-chat-eligibility'
+import { isRecord } from '../../../../../../src/shared/validation/record'
 
 // Bump when a stored shape changes: other versions read as a miss.
 export const STORED_TRANSCRIPT_VERSION = 1
@@ -24,7 +25,7 @@ export type StoredTerminalChatTranscript = {
   beforeOffset: number | null
 }
 
-// Only the journal: what the agent is doing now (K1) comes from the live read.
+// Only the journal: what the agent is doing now comes from the live read.
 export type StoredStructuredJournal = Pick<
   StructuredAgentSessionState,
   'epoch' | 'cursor' | 'fence' | 'items' | 'submissions' | 'hasOlder'
@@ -82,10 +83,6 @@ export function chatTranscriptStoreKey(identity: string): string {
   return `transcript:${bytesToHex(sha256(identity))}`
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function readStoredValue(raw: string): StoredChatTranscript | null {
   const value = decodeDeviceStoreValue(raw)
   if (!isRecord(value) || value.v !== STORED_TRANSCRIPT_VERSION) {
@@ -110,8 +107,8 @@ function readStoredValue(raw: string): StoredChatTranscript | null {
   return null
 }
 
-// What this document knows the store holds per identity: a read in flight, or its answer.
-const known = new Map<string, Promise<StoredChatTranscript | null>>()
+// Evicting a decoded copy must never retire an unrelated read in flight.
+const pending = new Map<string, Promise<StoredChatTranscript | null>>()
 const settled = new Map<string, StoredChatTranscript | null>()
 
 /** Records what the store now holds for a chat, as a write leaves it. */
@@ -119,7 +116,7 @@ export function rememberStoredChatTranscript(
   identity: string,
   stored: StoredChatTranscript | null
 ): void {
-  setBoundedScopeCacheEntry(known, identity, Promise.resolve(stored), MAX_KNOWN_TRANSCRIPTS)
+  pending.delete(identity)
   setBoundedScopeCacheEntry(settled, identity, stored, MAX_KNOWN_TRANSCRIPTS)
 }
 
@@ -130,25 +127,35 @@ function storeAvailable(): boolean {
 /** Reads several chats in one store call, as the first paint does for the active tab. */
 export function primeStoredChatTranscripts(identities: readonly string[]): Promise<void> {
   const store = readPageDeviceStore()
-  const unread = identities.filter((identity) => !known.has(identity))
+  const unread = identities.filter((identity) => !settled.has(identity) && !pending.has(identity))
   if (!store?.available() || unread.length === 0) {
     return Promise.resolve()
   }
-  const read = store.read('cache', unread.map(chatTranscriptStoreKey)).then(
-    (result) => (result.status === 'ok' ? result.values : unread.map(() => null)),
-    () => unread.map(() => null)
-  )
+  const keys = unread.map(chatTranscriptStoreKey)
+  // The bridge only times out lost replies for requests with a signal.
+  const load = () =>
+    store.read('cache', keys, new AbortController().signal).then(
+      (result) => (result.status === 'ok' ? result.values : null),
+      () => null
+    )
+  // Retry a failed read once. Only a successful read can establish a missing copy.
+  const read = load().then((values) => values ?? load())
   unread.forEach((identity, at) => {
     const value = read.then((values) => {
+      // A write landed while this read was waiting.
+      if (pending.get(identity) !== value) {
+        return settled.get(identity) ?? null
+      }
+      if (values === null) {
+        pending.delete(identity)
+        return null
+      }
       const raw = values[at]
       const stored = raw ? readStoredValue(raw) : null
-      // A write that landed meanwhile is newer than this read.
-      if (!settled.has(identity)) {
-        rememberStoredChatTranscript(identity, stored)
-      }
-      return settled.get(identity) ?? null
+      rememberStoredChatTranscript(identity, stored)
+      return stored
     })
-    setBoundedScopeCacheEntry(known, identity, value, MAX_KNOWN_TRANSCRIPTS)
+    pending.set(identity, value)
   })
   return read.then(() => undefined)
 }
@@ -163,13 +170,16 @@ export function peekStoredChatTranscript(
   return settled.has(identity) ? (settled.get(identity) ?? null) : undefined
 }
 
-/** The stored copy, reading the store once per identity. */
+/** Readers of one chat share the same pending lookup. */
 export function readStoredChatTranscript(identity: string): Promise<StoredChatTranscript | null> {
   if (!storeAvailable()) {
     return Promise.resolve(null)
   }
-  if (!known.has(identity)) {
+  if (settled.has(identity)) {
+    return Promise.resolve(settled.get(identity) ?? null)
+  }
+  if (!pending.has(identity)) {
     void primeStoredChatTranscripts([identity])
   }
-  return known.get(identity) ?? Promise.resolve(null)
+  return pending.get(identity) ?? Promise.resolve(null)
 }

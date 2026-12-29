@@ -53,10 +53,20 @@ export function findWslHostForDistro(
   return null
 }
 
-function localRepo(catalog: WslMoveCatalog, id: string): Repo | undefined {
+export function localRepo(catalog: Pick<WslMoveCatalog, 'repos'>, id: string): Repo | undefined {
   return catalog.repos.find(
     (repo) => repo.id === id && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
   )
+}
+
+/** Whether this computer still lists the project as its own. */
+export function wslMoveRowIsHere(
+  catalog: Pick<WslMoveCatalog, 'repos' | 'folders'>,
+  ref: WslMoveRowRef
+): boolean {
+  return ref.kind === 'repo'
+    ? localRepo(catalog, ref.id) !== undefined
+    : catalog.folders.some((folder) => folder.id === ref.id && isLocalFolder(folder))
 }
 
 export function wslMoveProjectRows(
@@ -91,7 +101,7 @@ function projectOfWorkspaceKey(key: string): WslMoveRowRef {
 
 /**
  * The projects a blocker names, for "Skip project". Pane keys resolve through the tab that holds
- * them; automation runs and dispatches name no tab, so they resolve to nothing here.
+ * them, chats through their workspace; automation runs and dispatches name no tab, so they resolve to nothing here.
  */
 export function wslMoveBlockerProjects(
   catalog: WslMoveCatalog,
@@ -99,6 +109,13 @@ export function wslMoveBlockerProjects(
   candidates: readonly WslMoveRowRef[]
 ): WslMoveRowRef[] {
   const found = new Map<string, WslMoveRowRef>()
+  const add = (workspaceKey: string): void => {
+    const ref = projectOfWorkspaceKey(workspaceKey)
+    if (candidates.some((c) => c.kind === ref.kind && c.id === ref.id)) {
+      found.set(`${ref.kind}:${ref.id}`, ref)
+    }
+  }
+  blocker.chats?.forEach((chat) => add(chat.workspaceId))
   for (const id of blocker.ids) {
     const tabId = parsePaneKey(id)?.tabId
     if (!tabId) {
@@ -106,10 +123,7 @@ export function wslMoveBlockerProjects(
     }
     for (const [key, tabs] of Object.entries(catalog.unifiedTabsByWorktree)) {
       if (tabs.some((tab) => tab.entityId === tabId || tab.id === tabId)) {
-        const ref = projectOfWorkspaceKey(key)
-        if (candidates.some((c) => c.kind === ref.kind && c.id === ref.id)) {
-          found.set(`${ref.kind}:${ref.id}`, ref)
-        }
+        add(key)
       }
     }
   }
@@ -173,11 +187,13 @@ export function wslMoveProjectOfWorkspace(
   return distro ? { ref, distro } : null
 }
 
-function isLocalRepo(repo: Pick<Repo, 'connectionId' | 'executionHostId'>): boolean {
+export function isLocalRepo(repo: Pick<Repo, 'connectionId' | 'executionHostId'>): boolean {
   return getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
 }
 
-function isLocalFolder(folder: Pick<FolderWorkspace, 'connectionId' | 'executionHostId'>): boolean {
+export function isLocalFolder(
+  folder: Pick<FolderWorkspace, 'connectionId' | 'executionHostId'>
+): boolean {
   return (
     (folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
     !folder.connectionId

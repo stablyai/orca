@@ -10,13 +10,12 @@ import {
   readWebChatMark
 } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 
-export type AgentAttentionTurn = {
-  stateStartedAt: number
-  state?: string
-  sessionBoundary?: boolean
-  restoredUnconfirmed?: boolean
-  stateHistory?: readonly { startedAt: number }[]
-}
+import {
+  agentAttentionTurnAt,
+  type AgentAttentionTurn
+} from '../../../shared/agent-status/presentation/agent-turn-unread'
+
+export { agentAttentionTurnAt }
 
 /** Subject-keyed turn bookkeeping the acknowledgement policy reads; no surface shape here. */
 export type AgentAttentionTurnRecords = {
@@ -24,15 +23,7 @@ export type AgentAttentionTurnRecords = {
   acknowledgedTurnStartedAt: Record<string, number>
 }
 
-/** A session-boundary idle restates the turn it displaced, so it keeps that turn's identity instead of its arrival time. */
-export function agentAttentionTurnAt(entry: AgentAttentionTurn): number {
-  if (entry.state !== 'done' || entry.sessionBoundary !== true) {
-    return entry.stateStartedAt
-  }
-  return entry.stateHistory?.at(-1)?.startedAt ?? 0
-}
-
-export function readAgentAttentionTurnStartedAt(
+function readAgentAttentionTurnStartedAt(
   records: Pick<AgentAttentionTurnRecords, 'liveTurns'>,
   subjectKey: string
 ): number | null {

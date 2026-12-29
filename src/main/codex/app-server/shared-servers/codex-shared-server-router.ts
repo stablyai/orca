@@ -79,6 +79,10 @@ export class CodexSharedServerRouter {
     return this.owners.has(threadId)
   }
 
+  heldThreads(lease: CodexSharedServerLease): Set<string> {
+    return new Set(this.owners.keys().filter((id) => this.heldByOther(id, lease)))
+  }
+
   heldByOther(threadId: string, lease: CodexSharedServerLease): boolean {
     const owner = this.owners.get(threadId)
     return owner !== undefined && owner !== lease
@@ -181,12 +185,12 @@ export class CodexSharedServerRouter {
     }
   }
 
-  onNotification(method: string, params: unknown): void {
+  onNotification(method: string, params: unknown, replayed = false): void {
     if (method === 'serverRequest/resolved') {
       this.requests?.resolved(params)
     }
     this.discover(method, params)
-    this.route({ kind: 'notification', method, params })
+    this.route({ kind: 'notification', method, params, ...(replayed ? { replayed: true } : {}) })
   }
 
   /** Helper threads this frame hands to its parent's chat. */
@@ -294,6 +298,9 @@ export class CodexSharedServerRouter {
       return
     }
     for (const lease of this.leases()) {
+      if (frame.method === 'skills/changed') {
+        lease.skillGeneration++
+      }
       lease.deliver(frame)
     }
   }

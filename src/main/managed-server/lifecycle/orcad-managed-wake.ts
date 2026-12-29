@@ -78,11 +78,9 @@ export function wakeExpectedOrcadUnderOneFence(
     if (interruptedWakes.has(host)) {
       return { outcome: 'fenced' }
     }
-    // Record ownership before acquisition, as the wake does: a dropped reply leaves a fence only it can reclaim.
-    const token = randomUUID()
-    interruptedWakes.set(host, token)
-    const result = await withOrcadActivationLock(
+    return underReclaimableFence(
       options,
+      host,
       async (): Promise<OrcadManagedWake | { outcome: 'replan' }> => {
         if ((await readOrcadActivationRecord(options)).active !== expectActive) {
           return { outcome: 'replan' }
@@ -94,14 +92,50 @@ export function wakeExpectedOrcadUnderOneFence(
         const identity = await resolveOrcadSlotIdentity(options, expectActive)
         return { outcome: 'started', readiness: await ensureOrcadSlotServing(options, identity) }
       },
-      (): OrcadManagedWake => ({ outcome: 'fenced' }),
-      token
+      (): OrcadManagedWake => ({ outcome: 'fenced' })
     )
-    if (interruptedWakes.get(host) === token) {
-      interruptedWakes.delete(host)
-    }
-    return result
   })
+}
+
+/** Host-state work between wakes. A dropped link leaves its fence behind, so the next run or wake can reclaim it. */
+export function withReclaimableOrcadFence<T>(
+  options: OrcadSlotOptions,
+  run: () => Promise<T>,
+  held: () => T
+): Promise<T> {
+  return serializedWake(options, async (host) => {
+    if (interruptedWakes.has(host) && (await interruptedRunSettled(options))) {
+      await releaseOwnInterruptedWakeFence(options, host)
+    }
+    // Still ours but unresolved: a new token here would lose the only claim to that fence.
+    if (interruptedWakes.has(host)) {
+      return held()
+    }
+    return underReclaimableFence(options, host, run, held)
+  })
+}
+
+async function underReclaimableFence<T>(
+  options: OrcadSlotOptions,
+  host: string,
+  run: () => Promise<T>,
+  held: () => T
+): Promise<T> {
+  // Record ownership before acquisition: dropped replies can leave fences only this token can reclaim.
+  const token = randomUUID()
+  interruptedWakes.set(host, token)
+  const result = await withOrcadActivationLock(options, run, held, token)
+  if (interruptedWakes.get(host) === token) {
+    interruptedWakes.delete(host)
+  }
+  return result
+}
+
+/** An unverifiable slot may still be mid-launch under the dropped fence. */
+async function interruptedRunSettled(options: OrcadSlotOptions): Promise<boolean> {
+  const { active } = await readOrcadActivationRecord(options)
+  const liveness = active ? await slotLiveness(options, orcadSlotDir(options, active)) : null
+  return liveness === null || liveness === 'LIVE' || orcadLivenessProvenExited(liveness)
 }
 
 /**
@@ -170,11 +204,9 @@ async function wakeAfterPrior(
       return recovered
     }
   }
-  // Record ownership before acquisition: dropped replies can leave fences only this token can reclaim.
-  const token = randomUUID()
-  interruptedWakes.set(host, token)
-  const result = await withOrcadActivationLock(
+  return underReclaimableFence(
     options,
+    host,
     async (): Promise<OrcadManagedGatedWake> => {
       // Other clients may change the active slot; reread under the fence.
       const active = (await readOrcadActivationRecord(options)).active
@@ -188,13 +220,8 @@ async function wakeAfterPrior(
       onStarting()
       return { outcome: 'started', readiness: await ensureOrcadSlotServing(options, identity) }
     },
-    (): OrcadManagedWake => ({ outcome: 'fenced' }),
-    token
+    (): OrcadManagedWake => ({ outcome: 'fenced' })
   )
-  if (interruptedWakes.get(host) === token) {
-    interruptedWakes.delete(host)
-  }
-  return result
 }
 
 /** Recover abandoned journals under stale, previous-boot or proven-exited fences; busy runs retain ownership. */

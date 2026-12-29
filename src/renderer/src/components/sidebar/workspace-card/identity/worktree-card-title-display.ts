@@ -1,4 +1,5 @@
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 
 type WorktreeCardTitleDisplayInput = {
   storedDisplayName: string | null | undefined
@@ -10,20 +11,9 @@ type WorktreeCardTitleDisplayInput = {
   reviewTitle?: string | null
 }
 
-function normalizeComparableTitle(value: string | null | undefined): string | null {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : null
-}
-
 function normalizeTitle(value: string | null | undefined): string | null {
   const trimmed = value?.trim()
-  if (!trimmed) {
-    return null
-  }
-  if (/^(Loading .+|.+ details unavailable)$/i.test(trimmed)) {
-    return null
-  }
-  return trimmed
+  return trimmed ? trimmed : null
 }
 
 function isBranchTitle(
@@ -47,8 +37,8 @@ export function getWorktreeCardTitleDisplay({
   issueTitle,
   reviewTitle
 }: WorktreeCardTitleDisplayInput): string {
-  const normalizedStoredDisplayName = normalizeComparableTitle(storedDisplayName)
-  const normalizedBranchName = normalizeComparableTitle(branchName)
+  const normalizedStoredDisplayName = normalizeTitle(storedDisplayName)
+  const normalizedBranchName = normalizeTitle(branchName)
   const visibleStoredDisplayName = coerceWorktreeCardVisibleTitle(storedDisplayName)
 
   if (!normalizedBranchName) {
@@ -64,7 +54,7 @@ export function getWorktreeCardTitleDisplay({
     return visibleStoredDisplayName
   }
 
-  // Prefer confirmed task/review subjects; branch identity remains available in details.
+  // Prefer confirmed task and review subjects over generated branch titles.
   return (
     normalizeTitle(linearIssueTitle) ??
     normalizeTitle(jiraIssueTitle) ??
@@ -72,4 +62,13 @@ export function getWorktreeCardTitleDisplay({
     normalizeTitle(reviewTitle) ??
     (normalizedStoredDisplayName ? visibleStoredDisplayName : '')
   )
+}
+
+/** A worker's latest instruction may differ from the task shown in the sidebar. */
+export function lineIdentityNotes({
+  visibleCardTitle: title,
+  lineTask
+}: Pick<WorktreeCardController, 'visibleCardTitle' | 'lineTask'>): string[] {
+  const task = lineTask?.latest ?? lineTask?.title
+  return task && task !== title ? [task] : []
 }

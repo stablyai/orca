@@ -22,11 +22,3 @@ export function retireCodexPaneTranscripts(
   }
   settleRetiredRolloutReads(paneKey)
 }
-
-/** Drops a lost Codex owner's children, lead and questions; a replacement process may reuse the pane. */
-export function discardCodexPaneOwner(state: HookListenerState, paneKey: string): void {
-  state.codexSubagentRosterByPaneKey.delete(paneKey)
-  state.codexLeadStateByPaneKey.delete(paneKey)
-  state.codexAsyncQuestionsByPaneKey.delete(paneKey)
-  settleRetiredRolloutReads(paneKey)
-}

@@ -27,10 +27,6 @@ function createCommentBlockCounts(): RichMarkdownCommentBlockCounts {
   return { nodes: new WeakMap(), separators: new WeakMap() }
 }
 
-export function buildRichMarkdownCommentBlocks(editor: Editor): RichMarkdownCommentBlock[] {
-  return buildCommentBlocksWithCounts(editor, createCommentBlockCounts())
-}
-
 function buildCommentBlocksWithCounts(
   editor: Editor,
   counts: RichMarkdownCommentBlockCounts

@@ -1,4 +1,5 @@
 import type { PluginErrorCode } from '../../../../shared/plugins/frames/plugin-protocol'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { PluginHostCallError, PluginRuntimeCallError } from './plugin-host-call-scope'
@@ -54,7 +55,7 @@ export function pluginRuntimeFailure(error: unknown): unknown {
   ) {
     return error
   }
-  const detail = error instanceof Error ? error.message : String(error)
+  const detail = errorMessage(error)
   // The runtime answers a code (`selector_not_found`); some refusals arrive as a bare message.
   const code =
     error instanceof Error && 'code' in error && typeof error.code === 'string'

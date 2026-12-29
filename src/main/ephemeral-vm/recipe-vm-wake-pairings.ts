@@ -20,7 +20,3 @@ export function noteRecipeVmWakePairing(
 export function latestRecipeVmWake(environmentId: string): RecipeVmWake | undefined {
   return wakes.get(environmentId)
 }
-
-export function recipeVmWakePairing(environmentId: string): number | undefined {
-  return wakes.get(environmentId)?.pairingRevision
-}

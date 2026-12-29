@@ -29,10 +29,16 @@ export type MobileNativeChatDrawn = {
   heights?: ReadonlyMap<string, MeasuredRowHeight>
 }
 
-type SavedPlace = Omit<MobileNativeChatDrawn, 'scope'> & { place: MobileNativeChatReadingUnit[] }
+export type MobileNativeChatSavedPlace = Omit<MobileNativeChatDrawn, 'scope'> & {
+  place: MobileNativeChatReadingUnit[]
+}
 
 // One chat view serves every tab, so each chat's place lives here, for the page's lifetime.
-const savedPlaces = new Map<string, SavedPlace>()
+const savedPlaces = new Map<string, MobileNativeChatSavedPlace>()
+
+/** Where the reader left this chat away from its tail; undefined while they follow it. */
+export const savedMobileNativeChatPlace = (scope: string): MobileNativeChatSavedPlace | undefined =>
+  savedPlaces.get(scope)
 
 /** The rows a chat drew when the reader left it away from its tail, so its place can be put back. */
 export function savedMobileNativeChatDrawn(scope: string): MobileNativeChatDrawn | null {
@@ -58,6 +64,7 @@ export function clearSavedMobileNativeChatHeights(): void {
 
 type Committed = {
   first: number
+  heldAt: number
   last?: number
   n: number
   keys: readonly string[]
@@ -78,56 +85,61 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
   onEndDistance: (fromEnd: number, byReader: boolean) => void
   onPlaceRestored: (scope: string) => void
 }): {
-  notePlace: (scroller: S) => void
+  notePlace: (scroller: S, rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>) => void
   keepPlace: (scroller: S, force?: boolean) => boolean
   forgetPlace: () => void
 } {
   const { latest, roots, isFollowing, resting, write, setDrawn } = args
   const { onEndDistance, onPlaceRestored } = args
   const place = useRef<MobileNativeChatReadingUnit[] | null>(null)
+  const notedTop = useRef(0)
   // The chat whose place `place` holds; until its saved place is put back, nothing may overwrite it.
   const placedScope = useRef<string | null>(null)
   const placedLayout = useRef(latest.current.layoutKey)
 
   // Keep one reading anchor so whole-pixel corrections cannot accumulate rounding drift.
   const notePlace = useCallback(
-    (s: S) => {
+    (s: S, rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>) => {
       const { rowKeys, layoutKey, keys, indexOf, first, n, last = n, heights } = latest.current
       if (placedScope.current !== rowKeys.scope) {
         return
       }
-      place.current = isFollowing() ? null : mobileNativeChatReadingPlace(s, rowKeys)
-      placedLayout.current = layoutKey
-      if (place.current) {
-        // A return draws a bounded window around the place, not every row drawn while scrolling.
-        const head = mobileNativeChatRowAbove(s, DRAW_AHEAD_SCREENS * s.clientHeight)
-        const from = Math.max(first, indexOf.get(head ?? '') ?? first)
-        const tailKey = last < n ? { lastKey: keys[last - 1] ?? null } : {}
-        // Share the height map reference (O(1) per scroll event) tagged with layoutKey so stale layouts ignore it.
-        const savedHeights = last < n && heights && heights.size > 0 ? { layoutKey, heights } : {}
-        const saved: SavedPlace = {
-          firstKey: keys[from] ?? null,
-          count: n - from,
-          ...tailKey,
-          ...savedHeights,
-          place: place.current
-        }
-        setBoundedScopeCacheEntry(savedPlaces, rowKeys.scope, saved, MAX_CACHED_TRANSCRIPTS)
-        const drawnFrom = keys[first]
-        if (drawnFrom !== undefined) {
-          // Anchor a sliding window to its first drawn row so arriving rows extend below a parked reader.
-          setDrawn((was) => {
-            const anchored =
-              was.scope === rowKeys.scope &&
-              was.firstKey !== null &&
-              (indexOf.has(was.firstKey) || indexOf.has(rowKeys.current(was.firstKey) ?? ''))
-            return anchored
-              ? was
-              : { scope: rowKeys.scope, firstKey: drawnFrom, count: n - first, ...tailKey }
-          })
-        }
-      } else {
+      if (isFollowing()) {
+        place.current = null
+        placedLayout.current = layoutKey
         savedPlaces.delete(rowKeys.scope)
+        return
+      }
+      const view = s.getBoundingClientRect()
+      place.current = mobileNativeChatReadingPlace(s, rowKeys, rowBox, view)
+      notedTop.current = s.scrollTop
+      placedLayout.current = layoutKey
+      // A return draws a bounded window around the place, not every row drawn while scrolling.
+      const head = mobileNativeChatRowAbove(s, DRAW_AHEAD_SCREENS * s.clientHeight, rowBox, view)
+      const from = Math.max(first, indexOf.get(head ?? '') ?? first)
+      const tailKey = last < n ? { lastKey: keys[last - 1] ?? null } : {}
+      // Share the height map reference (O(1) per scroll event) tagged with layoutKey so stale layouts ignore it.
+      const savedHeights = last < n && heights && heights.size > 0 ? { layoutKey, heights } : {}
+      const saved: MobileNativeChatSavedPlace = {
+        firstKey: keys[from] ?? null,
+        count: n - from,
+        ...tailKey,
+        ...savedHeights,
+        place: place.current
+      }
+      setBoundedScopeCacheEntry(savedPlaces, rowKeys.scope, saved, MAX_CACHED_TRANSCRIPTS)
+      const drawnFrom = keys[first]
+      if (drawnFrom !== undefined) {
+        // Anchor a sliding window to its first drawn row so arriving rows extend below a parked reader.
+        setDrawn((was) => {
+          const anchored =
+            was.scope === rowKeys.scope &&
+            was.firstKey !== null &&
+            (indexOf.has(was.firstKey) || indexOf.has(rowKeys.current(was.firstKey) ?? ''))
+          return anchored
+            ? was
+            : { scope: rowKeys.scope, firstKey: drawnFrom, count: n - first, ...tailKey }
+        })
       }
     },
     [isFollowing, latest, setDrawn]
@@ -149,6 +161,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       }
       place.current = saved.place
       write(s, s.scrollTop + drift)
+      notedTop.current = s.scrollTop
       setDrawn((was) => {
         if (was.scope === scope) {
           return was
@@ -165,7 +178,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
 
   const keepPlace = useCallback(
     (s: S, force = false): boolean => {
-      const { rowKeys, n, layoutKey } = latest.current
+      const { rowKeys, n, layoutKey, heldAt } = latest.current
       if (placedScope.current !== rowKeys.scope) {
         // An empty chat shown meanwhile must not leave the last one placed, or a return would overwrite it.
         placedScope.current = null
@@ -176,8 +189,15 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       }
       const held = place.current
       const regrouped = placedLayout.current !== layoutKey
-      if (!held || isFollowing() || !(regrouped || resting() || force)) {
+      if (!held?.length || isFollowing()) {
         notePlace(s)
+        return false
+      }
+      if (!regrouped && !resting() && !force) {
+        // A prepend alone must not pick a new anchor. A layout write can absorb the last scroll event.
+        if (heldAt === 0 || Math.abs(s.scrollTop - notedTop.current) >= 0.5) {
+          notePlace(s)
+        }
         return false
       }
       const drift = mobileNativeChatReadingDrift(held, s, rowKeys, roots)

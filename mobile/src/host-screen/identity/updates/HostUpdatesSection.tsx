@@ -9,6 +9,7 @@ import {
 import {
   agentCliUpdateBusy,
   agentCliUpdateHostRows,
+  agentCliUpdateOfferedRow,
   agentCliUpdateStartable,
   type AgentCliUpdateHostRow
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
@@ -19,10 +20,10 @@ import { useRpcClientContext } from '../../../transport/connection/client-contex
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { LIST_LEADING_INSET, ListRow } from '../../../components/list/ListGroup'
 import { OrcaLogo } from '../../../components/icons/OrcaLogo'
-import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { MobileBotTextButton } from '../../../bots/core/MobileBotTextButton'
 import { hostManualUpdateSteps } from '../../../host-descriptors/host-manual-update-steps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -70,7 +71,7 @@ export function HostUpdatesSection(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copyAnnouncement } = useMobileCopyFeedback()
   // The host route already read status; reusing its gates keeps the last version across a drop.
   const { desktopAppVersion, hostCapabilities, hostPlatform, hostUpdateSupport } =
     useHostProtocolGates()
@@ -142,7 +143,8 @@ export function HostUpdatesSection(props: {
       shownRef.current = false
     }
   }, [])
-  const rows = cliUpdates ? agentCliUpdateHostRows(state) : []
+  const hostRows = cliUpdates ? agentCliUpdateHostRows(state) : []
+  const rows = hostRows.map(agentCliUpdateOfferedRow)
   // An update that landed on this visit keeps its place in the list as "Updated to".
   const listed = cliUpdates
     ? AGENT_CLI_UPDATE_AGENTS.flatMap((agent): ListedCli[] => {
@@ -180,12 +182,11 @@ export function HostUpdatesSection(props: {
   }
   const startRun = (agent: AgentCliUpdateAgent) => runUpdates([agent])
   const copy = (command: string) => {
-    void clipboard.writeText(command).then(
-      () => props.showToast(t('host.updates.commandCopied', 'Command copied')),
-      () => props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
+    void copyText(command, () =>
+      props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
     )
   }
-  const failureRow = rows.find((row) => row.agent === failureAgent)
+  const failureRow = hostRows.find((row) => row.agent === failureAgent)
   const failure: HostAgentCliUpdateFailure | null =
     failureRow?.run?.phase === 'failed'
       ? {
@@ -277,6 +278,7 @@ export function HostUpdatesSection(props: {
   }
   return (
     <>
+      {copyAnnouncement}
       <SettingsSection
         title={t('host.updates.title', 'Updates')}
         separatorInset={LIST_LEADING_INSET}
@@ -343,6 +345,7 @@ export function HostUpdatesSection(props: {
             online={online}
             onUpdate={() => startRun(row.agent)}
             onCopy={copy}
+            copiedCommand={copiedText}
             onOpenFailure={() => setFailureAgent(row.agent)}
           />
         ))}
@@ -355,6 +358,7 @@ export function HostUpdatesSection(props: {
         online={online}
         onClose={() => setFailureAgent(null)}
         onCopy={copy}
+        copiedCommand={copiedText}
         onTryAgain={(agent) => {
           setFailureAgent(null)
           startRun(agent)

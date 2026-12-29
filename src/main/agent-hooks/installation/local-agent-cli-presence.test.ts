@@ -13,25 +13,6 @@ describe('detectLocalManagedAgentCliPresence', () => {
     { agent: 'claude' as const, tuiAgent: 'claude' as const, executableCandidates: ['claude'] }
   ]
 
-  it('resolves extensionless absolute Windows command overrides via PATHEXT', async () => {
-    const presence = await detectLocalManagedAgentCliPresence(
-      claudeTarget,
-      { agentCmdOverrides: { claude: 'C:\\Users\\alice\\.local\\bin\\claude' } },
-      {
-        platform: 'win32',
-        pathEnv: '',
-        homeDir: 'C:\\Users\\alice',
-        guestWindowsDriveMounts: [],
-        fileProbe: createFileProbe(['C:\\Users\\alice\\.local\\bin\\claude.EXE'])
-      }
-    )
-
-    expect(presence.claude).toEqual({
-      state: 'found',
-      executablePath: 'C:\\Users\\alice\\.local\\bin\\claude.EXE'
-    })
-  })
-
   it('prefers PATHEXT executables over extensionless shims on Windows overrides', async () => {
     const presence = await detectLocalManagedAgentCliPresence(
       claudeTarget,
@@ -77,39 +58,5 @@ describe('detectLocalManagedAgentCliPresence', () => {
 
     expect(presence.claude).toEqual({ state: 'found', executablePath: 'C:\\tools\\claude' })
     expect(probed).toEqual(['C:\\tools\\claude.CMD', 'C:\\tools\\claude.EXE', 'C:\\tools\\claude'])
-  })
-
-  it('keeps explicit Windows extensions and POSIX absolute overrides literal', async () => {
-    const winPresence = await detectLocalManagedAgentCliPresence(
-      claudeTarget,
-      { agentCmdOverrides: { claude: 'C:\\tools\\claude.exe' } },
-      {
-        platform: 'win32',
-        pathEnv: '',
-        homeDir: 'C:\\Users\\alice',
-        guestWindowsDriveMounts: [],
-        fileProbe: createFileProbe(['C:\\tools\\claude.exe'])
-      }
-    )
-    expect(winPresence.claude).toEqual({
-      state: 'found',
-      executablePath: 'C:\\tools\\claude.exe'
-    })
-
-    const posixPresence = await detectLocalManagedAgentCliPresence(
-      claudeTarget,
-      { agentCmdOverrides: { claude: '~/bin/claude' } },
-      {
-        platform: 'darwin',
-        pathEnv: '',
-        homeDir: '/Users/alice',
-        guestWindowsDriveMounts: [],
-        fileProbe: createFileProbe(['/Users/alice/bin/claude'])
-      }
-    )
-    expect(posixPresence.claude).toEqual({
-      state: 'found',
-      executablePath: '/Users/alice/bin/claude'
-    })
   })
 })

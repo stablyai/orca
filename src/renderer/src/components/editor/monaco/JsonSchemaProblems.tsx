@@ -102,11 +102,10 @@ export function JsonSchemaProblems({
           aria-label={label}
           className="w-96"
           onCloseAutoFocus={(event) => {
-            const shouldFocus = pendingJumpFocusRef.current
-            pendingJumpFocusRef.current = false
-            if (event.defaultPrevented || !shouldFocus) {
+            if (!pendingJumpFocusRef.current) {
               return
             }
+            pendingJumpFocusRef.current = false
             event.preventDefault()
             instance?.focus()
           }}

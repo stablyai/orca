@@ -2,18 +2,19 @@
 // connector, later an official server), in its natural category; Composio's apps in a section of
 // their own. A new MCP app is one BOT_MCP_APPS entry and its logo in BotAppBrandLogo.
 import { translate } from '@/i18n/i18n'
-import type { BotConnector } from '../bot-connectors'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import type { BotConnector } from '../connectors/bot-connectors'
 import {
   BOT_APP_CATEGORIES,
   BOT_MCP_APPS,
   type BotAppCategory,
   type BotMcpApp
-} from '../../../../../shared/bots/bot-mcp-apps'
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import {
   COMPOSIO_CURATED_APPS,
   type ComposioCuratedApp
 } from '../../../../../shared/composio/composio-curated-apps'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
 export type { BotAppCategory }
 export { BOT_APP_CATEGORIES }
@@ -59,6 +60,7 @@ export type BotDirectApp = { category: BotAppCategory; composio?: readonly strin
 export const DIRECT_APPS: readonly BotDirectApp[] = [
   { route: 'connector', connector: 'github', category: 'coding', composio: ['github'] },
   { route: 'connector', connector: 'slack', category: 'chat', composio: ['slack'] },
+  { route: 'connector', connector: 'teams', category: 'chat' },
   { route: 'connector', connector: 'discord', category: 'chat', composio: ['discord'] },
   { route: 'connector', connector: 'telegram', category: 'chat' },
   { route: 'connector', connector: 'imessage', category: 'chat' },
@@ -92,6 +94,8 @@ export function directAppLine(app: BotDirectApp): string {
       return translate('bots.apps.line.slack', 'Messages and mentions')
     case 'discord':
       return translate('bots.apps.line.discord', 'Channels, threads, and direct messages')
+    case 'teams':
+      return translate('bots.apps.line.teams', 'Channels, threads, and direct messages')
     case 'imessage':
       return translate('bots.imessage.description', 'Chat through iMessage on a Mac.')
     case 'telegram':
@@ -123,6 +127,6 @@ export function curatedComposioApps(connected: ReadonlySet<string>): ComposioCur
 }
 
 export function matchesAppQuery(query: string, ...texts: string[]): boolean {
-  const needle = query.trim().toLocaleLowerCase()
-  return !needle || texts.some((text) => text.toLocaleLowerCase().includes(needle))
+  const needle = foldSearchText(query.trim())
+  return !needle || texts.some((text) => foldSearchText(text).includes(needle))
 }

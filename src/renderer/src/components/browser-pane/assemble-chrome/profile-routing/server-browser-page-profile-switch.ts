@@ -11,7 +11,7 @@ export function switchServerBrowserPageProfile(
   browserPageId: string,
   profileId: string
 ): Promise<BrowserTabSetProfileResult> {
-  return callRuntimeRpc<BrowserTabSetProfileResult>(
+  return callRuntimeRpc(
     { kind: 'environment', environmentId },
     'browser.tabSetProfile',
     { page: browserPageId, profileId },

@@ -1,3 +1,5 @@
+import type { TaskPageGroups } from '../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 
@@ -9,20 +11,25 @@ import type {
 } from '../../../../../shared/linear/project-types'
 
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
-import type { TaskPageLinearContextStatePreludeModel } from './use-task-page-linear-context-state'
 
-export function useTaskPageLinearContextActions(model: TaskPageLinearContextStatePreludeModel) {
+export function useTaskPageLinearContextActions(
+  groups: Pick<
+    TaskPageGroups,
+    'linearDetail' | 'linearView' | 'linearProject' | 'linearCustomViews'
+  >
+) {
+  const { clearSelectedLinearIssue } = groups.linearDetail
+  const { setLinearMode } = groups.linearView
   const {
-    setTaskResumeState,
-    clearSelectedLinearIssue,
-    setLinearMode,
     setSelectedLinearProject,
     setSelectedLinearProjectDetail,
     setLinearProjectTab,
     setLinearProjectIssuesResult,
     setLinearProjectIssueLimit,
     setLinearProjectIssuePage,
-    setLinearProjectIssueLoadingTargetPage,
+    setLinearProjectIssueLoadingTargetPage
+  } = groups.linearProject
+  const {
     setLinearCustomViewIssuesResult,
     setSelectedLinearCustomView,
     setLinearProjectParentView,
@@ -30,7 +37,8 @@ export function useTaskPageLinearContextActions(model: TaskPageLinearContextStat
     setLinearCustomViewIssuePage,
     setLinearCustomViewIssueLoadingTargetPage,
     setLinearCustomViewProjectsResult
-  } = model
+  } = groups.linearCustomViews
+  const { setTaskResumeState } = appStoreActions
   const selectLinearMode = useCallback(
     (mode: LinearMode) => {
       clearSelectedLinearIssue()
@@ -209,15 +217,5 @@ export function useTaskPageLinearContextActions(model: TaskPageLinearContextStat
       setTaskResumeState
     ]
   )
-  const nextModel = model as typeof model & {
-    selectLinearMode: typeof selectLinearMode
-    openLinearProjectContext: typeof openLinearProjectContext
-    openLinearCustomViewContext: typeof openLinearCustomViewContext
-  }
-  nextModel.selectLinearMode = selectLinearMode
-  nextModel.openLinearProjectContext = openLinearProjectContext
-  nextModel.openLinearCustomViewContext = openLinearCustomViewContext
-  return nextModel
+  return { selectLinearMode, openLinearProjectContext, openLinearCustomViewContext }
 }
-
-export type TaskPageLinearContextActionsModel = ReturnType<typeof useTaskPageLinearContextActions>

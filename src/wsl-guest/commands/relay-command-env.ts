@@ -1,7 +1,5 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { gitCredentialPromptGuardEnv } from '../../shared/git/commands/git-credential-prompt-env'
-import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../shared/git/commands/git-output-locale'
 
 const POSIX_RELAY_PATH_FALLBACKS = ['/usr/local/bin', '/opt/homebrew/bin', '/usr/bin', '/bin']
 const WINDOWS_RELAY_PATH_FALLBACKS = [
@@ -147,26 +145,11 @@ export function buildRelayCommandEnv(
     segments.add(segment)
   }
 
-  return {
+  const env: NodeJS.ProcessEnv = {
     ...baseEnv,
     [key]: [...segments].join(delimiter)
   }
-}
-
-// Pin English UTF-8 for machine-parsed git stderr/progress; translated output breaks matching (#7808).
-export function buildRelayGitEnv(
-  baseEnv: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
-): NodeJS.ProcessEnv {
-  return { ...buildRelayCommandEnv(baseEnv, platform), ...UNTRANSLATED_GIT_OUTPUT_ENV }
-}
-
-/** Env for unattended Git RPCs, which have no terminal that can answer auth UI. */
-export function buildRelayUnattendedGitEnv(
-  baseEnv: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
-): NodeJS.ProcessEnv {
-  // GCM can open OAuth UI without usable stdin; unattended RPCs must suppress it.
-  const env = gitCredentialPromptGuardEnv(buildRelayGitEnv(baseEnv, platform), platform)
+  // Launcher uses BUN_BE_BUN=1 for non-AOT standalone orcad; leaking it turns Bun-compiled CLIs into Bun.
+  delete env.BUN_BE_BUN
   return env
 }

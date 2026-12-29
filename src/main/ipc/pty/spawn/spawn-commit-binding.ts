@@ -37,7 +37,7 @@ export async function savePtySpawnPaneBinding(
   const swapHostId = personWorkspacePartition(binding.worktreeId) ?? undefined
   try {
     const persisted = replaced
-      ? await store.persistPtyBinding(
+      ? await store.parts.ptyBindings.persistPtyBinding(
           swapReplacedPaneBinding(store, binding, replaced, swapHostId),
           swapHostId
         )

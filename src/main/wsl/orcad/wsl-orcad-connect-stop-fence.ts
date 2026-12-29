@@ -1,8 +1,9 @@
 /**
- * E9 for a no-boot connect: its running check passes once, then deploy and launch run many guest
- * commands. A stop proven meanwhile (a running list omits the distro) fences every later spawn, so
- * the connect fails instead of booting the distro again. A stop note that proves nothing (a holder,
- * link or loop ended) only makes the next spawn prove the distro runs first, like an unasked death.
+ * Keeps a no-boot connect from booting the distro: its running check passes once, then deploy and
+ * launch run many guest commands. A stop proven meanwhile (a running list omits the distro) fences
+ * every later spawn, so the connect fails instead of booting the distro again. A stop note that
+ * proves nothing (a holder, link or loop ended) only makes the next spawn prove the distro runs
+ * first, like an unasked death.
  */
 import { onWslDistroGateNote } from '../discovery/wsl-background-distro-gate'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
@@ -10,10 +11,13 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import type { WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
+import type { WslOrcadConnectIntent } from './wsl-orcad-connection-status'
+import { openWslSetUpStopFence } from './wsl-orcad-set-up-stop-fence'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
 import {
   assertNoUnprovenWslStop,
   assertRunningPastUnaskedDeaths,
+  proveFencedRunningSince,
   holdBackgroundStopFence,
   noteUnprovenWslStop,
   noteUserConnectRunning
@@ -27,6 +31,11 @@ export type WslConnectStopFence = {
   assertNotStopped(): void
   /** `assertNotStopped`, after a running read past any unproven stop (no wsl.exe that could boot). */
   proveRunning(): Promise<void>
+  /**
+   * Before a wsl.exe: `proveRunning`, then, while a background sequence holds a fence for the
+   * distro, a running list probed after `requestedAt` (a stop nothing reported yet leaves no mark).
+   */
+  proveRunningSince(requestedAt: number): Promise<void>
   /** For a synchronous spawn gate: also refuses while an unproven stop awaits `proveRunning`. */
   assertMaySpawn(): void
   /** Watches an adopted holder through the process table (no wsl.exe); its exit is an unproven stop. */
@@ -66,6 +75,12 @@ export function openWslConnectStopFence(
     proveRunning: async () => {
       assertNotStopped()
       await assertRunningPastUnaskedDeaths(distro)
+      assertNotStopped()
+    },
+    proveRunningSince: async (requestedAt) => {
+      assertNotStopped()
+      await assertRunningPastUnaskedDeaths(distro)
+      await proveFencedRunningSince(distro, requestedAt)
       assertNotStopped()
     },
     assertMaySpawn: () => {
@@ -115,7 +130,7 @@ export function fenceTransportOnStop<T extends OrcadHostTransport>(
   fence: WslConnectStopFence
 ): T {
   if ('gateSpawns' in transport && typeof transport.gateSpawns === 'function') {
-    fence.onDispose(transport.gateSpawns(fence.assertMaySpawn, fence.proveRunning))
+    fence.onDispose(transport.gateSpawns(fence.assertMaySpawn, fence.proveRunningSince))
   }
   return guardTransportCommands(transport, fence.proveRunning)
 }
@@ -140,9 +155,13 @@ export function fenceHolderOnStop(
     ...holder,
     ensureHeld: async (distro, options) => {
       const held = await holder.ensureHeld(distro, {
+        // The fence's fresh proof last, right before the holder's spawn.
         requireRunning: async () => {
-          await fence.proveRunning()
-          return options?.requireRunning ? options.requireRunning() : true
+          if (options?.requireRunning && !(await options.requireRunning())) {
+            return false
+          }
+          await fence.proveRunningSince(performance.now())
+          return true
         }
       })
       // A holder spawned here reports its own exit; an adopted one is only seen in the table.
@@ -164,26 +183,43 @@ export function wslConnectDeploySpawns(
   { holder }: { holder?: WslDistroHolder },
   {
     requireRunning,
-    requireInstalled
-  }: { requireRunning?: (distro: string) => Promise<boolean>; requireInstalled?: boolean }
+    requireInstalled,
+    endOnStop,
+    signal
+  }: Pick<WslOrcadConnectIntent, 'requireRunning' | 'requireInstalled' | 'endOnStop' | 'signal'>
 ): {
   options: Pick<
     WslOrcadDeployOptions,
-    'holder' | 'createTransport' | 'requireRunning' | 'requireInstalled'
+    'holder' | 'createTransport' | 'requireRunning' | 'requireInstalled' | 'signal'
   >
   /** Held until the whole connect ends (`dispose`), not just its deploy; null for a user connect. */
   fence: WslConnectStopFence | null
+  /** For a set-up the user clicked: throws once its distro is proven stopped. */
+  assertSetUpRunning?: () => Promise<void>
+  /** A failure of the connect, or the stop that caused it. */
+  explain?: (error: unknown) => Promise<unknown>
   dispose: () => void
 } {
   // Why here: the launch connect's install refusal rides with its other no-boot deploy options.
   const installed = requireInstalled ? { requireInstalled } : {}
   if (!requireRunning) {
+    const setUp = endOnStop ? openWslSetUpStopFence(distro, transport, holder) : null
+    const release = noteUserConnectRunning(distro)
     return {
-      options: { holder, createTransport: () => transport, ...installed },
+      options: {
+        holder: setUp?.holder ?? holder,
+        createTransport: () => transport,
+        ...installed,
+        ...(setUp ? { signal: AbortSignal.any([setUp.signal, ...(signal ? [signal] : [])]) } : {})
+      },
       fence: null,
+      ...(setUp ? { assertSetUpRunning: setUp.assertRunning, explain: setUp.explain } : {}),
       // A user connect may boot the distro: a background sequence's held fence must not refuse the
       // dials it shares with it (the listener) meanwhile.
-      dispose: noteUserConnectRunning(distro)
+      dispose: () => {
+        setUp?.dispose()
+        release()
+      }
     }
   }
   const fence = openWslConnectStopFence(distro)

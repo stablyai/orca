@@ -1,4 +1,8 @@
-import type { RuntimeMobileSessionRetiredTerminalSurface } from '../../remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionClosedTerminalSurface,
+  RuntimeMobileSessionRetiredTerminalSurface
+} from '../../remote-runtime/session-graph/runtime-session-contracts'
+import { closeReasonAfter } from './closed-terminal-tab-tombstones'
 
 /** Bound shared by the host's stored list and a client's retained copy of it. */
 export const MAX_RETIRED_TERMINAL_SURFACE_PROOFS = 64
@@ -7,6 +11,9 @@ type SurfaceTab = { type: string; parentTabId?: string; leafId?: string }
 
 const surfaceKey = (surface: { parentTabId: string; leafId: string }): string =>
   `${surface.parentTabId}\0${surface.leafId}`
+
+export const closedSurfaceKey = (closed: RuntimeMobileSessionClosedTerminalSurface): string =>
+  `${closed.parentTabId}\0${closed.reason}`
 
 export const retirementProofKey = (proof: RuntimeMobileSessionRetiredTerminalSurface): string =>
   `${proof.parentTabId}\0${proof.leafId}\0${proof.terminal}`
@@ -25,14 +32,24 @@ export function dropRetirementProofsForLiveSurfaces(
   return retired.filter((surface) => !live.has(surfaceKey(surface)))
 }
 
+/** A tab listed again is no longer closed. */
+export function dropClosedSurfacesOfListedTabs(
+  closed: readonly RuntimeMobileSessionClosedTerminalSurface[],
+  tabs: readonly SurfaceTab[]
+): RuntimeMobileSessionClosedTerminalSurface[] {
+  const listed = new Set(tabs.flatMap((tab) => (tab.type === 'terminal' ? [tab.parentTabId] : [])))
+  return closed.filter((surface) => !listed.has(surface.parentTabId))
+}
+
 /** Newest evidence wins per exact identity; the oldest identities fall off past the cap. */
-export function appendRetiredTerminalSurfaceProofs(
-  existing: readonly RuntimeMobileSessionRetiredTerminalSurface[] | undefined,
-  retired: readonly RuntimeMobileSessionRetiredTerminalSurface[]
-): RuntimeMobileSessionRetiredTerminalSurface[] {
-  const next = new Map((existing ?? []).map((surface) => [retirementProofKey(surface), surface]))
-  for (const evidence of retired) {
-    const key = retirementProofKey(evidence)
+function appendSurfaceEvidence<Evidence>(
+  existing: readonly Evidence[] | undefined,
+  added: readonly Evidence[],
+  keyOf: (evidence: Evidence) => string
+): Evidence[] {
+  const next = new Map((existing ?? []).map((evidence) => [keyOf(evidence), evidence]))
+  for (const evidence of added) {
+    const key = keyOf(evidence)
     next.delete(key)
     next.set(key, evidence)
   }
@@ -44,4 +61,23 @@ export function appendRetiredTerminalSurfaceProofs(
     next.delete(oldest)
   }
   return [...next.values()]
+}
+
+export function appendRetiredTerminalSurfaceProofs(
+  existing: readonly RuntimeMobileSessionRetiredTerminalSurface[] | undefined,
+  retired: readonly RuntimeMobileSessionRetiredTerminalSurface[]
+): RuntimeMobileSessionRetiredTerminalSurface[] {
+  return appendSurfaceEvidence(existing, retired, retirementProofKey)
+}
+
+export function appendClosedTerminalSurfaces(
+  existing: readonly RuntimeMobileSessionClosedTerminalSurface[] | undefined,
+  closed: readonly RuntimeMobileSessionClosedTerminalSurface[]
+): RuntimeMobileSessionClosedTerminalSurface[] {
+  const recorded = new Map(existing?.map((surface) => [surface.parentTabId, surface]))
+  const added = closed.map((surface) => {
+    const reason = closeReasonAfter(recorded.get(surface.parentTabId), surface.reason)
+    return reason === surface.reason ? surface : { ...surface, reason }
+  })
+  return appendSurfaceEvidence(existing, added, (surface) => surface.parentTabId)
 }

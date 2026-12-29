@@ -3,6 +3,7 @@ import type { AgentSessionExecutionLocation } from '../../../../shared/agent-ses
 
 export class StructuredAgentSessionTaskQueue {
   private readonly chains = new Map<string, Promise<void>>()
+  private readonly idleChecks = new Map<string, () => void>()
   private readonly attaching = new Set<Promise<unknown>>()
   private readonly pendingLocations = new Map<
     Promise<unknown>,
@@ -13,7 +14,42 @@ export class StructuredAgentSessionTaskQueue {
   >()
 
   serialize<T>(sessionId: string, task: () => Promise<T>): Promise<T> {
+    this.idleChecks.get(sessionId)?.()
     return runKeyedSerializedOperation(this.chains, sessionId, task)
+  }
+
+  /** Yield read-only retirement checks to any newly queued operation. Never abandon a started close. */
+  async retireIfIdle(
+    id: string,
+    check: (signal: AbortSignal) => Promise<boolean>,
+    stop: (stillIdle: () => boolean) => Promise<boolean>
+  ): Promise<boolean> {
+    const interruption = new AbortController()
+    const queued = Promise.withResolvers<false>()
+    const interrupt = () => {
+      this.idleChecks.delete(id)
+      queued.resolve(false)
+      interruption.abort()
+    }
+    const current = () => this.idleChecks.get(id) === interrupt
+    const result = this.serialize(id, async () => {
+      if (
+        !current() ||
+        !(await Promise.race([queued.promise, check(interruption.signal)])) ||
+        !current()
+      ) {
+        return false
+      }
+      return stop(current)
+    })
+    this.idleChecks.set(id, interrupt)
+    try {
+      return await result
+    } finally {
+      if (current()) {
+        this.idleChecks.delete(id)
+      }
+    }
   }
 
   /** Own preparation through founding separately from the destination's journal mutations. */
@@ -55,6 +91,10 @@ export class StructuredAgentSessionTaskQueue {
           location.workspaceId === workspaceId && location.executionHostId === executionHostId
       )
       .map(({ sessionId }) => sessionId)
+  }
+
+  pendingAttachSessionIds(): string[] {
+    return [...this.pendingLocations.values()].map(({ sessionId }) => sessionId)
   }
 
   hasPendingAttach(sessionId: string): boolean {

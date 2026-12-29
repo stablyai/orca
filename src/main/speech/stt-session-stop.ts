@@ -258,6 +258,19 @@ export async function teardownIdleSttEngine(
   }
 }
 
+/** Ends the speech process even mid-dictation; its sessions are dropped, so a late stop does not wait on it. */
+export async function shutDownSttEngine(state: SttSessionState): Promise<void> {
+  state.shutDown = true
+  const engine = state.engine
+  if (!engine) {
+    return
+  }
+  for (const session of sttEngineUsers(state, engine)) {
+    state.sessions.delete(session.owner)
+  }
+  await teardownSttEngine(state, engine)
+}
+
 /** Only for a process no session uses. */
 export async function teardownSttEngine(state: SttSessionState, engine: SttEngine): Promise<void> {
   engine.retired = true

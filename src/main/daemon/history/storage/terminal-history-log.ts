@@ -11,6 +11,9 @@ const FRAME_OUTPUT = 0x02
 const FRAME_RESIZE = 0x03
 const FRAME_CLEAR = 0x04
 
+// On Bun, writing unpaired surrogates directly costs more than copying encoded bytes.
+const WRITE_OUTPUT_DIRECTLY = !('bun' in process.versions)
+
 export type TerminalHistoryLogBatch = {
   seq: number
   records: PendingOutputRecord[]
@@ -47,12 +50,14 @@ export function decodeLogHeader(buffer: Buffer): number | null {
 
 export function encodeLogBatch(seq: number, records: PendingOutputRecord[]): Buffer {
   let byteLength = 9
-  const outputPayloads: Buffer[] = []
+  const outputPayloads: (string | Buffer)[] = []
   for (const record of records) {
     if (record.kind === 'output') {
-      const payload = Buffer.from(record.data, 'utf8')
+      const data = record.data
+      const payload =
+        WRITE_OUTPUT_DIRECTLY && typeof data === 'string' ? data : Buffer.from(data, 'utf8')
       outputPayloads.push(payload)
-      byteLength += 5 + payload.length
+      byteLength += 5 + (typeof payload === 'string' ? Buffer.byteLength(payload) : payload.length)
     } else {
       byteLength += record.kind === 'resize' ? 9 : 5
     }
@@ -67,9 +72,12 @@ export function encodeLogBatch(seq: number, records: PendingOutputRecord[]): Buf
     if (record.kind === 'output') {
       batch.writeUInt8(FRAME_OUTPUT, offset)
       const payload = outputPayloads[outputIndex++]
-      batch.writeUInt32LE(payload.length, offset + 1)
-      payload.copy(batch, offset + 5)
-      offset += 5 + payload.length
+      const length =
+        typeof payload === 'string'
+          ? batch.write(payload, offset + 5)
+          : payload.copy(batch, offset + 5)
+      batch.writeUInt32LE(length, offset + 1)
+      offset += 5 + length
     } else if (record.kind === 'resize') {
       batch.writeUInt8(FRAME_RESIZE, offset)
       batch.writeUInt32LE(4, offset + 1)

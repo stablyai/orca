@@ -1,14 +1,17 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { openMobileEmulatorTab } from '@/lib/simulator/launch/open-mobile-emulator-tab'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
-import { buildDuplicatedBrowserTabOptions } from '@/lib/browser/workspace/duplicate-browser-tab-options'
+import {
+  buildDuplicatedBrowserTabOptions,
+  resolveDuplicatedRemoteBrowserProfileId
+} from '@/lib/browser/workspace/duplicate-browser-tab-options'
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
@@ -30,7 +33,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     setActiveTabType
   } = controller
   const handleNewTab = useCallback(
-    (shellOverride?: string, options?: { autoFocus?: boolean }) => {
+    (shellOverride?: string) => {
       if (!activeWorktreeId) {
         return
       }
@@ -45,7 +48,6 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
             environmentId: runtimeEnvironmentId,
             targetGroupId,
             shell: shellOverride,
-            autoFocus: options?.autoFocus,
             activate: true
           },
           { userAct: true }
@@ -53,11 +55,11 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         return
       }
       if (!shellOverride && targetGroupId) {
-        void openNewTerminalTabInActiveWorkspace(targetGroupId, options)
+        void openNewTerminalTabInActiveWorkspace(targetGroupId)
         return
       }
       const tabId = createBrowserUuid()
-      createTab(activeWorktreeId, undefined, shellOverride, { id: tabId, ...options })
+      createTab(activeWorktreeId, undefined, shellOverride, { id: tabId })
       if (
         !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some(
           (tab) => tab.id === tabId
@@ -67,25 +69,27 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
       }
       setActiveTabType('terminal', activeWorktreeId)
       persistAgentLaunchTabOrder(activeWorktreeId, tabId)
-      if (options?.autoFocus !== false) {
-        focusTerminalTabSurface(tabId)
-      }
+      focusTerminalTabSurface(tabId)
     },
     [activeWorktreeId, createTab, openNewTerminalTabInActiveWorkspace, setActiveTabType]
   )
 
-  const handleNewSimulatorTab = useCallback(() => {
-    if (!activeWorktreeId) {
-      return
-    }
-    const targetGroupId =
-      useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
-      useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
-    void openMobileEmulatorTab(activeWorktreeId, {
-      placement: 'rightSplit',
-      targetGroupId: targetGroupId ?? undefined
-    }).catch(showClientCreationActionError)
-  }, [activeWorktreeId])
+  const handleNewSimulatorTab = useCallback(
+    (options?: { chooseDevice?: boolean }) => {
+      if (!activeWorktreeId) {
+        return
+      }
+      const targetGroupId =
+        useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
+        useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+      void openMobileEmulatorTab(activeWorktreeId, {
+        ...options,
+        placement: 'rightSplit',
+        targetGroupId: targetGroupId ?? undefined
+      }).catch(showClientCreationActionError)
+    },
+    [activeWorktreeId]
+  )
 
   const openNewBrowserTab = useCallback(
     (splitDirection?: TabSplitDirection) => {
@@ -167,7 +171,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
           worktreeId: activeWorktreeId,
           environmentId: runtimeEnvironmentId,
           url: source.url,
-          profileId: source.sessionProfileId,
+          profileId: resolveDuplicatedRemoteBrowserProfileId(state, source),
           clientAfterTabId: sourceUnifiedTabId
         }).catch(showClientCreationActionError)
         return

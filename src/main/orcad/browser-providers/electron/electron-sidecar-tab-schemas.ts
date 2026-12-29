@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const CertificateFailure = lazyZodSchema(() =>
   z.object({ browserPageId: z.string() }).passthrough().nullable().optional()

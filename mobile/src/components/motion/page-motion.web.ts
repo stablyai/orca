@@ -129,7 +129,12 @@ export function useMotionState(
         : pageMotionTiming(reduceMotion ? { duration: fadeMs, curve: EASE_OUT } : spec),
       // The inline style already holds the end state, so a finished motion lets go of its layer
       // (a transcript can hold hundreds of faded-in images).
-      onSettled: () => motion.stop()
+      onSettled: () => {
+        motion.stop()
+        if (running.current === motion.stop) {
+          running.current = null
+        }
+      }
     })
     running.current = motion.stop
   })

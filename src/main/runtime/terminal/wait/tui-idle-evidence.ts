@@ -113,7 +113,10 @@ function hasQuietPaintedOutput(
 }
 
 /** Why a missing clock is not quiet: an adopted or restored pane cannot measure it. */
-function hasQuietOutput(record: TuiIdleEvidenceRecord, quiescenceMs: number): boolean {
+export function hasQuietOutput(
+  record: Pick<TuiIdleEvidenceRecord, 'lastOutputAt'>,
+  quiescenceMs: number
+): boolean {
   return record.lastOutputAt !== null && Date.now() - record.lastOutputAt >= quiescenceMs
 }
 
@@ -277,14 +280,21 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   ) {
     return WORKING
   }
+  // CodeBuddy sets its `✳ <topic>` title before its input box mounts; a launch waits for quiet paint (#86421).
+  const readyMayPrecedeInput = input.agent === 'codebuddy' && input.launchReadiness
   // Both settle at tier 1; prefer memoized title lookup over a multi-KB body scan.
-  if (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence()) {
+  if (
+    !readyMayPrecedeInput &&
+    (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence())
+  ) {
     return READY_STRONG
   }
   // Why beside the title lane, not after the veto: both are tier 1, and a first-party `done`
   // and a fresh `working` cannot both hold — the same row carries one state.
   if (hasFreshDoneFirstPartyStatus(input.firstPartyStatus)) {
-    return READY_STRONG
+    // Kimi reports idle before its input box mounts and drops a paste sent then (#39594).
+    const quiet = hasQuietOutput(input.record, input.quiescenceMs)
+    return input.agent === 'kimi' && input.launchReadiness && !quiet ? PENDING_CLOSED : READY_STRONG
   }
   if (hasFreshWorkingFirstPartyStatus(input.firstPartyStatus)) {
     // Why blocked/waiting stays pending: the agent says it is waiting on the user, which is

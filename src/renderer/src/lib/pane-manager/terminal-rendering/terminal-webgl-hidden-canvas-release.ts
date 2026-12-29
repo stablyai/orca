@@ -142,9 +142,6 @@ export function releaseWebglCanvasBackingWhileHidden(
     }
     clearSyncSettleSubscription()
     cancelPendingSyncPresent(release.terminalKey)
-    if (canvas.width > 0 && canvas.height > 0 && release.lastDevicePixelSize === null) {
-      release.lastDevicePixelSize = { width: canvas.width, height: canvas.height }
-    }
     const wasAlreadyReleased = release.released
     release.released = true
     canvas.width = canvas.height = 0

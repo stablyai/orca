@@ -12,7 +12,6 @@ import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-
 import { captureDirectSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { extractIpcErrorMessage } from './rich-markdown-ipc-error-message'
 import { buildRichMarkdownImageInsertContent } from './rich-markdown-image-insert-content'
 import { showRichMarkdownImageInsertionCanceled } from './rich-markdown-image-insertion-feedback'
 import { richMarkdownClipboardInsertionOrderKey } from '../clipboard/rich-markdown-clipboard-insertion-order'
@@ -24,6 +23,7 @@ import type { Editor } from '@tiptap/react'
 import type { RichMarkdownImageInsertionRange } from './rich-markdown-image-insertion-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 export type RichMarkdownImageInsertArgs = {
   editor: Editor
@@ -180,7 +180,7 @@ export async function insertRichMarkdownImageFromPath({
     }
   } catch (err) {
     toast.error(
-      extractIpcErrorMessage(
+      stripIpcInvokeWrapper(
         err,
         translate('auto.components.editor.useLocalImagePick.175cb8b8ce', 'Failed to insert image.')
       )

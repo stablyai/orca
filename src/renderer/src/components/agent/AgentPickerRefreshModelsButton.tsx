@@ -5,7 +5,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { retryAgentPickerCatalog } from './agent-launch-picker-acquisition'
-import { keepsRicherAgentModelListing } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  expiresAgentModelListing,
+  keepsRicherAgentModelListing
+} from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 // A fast answer still spins long enough to read as a refresh.
@@ -28,7 +31,7 @@ export function AgentPickerRefreshModelsButton({
     !ownerKey ||
     !entry.surfaces.length ||
     entry.catalogRead === 'unsupported' ||
-    !keepsRicherAgentModelListing(entry.agent)
+    !(keepsRicherAgentModelListing(entry.agent) || expiresAgentModelListing(entry.agent))
   ) {
     return null
   }

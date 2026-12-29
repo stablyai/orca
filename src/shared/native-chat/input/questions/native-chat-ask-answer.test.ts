@@ -3,7 +3,7 @@ import type { AgentJournalSubmission } from '../../../agent-session/journal/agen
 import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING } from '../../../agent-session/requests/structured-agent-session-send-evidence'
 import {
   nativeChatAnswerGivenBack,
-  nativeChatAnswerQueued,
+  nativeChatAnswerRecorded,
   type NativeChatAnswerOperation,
   type NativeChatAnswerSource
 } from './native-chat-ask-answer'
@@ -99,12 +99,18 @@ describe('nativeChatAnswerGivenBack', () => {
   })
 })
 
-describe('nativeChatAnswerQueued', () => {
-  it("counts only the host's card, never the client's own sending card", () => {
-    expect(nativeChatAnswerQueued('answer-1', [{ messageId: 'answer-1', hold: 'sending' }])).toBe(
-      false
-    )
-    expect(nativeChatAnswerQueued('answer-1', [{ messageId: 'answer-1', hold: 'turn' }])).toBe(true)
-    expect(nativeChatAnswerQueued(undefined, [{ messageId: 'answer-1', hold: 'turn' }])).toBe(false)
+describe('nativeChatAnswerRecorded', () => {
+  it('hides a question only while the journal holds its answer', () => {
+    const handedOff = submission('pending', {
+      clientMessageId: 'handoff-1',
+      queuedMessageId: 'answer-1'
+    })
+    expect(nativeChatAnswerRecorded(sent, [submission('pending')])).toBe(true)
+    expect(nativeChatAnswerRecorded(sent, [submission('accepted')])).toBe(true)
+    expect(nativeChatAnswerRecorded(sent, [submission('rejected'), handedOff])).toBe(true)
+    // Hiding any of these would lose the answer from view.
+    expect(nativeChatAnswerRecorded(sent, [])).toBe(false)
+    expect(nativeChatAnswerRecorded(sent, [submission('rejected')])).toBe(false)
+    expect(nativeChatAnswerRecorded(sent, [submission('unknown')])).toBe(false)
   })
 })

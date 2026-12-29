@@ -7,6 +7,7 @@ import type {
   PortForwardEntry,
   UnrestoredPortForward
 } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { useTranslate } from '@/i18n/use-translate'
 import { SshForwardedPortRow } from './ssh-forwarded-port-row'
 import { SshUnrestoredPortRow } from './ssh-unrestored-port-row'
@@ -20,10 +21,12 @@ const NO_UNRESTORED: readonly UnrestoredPortForward[] = []
 
 export function SshForwardedPortsSection({
   owner,
+  pairedPorts,
   canAdd,
   onOpenDialog
 }: {
   owner: PortForwardOwner
+  pairedPorts?: readonly WorkspacePort[]
   /** The owner's connection can start a forward now. */
   canAdd: boolean
   onOpenDialog: (state: PortForwardDialogState) => void
@@ -92,7 +95,7 @@ export function SshForwardedPortsSection({
                 // Use the system browser: this forward listens locally, while Orca’s browser may run on another host.
                 onOpenInBrowser={() =>
                   void openForwardedUrlInSystemBrowser(
-                    browserUrlForPortForwardEntry(entry),
+                    browserUrlForPortForwardEntry(entry, pairedPorts),
                     entry,
                     owner.kind === 'ssh' ? 'ssh' : 'paired'
                   )

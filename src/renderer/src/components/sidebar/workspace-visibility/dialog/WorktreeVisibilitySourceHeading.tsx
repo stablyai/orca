@@ -1,6 +1,5 @@
 import React, { useRef } from 'react'
 import { MoreHorizontal } from 'lucide-react'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -128,8 +127,11 @@ export function WorktreeVisibilitySourceHeading({
           <DropdownMenuContent
             align="end"
             className="max-w-80"
-            // Why the row: the trigger is outside the list's Tab order, so arrows would stop working there.
-            onCloseAutoFocus={(event) => restoreFocusOnClose(event, () => rowRef.current?.focus())}
+            onCloseAutoFocus={(event) => {
+              // Why the row: the trigger is outside the list's Tab order, so arrows would stop working there.
+              event.preventDefault()
+              rowRef.current?.focus()
+            }}
           >
             <DropdownMenuLabel>
               <span className="font-mono font-normal break-all">

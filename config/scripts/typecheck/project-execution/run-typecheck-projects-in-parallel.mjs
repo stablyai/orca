@@ -8,6 +8,7 @@ import {
   readPinnedBunVersion,
   resolvePinnedBunExecutable
 } from '../../tool-invocation/pinned-bun-executable.mjs'
+import { prepareBunTypecheck } from './bun-typecheck-cache.mjs'
 import { resolveTsrsTypecheckCommand, supportsTsrs } from './tsrs-typecheck-compiler.mjs'
 import {
   acquireHostTypecheckLease,
@@ -83,7 +84,7 @@ export function resolveProjectCompiler(config, root = repoRoot) {
   return resolveProjectCompilerInfo(config, root).program
 }
 
-// Bun 1.4.3 targets TypeScript 7.0.2; compiler upgrades require a new parity comparison.
+// Compiler upgrades require a new parity comparison.
 export const BUN_TYPESCRIPT_VERSION = '7.0.2'
 
 export function parseTypecheckOptions(args) {
@@ -119,9 +120,12 @@ export function parseTypecheckOptions(args) {
       throw new Error(`Unknown typecheck option: ${argument}`)
     }
   }
-  for (const value of [options.bunConcurrency, options.bunThreads]) {
-    if (!Number.isInteger(value) || value < 1 || value > 4) {
-      throw new Error('Bun concurrency and threads must be integers from 1 to 4')
+  for (const [name, value, limit] of [
+    ['concurrency', options.bunConcurrency, 4],
+    ['threads', options.bunThreads, 16]
+  ]) {
+    if (!Number.isInteger(value) || value < 1 || value > limit) {
+      throw new Error(`Bun ${name} must be an integer from 1 to ${limit}`)
     }
   }
   if (options.checkers !== null && (!Number.isInteger(options.checkers) || options.checkers < 1)) {
@@ -165,7 +169,7 @@ export function selectTypecheckCompiler(
   }
 ) {
   if (compiler === 'auto') {
-    compiler = supportsTsrs(platform, arch) ? 'tsrs' : 'bun'
+    compiler = 'bun'
   }
   if (compiler === 'tsrs' && !supportsTsrs(platform, arch)) {
     throw new Error(`tsrs is unavailable on ${platform}/${arch}; use --compiler=bun.`)
@@ -203,7 +207,7 @@ const checkerArgs = (checkers) => (checkers ? ['--checkers', String(checkers)] :
 
 export function resolveTypecheckCommand(
   config,
-  { compiler, bunExecutable, bunThreads, checkers = null, root }
+  { compiler, bunExecutable, bunThreads, checkers = null, root, cwd = root }
 ) {
   if (compiler === 'tsrs') {
     const command = resolveTsrsTypecheckCommand(config, root)
@@ -215,14 +219,25 @@ export function resolveTypecheckCommand(
   const installedCompiler = resolveProjectCompilerInfo(config, root)
   if (compiler === 'bun' && installedCompiler.version !== BUN_TYPESCRIPT_VERSION) {
     throw new Error(
-      `Bun CI compiler targets TypeScript ${BUN_TYPESCRIPT_VERSION}, but ${config} resolves ${installedCompiler.version}`
+      `Bun check expects TypeScript ${BUN_TYPESCRIPT_VERSION}, but ${config} resolves ${installedCompiler.version}`
     )
   }
   if (compiler === 'bun') {
+    const cache = prepareBunTypecheck(config, root, bunThreads, cwd)
     return {
       program: bunExecutable,
-      args: ['check', '-p', config, '--threads', String(bunThreads), '--no-pretty', '--all'],
-      cwd: root
+      finishCache: cache.finish,
+      args: [
+        'check',
+        '-p',
+        config,
+        '--threads',
+        String(bunThreads),
+        '--no-pretty',
+        '--all',
+        ...cache.args
+      ],
+      cwd
     }
   }
   return {
@@ -232,27 +247,49 @@ export function resolveTypecheckCommand(
   }
 }
 
-function checkProject(
+async function checkProject(
   config,
   { compiler, bunExecutable, bunThreads, checkers, root, spawnCompiler, onSpawn }
 ) {
-  return new Promise((resolve, reject) => {
-    const child = spawnCompiler({
-      ...resolveTypecheckCommand(config, { compiler, bunExecutable, bunThreads, checkers, root }),
-      stdio: 'inherit'
-    })
-    onSpawn?.(child)
-    child.on('error', reject)
-    child.on('close', (code, signal) => {
-      if (signal) {
-        reject(new Error(`${compiler} ${config} exited with signal ${signal}`))
-      } else if (code !== 0) {
-        reject(new Error(`${compiler} ${config} exited with code ${code}`))
-      } else {
-        resolve()
-      }
-    })
+  const { finishCache, ...command } = resolveTypecheckCommand(config, {
+    compiler,
+    bunExecutable,
+    bunThreads,
+    checkers,
+    root
   })
+  let success = false
+  try {
+    await new Promise((resolve, reject) => {
+      const child = spawnCompiler({ ...command, stdio: 'inherit' })
+      onSpawn?.(child)
+      child.on('error', reject)
+      child.on('close', (code, signal) => {
+        if (signal) {
+          reject(new Error(`${compiler} ${config} exited with signal ${signal}`))
+        } else if (code !== 0) {
+          reject(new Error(`${compiler} ${config} exited with code ${code}`))
+        } else {
+          resolve()
+        }
+      })
+    })
+    success = true
+  } finally {
+    finishCache?.(success)
+  }
+}
+
+export function executeTypecheckSync({ finishCache, ...command }, execute = runProcessSync) {
+  let result
+  try {
+    result = execute(command)
+    return result
+  } finally {
+    finishCache?.(
+      result?.code === 0 && !result.signal && !result.timedOut && !result.outputTruncated
+    )
+  }
 }
 
 // A container can expose host RAM while enforcing a smaller limit on the compilers.

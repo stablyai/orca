@@ -3,7 +3,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   parseExecutionHostId,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
 import {
@@ -245,11 +244,4 @@ function isNullableOptionalString(value: unknown): boolean {
 
 function encodeCachePart(value: string): string {
   return encodeURIComponent(value)
-}
-
-export function runtimeHostIdFromEnvironmentId(
-  environmentId: string | null | undefined
-): ExecutionHostId {
-  const trimmed = normalizeNonEmptyString(environmentId)
-  return trimmed ? toRuntimeExecutionHostId(trimmed) : LOCAL_EXECUTION_HOST_ID
 }

@@ -3,9 +3,7 @@ import { hostReadClient } from '../../query/host-read-client'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { canPreviewMobileFileRow } from '../preview/mobile-file-preview-navigation'
 import {
-  getMobileFileKind,
   joinRelativePath,
   type MobileDirEntry,
   type ToggleDirectory,
@@ -109,18 +107,12 @@ export function useMobileFileExplorerSymlinks(args: {
 
   const openSymlink = useCallback(
     (
-      node: Pick<TreeNode, 'relativePath' | 'name' | 'kind'>,
+      node: Pick<TreeNode, 'relativePath' | 'name'>,
       handlersRef: { current: OpenSymlinkHandlers },
       options: { haptic?: boolean } = {}
     ) => {
-      const previewable = canPreviewMobileFileRow({
-        kind: node.kind === 'directory' ? getMobileFileKind(node.relativePath) : node.kind,
-        relativePath: node.relativePath
-      })
       if (!client || connStateRef.current !== 'connected') {
-        if (previewable) {
-          handlersRef.current.previewFile(node.relativePath, node.name)
-        }
+        handlersRef.current.previewFile(node.relativePath, node.name)
         return
       }
       const opKey = `${scope}\0${node.relativePath}`
@@ -174,9 +166,7 @@ export function useMobileFileExplorerSymlinks(args: {
             const next = withSymlinkDirMoved(previous.paths, node.relativePath, null)
             return next ? { scope: sentScope, paths: next } : previous
           })
-          if (previewable) {
-            handlersRef.current.previewFile(node.relativePath, node.name)
-          }
+          handlersRef.current.previewFile(node.relativePath, node.name)
         })
         .finally(() => {
           if (pendingRef.current.get(opKey) === tapSeq) {
@@ -203,7 +193,7 @@ export function useMobileFileExplorerSymlinks(args: {
         openedSymlinkDirs.has(relativePath)
       ) {
         const name = relativePath.slice(relativePath.lastIndexOf('/') + 1)
-        openSymlink({ relativePath, name, kind: getMobileFileKind(relativePath) }, handlersRef, {
+        openSymlink({ relativePath, name }, handlersRef, {
           haptic: false
         })
         return

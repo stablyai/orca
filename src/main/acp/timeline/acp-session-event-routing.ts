@@ -1,4 +1,5 @@
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
+import type { StructuredAgentSessionOptionsReportedEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
 import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permission-mode'
@@ -18,18 +19,23 @@ function emitOptionsReported(
     AcpStructuredSession,
     'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes'
   >,
-  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
+  steering: 'inject' | 'queue' | undefined = session.options.dialect.steerCommand
+    ? session.options.hasSteerCommand
+      ? 'inject'
+      : 'queue'
+    : undefined,
+  commandSelection?: StructuredAgentSessionOptionsReportedEvent['commandSelection']
 ): void {
   onEvent?.({
     type: 'options-reported',
+    ...(commandSelection ? { commandSelection } : {}),
     sessionId: session.sessionId,
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
     reportedOptions: session.options.observedCurrent(session.permissionModes),
-    ...(session.options.dialect.steerCommand
-      ? { steering: session.options.hasSteerCommand ? ('inject' as const) : ('queue' as const) }
-      : {}),
-    catalogListing: { models: session.options.read().models }
+    ...(steering ? { steering } : {}),
+    catalogListing: session.options.modelListing.update()
   })
 }
 
@@ -38,16 +44,41 @@ export function reportAcpReadySessionUpdate(
   session: AcpStructuredSession,
   update: SessionUpdate,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
-  steeringChanged = false
+  steeringChanged: boolean,
+  live: boolean
 ): void {
+  const send = live ? session.turns.activePrompt : undefined
   if (update.sessionUpdate === 'usage_update' || reportsAcpOptions(update)) {
     noteAcpDeferredPermissionActivity(session, 'settled')
   } else if (STREAMING_UPDATES.has(update.sessionUpdate)) {
     noteAcpDeferredPermissionActivity(session, 'streaming')
   }
-  if (reportsAcpOptions(update) || steeringChanged) {
-    emitOptionsReported(session, onEvent)
+  // After a command starts generating, a switch may just be a temporary fallback.
+  if (
+    send?.commandSelection &&
+    (STREAMING_UPDATES.has(update.sessionUpdate) ||
+      update.sessionUpdate.startsWith('plan') ||
+      update.sessionUpdate.startsWith('compaction_'))
+  ) {
+    send.commandSelection = undefined
   }
+  if (reportsAcpOptions(update) || steeringChanged) {
+    const change =
+      send?.commandSelection &&
+      update.sessionUpdate === 'config_option_update' &&
+      session.turns.acceptsRequests
+        ? send.commandSelection(update.configOptions)
+        : undefined
+    emitOptionsReported(session, onEvent, undefined, change)
+  }
+}
+
+/** Tells the chat its agent steers, answered after the open. */
+export function reportAcpSteeringConfirmed(
+  session: Parameters<typeof emitOptionsReported>[0],
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  emitOptionsReported(session, onEvent, 'inject')
 }
 
 /** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
@@ -135,6 +166,9 @@ function deliverAcpSessionEvent(
   )
   if (!reattaching) {
     const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
+    if (kind === 'usage_update' && session.options.dialect.usageEndsAgentTurn) {
+      session.lane.agentTurn.finish()
+    }
     // Text/thought chunks never alter background-work trackers, and beforeUpdate already cleared any boundary.
     if (kind !== 'agent_message_chunk' && kind !== 'agent_thought_chunk') {
       session.turns?.syncQueueBoundary()

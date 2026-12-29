@@ -77,7 +77,7 @@ export type HostedReviewForBranchArgs = {
   currentHeadOid?: string | null
   /** Only selected-worktree surfaces set active: O(1) checks refresh per minute; O(N) lists refresh more slowly within the shared API budget (#11532). */
   active?: boolean
-  /** Desktop IPC only: an explicit Refresh, which may start a stopped WSL distro (E9). */
+  /** Desktop IPC only: an explicit Refresh, which may start a stopped WSL distro. */
   wakeWslDistro?: boolean
   /** Ask for a HostedReviewForBranchOutcome; older hosts drop it and answer with the bare review. */
   reportReadOutcome?: boolean
@@ -242,6 +242,8 @@ export type HostedReviewCreationEligibility = {
   head?: string | null
   title?: string | null
   body?: string | null
+  /** The project's choices on the execution host. Null inherits the paired desktop's setting. */
+  projectDefaults?: { draft: boolean | null; useTemplate: boolean | null }
   /** Present only when the executing host supports GitHub stack creation. */
   stackedCreationSupported?: boolean
 }
@@ -266,8 +268,10 @@ export type HostedReviewCreationEligibilityArgs = {
   linkedGiteaPR?: number | null
   /** Worktree HEAD; a merged review whose head differs is not the branch's review. */
   currentHeadOid?: string | null
-  /** The user's Create PR: it may start the repo's stopped WSL distro (E9). */
+  /** The user's Create PR: it may start the repo's stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** Paired clients can request project defaults and the review template together. */
+  includeTemplate?: boolean
 }
 
 export type HostedReviewDecision = 'approved' | 'changes_requested' | 'review_required' | null

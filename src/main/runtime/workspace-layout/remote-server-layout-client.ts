@@ -4,20 +4,17 @@
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type {
   LayoutApplyReply,
   LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { GroupLayoutCommand } from '../window-ownership/window-group-commit'
 import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidden-tabs-overview'
 import { createStreamFailureLogger } from '../terminal/surface/workspace-layout-stream-hydration'
@@ -31,6 +28,7 @@ import {
   remoteTabLabel
 } from './remote-server-layout-ownership-port'
 import {
+  listCachedWorkspaces,
   snapshotMapFromRemoteCache,
   type RemoteServerLayoutTransport,
   type RemoteSplitWorkspaceLayouts,
@@ -172,17 +170,12 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   hasWorkspace = (ws: WorkspaceIdentity): boolean =>
     this.activeSessionOf(ws)?.cache.get(getWorktreeIdFromHostIdentity(ws)) !== undefined
 
-  hasWorkspaceForRepo = (hostId: ExecutionHostId, repoId: string): boolean => {
-    const envId = environmentIdOfHost(hostId)
-    return Boolean(
-      envId &&
-      this.pureClientEnvs.has(envId) &&
-      this.sessions
-        .get(envId)
-        ?.cache.keys()
-        .some((key) => key.startsWith(`${repoId}::`))
+  hasWorkspaceForRepo = (hostId: ExecutionHostId, repoId: string): boolean =>
+    this.listWorkspaces().some(
+      (ws) => ws.hostId === hostId && ws.workspaceKey.startsWith(`${repoId}::`)
     )
-  }
+
+  listWorkspaces = () => listCachedWorkspaces(this.sessions, this.pureClientEnvs)
 
   hasLayoutPartition = (ws: WorkspaceIdentity): boolean =>
     Boolean(this.activeSessionOf(ws)?.cache.hadLiveSnapshot)
@@ -251,7 +244,10 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       return
     }
     if (decision.kind === 'forget') {
-      this.forgetEnvironment(environmentId, { removeLastSeen: decision.removeLastSeen })
+      this.forgetEnvironment(environmentId)
+      if (decision.retired) {
+        this.partitions.onConnectionRetired(environmentId)
+      }
       return
     }
     if (decision.kind === 'downgrade') {

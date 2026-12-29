@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
 import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
-import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
+import { getNvmPathSeedDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import {
   getBaseVersionManagerDirectories,
@@ -13,10 +13,17 @@ import {
   absoluteOverrideCandidates,
   getExecutableNames,
   isSpawnableCommand,
+  isVsCodeCopilotShim,
   isWindowsExtensionlessPath
 } from './executable-names'
 
-export { getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
+export {
+  cliInstallDirectories,
+  getExecutableNames,
+  isSpawnableCommand,
+  isVsCodeCopilotShim,
+  isWindowsExtensionlessPath
+}
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
@@ -38,10 +45,10 @@ export function normalizePathEntry(platform: NodeJS.Platform, entry: string): st
   return platform === 'win32' ? stripWindowsPathQuotes(entry.trim()).trim() : entry
 }
 
-function splitPath(
+export function splitPath(
   pathEnv: string | null | undefined,
   platform: NodeJS.Platform,
-  pathDelimiter: string = delimiter
+  pathDelimiter: string = platform === 'win32' ? ';' : ':'
 ): string[] {
   if (!pathEnv) {
     return []
@@ -106,7 +113,7 @@ export function envWithPathRelativeTo<T extends Record<string, string | undefine
   return key ? { ...env, [key]: pathEnvRelativeTo(env[key], cwd) } : env
 }
 
-function* firstRunnable(
+export function* firstRunnable(
   platform: NodeJS.Platform,
   directories: string[],
   executableNames: string[]
@@ -114,7 +121,10 @@ function* firstRunnable(
   for (const directory of directories) {
     for (const executableName of executableNames) {
       const path = join(directory, executableName)
-      if ((yield { kind: 'runnable', platform, path }) === true) {
+      if (
+        !isVsCodeCopilotShim(platform, path) &&
+        (yield { kind: 'runnable', platform, path }) === true
+      ) {
         return path
       }
     }
@@ -139,7 +149,7 @@ function getVersionManagerDirectories(
   const directories = getBaseVersionManagerDirectories(platform, homePath, fnmDirectories)
   const firstNvmMatch = findFirstExecutable(
     platform,
-    getNvmVersionDirectories(homePath),
+    getNvmPathSeedDirectories(homePath),
     executableNames
   )
   if (firstNvmMatch) {
@@ -152,17 +162,17 @@ function getVersionManagerDirectories(
 function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): CliFsReads<string[]> {
   const fnmDirectories = yield* fnmDefaultAliasDirectories(platform, homePath)
   return [
-    ...(yield* nvmVersionDirectories(homePath)),
+    ...(yield* nvmVersionDirectories(platform, homePath)),
     ...getBaseVersionManagerDirectories(platform, homePath, fnmDirectories),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
 }
 
 /** PATH entries first; install dirs are listed only once PATH misses. Run with cli-fs-reads. */
-export function* cliCommandLookup(
+export function* findCliCommand(
   commandName: string,
   options: ResolveCommandOptions = {}
-): CliFsReads<string> {
+): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
   const names = getExecutableNames(platform, commandName)
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
@@ -175,9 +185,15 @@ export function* cliCommandLookup(
       (yield* cliInstallDirectories(platform, home)).filter(allow ?? (() => true)),
       names
     )) ??
-    (yield* firstCodexAppFallback(commandName, platform, home, names, allow)) ??
-    commandName
+    (yield* firstCodexAppFallback(commandName, platform, home, names, allow))
   )
+}
+
+export function* cliCommandLookup(
+  commandName: string,
+  options: ResolveCommandOptions = {}
+): CliFsReads<string> {
+  return (yield* findCliCommand(commandName, options)) ?? commandName
 }
 
 export function resolveCliCommand(
@@ -187,6 +203,17 @@ export function resolveCliCommand(
   return runCliFsReadsSync(cliCommandLookup(commandName, options))
 }
 
+/** Expands a leading `~/` or `~\` against home; direct spawns have no shell to do it. */
+export function expandLeadingHome(
+  command: string,
+  platform: NodeJS.Platform,
+  homePath?: string
+): string {
+  return command.startsWith('~/') || command.startsWith('~\\')
+    ? (platform === 'win32' ? win32 : posix).join(homePath ?? homedir(), command.slice(2))
+    : command
+}
+
 /** A literal override, never falling back to an unverified command name. Run with cli-fs-reads. */
 export function* executableCommandLookup(
   command: string,
@@ -194,10 +221,7 @@ export function* executableCommandLookup(
 ): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
   const pathModule = platform === 'win32' ? win32 : posix
-  const expanded =
-    command.startsWith('~/') || command.startsWith('~\\')
-      ? pathModule.join(options.homePath ?? homedir(), command.slice(2))
-      : command
+  const expanded = expandLeadingHome(command, platform, options.homePath)
   if (pathModule.isAbsolute(expanded)) {
     for (const candidate of absoluteOverrideCandidates(platform, command, expanded)) {
       if ((yield { kind: 'runnable', platform, path: candidate }) === true) {
@@ -233,7 +257,7 @@ export function expandHomeArgs(args: readonly string[], homePath?: string): stri
   )
 }
 
-/** `resolveCliCommands`' walk: each command's path, or its name when none is found. Run with
+/** Each command's path, or its name when none is found. Run with
  *  cli-fs-reads. */
 export function* cliCommandsLookup(
   commandNames: readonly string[],
@@ -267,21 +291,6 @@ export function* cliCommandsLookup(
   }
 
   return resolved
-}
-
-export function resolveCliCommands(
-  commandNames: readonly string[],
-  options: ResolveCommandOptions = {}
-): Map<string, string> {
-  return runCliFsReadsSync(cliCommandsLookup(commandNames, options))
-}
-
-export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('codex', options)
-}
-
-export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('claude', options)
 }
 
 /** Pair resolved script CLIs with sibling Node on PATH to preserve their installed native-module ABI (#10932).

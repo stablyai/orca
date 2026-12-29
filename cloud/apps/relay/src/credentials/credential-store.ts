@@ -43,6 +43,9 @@ export type CredentialReservation = RelayIdentity & {
   graceExpiresAt?: number
 }
 
+// A valid invite another try still holds, or that rests after a failed one: retry, never a refusal.
+export const INVITE_BUSY = 'invite-busy'
+
 export type InstallInput = RelayIdentity & {
   relayDeviceId: string
   reqId: string
@@ -86,7 +89,7 @@ function string(row: SqlRow, field: string): string {
   return value
 }
 
-// Memory confirms renew a device at most this often (design decision 3: at most once a day of use).
+// Memory confirms renew a device at most this often (at most once a day of use).
 export const RESUME_RENEWAL_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 function tokenFamily(device: SqlRow) {
@@ -207,7 +210,7 @@ export class RelayCredentialStore {
     relayHostId: string,
     token: string,
     reservationId: string = randomUUID()
-  ): Promise<CredentialReservation | null> {
+  ): Promise<CredentialReservation | typeof INVITE_BUSY | null> {
     const tokenHash = hashCredential(token)
     const now = this.now()
     return await this.database.transaction(async (transaction) => {
@@ -235,13 +238,16 @@ export class RelayCredentialStore {
               tokenHash
             ]
           )
-          return null
+          return attempts < maxAttempts ? INVITE_BUSY : null
         }
         const cooldownUntil = optionalNumber(invite, 'cooldown_until') ?? 0
-        if (
-          (state !== 'available' && !(state === 'cooldown' && cooldownUntil <= now)) ||
-          attempts >= maxAttempts
-        ) {
+        if (attempts >= maxAttempts) {
+          return null
+        }
+        if (state === 'reserved' || (state === 'cooldown' && cooldownUntil > now)) {
+          return INVITE_BUSY
+        }
+        if (state !== 'available' && state !== 'cooldown') {
           return null
         }
         const leaseExpiresAt = Math.min(
@@ -275,7 +281,7 @@ export class RelayCredentialStore {
     })
   }
 
-  // Step 6's one-read resume. Only `none` may fall through to the invite path: a device row
+  // The memory phone path's one-read resume. Only `none` may fall through to the invite path: a device row
   // that refuses this token closes the phone (4401), as reserveCredential would.
   async lookupResume(
     relayHostId: string,
@@ -406,10 +412,11 @@ export class RelayCredentialStore {
         [input.userId, input.relayHostId, input.relayDeviceId]
       )
       const current = devices[0]
-      if (input.expectedCurrentHash) {
-        if (!current || !equalHash(string(current, 'current_hash'), input.expectedCurrentHash)) {
-          throw new RelayStoreError('current_hash_mismatch')
-        }
+      if (
+        input.expectedCurrentHash &&
+        (!current || !equalHash(string(current, 'current_hash'), input.expectedCurrentHash))
+      ) {
+        throw new RelayStoreError('current_hash_mismatch')
       }
       const currentVersion = current ? number(current, 'current_version') + 1 : 1
       const resumeExpiresAt = now + RELAY_PROTOCOL_LIMITS.resumeTtlMs
@@ -434,24 +441,22 @@ export class RelayCredentialStore {
           current ? number(current, 'current_version') : null, graceExpiresAt, now
         ]
       )
-      if (basisInviteHash) {
-        await transaction.query(
-          `UPDATE relay_invites SET state = ?, reservation_id = NULL,
+      await (basisInviteHash
+        ? transaction.query(
+            `UPDATE relay_invites SET state = ?, reservation_id = NULL,
            reservation_expires_at = NULL, updated_at = ? WHERE token_hash = ?`,
-          ['consumed', now, basisInviteHash]
-        )
-      } else {
-        await transaction.query(
-          `UPDATE relay_invites SET state = ?, reservation_id = NULL,
+            ['consumed', now, basisInviteHash]
+          )
+        : transaction.query(
+            `UPDATE relay_invites SET state = ?, reservation_id = NULL,
            reservation_expires_at = NULL, updated_at = ?
            WHERE user_id = ? AND relay_host_id = ? AND relay_device_id = ?
              AND state IN (?, ?, ?)`,
-          [
-            'invalidated', now, input.userId, input.relayHostId, input.relayDeviceId,
-            'available', 'reserved', 'cooldown'
-          ]
-        )
-      }
+            [
+              'invalidated', now, input.userId, input.relayHostId, input.relayDeviceId,
+              'available', 'reserved', 'cooldown'
+            ]
+          ))
       await transaction.query(
         `UPDATE relay_direct_authorizations SET consumed_at = ?
          WHERE user_id = ? AND relay_host_id = ? AND relay_device_id = ?

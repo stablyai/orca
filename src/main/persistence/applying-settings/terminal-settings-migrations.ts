@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { getDefaultWorkspaceDir } from '../../../shared/orca-profiles/constants'
 import type { OrcaWorkspaceLayout } from '../../../shared/worktree/paths/orca-workspace-layout'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseAgentCommand } from '../../../shared/agent-launch/startup/agent-command-plan'
@@ -15,18 +16,21 @@ import {
 } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { normalizeWorkspaceDirInput } from '../../../shared/worktree/paths/workspace-dir-input'
+import type { RetiredGlobalSettings } from './retired-global-settings'
 
-/** A raw ~ or padded absolute path resolves inside each repo (#34944, STA-14308); normalize at the store boundary. */
+/** A blank, raw ~ or padded absolute path resolves inside each repo (#23896, #34944, STA-14308); normalize at the store boundary. */
 export function normalizeWorkspaceDirSetting(
   settings: Partial<GlobalSettings>
 ): Partial<GlobalSettings> {
   return typeof settings.workspaceDir === 'string'
     ? {
         ...settings,
-        workspaceDir: expandLeadingHomePath(
-          normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
-          homedir()
-        )
+        workspaceDir: settings.workspaceDir.trim()
+          ? expandLeadingHomePath(
+              normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
+              homedir()
+            )
+          : getDefaultWorkspaceDir(homedir())
       }
     : settings
 }
@@ -92,40 +96,6 @@ export function readLegacyTerminalScrollbackSettings(
     : {}
 }
 
-type RetiredGlobalSettings = {
-  agentNativeChatPermissionModes?: unknown
-  setupScriptLaunchMode?: unknown
-  terminalScrollbackBytes?: unknown
-  enableGitHubAttribution?: unknown
-  showAgentsSidebar?: unknown
-  // Older builds interpret an absent managed-server switch as off.
-  experimentalManagedServers?: unknown
-  // Remove legacy settings secrets now owned by the main-process credential store.
-  opencodeGoApiKey?: unknown
-  experimentalStructuredNativeChat?: unknown
-  openAgentTabsInChatByDefault?: unknown
-  // Chat UI left Experimental; the per-agent Chat | CLI choice decides what opens.
-  experimentalNativeChat?: unknown
-  orchestrationHeartbeatsEnabled?: unknown
-  orchestrationHeartbeatIntervalMinutes?: unknown
-  // Full-access plugins now need only their own approval.
-  pluginFullAccessEnabled?: unknown
-  // Extensions left Experimental and default on; browserExtensionsEnabled replaces this.
-  experimentalBrowserExtensions?: unknown
-  // Orca no longer keeps its own agy, so its kill switch has nothing to turn off.
-  antigravityManagedAgyEnabled?: unknown
-  // Antigravity usage is enabled by default via the standard status-bar toggle again.
-  antigravityUsageEnabled?: unknown
-  // Account order and auto-switching left Experimental; automaticAccountSwitching stays user-opted-in.
-  experimentalAccountSwitching?: unknown
-  // Skip on the first-bot card now turns Enable bots off; the old flag hid bots with that switch still on.
-  botsOnboardingCardHidden?: unknown
-  // Experimental terminal-pane attention highlight was removed.
-  experimentalTerminalAttention?: unknown
-  // Rust terminal host graduated out of Experimental and is now enabled by default.
-  experimentalRustTerminalHost?: unknown
-}
-
 // Orca's own agy and its retired ACP server lived here; users install agy themselves now.
 const RETIRED_AGY_COPY = /[\\/]agent-runtimes[\\/](?:agy|antigravity)[\\/]/i
 
@@ -174,6 +144,7 @@ export function stripRetiredGlobalSettings(
     experimentalAccountSwitching: retiredAccountSwitchingExperiment,
     botsOnboardingCardHidden: _retiredBotsOnboardingCardHidden,
     experimentalTerminalAttention: _retiredTerminalAttentionExperiment,
+    experimentalThreadsView,
     experimentalRustTerminalHost: _retiredRustTerminalHostExperiment,
     ...rest
   } = (settings ?? {}) as Partial<GlobalSettings> & RetiredGlobalSettings
@@ -196,6 +167,12 @@ export function stripRetiredGlobalSettings(
   void _retiredBotsOnboardingCardHidden
   void _retiredTerminalAttentionExperiment
   void _retiredRustTerminalHostExperiment
+  // The old section was visible only when the experiment was on and the section wasn't hidden.
+  if (experimentalThreadsView === true) {
+    rest.showThreadsSection ??= true
+  } else if (experimentalThreadsView === false && rest.showThreadsSection === true) {
+    rest.showThreadsSection = false
+  }
   // Keep auto-switching off for profiles where the retired experiment had been turned back off,
   // and migrate legacy { acceptedAt } / null records to booleans.
   if (
@@ -284,8 +261,12 @@ export function getWorkspaceLayoutHistoryKey(layout: OrcaWorkspaceLayout): strin
 export function migrateAgentYoloDefaults(
   settings: GlobalSettings | undefined
 ): Pick<GlobalSettings, 'agentDefaultArgs' | 'agentDefaultEnv' | 'agentYoloDefaultsMigrated'> {
-  const existingArgs = normalizeTuiAgentArgsRecord(settings?.agentDefaultArgs)
-  const existingEnv = normalizeTuiAgentEnvRecord(settings?.agentDefaultEnv)
+  const existingArgs: Partial<Record<string, string>> = normalizeTuiAgentArgsRecord(
+    settings?.agentDefaultArgs
+  )
+  const existingEnv: Partial<Record<string, Record<string, string>>> = normalizeTuiAgentEnvRecord(
+    settings?.agentDefaultEnv
+  )
   if (existingArgs.devin === '--permission-mode bypass') {
     existingArgs.devin = DEFAULT_TUI_AGENT_ARGS.devin
   }
@@ -293,12 +274,12 @@ export function migrateAgentYoloDefaults(
     // Pin newly added agents to manual; missing keys otherwise inherit current yolo defaults.
     for (const agent of Object.keys(DEFAULT_TUI_AGENT_ARGS)) {
       if (!(agent in existingArgs)) {
-        existingArgs[agent as keyof typeof DEFAULT_TUI_AGENT_ARGS] = ''
+        existingArgs[agent] = ''
       }
     }
     for (const agent of Object.keys(DEFAULT_TUI_AGENT_ENV)) {
       if (!(agent in existingEnv)) {
-        existingEnv[agent as keyof typeof DEFAULT_TUI_AGENT_ENV] = {}
+        existingEnv[agent] = {}
       }
     }
     return {
@@ -315,10 +296,10 @@ export function migrateAgentYoloDefaults(
       continue
     }
     if (agent in commandOverrides) {
-      migratedArgs[agent as keyof typeof DEFAULT_TUI_AGENT_ARGS] = ''
+      migratedArgs[agent] = ''
       continue
     }
-    migratedArgs[agent as keyof typeof DEFAULT_TUI_AGENT_ARGS] = args
+    migratedArgs[agent] = args
   }
 
   const migratedEnv = { ...existingEnv }
@@ -327,10 +308,10 @@ export function migrateAgentYoloDefaults(
       continue
     }
     if (agent in commandOverrides) {
-      migratedEnv[agent as keyof typeof DEFAULT_TUI_AGENT_ENV] = {}
+      migratedEnv[agent] = {}
       continue
     }
-    migratedEnv[agent as keyof typeof DEFAULT_TUI_AGENT_ENV] = { ...env }
+    migratedEnv[agent] = { ...env }
   }
 
   return {

@@ -62,14 +62,14 @@ async function captureVideoFrame({
   alive: React.RefObject<boolean>
   /** The element's pictures, followed until the viewer goes. */
   follow: (element: HTMLVideoElement) => NativeChatVideoPictures | null
-  add: (snapshot: NativeChatVideoSnapshot) => boolean
+  add?: (snapshot: NativeChatVideoSnapshot) => boolean
 }): Promise<NativeChatVideoCapture> {
   const captureFrame = window.api.nativeChat.captureFrame
   try {
     return await queueNativeChatMediaWork(async (): Promise<NativeChatVideoCapture> => {
       const element = video.current
       const target = layer.current
-      if (!captureFrame || !element || !target || !alive.current) {
+      if (!element || !target || !alive.current) {
         return { result: 'failed' }
       }
       // The file this capture is for: a wait that ends on another file's picture is not its frame.
@@ -113,6 +113,13 @@ async function captureVideoFrame({
         )
       }
       if (!onPicture()) {
+        return { result: 'failed' }
+      }
+      // Tab notes reference the original video by time and position, without a screenshot.
+      if (!add) {
+        return { result: 'held', time }
+      }
+      if (!captureFrame) {
         return { result: 'failed' }
       }
       const showOverlays = hideNativeChatCaptureOverlays()
@@ -166,8 +173,10 @@ async function captureVideoFrame({
 export function useNativeChatVideoFrames({
   video,
   layer,
-  keepTimes
+  keepTimes,
+  timeOnly = false
 }: {
+  timeOnly?: boolean
   video: React.RefObject<HTMLVideoElement | null>
   /** The element covering exactly the video's picture: the marks layer. */
   layer: React.RefObject<HTMLElement | null>
@@ -209,7 +218,7 @@ export function useNativeChatVideoFrames({
   }, [])
 
   const capture = useCallback(async (): Promise<NativeChatVideoCapture> => {
-    if (!window.api.nativeChat.captureFrame) {
+    if (!timeOnly && !window.api.nativeChat.captureFrame) {
       return { result: 'failed' }
     }
     setCapturing(true)
@@ -221,13 +230,13 @@ export function useNativeChatVideoFrames({
         followed.current.add(element)
         return nativeChatVideoPictures(element)
       },
-      add: (snapshot) => snapshots.current.add(snapshot, kept.current)
+      add: timeOnly ? undefined : (snapshot) => snapshots.current.add(snapshot, kept.current)
     })
     if (alive.current) {
       setCapturing(false)
     }
     return result
-  }, [layer, video])
+  }, [layer, video, timeOnly])
 
   // One capture at a time: a second click waits for the first, then finds its frame held.
   const ensure = useCallback(

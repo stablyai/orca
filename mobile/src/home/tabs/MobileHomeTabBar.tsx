@@ -8,7 +8,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { AgentSpinnerActiveContext } from '../../agents/presentation/agent-spinner-visibility'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
-import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
+import { CountBadge } from '../../components/feedback/CountBadge'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useSoftKeyboard } from '../../platform/keyboard/keyboard-occlusion'
@@ -19,8 +19,6 @@ import { HOME_TAB_ICONS, MoreIcon, type HomeTabIconProps } from './home-tab-icon
 import { HOME_BAR_SLOTS, type HomeDestinationId } from './home-tab-order'
 import { HOME_EASE_OUT, type HomeBarItemId, type HomeTabId } from './home-tabs'
 
-export const HOME_TAB_BAR_HEIGHT = 52
-
 export type HomeTabBadges = Partial<Record<HomeBarItemId, number>>
 
 export function useHomeTabLabels(): Record<HomeBarItemId, string> {
@@ -28,7 +26,7 @@ export function useHomeTabLabels(): Record<HomeBarItemId, string> {
   return {
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
-    agents: t('home.tabs.sessions', 'Sessions'),
+    agents: t('home.tabs.sessions', 'Threads'),
     usage: t('home.tabs.usage', 'Usage'),
     activity: t('home.tabs.activity', 'Activity'),
     automations: t('home.tabs.automations', 'Automations'),
@@ -174,20 +172,19 @@ function TabBadge({ count }: { count: number }) {
       })
     )
   }, [progress, shown])
-  const style = useAnimatedStyle(() => ({
-    opacity: progress.get(),
-    transform: [
-      { scale: reduceMotion ? 1 : BADGE_FROM_SCALE + (1 - BADGE_FROM_SCALE) * progress.get() }
-    ]
-  }))
+  // The page has no worklets transform, so it follows only the inputs named here.
+  const style = useAnimatedStyle(
+    () => ({
+      opacity: progress.get(),
+      transform: [
+        { scale: reduceMotion ? 1 : BADGE_FROM_SCALE + (1 - BADGE_FROM_SCALE) * progress.get() }
+      ]
+    }),
+    [progress, reduceMotion]
+  )
   return (
     <Animated.View style={[styles.badgeAnchor, style]} pointerEvents="none">
-      <NavBarBadge
-        count={shown ? count : lastCount}
-        color={colors.agentQuestion}
-        ringColor={colors.bgBase}
-        style={styles.badge}
-      />
+      <CountBadge count={shown ? count : lastCount} ringColor={colors.bgBase} />
     </Animated.View>
   )
 }
@@ -210,15 +207,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
   label: type.tabLabel,
-  // Over the glyph's top-right shoulder, with room past the 30 pt icon box so "99+" never wraps.
+  // The pill starts 3 pt right of the glyph's centre and rises 5 pt over its top, so the glyph stays readable;
+  // the anchor offsets the 2 pt ring and runs past the 30 pt icon box so "99+" never wraps.
   badgeAnchor: {
     position: 'absolute',
-    top: -spacing.xs,
-    left: 20,
+    top: -6,
+    left: 16,
     right: -36,
     alignItems: 'flex-start'
   },
-  badge: { position: 'relative', top: 0, right: 0 },
   fill: { flex: 1 },
   hidden: { display: 'none' }
 }))

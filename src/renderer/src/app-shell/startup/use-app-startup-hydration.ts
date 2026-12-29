@@ -27,7 +27,7 @@ import { collectActiveWorkspaceSshTargetIds } from '../../startup/active-workspa
 import { publishTerminalViewAttributesAtAppStart } from '../../components/terminal-pane/appearance/terminal-view-attributes-startup'
 import { getSystemPrefersDark } from '../../lib/terminal/appearance/terminal-theme'
 import { refreshTerminalProviderSnapshotCapabilities } from '../../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
-import { collectTerminalProviderSnapshotPtyIds } from '../../components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
+import { collectTerminalProviderSnapshotPtyIds } from '@/store/terminals/pty/terminal-provider-snapshot-pty-inventory'
 import { probeTerminalProviderGoneSessions } from '../../components/terminal/provider-snapshots/terminal-provider-gone-sessions'
 import {
   getRepoExecutionHostId,
@@ -219,7 +219,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           if (cancelled) {
             return
           }
-          // Prune after catalogs hydrate or valid visits disappear; seed missing active-workspace recency (docs/cmd-j-empty-query-ordering.md).
+          // Prune after catalogs hydrate or valid visits disappear; seed missing active-workspace recency.
           timeRendererStartupSyncStep('visit-timestamp-prune', () => {
             actions.pruneLastVisitedTimestamps()
             actions.seedActiveWorktreeLastVisitedIfMissing()
@@ -245,9 +245,11 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
               const blockingConnectionIds = collectActiveWorkspaceSshTargetIds(
                 useAppStore.getState()
               )
+              const { registeredEnvironmentIds } = await runtimeHostsPromise
               await restoreSshConnectionsForStartup({
                 connectionIds,
                 blockingConnectionIds,
+                registeredEnvironmentIds,
                 setDeferredSshReconnectTargets: actions.setDeferredSshReconnectTargets,
                 removeDeferredSshReconnectTarget: actions.removeDeferredSshReconnectTarget,
                 publishSshConnectionState: actions.setSshConnectionState

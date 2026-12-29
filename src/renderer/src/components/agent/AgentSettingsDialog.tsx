@@ -19,7 +19,7 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useWindowsTerminalCapabilityOwnerKey } from '@/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
-import { resolveSettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import { resolveSettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const AgentsPane = lazy(() =>

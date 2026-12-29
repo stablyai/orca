@@ -21,6 +21,7 @@ export type PiRpcTurnDeps = {
   lane: JsonlRpcTimelineLane
   generation: string
   send: (frame: JsonlRpcRecord) => Promise<void>
+  rootExited?: () => boolean
   request: (
     cmd: string,
     params?: Record<string, unknown>,
@@ -44,6 +45,7 @@ export type PiRpcTurnDeps = {
   onInterrupt?: () => void
   reattached?: boolean
   endedReplay?: boolean
+  replaying?: () => boolean
 }
 
 export type PiRpcKeptWork = {

@@ -8,6 +8,8 @@ import { sendNativeChatObservedWrites } from './native-chat-observed-send'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
 import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import type { AskAnswerKeyGroup } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import {
@@ -40,6 +42,7 @@ export type NativeChatSendHandle = {
   /** Actual completion, which can outlive the nominal schedule if the renderer stalls. */
   settled?: Promise<void>
   outcome?: Promise<NativeChatPtySubmissionOutcome>
+  enterSent?: () => boolean
 }
 
 /** Serialize clear/body/delayed Enter per PTY; a CR sharing the paste write can be swallowed. */
@@ -84,6 +87,7 @@ export function sendNativeChatMessage(
           }
           markWriteStarted()
           const lineWasEmpty = readNativeChatInputLine(options?.readInputLine) === ''
+          const submitInput = readRuntimePtySubmitInput(ptyId)
           sendRuntimePtyInput(ptyId, buildNativeChatPasteBytes(text), 'driving')
           // Measure the Enter delay from the actual body write so renderer stalls cannot collapse the gap.
           delay(NATIVE_CHAT_SUBMIT_DELAY_MS, () =>
@@ -92,10 +96,13 @@ export function sendNativeChatMessage(
               lineWasEmpty,
               text,
               delay,
-              submit: () => {
-                sendRuntimePtyInput(ptyId, NATIVE_CHAT_SUBMIT, 'driving')
-                markSubmitted()
-              }
+              submit: () =>
+                void submitInput.then((input) => {
+                  if (!isCancelled()) {
+                    sendRuntimePtyInput(ptyId, input, 'driving')
+                    markSubmitted()
+                  }
+                })
             })
           )
         },
@@ -141,7 +148,8 @@ export function sendNativeChatTypedCommand(
   return enqueueNativeChatPtySend(
     ptyId,
     (command.length + 1) * AGENT_TUI_COMMAND_KEY_INTERVAL_MS + clearConfirmDurationMs(options),
-    ({ isCancelled, delay, markSubmitted }) => {
+    ({ isCancelled, delay, markSubmitted, markWriteStarted, markEnterSent }) => {
+      let enterAdmitted = false
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
         if (!isCancelled() && outcome !== 'accepted') {
           clearUnsubmittedAgentInput(ptyId)
@@ -162,11 +170,25 @@ export function sendNativeChatTypedCommand(
             if (isCancelled()) {
               return 'rejected'
             }
-            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', { isCancelled }))
+            const onAdmitted = (): void => {
+              if (key === '\r') {
+                enterAdmitted = true
+                markWriteStarted()
+                markEnterSent()
+              }
+            }
+            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
+              isCancelled,
+              onAdmitted
+            }))
               ? 'accepted'
               : 'rejected'
           }
-        }).then(finish, () => finish('rejected'))
+        })
+          // A lost acknowledgment of Enter may hide a command the agent ran.
+          .then(finish, (error: unknown) =>
+            finish(enterAdmitted && !isRuntimeRequestUnsent(error) ? 'unknown' : 'rejected')
+          )
       }
       if (options?.clearInput !== undefined && options.clearInput !== '') {
         clearThenWrite(
@@ -191,7 +213,9 @@ export function sendNativeChatTypedCommand(
 }
 
 export function submitNativeChatPrompt(ptyId: string): void {
-  sendRuntimePtyInput(ptyId, NATIVE_CHAT_SUBMIT, 'driving')
+  void readRuntimePtySubmitInput(ptyId).then((input) =>
+    sendRuntimePtyInput(ptyId, input, 'driving')
+  )
 }
 
 /** Space AskUserQuestion keystroke groups so the TUI selector applies each before the next. */
