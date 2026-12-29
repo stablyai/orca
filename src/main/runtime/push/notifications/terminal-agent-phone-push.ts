@@ -32,7 +32,7 @@ import type {
   NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { buildNotificationOptions } from '../../../notifications/notification-options'
-import type { MobileNotificationDispatchEvent } from './runtime-mobile-notification-controller'
+import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 import { TerminalAgentTurnNews } from './terminal-agent-turn-news'
 import type { RuntimeClientEventBus } from '../../client/events/runtime-client-event-bus'
 import { TerminalHooklessNews, type TerminalHooklessNewsItem } from './terminal-hookless-news'

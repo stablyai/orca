@@ -27,6 +27,7 @@ import {
   SECONDARY_SCAN_DISABLE_PATTERN
 } from './secondary-scan-directive-pattern.mjs'
 
+const MODEL_LIST = 'src/main/agent-cli-update/agent-cli-model-requirements.json'
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
 // Windows caps a command line near 32K characters.
 const MAX_PATH_ARGUMENT_CHARS = 24_000
@@ -485,20 +486,42 @@ export function runAstGrepScan(root, files) {
   }))
 }
 
+/** Apps compare the list's dates as text and never with a clock, so a wrong one must not land. */
+function modelListDateFailures(change) {
+  const [now, before] = [change?.source, change?.baseSource].map(
+    (text) => JSON.parse(text ?? '{}').updatedAt ?? ''
+  )
+  const time = Date.parse(now)
+  const fits = time <= Date.now() + 3_600_000 && new Date(time).toISOString() === now
+  if (!change?.source || (fits && now > before)) {
+    return 0
+  }
+  console.error(
+    `::error file=${MODEL_LIST}::Set "updatedAt" to the current time (${new Date().toISOString()}) in every change to this list.`
+  )
+  return 1
+}
+
 export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
   const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
+  const listOrSource = readChangedSources(
+    root,
+    comparisonBase,
+    (file) => file === MODEL_LIST || SOURCE_FILE_PATTERN.test(file)
+  )
+  const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
+  let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
   if (files.length === 0) {
     console.log(
       `Changed-code quality gate: no changed JavaScript or TypeScript since ${comparisonBase.slice(0, 12)}.`
     )
-    return 0
+    return failures
   }
 
-  const changes = readChangedSources(root, comparisonBase, (file) => SOURCE_FILE_PATTERN.test(file))
   // Includes deletions and rename sources; split code may no longer exist under current paths.
   const baseSources = changes.flatMap(({ basePath, baseSource }) =>
     baseSource === null ? [] : [{ file: basePath, source: baseSource }]
@@ -509,7 +532,6 @@ export function main(
   const movedCodeMatcher = createMovedCodeMatcher(baseBlocks)
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
 
-  let failures = 0
   for (const scan of OXLINT_SCANS) {
     const groups = scan.args.includes('--type-aware')
       ? typeAwareScanGroups(root, files)

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
@@ -50,6 +51,7 @@ type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 export function EditorEditFileSurface({
   activeFile,
   viewStateScopeId,
+  isVisible = true,
   editorViewStateKey,
   diffViewStateKey,
   pdfViewStateKey,
@@ -84,6 +86,7 @@ export function EditorEditFileSurface({
 }: {
   activeFile: OpenFile
   viewStateScopeId: string
+  isVisible?: boolean
   editorViewStateKey: string
   diffViewStateKey: string
   pdfViewStateKey: string
@@ -162,6 +165,7 @@ export function EditorEditFileSurface({
         reloadContent={reloadContent}
         viewStateKey={`${editorViewStateKey}:plugin-editor:${customEditor.key}`}
         viewStateOwner={viewStateOwner}
+        isVisible={isVisible}
       />
     )
   }
@@ -183,14 +187,14 @@ export function EditorEditFileSurface({
     if (fileContent.isImage) {
       return (
         <div className="flex h-full min-h-0 flex-col">
-          {activeFile.externalMutation === 'changed' ? (
+          <Collapse open={activeFile.externalMutation === 'changed'}>
             <ExternalFileChangeBanner
               file={activeFile}
               currentContent=""
               reloadContent={reloadContent}
               binary
             />
-          ) : null}
+          </Collapse>
           <div className="min-h-0 flex-1">
             <ImageViewer
               content={fileContent.content}
@@ -224,14 +228,14 @@ export function EditorEditFileSurface({
   }
 
   const currentContent = editBuffer ?? fileContent.content
-  const externalChangeBanner =
-    activeFile.externalMutation === 'changed' ? (
-      <CustomEditorExternalChangeBanner
-        file={activeFile}
-        currentContent={currentContent}
-        reloadContent={reloadContent}
-      />
-    ) : null
+  const externalChangeBanner = (
+    <CustomEditorExternalChangeBanner
+      open={activeFile.externalMutation === 'changed'}
+      file={activeFile}
+      currentContent={currentContent}
+      reloadContent={reloadContent}
+    />
+  )
 
   if (isChangesMode) {
     const changesView = (
@@ -249,14 +253,12 @@ export function EditorEditFileSurface({
         onSave={isMarkdown ? markdownDocuments.mdSave : handleSave}
       />
     )
-    // ChangesModeView sizes itself with flex-1, which a block parent ignores.
-    return externalChangeBanner ? (
+    // Keep a stable flex-column wrapper so async banners never remount ChangesModeView.
+    return (
       <div className="flex flex-1 min-h-0 flex-col">
         {externalChangeBanner}
         <div className="flex min-h-0 flex-1 flex-col">{changesView}</div>
       </div>
-    ) : (
-      changesView
     )
   }
 
@@ -320,6 +322,7 @@ export function EditorEditFileSurface({
       onContentChange={handleContentChange}
       onSave={handleSave}
       onDirtyHint={handleDirtyStateHint}
+      visible={isVisible}
     />
   ) : isMarkdown ? (
     <EditorMarkdownFileSurface
@@ -397,13 +400,15 @@ export function EditorEditFileSurface({
           purpose={monacoLanguage === 'plaintext' ? 'open' : 'editor'}
         />
       )}
-      {activeFile.conflict && (
-        <ConflictBanner
-          file={activeFile}
-          entry={activeConflictEntry}
-          conflictNavigation={getConflictNavigation(activeFile, currentContent, viewStateScopeId)}
-        />
-      )}
+      <ConflictBanner
+        file={activeFile}
+        entry={activeConflictEntry}
+        conflictNavigation={
+          activeFile.conflict
+            ? getConflictNavigation(activeFile, currentContent, viewStateScopeId)
+            : undefined
+        }
+      />
       <div className="min-h-0 flex-1 relative">{editorSurface}</div>
     </div>
   )

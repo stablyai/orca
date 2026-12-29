@@ -186,6 +186,8 @@ export type ManagedPaneInternal = {
   fitResizeObserver: ResizeObserver | null
   // Last successful fit’s host pixels distinguish real hidden-time resizes from cell-metric wobble.
   lastFitClientSize?: { width: number; height: number }
+  // Whether the PTY's grid came from WebGL's floored cells; predicted until the first visible fit.
+  lastFitUsedWebgl: boolean
   // Stored so disposePane() can cancel the first post-open fit if a pane closes before paint.
   pendingInitialFitRafId?: number | null
   pendingWebglRefreshRafId?: number | null

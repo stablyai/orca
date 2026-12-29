@@ -7,6 +7,7 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import { useWorkspaceDeleteLoss, type WorkspaceDeleteLoss } from './workspace-delete-loss'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 
@@ -103,7 +104,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
                 'Delete "{{name}}" ({{branch}})?',
                 {
                   name,
-                  branch: row.branch
+                  branch: shortBranchName(row.branch)
                 }
               )}
         </Text>

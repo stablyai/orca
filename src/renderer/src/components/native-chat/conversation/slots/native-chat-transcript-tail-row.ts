@@ -6,10 +6,10 @@ import type {
   AgentJournalSubmission
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-live-step'
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
-import type { NativeChatLiveStep } from '../turns/NativeChatLiveClock'
+import type { NativeChatLiveStep, NativeChatShownPauses } from '../turns/NativeChatLiveClock'
 import {
   nativeChatLiveTurnAnswered,
   nativeChatUnansweredPrompt
@@ -21,7 +21,7 @@ import type { useNativeChatTurnStatus } from '../turns/use-native-chat-turn-stat
 
 type TurnStatuses = ReturnType<typeof useNativeChatTurnStatus>
 
-/** Holds the live turn's bar place for the line that stands there until the first output. */
+/** Holds the live turn's bar place while its clock has not started. */
 const NO_CLOCK: TurnStatuses['active'] = { startedAt: null, thinking: false, workedSeconds: null }
 
 function waitingTargetAgent(
@@ -111,8 +111,8 @@ export function useNativeChatLiveTurnAnswered(
 }
 
 /** The tail line for the shown rows, and the turns' bars beside it: until the live turn's first output
- *  that turn has a bar with no clock, whose place the line takes. The live turn's output is found once
- *  per saved-rows change. */
+ *  that turn has a bar even before its clock starts, whose place the line can take. The live turn's
+ *  output is found once per saved-rows change. */
 export function useNativeChatTranscriptTail(
   isWorking: boolean,
   awaitingInput: NativeChatAwaitingInput | null,
@@ -140,10 +140,10 @@ export function useNativeChatTranscriptTail(
   // A turn the agent began itself has no message to wait behind; a notice in it is no output.
   const selfBegun = unanswered && liveTurnKey !== undefined && !rows.some(opens)
   const waitingFor = tail.waitingFor ?? (selfBegun ? structuredAgentLabel(input.agent) : null)
-  const lineAlone = waitingFor !== null && turnStatuses.active?.workedSeconds == null
+  const lacksBar = waitingFor !== null && turnStatuses.active === null
   const turnBars = useMemo(
-    () => (lineAlone ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),
-    [lineAlone, turnStatuses]
+    () => (lacksBar ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),
+    [lacksBar, turnStatuses]
   )
   return { ...tail, waitingFor, turnBars }
 }
@@ -157,6 +157,10 @@ type LiveStepSource = {
   hostClockOffsetMs?: number
   /** A retry, compaction or other named activity takes the quiet line, whose clock starts after it. */
   heldUp: boolean
+  /** The pause's newest thought, while it is still open. */
+  openThoughtId?: string
+  /** False while the chat is hidden or behind its host. */
+  readCurrent?: boolean
 }
 
 /** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
@@ -203,5 +207,23 @@ export function useNativeChatLiveStep(
   }
   const call = tail.kind === 'running' ? tail.call : undefined
   const { startedAt } = step
-  return useMemo(() => ({ call, startedAt }), [call, startedAt])
+  // What another visit showed says nothing about this one.
+  const newVisit = () => ({ key: source.transcriptKey, shownPauses: new Map() })
+  const [visit, setVisit] = useState<{ key: string; shownPauses: NativeChatShownPauses }>(newVisit)
+  if (visit.key !== source.transcriptKey) {
+    setVisit(newVisit())
+  }
+  const { shownPauses } = visit
+  const heldThoughtId = source.heldUp ? source.openThoughtId : undefined
+  useEffect(() => {
+    const pause = heldThoughtId === undefined ? undefined : shownPauses.get(heldThoughtId)
+    if (pause) {
+      shownPauses.set(heldThoughtId!, { ...pause, heldUp: true })
+    }
+  }, [heldThoughtId, shownPauses])
+  const inView = source.readCurrent !== false
+  return useMemo(
+    () => ({ call, startedAt, shownPauses, inView }),
+    [call, startedAt, shownPauses, inView]
+  )
 }

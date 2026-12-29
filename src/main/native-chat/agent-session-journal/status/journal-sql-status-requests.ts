@@ -26,8 +26,14 @@ import {
   structuredAgentSessionBotRequest,
   type StructuredAgentSessionBotRequest
 } from '../../../../shared/agent-session/requests/structured-agent-session-bot-request'
+import { readConnectorMessageAsker } from '#shared/connector-message-asker'
+import { withTeamsNames } from '#shared/connectors/teams-tags'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
+import {
+  compareJournalStatusPositions,
+  type JournalStatusItem,
+  type JournalStatusPosition
+} from './journal-status-items'
 import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
 
 export type JournalRequestStatus = {
@@ -100,18 +106,49 @@ export function readJournalSqlRequestStatus(
     }
   }
   const floor = selects({ kind: 'clear' })[Symbol.iterator]().next().value?.item.sequence ?? 0
-  function* users(unknown?: true): Iterable<Candidate> {
+  function* users(): Iterable<Candidate> {
     if (!firstPrompt || (floor && firstPrompt.position.sequence <= floor)) {
       return
     }
-    if (unknown) {
-      // No unknown prompt can be newer. Run that filter only when the merge reaches this position.
-      yield { position: firstPrompt.position }
-      yield* selects({ kind: 'users', unknown: true, floor })
-    } else {
-      yield firstPrompt
-      yield* selects({ kind: 'users', before: firstPrompt.position, floor })
+    yield firstPrompt
+    yield* selects({ kind: 'users', before: firstPrompt.position, floor })
+  }
+  function* unknownUsersBetween(
+    after: JournalStatusPosition | undefined,
+    beforeInclusive: JournalStatusPosition | undefined
+  ): Iterable<Candidate> {
+    if (!firstPrompt || (floor && firstPrompt.position.sequence <= floor)) {
+      return
     }
+    if (after && compareJournalStatusPositions(firstPrompt.position, after) <= 0) {
+      return
+    }
+    if (after && beforeInclusive && compareJournalStatusPositions(beforeInclusive, after) <= 0) {
+      return
+    }
+    const cap =
+      beforeInclusive && compareJournalStatusPositions(beforeInclusive, firstPrompt.position) < 0
+        ? beforeInclusive
+        : firstPrompt.position
+    // Wait until the merge reaches this window before scanning prompts.
+    yield { position: cap }
+    yield* selects({
+      kind: 'users',
+      unknown: true,
+      ...(after ? { after } : {}),
+      ...(beforeInclusive ? { before: { ...cap, ordinal: cap.ordinal + 1 } } : {}),
+      direction: 'desc',
+      floor
+    })
+  }
+  function* turnsAndUnknownUsers(): Iterable<Candidate> {
+    let previousTurn: JournalStatusPosition | undefined
+    for (const turn of selects({ kind: 'turns', root: true, floor })) {
+      yield* unknownUsersBetween(turn.position, previousTurn)
+      yield turn
+      previousTurn = turn.position
+    }
+    yield* unknownUsersBetween(undefined, previousTurn)
   }
   const bodyOf = (id: string) => {
     const item = state.displayed(id)
@@ -121,8 +158,7 @@ export function readJournalSqlRequestStatus(
   let latestRequest: StructuredAgentSessionLatestRequest | null = null
   let latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
   for (const { item, position } of newestCandidates(
-    selects({ kind: 'turns', root: true, floor }),
-    users(true),
+    turnsAndUnknownUsers(),
     state.failedItems(floor)
   )) {
     const displayed = state.displayed(item.itemId)
@@ -205,8 +241,18 @@ export function readJournalSqlRequestStatus(
       }
     }
   }
+  function* askers() {
+    for (const row of users()) {
+      if ('item' in row && row.item.body.kind === 'message') {
+        yield readConnectorMessageAsker(row.item.body.asker)
+      }
+    }
+  }
   const lastAssistantMessage = normalizeOptionalField(
-    botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
+    withTeamsNames(
+      botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
+      askers
+    ),
     AGENT_STATUS_MAX_FIELD_LENGTH
   )
   return {
