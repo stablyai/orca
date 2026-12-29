@@ -14,6 +14,7 @@ vi.mock('../../../browser/guest-lifecycle/manager/browser-manager', async () => 
         guestIdByPageId: new Map([['page-1', 1]]),
         rendererIdByPageId: new Map(),
         forgetRenderer: () => {},
+        closeDownloadOnlyTab: () => null,
         emitPageEvent: () => {},
         rendererForPage: () => null
       })
