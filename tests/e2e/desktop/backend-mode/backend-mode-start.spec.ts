@@ -17,22 +17,6 @@ const DROPPED_HOST_PUSH_MARKER = '[backend-ipc] Dropped unlisted host push chann
 
 // Compares live registrations and checks the lazy groups exercised by startup.
 // Calls absent in both modes and unexercised lazy handler bodies are outside this check.
-const unansweredSsh = [
-  // Plain SSH window and its legacy terminal bridge.
-  'legacyRelayBridge:attach',
-  'legacyRelayBridge:close',
-  'legacyRelayBridge:listPanes',
-  'plainSsh:open',
-  'legacyRelayBridge:detach',
-  'legacyRelayBridge:resize',
-  'legacyRelayBridge:setOutputPaused',
-  'legacyRelayBridge:write',
-  'plainSsh:ack',
-  'plainSsh:close',
-  'plainSsh:resize',
-  'plainSsh:write'
-]
-
 async function readWindowIpc(app: ElectronApplication, page: Page) {
   // The browser hub installs the Web Store handler on first use in backend mode.
   await page.evaluate(() => window.api.browser.extensionsList({ profileId: 'default' }))
@@ -52,26 +36,15 @@ function expectWindowIpcParity(
   backend: Awaited<ReturnType<typeof readWindowIpc>>
 ): void {
   const missing = new Set<string>()
-  const answered = new Set([...backend.invoke, ...backend.send])
   for (const kind of ['invoke', 'send'] as const) {
     const registered = new Set(backend[kind])
     for (const channel of normal[kind]) {
-      if (registered.has(channel) || usesOtherTransport(kind, channel, backend.invoke)) {
-        answered.add(channel)
-      } else {
+      if (!registered.has(channel) && !usesOtherTransport(kind, channel, backend.invoke)) {
         missing.add(channel)
       }
     }
   }
-  const expected = unansweredSsh
-  expect(
-    [...missing].filter((channel) => !expected.includes(channel)).sort(),
-    'Missing backend IPC registrations'
-  ).toEqual([])
-  expect(
-    expected.filter((channel) => answered.has(channel)).sort(),
-    'Remove answered channels from the pending IPC list'
-  ).toEqual([])
+  expect([...missing].sort(), 'Missing backend IPC registrations').toEqual([])
 }
 
 const terminalStream = demuxBackendPort(
