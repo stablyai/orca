@@ -216,7 +216,8 @@ export async function deleteGitCheckpointRefs(
       if (!resolvedCommonDir) {
         return
       }
-      gitTarget = { ...cleanupTarget, cwd: resolvedCommonDir }
+      // A Linux folder does not name the distro, which so far only the cwd may have.
+      gitTarget = { ...cleanupTarget, cwd: resolvedCommonDir, wslDistro }
       gitDirArgs = ['--git-dir', resolvedCommonDir]
       const commonCheck = await runCheckpointGit(
         gitTarget,
