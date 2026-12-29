@@ -3,9 +3,9 @@ import type {
   ProviderRateLimits,
   RateLimitState,
   RateLimitWindow
-} from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { ClaudeManagedAccount } from '../../shared/agent-accounts/managed-account-types'
-import { getDefaultNotificationSettings } from '../../shared/notifications/notification-settings-defaults'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { getDefaultNotificationSettings } from '#shared/notifications/notification-settings-defaults'
 import { createClaudeUsageLimitNotices } from './claude-usage-limit-notice'
 
 const NOW = 1_800_000_000_000

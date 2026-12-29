@@ -3,14 +3,14 @@
 import type {
   RateLimitState,
   RateLimitWindow
-} from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { CLAUDE_USAGE_LIMIT_NOTICE_PERCENT } from '../../shared/agent-accounts/claude/claude-usage-limit-notice'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { CLAUDE_USAGE_LIMIT_NOTICE_PERCENT } from '#shared/agent-accounts/claude/claude-usage-limit-notice'
 import {
   getManagedAccountDisplayName,
   getManagedAccountInlineLabel
-} from '../../shared/agent-accounts/managed-account-display-names'
-import { englishTranslate } from '../../shared/i18n/english-translate'
+} from '#shared/agent-accounts/managed-account-display-names'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
 

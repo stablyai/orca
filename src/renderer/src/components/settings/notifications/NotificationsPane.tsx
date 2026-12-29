@@ -16,7 +16,7 @@ import { NotificationSoundSection } from './NotificationSoundSection'
 import { PerfNoticeToggles } from './PerfNoticeToggles'
 import { sendNotificationSettingsTestNotification } from '@/components/notifications/notification-test-delivery'
 import { useTranslate } from '@/i18n/use-translate'
-import { CLAUDE_USAGE_LIMIT_NOTICE_PERCENT } from '../../../../../shared/agent-accounts/claude/claude-usage-limit-notice'
+import { CLAUDE_USAGE_LIMIT_NOTICE_PERCENT } from '#shared/agent-accounts/claude/claude-usage-limit-notice'
 
 type NotificationVolumeDraftState = {
   sourceVolume: number

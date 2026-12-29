@@ -6,7 +6,7 @@ import { supportsUnreadIconBadge } from '@/app-shell/platform/unread-icon-badge-
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
-import { CLAUDE_USAGE_LIMIT_NOTICE_PERCENT } from '../../../../../shared/agent-accounts/claude/claude-usage-limit-notice'
+import { CLAUDE_USAGE_LIMIT_NOTICE_PERCENT } from '#shared/agent-accounts/claude/claude-usage-limit-notice'
 
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
@@ -86,11 +86,11 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       'The selected Claude account reaches {{session}}% of its 5-hour limit or {{weekly}}% of its weekly limit. Once per window.',
       CLAUDE_USAGE_LIMIT_NOTICE_PERCENT
     ),
-    keywords: [
-      ...translateSearchKeyword('settings.notifications.claudeUsageLimit.search.claude', 'claude'),
-      ...translateSearchKeyword('settings.notifications.claudeUsageLimit.search.usage', 'usage'),
-      ...translateSearchKeyword('settings.notifications.claudeUsageLimit.search.limit', 'limit')
-    ]
+    keywords: searchKeywords([
+      ['settings.notifications.claudeUsageLimit.search.claude', 'claude'],
+      ['settings.notifications.claudeUsageLimit.search.usage', 'usage'],
+      ['settings.notifications.claudeUsageLimit.search.limit', 'limit']
+    ])
   },
   {
     title: translate('settings.notifications.perfNotices.disk.label', 'Disk almost full'),
