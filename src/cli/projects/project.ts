@@ -98,7 +98,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
     printResult({ ...response, result }, json, formatProjectList)
   },
   'project setups': async ({ flags, client, json }) => {
-    const projectFilter = getOptionalStringFlag(flags, 'project')
+    const projectFilter = getPresentStringFlag(flags, 'project')
     const hostFilter = await resolveHostFlagTarget(flags, client)
     const result = await callProjectHostSetup(client, 'projectHostSetup.list')
     const projectSetups =

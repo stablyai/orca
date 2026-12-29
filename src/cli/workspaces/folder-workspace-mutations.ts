@@ -14,7 +14,7 @@ import {
 import { formatWorktreeShow } from './workspace-format'
 import { printHookWarning } from './worktree-removal-warnings'
 import { printResult } from '../output/command-result-output'
-import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
+import { getOptionalStringFlagAllowingEmpty, getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
@@ -112,7 +112,7 @@ async function setFolderWorkspace(
     )
   }
   const comment = getOptionalStringFlagAllowingEmpty(flags, 'comment')
-  const workspaceStatus = getOptionalStringFlag(flags, 'workspace-status')
+  const workspaceStatus = getPresentStringFlag(flags, 'workspace-status')
   const { isUnread } = getWorktreeReadFlags(flags)
   await assertUniqueIdMutationSupported(client)
   const updated = await client.call('folderWorkspace.update', {
