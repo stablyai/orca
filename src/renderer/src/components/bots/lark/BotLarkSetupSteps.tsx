@@ -192,12 +192,14 @@ export function LarkRegionAndQrSteps(
   p: LarkStepCommon & {
     step: Extract<LarkSetupStep, { kind: 'region' | 'qr' }>
     remainingMs: number
+    canScan: boolean
     onPickRegion: (region: LarkRegion) => void
     onShowQr: () => void
     onManual: () => void
   }
 ): React.JSX.Element {
   const t = useTranslate()
+  const canQr = p.canScan
   const manualLabel = t('bots.lark.setup.manualShort', 'Set up manually')
   const showQrLabel = t('bots.lark.setup.showQr', 'Show QR code')
   if (p.step.kind === 'qr') {
@@ -265,15 +267,33 @@ export function LarkRegionAndQrSteps(
       </div>
       <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
       <DialogFooter className="items-center">
-        <Button variant="link-muted" size="inlineText" className="mr-auto" onClick={p.onManual}>
-          {manualLabel}
-        </Button>
+        {canQr && (
+          <Button variant="link-muted" size="inlineText" className="mr-auto" onClick={p.onManual}>
+            {manualLabel}
+          </Button>
+        )}
         <Button variant="ghost" onClick={p.onClose}>
           {t('bots.discord.setup.close', 'Close')}
         </Button>
-        <Button disabled={p.busy} onClick={p.onShowQr}>
-          {p.busy && <Loader2 className="size-3.5 animate-spin" />}
-          {showQrLabel}
+        <Button disabled={canQr && p.busy} onClick={canQr ? p.onShowQr : p.onManual}>
+          <span className="inline-grid items-center justify-items-center">
+            <span
+              className={cn(
+                'col-start-1 row-start-1 inline-flex items-center gap-2',
+                !canQr && 'invisible'
+              )}
+              aria-hidden={!canQr || undefined}
+            >
+              {canQr && p.busy && <Loader2 className="size-3.5 animate-spin" />}
+              {showQrLabel}
+            </span>
+            <span
+              className={cn('col-start-1 row-start-1', canQr && 'invisible')}
+              aria-hidden={canQr || undefined}
+            >
+              {manualLabel}
+            </span>
+          </span>
         </Button>
       </DialogFooter>
     </div>

@@ -35463,6 +35463,7 @@
         "step2": "在<strong>添加应用能力</strong>中启用<strong>机器人</strong>。在<strong>权限管理</strong>中批量导入以下权限 JSON：",
         "copyPermissions": "复制权限 JSON",
         "step3": "在<strong>凭证与基础信息</strong>中复制 <strong>App ID</strong> 和 <strong>App Secret</strong> 粘贴到下方，然后点击<strong>连接</strong>。",
+        "back": "返回",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "粘贴 App Secret",

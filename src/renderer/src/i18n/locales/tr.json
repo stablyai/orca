@@ -35315,6 +35315,7 @@
         "step2": "<strong>Add Features</strong> bölümünde <strong>Bot</strong> özelliğini etkinleştirin. <strong>Permissions & Scopes</strong> bölümünde bu izinler JSON'unu toplu olarak içe aktarın:",
         "copyPermissions": "İzinler JSON'unu kopyala",
         "step3": "<strong>Credentials & Basic Info</strong> bölümünden <strong>App ID</strong> ve <strong>App Secret</strong> değerlerini aşağıya yapıştırın, ardından <strong>Bağlan</strong> düğmesine tıklayın.",
+        "back": "Geri",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "App Secret yapıştırın",

@@ -35438,6 +35438,7 @@
         "step2": "在 <strong>Add Features</strong> 中啟用 <strong>Bot</strong>。在 <strong>Permissions & Scopes</strong> 中批次匯入這份權限 JSON：",
         "copyPermissions": "複製權限 JSON",
         "step3": "在 <strong>Credentials & Basic Info</strong> 中，將 <strong>App ID</strong> 與 <strong>App Secret</strong> 貼到下方，然後點選「<strong>連線</strong>」。",
+        "back": "返回",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "貼上 App Secret",

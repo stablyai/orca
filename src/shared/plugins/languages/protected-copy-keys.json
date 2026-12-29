@@ -1198,6 +1198,7 @@
     "bots.lark.manual.appId",
     "bots.lark.manual.appIdPlaceholder",
     "bots.lark.manual.appSecret",
+    "bots.lark.manual.back",
     "bots.lark.manual.connect",
     "bots.lark.manual.copyPairingCode",
     "bots.lark.manual.copyPermissions",

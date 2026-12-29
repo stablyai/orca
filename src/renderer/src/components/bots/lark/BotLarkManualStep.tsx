@@ -31,6 +31,7 @@ export function LarkManualStep(
     onPickRegion: (region: LarkRegion) => void
     onConnect: (appId: string, appSecret: string) => void
     onClearError: () => void
+    canScan: boolean
     onUseQr: () => void
   }
 ): React.JSX.Element {
@@ -195,7 +196,9 @@ export function LarkManualStep(
             disabled={p.busy}
             onClick={p.onUseQr}
           >
-            {t('bots.lark.setup.useQrInstead', 'Use QR code instead')}
+            {p.canScan
+              ? t('bots.lark.setup.useQrInstead', 'Use QR code instead')
+              : t('bots.lark.manual.back', 'Back')}
           </Button>
         )}
         <Button type="button" variant="ghost" onClick={p.onClose}>

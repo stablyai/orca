@@ -77,6 +77,7 @@ export type LarkSetupEvent =
     }
   | { type: 'manual_pairing_code_updated'; pairingCode?: string }
   | { type: 'open_manual' }
+  | { type: 'open_region' }
   | { type: 'not_you' }
   | { type: 'reset' }
   | { type: 'clear_error' }
@@ -109,6 +110,10 @@ export function isLarkAppAlreadyLinkedError(error: LarkSetupError | null): boole
     (typeof error === 'object' && error !== null && error.code === LARK_SETUP_ERR.appAlreadyLinked)
   )
 }
+
+/** An older host makes a code for Lark that Lark's page calls expired. */
+export const larkRegionSupportsQr = (region: LarkRegion, hostScansLark: boolean): boolean =>
+  region === 'feishu' || hostScansLark
 
 export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {
   kind: 'region',
@@ -165,6 +170,7 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
         : state
     case 'open_manual':
       return { kind: 'manual', region: state.region, error: null }
+    case 'open_region':
     case 'not_you':
       return { kind: 'region', region: state.region, error: null }
     case 'reset':
