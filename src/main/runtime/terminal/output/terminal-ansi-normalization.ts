@@ -155,6 +155,43 @@ function indexOfOrEnd(value: string, search: string, from: number): number {
   return index === -1 ? value.length : index
 }
 
+/** Jumps to the next ESC or CR with native search; reading each code unit dominated plain output. */
+class ControlJumps {
+  private stops = 0
+  private nextEscape = -1
+  private nextReturn = -1
+  private nextNewline = -1
+
+  constructor(private readonly value: string) {}
+
+  next(from: number): number {
+    if (this.nextEscape < from) {
+      this.nextEscape = indexOfOrEnd(this.value, '\x1b', from)
+    }
+    if (this.nextReturn < from) {
+      this.nextReturn = indexOfOrEnd(this.value, '\r', from)
+    }
+    this.stops += 1
+    return Math.min(this.nextEscape, this.nextReturn)
+  }
+
+  hasNewlineBetween(from: number, stop: number): boolean {
+    if (this.nextNewline < from) {
+      this.nextNewline = indexOfOrEnd(this.value, '\n', from)
+    }
+    return this.nextNewline < stop
+  }
+
+  /** Searching costs more than reading when nearly everything is a control. */
+  isTooDense(index: number): boolean {
+    return this.stops === DENSITY_SAMPLE_STOPS && index < this.stops * MIN_CHARS_PER_STOP
+  }
+}
+
+function controlJumpsFor(value: string): ControlJumps | null {
+  return OTHER_CONTROL_RE.test(value) ? null : new ControlJumps(value)
+}
+
 export function normalizeTerminalChunk(
   chunk: string,
   pendingAnsi: string = ''
@@ -169,37 +206,17 @@ export function normalizeTerminalChunk(
   let textStart = 0
 
   // Single pass without closure allocation: plain text avoids `parts`, ANSI chunks avoid a pre-scan.
-  // Native search jumps over text between controls; reading it per code unit dominated plain output.
-  let jumps = !OTHER_CONTROL_RE.test(combined)
-  let stops = 0
-  let nextEscape = -1
-  let nextReturn = -1
-  let nextNewline = -1
+  let jumps = controlJumpsFor(combined)
   for (let index = 0; index < len; index += 1) {
-    if (jumps) {
-      if (nextEscape < index) {
-        nextEscape = indexOfOrEnd(combined, '\x1b', index)
-      }
-      if (nextReturn < index) {
-        nextReturn = indexOfOrEnd(combined, '\r', index)
-      }
-      const stop = Math.min(nextEscape, nextReturn)
-      if (cursorJumped) {
-        if (nextNewline < index) {
-          nextNewline = indexOfOrEnd(combined, '\n', index)
-        }
-        if (nextNewline < stop) {
-          cursorJumped = false
-        }
-      }
+    if (jumps !== null) {
+      const stop = jumps.next(index)
+      cursorJumped = cursorJumped && !jumps.hasNewlineBetween(index, stop)
       if (stop === len) {
         break
       }
       index = stop
-      stops += 1
-      // Searching costs more than reading when nearly everything is a control.
-      if (stops === DENSITY_SAMPLE_STOPS && index < stops * MIN_CHARS_PER_STOP) {
-        jumps = false
+      if (jumps.isTooDense(index)) {
+        jumps = null
       }
     }
     const code = combined.charCodeAt(index)
