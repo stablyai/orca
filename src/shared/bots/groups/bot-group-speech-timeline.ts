@@ -58,7 +58,9 @@ function turnSpeech(turn: BotGroupTurn, items: readonly AgentJournalRenderItem[]
   const header = items.find((item) => item.body.kind === 'turn')
   const body = header?.body.kind === 'turn' ? header.body : undefined
   const completed = turn.continuedBy || turn.revoked ? null : botGroupCompletedReply(items)
-  const at = time(turn.endedAt ?? body?.completedAt)
+  const running = body?.state === 'running' && !botGroupTurnHasSavedEnd(turn)
+  // A resumed turn still carries the end of the interrupted attempt.
+  const at = running ? null : time(turn.endedAt ?? body?.completedAt)
   const line = {
     id: `turn:${turn.operationId}`,
     at,
@@ -78,7 +80,6 @@ function turnSpeech(turn: BotGroupTurn, items: readonly AgentJournalRenderItem[]
   ) {
     return original
   }
-  const running = body.state === 'running' && !botGroupTurnHasSavedEnd(turn)
   const partial =
     (body.state === 'interrupted' ||
       body.outcome === 'cancellation' ||

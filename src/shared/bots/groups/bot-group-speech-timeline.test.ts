@@ -156,3 +156,22 @@ it('removes quiet markers from paired replies without losing the answer', () => 
   const lines = botGroupSpeechTimeline([{ ...room, remoteAsks }], new Map())
   expect(lines.map((line) => line.text)).toEqual(['Reviewed'])
 })
+
+it('places a resumed answer after posts sent while it was stopped', () => {
+  const cut = { ...member('A'), endedAt: 10, reply: 'Partial' }
+  const rows: AgentJournalRenderItem[] = [
+    { ...say('header', 1), itemId: 't', body: { kind: 'turn', turnId: 't', state: 'running' } },
+    say('Resumed', 30)
+  ]
+  const read = Object.assign(() => rows, {
+    stretch: () => ({ items: rows, carryingOn: true as const })
+  })
+  const lines = botGroupSpeechTimeline(
+    [
+      { ...room, text: 'Start', turns: [cut] },
+      { ...room, id: 'next', sequence: 2, createdAt: 20, text: 'Update' }
+    ],
+    new Map([['A', { groupTurnItems: read }]])
+  )
+  expect(lines.map((line) => line.text)).toEqual(['Start', 'Update', 'Resumed'])
+})
