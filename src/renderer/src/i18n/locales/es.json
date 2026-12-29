@@ -23882,7 +23882,9 @@
         "toggleBaselineUnknown": "Se desconoce el valor actual; usa la acción «Alternar».",
         "afterStartOnly": "Esta opción solo está disponible después de iniciar la sesión.",
         "valueRequired": "Esta opción requiere un valor.",
-        "toggleValueKnown": "Esta opción tiene un valor conocido; elige «Activado» o «Desactivado»."
+        "toggleValueKnown": "Esta opción tiene un valor conocido; elige «Activado» o «Desactivado».",
+        "unsentTerminalText": "El terminal tiene texto sin enviar que se borraría. Envíalo o bórralo y luego cambia el esfuerzo.",
+        "unreadableTerminalInput": "Cambiar el esfuerzo aquí podría borrar texto sin enviar en el terminal. Cámbialo en el terminal."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Describe el objetivo después de /goal.",

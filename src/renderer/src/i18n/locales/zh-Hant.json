@@ -24792,7 +24792,9 @@
         "toggleBaselineUnknown": "目前的值未知，請改用「切換」動作。",
         "afterStartOnly": "此選項僅在工作階段啟動後可用。",
         "valueRequired": "此選項需要一個值。",
-        "toggleValueKnown": "此選項的值已知，請改選「開啟」或「關閉」。"
+        "toggleValueKnown": "此選項的值已知，請改選「開啟」或「關閉」。",
+        "unsentTerminalText": "終端機中有未傳送的文字，此操作會將其清除。請先傳送或清除文字，再變更推理強度。",
+        "unreadableTerminalInput": "在此變更推理強度可能會清除終端機中未傳送的文字。請改為在終端機中變更。"
       },
       "composerErrors": {
         "goalObjectiveMissing": "請在 /goal 後描述目標。",
