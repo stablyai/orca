@@ -120,30 +120,6 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     ],
     [chatAgent, nextWhileMonitoring, isWorking, cardSends, queuePaused, queuedMessages, submissions]
   )
-  const editing = useStructuredAgentSessionQueuedEdit({
-    transport: args.editTransport,
-    messages: queuedMessages,
-    cards: allCards,
-    submissions,
-    composerScopeKey: args.composerScopeKey,
-    promptOpen: args.hasPendingPrompt
-  })
-  const editingMessageId = editing.editor?.messageId
-  const mail = useStructuredAgentSessionWaitingAgentMail({
-    queuedMessages,
-    submissions,
-    queuePause,
-    allCards,
-    editingMessageId,
-    editCapable: editing.capable,
-    transcriptShown: args.transcriptShown
-  })
-  const reordered = useStructuredAgentSessionQueuedReorder(
-    mail.cards,
-    allCards,
-    args.editTransport,
-    capturePresentation
-  )
   // Send now and Delete look up any message the host holds, waiting agent mail included.
   const latestRef = useRef({ allCards, queuedMessages, sending })
   useEffect(() => {
@@ -206,6 +182,32 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       )
     },
     [capturePresentation, cardAction, run]
+  )
+
+  const editing = useStructuredAgentSessionQueuedEdit({
+    transport: args.editTransport,
+    messages: queuedMessages,
+    cards: allCards,
+    submissions,
+    composerScopeKey: args.composerScopeKey,
+    promptOpen: args.hasPendingPrompt,
+    remove
+  })
+  const editingMessageId = editing.editor?.messageId
+  const mail = useStructuredAgentSessionWaitingAgentMail({
+    queuedMessages,
+    submissions,
+    queuePause,
+    allCards,
+    editingMessageId,
+    editCapable: editing.capable,
+    transcriptShown: args.transcriptShown
+  })
+  const reordered = useStructuredAgentSessionQueuedReorder(
+    mail.cards,
+    allCards,
+    args.editTransport,
+    capturePresentation
   )
 
   // The host's whole queue, in the order a pending drag will leave it: its head is what the shortcut sends.
