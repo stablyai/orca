@@ -18,10 +18,11 @@ export type WorkspaceCleanupReleasedWorker = {
   coordinatorBranch: string | null
 }
 
+/** `null` means the worker read failed, `undefined` means no release was found. */
 export type WorkspaceCleanupReleasedWorkerLookup = (
   worktree: Worktree,
   repoWorktrees: readonly Worktree[]
-) => Promise<WorkspaceCleanupReleasedWorker | undefined>
+) => Promise<WorkspaceCleanupReleasedWorker | null | undefined>
 
 /** Reads only the scoped worktrees' workers at most once per scan, off the main thread; a host that never ran orchestration has none. */
 export function createWorkspaceCleanupReleasedWorkerLookup(
@@ -30,10 +31,11 @@ export function createWorkspaceCleanupReleasedWorkerLookup(
   worktreeIds?: readonly string[],
   signal?: AbortSignal
 ): WorkspaceCleanupReleasedWorkerLookup {
-  let workerCreatedWorktrees: Promise<ReadonlyMap<string, WorkerCreatedWorktree>> | undefined
+  let workerCreatedWorktrees: ReturnType<typeof readWorkerCreatedWorktrees> | undefined
   return async (worktree, repoWorktrees) => {
     workerCreatedWorktrees ??= readWorkerCreatedWorktrees(getOrchestrationDb, worktreeIds, signal)
-    return resolveReleasedWorker(worktree, repoWorktrees, await workerCreatedWorktrees, store)
+    const workers = await workerCreatedWorktrees
+    return workers ? resolveReleasedWorker(worktree, repoWorktrees, workers, store) : null
   }
 }
 
@@ -41,7 +43,7 @@ async function readWorkerCreatedWorktrees(
   getOrchestrationDb: (() => OrchestrationDb | null) | undefined,
   worktreeIds?: readonly string[],
   signal?: AbortSignal
-): Promise<ReadonlyMap<string, WorkerCreatedWorktree>> {
+): Promise<ReadonlyMap<string, WorkerCreatedWorktree> | null> {
   throwIfWorkspaceCleanupScanAborted(signal)
   try {
     const db = getOrchestrationDb?.()
@@ -51,7 +53,7 @@ async function readWorkerCreatedWorktrees(
   } catch (error) {
     throwIfWorkspaceCleanupScanAborted(signal)
     console.warn('Workspace cleanup could not read orchestration workers', error)
-    return new Map()
+    return null
   }
 }
 

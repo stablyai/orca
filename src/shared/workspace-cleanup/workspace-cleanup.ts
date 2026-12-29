@@ -101,6 +101,8 @@ export type WorkspaceCleanupCandidate = {
   branch: string
   path: string
   reasons: WorkspaceCleanupReason[]
+  /** A released worker still needs proof that HEAD landed or was pushed. */
+  orchestrationWorker?: 'released' | 'unverified'
   blockers: WorkspaceCleanupBlocker[]
   lastActivityAt: number
   createdAt?: number

@@ -61,7 +61,7 @@ export type WorkspaceCleanupEvaluation =
 
 export type WorkspaceCleanupEvaluationInput = Pick<
   WorkspaceCleanupCandidate,
-  'reasons' | 'blockers' | 'lastActivityAt' | 'git'
+  'reasons' | 'blockers' | 'lastActivityAt' | 'git' | 'orchestrationWorker'
 > & {
   /** True when the workspace is bot-associated (or bot storage could not be verified on a bot host). */
   botAssociated?: boolean
@@ -165,6 +165,8 @@ type WorkspaceCleanupRuleCheck =
   | 'commits-ahead-of-base'
   | 'no-eligible-automation-run'
   | 'no-released-orchestration-worker'
+  | 'worker-lookup-unavailable'
+  | 'released-worker-head-not-confirmed-landed-or-pushed'
 
 export type WorkspaceCleanupRuleChecks = Record<
   WorkspaceCleanupRuleReason,
@@ -218,7 +220,14 @@ export function explainWorkspaceCleanupRules(
     ),
     inactive: check(rules.inactive, 'not-evaluated'),
     'automation-run': check(rules.automationRuns, 'no-eligible-automation-run'),
-    'orchestration-worker': check(rules.orchestrationWorkers, 'no-released-orchestration-worker')
+    'orchestration-worker': check(
+      rules.orchestrationWorkers,
+      input.orchestrationWorker === 'unverified'
+        ? 'worker-lookup-unavailable'
+        : input.orchestrationWorker === 'released'
+          ? 'released-worker-head-not-confirmed-landed-or-pushed'
+          : 'no-released-orchestration-worker'
+    )
   }
   if (!skipped) {
     for (const match of matchRules(input, policy, now - input.lastActivityAt)) {

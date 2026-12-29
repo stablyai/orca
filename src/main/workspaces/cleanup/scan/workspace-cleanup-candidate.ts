@@ -57,7 +57,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   skipGit: boolean
   forceGitCheck: boolean
   findAutomationRun: WorkspaceCleanupAutomationRunLookup
-  releasedWorker?: WorkspaceCleanupReleasedWorker
+  releasedWorker?: WorkspaceCleanupReleasedWorker | null
   signal?: AbortSignal
   repoReads: CleanupRepoReads
   companions: readonly CleanupCompanion[]
@@ -133,7 +133,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   appendWorkspaceCleanupItems(
     reasons,
     getWorkspaceCleanupOrchestrationWorkerReasons(
-      releasedWorker !== undefined,
+      releasedWorker != null,
       gitEvidence.merge,
       gitEvidence.headOnRemote
     )
@@ -149,6 +149,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
     branch: shortWorkspaceCleanupBranchName(gitEvidence.branch ?? worktree.branch),
     path: worktree.path,
     reasons,
+    ...(releasedWorker !== undefined && {
+      orchestrationWorker: releasedWorker ? 'released' : 'unverified'
+    }),
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
