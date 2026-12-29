@@ -95,6 +95,7 @@
     "@types/react-test-renderer": "19.3.1",
     "@types/ws": "^8.18.2",
     "babel-preset-expo": "~58.0.30",
+    "core-js": "3.47.0",
     "esbuild": "0.28.2",
     "expo-module-scripts": "^56.0.3",
     "happy-dom": "^21.0.4",

@@ -399,6 +399,9 @@ importers:
       babel-preset-expo:
         specifier: ~58.0.30
         version: 58.0.30(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@babel/runtime@7.29.7)(@types/babel__core@7.20.5)(expo@58.1.3)(react-refresh@0.14.2)(supports-color@8.1.1)
+      core-js:
+        specifier: 3.47.0
+        version: 3.47.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -3916,6 +3919,9 @@ packages:
 
   core-js-compat@3.49.0:
     resolution: {integrity: sha512-VQXt1jr9cBz03b331DFDCCP90b3fanciLkgiOoy8SBHy06gNf+vQ1A3WFLqG7I8TipYIKeYK9wxd0tUrvHcOZA==}
+
+  core-js@3.47.0:
+    resolution: {integrity: sha512-c3Q2VVkGAUyupsjRnaNX6u8Dq2vAdzm9iuPj5FW0fRxzlxgq9Q39MDq10IvmQSpLgHQNyQzQmOo6bgGHmH3NNg==}
 
   create-jest@29.7.0:
     resolution: {integrity: sha512-Adz2bdH0Vq3F53KEMJOoftQFutWCukm6J24wbPWRO4k1kMY7gS7ds/uoJkNuV8wDCtWWnuwGcJwpWcih+zEW1Q==}
@@ -11377,6 +11383,8 @@ snapshots:
       browserslist: 4.28.8
     transitivePeerDependencies:
       - '@types/browserslist'
+
+  core-js@3.47.0: {}
 
   create-jest@29.7.0(@types/babel__core@7.20.5)(@types/node@26.6.2)(supports-color@8.1.1):
     dependencies:

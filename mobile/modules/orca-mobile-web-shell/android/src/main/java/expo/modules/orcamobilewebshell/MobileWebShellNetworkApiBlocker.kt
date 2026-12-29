@@ -1,6 +1,7 @@
 package expo.modules.orcamobilewebshell
 
 import android.content.Context
+import android.os.Build
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.ScriptHandler
@@ -25,7 +26,7 @@ internal val MOBILE_WEB_SHELL_NETWORK_API_BLOCKER = """
 /** Where the page-script fallback serves the blocker. Reserved ahead of generation assets, like the chat visual frame. */
 internal const val MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH = "/orca-network-api-blocker.js"
 
-/** Oldest Chromium the page was run on (Huawei/Honor WebView 14 is 99); es2022 syntax needs 94. */
+/** The unmodified page was tested down to Chromium 99. Older engines need a separate page build. */
 private const val MOBILE_WEB_SHELL_MIN_PAGE_SCRIPT_CHROMIUM = 99
 
 internal enum class MobileWebShellNetworkFence {
@@ -34,6 +35,7 @@ internal enum class MobileWebShellNetworkFence {
 
   /** The document's first script. Covers the main frame only; the CSP still fences every frame. */
   PAGE_SCRIPT,
+  HUAWEI_92_PAGE_SCRIPT,
   UNAVAILABLE
 }
 
@@ -47,11 +49,25 @@ internal fun mobileWebShellNetworkFence(context: Context): MobileWebShellNetwork
   }
   val userAgent = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
   val major = userAgent?.let { CHROME_MAJOR.find(it)?.groupValues?.get(1)?.toIntOrNull() }
-  return if (major != null && major >= MOBILE_WEB_SHELL_MIN_PAGE_SCRIPT_CHROMIUM) {
+  return mobileWebShellPageScriptFence(
+    major, Build.VERSION.SDK_INT,
+    provider = { runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.packageName }.getOrNull() },
+    hasAssets = { HuaweiWebView92.isBundled(context.assets) }
+  )
+}
+
+/** Consult package metadata and assets only for the narrower fallback. */
+internal fun mobileWebShellPageScriptFence(
+  major: Int?,
+  sdk: Int,
+  provider: () -> String?,
+  hasAssets: () -> Boolean
+): MobileWebShellNetworkFence = when {
+  major != null && major >= MOBILE_WEB_SHELL_MIN_PAGE_SCRIPT_CHROMIUM ->
     MobileWebShellNetworkFence.PAGE_SCRIPT
-  } else {
-    MobileWebShellNetworkFence.UNAVAILABLE
-  }
+  major == 92 && sdk >= 26 && provider() == "com.huawei.webview" && hasAssets() ->
+    MobileWebShellNetworkFence.HUAWEI_92_PAGE_SCRIPT
+  else -> MobileWebShellNetworkFence.UNAVAILABLE
 }
 
 private val CHROME_MAJOR = Regex("""Chrome/(\d+)\.""")
@@ -63,11 +79,13 @@ private val LEADING_DOCTYPE = Regex("^\uFEFF?\\s*<!doctype[^>]*>", RegexOption.I
 
 /** Make the blocker the document's first token after the doctype, so no comment or earlier script can precede it.
  * The parser opens html and head around it; the document's own <html> attributes still apply. */
-internal fun withMobileWebShellNetworkApiBlockerScript(document: ByteArray): ByteArray {
+internal fun withMobileWebShellNetworkApiBlockerScript(document: ByteArray, huawei92: Boolean = false): ByteArray {
   val html = document.toString(Charsets.UTF_8)
   val insertAt = LEADING_DOCTYPE.find(html)?.range?.last?.plus(1) ?: 0
   val tag = "<script src=\"$MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH\"></script>"
-  return (html.substring(0, insertAt) + tag + html.substring(insertAt)).toByteArray(Charsets.UTF_8)
+  // A parse error in a polyfill must never prevent the blocker from running.
+  val compat = if (huawei92) "<script src=\"$HUAWEI_92_POLYFILLS_PATH\"></script>" else ""
+  return (html.substring(0, insertAt) + tag + compat + html.substring(insertAt)).toByteArray(Charsets.UTF_8)
 }
 
 /** Requires DOCUMENT_START_SCRIPT; stable WebView has it from Chromium 101.

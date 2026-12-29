@@ -32,7 +32,8 @@ private class MobileWebShellServed(
   val generation: MobileWebShellGeneration,
   val originHost: String,
   /** No document-start scripts on this WebView: the document carries the blocker as its first script. */
-  val blockerInDocument: Boolean
+  val blockerInDocument: Boolean,
+  val huawei92: HuaweiWebView92?
 )
 
 /** Where a document's reports go: the view showing it, or the spare pool while it is parked. */
@@ -94,6 +95,12 @@ internal class MobileWebShellDocument(private val context: Context) {
     blocker?.remove()
     blocker = null
     val fence = mobileWebShellNetworkFence(context)
+    val huawei92 = if (fence == MobileWebShellNetworkFence.HUAWEI_92_PAGE_SCRIPT) {
+      HuaweiWebView92.open(context.assets, loaded.buildId) ?: run {
+        failPropUpdate(MobileWebShellFailureReason.ISOLATION_UNAVAILABLE)
+        return
+      }
+    } else null
     if (fence == MobileWebShellNetworkFence.DOCUMENT_START_SCRIPT) {
       blocker = installMobileWebShellNetworkApiBlocker(view)
     }
@@ -107,7 +114,8 @@ internal class MobileWebShellDocument(private val context: Context) {
       failPropUpdate(MobileWebShellFailureReason.ISOLATION_UNAVAILABLE)
       return
     }
-    served = MobileWebShellServed(loaded, host, fence == MobileWebShellNetworkFence.PAGE_SCRIPT)
+    val pageScript = fence == MobileWebShellNetworkFence.PAGE_SCRIPT || huawei92 != null
+    served = MobileWebShellServed(loaded, host, pageScript, huawei92)
     view.visibility = View.VISIBLE
     view.loadUrl("$origin/")
   }
@@ -335,15 +343,21 @@ internal class MobileWebShellDocument(private val context: Context) {
       val headers = mobileWebShellResponseHeaders(path, bytes.size)
       return WebResourceResponse("text/html", "utf-8", 200, "OK", headers, ByteArrayInputStream(bytes))
     }
-    if (path == MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH) {
-      val bytes = MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_BYTES
+    if (path == MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH ||
+      (path == HUAWEI_92_POLYFILLS_PATH && current.huawei92 != null)
+    ) {
+      val bytes = if (path == MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH) {
+        MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_BYTES
+      } else current.huawei92?.polyfills() ?: return null
       val headers = mobileWebShellResponseHeaders(path, bytes.size)
       return WebResourceResponse("text/javascript", "utf-8", 200, "OK", headers, ByteArrayInputStream(bytes))
     }
     val asset = current.generation.entries[path] ?: return null
     val stored = runCatching { asset.file.readBytes() }.getOrNull() ?: return null
     val bytes = if (path == "/" && current.blockerInDocument) {
-      withMobileWebShellNetworkApiBlockerScript(stored)
+      withMobileWebShellNetworkApiBlockerScript(stored, huawei92 = current.huawei92 != null)
+    } else if (current.huawei92 != null && path.endsWith(".js")) {
+      current.huawei92.script(path, stored) ?: return null
     } else {
       stored
     }
