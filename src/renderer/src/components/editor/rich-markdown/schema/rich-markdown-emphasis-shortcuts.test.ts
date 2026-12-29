@@ -2,6 +2,8 @@
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { expect, it } from 'vitest'
+import { createGitHubComposerSourceSync } from '@/components/github/github-markdown-composer-source-sync'
+import { mergeRichMarkdownSource } from '../document/rich-markdown-block-source'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
 
@@ -73,6 +75,19 @@ it('keeps emphasis on inline code that is read back from the page or cut in two'
     typeText(view, 'q')
   }, '**`c`**** z')
   expect(besideStars).toBe('**`c`**** zq')
+
+  const dense = Array.from({ length: 250 }, () => 'word ***`a`***').join(' ')
+  const codec = createRichMarkdownEditorCodec()
+  const editor = new Editor({
+    element: document.createElement('div'),
+    extensions: createRichMarkdownExtensions({ codec })
+  })
+  const sync = createGitHubComposerSourceSync('', codec)
+  sync.showSource(editor, `Intro\n\n${dense}`)
+  editor.view.dispatch(editor.state.tr.insertText('!', 6))
+  expect(sync.readEdit(editor)).toBe(`Intro!\n\n${dense}`)
+  expect(mergeRichMarkdownSource(editor, `Intro\n\n${dense}`)).toBe(`Intro!\n\n${dense}`)
+  editor.destroy()
 })
 
 it('never saves emphasis around code that would reopen as visible asterisks', () => {

@@ -126,6 +126,10 @@ function clearlyReadable(block: ProseMirrorNode): boolean[] {
   })
 }
 
+function triedCost(block: ProseMirrorNode): number {
+  return block.content.size + block.childCount * COST_PER_NODE
+}
+
 function readableTextblock(
   block: ProseMirrorNode,
   reopen: (block: ProseMirrorNode) => ProseMirrorNode | undefined
@@ -162,7 +166,7 @@ function readableTextblock(
   const runs = block.children.map((node) => (node.marks.some(isEmphasis) ? run : ++run))
   const unclearRuns = new Set(runs.filter((_, index) => !isClear[index]))
   const clear = emphasis.filter((key) => !unclearRuns.has(runs[Number.parseInt(key, 10)]))
-  const cost = block.content.size + block.childCount * COST_PER_NODE
+  const cost = triedCost(block)
   if (cost > MAX_TRIED_COST) {
     return withEmphasis(clear)
   }
@@ -195,6 +199,16 @@ function readableTextblock(
 
 const CHECKED_TEXTBLOCKS = new Set(['paragraph', 'heading', 'detailsSummary'])
 const readable = new WeakMap<ProseMirrorNode, ProseMirrorNode>()
+
+/** Markers that came from the source need no check, so paragraphs too long for one keep them until edited. */
+export function keepLoadedCodeEmphasis(document: ProseMirrorNode): void {
+  document.descendants((node) => {
+    if (CHECKED_TEXTBLOCKS.has(node.type.name) && triedCost(node) > MAX_TRIED_COST) {
+      readable.set(node, node)
+    }
+    return !node.isTextblock
+  })
+}
 
 /**
  * Markdown cannot emphasize every piece of code, e.g. not when a letter touches it. There the saved
