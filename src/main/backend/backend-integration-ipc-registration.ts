@@ -119,7 +119,7 @@ export function registerBackendIntegrationIpcHandlers(
     registerJiraHandlers(ipc)
     registerJiraIssueSummaryGenerationHandlers(
       store,
-      runtime.getCommitMessageAgentEnvironmentResolvers(),
+      runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
       ipc
     )
   })

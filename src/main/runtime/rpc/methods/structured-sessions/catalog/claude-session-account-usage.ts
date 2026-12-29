@@ -110,7 +110,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   } else {
     account = { kind: custom ? 'shared' : 'system', email: login?.email }
   }
-  const cache = runtime.getUsageRateLimits()?.cachedAccountUsage('claude')
+  const cache = runtime.parts.host.accounts.usageRateLimits()?.cachedAccountUsage('claude')
   const live =
     cache && authPreparation.readingAccount
       ? getObservedAccountUsage(cache, authPreparation.readingAccount)

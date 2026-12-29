@@ -145,8 +145,8 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({
   if (!saved && current?.unread) {
     return unavailable({ kind: 'unknown', reason: 'keychainLocked' })
   }
-  const state = await runtime
-    .getUsageRateLimits()
+  const state = await runtime.parts.host.accounts
+    .usageRateLimits()
     ?.getState()
     .catch(() => undefined)
   if (signal.aborted) {
