@@ -16,7 +16,8 @@ import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts-for'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
@@ -27,8 +28,10 @@ import { generateId } from '../../db/generated-id'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 
-export type PeerMailRuntime = Pick<OrcaRuntimeService, 'getTerminalHandleForPaneKey' | 'bots'> & {
+export type PeerMailRuntime = {
   parts: {
+    bots: Pick<RuntimeBotsPart, 'records'>
+    records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'>
     host: Pick<RuntimeHostPart, 'getRuntimeId' | 'readMachineName'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
@@ -64,7 +67,7 @@ export function peerMailSenderLabel(runtime: PeerMailRuntime, sender: string): s
 export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerMailSender {
   const named = runtime.parts.mail.orchestrationSenderNames.sender(address)
   const sessionId = named.party.orcaSessionId ?? parseOrcaSessionAddress(address)
-  const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
+  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   const hostId = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId
   return {
     name: named.name,
@@ -270,7 +273,7 @@ export function peerMailLocalRecipient(
 ): string {
   const party = conversation.local_party ?? ''
   const reminted = conversation.local_pane_key
-    ? runtime.getTerminalHandleForPaneKey(conversation.local_pane_key)
+    ? runtime.parts.records.getTerminalHandleForPaneKey(conversation.local_pane_key)
     : null
   return reminted ?? party
 }

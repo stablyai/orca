@@ -129,7 +129,7 @@ const rows = (
       })
       useUnifiedThreads.setState({
         ...NO_UNIFIED_THREADS,
-        threadPanes: new Set(STATES.map((thread) => thread.paneKey))
+        threadPanes: new Map(STATES.map((thread) => [thread.paneKey, 'open']))
       })
     },
     render: () => {
@@ -145,8 +145,16 @@ const rows = (
               key={thread.paneKey}
               thread={thread}
               archived={false}
+              snoozed={false}
               namesHomeHosts={false}
-              actions={{ open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} }}
+              actions={{
+                open: () => {},
+                archive: () => {},
+                restore: () => {},
+                remove: () => {},
+                snooze: async () => true,
+                wake: () => {}
+              }}
               selected={thread === settled}
               revealed={false}
               view={view}
@@ -209,4 +217,9 @@ async function openMenu(frame: HTMLElement, title: string): Promise<void> {
 }
 
 export const menuRead = rows({}, 280, (frame) => openMenu(frame, 'Rename the settings tabs'))
+export const menuSnooze = rows({}, 560, async (frame) => {
+  await openMenu(frame, 'Rename the settings tabs')
+  document.querySelector<HTMLElement>('[data-slot="context-menu-sub-trigger"]')?.click()
+  await new Promise((resolve) => setTimeout(resolve, 400))
+})
 export const menuUnread = rows({}, 280, (frame) => openMenu(frame, 'Added the currency test'))

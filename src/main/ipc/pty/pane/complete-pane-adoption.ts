@@ -207,9 +207,9 @@ export async function completePaneAdoption(
         }
       }
     }
-    runtime?.noteTerminalSpawnCommit?.(result)
+    runtime?.parts.records.noteTerminalSpawnCommit(result)
     if (!owner.handle && terminalHandle) {
-      runtime?.registerPreAllocatedHandleForPty?.(result.id, terminalHandle)
+      runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, terminalHandle)
     }
     const committedSize = resolveCommittedPtySize({
       result,

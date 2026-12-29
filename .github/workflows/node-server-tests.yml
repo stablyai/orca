@@ -88,6 +88,9 @@ on:
         description: Disable all GitHub Actions cache restores and saves (for isolated PR-source signing runs)
         type: boolean
         default: false
+    secrets:
+      ORCA_MOBILE_PAGE_SIGNING_KEYS:
+        required: false
   # Requalify fresh builds daily; publish missing immutable Windows cache keys.
   schedule:
     - cron: '30 11 * * *'
@@ -670,6 +673,19 @@ jobs:
       # Uncached: mobile/** and src/shared/** change several times an hour, so a keyed bundle never hits (#67606).
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
+      # Phones let only a signed page draw their Home and Settings. The key is passed by release builds alone;
+      # ed25519 signs the same bytes the same way, so the desktop's page and the server's stay identical.
+      - name: Sign the mobile page
+        if: inputs.build_template && hashFiles('config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs') != ''
+        shell: bash
+        env:
+          ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS }}
+        run: |
+          if [ -z "$ORCA_MOBILE_PAGE_SIGNING_KEYS" ]; then
+            echo 'No page signing key for this build; its page stays unsigned.'
+          else
+            node config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs
+          fi
       # Only the matching release bundle needs maps. Server artifacts never include them.
       - uses: actions/upload-artifact@v7
         id: mobile-maps
