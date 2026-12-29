@@ -198,6 +198,8 @@ export async function resolveVerifiedWindowsForegroundAgentProof(
   const readConsole =
     deps.readConsoleAttachedProcessIds ??
     ((memberPid: number) => readWindowsConsoleAttachedProcessIds(memberPid))
+  const needsVerification = (row: WindowsProcessRow) =>
+    matchVerificationAgentInCommand(row.command, 'win32', deps.stepScriptTarget) !== null
   const consoleProcessIds = await readPaneConsoleProcessIds(
     rootPid,
     {
@@ -205,8 +207,7 @@ export async function resolveVerifiedWindowsForegroundAgentProof(
       anchorRow: null,
       ...(root.creationTimeMs !== undefined ? { rootCreationTimeMs: root.creationTimeMs } : {})
     },
-    (candidate) =>
-      matchVerificationAgentInCommand(candidate.command, 'win32', deps.stepScriptTarget) !== null,
+    needsVerification,
     readConsole
   ).catch(() => null)
   if (!consoleProcessIds) {
@@ -233,9 +234,21 @@ export async function resolveVerifiedWindowsForegroundAgentProof(
     return null
   }
   const confirmedConsole = await readConsole(rootPid).catch(() => null)
-  return confirmedConsole?.has(candidate.pid)
-    ? verifiedForegroundProcessProof(matched.agent, 'win32', candidate.pid, candidate.startToken)
-    : null
+  if (!confirmedConsole?.has(candidate.pid)) {
+    return null
+  }
+  // A new console member may have joined after the process table or the first console read.
+  const considered = new Set(attached.map((row) => row.pid))
+  for (const pid of confirmedConsole) {
+    if (pid === rootPid || considered.has(pid)) {
+      continue
+    }
+    const member = index.byPid.get(pid)
+    if (!member?.command || member.command === member.name || needsVerification(member)) {
+      return null
+    }
+  }
+  return verifiedForegroundProcessProof(matched.agent, 'win32', candidate.pid, candidate.startToken)
 }
 
 /** @internal - tests need an isolated static identity cache between cases. */

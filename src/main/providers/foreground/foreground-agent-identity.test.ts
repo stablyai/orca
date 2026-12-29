@@ -591,21 +591,20 @@ describe('foreground Step Code process identity verification', () => {
       })
     ).resolves.toBe('step')
 
-    // A member that leaves the pane console while verification runs is not accepted. A new root
-    // incarnation keeps the reusable pane-console cache from hiding the second read.
-    const freshRows = rows.map((row, index) => ({ ...row, creationTimeMs: 4_000 + index }))
-    let lostConsoleReads = 0
-    await expect(
-      readAgentName(resolveVerifiedWindowsForegroundAgentProof, freshRows, 100, {
-        ...deps,
-        readStartToken: async (pid: number) => (pid === 201 ? '4002' : null),
-        readConsoleAttachedProcessIds: async () => {
-          lostConsoleReads += 1
-          return lostConsoleReads === 1 ? new Set([100, 200, 201]) : new Set([100, 200])
-        }
-      })
-    ).resolves.toBeNull()
-    expect(lostConsoleReads).toBe(2)
+    const competing = { ...rows[2], pid: 202, creationTimeMs: 5_000 }
+    const resolveChangedConsole = (confirmed: number[]) => {
+      const membership = [new Set([100, 201]), new Set(confirmed)]
+      return readAgentName(
+        resolveVerifiedWindowsForegroundAgentProof,
+        [{ ...rows[0], creationTimeMs: undefined }, ...rows.slice(1), competing],
+        100,
+        { ...deps, readConsoleAttachedProcessIds: async () => membership.shift() ?? null }
+      )
+    }
+    await expect(resolveChangedConsole([100, 200])).resolves.toBeNull()
+    await expect(resolveChangedConsole([100, 201, 202])).resolves.toBeNull()
+    await expect(resolveChangedConsole([100, 201, 203])).resolves.toBeNull()
+    await expect(resolveChangedConsole([100, 200, 201])).resolves.toBe('step')
   })
 
   it('keeps transient foreground verification failures retryable', async () => {
