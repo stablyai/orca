@@ -2032,6 +2032,17 @@
       "reasoning": "Reasoning",
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",
+      "reply": {
+        "action": "Reply",
+        "replyingToLabel": "Replying to {{name}}",
+        "replyingToYouLabel": "Replying to your message",
+        "cancel": "Cancel reply",
+        "repliedTo": "Replied to {{name}}",
+        "repliedToYou": "Replied to your message",
+        "showOriginal": "Show the original message",
+        "originalUnavailable": "Message unavailable",
+        "unavailable": "Reply unavailable"
+      },
       "botFold": {
         "count": "{{count}} updates",
         "memoryUpdated": "Memory updated",
@@ -4188,6 +4199,7 @@
       "stopCommandsConfirm": "Stop all commands"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "Reply may already have been sent. Check the chat before retrying.",
       "failed": "Couldn't send — tap Send to retry",
       "waitingFor": "Sends when {{host}} is back",
       "waiting": "Sends when the desktop is back",
@@ -4497,6 +4509,7 @@
       "dismiss": "Dismiss",
       "deliveryUnconfirmed": "Delivery unconfirmed — check chat before retrying",
       "deliveryUnconfirmedRestored": "Not confirmed. Restored to the box.",
+      "deliveryUnconfirmedReplyQueued": "Reply unconfirmed. Check the chat before retrying from the queue.",
       "notSentDisconnected": "Message not sent (disconnected)",
       "skillFileLimit": "Message not sent. Keep at most {{max}} selected skill files and try again."
     },

@@ -768,6 +768,7 @@
       "dismiss": "Descartar",
       "deliveryUnconfirmed": "Entrega sin confirmar: revisa el chat antes de reintentar",
       "deliveryUnconfirmedRestored": "Sin confirmar. Restaurado en el cuadro.",
+      "deliveryUnconfirmedReplyQueued": "Respuesta sin confirmar. Revisa el chat antes de reintentar desde la cola.",
       "notSentDisconnected": "Mensaje no enviado (desconectado)",
       "skillFileLimit": "Mensaje no enviado. Mantén como máximo {{max}} archivos de skill seleccionados e inténtalo de nuevo."
     },
@@ -833,6 +834,7 @@
       "stopCommandsConfirm": "Detener todos los comandos"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "Es posible que la respuesta ya se haya enviado. Revisa el chat antes de reintentar.",
       "failed": "No se pudo enviar: toca Enviar para reintentar",
       "waitingFor": "Se enviará cuando {{host}} vuelva",
       "waiting": "Se enviará cuando el escritorio vuelva",
@@ -2536,6 +2538,17 @@
       "reasoning": "Razonamiento",
       "thought": "Pensó",
       "thoughtForDuration": "Pensó durante {{duration}}",
+      "reply": {
+        "action": "Responder",
+        "replyingToLabel": "Respondiendo a {{name}}",
+        "replyingToYouLabel": "Respondiendo a tu mensaje",
+        "cancel": "Cancelar respuesta",
+        "repliedTo": "Respuesta a {{name}}",
+        "repliedToYou": "Respuesta a tu mensaje",
+        "showOriginal": "Mostrar el mensaje original",
+        "originalUnavailable": "Mensaje no disponible",
+        "unavailable": "Respuesta no disponible"
+      },
       "botRuns": {
         "today": "Hoy",
         "yesterday": "Ayer",

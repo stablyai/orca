@@ -10,9 +10,15 @@ import {
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { moveMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-move'
+import { parseSavedDrafts } from '../drafts/mobile-native-chat-saved-drafts'
+import { registerSavedMobileNativeChatInFlightSends } from './mobile-native-chat-in-flight-sends'
 import {
+  beginMobileNativeChatOfflineSend,
+  queueMobileNativeChatOfflineSend,
   readMobileNativeChatOfflineSends,
-  restoreMobileNativeChatOfflineSends
+  restoreMobileNativeChatOfflineSends,
+  savedMobileNativeChatOfflineSends,
+  settleMobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
 import {
   useMobileNativeChatOfflineQueue,
@@ -46,15 +52,18 @@ describe('useMobileNativeChatOfflineQueue', () => {
     scope = SCOPE,
     lock,
     send,
+    sessionId,
     readTargetSelection
   }: {
     scope?: string
     lock: MobileNativeChatInputLockReason | null
     send: Send
+    sessionId?: string
     readTargetSelection?: () => { agent: string; options?: Record<string, string> } | undefined
   }) {
     queue = useMobileNativeChatOfflineQueue({
       scope,
+      sessionId,
       inputLockReason: lock,
       held: false,
       send,
@@ -74,10 +83,11 @@ describe('useMobileNativeChatOfflineQueue', () => {
       const sends = useMobileStructuredSends({
         sessionKey: 'session',
         sessionId: 'session',
+        composerScopeKey: SCOPE,
         submissions,
         queuedMessages: null,
         onSendError: () => {},
-        confirmRecorded
+        confirmRecorded: async (id) => ({ recorded: await confirmRecorded(id) })
       })
       const bridge = useMobileStructuredNativeChatSendBridge({
         agent: 'codex',
@@ -90,7 +100,7 @@ describe('useMobileNativeChatOfflineQueue', () => {
           boundary: {},
           sentAt: 0
         }),
-        clearDraftForSend: () => {},
+        clearDraftForSend: () => true,
         restoreRejectedDraft: () => {},
         onSendError: () => {},
         holdUnconfirmed: sends.holdUnconfirmed,
@@ -111,6 +121,7 @@ describe('useMobileNativeChatOfflineQueue', () => {
       })
       return createElement(Harness, {
         lock,
+        sessionId: 'session',
         send: async (text, intent) =>
           (await bridge.sendWithOutcome(
             text,
@@ -223,6 +234,53 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(queue?.sends).toEqual([])
   })
 
+  it.each([false, true])(
+    'dispatches the next session once when the previous reply settles (scoped: %s)',
+    async (scoped) => {
+      const delivered: string[] = []
+      const send: Send = async (text) => {
+        delivered.push(text)
+        return true
+      }
+      const payload = { skills: [], images: [], files: [], skillOrigin: null }
+      await act(async () => {
+        renderer = create(createElement(Harness, { lock: null, send, sessionId: 'A' }))
+        queueMobileNativeChatOfflineSend(SCOPE, { ...payload, text: 'Reply A', sessionId: 'A' })
+        const [head] = readMobileNativeChatOfflineSends(SCOPE)
+        expect(beginMobileNativeChatOfflineSend(SCOPE, head.id, false)).toBeDefined()
+      })
+      const [first] = readMobileNativeChatOfflineSends(SCOPE)
+      await act(async () => {
+        renderer?.update(createElement(Harness, { lock: null, send, sessionId: 'B' }))
+        queueMobileNativeChatOfflineSend(SCOPE, {
+          ...payload,
+          text: 'Message B',
+          ...(scoped ? { sessionId: 'B' } : {})
+        })
+      })
+      expect(delivered).toEqual(scoped ? ['Message B'] : [])
+      await act(async () => settleMobileNativeChatOfflineSend(SCOPE, first.id, true))
+      expect(delivered).toEqual(['Message B'])
+      expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+    }
+  )
+
+  it('keeps a queued message paused when its send hands it back before returning', async () => {
+    const send = vi.fn<Send>(async (_text, intent) => {
+      intent?.onHandBack?.()
+      return true
+    })
+    await mount('disconnected', send)
+    await act(async () => {
+      await queue?.send('/compact')
+    })
+    await reconnect(send)
+
+    expect(
+      readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => [text, paused])
+    ).toEqual([['/compact', 'failed']])
+  })
+
   it('keeps a later queued message behind a lost reply until the host resolves it', async () => {
     const firstCheck = Promise.withResolvers<boolean>()
     const secondCheck = Promise.withResolvers<boolean>()
@@ -270,6 +328,146 @@ describe('useMobileNativeChatOfflineQueue', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  const refusal: AgentJournalSubmission = {
+    clientMessageId: 'retry',
+    fence: 1,
+    payloadFingerprint: 'A',
+    dispatchState: 'rejected',
+    providerItemId: null,
+    reason: 'provider_write_failed',
+    submittedAt: 1,
+    resolvedAt: 2
+  }
+  const handoff = { ...refusal, clientMessageId: 'H', queuedMessageId: 'Q' }
+
+  it.each(['loaded', 'late'])(
+    'keeps a deleted card out of Resume when its failed handoff is %s',
+    async (timing) => {
+      const sent: string[] = []
+      const StructuredQueue = structuredQueue(sent, async () => true)
+      const text = '> Original\n\nReply'
+      const reopen = async (draft: unknown, submissions: AgentJournalSubmission[]) => {
+        const saved = parseSavedDrafts({ chatDrafts: { tab: draft } }).get('tab')!
+        registerSavedMobileNativeChatInFlightSends(SCOPE, saved.inFlight)
+        restoreMobileNativeChatOfflineSends(SCOPE, saved.queued!, saved.inFlight)
+        await act(async () => {
+          renderer = create(createElement(StructuredQueue, { lock: null, submissions }))
+        })
+      }
+      vi.useFakeTimers()
+      try {
+        await reopen(
+          {
+            text: '',
+            inFlight: [
+              {
+                id: 'local',
+                kind: 'structured',
+                sessionId: 'session',
+                clientMessageId: 'Q',
+                text,
+                normalizedText: text,
+                reply: true,
+                replySourceMessageId: 'original',
+                previouslyUnconfirmed: false,
+                queueSequence: 1,
+                files: [
+                  { path: 'context.txt', name: 'context.txt', mime: 'text/plain', byteLength: 1 }
+                ]
+              }
+            ],
+            queued: [{ text: 'B', seq: 2 }]
+          },
+          timing === 'loaded' ? [handoff] : []
+        )
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(UNCONFIRMED_SEND_DEADLINE_MS + 1000)
+        })
+        if (timing === 'late') {
+          await act(async () =>
+            renderer?.update(createElement(StructuredQueue, { lock: null, submissions: [handoff] }))
+          )
+        }
+        await act(async () => {
+          await queue?.resume()
+        })
+        expect(sent).toEqual([])
+        const queued = savedMobileNativeChatOfflineSends(SCOPE, [])
+        await act(async () => renderer?.unmount())
+        closeMobileNativeChatTabDraft(SCOPE)
+        await reopen({ text: '', queued }, [handoff])
+        await act(async () => {
+          await queue?.resume()
+        })
+        expect(sent).toEqual([])
+        const [first, second] = readMobileNativeChatOfflineSends(SCOPE)
+        expect(first).toMatchObject({
+          text,
+          clientMessageId: 'Q',
+          replySourceMessageId: 'original',
+          files: [{ path: 'context.txt' }],
+          paused: 'unconfirmed'
+        })
+        expect(first.sending).toBeUndefined()
+        expect(second.text).toBe('B')
+        await act(async () => {
+          await queue?.remove([first.id])
+        })
+        expect(sent).toEqual(['B'])
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
+  it('keeps a prior card ambiguous until its successful handoff arrives out of order', async () => {
+    const sent: string[] = []
+    const StructuredQueue = structuredQueue(sent, async () => true)
+    const queued = {
+      text: 'A',
+      sessionId: 'session',
+      clientMessageId: 'retry',
+      priorClientMessageIds: ['Q'],
+      unconfirmed: true as const,
+      skills: [],
+      skillOrigin: null,
+      files: [],
+      images: []
+    }
+    restoreMobileNativeChatOfflineSends(SCOPE, [queued])
+    const submissions = [
+      {
+        ...refusal,
+        clientMessageId: 'Q',
+        keptAsQueuedMessageId: 'Q',
+        reason: 'host_restarted_before_delivery'
+      },
+      handoff,
+      refusal
+    ]
+    await act(async () => {
+      renderer = create(createElement(StructuredQueue, { lock: null, submissions }))
+    })
+    expect(readMobileNativeChatOfflineSends(SCOPE)).toMatchObject([{ paused: 'unconfirmed' }])
+    const accepted: AgentJournalSubmission = {
+      ...refusal,
+      clientMessageId: 'H2',
+      queuedMessageId: 'Q',
+      dispatchState: 'accepted',
+      reason: null
+    }
+    await act(async () =>
+      renderer?.update(
+        createElement(StructuredQueue, { lock: null, submissions: [accepted, ...submissions] })
+      )
+    )
+    await act(async () => {
+      await queue?.resume()
+    })
+    expect(sent).toEqual([])
+    expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
   })
 
   it('gives a lost reply to the reopened chat while its host lookup is out', async () => {
@@ -368,10 +566,14 @@ describe('useMobileNativeChatOfflineQueue', () => {
       return true
     }
     const message = { skills: [], skillOrigin: null, images: [], files: [] }
-    restoreMobileNativeChatOfflineSends(SCOPE, [
-      { ...message, text: 'original prompt', targetSelection: target },
-      { ...message, text: 'follow-up' }
-    ])
+    restoreMobileNativeChatOfflineSends(
+      SCOPE,
+      [
+        { ...message, text: 'original prompt', targetSelection: target },
+        { ...message, text: 'follow-up' }
+      ],
+      []
+    )
     await mount('disconnected', send)
 
     const [row] = readMobileNativeChatOfflineSends(SCOPE)

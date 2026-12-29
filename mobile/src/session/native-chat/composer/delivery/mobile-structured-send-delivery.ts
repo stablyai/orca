@@ -3,6 +3,7 @@ import { SHARED_BOT_HOST_ERRORS } from '../../../../../../src/shared/bots/shared
 import { agentSessionRefusalOperationState } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-retry'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { StructuredAgentSessionMutationCallResult } from '../../agent-session/mobile-structured-agent-session-rpc'
+import { dispatchWasWithdrawn } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-evidence'
 import { translate } from '../../../../i18n/mobile-i18n'
 
@@ -12,7 +13,8 @@ export type MobileStructuredSendDelivery = {
 }
 
 export function mobileStructuredSendDelivery(
-  result: StructuredAgentSessionMutationCallResult<AgentSessionSendResult>
+  result: StructuredAgentSessionMutationCallResult<AgentSessionSendResult>,
+  reply = false
 ): MobileStructuredSendDelivery {
   if (result.status === 'unknown') {
     return { outcome: 'unknown', error: null }
@@ -30,12 +32,15 @@ export function mobileStructuredSendDelivery(
     return { outcome: 'rejected', error: result.message }
   }
   if ('queued' in result.value && result.value.queued) {
-    return result.value.queued.state === 'withdrawn'
-      ? {
+    if (result.value.queued.state !== 'withdrawn') {
+      return { outcome: 'queued', error: null }
+    }
+    return reply
+      ? { outcome: 'withdrawn', error: null }
+      : {
           outcome: 'rejected',
           error: translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
         }
-      : { outcome: 'queued', error: null }
   }
   const submission = 'submission' in result.value ? result.value.submission : undefined
   if (!submission || submission.reason === STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING) {
@@ -47,6 +52,18 @@ export function mobileStructuredSendDelivery(
   // Recorded rejections stay in history rather than returning to the composer; requeued submissions belong to their cards.
   if (submission.dispatchState === 'rejected' && submission.keptAsQueuedMessageId !== undefined) {
     return { outcome: 'queued', error: null }
+  }
+  if (reply && dispatchWasWithdrawn(submission)) {
+    return { outcome: 'withdrawn', error: null }
+  }
+  if (reply && submission.dispatchState === 'unknown') {
+    return { outcome: 'unknown', error: null }
+  }
+  if (reply && submission.dispatchState === 'rejected') {
+    return {
+      outcome: 'rejected',
+      error: translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
+    }
   }
   return { outcome: 'accepted', error: null }
 }

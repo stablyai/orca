@@ -35,9 +35,14 @@ export type MobileBotQuestionAnsweringControl = {
 export const MobileBotQuestionAnsweringContext =
   createContext<MobileBotQuestionAnsweringControl | null>(null)
 
+/** A composer Reply is a chat message, never the open question's answer. */
+export function isMobileChatReplyIntent(intent: MobileNativeChatSendIntent | undefined): boolean {
+  return intent?.originalReplyDraft !== undefined || intent?.replySourceMessageId !== undefined
+}
+
 /** Whether a send belongs to the chat even while the box answers a question: one of the chat's commands, a
- *  goal, or a message the box doesn't hold (Compact, one queued while offline). Any other word after a
- *  slash, as in `/tmp`, is the answer's. */
+ *  goal, a Reply to a delivered message, or a message the box doesn't hold (Compact, one queued while offline).
+ *  Any other word after a slash, as in `/tmp`, is the answer's. */
 export function goesToMobileChat(
   text: string,
   intent: MobileNativeChatSendIntent | undefined,
@@ -46,6 +51,7 @@ export function goesToMobileChat(
   picked: readonly { name: string }[] = []
 ): boolean {
   return (
+    isMobileChatReplyIntent(intent) ||
     intent?.queued !== undefined ||
     intent?.goal === true ||
     intent?.usageLimitContinuationOfTurnItemId !== undefined ||

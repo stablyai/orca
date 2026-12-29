@@ -16,7 +16,7 @@ import {
   loadMobileNativeChatDrafts,
   saveMobileNativeChatDraft
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
-import type { MobileNativeChatUnconfirmedPost } from '../session/native-chat/composer/drafts/mobile-native-chat-saved-drafts'
+import type { MobileNativeChatUnconfirmedPost } from '../session/native-chat/composer/drafts/mobile-native-chat-saved-payloads'
 
 // A group's rooms keep their drafts as chat tabs (mobileNativeChatScopeKey's shape) of a workspace named
 // for the group, which no worktree id takes; one row per group, so a page deleting one rewrites no other's.

@@ -34,6 +34,22 @@ export type MobileScrollTailMetrics = {
 /** A scroll event as the tail reads it. */
 type MobileScrollTailEvent = { nativeEvent: MobileScrollTailMetrics }
 
+export function useMobileNativeChatScrollHandler(
+  { recordScrollMetrics, scrollMayLoadEarlier }: MobileNativeChatTailFollow,
+  loadEarlierNearTop: (() => void) | undefined
+) {
+  return useCallback(
+    ({ nativeEvent }: MobileScrollTailEvent) => {
+      recordScrollMetrics(nativeEvent)
+      // Tail-pin offsets may also look near-top; only reader drags trigger native pagination.
+      if (nativeEvent.contentOffset.y < 60 && scrollMayLoadEarlier()) {
+        loadEarlierNearTop?.()
+      }
+    },
+    [loadEarlierNearTop, scrollMayLoadEarlier, recordScrollMetrics]
+  )
+}
+
 export function distanceFromTail(event: MobileScrollTailMetrics): number {
   const { contentOffset, contentSize, layoutMeasurement } = event
   return contentSize.height - (contentOffset.y + layoutMeasurement.height)
@@ -114,11 +130,10 @@ export function useMobileNativeChatTailFollow(args: {
   // Single writer, so the event-time ref and the render flag cannot disagree.
   const setFollowing = useCallback(
     (next: boolean) => {
-      if (followingRef.current === next) {
-        return
+      if (followingRef.current !== next) {
+        followingRef.current = next
+        syncJumpToTail()
       }
-      followingRef.current = next
-      syncJumpToTail()
     },
     [syncJumpToTail]
   )

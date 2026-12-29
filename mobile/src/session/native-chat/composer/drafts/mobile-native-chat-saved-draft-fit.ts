@@ -10,10 +10,12 @@ import {
   isSavedDraftKept,
   parseSavedDrafts,
   savedDraftsValue,
-  unconfirmedPostImagesHash,
-  type MobileNativeChatSavedDraft,
-  type MobileNativeChatSavedImage
+  type MobileNativeChatSavedDraft
 } from './mobile-native-chat-saved-drafts'
+import {
+  unconfirmedPostImagesHash,
+  type MobileNativeChatSavedImage
+} from './mobile-native-chat-saved-payloads'
 
 const draftContentKey = ({ sessionId: _sessionId, ...rest }: MobileNativeChatSavedDraft): string =>
   JSON.stringify(rest)

@@ -13,18 +13,25 @@ import { requireInstalledStructuredHost } from '../creation/structured-agent-ses
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Recorded in any state, as a loaded row or card settles a send; a rejection stays in history, as a live reply's does. */
-function sendRecorded(answer: StructuredSendAnswer): boolean {
+function sendRecordedResult(answer: StructuredSendAnswer): SendRecordedResult {
   switch (answer.kind) {
     case 'waiting':
     case 'withdrawn':
     case 'accepted':
-    case 'rejected':
     case 'unknown':
-      return true
+      return { recorded: true, disposition: answer.kind }
+    case 'rejected':
+      return {
+        recorded: true,
+        disposition: answer.cancelled ? 'withdrawn' : 'rejected',
+        cancelled: answer.cancelled
+      }
     case 'refused':
+      return { recorded: false, disposition: 'rejected' }
     case 'absent':
+      return { recorded: false, disposition: 'absent' }
     case 'unreadable':
-      return false
+      return { recorded: false, disposition: 'unknown' }
   }
 }
 
@@ -40,12 +47,12 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
       const { sessionId, clientMessageId } = params
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       if (!params.closeIfAbsent) {
-        return { recorded: sendRecorded(await host.reads.sendAnswer(sessionId, clientMessageId)) }
+        return sendRecordedResult(await host.reads.sendAnswer(sessionId, clientMessageId))
       }
       const answer = await host.closeLostSend(sessionId, clientMessageId)
       return answer.kind === 'absent' || answer.kind === 'refused'
-        ? { recorded: false, neverAdmitted: true }
-        : { recorded: sendRecorded(answer) }
+        ? { ...sendRecordedResult(answer), recorded: false, neverAdmitted: true }
+        : sendRecordedResult(answer)
     }
   }),
   defineMethod({

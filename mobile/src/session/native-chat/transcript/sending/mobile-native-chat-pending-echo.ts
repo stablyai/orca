@@ -31,6 +31,7 @@ export type MobileNativeChatSendOrigin = {
   >
   sentAt: number
   queuedDuringWorkingEpoch?: number | null
+  replySourceMessageId?: string
 }
 
 type PendingByKey = Record<string, MobileNativeChatPendingMessage[]>
@@ -69,6 +70,7 @@ export function appendMobileNativeChatPending(
     sentAt: origin.sentAt,
     queuedDuringWorkingEpoch: origin.queuedDuringWorkingEpoch,
     ...origin.boundary,
+    ...(origin.replySourceMessageId ? { replySourceMessageId: origin.replySourceMessageId } : {}),
     ...(images?.length ? { images } : {}),
     ...(claimed.size > 0 ? { claimedGluedRowIds: [...claimed] } : {})
   })

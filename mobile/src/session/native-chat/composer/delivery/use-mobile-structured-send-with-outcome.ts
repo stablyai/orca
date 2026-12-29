@@ -94,6 +94,13 @@ async function tryMobileStructuredHostGoal(args: {
   return { kind: 'continue', objective }
 }
 
+function replySourceField(intent: MobileNativeChatSendIntent | undefined): {
+  replySourceMessageId?: string
+} {
+  const source = intent?.replySourceMessageId ?? intent?.queued?.replySourceMessageId
+  return source ? { replySourceMessageId: source } : {}
+}
+
 export function useMobileStructuredSendWithOutcome(args: {
   agent: string | null
   client: RpcClient | null
@@ -321,7 +328,8 @@ export function useMobileStructuredSendWithOutcome(args: {
         options: sendControl.options,
         selection: sendControl.selection,
         afterSequence: stateRef.current.cursor?.sequence,
-        ...(stopping ? { sentWhileStopping: true as const } : {})
+        ...(stopping ? { sentWhileStopping: true as const } : {}),
+        ...replySourceField(intent)
       }
       accept(send, images)
       intent?.onCreated?.(send.clientMessageId)
@@ -338,11 +346,12 @@ export function useMobileStructuredSendWithOutcome(args: {
           : {}),
         deadline,
         clientMessageId: send.clientMessageId,
+        reply: !!intent?.queued?.sessionId || intent?.originalReplyDraft !== undefined,
         onAccepted: (cursor) => acknowledge(send.clientMessageId, cursor),
         onError: onSendError,
         hostUpdate
       })
-      if (outcome === 'rejected' || outcome === 'queued') {
+      if (outcome === 'rejected' || outcome === 'queued' || outcome === 'withdrawn') {
         reject(send.clientMessageId)
       } else if (outcome === 'unknown') {
         holdUnconfirmed(send.clientMessageId, () => onSendError(sendCopy.unconfirmedSendMessage()))

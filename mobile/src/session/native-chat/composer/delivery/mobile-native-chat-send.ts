@@ -42,12 +42,21 @@ type MobileNativeChatSendArgs = {
 }
 
 // Unknown delivery must not be called definite failure; structured queued drafts render as cards, not transcript echoes.
-export type MobileNativeChatSendOutcome = 'accepted' | 'rejected' | 'unknown' | 'queued'
+export type MobileNativeChatSendOutcome =
+  | 'accepted'
+  | 'rejected'
+  | 'unknown'
+  | 'queued'
+  | 'withdrawn'
 
 /** How one send goes: `alternate` does the other thing than the host's follow-up setting; `goal` sends the draft as the chat's goal objective. */
 export type MobileNativeChatSendIntent = {
   alternate?: true
   goal?: true
+  /** Composer text before its reply quote was added to the outgoing message. */
+  originalReplyDraft?: string
+  replySourceMessageId?: string
+  onReplyHandBack?: () => void
   /** Words as typed, never read as a command (an approval's reply). */
   message?: true
   /** Continues this usage-limit cut; the host refuses it once the chat has moved on. */
@@ -70,6 +79,12 @@ export type MobileNativeChatSendIntent = {
   // Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
   queued?: {
     id: string
+    sessionId?: string
+    clientMessageId?: string
+    priorClientMessageIds?: readonly string[]
+    seq?: number
+    replySourceMessageId?: string
+    paused?: 'failed' | 'closed' | 'edit' | 'unconfirmed'
     images: readonly PendingNativeChatImage[]
     files: readonly PendingNativeChatFile[]
     skills: readonly AgentJournalSkillRef[]
@@ -78,7 +93,10 @@ export type MobileNativeChatSendIntent = {
   }
 }
 
-export type MobileNativeChatWriteOutcome = Exclude<MobileNativeChatSendOutcome, 'queued'>
+export type MobileNativeChatWriteOutcome = Exclude<
+  MobileNativeChatSendOutcome,
+  'queued' | 'withdrawn'
+>
 
 // Bound reconnect wait so an interactive send cannot keep the composer locked indefinitely.
 export const MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS = 15_000
