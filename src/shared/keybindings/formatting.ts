@@ -204,6 +204,16 @@ export function findKeybindingConflictsForDefinitions(
       const groups = options.includeMainProcessInterception
         ? keybindingMainProcessConflictGroups(definition, scopes)
         : new Set(keybindingConflictGroups(definition))
+      // Workspace tab shortcuts can consume the event before it reaches an editor.
+      if (
+        options.includeMainProcessInterception &&
+        (definition.scope === 'editor' ||
+          (definition.scope === 'tabs' &&
+            definition.id !== 'tab.rename' &&
+            definition.id !== 'tab.openMarkdown'))
+      ) {
+        groups.add('workspace-capture')
+      }
       for (const group of groups) {
         for (const identity of keybindingConflictIdentities(definition.id, binding, platform)) {
           const conflictKey = `${group}\u0000${identity}`
