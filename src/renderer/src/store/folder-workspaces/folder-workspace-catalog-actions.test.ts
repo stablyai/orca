@@ -579,15 +579,14 @@ it.each([
   )
   await fetchFolderWorkspaces(options)
   const groups = deferred<{ groups: ProjectGroup[] }>()
-  const twin = { ...local, connectionId: 'other-host' }
+  const other = makeFolderWorkspace({ id: 'other' })
+  let listed = [local, other]
   callRuntimeRpcMock.mockImplementation((_target, method) => {
-    if (method === 'projectGroup.list') {
-      return groups.promise
-    }
     if (method === 'folderWorkspace.delete') {
+      listed = [other]
       return { deleted: true }
     }
-    return { folderWorkspaces: [local, twin, makeFolderWorkspace({ id: 'other' })] }
+    return method === 'projectGroup.list' ? groups.promise : { folderWorkspaces: listed }
   })
   const refresh = fetchFolderWorkspaces(options)
   await flushMicrotasks()
@@ -595,15 +594,33 @@ it.each([
   expect(useAppStore.getState().folderWorkspaces).toEqual([local])
   groups.resolve({ groups: [makeGroup({ connectionId: after })] })
   await refresh
-  expect(useAppStore.getState().folderWorkspaces).toMatchObject([
-    local,
-    { id: 'same', executionHostId: host, connectionId: 'other-host' },
-    { id: 'other', executionHostId: host }
-  ])
+  const shown = () => useAppStore.getState().folderWorkspaces
+  expect(shown()).toMatchObject([local, { id: 'other', executionHostId: host }])
+  const recreated = { ...local, createdAt: 1 }
+  listed = [recreated, other]
   await fetchFolderWorkspaces({ ...options, requireAuthoritative: true })
-  expect(useAppStore.getState().folderWorkspaces).toContainEqual(
-    expect.objectContaining({ id: 'same', executionHostId: host, connectionId: after })
+  expect(shown()).toContainEqual(
+    expect.objectContaining({ ...recreated, executionHostId: host, connectionId: after })
   )
+})
+
+it.each([local, ssh])('refuses duplicate folder ids with $executionHostId first', async (first) => {
+  const executionHostId = 'runtime:env-remote'
+  const { fetchFolderWorkspaces, deleteFolderWorkspace } = useAppStore.getState()
+  useAppStore.setState({ folderWorkspaces: [local, ssh] })
+  const folderWorkspaces = first === local ? [local, ssh] : [ssh, local]
+  const refusal = new Error('selector_ambiguous')
+  callRuntimeRpcMock.mockImplementation((_target, method) =>
+    method === 'folderWorkspace.delete' ? Promise.reject(refusal) : { folderWorkspaces }
+  )
+  await fetchFolderWorkspaces(SERVER)
+  const before = structuredClone(useAppStore.getState().folderWorkspaces)
+  const paired = folderWorkspaces.map((row) => ({ ...row, executionHostId }))
+  expect(before).toMatchObject([local, ssh, ...paired])
+  expect(await deleteFolderWorkspace('same', { executionHostId })).toBe(false)
+  expect(useAppStore.getState().folderWorkspaces).toEqual(before)
+  await fetchFolderWorkspaces({ ...SERVER, requireAuthoritative: true })
+  expect(useAppStore.getState().folderWorkspaces).toEqual(before)
 })
 
 it.each([local, ssh])(
