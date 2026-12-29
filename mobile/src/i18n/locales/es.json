@@ -2569,6 +2569,7 @@
         "pairedComputer": "Equipo emparejado"
       },
       "slashCommandDescriptions": {
+        "goal": "Establecer o ver el objetivo",
         "newChat": "Iniciar un chat nuevo",
         "compactContext": "Compactar el contexto de la conversación",
         "mcpManage": "Gestionar servidores MCP",

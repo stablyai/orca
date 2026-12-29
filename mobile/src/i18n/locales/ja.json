@@ -2495,6 +2495,7 @@
         "pairedComputer": "ペアリング済みのコンピュータ"
       },
       "slashCommandDescriptions": {
+        "goal": "目標を設定または表示",
         "newChat": "新しいチャットを開始",
         "compactContext": "会話のコンテキストを圧縮",
         "mcpManage": "MCP サーバーを管理",

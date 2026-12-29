@@ -2209,7 +2209,8 @@
         "antigravityPlan": "Plan carefully before executing a task.",
         "antigravitySchedule": "Run an instruction on a recurring schedule or as a one-time timer.",
         "antigravityTeamwork": "Invoke a team of agents to autonomously tackle large projects.",
-        "antigravityUsage": "Show session token usage and account quota"
+        "antigravityUsage": "Show session token usage and account quota",
+        "goal": "Set or view the goal"
       },
       "steer": {
         "notAnswered": "Not answered",

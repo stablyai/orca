@@ -2567,6 +2567,7 @@
       },
       "dismissDeliveryNotice": "關閉",
       "slashCommandDescriptions": {
+        "goal": "設定或查看目標",
         "compactContext": "壓縮對話上下文",
         "effort": "選擇推理強度",
         "mcpManage": "管理 MCP 伺服器",
