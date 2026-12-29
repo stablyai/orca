@@ -1,4 +1,4 @@
-import type { SessionOptionDescriptor, SessionOptionValue } from '../native-chat-session-options'
+import type { SessionOptionDescriptor } from '../native-chat-session-options'
 import { setBoundedScopeCacheEntry } from '../composer/native-chat-scope-cache'
 import type { NativeChatPtySessionOptionsSurface } from './native-chat-pty-session-options'
 import { NativeChatHeldPickDeferredError } from './native-chat-session-option-dispatch'
@@ -125,10 +125,17 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
     }
   }
   // Each surface holds its own copy of the chat's record, so the others adopt what this one set.
-  const shareSettled = (id: string, value: SessionOptionValue): void => {
+  const shareSettled = (settled: SessionOptionDescriptor): void => {
+    const { id } = settled
+    const value = settled.kind.currentValue
+    if (value === undefined) {
+      return
+    }
+    // A sent but unread value stays unconfirmed on the other surfaces too.
+    const unconfirmed = settled.valueSource === 'dispatched' ? [id] : undefined
     for (const [republish, other] of turn.shown) {
       if (republish !== publish) {
-        other.reportSessionOptions({ [id]: value })
+        other.reportSessionOptions({ [id]: value }, undefined, unconfirmed)
       }
     }
   }
@@ -172,11 +179,11 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
       try {
         const settled = await inner.setOption(id, pick.value)
         // A superseded or refused write settles on another value; share that one.
-        const value = settled.refused
+        const descriptor = settled.refused
           ? undefined
-          : settled.snapshot.find((descriptor) => descriptor.id === id)?.kind.currentValue
-        if (value !== undefined) {
-          shareSettled(id, value)
+          : settled.snapshot.find((row) => row.id === id)
+        if (descriptor) {
+          shareSettled(descriptor)
         }
       } catch (error) {
         // A chat left while the write waited takes its picks with it.

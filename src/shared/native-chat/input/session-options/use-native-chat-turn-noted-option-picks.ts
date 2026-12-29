@@ -29,16 +29,16 @@ export function createNativeChatTurnNotedOptionPicksHook({
   useState
 }: Pick<typeof React, 'useCallback' | 'useMemo' | 'useState'>) {
   /** Structured lanes send a mid-turn pick at once and the host applies it to the next turn; this only marks it. */
-  return function useNativeChatTurnNotedOptionPicks<T>(args: {
+  return function useNativeChatTurnNotedOptionPicks<T, O = never>(args: {
     scope: string | null
     isWorking: boolean
     snapshot: SessionOptionDescriptor[]
-    setOption: (id: string, value: SessionOptionValue) => Promise<T>
+    setOption: (id: string, value: SessionOptionValue, options?: O) => Promise<T>
     /** Whether a settled write was refused, leaving the previous value in force. */
     refused: (result: T) => boolean
   }): {
     snapshot: SessionOptionDescriptor[]
-    setOption: (id: string, value: SessionOptionValue) => Promise<T>
+    setOption: (id: string, value: SessionOptionValue, options?: O) => Promise<T>
   } {
     const { scope, isWorking, snapshot, setOption, refused } = args
     const [noted, setNoted] = useState<{
@@ -52,10 +52,10 @@ export function createNativeChatTurnNotedOptionPicksHook({
     const picks =
       isWorking && noted.scope === scope ? noted.picks : NO_NATIVE_CHAT_TURN_OPTION_PICKS
     const notingSetOption = useCallback(
-      (id: string, value: SessionOptionValue): Promise<T> => {
+      (id: string, value: SessionOptionValue, options?: O): Promise<T> => {
         const descriptor = snapshot.find((row) => row.id === id)
         if (!isWorking || !takesNativeChatTurnOptionPick(descriptor)) {
-          return setOption(id, value)
+          return setOption(id, value, options)
         }
         const before = picks.get(id)
         setNoted((current) => ({
@@ -73,7 +73,7 @@ export function createNativeChatTurnNotedOptionPicksHook({
               ? { scope, picks: withRestoredPick(current.picks, id, before) }
               : current
           )
-        return setOption(id, value).then(
+        return setOption(id, value, options).then(
           (result) => {
             if (refused(result)) {
               restore()

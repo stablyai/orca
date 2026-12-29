@@ -52,7 +52,9 @@ export type NativeChatPtySessionOptionsSurface = SessionOptionsSurface & {
    *  own (an unchanged effort) but describe a model the session switches to. */
   reportSessionOptions(
     values: Record<string, SessionOptionValue>,
-    forNewModel?: Record<string, SessionOptionValue>
+    forNewModel?: Record<string, SessionOptionValue>,
+    /** Ids only sent, not read back from the agent; they stay unconfirmed. */
+    unconfirmed?: readonly string[]
   ): void
   replaceModels(models: CatalogModel[]): void
   /** The context window the host's model listing states for `modelId`, or null. */
@@ -224,14 +226,17 @@ export function createNativeChatPtySessionOptions(
         publish()
       }
     },
-    reportSessionOptions: (values, forNewModel) => {
+    reportSessionOptions: (values, forNewModel, unconfirmed) => {
       const targetModel = typeof values.model === 'string' ? values.model : record.model?.value
       const reported = {
         ...carriedValues(record, values, forNewModel, pendingOptions),
         ...values
       }
       const offered = offeredValues(activeModels(), targetModel, reported, catalog)
-      const changed = applyNativeChatReportedSessionOptions(record, offered)
+      const confirmed = unconfirmed?.length
+        ? Object.keys(offered).filter((id) => !unconfirmed.includes(id))
+        : undefined
+      const changed = applyNativeChatReportedSessionOptions(record, offered, confirmed)
       if (
         adoptOfferedValuesWithoutModel(record, activeModels(), offered.model, catalog) ||
         changed
