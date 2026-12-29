@@ -20,6 +20,8 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   sessionId: string
   // Bridge is off by default with nothing registered. Opt-in on Android below WEB_MESSAGE_LISTENER/Chromium 83 fails isolation-unavailable instead of loading unfenced.
   bridgeEnabled?: boolean
+  /** This is one of the app's own screens (Home): a page may be kept ready behind it for the next one. */
+  appPage?: boolean
   onLoadState?: (event: NativeSyntheticEvent<MobileWebShellLoadStatePayload>) => void
   // Raw JSON from window.orcaBridge; native silently rejects other origins/frames/WebViews and envelopes above 640 KiB (MobileWebShellBridge.maxMessageByteCount).
   onBridgeMessage?: (event: NativeSyntheticEvent<MobileWebShellBridgeMessagePayload>) => void

@@ -1,9 +1,6 @@
-import type {
-  PreflightStatus,
-  RefreshAgentsResult
-} from '../../../../../preload/api/preflight/preflight-api'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RefreshAgentsResult } from '../../../../../preload/api/preflight/preflight-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { ComputerUsePermissionStatusResult } from '../../../../../shared/computer/computer-use-permissions-types'
 import type { SkillDiscoveryResult } from '../../../../../shared/skills/discovery/skills'
 import { SKILL_DELETE_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
@@ -11,26 +8,7 @@ import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime
 import { getBrowserPlatform } from '../web-storage'
 
 export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight']> {
-  const fallbackStatus: PreflightStatus = {
-    git: { installed: false },
-    gh: { installed: false, authenticated: false },
-    glab: { installed: false, authenticated: false },
-    bitbucket: { configured: false, authenticated: false, account: null },
-    azureDevOps: {
-      configured: false,
-      authenticated: false,
-      account: null,
-      baseUrl: null,
-      tokenConfigured: false
-    },
-    gitea: {
-      configured: false,
-      authenticated: false,
-      account: null,
-      baseUrl: null,
-      tokenConfigured: false
-    }
-  }
+  // Only for an unpaired browser: a failed call rejects, so the store keeps the last list and can retry.
   const fallbackRefreshAgents: RefreshAgentsResult = {
     agents: [],
     addedPathSegments: [],
@@ -39,29 +17,24 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
     pathFailureReason: 'spawn_error'
   }
   return {
-    check: async (args) => {
-      if (!requireActiveEnvironmentOrNull()) {
-        return fallbackStatus
-      }
-      return callRuntimeResult<PreflightStatus>('preflight.check', args)
-    },
+    check: (args) => callRuntimeResult('preflight.check', args),
     // The zcode probe spawns a host CLI; web must not decide the host’s install state.
     zcodeInteractiveCapability: async () => 'unknown' as const,
     detectAgents: async () => {
       if (!requireActiveEnvironmentOrNull()) {
         return []
       }
-      return callRuntimeResult<string[]>('preflight.detectAgents').catch(() => [])
+      return callRuntimeResult<
+        Extract<RpcResultByMethod['preflight.detectAgents'], readonly unknown[]>
+      >('preflight.detectAgents')
     },
     refreshAgents: (args) =>
       requireActiveEnvironmentOrNull()
         ? callRuntimeResult('preflight.refreshAgents', args)
-            .then((result) => result as RefreshAgentsResult)
-            .catch(() => fallbackRefreshAgents)
         : Promise.resolve(fallbackRefreshAgents),
     detectRemoteAgents: async (args) =>
       requireActiveEnvironmentOrNull()
-        ? callRuntimeResult<string[]>('preflight.detectRemoteAgents', args).catch(() => [])
+        ? callRuntimeResult('preflight.detectRemoteAgents', args)
         : []
   }
 }
@@ -89,26 +62,8 @@ export function createComputerUsePermissionsApi(): NonNullable<
   Partial<PreloadApi>['computerUsePermissions']
 > {
   return {
-    getStatus: () =>
-      callRuntimeResult<ComputerUsePermissionStatusResult>(
-        'computer.permissionsStatus',
-        {},
-        15_000
-      ),
-    openSetup: (args) =>
-      callRuntimeResult('computer.permissions', args ?? {}, 15_000).catch((error: unknown) => {
-        // Only a host without this method falls back; real failures (e.g. a cancelled Open) must surface.
-        if (!(error instanceof Error && 'code' in error && error.code === 'method_not_found')) {
-          throw error
-        }
-        return {
-          platform: getBrowserPlatform(),
-          helperAppPath: null,
-          openedSettings: false,
-          launchedHelper: false,
-          nextStep: 'Computer-use permissions are managed on the Orca server.'
-        }
-      }),
+    getStatus: () => callRuntimeResult('computer.permissionsStatus', {}, 15_000),
+    openSetup: (args) => callRuntimeResult('computer.permissions', args ?? {}, 15_000),
     reset: () =>
       Promise.resolve({
         platform: getBrowserPlatform(),

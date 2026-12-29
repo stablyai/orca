@@ -1,5 +1,4 @@
-// TEMPORARY (delete after the next release, with the store's backfill): a bot's threads and runs
-// made before the background list are tabless yet open, since a person never closed one.
+// COMPAT(background-chat-backfill): bot chats made before v1.4.265 are tabless yet open; remove once updates from before v1.4.265 are refused.
 import type { Bot } from '#shared/bot-types'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'

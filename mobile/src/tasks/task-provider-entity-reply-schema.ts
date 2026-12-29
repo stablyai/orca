@@ -25,6 +25,11 @@ export const DETAIL_FILE_STATUS = hostUnionArms<GitHubPRFile['status']>({
   unchanged: true
 })
 
+/** Where a private picture can be read for a while, by the address in the text. */
+export function signedImageUrls(name: string) {
+  return salvagedOptional(name, z.record(z.string(), z.string()))
+}
+
 // Comments need id/body; reactions require only count because GitHub and GitLab disagree on content vocabulary.
 export const detailCommentSchema = z.looseObject({
   id: z.union([z.string(), z.number().finite()]),
@@ -34,6 +39,7 @@ export const detailCommentSchema = z.looseObject({
   isBot: prFlag('isBot'),
   viewerDidAuthor: prFlag('viewerDidAuthor'),
   body: z.string(),
+  bodyImageUrls: signedImageUrls('bodyImageUrls'),
   createdAt: prText('createdAt'),
   url: prText('url'),
   reactions: salvagedOptional(

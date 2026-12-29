@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import type { RpcCallerIdentity } from '../../../rpc/callers/rpc-caller-identity'
@@ -17,8 +17,11 @@ import { resolveStructuredWorkerIdentityForSession } from '../../terminal-author
  *  with it. People's windows and phones send no caller, and any other agent's terminal or chat names no
  *  worker, so their terminals get no owner; nor does one created with --keep-open. */
 export function bindTerminalToCallingWorker(
-  runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey' | 'getTerminalHandleForPaneKey'> & {
-    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'> }
+  runtime: {
+    parts: {
+      records: Pick<TerminalRecordsPart, 'getTerminalPaneKey' | 'getTerminalHandleForPaneKey'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
+    }
   },
   caller: {
     caller?: RpcCallerIdentity
@@ -55,9 +58,11 @@ export function bindTerminalToCallingWorker(
   }
   // The worker's pane must be live: a stale handle must not bind to whatever now has its pane.
   const callerPane =
-    (workerHandle ? runtime.getTerminalPaneKey(workerHandle) : null) ??
-    (runtime.getTerminalHandleForPaneKey(resource.pane_key) ? resource.pane_key : null)
-  const paneKey = runtime.getTerminalPaneKey(terminalHandle)
+    (workerHandle ? runtime.parts.records.getTerminalPaneKey(workerHandle) : null) ??
+    (runtime.parts.records.getTerminalHandleForPaneKey(resource.pane_key)
+      ? resource.pane_key
+      : null)
+  const paneKey = runtime.parts.records.getTerminalPaneKey(terminalHandle)
   if (!paneKey || !callerPane || !isEquivalentPaneKey(callerPane, resource.pane_key)) {
     return
   }

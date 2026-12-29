@@ -3,8 +3,10 @@ import {
   BOT_MAX_MEMBERS,
   botLinearWorkspaces,
   botSlackApps,
+  botTeamsCompanies,
   linearMembersOf,
   slackMembersOf,
+  teamsMembersOf,
   type Bot,
   type BotMember
 } from '../../bot-types'
@@ -79,6 +81,15 @@ function listFor(
           listed: (members) => slackMembersOf({ ...bot, members }, workspaceId),
           stamp: { source: 'slack', workspaceId },
           max: BOT_MAX_MEMBERS
+        }
+      : null
+  }
+  if (request.source === 'teams') {
+    return botTeamsCompanies(bot).some((company) => company.companyId === workspaceId)
+      ? {
+          listed: (members) => teamsMembersOf(members, workspaceId),
+          stamp: { source: 'teams', workspaceId },
+          max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers
         }
       : null
   }

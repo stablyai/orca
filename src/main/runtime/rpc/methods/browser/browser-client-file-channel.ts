@@ -178,10 +178,10 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
         }
       }
       const claimed = beginClientDownload(params.transferId, start, () =>
-        runtime.cleanupSubscription(watch)
+        runtime.parts.events.subscriptions.cleanup(watch)
       )
       if (claimed) {
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           watch,
           () =>
             void abortClaimedClientDownload(

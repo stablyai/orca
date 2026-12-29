@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Compile a standalone Bun `orcad` binary backed by Rust `orca-terminal-host` and `orca-sidecar`
 // so remote hosts need zero Node.js runtime or N-API (`node-pty` / `@parcel/watcher`) compatibility.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {

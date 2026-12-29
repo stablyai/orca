@@ -3,6 +3,11 @@ import type {
   ProviderRateLimits
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { antigravityAccountUnconfirmedUsage } from '../../../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+import {
+  isStoppedWslUsage,
+  STOPPED_WSL_USAGE_KEPT_MS,
+  usageKeptWhileStopped
+} from './wsl-stopped-usage-reading'
 import { patchAntigravityAccountDisplayNames } from '../../../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
 
 /** One WSL distro's Antigravity reading, or why this desktop has none for it. */
@@ -139,6 +144,16 @@ function nextErrorBackoff(
   return { expiresAt: finishedAt + backoffMs, errorStreak }
 }
 
+/** The distro runs again: a reading it refused while stopped is due now. */
+export function rereadStoppedWslAntigravityUsage(distro: string): void {
+  const key = wslAntigravityOwnerKey(distro)
+  const entry = entries.get(key)
+  if (entry?.usage.kind === 'read' && isStoppedWslUsage(entry.usage.reading)) {
+    entries.set(key, { ...entry, expiresAt: 0 })
+    void requestWslAntigravityOwnerUsage(distro)
+  }
+}
+
 /** Reads a WSL distro's Antigravity usage on its own lane; forced refreshes lift sign-in holds and cooldowns. */
 export function requestWslAntigravityOwnerUsage(distro: string, force = false): Promise<void> {
   const key = wslAntigravityOwnerKey(distro)
@@ -221,6 +236,21 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
             expiresAt,
             attempts: 0,
             errorStreak
+          })
+          return
+        }
+        if (isStoppedWslUsage(reading)) {
+          const existing = entries.get(key)
+          const previous = existing?.usage.kind === 'read' ? existing.usage.reading : null
+          const kept = usageKeptWhileStopped(previous, reading, finishedAt)
+          storeEntry(key, {
+            usage: { kind: 'read', reading: kept ?? reading },
+            accounts: accounts.length > 0 ? accounts : (existing?.accounts ?? []),
+            expiresAt: kept
+              ? kept.updatedAt + STOPPED_WSL_USAGE_KEPT_MS + 1
+              : finishedAt + UNAVAILABLE_COOLDOWN_MS,
+            attempts: 0,
+            errorStreak: 0
           })
           return
         }

@@ -1,5 +1,7 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { translate, type Translate } from '../../i18n/mobile-i18n'
+import type { ProjectBoard } from '../project-board/use-project-board'
+import type { ProjectBoardSheetModel } from '../project-board/project-board-sheet-model'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useEffect } from 'react'
 import { View } from 'react-native'
@@ -236,19 +238,18 @@ function LinearTeamsPage({ model }: { model: ConnectionPresentationModel }) {
   )
 }
 
-function ProjectPage({ model }: { model: ConnectionPresentationModel }) {
+function ProjectPage({
+  model
+}: {
+  model: ProjectBoardSheetModel & Pick<ConnectionPresentationModel, 'setShowFilterSheet'>
+}) {
   const styles = useThemedStyles(stylesSheet)
-  const { loadGitHubProjects, setGithubProjectError, setShowFilterSheet } = model
+  const { cancelGitHubProjectAdd, loadGitHubProjects, setShowFilterSheet } = model
   // The catalog loads only while a picker is open; this page is that picker inside the sheet.
   useEffect(() => {
-    void loadGitHubProjects().catch((err: unknown) => {
-      setGithubProjectError(
-        err instanceof Error
-          ? err.message
-          : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
-      )
-    })
-  }, [loadGitHubProjects, setGithubProjectError])
+    void loadGitHubProjects()
+    return cancelGitHubProjectAdd
+  }, [cancelGitHubProjectAdd, loadGitHubProjects])
   return (
     <View style={styles.body}>
       {/* Picking commits the view; the sheet closes so a view choice it asks for shows. */}
@@ -280,7 +281,7 @@ function FilterPageBody({
   model,
   page
 }: {
-  model: ConnectionPresentationModel
+  model: ConnectionPresentationModel & ProjectBoard
   page: MobileTasksFilterPageKey
 }) {
   const t = useMobileTranslation()
@@ -388,7 +389,7 @@ export function MobileTasksFilterPage({
   onBack,
   done
 }: {
-  model: ConnectionPresentationModel
+  model: ConnectionPresentationModel & ProjectBoard
   page: MobileTasksFilterPageKey
   onBack: () => void
   done: { label: string; onPress: () => void }
