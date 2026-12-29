@@ -28,15 +28,31 @@ it.skipIf(process.platform === 'win32')(
         PATH: machinePath,
         XDG_RUNTIME_DIR: '/run/user/1000',
         DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
-        XDG_DATA_HOME: '/home/dev/.local/share'
+        XDG_DATA_HOME: '/home/dev/.local/share',
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'safe.directory',
+        GIT_CONFIG_VALUE_0: '*',
+        ANTHROPIC_API_KEY: 'real',
+        CLAUDE_CODE_OAUTH_TOKEN: 'real',
+        OPENAI_API_KEY: 'real',
+        GEMINI_API_KEY: 'real',
+        XAI_API_KEY: 'real',
+        GH_TOKEN: 'real',
+        GITHUB_TOKEN: 'real'
       },
-      launchEnv: { PATH: `${join(root, 'stand-ins')}:${machinePath}` },
+      launchEnv: {
+        PATH: `${join(root, 'stand-ins')}:${machinePath}`,
+        OPENAI_API_KEY: 'set by the spec'
+      },
       extraEnv: {},
       userDataDir: join(root, 'profile')
     })
 
     expect(isolatedHome).toBe(join(root, 'profile', 'home'))
     expect(env.XDG_DATA_HOME).toBeUndefined()
+    expect(Object.values(env)).not.toContain('real')
+    expect(env.GIT_CONFIG_KEY_0).toBe('safe.directory')
+    expect(env.OPENAI_API_KEY).toBe('set by the spec')
     if (process.platform === 'linux') {
       // Not in the profile either: another app may still use the display cookie in here.
       expect(env.XDG_RUNTIME_DIR).toBe(join(tmpdir(), `orca-test-runtime-${process.getuid!()}`))

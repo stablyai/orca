@@ -134,7 +134,7 @@ export async function collectWslMoveGateInputs(
         ? 'shell-idle'
         : answer === null
           ? 'unverifiable'
-          : typeof answer === 'object'
+          : typeof answer === 'object' || answer === 'opencode-service'
             ? 'process-running'
             : answer
     const { ptyId, paneKey } = terminal
@@ -147,7 +147,9 @@ export async function collectWslMoveGateInputs(
             failure: failures.get(ptyId),
             windowsProgram: windowsPrograms.has(ptyId)
           })
-        : null
+        : answer === 'opencode-service'
+          ? 'opencode_service'
+          : null
     const foreground = cause === 'windows-program' ? 'process-running' : read
     checks.push(wslMoveTerminalCheck(ptyId, verdict, guestAnswer, foreground))
     if (!paneKey || !pane) {
