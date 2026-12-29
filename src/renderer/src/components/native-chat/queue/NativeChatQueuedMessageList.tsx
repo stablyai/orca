@@ -222,11 +222,11 @@ export function NativeChatQueuedMessageList({
       <span ref={unitRef} aria-hidden className="pointer-events-none absolute h-1 w-0" />
       {/* A paused queue holding only agent mail, which the transcript draws, still offers Resume; the
           host never publishes a usage limit's own pause, so a limit alone draws no bar. */}
-      {cards.length > 0 || pause ? (
+      <Collapse open={cards.length > 0 || Boolean(pause)}>
         <div
           ref={queueRef}
           data-composer-tray-row=""
-          className="@container text-xs text-muted-foreground transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none"
+          className="@container text-xs text-muted-foreground"
         >
           <NativeChatQueueHeader
             foldRef={foldRef}
@@ -364,7 +364,7 @@ export function NativeChatQueuedMessageList({
             </Collapse>
           ) : null}
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }
