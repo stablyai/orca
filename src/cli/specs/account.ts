@@ -89,12 +89,13 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['api-key-stdin'],
     notes: [
       'Reads the key from stdin so it never lands in shell history or a process list. The host seals it; replies show only a hint like sk-…a1b2.',
-      'Presets: qwencloud-token-plan-intl-openai, qwencloud-token-plan-intl-anthropic. A preset sets the protocol, base URL, label and agents; --label and --agent override the last two.',
+      'Presets are <vendor>-openai or <vendor>-anthropic for qwencloud-token-plan-intl, openrouter, deepseek, moonshot, minimax, together and fireworks, plus zai-anthropic, zai-coding-plan-openai, zai-api-openai and groq-openai. A preset sets the protocol, base URL, label and agents; --label and --agent override the last two.',
       'The base URL must be https (http is allowed for localhost). --agent names the agents allowed to use the profile and can be repeated.',
       'Saving a profile does not change how agents launch.'
     ],
     examples: [
       'printf %s "$QWEN_TOKEN_PLAN_KEY" | orca account profile add --preset qwencloud-token-plan-intl-openai --api-key-stdin',
+      'printf %s "$OPENROUTER_API_KEY" | orca account profile add --preset openrouter-anthropic --api-key-stdin',
       'printf %s "$KEY" | orca account profile add --protocol anthropic --base-url https://llm.example.com/anthropic --label Gateway --agent claude --api-key-stdin'
     ]
   },

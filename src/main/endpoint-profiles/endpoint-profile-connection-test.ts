@@ -2,6 +2,7 @@ import {
   endpointModelsUrl,
   parseEndpointModelIds
 } from '../../shared/endpoint-profiles/endpoint-profile-url'
+import { endpointProfilePreset } from '../../shared/endpoint-profiles/endpoint-profile-presets'
 import type {
   EndpointProfile,
   EndpointProfileTestResult
@@ -10,12 +11,29 @@ import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-res
 import { getMainHttpClient } from '../network/http-client'
 
 const REQUEST_TIMEOUT_MS = 15_000
-const MAX_RESPONSE_BYTES = 1024 * 1024
+// OpenRouter's full list is about 1 MB and growing.
+const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
-function authHeaders(profile: EndpointProfile): Record<string, string> {
-  return profile.protocol === 'anthropic'
-    ? { 'x-api-key': profile.apiKey, 'anthropic-version': '2023-06-01' }
-    : { Authorization: `Bearer ${profile.apiKey}` }
+/** Claude Code sends a profile's key as a bearer token (ANTHROPIC_AUTH_TOKEN), so the test does too. */
+function authHeaders(
+  protocol: EndpointProfile['protocol'],
+  apiKey: string
+): Record<string, string> {
+  const bearer = { Authorization: `Bearer ${apiKey}` }
+  return protocol === 'anthropic'
+    ? { ...bearer, 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }
+    : bearer
+}
+
+/** Where the profile's models are listed: its own route, or its preset's OpenAI-compatible one. */
+function modelsListing(profile: EndpointProfile): {
+  url: string
+  protocol: EndpointProfile['protocol']
+} {
+  const listing = endpointProfilePreset(profile.presetId)?.modelsBaseUrl
+  return listing && profile.protocol === 'anthropic'
+    ? { url: endpointModelsUrl('openai', listing), protocol: 'openai' }
+    : { url: endpointModelsUrl(profile.protocol, profile.baseUrl), protocol: profile.protocol }
 }
 
 /** Lists the endpoint's models. Errors name the status or failure kind only, never the key or response. */
@@ -25,18 +43,18 @@ export async function testEndpointProfileConnection(
   if (/[\r\n]/.test(profile.apiKey)) {
     return { ok: false, error: 'The API key must be a single line' }
   }
-  let url: string
+  let listing: ReturnType<typeof modelsListing>
   try {
-    url = endpointModelsUrl(profile.protocol, profile.baseUrl)
+    listing = modelsListing(profile)
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Invalid base URL' }
   }
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   let response: Response
   try {
-    response = await getMainHttpClient().fetch(url, {
+    response = await getMainHttpClient().fetch(listing.url, {
       method: 'GET',
-      headers: { ...authHeaders(profile), Accept: 'application/json' },
+      headers: { ...authHeaders(listing.protocol, profile.apiKey), Accept: 'application/json' },
       redirect: 'error',
       credentials: 'omit',
       signal

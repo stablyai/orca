@@ -29053,7 +29053,12 @@
         "qwen": "qwen",
         "tokenPlan": "token plan",
         "claude": "claude code",
-        "custom": "custom provider"
+        "custom": "custom provider",
+        "openrouter": "openrouter",
+        "moonshot": "moonshot kimi",
+        "groq": "groq",
+        "together": "together ai",
+        "fireworks": "fireworks ai"
       },
       "preset": "Provider",
       "custom": "Custom",

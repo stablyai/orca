@@ -22,7 +22,12 @@ export const getAccountsEndpointProfilesSearchEntries = createLocalizedCatalog((
       ['accounts.endpointProfiles.kw.qwen', 'qwen'],
       ['accounts.endpointProfiles.kw.tokenPlan', 'token plan'],
       ['accounts.endpointProfiles.kw.claude', 'claude code'],
-      ['accounts.endpointProfiles.kw.custom', 'custom provider']
+      ['accounts.endpointProfiles.kw.custom', 'custom provider'],
+      ['accounts.endpointProfiles.kw.openrouter', 'openrouter'],
+      ['accounts.endpointProfiles.kw.moonshot', 'moonshot kimi'],
+      ['accounts.endpointProfiles.kw.groq', 'groq'],
+      ['accounts.endpointProfiles.kw.together', 'together ai'],
+      ['accounts.endpointProfiles.kw.fireworks', 'fireworks ai']
     ])
   }
 ])

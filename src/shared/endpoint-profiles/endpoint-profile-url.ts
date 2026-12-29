@@ -3,7 +3,8 @@ import type { EndpointProfileProtocol } from './endpoint-profile-types'
 const BASE_URL_MAX_LENGTH = 2_048
 const BASE_URL_INVALID_MESSAGE = 'Enter a full base URL, such as https://api.example.com/v1'
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
-const MODEL_ID_MAX_COUNT = 500
+// OpenRouter alone lists about 500.
+const MODEL_ID_MAX_COUNT = 2_000
 const MODEL_ID_MAX_LENGTH = 200
 
 /** Returns the base URL without trailing slashes; throws a message safe to show. */
