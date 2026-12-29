@@ -2,6 +2,7 @@
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import type { PtyRunningWorkProbe } from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
+import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
 import type { WslMoveUnverifiableReason } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 
 export type WslMovePaneTraces = {
@@ -26,6 +27,9 @@ export function mayHideGuestWork(
 export function runsWindowsProgram({ verdict, foregroundProcess }: PtyRunningWorkProbe): boolean {
   return verdict === 'live' && Boolean(foregroundProcess) && !isWslShellName(foregroundProcess)
 }
+
+export const isWslGuestAnswer = (answer: WslGuestPaneForeground | undefined): boolean =>
+  answer !== undefined && answer !== 'unverifiable'
 
 export function explainUnreadableWslMovePane(
   { isStarting, hasNoTab }: WslMovePaneTraces,

@@ -1,8 +1,7 @@
 /**
- * The terminal gate's production facts (mover design, section 3.2), each read from the store that
- * owns it: agent state from the hook server's status store (the single owner, AGENTS.md: Agent
- * Status), foreground work from the same process probe the close-tab warning uses, and running
- * automation runs and live orchestration dispatches from their own stores. This only reads.
+ * The terminal gate's production facts, each only read, from the store that owns it: agent state
+ * from the hook server's status store, foreground work from the close-tab warning's process probe,
+ * and running automation runs and live orchestration dispatches from their own stores.
  */
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { getAgentResumeArgv } from '#shared/agent-launch/startup/agent-resume-argv'
@@ -26,6 +25,7 @@ import {
 } from './wsl-move-unlisted-terminals'
 import {
   explainUnreadableWslMovePane,
+  isWslGuestAnswer,
   mayHideGuestWork,
   runsWindowsProgram,
   type WslMovePaneTraces
@@ -160,10 +160,10 @@ export async function collectWslMoveGateInputs(
       panes.push(uncheckableWslMovePane(`pty:${ptyId}`, 'no_pane'))
       continue
     }
-    // Its agent gets no say: at rest it would let this terminal pass.
-    const agentRows = cause === 'windows-program' ? [] : sources.agentRows(paneKey)
+    const isOnWindows = windowsPrograms.has(ptyId) && !isWslGuestAnswer(guestAnswer)
     const agent = agentFacts(
-      agentRows,
+      // A Windows agent's session stays on Windows, where the host can't resume it.
+      isOnWindows ? [] : sources.agentRows(paneKey),
       typeof answer === 'object' && answer !== null ? answer.agent : terminal.foregroundAgent
     )
     panes.push({
