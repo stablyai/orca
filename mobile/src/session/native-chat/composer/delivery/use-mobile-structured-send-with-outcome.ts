@@ -47,6 +47,53 @@ import {
 
 export type { StructuredMobileSendAttachment }
 
+async function tryMobileStructuredHostGoal(args: {
+  text: string
+  sendAttachments: readonly StructuredMobileSendAttachment[]
+  hasAttachments: boolean
+  intent: MobileNativeChatSendIntent | undefined
+  willSwitchAgent: boolean
+  currentFence: number | null
+  setGoalObjective: MobileStructuredGoalCommands['setGoalObjective']
+}): Promise<
+  | { kind: 'handled'; outcome: MobileNativeChatSendOutcome }
+  | { kind: 'continue'; objective: string | null }
+> {
+  const {
+    text,
+    sendAttachments,
+    hasAttachments,
+    intent,
+    willSwitchAgent,
+    currentFence,
+    setGoalObjective
+  } = args
+  // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
+  const typedGoal =
+    hasAttachments &&
+    Boolean(setGoalObjective) &&
+    !intent?.message &&
+    !willSwitchAgent &&
+    currentFence !== null &&
+    isStructuredAgentSessionGoalSetCommand(text)
+  const objective = intent?.goal || typedGoal ? structuredAgentSessionGoalObjective(text) : null
+  if (objective !== null && setGoalObjective) {
+    const goalObjective = nativeChatTextWithAttachmentPaths(objective, sendAttachments, ' ').trim()
+    if (goalObjective === '') {
+      return { kind: 'handled', outcome: 'rejected' }
+    }
+    const goalOutcome = await setGoalObjective(goalObjective)
+    if (goalOutcome === 'goalsDisabled') {
+      intent?.onGoalsDisabled?.()
+    }
+    return { kind: 'handled', outcome: goalOutcome === 'accepted' ? 'accepted' : 'rejected' }
+  }
+  if (objective === '') {
+    return { kind: 'handled', outcome: 'rejected' }
+  }
+  return { kind: 'continue', objective }
+}
+
 export function useMobileStructuredSendWithOutcome(args: {
   agent: string | null
   client: RpcClient | null
@@ -156,33 +203,19 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       const sendAttachments = attachments ?? []
       const hasAttachments = Boolean(sendAttachments.length || images?.length)
-      // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
-      const typedGoal =
-        hasAttachments &&
-        controller.setGoalObjective &&
-        !intent?.message &&
-        !willSwitchAgent &&
-        currentFence !== null &&
-        isStructuredAgentSessionGoalSetCommand(text)
-      const objective = intent?.goal || typedGoal ? structuredAgentSessionGoalObjective(text) : null
-      if (objective !== null && controller.setGoalObjective) {
-        const goalObjective = nativeChatTextWithAttachmentPaths(
-          objective,
-          sendAttachments,
-          ' '
-        ).trim()
-        if (goalObjective === '') {
-          return 'rejected'
-        }
-        const goalOutcome = await controller.setGoalObjective(goalObjective)
-        if (goalOutcome === 'goalsDisabled') {
-          intent?.onGoalsDisabled?.()
-        }
-        return goalOutcome === 'accepted' ? 'accepted' : 'rejected'
+      const goal = await tryMobileStructuredHostGoal({
+        text,
+        sendAttachments,
+        hasAttachments,
+        intent,
+        willSwitchAgent,
+        currentFence,
+        setGoalObjective: controller.setGoalObjective
+      })
+      if (goal.kind === 'handled') {
+        return goal.outcome
       }
-      if (objective === '') {
-        return 'rejected'
-      }
+      const { objective } = goal
       const messageText = objective === null ? text : `/goal ${objective}`
       const parsedInteraction =
         objective === null && !intent?.message && !willSwitchAgent && currentFence !== null
