@@ -183,7 +183,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     }
     const location = transcriptPath && codexRolloutLocation(transcriptPath)
     const saved = location && isPerAccountManagedCodexHome(location.home) ? location : undefined
-    const systemPath = saved && join(systemHomePath, saved.tail)
+    let systemPath = saved && join(systemHomePath, saved.tail)
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
     const now = () => (deps.now ?? Date.now)()
@@ -368,7 +368,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           systemPath
         )
         if (restored === 'missing') {
-          return preparation
+          systemPath = undefined
         }
         if (restored === 'restored') {
           preparation = await prepareCodexSessionResume({
