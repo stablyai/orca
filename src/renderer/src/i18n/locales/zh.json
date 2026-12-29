@@ -37103,7 +37103,28 @@
     "running": "运行中",
     "fewer": "显示较少",
     "showMore": "展开",
-    "moreInHistory": "会话历史记录中还有 {{count}} 条"
+    "moreInHistory": "会话历史记录中还有 {{count}} 条",
+    "snooze": {
+      "until": "暂缓至",
+      "time": "时间",
+      "pickLater": "请选择更晚的时间",
+      "untilTime": "暂缓至 {{time}}",
+      "action": "暂缓对话",
+      "menu": "暂缓",
+      "pick": "选择时间…",
+      "forHours_other": "{{count}} 小时",
+      "tomorrow": "明天",
+      "nextWeek": "下周",
+      "now": "现在",
+      "inMinutes": "{{minutes}} 分钟后",
+      "inHours": "{{hours}} 小时后",
+      "inDays": "{{days}} 天后",
+      "wake": "取消暂缓",
+      "woke": "暂缓结束",
+      "section": "已暂缓",
+      "wokeFrom": "暂缓已结束",
+      "quarterHour": "15 分钟"
+    }
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
