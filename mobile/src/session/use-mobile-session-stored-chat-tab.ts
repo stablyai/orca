@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { firstParam } from '../navigation/route-param-reader'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
-import { activeSessionTabOf } from './tabs/active-session-tab'
+import { storedSessionTabForPane } from './tabs/notification-pane-tab'
+import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import {
   peekStoredChatTranscript,
   readStoredChatTranscript,
@@ -23,6 +24,7 @@ export function useMobileSessionStoredChatTab(
     sessionTabs,
     activeSessionTabId,
     activeSessionTabIdRef,
+    selectedSessionTabIdRef,
     appliedSnapshotMarkerRef,
     setActiveSessionTabId
   } = scope.tabState
@@ -31,18 +33,26 @@ export function useMobileSessionStoredChatTab(
     nativeChatTranscriptIsLocalReadable,
     nativeChatController: { sessionViewReady, isTabChatView }
   } = scope.nativeChat
-  // A notification or agent-row tap names its own pane (use-notification-pane-navigation), which wins.
+  // Paint the named pane immediately when cached; live reconciliation in useNotificationPaneNavigation stays authoritative.
   const client = usePageBridgeClient()
   const ownsShellRequest = useOwnsShellRequest()
   const urlPaneKey = firstParam(useLocalSearchParams<{ paneKey?: string | string[] }>().paneKey)
-  const [opensPane] = useState(
-    () =>
-      (ownsShellRequest && Boolean(client.getShellSession()?.route?.params?.paneKey)) ||
-      Boolean(urlPaneKey)
-  )
+  const [requestedPaneKey] = useState<string | null>(() => {
+    const shellParams = ownsShellRequest ? client.getShellSession()?.route?.params : undefined
+    const shellPaneKey = firstParam(shellParams?.paneKey).trim()
+    if (shellPaneKey) {
+      return shellPaneKey
+    }
+    // Match useSessionRouteRequest: a shell intent without a paneKey supersedes any stale boot URL paneKey.
+    if (firstParam(shellParams?.[SESSION_PANE_INTENT_PARAM]).trim()) {
+      return null
+    }
+    const trimmedUrl = urlPaneKey.trim()
+    return trimmedUrl || null
+  })
   const storedActiveTab =
-    activeSessionTabId === null && sessionViewReady && !opensPane
-      ? activeSessionTabOf(sessionTabs)
+    activeSessionTabId === null && sessionViewReady
+      ? storedSessionTabForPane(sessionTabs, requestedPaneKey)
       : null
   const storedChat =
     storedActiveTab &&
@@ -70,6 +80,10 @@ export function useMobileSessionStoredChatTab(
       ) {
         activeSessionTabTypeRef.current = storedChatTabType
         activeSessionTabIdRef.current = storedChatTabId
+        // Hold the notification target across the first live snapshot so it does not flash the host's previous active tab before useNotificationPaneNavigation reconciles.
+        if (requestedPaneKey !== null && selectedSessionTabIdRef.current === null) {
+          selectedSessionTabIdRef.current = storedChatTabId
+        }
         setActiveSessionTabId(storedChatTabId)
       }
     }
@@ -87,6 +101,8 @@ export function useMobileSessionStoredChatTab(
     activeSessionTabTypeRef,
     appliedSnapshotMarkerRef,
     pendingSelectionRef,
+    requestedPaneKey,
+    selectedSessionTabIdRef,
     setActiveSessionTabId,
     storedChat,
     storedChatTabId,

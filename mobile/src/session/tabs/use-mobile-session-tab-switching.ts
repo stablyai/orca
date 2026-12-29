@@ -239,6 +239,15 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
               tabSwitchSeqRef.current += 1
             }
             subscribeToTerminal(tab.terminal, { intent: 'user' })
+            // A locally held notification tab still needs host activation when the snapshot had another tab active.
+            if (!tab.isActive) {
+              pendingSelectionRef.current = {
+                kind: 'terminal',
+                handle: tab.terminal,
+                tabId: tab.id
+              }
+              activateTab(tab.id, options)
+            }
             return
           }
           switchTab(tab.terminal, options)
