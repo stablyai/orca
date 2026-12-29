@@ -11,14 +11,19 @@ import {
   OPENCODE_REACTIVE_ACP_DIALECT
 } from '../acp-dialects/opencode-dialect'
 import { DSH_ACP_DIALECT } from '../acp-dialects/dsh-dialect'
+import type { SessionConfigOption } from '../generated/acp-protocol.generated'
+import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { AcpAgentError } from '../transport/acp-errors'
 import { prepareAcpMessageOptions } from '../turns/acp-message-execution-options'
+import { AcpStructuredTurns } from '../turns/acp-structured-turns'
 import * as telemetryClient from '../../telemetry/client'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
+import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 const SESSION = 'ses_opencode_steering'
 const PROMPT = 'session/prompt'
@@ -27,7 +32,7 @@ const STEER = '_session/steering'
 const SET_OPTION = 'session/set_config_option'
 let cleanup = async () => {}
 
-const modelConfig = (models: readonly string[], current = models[0]!) => [
+const modelConfig = (models: readonly string[], current = models[0]!): SessionConfigOption[] => [
   {
     id: 'model',
     name: 'Model',
@@ -467,6 +472,72 @@ it('preserves a real second error while a second unknownModelOption ends as mode
   expect(exchanged()).toHaveLength(0)
 })
 
+function openCodeSessionFixture(options: AcpStructuredOptions): AcpStructuredSession {
+  const spec = acpLaunchSpecFor('opencode')
+  if (!spec) {
+    throw new Error('Missing OpenCode ACP launch spec')
+  }
+  const agent = new AcpScriptedAgent()
+  const connection = new FakeAcpChild(
+    { command: spec.command, args: [], cwd: tmpdir(), env: {} },
+    {},
+    agent
+  )
+  const lane = new AcpStructuredLane({
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
+    sessionId: 'chat',
+    providerSessionId: SESSION,
+    agent: spec.agent,
+    agentName: 'OpenCode',
+    generation: 'generation',
+    dialect: spec.dialect,
+    logger: { warn: () => {}, error: () => {} },
+    onInputAccepted: () => {},
+    onFailed: () => {}
+  })
+  const prompts = new AcpStructuredPrompts(
+    () => lane,
+    () => false
+  )
+  const turns = new AcpStructuredTurns({
+    connection,
+    lane,
+    withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
+    agentName: 'OpenCode',
+    now: () => 0,
+    settle: () => {},
+    sessionLost: () => {}
+  })
+  cleanup = async () => {
+    lane.dispose()
+    await connection.close()
+    agent.close()
+  }
+  return {
+    sessionId: 'chat',
+    fence: 1,
+    acquisitionGeneration: 'generation',
+    spec,
+    cwd: tmpdir(),
+    permissionModes: undefined,
+    permission: 'own',
+    launchArgsGrantFullAccess: false,
+    connection,
+    lane,
+    prompts,
+    options,
+    turns,
+    closeRequested: false,
+    failureClose: null,
+    journalClosed: null,
+    ended: false,
+    exitObservedAt: null,
+    dispose: () => {},
+    open: async () => ({ reportedOptions: {} })
+  }
+}
+
 it.each(['stopped', 'lost'] as const)(
   'records ended instead of recovered when the retry succeeds after %s',
   async (why) => {
@@ -478,17 +549,14 @@ it.each(['stopped', 'lost'] as const)(
     })
     const trackSpy = vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
     const options = new AcpStructuredOptions(OPENCODE_REACTIVE_ACP_DIALECT)
-    options.adoptSession(
-      { configOptions: modelConfig(['anthropic/claude-sonnet-4-5']) as never },
-      'new'
-    )
+    options.adoptSession({ configOptions: modelConfig(['anthropic/claude-sonnet-4-5']) }, 'new')
     const controller = new AbortController()
     let current = true
     let calls = 0
     const setOption = async () => {
       calls += 1
       if (calls === 1) {
-        options.adoptConfigOptions(modelConfig(['anthropic/claude-sonnet-4-5', 'fake/m']) as never)
+        options.adoptConfigOptions(modelConfig(['anthropic/claude-sonnet-4-5', 'fake/m']))
         throw new AcpAgentError(-32602, 'Invalid params', { modelId: 'fake/m' })
       }
       if (why === 'stopped') {
@@ -498,11 +566,7 @@ it.each(['stopped', 'lost'] as const)(
         current = false
       }
     }
-    const session = {
-      spec: { agent: 'opencode', dialect: OPENCODE_REACTIVE_ACP_DIALECT },
-      options,
-      journalClosed: null
-    } as never
+    const session = openCodeSessionFixture(options)
     expect(
       await prepareAcpMessageOptions(
         session,
