@@ -1,18 +1,16 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { parseSync } from 'rolldown/utils'
+import { parseSync, Visitor } from 'rolldown/utils'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
-import {
-  isProductTypeScriptPath,
-  trackedSourceEntries
-} from '../ratchet-baseline/ratchet-baseline.mjs'
-import { commentSpans } from '../ratchet-baseline/strip-comments.mjs'
-import { isTestOnlySourcePath } from './test-only-source-path.mjs'
+import { trackedSourceEntries } from '../ratchet-baseline/ratchet-baseline.mjs'
 
 // Each area runs in another process or on another device, or is type-checked without the others.
 // Type-only imports count too: one such line put 56 files of src/main into the phone's type check.
 
-const AREA = /^(?:src\/(shared|main|preload|renderer|cli|packages)|(mobile))\/./
+/** Tests may import across areas. In mobile/, other test support may not: the phone's type check reads it. */
+const TEST_FILE =
+  /\.(?:test|spec|bench|eval|test-fixture)\.tsx?$|^src\/.*(?:\/testing\/|-test-fixture\.tsx?$)/
+const AREA = /^(?:src\/(shared|main|preload|renderer|cli|packages)|(mobile))\//
 /** `typesFrom` areas may be imported for their types. */
 const RULES = {
   shared: {
@@ -72,17 +70,17 @@ const EXCEPTIONS = [
   {
     from: 'src/renderer/src/runtime/usage-analytics/runtime-usage-provider-api.ts',
     to: 'src/preload/usage/usage-provider-api',
-    why: 'the web client has no preload and builds the same API over RPC'
+    why: 'builds the same API over RPC, for the web client and for remote hosts'
   },
   {
     from: 'src/shared/remote-runtime/host-store/runtime-environment-store-worker-client.ts',
     to: 'src/main/worker-threads/worker-thread-entry-path',
-    why: 'main and the CLI both start this worker; the renderer never loads the file'
+    why: 'main and `orca serve` start this worker; the renderer never loads the file'
   },
   {
     from: 'src/shared/remote-runtime/host-store/runtime-environment-store-worker-client.ts',
     to: 'src/main/worker-threads/worker-thread-spawn',
-    why: 'main and the CLI both start this worker; the renderer never loads the file'
+    why: 'main and `orca serve` start this worker; the renderer never loads the file'
   },
   {
     from: 'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
@@ -91,8 +89,8 @@ const EXCEPTIONS = [
   }
 ]
 
-// A regex, because parsing all of these files takes ten times as long. Only files with a hit are parsed.
-const IMPORT = /\b(?:from|import|require)\s*\(?(?:\s|\/\*[^*]*\*\/)*(['"`])([^'"`\n]+)\1/g
+// Parsing every file takes ten times as long, so only those with a quoted path into a forbidden area are parsed.
+const QUOTED_PATH = /(['"`])((?:\.|#shared\/|@\/|@renderer\/)[^'"`\n]*)\1/g
 
 function areaOf(file) {
   const match = AREA.exec(file)
@@ -100,44 +98,73 @@ function areaOf(file) {
 }
 
 function isCheckedSource(file) {
-  return Boolean(areaOf(file)) && isProductTypeScriptPath(file) && !isTestOnlySourcePath(file)
+  return Boolean(areaOf(file)) && /\.tsx?$/.test(file) && !TEST_FILE.test(file)
 }
 
-/** Import and export statements that name only types, as their start and end. */
-function typeOnlyStatements(file, text) {
-  const { staticImports, staticExports } = parseSync(file, text).module
-  return [...staticImports, ...staticExports].filter(
-    ({ entries }) => entries.length > 0 && entries.every(({ isType }) => isType)
-  )
+/** The path that `specifier` names in `file` and its area, if `file` may not import from there. */
+function forbiddenTarget(file, specifier) {
+  // `@/` is another folder in mobile/, which has its own aliases.
+  if (file.startsWith('mobile/') && !specifier.startsWith('.')) {
+    return null
+  }
+  // The type checker also resolves a path written with backslashes.
+  const to = sourceImportPath(file, specifier.replaceAll(/\\+/g, '/'))?.replace(/\.[jt]sx?$/, '')
+  const area = to && areaOf(`${to}/`)
+  return RULES[areaOf(file)].forbidden.includes(area) ? { to, area } : null
 }
 
-const isInside = (spans, index) => spans.some(({ start, end }) => start <= index && index < end)
+const isImportMeta = (node) => node?.type === 'MetaProperty' && node.meta.name === 'import'
+
+/** What a file loads or takes types from, as `{ source, typeOnly }`; `source` is the path's node. */
+function moduleRequests(file, text) {
+  const requests = []
+  const add = (source, typeOnly = false) => requests.push({ source, typeOnly })
+  const addStatement = ({ source, specifiers = [], importKind, exportKind }) => {
+    const kind = importKind ?? exportKind
+    const namesOnlyTypes =
+      specifiers.length > 0 &&
+      specifiers.every((name) => (name.importKind ?? name.exportKind) === 'type')
+    add(source, kind === 'type' || namesOnlyTypes)
+  }
+  new Visitor({
+    ImportDeclaration: addStatement,
+    ExportNamedDeclaration: addStatement,
+    ExportAllDeclaration: addStatement,
+    TSImportType: ({ source }) => add(source, true),
+    TSImportEqualsDeclaration: ({ moduleReference, importKind }) =>
+      add(moduleReference.expression, importKind === 'type'),
+    ImportExpression: ({ source }) => add(source),
+    CallExpression: ({ callee, arguments: args }) => {
+      const loads =
+        callee.name === 'require' ||
+        (isImportMeta(callee.object) && callee.property.name === 'glob')
+      if (loads) {
+        add(args[0])
+      }
+    },
+    NewExpression: ({ callee, arguments: args }) => {
+      if (callee.name === 'URL' && isImportMeta(args[1]?.object)) {
+        add(args[0])
+      }
+    }
+  }).visit(parseSync(file, text).program)
+  return requests
+}
 
 /** Imports of `file` that its area may not have, as `{ file, line, to }`. */
 function forbiddenImports(file, text) {
-  const { forbidden, typesFrom = [] } = RULES[areaOf(file)]
-  const found = [...text.matchAll(IMPORT)].flatMap(({ index, 2: specifier }) => {
-    // `@/` is another folder in mobile/, which has its own aliases.
-    if (file.startsWith('mobile/') && !specifier.startsWith('.')) {
-      return []
-    }
-    // The type checker also resolves a path written with escaped backslashes.
-    const path = specifier.replaceAll('\\\\', '/')
-    const to = sourceImportPath(file, path)?.replace(/\.[jt]sx?$/, '')
-    const area = to && areaOf(`${to}/`)
-    return forbidden.includes(area) ? [{ to, area, index }] : []
-  })
-  if (found.length === 0) {
+  if (![...text.matchAll(QUOTED_PATH)].some(([, , path]) => forbiddenTarget(file, path))) {
     return []
   }
-  const comments = commentSpans(text, file)
-  const typeOnly = found.some(({ area }) => typesFrom.includes(area))
-    ? typeOnlyStatements(file, text)
-    : []
-  return found
-    .filter(({ index }) => !isInside(comments, index))
-    .filter(({ area, index }) => !typesFrom.includes(area) || !isInside(typeOnly, index))
-    .map(({ to, index }) => ({ file, line: text.slice(0, index).split('\n').length, to }))
+  const { typesFrom = [] } = RULES[areaOf(file)]
+  return moduleRequests(file, text).flatMap(({ source, typeOnly }) => {
+    const specifier = source?.value ?? source?.quasis?.[0].value.cooked
+    const target = typeof specifier === 'string' ? forbiddenTarget(file, specifier) : null
+    if (!target || (typeOnly && typesFrom.includes(target.area))) {
+      return []
+    }
+    return [{ file, line: text.slice(0, source.start).split('\n').length, to: target.to }]
+  })
 }
 
 const covers = (allowed, path) =>
