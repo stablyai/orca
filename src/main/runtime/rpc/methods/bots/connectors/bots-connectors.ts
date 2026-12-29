@@ -170,8 +170,11 @@ async function readLocalChatConnectors(
             : []
         )
     )
+    const ownerPost = await ownerPostTarget(runtime, bot.id).catch(() => null)
     for (const { id, appName, name } of pluginAccounts) {
       const available = connected.has(id)
+      const isOwnerPost =
+        ownerPost?.source === 'plugin' && ownerPost.externalId.startsWith(`${id}:`)
       services.push({
         source: 'plugin',
         name: appName,
@@ -179,7 +182,11 @@ async function readLocalChatConnectors(
         available,
         ...(available ? {} : { unavailableReason: `Orca has no connection to ${appName} now.` }),
         ...(connected.get(id)
-          ? { tool: 'orca chat-app', verbs: ['find', 'post'] }
+          ? {
+              tool: 'orca chat-app',
+              verbs: ['find', 'post'],
+              ...(isOwnerPost ? { detail: `\`${OWNER_POST}\` goes here` } : {})
+            }
           : { tool: 'orca bot reply', detail: 'replies in waking chats' })
       })
       workspaces.push({

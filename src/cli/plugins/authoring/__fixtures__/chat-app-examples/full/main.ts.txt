@@ -125,7 +125,7 @@ export default function activate(orca: OrcaWorkerApi) {
         busy: async (at, on, signal) => result(await app.typing(at, on, { signal })),
         react: async (at, emoji, on, signal) => result(await app.react(at, emoji, on, { signal })),
         download: async (file, signal) => result(await app.save(file, { signal })),
-        async history(from, limit, signal) {
+        async history({ limit, ...from }, signal) {
           const read = await app.read(from, limit, { signal })
           return { kind: 'done', messages: read.map((m) => toMessage(app, m)) }
         },

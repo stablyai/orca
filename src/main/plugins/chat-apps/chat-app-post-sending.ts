@@ -72,8 +72,8 @@ export async function sendInChat(
     if (!isGone || working || isOver()) {
       return { ...result, ...sent }
     }
-    // A second upload takes as long as the first one.
-    if (files && !(await mayGo())) {
+    // What allowed it may be over since the first one.
+    if (!(await mayGo())) {
       return null
     }
     // Somebody may still wait for it, so it goes into the chat by itself.

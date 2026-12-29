@@ -242,7 +242,7 @@ describe('orca.chat between Orca and a plugin', () => {
     }))
     const connection = await connect()
     const from = { chat: 'room', before: 'm9' }
-    const told = connection.history(from, 20, new AbortController().signal)
+    const told = connection.history({ ...from, limit: 20 }, new AbortController().signal)
     const release = await handle.chat!.holdPosts()
     release()
     const chat = { id: 'room', kind: 'group' }
