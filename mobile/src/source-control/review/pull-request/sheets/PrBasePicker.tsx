@@ -58,7 +58,7 @@ export function PrBasePicker({
     }
   }, [client, query, worktreeId])
 
-  const options = results ?? [current]
+  const options = results ?? (current ? [current] : null)
   const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
@@ -77,7 +77,7 @@ export function PrBasePicker({
           <Text style={sheetStyles.error}>
             {t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
           </Text>
-        ) : options.length === 0 ? (
+        ) : !options ? null : options.length === 0 ? (
           <Text style={sheetStyles.note}>
             {t('pullRequest.createSheet.noBranches', 'No matching branches')}
           </Text>

@@ -19,6 +19,7 @@ import {
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import { shortBranchName } from '../row-presentation/worktree-display-name'
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
 export function isWorktreeActive(
@@ -166,7 +167,11 @@ export function filterWorktrees(
   const matches = (query: NameSearchQuery) =>
     result.filter(
       (w) =>
-        nameSearchMatches(query, [w.displayName, w.branch, w.repo], WORKSPACE_NAME_SEARCH_PAIRS) ||
+        nameSearchMatches(
+          query,
+          [w.displayName, shortBranchName(w.branch), w.repo],
+          WORKSPACE_NAME_SEARCH_PAIRS
+        ) ||
         extraSearchMatch?.(w) === true ||
         extraDescendants?.has(getWorktreeRowIdentity(w)) === true
     )

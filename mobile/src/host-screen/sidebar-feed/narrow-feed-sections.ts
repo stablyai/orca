@@ -9,6 +9,7 @@ import type {
   Worktree,
   WorkspaceListItem
 } from '../../worktree/workspace-list/workspace-list-types'
+import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
 /** The headers above a row and the host it shows join its fields, so `buildserver invoicing` finds both. */
 const matchesRow = (
@@ -18,7 +19,13 @@ const matchesRow = (
 ): boolean =>
   nameSearchMatches(
     query,
-    [row.displayName, row.branch, row.repo, view.hostContextLabel, ...headerTitles],
+    [
+      row.displayName,
+      shortBranchName(row.branch),
+      row.repo,
+      view.hostContextLabel,
+      ...headerTitles
+    ],
     WORKSPACE_NAME_SEARCH_PAIRS
   )
 
