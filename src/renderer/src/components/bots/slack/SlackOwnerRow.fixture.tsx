@@ -84,6 +84,11 @@ const page = (bot: Bot, slack?: ConnectorBotSlackState, width = 360) =>
   })
 export const ownerPage = page(scout)
 export const teammatePage = page(shared)
+export const memberPage = page({
+  ...shared,
+  id: 'bot-member',
+  shareViewer: { accountId: 'ben', ownerName: 'Maya', teammates: [], role: 'member' }
+})
 
 // Every state its own bot: the panel keeps a bot's Slack by its id.
 const { needsOwner: _, ...offered } = installed
@@ -103,6 +108,9 @@ export const personWaitingPage = page(
 )
 export const teammateLinkedPage = page({ ...shared, id: 'bot-shared-linked' }, linked)
 export const teammateComputerPage = page({ ...shared, id: 'bot-shared-computer' }, computer)
+
+export const shortNamePage = page({ ...scout, id: 'bot-ai', name: 'AI' })
+export const oneLetterPage = page({ ...scout, id: 'bot-one', name: '봇' })
 
 const longNames = { teamName: 'Northwind International Logistics', installerName: 'Ben Park' }
 const longBot: Bot = { ...scout, name: 'Quarterly Reliability Assistant' }

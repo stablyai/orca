@@ -136,10 +136,7 @@ export function BotConnectorMenu({
   }, [popoverOpen])
   const { accounts, add, addAccount, extra, link, note, update, stop, remove } = actions
   const hasExtra = Boolean(extra && extra.length > 0)
-  const hasItems = Boolean(
-    accounts || add || addAccount || hasExtra || link || update || stop || remove
-  )
-  if (!hasItems && !note) {
+  if (!accounts && !add && !addAccount && !hasExtra && !link && !update && !stop && !remove) {
     return null
   }
   const trigger = (
@@ -174,9 +171,11 @@ export function BotConnectorMenu({
         }}
       >
         {note ? (
-          <DropdownMenuLabel className="max-w-64 wrap-anywhere">{note}</DropdownMenuLabel>
+          <>
+            <DropdownMenuLabel className="max-w-64 wrap-anywhere">{note}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+          </>
         ) : null}
-        {note && hasItems ? <DropdownMenuSeparator /> : null}
         {hasExtra ? (
           <>
             {extra!.map((item) => (

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,6 +22,7 @@ export function SlackOwnerRow({
   onLink?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const titleId = useId()
   const face = slackOwnerFace(slack, bot.shareViewer, owner)
   if (face.kind === 'person') {
     return (
@@ -47,11 +48,13 @@ export function SlackOwnerRow({
         <BotOwnerAvatar />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] leading-[18px] font-medium">{title}</p>
+        <p id={titleId} className="text-[13px] leading-[18px] font-medium">
+          {title}
+        </p>
         <p className="mt-px flex min-w-0 text-xs leading-4 whitespace-pre text-muted-foreground">
           <span className="shrink-0">{before}</span>
           {/* The name is cut first, the words after it only once none of it is left to cut. */}
-          <span className="min-w-8 shrink-[99999] truncate">{bot.name}</span>
+          <span className="min-w-0 shrink-[99999] truncate">{bot.name}</span>
           <span className="min-w-0 overflow-hidden text-ellipsis">{after}</span>
         </p>
       </div>
@@ -59,7 +62,7 @@ export function SlackOwnerRow({
         <Button
           size="xs"
           variant="outline"
-          aria-label={title}
+          aria-describedby={titleId}
           onClick={() => {
             onLink?.()
             openSlackSignIn(bot.hostId, {

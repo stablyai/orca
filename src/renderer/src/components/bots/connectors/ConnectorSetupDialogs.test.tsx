@@ -86,7 +86,7 @@ const inSlack: Extract<ConnectorBotSlackState, { state: 'installed' }> = {
   computerName: 'Studio Mac'
 }
 const scout = { ...makeBot(), slack: { appId: 'A1', teamId: 'T1' } }
-const LINK = { name: 'Link your Slack account' }
+const LINK = { name: 'Link', description: 'Link your Slack account' }
 const REPLIES = { name: 'Your replies post as Studio Mac' }
 
 function stubSlack(slack: ConnectorBotSlackState): void {

@@ -49,7 +49,7 @@ export function BotConnectorRowFrame(allProps: BotConnectorRowFrameProps): React
         ...allProps,
         fix: null,
         trailing: null,
-        actions: allProps.actions?.note ? { note: allProps.actions.note } : undefined,
+        actions: undefined,
         children: <BotMemberLimited reason={memberReason}>{allProps.children}</BotMemberLimited>
       }
     : allProps
