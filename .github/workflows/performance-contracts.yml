@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare repeated source resolution in import graphs
+run-name: Repeat the import resolution memory comparison on independent Linux hosts
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Import graph on ${{ matrix.os }} starting with ${{ matrix.order }}
+    name: Repeat import checks on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,12 +17,12 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
+            order: parent-first
+          - os: ubuntu-24.04
+            order: head-first
+          - os: ubuntu-24.04-arm
             order: head-first
           - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
-            order: head-first
-          - os: windows-2022
             order: parent-first
     timeout-minutes: 20
     env:
@@ -46,7 +46,7 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare graphs and time four pairs of warm checks with shared caches
+      - name: Compare six pairs of import checks including the esbuild service
         shell: bash
         run: |
           set -euo pipefail
@@ -168,177 +168,6 @@ jobs:
           assert.equal(p.status,0)
           }
           PROBE
-          cat > "$RUNDIR/cases.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          const {createRepoSourceResolver}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/process-boundaries/repo-source-resolver.mjs')))
-          const root=fs.mkdtempSync(path.join(path.dirname(process.argv[1]),'resolution-'))
-          const write=(file,data='')=>{
-           fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true})
-           fs.writeFileSync(path.join(root,file),data)
-          }
-          try{
-           write('package.json',JSON.stringify({imports:{'#shared/*':'./src/shared/*.ts'},dependencies:{zod:'1'}}))
-           for(const rel of ['src/shared/utils.ts','src/a.ts','src/mod.tsx','src/mod.ts','src/x.mts','src/z/index.ts','src/nested/a.ts','src/nested/mod.ts','src/a b.ts','src/dot-λ.ts','src/local.ts','src/on.mjs','src/on.mts','src/alias/path.ts'])write(rel)
-           write('src/nested/package.json','{}')
-           write('src/sub/tsconfig.json','{}')
-           write('src/zpkg/package.json','{}')
-           write('src/zpkg/index.ts')
-           let checked=0
-           const cases=[
-            ['src/a.ts','./mod','src/mod.tsx'],['src/nested/a.ts','./mod','src/nested/mod.ts'],
-            ['src/nested/a.ts','../mod','src/mod.tsx'],['src/a.ts','./xx/../mod','src/mod.tsx'],
-            ['src/a.ts','#shared/utils','src/shared/utils.ts'],['src/nested/a.ts','#shared/utils',undefined],
-            ['src/sub/a.ts','#shared/utils',undefined],['src/a.ts','#shared/../utils',undefined],
-            ['src/a.ts','#shared/node_modules/x',undefined],['src/a.ts','./local.js','src/local.ts'],
-            ['src/a.ts','./on.mjs','src/on.mjs'],['src/a.ts','./x.mjs','src/x.mts'],
-            ['src/a.ts','./z','src/z/index.ts'],['src/a.ts','./zpkg',undefined],['src/a.ts','./z/',undefined],
-            ['src/a.ts','./gone',undefined],['src/a.ts','./a b','src/a b.ts'],
-            ['src/a.ts','./dot-λ','src/dot-λ.ts'],['src/a.ts','node:fs',null],
-            ['src/a.ts','zod',null],['src/a.ts','./x.node',null],['src/a.ts','./x?asset',null],
-            ['src/a.ts','@/alias/path',undefined]
-           ]
-           for (const ordered of [cases,[...cases].reverse()]){
-            const r=createRepoSourceResolver(root)
-            await r.preload(ordered.map(([file])=>file))
-            for(let i=0;i<2;i++)for(const [file,spec,expected]of ordered){
-             assert.equal(r.resolve(file,spec),expected,file+' '+spec)
-             checked++
-            }
-           }
-           write('src/gone.ts')
-           fs.unlinkSync(path.join(root,'src/mod.tsx'))
-           const again=createRepoSourceResolver(root)
-           assert.equal(again.resolve('src/a.ts','./gone'),'src/gone.ts')
-           assert.equal(again.resolve('src/a.ts','./mod'),'src/mod.ts')
-           console.log('PASS',checked,'ordered resolutions plus changed file presence and changed extension preference in a fresh graph')
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
-          PROBE
-          cat > "$RUNDIR/trace.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {createRequire} from 'node:module'
-          import assert from 'node:assert/strict'
-          const root=process.cwd(),base=path.join(root,'config/scripts/static-analysis/process-boundaries')
-          const {stop}=createRequire(path.join(root,'package.json'))('esbuild')
-          const all=[]
-          let first
-          globalThis.recordResolution=(i,s,v)=>{all.push([i,s,v]);return v}
-          Bun.plugin({name:'observe-calls',setup(build){
-           build.onLoad({filter:/repo-source-resolver\.mjs$/},({path:f})=>{
-            const text=fs.readFileSync(f,'utf8')
-            const original='return { preload, resolve, usesRootConfig }'
-            assert.ok(text.includes(original))
-            return {loader:'js',contents:text.replace(original,'return { preload, resolve:(i,s)=>globalThis.recordResolution(i,s,resolve(i,s)), usesRootConfig }')}
-           })
-          }})
-          try{
-           const {readEventLoopSources}=await import(pathToFileURL(path.join(base,'main-blocking-import-graph.mjs')))
-           await readEventLoopSources(root)
-           first=all.splice(0)
-           const {main}=await import(pathToFileURL(path.join(base,'check-runtime-electron-ratchet.mjs')))
-           assert.equal(await main(),0)
-          }finally{await stop()}
-          assert.ok(first.length>70000 && all.length>60000)
-          fs.writeFileSync(path.join(process.env.RUNDIR,'resolutions.json'),JSON.stringify([first,all],(_,v)=>v===undefined?'?':v))
-          PROBE
-          cat > "$RUNDIR/replay.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          const {createRepoSourceResolver}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/process-boundaries/repo-source-resolver.mjs')))
-          const groups=JSON.parse(fs.readFileSync(path.join(process.env.RUNDIR,'resolutions.json'),'utf8'))
-          const files=groups.map(edges=>[...new Set(edges.map(([file])=>file))])
-          const times=[]
-          for(let i=0;i<5;i++){
-           let total=0
-           for(const [idx,edges] of groups.entries()){
-           const {resolve,preload}=createRepoSourceResolver(process.cwd())
-           await preload(files[idx])
-           const start=performance.now()
-           for(const [file,spec,target]of edges){
-            const actual=resolve(file,spec)
-            if((actual===undefined?'?':actual)!==target)throw new Error(file+' '+spec)
-           }
-           total+=performance.now()-start
-           }
-           times.push(Math.round(total*10)/10)
-          }
-          console.log('PASS',groups[0].length+groups[1].length,'actual resolver answers. Median ms across fresh resolvers',times.slice().sort((a,b)=>a-b)[2],'samples',times.join(', '))
-          PROBE
-          cat > "$RUNDIR/graph.mjs" <<'PROBE'
-          import {join,extname} from 'node:path'
-          import {readFileSync,writeFileSync} from 'node:fs'
-          import {createHash,hash} from 'node:crypto'
-          import assert from 'node:assert/strict'
-          import {createRequire} from 'node:module'
-          import {pathToFileURL} from 'node:url'
-          const folder=join(process.cwd(),'config/scripts/static-analysis/process-boundaries')
-          const local=n=>import(pathToFileURL(join(folder,n+'.mjs')))
-          const {stop}=createRequire(join(process.cwd(),'package.json'))('esbuild')
-          const {readTrackedSourcesConcurrently,listWorkingTreeFiles}=await local('../ratchet-baseline/ratchet-baseline')
-          const {MAIN_BLOCKING_WORKER_ENTRIES,isMainBlockingSource}=await local('main-blocking-source-paths')
-          const {collectImportGraph,workerOnlyFiles,eventLoopEntryFiles}=await local('main-blocking-import-graph')
-          const sources=await readTrackedSourcesConcurrently(process.cwd(),['src/main','src/shared','src/preload'],isMainBlockingSource)
-          const files=[...sources.keys(),...listWorkingTreeFiles(process.cwd(),Object.keys(MAIN_BLOCKING_WORKER_ENTRIES))]
-          const external=[]
-          const graph=await collectImportGraph(process.cwd(),files,{sources,onExternalImport:(file,spec,kind)=>external.push([file,spec,kind])})
-          await stop()
-          const order=(a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0
-          const only=workerOnlyFiles(graph,[...sources.keys()],eventLoopEntryFiles(process.cwd()))
-          const result=JSON.stringify([[...graph].sort(order),external.sort(),[...only].sort()])
-          const id=hash('sha256',result,'hex')
-          console.log('PASS',graph.size,'importers',external.length,'external edges',only.size,'worker-only modules',id)
-          writeFileSync(join(process.env.RUNDIR,process.argv[2]+'.graph'),result)
-          PROBE
-          cat > "$RUNDIR/graph-compare.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {readFileSync} from 'node:fs'
-          import {spawnSync} from 'node:child_process'
-          import {fileURLToPath,pathToFileURL} from 'node:url'
-          import path from 'node:path'
-          const d=path.dirname(fileURLToPath(import.meta.url))
-          const {resolvePinnedBunExecutable}=await import(pathToFileURL(path.resolve('config/scripts/tool-invocation/pinned-bun-executable.mjs')))
-          const root=process.cwd()
-          const bun=resolvePinnedBunExecutable(root)
-          assert.ok(bun)
-          const run=(cmd,args,env=process.env)=>{
-           const p=spawnSync(cmd,args,{encoding:'utf8',env,cwd:root,timeout:239000,maxBuffer:20*1024*1024,windowsHide:true})
-           if(p.error)throw p.error
-           if(p.status!==0)console.error(p.stdout.slice(-640),p.stderr.slice(-980))
-           assert.equal(p.status,0)
-           return p.stdout.trim()
-          }
-          const git=(...args)=>run('git',args)
-          assert.equal(git('status','--porcelain'),'')
-          const parent=git('rev-parse','HEAD^')
-          const head=git('rev-parse','HEAD')
-          const order=[['before',parent],['after',head]]
-          if(process.env.PAIR==='head-first')order.reverse()
-          const env={...process.env,BUN_JSC_useFTLJIT:'0'}
-          delete env.CI
-          delete env.GITHUB_ACTIONS
-          const graphs=[]
-          try{
-           for(const [label,ref] of order){
-            git('switch','--detach',ref)
-            for (const exe of [process.execPath,bun])console.log(label,run(exe,[path.join(d,'cases.mjs')],env))
-            console.log(label,run(bun,[path.join(d,'graph.mjs'),label],env))
-            if(process.platform==='linux'){
-             if(graphs.length===0)run(bun,[path.join(d,'trace.mjs')],env)
-             console.log(label,run(bun,[path.join(d,'replay.mjs')],env))
-            }
-            graphs.push(readFileSync(path.join(d,label+'.graph')))
-           }
-           assert.ok(graphs[0].equals(graphs[1]),'import graphs must match byte for byte')
-           console.log('PASS same full graph, external imports, and worker-only set')
-          }finally{git('switch','--detach',head)}
-          assert.equal(git('status','--porcelain'),'')
-          PROBE
           cat > "$RUNDIR/compare.py" <<'PROBE'
           from pathlib import Path
           import os,subprocess as sp,sys,json,statistics,hashlib
@@ -353,9 +182,9 @@ jobs:
            env.pop(k,None)
           env['NO_COLOR']='1'
           ref=None
-          # The graph comparison preloaded the same import cache. Warm both versions.
+          # Warm both versions before the six comparison pairs.
           try:
-           for i in range(5):
+           for i in range(7):
             phase='warmup'if not i else 'repeat'+str(i)
             pair=order if i%2 else order[::-1]
             for kind,sha in pair:
@@ -370,23 +199,20 @@ jobs:
              assert ref==lines,(ref,lines)
           finally:git('switch','--detach',head)
           rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==20
+          assert len(rows)==28
           for m in rows: print('Metric',json.dumps(m))
-          out=['### Alternating warm checks with shared caches','','Four pairs run in changing order with a new snapshot for each timed iteration. Linux memory.stat anon and shmem plus swap, less the pre-run baseline. Stable PSS excludes samples in which a child was mid-exec or shared an address space. Raw PSS includes all samples.','','| Check | Version | Wall s | CPU s | Group peak MiB | Stable PSS MiB | Raw PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
+          out=['### Alternating warm checks with shared caches','','Six pairs run in changing order with a new snapshot for each timed iteration. Linux memory.stat anon and shmem plus swap, less the pre-run baseline. Stable PSS excludes samples in which a child was mid-exec or shared an address space. Raw PSS includes all samples.','','| Check | Version | Wall s | CPU s | Group peak MiB | Stable PSS MiB | Raw PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
           for tool in ['blocking','electron']:
            for kind in ['before','after']:
             items=[m for m in rows if m['label'].startswith('repeat')and m['label'].endswith(tool)and m['kind']==kind]
-            assert len(items)==4
+            assert len(items)==6
             out.append('| '+tool+' | '+kind+' | '+' | '.join(f'{statistics.mean(m[k]for m in items):.3f}' for k in ('wall','cpu','peak','stable','pss','memorySeconds','writes'))+' |')
           print(*out,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          node "$RUNDIR/graph-compare.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$RUNNER_OS" = Linux ]];then
-           python3 -u "$RUNDIR/compare.py"
-          fi
+          python3 -u "$RUNDIR/compare.py"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
