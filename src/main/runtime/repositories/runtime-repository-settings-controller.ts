@@ -1,6 +1,7 @@
 import type { ProjectRemovalCaller } from '../../persistence/tracking-repos/project-removal-caller'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
+import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SetupAgentStartupPolicy } from '../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -134,8 +135,8 @@ export class RuntimeRepositorySettingsController {
     assertWslMoveRepoWritable(store, repo)
     const { setupAgentStartupPolicy, ...rowUpdates } = updates
     const sanitizedUpdates = omitUndefined(rowUpdates)
-    // The host is part of the project's ID: adding it to a saved parent would strand its settings, secrets and bots.
-    if (sanitizedUpdates.upstream && repo.upstream && !repo.upstream.host) {
+    // The host is part of the project's ID: adding one to a github.com parent would strand its settings, secrets and bots.
+    if (sanitizedUpdates.upstream && repo.upstream && isDefaultGitHubHost(repo.upstream.host)) {
       const { host: _host, ...hostless } = sanitizedUpdates.upstream
       sanitizedUpdates.upstream = hostless
     }
