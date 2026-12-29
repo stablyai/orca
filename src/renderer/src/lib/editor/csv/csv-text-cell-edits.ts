@@ -87,14 +87,16 @@ export function editCsvTextCells(
   const result = parts.join('')
   // The .tsv extension fixes the separator even when the same text in a .csv would switch.
   const tabPath = document.delimiter === '\t' ? document.filePath : ''
-  const otherDelimiter = document.delimiter === ',' ? ';' : ','
   if (bytes >= CSV_PAGED_PREVIEW_BYTES) {
     return result
   }
 
+  const otherDelimiters = [',', ';', '\t'].filter((delimiter) => delimiter !== document.delimiter)
   const addsOtherDelimiter = ([row, values]: [number, string[]]): boolean =>
     values.some(
-      (value, column) => value !== document.rows[row]![column] && value.includes(otherDelimiter)
+      (value, column) =>
+        value !== document.rows[row]![column] &&
+        otherDelimiters.some((delimiter) => value.includes(delimiter))
     )
   if (
     !entries.some(addsOtherDelimiter) ||
@@ -136,7 +138,7 @@ export function editCsvTextCells(
         document.delimiter,
         document.rows[row]!,
         csvRecordTokens(document, row),
-        { quoteIfContains: otherDelimiter }
+        { quoteIfContains: otherDelimiters }
       )
       // Only the extra ASCII quotes count toward the size limit.
       extra += parts[part].length - record.length
