@@ -38,7 +38,7 @@ export function BotItemQuickReplyOtherField({
       ref={rowRef}
       className={cn(
         QUICK_REPLY_ROW,
-        'cursor-text items-start py-[7.5px] focus-within:bg-foreground/5 focus-within:ring-2 focus-within:ring-ring/50 hover:bg-foreground/5'
+        'cursor-text flex-wrap items-start py-[7.5px] focus-within:bg-foreground/5 focus-within:ring-2 focus-within:ring-ring/50 hover:bg-foreground/5'
       )}
       onPointerDown={(event) => {
         if (
@@ -98,7 +98,7 @@ export function BotItemQuickReplyOtherField({
         }}
       />
       {showButton ? (
-        <span className={QUICK_REPLY_SLOT}>
+        <span data-dictation-start={!dictation.isDictating} className={QUICK_REPLY_SLOT}>
           <NativeChatDictationButton
             compact
             disabled={dictation.dictationDisabled}
@@ -123,6 +123,8 @@ export function BotItemQuickReplyOtherField({
           </button>
         </span>
       ) : null}
+      {/* Empty but hovered, it keeps its height, so Send can't move up under a click on the pill. */}
+      <div data-dictation-pill-slot className="min-h-10 w-full min-w-0 empty:not-hover:hidden" />
     </div>
   )
 }

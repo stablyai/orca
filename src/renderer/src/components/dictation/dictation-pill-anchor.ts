@@ -15,6 +15,8 @@ export type DictationPillAnchor = {
   subscribe?: (onChange: () => void) => () => void
   /** The live field the words go to, wherever the pill itself is placed. */
   field?: () => HTMLElement | null
+  /** Holds the pill in the page's flow for as long as `element` shows. */
+  slot?: HTMLElement | null
 }
 
 /** Fixed-position box: `left` is the pill's centre, `bottom` its distance from the window's bottom edge. */
@@ -73,7 +75,9 @@ export function dictationPillAnchorFor(
         field
       }
     }
-    return { element: target.root, placement: 'above', field }
+    // "Other…" has answers above it and Send below, so its row makes room for the pill.
+    const slot = target.root.querySelector<HTMLElement>('[data-dictation-pill-slot]')
+    return { element: target.root, placement: 'above', field, slot }
   }
   if (target?.kind === 'terminal') {
     const { pane, tabId, paneId } = target
@@ -229,8 +233,9 @@ function observeAnchor(
 }
 
 /** Follows the anchor pane's size; once it's hidden or gone, null puts the pill at the window's bottom centre. */
-export function useDictationPillPlace(anchor: DictationPillAnchor | null): DictationPillPlace {
-  const [place, setPlace] = useState(UNPLACED)
+export function useDictationPillPlace(anchor: DictationPillAnchor | null) {
+  // Null until measured, so a pill with a slot never mounts outside it first.
+  const [place, setPlace] = useState<DictationPillPlace | null>(anchor?.slot ? null : UNPLACED)
   const activeView = useAppStoreKeyWhen(Boolean(anchor), 'activeView', selectActiveView, null)
   useLayoutEffect(() => {
     if (!anchor) {
@@ -239,7 +244,9 @@ export function useDictationPillPlace(anchor: DictationPillAnchor | null): Dicta
     }
     return observeAnchor(anchor, (next) => {
       setPlace((prev) =>
-        samePillBox(prev.box, next.box) && prev.overPopover === next.overPopover ? prev : next
+        prev && samePillBox(prev.box, next.box) && prev.overPopover === next.overPopover
+          ? prev
+          : next
       )
     })
   }, [anchor, activeView])

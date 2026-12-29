@@ -294,6 +294,16 @@ export function BotItemBody(
                           !headerRef.current?.querySelector('[data-bot-item-title]:active') &&
                           scrollerProps.onWheel?.(event)
                         }
+                        onPointerDown={(event) => {
+                          scrollerProps.onPointerDown?.(event)
+                          // Its pill must open below a pressed mic, not move it: a hold ends when it moves.
+                          if (!follow.isFollowingEnd() || !(event.target instanceof Element)) {
+                            return
+                          }
+                          if (event.target.closest('[data-dictation-start="true"]')) {
+                            leaveEnd()
+                          }
+                        }}
                         // Chromium's selection autoscroll jumps to the top while the sticky title is dragged over.
                         className={cn(
                           'scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]',
