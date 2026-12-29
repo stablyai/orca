@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../shared/window-ownership/window-identity-arguments'
 import type {
+  CrossWindowNotesSendTarget,
   OtherWindowTabOverview,
   OwnershipAgentLaunchAck,
   OwnershipAgentLaunchRequest,
@@ -13,8 +14,15 @@ import type {
   OwnershipHeldInputSettledNotice,
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
+  OwnershipNotesSendTargetsQuery,
+  OwnershipNotesSendTargetsReply,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse,
+  OwnershipSendNotesSettledNotice,
+  OwnershipSendNotesToAgentInput,
+  OwnershipSendNotesToAgentReply,
+  OwnershipSendNotesToAgentRequest,
+  OwnershipSendNotesToAgentResult,
   TabSpotQuestion,
   TabWorkspaceSpot,
   WindowDropTab,
@@ -69,6 +77,21 @@ export type WindowOwnershipApi = {
   launchAgent: (request: OwnershipAgentLaunchRequest) => Promise<OwnershipAgentLaunchResult>
   onLaunchAgent: (callback: (request: OwnershipAgentLaunchRequest) => void) => () => void
   replyLaunchAgentResult: (ack: OwnershipAgentLaunchAck) => void
+  listNotesSendTargets?: (
+    workspace: WindowWorkspaceRef
+  ) => Promise<readonly CrossWindowNotesSendTarget[]>
+  onNotesSendTargetsRequest?: (
+    callback: (query: OwnershipNotesSendTargetsQuery) => void
+  ) => () => void
+  replyNotesSendTargets?: (reply: OwnershipNotesSendTargetsReply) => void
+  sendNotesToAgent?: (
+    request: OwnershipSendNotesToAgentInput
+  ) => Promise<OwnershipSendNotesToAgentResult>
+  onSendNotesToAgentRequest?: (
+    callback: (request: OwnershipSendNotesToAgentRequest) => void
+  ) => () => void
+  replySendNotesToAgent?: (reply: OwnershipSendNotesToAgentReply) => void
+  onSendNotesSettled?: (callback: (notice: OwnershipSendNotesSettledNotice) => void) => () => void
   onRelease: (callback: (request: OwnershipReleaseRequest) => void) => () => void
   onReleaseAborted: (callback: (payload: { transferId: string }) => void) => () => void
   onHeldInputSettled?: (callback: (notice: OwnershipHeldInputSettledNotice) => void) => () => void
