@@ -68,39 +68,11 @@ export function WorkspaceAccountSheet({
   }, [reload])
 
   if (load.kind !== 'ready' || load.state === null) {
-    // A reconnect can keep the same client, so a failed read needs its own way to try again.
-    const retry: ActionSheetAction[] =
-      load.kind === 'failed' && client
-        ? [
-            {
-              id: 'retry',
-              label: t('common.retry', 'Retry'),
-              skipAutoClose: true,
-              onPress: () => {
-                setLoad({ kind: 'loading' })
-                void reload()
-              }
-            }
-          ]
-        : []
-    return (
-      <ActionSheetContent title={t('hostScreen.workspaceAccount.title', 'Account')} actions={retry}>
-        <View style={styles.message}>
-          {load.kind === 'loading' ? (
-            <ActivityIndicator />
-          ) : (
-            <Text style={styles.messageText}>
-              {load.kind === 'failed'
-                ? load.message
-                : t(
-                    'hostScreen.workspaceAccount.unavailable',
-                    'This workspace uses the sign-in on the machine that runs it.'
-                  )}
-            </Text>
-          )}
-        </View>
-      </ActionSheetContent>
-    )
+    const retry = () => {
+      setLoad({ kind: 'loading' })
+      void reload()
+    }
+    return <WorkspaceAccountStatus load={load} onRetry={client ? retry : null} />
   }
   const state = load.state
   const systemDefaultLabel = t('accounts.pin.systemDefault', 'System default')
@@ -244,6 +216,34 @@ export function WorkspaceAccountSheet({
         </View>
       ) : null}
       {errorLine}
+    </ActionSheetContent>
+  )
+}
+
+function WorkspaceAccountStatus({ load, onRetry }: { load: Load; onRetry: (() => void) | null }) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  // A reconnect can keep the same client, so a failed read needs its own way to try again.
+  const retry: ActionSheetAction[] =
+    load.kind === 'failed' && onRetry
+      ? [{ id: 'retry', label: t('common.retry', 'Retry'), skipAutoClose: true, onPress: onRetry }]
+      : []
+  return (
+    <ActionSheetContent title={t('hostScreen.workspaceAccount.title', 'Account')} actions={retry}>
+      <View style={styles.message}>
+        {load.kind === 'loading' ? (
+          <ActivityIndicator />
+        ) : (
+          <Text style={styles.messageText}>
+            {load.kind === 'failed'
+              ? load.message
+              : t(
+                  'hostScreen.workspaceAccount.unavailable',
+                  'This workspace uses the sign-in on the machine that runs it.'
+                )}
+          </Text>
+        )}
+      </View>
     </ActionSheetContent>
   )
 }
