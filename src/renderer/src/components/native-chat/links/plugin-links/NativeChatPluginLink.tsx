@@ -201,7 +201,20 @@ export function NativeChatPluginLink({
       return
     }
     if (action.kind === 'url') {
-      onLinkClick?.(event, action.url)
+      // Why: where the chat's handler leaves a click to the anchor (a chat whose project moved to
+      // WSL), this link has no href to follow.
+      let handled = false
+      const click: React.MouseEvent<HTMLElement> = Object.create(event, {
+        preventDefault: {
+          value: () => {
+            handled = true
+          }
+        }
+      })
+      onLinkClick?.(click, action.url)
+      if (!handled && /^https?:/i.test(action.url)) {
+        void window.api.shell.openUrl(action.url)
+      }
       return
     }
     if (action.kind === 'file') {
