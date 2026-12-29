@@ -108,16 +108,17 @@ export function registerGitHubWorkItemHandlers(
         store,
         repo,
         () =>
-          listWorkItems(
-            repo.path,
-            args.limit,
-            args.query,
-            args.page,
-            repo.issueSourcePreference,
-            getGitHubRepoConnectionId(repo),
-            { noCache: args.noCache, skipExhausted: args.skipExhausted },
-            ...getGitHubLocalGitOptionArgs(store, repo)
-          ),
+          listWorkItems({
+            repoPath: repo.path,
+            limit: args.limit,
+            query: args.query,
+            page: args.page,
+            preference: repo.issueSourcePreference,
+            connectionId: getGitHubRepoConnectionId(repo),
+            noCache: args.noCache,
+            skipExhausted: args.skipExhausted,
+            localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
+          }),
         { wake: args.wakeWslDistro === true }
       )
     },
