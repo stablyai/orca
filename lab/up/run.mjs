@@ -412,7 +412,7 @@ async function session(spec) {
       if (quick && process.platform === 'linux') {
         L.sh('sudo', ['rsync', '-a', '--delete', '--ignore-times', `/pkg/${v}/`, '/opt/Orca/'])
         L.sh('sudo', ['sh', '-c', 'sync; echo 3 > /proc/sys/vm/drop_caches'])
-      } else if (quick) {
+      } else if (quick && +round < 800) {
         L.sh('sudo', ['/usr/sbin/purge'])
       }
       await sleep(1500)

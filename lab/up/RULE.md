@@ -55,3 +55,8 @@ prev, the published 1.4.324 -> 1.4.326. Decision, on repeated or missing lines, 
 Intel Mac: in rounds 1 to 5 the hosted machine needed over 120 s to start the app beside the terminal that prints without pause, in
 control most often (3 of 5). A runner fault: no verdict from them. Run once more as rounds 11 to 15 without that terminal, with
 longer limits and bursts of 300,000 lines. The rest of the rule is unchanged.
+
+Result of 52455838425: upgrade is not above prev on Linux (11 and 9 of 42) or on the arm64 Mac (0 and 1 of 8); control repeats too (9 of
+42, 1 of 8). The Mac's sessions emptied the disk cache, so its starts were over twice as slow as in the counted rounds, where 4 of 5
+upgrades repeated lines. Rounds 801 to 812 therefore leave the cache alone. Joined with the counted rounds 1 to 5: upgrade above
+control and prev together with p < 0.05 is BLOCKING on the arm64 Mac; otherwise it is an existing fault there too.

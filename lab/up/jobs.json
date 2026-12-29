@@ -1,6 +1,10 @@
 {
-  "note": "the Intel Mac once more, lighter",
+  "note": "arm64 Mac, the switch alone, without emptying the disk cache",
   "jobs": [
-    { "os": "macos-15-intel", "rounds": "11 12 13 14 15", "kinds": "control upgrade reverse" }
+    {
+      "os": "macos-15",
+      "rounds": "801 802 803 804 805 806 807 808 809 810 811 812",
+      "kinds": "q-control q-upgrade q-prev"
+    }
   ]
 }
