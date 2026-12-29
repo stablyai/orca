@@ -2421,6 +2421,16 @@
           "projects": "프로젝트",
           "archive": "보관"
         }
+      },
+      "newAgentLoader": {
+        "title": "새 에이전트 로더",
+        "description": "에이전트가 작업하는 동안 회전하는 고리 대신 움직이는 점을 표시합니다.",
+        "kw": {
+          "loader": "로더",
+          "spinner": "스피너",
+          "animation": "애니메이션",
+          "working": "작업 중"
+        }
       }
     },
     "recoverServer": {

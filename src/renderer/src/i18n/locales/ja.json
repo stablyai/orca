@@ -2443,6 +2443,16 @@
           "projects": "プロジェクト",
           "archive": "アーカイブ"
         }
+      },
+      "newAgentLoader": {
+        "title": "新しい Agent ローダー",
+        "description": "Agent の作業中、回転するリングの代わりに動くドットを表示します。",
+        "kw": {
+          "loader": "ローダー",
+          "spinner": "スピナー",
+          "animation": "アニメーション",
+          "working": "作業中"
+        }
       }
     },
     "recoverServer": {
