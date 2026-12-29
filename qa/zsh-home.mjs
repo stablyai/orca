@@ -52,3 +52,27 @@ export async function own() {
     await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); plant(); q.hold(D); await step('start with an account', () => q.startApp(tag, OFF)); await sleep(10000); log('open ' + J(await openIt(U), 300)); log('accounts ' + J(await js(`return g().settings.codexManagedAccounts?.map(a=>[a.id,a.wslDistro])`))); await pick(null); await round('an account exists, none chosen')
   }]); await q.quitApp().catch(() => ''); await q.killApp().catch(() => '')
 }
+
+/** every combination of shell, own folder, account and startup command; the control only records, so that bash can be compared line by line */
+export async function keep({ fixed }) {
+  app(); q.hold(D); await cases(['keep', async () => {
+    const OWN = '/home/u/own-codex', PLAIN = '/home/u/.codex', shell = (n) => bash('root', `usermod -s "$(command -v ${n})" u; getent passwd u`), LINE = 'export CODEX_HOME="$HOME/own-codex"'
+    log('zsh ' + bash('root', `(command -v zsh || { apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -y -q zsh; }) 2>&1 | tail -1; zsh --version`)); log(q.guest(D, 'guest-811.sh', w, 'unusedzsh', '', ''))
+    log('files ' + bash('u', `mkdir -p ~/own-codex ~/.codex ${HOME}; printf '%s' '{"OPENAI_API_KEY":"qa-made-up"}' > ${HOME}/auth.json; cp ~/.bashrc ~/qa-bashrc; ls -A ~`)); log('stand-in codex ' + bash('root', `printf '%s\\n' '#!/bin/bash' '[ "$1" = --version ] && { echo codex-cli 0.200.0; exit; }' 'exit 1' > /usr/local/bin/codex; chmod 755 /usr/local/bin/codex; codex --version`))
+    const rc = (own) => log('shell files ' + bash('u', `cp ~/qa-bashrc ~/.bashrc; echo '# qa' > ~/.zshrc; ${own ? `echo '${LINE}' >> ~/.bashrc; echo '${LINE}' >> ~/.zshrc; ` : ''}tail -1 ~/.bashrc; cat ~/.zshrc`))
+    await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); await step('project', () => q.addProject(U, 'git')); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); plant(); q.hold(D)
+    await step('start with an account', () => q.startApp(tag, OFF)); await sleep(10000); log('open ' + J(await openIt(U), 300)); log('accounts ' + J(await js(`return g().settings.codexManagedAccounts?.map(a=>[a.id,a.wslDistro])`)))
+    const say = (name, value, detail) => fixed ? verdict(name, value, detail) : log(`CONTROL ${name}: ${value}`)
+    for (const [id, own] of [[null, true], [null, false], [ID, true]]) {
+      const picked = await pick(id); rc(own); if (picked?.[0] !== 'ok') { verdict('select', null, { why: 'SETUP: could not select', picked }); continue }
+      for (const n of ['zsh', 'bash']) for (const s of [false, true]) {
+        log('login shell ' + shell(n)); if (!up()) q.hold(D); bash('u', 'rm -f ~/qa-startup.txt')
+        const name = `${n}, ${id ? 'account chosen' : 'none chosen'}, ${own ? 'own folder in the shell file' : 'no own folder'}${s ? ', startup command' : ''}`, p = await pane(name.replace(/\W+/g, '-'), s ? 'echo ran-$((40+2)) >> ~/qa-startup.txt' : null), good = (n === 'zsh' ? !!p.zsh : !!p.bash) && p.rawChars > 0, ran = s ? bash('u', 'cat ~/qa-startup.txt 2>&1').split('\n').filter((l) => l === 'ran-42').length : null
+        log(`ROW ${name} | CODEX_HOME=${p.codex} ORCA_CODEX_HOME=${p.chosen} marks=${J(p.marks)} features=${p.features} startup=${ran}`)
+        if (id && p.chosen !== HOME) { verdict(name, null, { why: 'SETUP: the terminal did not get the chosen home', ...p }); continue }
+        if (n === 'zsh') { say(`${name}: CODEX_HOME`, good ? p.codex === (id ? HOME : own ? OWN : PLAIN) : null, p); if (id || !s) say(`${name}: ${id ? 'marks' : 'no marks'}`, good ? (id ? p.marks.A > 0 && p.marks.D > 0 : p.marks.A + p.marks.B + p.marks.C + p.marks.D === 0) : null, p) }
+        if (s) say(`${name}: runs once`, good ? ran === 1 : null, { ran })
+      }
+    }
+  }]); await q.quitApp().catch(() => ''); await q.killApp().catch(() => '')
+}
