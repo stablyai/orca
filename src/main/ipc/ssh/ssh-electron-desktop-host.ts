@@ -2,7 +2,7 @@ import { powerMonitor, type BrowserWindow } from 'electron'
 import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { SshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 import { fullAppWindows, hasFullTrustWindow } from '../../window/app-window-registry'
-import { sendToAllAppRendererWindows } from '../../window/app-window-routing'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 
 export function createElectronSshDesktopHost(
@@ -15,7 +15,7 @@ export function createElectronSshDesktopHost(
   return {
     publish(channel, payload) {
       if (fullAppWindows().length > 0) {
-        sendToAllAppRendererWindows(channel, payload)
+        sendToAllFullWindows(channel, payload)
         return true
       }
       const win = fallbackWindow()

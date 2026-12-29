@@ -28,7 +28,7 @@ import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycl
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
-import { sendToAllAppRendererWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import {
   broadcastGitHubWorkItemMutation,
@@ -64,7 +64,7 @@ function refusedWindowRelaySend(
 ): string | null {
   if (parsed.senderId === null) {
     return lookupWindowRelayChannel(parsed.channel)?.kind === 'new-broadcast'
-      ? sendToAllAppRendererWindows(parsed.channel, ...parsed.args) > 0
+      ? sendToAllFullWindows(parsed.channel, ...parsed.args) > 0
         ? null
         : 'no-full-window'
       : 'missing-sender'
@@ -269,7 +269,7 @@ export function routeBackendHostSend(
     return
   }
   if (isCatalogBroadcast(parsed.channel)) {
-    sendToAllAppRendererWindows(parsed.channel, ...parsed.args)
+    sendToAllFullWindows(parsed.channel, ...parsed.args)
     return
   }
   const relayKind = lookupWindowRelayChannel(parsed.channel)?.kind

@@ -18,7 +18,7 @@ import {
   ownerOfWorkspaceTab
 } from '../runtime/window-ownership/window-ownership-reader'
 import {
-  appRendererWindows,
+  fullAndActivityWindows,
   appWindowByKey,
   focusedFullWindow,
   focusedWindow,
@@ -107,10 +107,10 @@ export function routeMenuZoomToFocusedWindow(direction: UIZoomDirection): boolea
   return sendToFocusedFullWindow('terminal:zoom', direction)
 }
 
-/** All-window: broadcast to every live full app window and the Activity window. */
-export function sendToAllAppRendererWindows(channel: string, ...args: unknown[]): number {
+/** All-window (full trust): broadcast to every live full app window. */
+export function sendToAllFullWindows(channel: string, ...args: unknown[]): number {
   let sent = 0
-  for (const entry of appRendererWindows()) {
+  for (const entry of fullAndActivityWindows()) {
     if (safeSend(entry.window.webContents, channel, args)) {
       sent += 1
     }
@@ -118,14 +118,14 @@ export function sendToAllAppRendererWindows(channel: string, ...args: unknown[])
   return sent
 }
 
-/** All-window: broadcast to every live full app window and the Activity window except the originating sender. */
-export function sendToOtherAppRendererWindows(
+/** All-window (full trust): broadcast to every live full app window except the originating sender. */
+export function sendToOtherFullWindows(
   excludedWebContentsId: number | undefined,
   channel: string,
   ...args: unknown[]
 ): number {
   let sent = 0
-  for (const entry of appRendererWindows()) {
+  for (const entry of fullAndActivityWindows()) {
     if (entry.webContentsId === excludedWebContentsId) {
       continue
     }
@@ -136,15 +136,15 @@ export function sendToOtherAppRendererWindows(
   return sent
 }
 
-/** Broadcast to every live full window and the Activity window, also covering an unregistered window passed directly in tests. */
-export function sendToAllAppRendererWindowsOrFallback(
+/** Broadcast to every live full window, also covering an unregistered window passed directly in tests. */
+export function sendToAllFullWindowsOrFallback(
   fallbackWindow: BroadcastableWindow | null | undefined,
   channel: string,
   ...args: unknown[]
 ): number {
   let sent = 0
   const sentIds = new Set<number>()
-  for (const entry of appRendererWindows()) {
+  for (const entry of fullAndActivityWindows()) {
     if (safeSend(entry.window.webContents, channel, args)) {
       sent += 1
       sentIds.add(entry.webContentsId)
@@ -161,7 +161,7 @@ export function sendToAllAppRendererWindowsOrFallback(
   return sent
 }
 
-setFullWindowBroadcaster(sendToAllAppRendererWindowsOrFallback)
+setFullWindowBroadcaster(sendToAllFullWindowsOrFallback)
 setFullWindowLiveChecker(hasLiveRegisteredFullWindowOrFallback)
 setFullWindowVisibilityChecker(() => {
   try {

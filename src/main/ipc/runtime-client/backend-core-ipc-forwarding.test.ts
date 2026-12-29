@@ -9,7 +9,7 @@ const {
   browserWindows,
   webContentsById,
   trashItem,
-  sendToAllAppRendererWindows,
+  sendToAllFullWindows,
   ipcRendererListeners,
   ipcRendererInvoke
 } = vi.hoisted(() => {
@@ -26,7 +26,7 @@ const {
       { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
     >(),
     trashItem: vi.fn(async (_path: string) => {}),
-    sendToAllAppRendererWindows: vi.fn(),
+    sendToAllFullWindows: vi.fn(),
     ipcRendererListeners: new Map<string, (...args: unknown[]) => void>(),
     ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
   }
@@ -40,7 +40,7 @@ vi.mock('../../../shared/backend/desktop-core-owner-switch', async (importOrigin
 
 vi.mock('../../window/app-window-routing', async (importOriginal) => ({
   ...(await importOriginal<typeof AppWindowRouting>()),
-  sendToAllAppRendererWindows
+  sendToAllFullWindows
 }))
 
 vi.mock('electron', () => ({

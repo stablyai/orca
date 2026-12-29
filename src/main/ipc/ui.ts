@@ -13,7 +13,7 @@ import {
   type WindowChromeUIState
 } from '../../shared/ui-chrome/window-chrome-ui-state'
 import {
-  appRendererWindows,
+  fullAndActivityWindows,
   senderIs,
   windowOfSender,
   type AppWindowKind
@@ -93,7 +93,7 @@ export function registerUIHandlers(
     if (!hasSharedPersistedUIChange(previousUI, ui)) {
       return
     }
-    for (const entry of appRendererWindows()) {
+    for (const entry of fullAndActivityWindows()) {
       if (entry.windowKey === MAIN_WINDOW_KEY || entry.window.isDestroyed()) {
         continue
       }

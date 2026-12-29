@@ -1,7 +1,7 @@
 import { app, ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
-import { sendToAllAppRendererWindows } from './app-window-routing'
+import { sendToAllFullWindows } from './app-window-routing'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
 
@@ -13,7 +13,7 @@ export function setAppWindowOpenSettingsHandler(handler: (() => void) | null): v
   openSettingsHandler = handler
 }
 
-function appRendererSenderWindow(event: IpcMainEvent | IpcMainInvokeEvent): AppWindowEntry | null {
+function fullSenderWindow(event: IpcMainEvent | IpcMainInvokeEvent): AppWindowEntry | null {
   const entry = windowOfSender(event.sender)
   if (!entry || entry.trust === 'companion' || entry.window.isDestroyed()) {
     return null
@@ -47,7 +47,7 @@ export function ensureAppWindowChromeIpcInstalled(): void {
   ipcMain.on(
     'ui:sync-window-chrome',
     (event, zoomFactor: number, colors?: TitleBarOverlayColors) => {
-      const entry = appRendererSenderWindow(event)
+      const entry = fullSenderWindow(event)
       if (entry) {
         const validColors = colors && typeof colors === 'object' ? colors : undefined
         syncWindowChrome(entry.window, zoomFactor, validColors)
@@ -56,11 +56,11 @@ export function ensureAppWindowChromeIpcInstalled(): void {
   )
 
   ipcMain.on('window:minimize', (event) => {
-    appRendererSenderWindow(event)?.window.minimize()
+    fullSenderWindow(event)?.window.minimize()
   })
 
   ipcMain.on('window:maximize', (event) => {
-    const entry = appRendererSenderWindow(event)
+    const entry = fullSenderWindow(event)
     if (!entry) {
       return
     }
@@ -72,7 +72,7 @@ export function ensureAppWindowChromeIpcInstalled(): void {
   })
 
   ipcMain.on('window:request-close', (event) => {
-    const entry = appRendererSenderWindow(event)
+    const entry = fullSenderWindow(event)
     if (!entry) {
       return
     }
@@ -88,7 +88,7 @@ export function ensureAppWindowChromeIpcInstalled(): void {
   })
 
   ipcMain.on('menu:popup', (event) => {
-    const entry = appRendererSenderWindow(event)
+    const entry = fullSenderWindow(event)
     if (entry) {
       Menu.getApplicationMenu()?.popup({ window: entry.window })
     }
@@ -96,31 +96,31 @@ export function ensureAppWindowChromeIpcInstalled(): void {
 
   // A restored or reloaded fullscreen window enters fullscreen before its renderer listens.
   ipcMain.on('browser:tabRequestsReady', (event) => {
-    if (appRendererSenderWindow(event)?.window.isFullScreen()) {
+    if (fullSenderWindow(event)?.window.isFullScreen()) {
       event.sender.send('window:fullscreen-changed', true)
     }
   })
 
   ipcMain.on('ui:open-settings', (event) => {
-    if (appRendererSenderWindow(event)) {
+    if (fullSenderWindow(event)) {
       openSettingsHandler?.()
     }
   })
 
   ipcMain.removeHandler?.('window:isMaximized')
   ipcMain.handle('window:isMaximized', (event): boolean => {
-    const entry = appRendererSenderWindow(event)
+    const entry = fullSenderWindow(event)
     return entry !== null && entry.window.isMaximized()
   })
 
   app.on('accessibility-support-changed', () => {
-    sendToAllAppRendererWindows('ui:accessibilitySupportChanged')
+    sendToAllFullWindows('ui:accessibilitySupportChanged')
   })
   ipcMain.removeHandler?.('ui:isAccessibilitySupportEnabled')
   ipcMain.handle(
     'ui:isAccessibilitySupportEnabled',
     (event): boolean =>
-      appRendererSenderWindow(event) !== null &&
+      fullSenderWindow(event) !== null &&
       app.getAccessibilitySupportFeatures().includes('webContents')
   )
 }

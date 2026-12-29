@@ -20,11 +20,7 @@ import {
   focusedFullWindow,
   windowOfSender
 } from '../../window/app-window-registry'
-import {
-  ownerOfTab,
-  sendToAllAppRendererWindows,
-  sendToMainWindow
-} from '../../window/app-window-routing'
+import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import * as windowTitleStatus from '../../window/window-title-status'
 
 const FULL_WINDOW_AGENT_STATUS_CHANNELS = new Set([
@@ -123,13 +119,13 @@ export function routeAgentStatusHostSend(channel: string, args: unknown[]): bool
         clearClosedMainWorkingBaselineForPane(clear.paneKey)
         windowTitleStatus.clearWindowTitleAgentStatus(clear.paneKey)
       }
-      sendToAllAppRendererWindows('agentStatus:clear', clear)
+      sendToAllFullWindows('agentStatus:clear', clear)
       appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)
     }
     return true
   }
   if (FULL_WINDOW_AGENT_STATUS_CHANNELS.has(channel)) {
-    sendToAllAppRendererWindows(channel, args[0] ?? {})
+    sendToAllFullWindows(channel, args[0] ?? {})
     return true
   }
   if (channel === 'agentStatus:awakeLease') {

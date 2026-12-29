@@ -4,7 +4,7 @@ import { mainProcessState as state } from './main-process-state'
 import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
 import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
-import { sendToAllAppRendererWindows } from '../window/app-window-routing'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 import {
   consumePendingOpenMainView,
   consumeQuitAndStopAllSessionsRequest,
@@ -39,11 +39,11 @@ export function registerMainProcessIpcHandlers(): void {
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
   ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
   onStructuredAgentSessionsHeldChanged((held) => {
-    sendToAllAppRendererWindows('app:structuredAgentSessionsHeldChanged', held)
+    sendToAllFullWindows('app:structuredAgentSessionsHeldChanged', held)
   })
   // Draft restore checks pastes only once; notify when a later sweep removes them.
   subscribeAgentSessionUploadRemoval((uploadDir) => {
-    sendToAllAppRendererWindows('app:agentSessionUploadRemoved', uploadDir)
+    sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
   })
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (_event, options) => {
     if (!state.core.runtime) {
