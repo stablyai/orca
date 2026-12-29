@@ -160,7 +160,8 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    onViewAllChanges: createMenu.onViewAllChanges
   }
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null

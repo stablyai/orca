@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  FileDiff,
   FilePlus,
   FileText,
   Globe,
@@ -43,6 +44,7 @@ export type TabBarStaticCreateMenuActions = Pick<
 > & {
   /** Which + menu this is; the floating panel leads with Markdown and keeps its own layout. */
   newTabMenuSurface?: NewTabMenuSurface
+  onViewAllChanges?: () => void
 }
 
 export function TabBarStaticCreateMenu({
@@ -78,7 +80,8 @@ export function TabBarStaticCreateMenu({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    onViewAllChanges
   } = props
   const pluginNewFiles = usePluginNewFiles()
   // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
@@ -164,6 +167,18 @@ export function TabBarStaticCreateMenu({
           }
         ]
       : []
+  const changesItems: TabBarCreateRowItem[] =
+    !terminalOnly && onViewAllChanges
+      ? [
+          {
+            id: 'all-changes',
+            label: t('sourceControl.viewAllChanges', 'View all changes'),
+            icon: <FileDiff className={ICON_CLASS} />,
+            actionId: 'tab.viewAllChanges',
+            run: onViewAllChanges
+          }
+        ]
+      : []
   const simulatorItems: TabBarCreateRowItem[] =
     onNewSimulatorTab && simulatorAvailable
       ? [
@@ -215,6 +230,7 @@ export function TabBarStaticCreateMenu({
           ...browserItems,
           ...markdownItems,
           ...openMarkdownItems,
+          ...changesItems,
           ...simulatorItems
         ]
 

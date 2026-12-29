@@ -7,6 +7,8 @@ import {
 import { getEditorCmdSaveFileId } from '../../editor/save/commands/editor-cmd-save-target'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { canToggleChangesModeForFile } from '../../editor/view-mode/editor-panel-file-mode'
+import { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
+import { openWorkspaceChanges } from '@/lib/source-control/workspace-changes-tab'
 import { retirePendingEditorFocusRequest } from '../../editor/commands/pending-editor-focus-request'
 import { fileHasGitBaseline } from '../../editor/view-mode/changes-mode-git-baseline'
 
@@ -24,6 +26,18 @@ export function handleTerminalWorkspaceEditorShortcut({
   matchShortcut,
   notifyTerminalCapture
 }: EditorShortcutContext): boolean {
+  if (!floatingWorkspaceFocused && matchShortcut('tab.viewAllChanges')) {
+    const state = useAppStore.getState()
+    if (state.activeWorktreeId && gitGraphScope(state.activeWorktreeId, state)) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) {
+        notifyTerminalCapture('tab.viewAllChanges')
+        void openWorkspaceChanges(state.activeWorktreeId)
+      }
+      return true
+    }
+  }
   // Save fallback for focus outside the editor; editor-local handlers own focused saves.
   if (!event.repeat && matchShortcut('editor.save')) {
     const target = event.target as HTMLElement | null
