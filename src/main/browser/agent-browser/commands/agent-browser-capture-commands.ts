@@ -14,7 +14,6 @@ import type {
   BrowserPdfResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { captureFullPageScreenshot } from '../../cdp/commands/cdp-full-page-screenshot'
-import { browserEvalValue } from '../../../../shared/browser/runtime/browser-eval-value'
 import {
   agentBrowserScreenshotArgs,
   readAgentBrowserScreenshot
@@ -95,7 +94,7 @@ export class AgentBrowserCaptureCommands {
   ): Promise<BrowserEvalResult> {
     // Capture the host's scope before the queue can run this command elsewhere.
     const bound = captureRemoteCliBrowserWorkBound()
-    return this.executor.enqueueTargetedCommand(
+    return this.executor.enqueueTargetedCommand<BrowserEvalResult>(
       worktreeId,
       browserPageId,
       async (_sessionName, target) => {
@@ -134,9 +133,17 @@ export class AgentBrowserCaptureCommands {
               `Browser page ${target.browserPageId} changed while evaluating; retry the command`
             )
           }
+          const origin = redactKagiSessionToken(wc.getURL())
+          const { value } = result
+          if (value === undefined) {
+            return { result: result.description ?? '', origin }
+          }
+          // Keep the desktop text contract and send even large results only once.
           return {
-            result: browserEvalValue(result),
-            origin: redactKagiSessionToken(wc.getURL())
+            result:
+              typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value),
+            origin,
+            resultEncoding: typeof value === 'string' ? 'string' : 'json'
           }
         } catch (error) {
           if (error instanceof BrowserError) {
