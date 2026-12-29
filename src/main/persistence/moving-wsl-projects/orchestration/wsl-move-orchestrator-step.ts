@@ -51,6 +51,7 @@ import {
   endsHostSetupWait,
   hostSetupWait,
   isHostSetupError,
+  withHostSetupDisproved,
   withHostSetupWaitEnded
 } from './wsl-move-orchestrator-host-setup-wait'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
@@ -67,6 +68,8 @@ export type WslMoveOrchestratorStepContext = {
   newHost?: WslMoveNewHostOffer
   /** A timer step re-checking a move that waited for the user to step away (no host may be up). */
   awayRecheck?: boolean
+  /** Waits until no other distro moves; false when the user's own step takes over meanwhile. */
+  ownTurn: () => Promise<boolean>
   /**
    * Stores the record and returns the one now stored. `retakeSettled`: the start already turned on
    * the re-take's automations it moves, so those it drops stay off.
@@ -284,10 +287,21 @@ export async function runWslMoveOrchestratorStep(
     // Nothing learned about the user or the distro: a re-check waiting for the user stays armed.
     return { held: true }
   }
+  if (own) {
+    if (!(await context.ownTurn())) {
+      return { held: true }
+    }
+    if (changedUnder(record) || !ports.autoMoveEnabled() || !ports.autoMovesBridgeProjects()) {
+      return
+    }
+  }
   // Orca's own move sleeps the user's terminals: never while they are at the computer. Before the
   // host is touched or an attempt is spent; the caller checks again later.
   const present = own ? userPresent(ports) : undefined
   if (present) {
+    if (ports.isHostReady(distro)) {
+      commit(withHostSetupDisproved(record, now()))
+    }
     return present
   }
   if (trigger !== 'user' && !(await isSameDistro())) {
@@ -301,7 +315,9 @@ export async function runWslMoveOrchestratorStep(
     if (readiness !== 'ready' || changedUnder(record)) {
       if (isHostSetupError(readiness) && !changedUnder(record)) {
         // Nothing else would wake a move whose host could not be set up.
-        const { refused, waits } = hostSetupWait(readiness, (refusal) => apply(record, refusal))
+        const { refused, waits } = hostSetupWait(record, readiness, (refusal) =>
+          apply(record, refusal)
+        )
         commit(waits, refused)
         return { hostFailed: readiness.failed }
       }

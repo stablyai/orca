@@ -43,7 +43,6 @@ import {
 } from './native-chat-picked-skill-origin'
 import { useNativeChatSkills } from './use-native-chat-skills'
 import { useNativeChatSendClassification } from './use-native-chat-send-classification'
-import { useNativeChatPreferredSuggestion } from './use-native-chat-preferred-suggestion'
 import { useNativeChatPickerMostUsed } from './use-native-chat-picker-most-used'
 import {
   useNativeChatPickerUseRecording,
@@ -54,6 +53,7 @@ import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal
 
 export type NativeChatPickerState = NativeChatPickerUseRecording & {
   autocomplete: ComposerAutocomplete
+  hasTopSection: boolean
   listboxId: string
   retrySkills: () => void
   classifySend: (draft: string) => NativeChatSendClassification
@@ -68,8 +68,6 @@ export type NativeChatPickerState = NativeChatPickerUseRecording & {
   completeMention: (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => void
   dismiss: (triggerKey: string) => void
   handleDraftOrCaretChange: (value: string, caret: number) => void
-  /** Arrow-key highlight moves; a catalog refresh keeps the row they land on until the next edit. */
-  navigateSuggestion: Dispatch<SetStateAction<number>>
 }
 
 export function useNativeChatPickerState(args: {
@@ -207,13 +205,6 @@ export function useNativeChatPickerState(args: {
         : derivedAutocomplete,
     [derivedAutocomplete, skillsChecking]
   )
-  const navigateSuggestion = useNativeChatPreferredSuggestion(
-    autocomplete,
-    draft,
-    caret,
-    setActiveSuggestion,
-    mostUsed !== undefined
-  )
 
   useNativeChatPickerOpenSignals({ autocomplete, dismissalContext, onPickerOpened, onPickerDemand })
 
@@ -329,6 +320,7 @@ export function useNativeChatPickerState(args: {
   )
   return {
     autocomplete,
+    hasTopSection: mostUsed !== undefined,
     listboxId,
     retrySkills: discovery.retry,
     classifySend,
@@ -340,7 +332,6 @@ export function useNativeChatPickerState(args: {
     completeItem,
     completeMention,
     dismiss,
-    handleDraftOrCaretChange,
-    navigateSuggestion
+    handleDraftOrCaretChange
   }
 }

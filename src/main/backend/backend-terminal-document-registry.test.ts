@@ -117,7 +117,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
       })
     }
     await expect(connect(space)).rejects.toThrow('unavailable')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await expect(
       direct.invoke(
         main,
@@ -130,7 +130,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     ).resolves.toEqual({ snapshot: null, replay: [] })
     await expect(connect(main)).resolves.toEqual({ snapshot, replay: [] })
     direct.onRetire(main, 'closed')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await expect(connect(popout)).resolves.toEqual({ snapshot, replay: [] })
     const data = 'x'.repeat(65536)
     runtime.parts.output.terminalStreamConsumers.publish(ptyId, data, () => ({}))
@@ -146,17 +146,17 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     direct.onStream(popout, { t: 'tp', c: 'terminalPreview:ack', p: { ptyId, bytes: 65536 } })
     expect(frames[1]).toEqual({ t: 'tp', c: 'terminalPreview:data', p: { type: 'resync', ptyId } })
     direct.onRetire(popout, 'replaced')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     const next = { ...popout, id: crypto.randomUUID() }
     direct.onAdmit(next, () => true)
     await connect(next)
     direct.onRetire(popout, 'closed')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(true)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(true)
     direct.onStream(next, { t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await connect(next)
     previews.dispose()
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
   } finally {
     previews.dispose()
     host.dispose()
@@ -255,7 +255,7 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
       host.desktopTerminal
     )
     host.attachRuntime(runtime)
-    runtime.windowOwnership.setPorts({
+    runtime.parts.window.windowOwnership.setPorts({
       windows: {
         isLive: (k) => k === 'main' || k === secondWindowKey,
         isReady: (k) => k === 'main' || k === secondWindowKey,
@@ -312,7 +312,9 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
     })
     // 1. Late project rows (missed beginRestore's 5s wait): never settles, nothing recorded, main refused even after rows arrive.
     vi.useFakeTimers()
-    const makeProjectRestore = (): Parameters<typeof runtime.windowOwnership.beginRestore>[0] =>
+    const makeProjectRestore = (): Parameters<
+      typeof runtime.parts.window.windowOwnership.beginRestore
+    >[0] =>
       Promise.resolve([
         {
           windowKey: secondWindowKey,
@@ -324,13 +326,15 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
           }
         }
       ])
-    const lateRestore = runtime.windowOwnership.beginRestore(makeProjectRestore())
+    const lateRestore = runtime.parts.window.windowOwnership.beginRestore(makeProjectRestore())
     await vi.advanceTimersByTimeAsync(5_000)
     await lateRestore
     vi.useRealTimers()
-    await runtime.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
+    await runtime.parts.window.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
     expect(
-      runtime.windowOwnership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))
+      runtime.parts.window.windowOwnership.ownerOf(
+        workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
+      )
     ).toBe('main')
 
     runtime.parts.registry.recordPtyWorktree('pty-second', worktreeId, {
@@ -349,7 +353,7 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
     host.direct.onAdmit(main, () => true)
     host.desktopTerminal.onRuntimePtyAttached('pty-second', 'shell-2', provider)
     host.desktopTerminal.onRuntimePtyAttached('pty-replaced', 'shell-new', provider)
-    runtime.windowOwnership.settleOwners()
+    runtime.parts.window.windowOwnership.settleOwners()
 
     await expect(writeFrom(main, 'pty-second', 'before-rows')).resolves.toBe(false)
     rowsLoaded = true
@@ -360,17 +364,19 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
     await expect(writeFrom(main, 'pty-second', 'after-late-rows')).resolves.toBe(false)
 
     // 2. Rows present during restore + cancelled quit + holder gate + direct saved-shell comparison.
-    await runtime.windowOwnership.beginRestore(makeProjectRestore())
-    await runtime.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
+    await runtime.parts.window.windowOwnership.beginRestore(makeProjectRestore())
+    await runtime.parts.window.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
     expect(
-      runtime.windowOwnership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))
+      runtime.parts.window.windowOwnership.ownerOf(
+        workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
+      )
     ).toBe(secondWindowKey)
 
-    runtime.windowOwnership.freezeForQuit()
-    runtime.windowOwnership.settleOwners()
+    runtime.parts.window.windowOwnership.freezeForQuit()
+    runtime.parts.window.windowOwnership.settleOwners()
     expect(ptyOwnership.has('pty-second')).toBe(false)
 
-    runtime.windowOwnership.resumeAfterQuitAborted()
+    runtime.parts.window.windowOwnership.resumeAfterQuitAborted()
     // Settled, before second window is admitted: nothing recorded, main still refused.
     expect(ptyOwnership.has('pty-second')).toBe(false)
     await expect(writeFrom(main, 'pty-second', 'before-second')).resolves.toBe(false)

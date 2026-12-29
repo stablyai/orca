@@ -2,7 +2,7 @@ import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scan
 
 const LIST_ITEM = /^((?:[ \t]*>)*[ \t]*)(?:([-+*])|(\d{1,9})([.)]))(?:[ \t]|$)/
 const QUOTE_PREFIX = /^(?:[ \t]*>)*[ \t]*/
-const THEMATIC_BREAK = /^[> \t]*([-*])[ \t]*(?:\1[ \t]*){2,}$/
+export const THEMATIC_BREAK = /^[> \t]*([-*])[ \t]*(?:\1[ \t]*){2,}$/
 
 type ListItemLine = { line: number; prefix: string; delimiter: string }
 type OpenList = { indent: number; contentIndent: number; ordered: boolean; items: ListItemLine[] }

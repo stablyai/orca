@@ -17,6 +17,9 @@ export type NativeChatPickerUseTarget = {
   path?: string
 }
 
+/** `limit` is the rows the `/` menu's Top section shows; 0 when it is off. */
+export type NativeChatPickerUses = { limit: number; uses: NativeChatPickerUse[] }
+
 export const MAX_NATIVE_CHAT_PICKER_USES = 200
 const HALF_LIFE_MS = 7 * 24 * 60 * 60 * 1000
 const MIN_FRESHNESS = 0.1

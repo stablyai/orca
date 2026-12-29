@@ -13,6 +13,7 @@ import { nativeChatPickerUseTarget } from '#shared/native-chat/input/composer/na
 import { nativeChatPickerTopLimit } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import type { NativeChatSendHandle } from '../../session/terminal/send/native-chat-runtime-send'
+import { isUnsentSlashSend } from '../submit/recover-unsent-slash-draft'
 import {
   nativeChatPickerUsesComputer,
   recordNativeChatPickerUse
@@ -109,17 +110,21 @@ export function useNativeChatPickerUseRecording(
   return { capturePick, captureTypedUse }
 }
 
-/** A terminal send is refused only when nothing reached the agent. */
+/** A terminal send is refused only when nothing reached the agent. A slash send passes `writeRefused`:
+ * its text returns to the box, so sending it again must be the one use. */
 export function settleNativeChatPickerUse(
   use: NativeChatPickerUseCapture,
-  delivery: NativeChatSendHandle | null
+  delivery: NativeChatSendHandle | null,
+  writeRefused?: () => boolean
 ): void {
   if (!delivery?.outcome) {
     use.record()
     return
   }
-  void delivery.outcome.then(
-    (outcome) => (outcome === 'not-submitted' ? use.refuse() : use.record()),
-    use.refuse
-  )
+  void delivery.outcome.then((outcome) => {
+    const unsent = writeRefused
+      ? isUnsentSlashSend(outcome, delivery, writeRefused)
+      : outcome === 'not-submitted'
+    return unsent ? use.refuse() : use.record()
+  }, use.refuse)
 }

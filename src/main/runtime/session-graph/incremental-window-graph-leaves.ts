@@ -1,6 +1,6 @@
 // Per-leaf helpers for the incremental window-graph install path.
 
-import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { WorkspacePartitionedMap } from '../terminal/identity/workspace-partitioned-map'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import type { ComposedGraphDelta } from '../terminal/surface/incremental-main-surface-composer'

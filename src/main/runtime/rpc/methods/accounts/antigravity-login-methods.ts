@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
-import { AntigravityLoginUnsubscribeParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import { AntigravityLoginUnsubscribeParams } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
 import {
   agyLoginRevision,
   followAgyLoginChanges
@@ -18,7 +18,7 @@ function bindLoginStream(
 ): { isClosed: () => boolean } {
   let closed = false
   const onAbort = (): void => registration.releaseIfCurrent()
-  const registration = ctx.runtime.registerOwnedSubscriptionCleanup(
+  const registration = ctx.runtime.parts.events.subscriptions.registerOwned(
     subscriptionId,
     () => {
       closed = true
@@ -76,7 +76,7 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: AntigravityLoginUnsubscribeParams,
     handler: async ({ subscriptionId }, ctx) => {
-      ctx.runtime.releaseSubscriptionByRequest(ctx.connectionId, subscriptionId)
+      ctx.runtime.parts.events.subscriptions.releaseByRequest(ctx.connectionId, subscriptionId)
       return { unsubscribed: true }
     }
   })

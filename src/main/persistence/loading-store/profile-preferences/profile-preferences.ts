@@ -30,10 +30,12 @@ import {
   clearChatPickerUses,
   readChatPickerUses,
   recordChatPickerUse,
-  type ChatPickerUseOperations,
-  type ChatPickerUses
+  type ChatPickerUseOperations
 } from '../../applying-settings/chat-picker-use-recording'
-import type { NativeChatPickerUseTarget } from '#shared/native-chat/input/composer/native-chat-picker-uses'
+import type {
+  NativeChatPickerUses,
+  NativeChatPickerUseTarget
+} from '#shared/native-chat/input/composer/native-chat-picker-uses'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
@@ -169,11 +171,11 @@ export class ProfilePreferences {
     scheduling.scheduleSave(['ui'])
   }
 
-  readChatPickerUses(): ChatPickerUses {
+  readChatPickerUses(): NativeChatPickerUses {
     return readChatPickerUses(this.runtime.state)
   }
 
-  recordChatPickerUse(target: NativeChatPickerUseTarget): ChatPickerUses {
+  recordChatPickerUse(target: NativeChatPickerUseTarget): NativeChatPickerUses {
     return recordChatPickerUse(this.getChatPickerUseOperations(), target)
   }
 

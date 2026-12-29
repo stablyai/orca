@@ -170,7 +170,8 @@ export async function linearListIssues(
   filter?: LinearIssueFilter,
   limit?: number,
   workspaceId?: LinearWorkspaceSelection | null,
-  attributeFilter?: LinearIssueAttributeFilter | null
+  attributeFilter?: LinearIssueAttributeFilter | null,
+  teamIds?: string[]
 ): Promise<LinearCollectionResult<LinearIssue>> {
   const target = getLinearRuntimeTarget(settings)
   const canonicalAttributeFilter =
@@ -181,7 +182,8 @@ export async function linearListIssues(
     filter,
     limit,
     workspaceId: workspaceId ?? undefined,
-    ...(canonicalAttributeFilter ? { attributeFilter: canonicalAttributeFilter } : {})
+    ...(canonicalAttributeFilter ? { attributeFilter: canonicalAttributeFilter } : {}),
+    ...(teamIds ? { teamIds } : {})
   }
   if (
     target.kind === 'environment' &&

@@ -112,7 +112,12 @@ const recordSchema = lazyZodSchema(() =>
     attempts: z.number().int().nonnegative(),
     appVersion: z.string(),
     failing: z
-      .object({ tries: z.number().int().nonnegative(), since: z.number(), last: z.number() })
+      .object({
+        tries: z.number().int().nonnegative(),
+        since: z.number(),
+        last: z.number(),
+        hostSetup: z.literal(true).optional().catch(undefined)
+      })
       .optional()
       .catch(undefined),
     updatedAt: z.number(),
