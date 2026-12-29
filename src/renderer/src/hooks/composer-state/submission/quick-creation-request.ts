@@ -216,6 +216,15 @@ export function buildQuickCreationRequest(
   }
 }
 
+export function setupChangedError(): Error {
+  return new Error(
+    translate(
+      'auto.hooks.useComposerState.setupChangedDuringCreate',
+      'The setup script or its run setting was changed elsewhere. Check it, then create again.'
+    )
+  )
+}
+
 export function setupStartupPolicyError(): Error {
   return new Error(
     translate(
