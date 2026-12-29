@@ -20,6 +20,7 @@ import {
   loadPairedBrowserTabCreator
 } from './paired-browser-tab-creator'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { selectFrontTab } from '../../tabs/active-tab-selection'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
@@ -96,7 +97,7 @@ export function createBrowserTabActions(
         }
       }
 
-      const drawHere = (): void => {
+      const drawHere = (): boolean => {
         const shouldActivate =
           (options?.activate ?? true) && options?.isCurrentRequest?.(browserTab.id) !== false
         set((s) => {
@@ -154,6 +155,7 @@ export function createBrowserTabActions(
           }
         }
         admitLinkPageMount()
+        return shouldActivate
       }
       // Main opens the tab under these ids and its frame draws it.
       if (
@@ -179,11 +181,11 @@ export function createBrowserTabActions(
       ) {
         return browserTab
       }
-      drawHere()
+      const activated = drawHere()
       // Why: activating by creation must reach main like a tab switch does, or main's active tab lags the UI.
       // Main ignores a page id it never registered, so a paired-runtime page needs no owner lookup.
       if (
-        (options?.activate ?? true) &&
+        activated &&
         !page.browserRuntimeEnvironmentId &&
         typeof window !== 'undefined' &&
         window.api?.browser
@@ -295,12 +297,14 @@ function createOpenNewBrowserTabAction(
     }
     const current = options?.isCurrentRequest
     const previous = current ? selectFrontTab(state)?.id : undefined
+    let superseded = false
+    const canActivate = (browserTabId: string): boolean => {
+      const front = selectFrontTab(get())
+      return !superseded && (front?.id === previous || front?.entityId === browserTabId)
+    }
     const browser = get().createBrowserTab(worktreeId, defaultUrl, {
       isCurrentRequest: current
-        ? (browserTabId) => {
-            const front = selectFrontTab(get())
-            return current() && (front?.id === previous || front?.entityId === browserTabId)
-          }
+        ? (browserTabId) => current() && canActivate(browserTabId)
         : undefined,
       title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
       focusAddressBar: true,
@@ -308,7 +312,19 @@ function createOpenNewBrowserTabAction(
       ...(split ? { split } : { targetGroupId: target.groupId })
     })
     if (current) {
-      await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, browser.id, resolve))
+      const stop = subscribeAppStoreKeys(
+        ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
+        () => {
+          superseded ||= !canActivate(browser.id)
+        }
+      )
+      try {
+        await new Promise<void>((resolve) =>
+          afterPendingEntityTabs(worktreeId, browser.id, resolve)
+        )
+      } finally {
+        stop()
+      }
       if (!current()) {
         return
       }
