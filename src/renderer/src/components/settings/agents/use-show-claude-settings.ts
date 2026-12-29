@@ -11,15 +11,16 @@ export function useShowClaudeSettings(settings: GlobalSettings, remote = false):
   const searching = useAppStoreKey('settingsSearchQuery', (query) => Boolean(query.trim()))
   const check = !remote && !searching && !isTuiAgentEnabled('claude', settings.disabledTuiAgents)
   // Launch menus omit disabled agents, so only the complete inventory can confirm absence.
-  const installed = useAppStoreEntry(
-    'localDetectedAgentIdsByContext',
-    check ? NATIVE_INVENTORY : null
-  )
-  const missing = check && !installed
+  const key = check ? NATIVE_INVENTORY : null
+  const installed = useAppStoreEntry('localDetectedAgentIdsByContext', key)
+  const refreshing = useAppStoreEntry('isRefreshingLocalAgentsByContext', key)
+  const missing =
+    check &&
+    (!installed || appStoreActions.hasLocalAgentInventoryFailed(NATIVE_INVENTORY, installed))
   useEffect(() => {
     if (missing) {
       void appStoreActions.ensureAllDetectedAgents(undefined, true)
     }
   }, [missing])
-  return !check || !installed || installed.includes('claude')
+  return !installed || missing || Boolean(refreshing) || installed.includes('claude')
 }

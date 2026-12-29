@@ -48,16 +48,15 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
   let nativeInventoryRequested = false
   const lifecycle = createLocalAgentLifecycle()
 
+  const hasLocalAgentInventoryFailed = (key: string, ids: TuiAgent[]): boolean =>
+    lifecycle.failedDetectContextKeys.has(key) || lifecycle.keptThroughFailure.has(ids)
+
   const actions = {
     ...createEmptyLocalDetectedAgentState(),
 
+    hasLocalAgentInventoryFailed,
     readLocalAgentInventory: (id?: string | null) =>
-      readLocalAgentInventoryOutcome(
-        get(),
-        id,
-        lifecycle.failedDetectContextKeys,
-        lifecycle.keptThroughFailure
-      ),
+      readLocalAgentInventoryOutcome(get(), id, hasLocalAgentInventoryFailed),
     ensureNativeDetectedAgents: (): Promise<TuiAgent[]> => {
       nativeInventoryRequested = true
       return actions.ensureDetectedAgents(undefined, { nativeHost: true })
