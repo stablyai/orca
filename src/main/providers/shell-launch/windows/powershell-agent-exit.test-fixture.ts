@@ -30,7 +30,7 @@ export function runPowerShellAgentCommands(...commands: string[]): string {
           ...Object.fromEntries(
             Object.entries(process.env).filter(([key]) => !/^(ORCA_|PATH$)/i.test(key))
           ),
-          PATH: `${cwd};${process.env.SystemRoot}\\System32`,
+          PATH: `${cwd};${process.env.PATH}`,
           USERPROFILE: cwd,
           HOME: cwd,
           ORCA_IMAGE_PROTOCOL: 'kitty',
