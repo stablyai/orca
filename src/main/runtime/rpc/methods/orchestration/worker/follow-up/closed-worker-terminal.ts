@@ -11,9 +11,38 @@ import { verifyCheckoutIdentity } from '../../../../../orchestration/workers/che
 import { userTabHoldingSession } from './worker-follow-up-choice'
 import { reopenWorkerTerminal } from './worker-follow-up-placement'
 
+type PendingOpen = {
+  mutationId: string
+  /** True once any reopen attempt for this mutationId may have started or failed ambiguously. */
+  uncertain: boolean
+  /** Count of overlapping calls currently inside reopenWorkerTerminal. */
+  reopening: number
+  /** Count of overlapping calls currently holding this entry. */
+  active: number
+}
+
 // A resume that failed may still have spawned; its retry keeps the request id so it reconciles that pane.
 // Taken before any await, so opens that overlap (desktop and phone) share one request and get one terminal.
-const uncertain = new Map<string, string>()
+const pending = new Map<string, PendingOpen>()
+
+function isBlockedByPending(key: string, entry?: PendingOpen): boolean {
+  const current = pending.get(key)
+  if (!current) {
+    return entry !== undefined
+  }
+  return (entry !== undefined && current !== entry) || current.uncertain || current.reopening > 0
+}
+
+function isPreSpawnCheckoutMismatch(error: unknown): boolean {
+  return (
+    error instanceof OrchestrationError &&
+    error.code === 'checkout_identity_changed' &&
+    error.data !== null &&
+    typeof error.data === 'object' &&
+    'effectsApplied' in error.data &&
+    error.data.effectsApplied === false
+  )
+}
 
 async function isOriginalCheckout(
   runtime: OrcaRuntimeService,
@@ -62,51 +91,71 @@ export async function openClosedWorkerTerminal(
   ) {
     return null
   }
-  const hadUncertain = uncertain.has(resource.id)
   if (!(await isOriginalCheckout(runtime, resource))) {
-    throw checkoutIdentityChangedError(!hadUncertain)
+    throw checkoutIdentityChangedError(!isBlockedByPending(resource.id))
   }
-  const mutationId = uncertain.get(resource.id) ?? randomUUID()
-  uncertain.set(resource.id, mutationId)
-  const held = await userTabHoldingSession(runtime, session)
-  if (held) {
-    // An earlier uncertain resume is settled once its conversation reports.
-    uncertain.delete(resource.id)
-    return { kind: 'terminal', handle: held }
+  let entry = pending.get(resource.id)
+  if (!entry) {
+    entry = { mutationId: randomUUID(), uncertain: false, reopening: 0, active: 0 }
+    pending.set(resource.id, entry)
   }
-  // Revalidate immediately before spawning so a checkout swap during lookup cannot resume in a replacement.
-  if (!(await isOriginalCheckout(runtime, resource))) {
-    if (!hadUncertain) {
-      uncertain.delete(resource.id)
-    }
-    throw checkoutIdentityChangedError(!hadUncertain)
-  }
-  let reopened
+  entry.active += 1
   try {
-    reopened = await reopenWorkerTerminal(
-      runtime.parts.mobileTerminals,
-      resource.worktree_id,
-      session,
-      mutationId,
-      undefined,
-      {
-        recordedInstanceId: resource.worktree_instance_id,
-        recordedCreatedAt: resource.created_at
+    const held = await userTabHoldingSession(runtime, session)
+    if (held) {
+      // An earlier uncertain resume is settled once its conversation reports and no reopen is in flight.
+      if (entry.reopening === 0 && pending.get(resource.id) === entry) {
+        pending.delete(resource.id)
       }
-    )
-  } catch (error) {
-    if (
-      error instanceof OrchestrationError &&
-      error.code === 'checkout_identity_changed' &&
-      error.data !== null &&
-      typeof error.data === 'object' &&
-      'effectsApplied' in error.data &&
-      error.data.effectsApplied === false
-    ) {
-      uncertain.delete(resource.id)
+      return { kind: 'terminal', handle: held }
     }
-    throw error
+    // Revalidate immediately before spawning so a checkout swap during lookup cannot resume in a replacement.
+    if (!(await isOriginalCheckout(runtime, resource))) {
+      throw checkoutIdentityChangedError(!isBlockedByPending(resource.id, entry))
+    }
+    entry.reopening += 1
+    let reopened
+    try {
+      reopened = await reopenWorkerTerminal(
+        runtime.parts.mobileTerminals,
+        resource.worktree_id,
+        session,
+        entry.mutationId,
+        undefined,
+        {
+          recordedInstanceId: resource.worktree_instance_id,
+          recordedCreatedAt: resource.created_at
+        }
+      )
+    } catch (error) {
+      entry.reopening -= 1
+      if (!isPreSpawnCheckoutMismatch(error)) {
+        entry.uncertain = true
+        throw error
+      }
+      // Never report effectsApplied=false or clear mutationId while an attempt is uncertain or in flight.
+      if (isBlockedByPending(resource.id, entry)) {
+        throw checkoutIdentityChangedError(false)
+      }
+      throw error
+    }
+    entry.reopening -= 1
+    if (
+      (reopened || (!entry.uncertain && entry.reopening === 0)) &&
+      pending.get(resource.id) === entry
+    ) {
+      pending.delete(resource.id)
+    }
+    return reopened ? { kind: 'terminal', handle: reopened.handle } : null
+  } finally {
+    entry.active -= 1
+    if (
+      pending.get(resource.id) === entry &&
+      !entry.uncertain &&
+      entry.reopening === 0 &&
+      entry.active === 0
+    ) {
+      pending.delete(resource.id)
+    }
   }
-  uncertain.delete(resource.id)
-  return reopened ? { kind: 'terminal', handle: reopened.handle } : null
 }
