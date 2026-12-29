@@ -17,7 +17,6 @@ import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { structuredMailSource } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import { isConversationReport } from '../../../../../external-conversations/external-conversation-turn-opener'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
-import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { settleRemovedPairedServer } from '../../../../orchestration/federation/peer-mail/paired-server-changes'
 import { storePeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
 import { RpcDispatcher } from '../../../dispatcher'
@@ -408,20 +407,24 @@ describe('agent mail between paired Orca servers', () => {
     askingTurn(true)
     const recorded = () => a.db.db.prepare('SELECT message_id FROM bot_requests').all().length
     const call = transport.call
-    const delivery = vi.spyOn(transport, 'call')
-    const failDelivery = (error: Error) =>
-      delivery.mockImplementation(async (...args) => {
-        if (args[1] === 'orchestration.peerMailDeliver') {
-          expect(recorded()).toBe(1)
-          throw error
+    let recordedAtDelivery = 0
+    let answerLost = false
+    const delivery = vi.spyOn(transport, 'call').mockImplementation(async (...args) => {
+      if (args[1] === 'orchestration.peerMailDeliver') {
+        recordedAtDelivery = recorded()
+        if (answerLost) {
+          throw new Error('timed out')
         }
-        return call(...args)
-      })
-    failDelivery(new OrchestrationError('bot_not_found', 'No such bot.', { effectsApplied: false }))
-    await expect(botAsksAcross(DANA_OPENER)).rejects.toThrow('No such bot.')
+      }
+      return call(...args)
+    })
+    await expect(botAsksAcross(DANA_OPENER, 'bot:Nobody')).rejects.toThrow(
+      'There is no bot named Nobody'
+    )
+    expect(recordedAtDelivery).toBe(1)
     expect(recorded()).toBe(0)
 
-    failDelivery(new Error('timed out'))
+    answerLost = true
     await expect(botAsksAcross(DANA_OPENER)).rejects.toThrow('timed out')
     expect(recorded()).toBe(1)
     delivery.mockRestore()
