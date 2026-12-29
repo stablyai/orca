@@ -239,7 +239,7 @@ async function readAntigravityUsage(
       // `-p /usage` stays as is: it can open a sign-in.
       const homeArgs =
         args === ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
-          ? await antigravityUsageHomeArgs(hostRunner.homePath, hostRunner.platform)
+          ? await antigravityUsageHomeArgs(hostRunner.homePath)
           : []
       return hostRunner.run([...homeArgs, ...args], timeoutMs)
     }

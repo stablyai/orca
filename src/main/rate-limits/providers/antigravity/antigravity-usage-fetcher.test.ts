@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ProcessResult } from '@orca/process-host/process-spec'
@@ -86,7 +86,7 @@ describe('Antigravity usage proxy env', () => {
 })
 
 describe('Antigravity usage check home', () => {
-  // Data loss: a copied login loses a replaced refresh token, and a followed link wipes ~/.gemini.
+  // Data loss: a copied login loses a replaced refresh token, and a link here lets an uninstall wipe ~/.gemini.
   it('renews the real login, and deleting Orca data keeps the real Antigravity data', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'agy-usage-home-')))
     const userData = join(root, 'orca')
@@ -148,6 +148,9 @@ describe('Antigravity usage check home', () => {
       expect(await check('second')).toMatchObject({ config: ['.migrated'], gateway: null })
       expect(await login(second)).toBe('renewed')
 
+      const kept = await readdir(userData, { recursive: true })
+      const stats = await Promise.all(kept.map((entry) => lstat(join(userData, entry))))
+      expect(stats.some((entry) => entry.isSymbolicLink())).toBe(false)
       await removeTree(userData)
       for (const gemini of [first, second]) {
         expect(await login(gemini)).toBe('renewed')
