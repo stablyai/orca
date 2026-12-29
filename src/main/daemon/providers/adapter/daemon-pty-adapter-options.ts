@@ -16,6 +16,8 @@ export type PendingDaemonSpawnOperation = {
 export type HistoryRecoveryContext = {
   freeze: HistoryRecoveryFreeze | null
   unreadableSessionId: string | null
+  /** The files were read and are bad, not merely locked or out of reach. */
+  damaged: boolean
   identityChanged: boolean
 }
 

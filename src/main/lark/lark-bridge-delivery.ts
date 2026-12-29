@@ -2,7 +2,7 @@
 import type {
   ConnectorAsker,
   ConnectorContextItem
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
@@ -163,6 +163,7 @@ export async function replyPreferringThread<T>(
 }
 
 type LarkSendOptions = {
+  assertCurrent?: () => void
   replyInThreadDisabled?: Set<string>
   uuid?: string
   /** The caller sends refused words another way, so no plain reply is tried with them. */
@@ -178,19 +179,31 @@ export async function deliverLarkMessage(
   options: LarkSendOptions = {}
 ): Promise<{ messageId: string; createTime?: string }> {
   const { replyToMessageId, latestMessageId } = target
+  const { assertCurrent, uuid } = options
   if (!replyToMessageId) {
+    assertCurrent?.()
     return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,
       msgType,
       content,
-      uuid: options.uuid
+      uuid,
+      assertCurrent
     })
   }
   const replyTo = (messageId: string) =>
     replyPreferringThread(
-      (replyInThread) =>
-        client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid }),
+      (replyInThread) => {
+        assertCurrent?.()
+        return client.replyMessage({
+          messageId,
+          msgType,
+          content,
+          replyInThread,
+          uuid,
+          assertCurrent
+        })
+      },
       options.replyInThreadDisabled,
       target.appId,
       target.chatId,

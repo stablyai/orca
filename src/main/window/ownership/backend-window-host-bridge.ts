@@ -16,7 +16,7 @@ import {
   createWindowOwnershipSnapshotReader,
   type WindowOwnershipSnapshotReader
 } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
-import { settleHeldPtyInput } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import { settleHeldPtyInput } from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import { setDesktopWindowHostActionHandler } from '../../ipc/runtime-client/backend-desktop-host-actions'
 import type { BackendRuntimeControlClient } from '../../ipc/runtime-client/backend-runtime-forwarding'
 import { windowTableRowOf } from '../../ipc/runtime-client/backend-worktree-visibility'
@@ -115,9 +115,8 @@ export function createBackendWindowHostBridge(
       return reader.claimsSnapshot()
     },
     listOtherWindowTabs: async (askingWindowKey) => {
-      const res = await invoke({ call: 'otherWindowTabs', args: { askingWindowKey } }).catch(
-        () => []
-      )
+      // A failed lookup rejects: an empty list would say that no window holds unsaved text.
+      const res = await invoke({ call: 'otherWindowTabs', args: { askingWindowKey } })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backend windowHost:core returns OtherWindowTabOverview[].
       return Array.isArray(res) ? (res as readonly OtherWindowTabOverview[]) : []
     },

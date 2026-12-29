@@ -52,12 +52,13 @@ export async function startMobileDictationOnHost(
 }
 
 // Play the kept recording to the computer as this dictation's held audio (seq from 0); audio heard after joins it in order until the start commits.
-// Fallback and Retry both end here; a failed start keeps the recording for Retry.
+// Fallback and Retry both end here; a failed start keeps the recording for Retry unless the caller settles it.
 export async function replayMobileDictationToHost(
   run: MobileDictationRun,
   client: RpcClient,
   dictationId: string,
-  generation: number
+  generation: number,
+  onStartFailed = (err: unknown) => concludeMobileDictationFailure(run, dictationId, err)
 ): Promise<void> {
   run.engine.current = { kind: 'host' }
   run.recording.current.replayInto(run.heldAudio.current)
@@ -65,6 +66,6 @@ export async function replayMobileDictationToHost(
   try {
     await startMobileDictationOnHost(run, client, dictationId, generation, true)
   } catch (err) {
-    concludeMobileDictationFailure(run, dictationId, err)
+    onStartFailed(err)
   }
 }

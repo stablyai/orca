@@ -99,7 +99,11 @@ export function getContextualTourStartStepIndex(
       startIndex = nextIndex
     }
     const step = tour.steps[startIndex]
-    if (step && targetExists(step.targetSelector)) {
+    if (
+      step &&
+      (!step.startTargetSelector || targetExists(step.startTargetSelector)) &&
+      targetExists(step.targetSelector)
+    ) {
       return startIndex
     }
   }
@@ -233,7 +237,10 @@ function getContextualTourTargetCandidates(
   }
   try {
     if (typeof queryRoot.querySelectorAll === 'function') {
-      return Array.from(queryRoot.querySelectorAll(selector))
+      // One query for the whole list would return document order, not the listed preference.
+      return selector
+        .split(/,\s*(?=\[)/)
+        .flatMap((alternative) => Array.from(queryRoot.querySelectorAll(alternative)))
     }
     return queryRoot.querySelector(selector) ? [queryRoot.querySelector(selector)!] : []
   } catch {
