@@ -5,7 +5,6 @@ import {
 } from '../../../shared/backend/backend-window-graph-ipc-channels'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import {
-  isFullAppWindowKind,
   fullAppWindows,
   onAppWindowsChanged,
   type AppWindowEntry
@@ -44,7 +43,7 @@ export function installBackendWindowGraphLifecycle(
   }
 
   const watch = (entry: AppWindowEntry): void => {
-    if (!isFullAppWindowKind(entry.kind)) {
+    if (entry.trust !== 'full') {
       return
     }
     const windowId = typeof entry.window.id === 'number' ? entry.window.id : 0
@@ -119,7 +118,7 @@ export function installBackendWindowGraphLifecycle(
   }
 
   const unsubscribe = onAppWindowsChanged(({ type, entry }) => {
-    if (!isFullAppWindowKind(entry.kind)) {
+    if (entry.trust !== 'full') {
       return
     }
     if (type === 'registered') {

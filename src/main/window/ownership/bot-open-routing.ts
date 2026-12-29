@@ -185,15 +185,15 @@ export function registerBotOpenRoutingIpc(
     channel: string,
     handler: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
   ) => void,
-  assertFullTrust: (channel: string, sender: WebContents) => void
+  assertSender: (channel: string, sender: WebContents) => void
 ): void {
   bindHandler(OWNERSHIP_BOT_OPEN_CHANNEL, async (event, rawRequest: unknown) => {
-    assertFullTrust(OWNERSHIP_BOT_OPEN_CHANNEL, event.sender)
+    assertSender(OWNERSHIP_BOT_OPEN_CHANNEL, event.sender)
     const parsed = parseBotOpenRequest(rawRequest)
     return { ok: parsed ? await routeBotOpenInMain(parsed) : false }
   })
   bindHandler(OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL, (event) => {
-    assertFullTrust(OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL, event.sender)
+    assertSender(OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL, event.sender)
     return consumePendingBotOpen(event.sender)
   })
 }

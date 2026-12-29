@@ -13,7 +13,7 @@ import { readUsageWorktreeCatalog } from '../usage/worktree-attribution/usage-wo
 import { isTelemetryEnabled } from '../telemetry/client'
 import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capture'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
-import { windowOfSender } from '../window/app-window-registry'
+import { windowOfSender, type AppWindowTrust } from '../window/app-window-registry'
 import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { isRendererDocumentNavigation } from '../window/security/renderer-document-navigation'
 import {
@@ -126,7 +126,7 @@ export function admitBackendPortRequest(
   role: BackendDocumentRole
   webContentsId: number
   windowKey: string
-  trust: 'full' | 'companion'
+  trust: AppWindowTrust
   isRegistered(): boolean
   token: string
   purpose: BackendConnectionPurpose
@@ -146,7 +146,7 @@ export function admitBackendPortRequest(
     !role ||
     !entry ||
     entry.window.webContents !== sender ||
-    role !== (entry.trust === 'full' ? 'main' : entry.kind === 'space' ? 'space' : 'popout')
+    role !== (entry.trust !== 'companion' ? 'main' : entry.kind === 'space' ? 'space' : 'popout')
   ) {
     throw new Error('This document cannot connect to Orca.')
   }

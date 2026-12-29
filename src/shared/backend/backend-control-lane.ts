@@ -80,7 +80,7 @@ export function backendIpcInvokeParamsSchema<const T extends readonly [string, .
       senderWindow: z
         .object({
           windowKey: z.string().min(1),
-          kind: z.enum(['main', 'workspace', 'tab', 'project', 'bot', 'activity']),
+          kind: z.enum(['main', 'workspace', 'tab', 'project', 'bot']),
           windowId: z.number().int().positive().optional()
         })
         .optional()

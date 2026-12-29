@@ -18,8 +18,9 @@ import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import {
-  isFullTrustAppWindowKind,
+  isFullAppWindowKind,
   mainWindowWebContents,
+  senderIs,
   windowOfSender
 } from '../../window/app-window-registry'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
@@ -41,16 +42,25 @@ export type BackendCoreIpcForwarder = {
 }
 
 const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
+const ACTIVITY_WINDOW_WORKTREE_READS: ReadonlySet<string> = new Set([
+  'worktrees:listKnownLocal',
+  'worktrees:listKnownForExecutionHost',
+  'worktrees:listLineage',
+  'worktrees:listDetected',
+  'worktrees:cancelListDetected'
+])
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
-    return worktreeSenderWindow(sender)
+    return ACTIVITY_WINDOW_WORKTREE_READS.has(channel) && senderIs(sender, 'activity')
+      ? undefined
+      : worktreeSenderWindow(sender)
   }
   const entry = windowOfSender(sender)
-  if (!entry || !isFullTrustAppWindowKind(entry.kind)) {
+  if (entry?.trust !== 'full' || !isFullAppWindowKind(entry.kind)) {
     return undefined
   }
   const windowId =

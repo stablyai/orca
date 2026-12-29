@@ -41,7 +41,7 @@ export const BackendDocumentAdmissionSchema = lazyZodSchema(() =>
           role: BackendDocumentRoleSchema,
           webContentsId: z.number().int().positive(),
           windowKey: z.string().min(1),
-          trust: z.enum(['full', 'companion'])
+          trust: z.enum(['full', 'activity', 'companion'])
         })
         .strip()
     })

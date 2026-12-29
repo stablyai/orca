@@ -18,7 +18,6 @@ import type {
 } from '../../runtime/window-ownership/window-ownership-ports'
 import { workspaceRefForClaim } from '../../runtime/window-ownership/window-arrival-front'
 import {
-  isFullAppWindowKind,
   appWindowByKey,
   fullAppWindows,
   isAppWindowRendererCrashed,
@@ -285,7 +284,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       return
     }
     crashWatcher.detach(event.entry)
-    if (isFullAppWindowKind(event.entry.kind) && event.entry.windowKey !== MAIN_WINDOW_KEY) {
+    if (event.entry.trust === 'full' && event.entry.windowKey !== MAIN_WINDOW_KEY) {
       void core.handleWindowUnregistered(event.entry.windowKey)
     }
   })

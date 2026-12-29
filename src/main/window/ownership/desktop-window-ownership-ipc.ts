@@ -179,6 +179,12 @@ export function installDesktopWindowOwnershipIpc(deps: {
       throw new Error(`Unauthorized ${channel} sender`)
     }
   }
+  const assertAppRenderer = (channel: string, sender: Electron.WebContents): void => {
+    const trust = windowOfSender(sender)?.trust
+    if (trust !== 'full' && trust !== 'activity') {
+      throw new Error(`Unauthorized ${channel} sender`)
+    }
+  }
   const bindHandler = <T extends Parameters<typeof ipcMain.handle>[1]>(
     channel: string,
     handler: T
@@ -189,7 +195,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
   }
 
   bindHandler('ownership:get', (event) => {
-    assertFullTrust('ownership:get', event.sender)
+    assertAppRenderer('ownership:get', event.sender)
     return core.claimsSnapshot()
   })
 
@@ -214,7 +220,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       workspace: claims.WindowWorkspaceRef,
       options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
     ): Promise<{ ok: boolean }> => {
-      assertFullTrust('ownership:select', event.sender)
+      assertAppRenderer('ownership:select', event.sender)
       if (
         !isPlainRecord(workspace) ||
         typeof workspace.hostId !== 'string' ||
@@ -254,7 +260,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     }
   )
 
-  registerBotOpenRoutingIpc(bindHandler, assertFullTrust)
+  registerBotOpenRoutingIpc(bindHandler, assertAppRenderer)
 
   bindHandler(
     OWNERSHIP_LAUNCH_AGENT_CHANNEL,

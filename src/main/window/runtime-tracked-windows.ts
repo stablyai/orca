@@ -5,9 +5,8 @@ import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindi
 import { focusExistingMainWindow } from './activation/focus-existing-window'
 import {
   appWindowByKey,
+  appRendererWindows,
   fullAppWindows,
-  fullTrustAppWindows,
-  isFullAppWindowKind,
   onAppWindowsChanged,
   windowOfSender
 } from './app-window-registry'
@@ -117,7 +116,7 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
         unsubscribeRegistry = null
         return
       }
-      if (change.type === 'registered' && isFullAppWindowKind(change.entry.kind)) {
+      if (change.type === 'registered' && change.entry.trust === 'full') {
         trackFullWindow(change.entry.window, false)
       }
     })
@@ -180,7 +179,7 @@ export function createElectronRuntimeNotifierWindows(
       trackedWindows.sendToDeliveryWindow(window, channel, payload),
     sendToAllFull: (channel, payload) => {
       let sent = 0
-      for (const entry of fullTrustAppWindows()) {
+      for (const entry of appRendererWindows()) {
         if (trackedWindows.sendToDeliveryWindow(entry.window, channel, payload)) {
           sent += 1
         }

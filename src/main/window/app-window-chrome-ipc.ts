@@ -14,7 +14,7 @@ export function setAppWindowOpenSettingsHandler(handler: (() => void) | null): v
 
 function fullSenderWindow(event: IpcMainEvent | IpcMainInvokeEvent): AppWindowEntry | null {
   const entry = windowOfSender(event.sender)
-  if (!entry || entry.trust !== 'full' || entry.window.isDestroyed()) {
+  if (!entry || entry.trust === 'companion' || entry.window.isDestroyed()) {
     return null
   }
   return entry

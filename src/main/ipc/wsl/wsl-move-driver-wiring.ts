@@ -49,7 +49,7 @@ import { buildWslMoveShellHistoryBlobs } from '../../persistence/moving-wsl-proj
 import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/process-inspection'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getWorktreeMirrorDistro } from '../../workspaces/execution-host/project-runtime-git-options'
-import { fullTrustAppWindows, mainWindowWebContents } from '../../window/app-window-registry'
+import { appRendererWindows, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { holdForTerminalStarts } from './wsl-move-terminal-starts-hold'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
@@ -123,7 +123,7 @@ export function registerWslMoveWiring(
     relayedPhonesLoseProjects: () => phoneHold() === 'relayed-phone'
   })
   setWslMoveReloadableWindows(() =>
-    fullTrustAppWindows().map(({ window }) => wslMoveReloadableWindow(window.webContents))
+    appRendererWindows().map(({ window }) => wslMoveReloadableWindow(window.webContents))
   )
   setWslMoveReloadLanding(() => {
     leaveSettingsForWslMoveReload(store)

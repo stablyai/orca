@@ -8,12 +8,7 @@ import { installBotWindowTitleNeedsYouSync } from './bot-window-title-needs-you'
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState } from '../startup/main-process-state'
-import {
-  appWindowByKey,
-  fullAppWindows,
-  isFullAppWindowKind,
-  onAppWindowsChanged
-} from './app-window-registry'
+import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
 import { ownerOfTab } from './app-window-routing'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import {
@@ -111,8 +106,7 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
   coordinator.invalidateBaseTitles()
 
   const unsubscribeWindows = onAppWindowsChanged((event) => {
-    // The Activity window names itself.
-    if (!isFullAppWindowKind(event.entry.kind)) {
+    if (event.entry.trust !== 'full') {
       return
     }
     if (event.type === 'unregistered') {

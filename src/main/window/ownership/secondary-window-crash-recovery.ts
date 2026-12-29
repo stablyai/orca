@@ -4,7 +4,6 @@ import {
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
 import {
-  isFullAppWindowKind,
   appWindowByKey,
   fullAppWindows,
   isAppWindowRendererCrashed,
@@ -63,7 +62,7 @@ export function createSecondaryWindowCrashWatcher(deps: {
 
   const attach = (entry: AppWindowEntry): void => {
     if (
-      !isFullAppWindowKind(entry.kind) ||
+      entry.trust !== 'full' ||
       entry.windowKey === MAIN_WINDOW_KEY ||
       detachByWebContentsId.has(entry.webContentsId)
     ) {
