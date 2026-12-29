@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import { requestRendererReply } from '../window/renderer-relays/renderer-reply-request'
 import type {
   RendererReply,
@@ -28,6 +28,7 @@ const requestRenderer = <T extends RendererReply>(
     ? requestRendererReply<T>(window, {
         requestChannel: request.channel,
         replyChannel: request.replyChannel,
+        replySource: ipcMain,
         payload: request.payload,
         timeoutMs: request.timeoutMs,
         timeoutError: request.timeoutMessage,

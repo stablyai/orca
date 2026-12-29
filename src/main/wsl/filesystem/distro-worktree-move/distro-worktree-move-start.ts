@@ -34,8 +34,6 @@ export type DistroWorktreeMoveStartDeps = {
   previewProject: (projectId: string) => Promise<WslDriveProjectPreview>
   /** The worktrees on the drive, which switch to Git for Windows along with the project. */
   planDriveLinks: (projectId: string, moving: ReadonlySet<string>) => Promise<DistroMoveDriveLinks>
-  /** Gives WSL Git the line endings Git for Windows uses; only when the user asked for it. */
-  alignLineEndings: (projectId: string) => Promise<unknown>
   /** A drive path as the distro names it. */
   inDistro: (distro: string, windowsPath: string) => string | Promise<string>
   /** The saved profile, flushed first. */
@@ -124,7 +122,9 @@ async function checkSleepAndMove(
     distro,
     worktrees,
     stayed: checks.recordedPaths.filter((path) => !moving.has(path)),
-    ...(drive.links.length > 0 && { driveLinks: drive.links })
+    ...(drive.links.length > 0 && { driveLinks: drive.links }),
+    // The next start writes them, once the project is on Git for Windows.
+    ...(request.alignLineEndings && { lineEndings: 'asked' })
   }
   // Before the terminals sleep, and again after, on what Sleep saved.
   const saved = await deps.readProfileState()
@@ -190,11 +190,6 @@ async function checkSleepAndMove(
   }
   if (outcomes.some(({ outcome }) => outcome !== 'checked-out')) {
     return { outcome: 'not-moved', worktrees: outcomes }
-  }
-  if (request.alignLineEndings) {
-    await deps.alignLineEndings(projectId).catch((error: unknown) => {
-      console.warn('[distro-worktree-move] Could not align line endings:', errorMessage(error))
-    })
   }
   deps.restart()
   return { outcome: 'restarting' }

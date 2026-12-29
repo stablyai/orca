@@ -2,12 +2,12 @@
  * Install rows for plugins from Orca's public catalogs, which feed the directory's install counts.
  * Anything else (private catalogs, git, local and dev installs) never reports.
  */
-import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../shared/plugins/catalog/plugin-install-link'
+import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '#shared/plugins/catalog/plugin-install-link'
 import {
   isOfficialMarketplaceGitSource,
   isSameGitRepository
-} from '../../shared/plugins/catalog/plugin-marketplace'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { track } from './client'
 
 export type PluginInstallTelemetryProps = EventProps<'plugin_installed'>

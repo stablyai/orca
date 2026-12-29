@@ -4,11 +4,11 @@ import {
   findLastOsc7Report,
   osc7ScanTailMayContinue
 } from '../../../daemon/emulation/osc7-uri-extraction'
-import { createTrailingMarkerPrefixFinder } from '../../../../shared/terminal/output/trailing-marker-prefix'
+import { createTrailingMarkerPrefixFinder } from '#shared/terminal/output/trailing-marker-prefix'
 import { parseFileUriPathParts } from '../../../daemon/emulation/osc7-file-uri'
-import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { extractUncShareHost } from '#shared/file-access/unc-host'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 const findOsc7PrefixCarry = createTrailingMarkerPrefixFinder(OSC7_PREFIX)

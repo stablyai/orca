@@ -36,6 +36,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       return
     }
     stream.ackRecoverySnapshotInFlight = true
+    stream.ackRecoveryImageOutdated = false
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
@@ -56,7 +57,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       }
       // Overflow still queues, so batched covered output reaches the cutoff below instead of settling queries the viewer drops.
       stream.outputBatcher.flush()
-      const displayMode = runtime.getMobileDisplayMode(stream.ptyId)
+      const displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
       const publication = sendSnapshotFrames(
         (opcode, payload) =>
           isMultiplexStreamAttached(state, stream) &&
@@ -73,7 +74,8 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           alternateScreen: serialized.alternateScreen,
           terminalOwner: serialized.terminalOwner,
           lastTitle: serialized.lastTitle,
-          mode2031Subscribed: !stream.isMobile && runtime.isMode2031Subscribed(stream.ptyId),
+          mode2031Subscribed:
+            !stream.isMobile && runtime.parts.output.isMode2031Subscribed(stream.ptyId),
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
           data: serialized.data
@@ -102,7 +104,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         )
         releaseAckPendingHoldbackIfDrained(state, stream)
       }
-      stream.ackPendingOutputOverflowed = false
+      stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
       stream.ackRecoveryHistoryOwed = !carriesHistory
       replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
     } catch (error) {

@@ -34,7 +34,12 @@ import { getProjectHostSetupProjectionFromState } from '@/store/projects/project
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type {
+  HostSectionOption,
+  HostSectionRow
+} from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { mergeNoProjectRows } from './no-project-rows'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
 import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
@@ -73,7 +78,45 @@ import {
   withoutRelayedWslCopies,
   type RelayedWslCopies
 } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
+import { sweepsSleepingMainWorktrees } from '#shared/workspace-view/workspace-row-filters'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
+
+function orderedHostOptions(state: AppState, statuses: RuntimeStatuses): HostSectionOption[] {
+  return orderHostSectionOptions(
+    buildSidebarHostOptions({
+      repos: state.repos,
+      sshTargetLabels: state.sshTargetLabels,
+      sshConnectionStates: state.sshConnectionStates,
+      settings: state.settings,
+      runtimeEnvironments: state.runtimeEnvironments,
+      runtimeStatusByEnvironmentId: statuses,
+      hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
+    }),
+    state.workspaceHostOrder
+  )
+}
+
+/** Adds the "No project" cards while no list is mounted; only the order and folding of rows matter then. */
+export function withUnmountedNoProjectRows(
+  state: AppState,
+  statuses: RuntimeStatuses,
+  rows: HostSectionRow[],
+  homes: readonly FolderWorkspace[],
+  collapsedGroups: ReadonlySet<string>
+): HostSectionRow[] {
+  if (homes.length === 0) {
+    return rows
+  }
+  return mergeNoProjectRows({
+    rows,
+    homes,
+    collapsedGroups,
+    workspaceHostOrder: state.workspaceHostOrder,
+    hostOptions: rows.some((row) => row.type === 'host-header')
+      ? orderedHostOptions(state, statuses)
+      : []
+  })
+}
 
 export function computeRenderedSidebarRows(
   state: AppState,
@@ -170,6 +213,10 @@ export function computeRenderedSidebarRows(
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: effectiveFilterRepoIds,
+        sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees({
+          hideSleepingWorkspaces: !state.showSleepingWorkspaces,
+          alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace
+        }),
         hiddenProjects,
         pendingVmRepoIds: readHiddenVmCheckouts().repoIds
       })
@@ -279,18 +326,8 @@ export function computeRenderedSidebarRows(
         {
           plan,
           hostScoped,
-          orderedHostOptions: orderHostSectionOptions(
-            buildSidebarHostOptions({
-              repos: state.repos,
-              sshTargetLabels: state.sshTargetLabels,
-              sshConnectionStates: state.sshConnectionStates,
-              settings: state.settings,
-              runtimeEnvironments: state.runtimeEnvironments,
-              runtimeStatusByEnvironmentId: statuses,
-              hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
-            }),
-            state.workspaceHostOrder
-          )
+          workspaceHostOrder: state.workspaceHostOrder,
+          orderedHostOptions: orderedHostOptions(state, statuses)
         },
         {
           workspaceHostScope: state.workspaceHostScope,

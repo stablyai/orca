@@ -1,12 +1,13 @@
 import { viewedImageCopyName, viewedImageFile, viewedImageScope } from './codex-viewed-image-source'
 import type { Stats } from 'node:fs'
-import { lstat, realpath } from 'node:fs/promises'
+import { access, lstat, realpath } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
-import { openAuthorizedDocPreviewTarget } from '../../../../shared/document-preview/doc-preview-file-access'
-import { detectImageFileSignature } from '../../../../shared/file-content/image-file-signature'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { assertRasterImagePreviewWithinLimits } from '../../../../shared/file-preview/raster-image-preview-limits'
+import { openAuthorizedDocPreviewTarget } from '#shared/document-preview/doc-preview-file-access'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { readNodeFileHandleWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { assertRasterImagePreviewWithinLimits } from '#shared/file-preview/raster-image-preview-limits'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { LOCAL_PREVIEWABLE_BINARY_MAX_BYTES } from '../../../runtime/files/file-preview-budget'
@@ -43,17 +44,34 @@ export function snapshotCodexViewedImage(
     ...record,
     item: { ...item, path: snapshotPath }
   })
-  return snapshotReads.acquire(0).then((release) =>
-    readViewedImage(location.boundary, location.scope, targetPath, receivedAt)
-      .then((image) =>
-        withPath(
-          image
-            ? store.storeContent(image.buffer, image.extension, viewedImageCopyName(targetPath))
-            : path
-        )
+  // Allow both Windows rename retries, then resume chat even if the I/O slot is still busy.
+  const deadline = AbortSignal.timeout(3_000)
+  const fallback = location.boundary === stateDirectory ? null : path
+  let pendingCopy: string | undefined
+  const snapshot = snapshotReads.acquire(0, deadline).then(async (release) => {
+    try {
+      const image = await readViewedImage(location.boundary, location.scope, targetPath, receivedAt)
+      if (!image) {
+        return withPath(path)
+      }
+      deadline.throwIfAborted()
+      const copy = store.storeContent(
+        image.buffer,
+        image.extension,
+        viewedImageCopyName(targetPath)
       )
-      .catch(() => withPath(location.boundary === stateDirectory ? null : path))
-      .finally(release)
+      // Preview readers already wait for a pending write, even if chat has to resume first.
+      pendingCopy = copy
+      await store.whenWritten(copy)
+      pendingCopy = undefined
+      await access(copy)
+      return withPath(copy)
+    } finally {
+      release()
+    }
+  })
+  return waitForPromiseWithSignal(snapshot, deadline).catch(() =>
+    withPath(deadline.aborted && pendingCopy ? pendingCopy : fallback)
   )
 }
 

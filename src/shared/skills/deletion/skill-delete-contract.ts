@@ -20,6 +20,8 @@ export type SkillDeleteStatus = (typeof SKILL_DELETE_STATUSES)[number]
 
 /** One UI page is the largest offered selection. */
 export const MAX_SKILL_DELETE_BATCH = 512
+/** A selected row can stand for one copy per signed-in Claude account. */
+const MAX_SKILL_DELETE_COPIES = MAX_SKILL_DELETE_BATCH * 8
 
 const SkillPathSchema = lazyZodSchema(() => z.string().min(1).max(4096))
 
@@ -32,7 +34,9 @@ const SkillDeleteTargetSkillSchema = lazyZodSchema(() =>
       skillFilePath: SkillPathSchema,
       name: z.string().min(1).max(256),
       /** `stat(skillFilePath).mtimeMs` as displayed; null fails the guard closed. */
-      updatedAt: z.number().nullable()
+      updatedAt: z.number().nullable(),
+      /** Sent only for a row's copies, so hosts that never list copies never see it; equal digests are one row. */
+      folderDigest: z.string().min(1).max(128).optional()
     })
     .strict()
 )
@@ -44,7 +48,7 @@ export const SkillDeleteRequestSchema = lazyZodSchema(() =>
       operationId: z.string().min(1).max(128),
       // Preserve the scan’s target exactly, including absence.
       target: SkillDiscoveryTargetSchema.optional(),
-      skills: z.array(SkillDeleteTargetSkillSchema).min(1).max(MAX_SKILL_DELETE_BATCH)
+      skills: z.array(SkillDeleteTargetSkillSchema).min(1).max(MAX_SKILL_DELETE_COPIES)
     })
     .strict()
 )

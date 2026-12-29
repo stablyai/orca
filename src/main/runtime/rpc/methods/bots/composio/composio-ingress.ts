@@ -1,11 +1,8 @@
 // The project's "Composio events" automation: Orca's one address for a Composio project's events.
 // It runs nothing itself; the host hands each call to the automation of the bot it's for.
-import {
-  automationWebhookTrigger,
-  EVENT_ONLY_SCHEDULE
-} from '../../../../../../shared/automation-event-triggers'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { hookIdOfRule } from '../../../../../../shared/connector-webhook-contract'
+import { automationWebhookTrigger, EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import type { Bot } from '#shared/bot-types'
+import { hookIdOfRule } from '#shared/connector-webhook-contract'
 import type { ComposioIngress } from '../../../../../composio/composio-events-ingress'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { InvalidArgumentError } from '../../../core'
@@ -13,7 +10,7 @@ import { InvalidArgumentError } from '../../../core'
 export const COMPOSIO_INGRESS_NAME = 'Composio events'
 
 export function webhooksOf(runtime: OrcaRuntimeService) {
-  const service = runtime.getWebhooks()
+  const service = runtime.parts.commands.automations.getWebhooks()
   if (!service) {
     throw new InvalidArgumentError('Webhooks aren’t available on this computer.')
   }
@@ -33,7 +30,7 @@ export async function createComposioIngress(
   runtime: OrcaRuntimeService,
   bot: Bot
 ): Promise<ComposioIngress> {
-  const automation = await runtime.createAutomation({
+  const automation = await runtime.parts.commands.automations.create({
     name: COMPOSIO_INGRESS_NAME,
     prompt:
       'Orca hands each Composio event to the automation of the bot it is for. This one only receives them; there is nothing to do.',

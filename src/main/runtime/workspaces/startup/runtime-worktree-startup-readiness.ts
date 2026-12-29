@@ -1,3 +1,4 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
@@ -38,6 +39,7 @@ export type WorktreeStartupReadinessHost = {
 }
 
 export type StartupFollowupPromptOptions = {
+  onHold?: (reason: TerminalHoldReason) => void
   signal?: AbortSignal
   assertContinuation?: () => void
   manualContinuation?: { unconfirmed: () => void }
@@ -63,8 +65,8 @@ export async function deliverStartupFollowupPrompt(
     }
     const ptyId = host.getPtyId(handle)
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
-    if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
-      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal))) {
+    if (ptyId && runtime.parts.agents.launchedAgentHostProvesAgent(ptyId) === false) {
+      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal, options.onHold))) {
         console.warn(
           '[agent-startup] agent did not come to the front; its prompt was not delivered'
         )
@@ -72,7 +74,7 @@ export async function deliverStartupFollowupPrompt(
       }
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
       const typed = !options.agentLaunch && !manualContinuation
-      if (typed && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
+      if (typed && runtime.parts.agents.launchedAgentHostProvesShellAlone(ptyId) !== true) {
         await writePrePastePrefix({
           beforePaste,
           ptyId,
@@ -107,25 +109,34 @@ export async function waitForWorktreeStartupFollowup(
   host: WorktreeStartupReadinessHost,
   handle: string,
   agent: TuiAgent,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onHold?: StartupFollowupPromptOptions['onHold']
 ): Promise<string | null> {
-  const ptyId = host.getPtyId(handle)
-  if (!ptyId) {
+  const fail = (shell = false) => {
+    onHold?.(shell ? 'launch_foreground_shell' : 'launch_foreground_unknown')
     return null
   }
+  const ptyId = host.getPtyId(handle)
+  if (!ptyId) {
+    return fail()
+  }
+  let lastForeground: string | null = null
   for (let attempt = 0; attempt < 30; attempt += 1) {
     if (attempt > 0) {
       await new Promise((resolve) => setTimeout(resolve, 150))
     }
     if (signal?.aborted) {
-      return null
+      return fail()
     }
+    lastForeground = null
     try {
       const foregroundProcess = await host.getForegroundProcess(ptyId)
+      lastForeground = foregroundProcess
       if (
         isAgentForegroundProcess(foregroundProcess, agent) ||
         (attempt >= 4 &&
-          !isShellProcess(foregroundProcess ?? '') &&
+          foregroundProcess?.trim() &&
+          !isShellProcess(foregroundProcess) &&
           ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
       ) {
         return ptyId
@@ -134,7 +145,7 @@ export async function waitForWorktreeStartupFollowup(
       // Ignore transient PTY inspection failures and keep polling.
     }
   }
-  return null
+  return fail(!!lastForeground?.trim() && isShellProcess(lastForeground))
 }
 
 export type StartupDraftReadinessOptions = {

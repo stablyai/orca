@@ -101,6 +101,35 @@ describe('WriteBuffer', () => {
         done();
       });
     });
+    // Orca: both sync entry points share a queue with sliced writes.
+    it('writeSync from a callback preserves the remaining writes and empty barriers', async () => {
+      await new Promise<void>(resolve => {
+        wb.write('a', () => {
+          cbStack.push('a');
+          wb.writeSync('c');
+          resolve();
+        });
+        wb.write('', () => { cbStack.push('empty'); });
+        wb.write('b', () => { cbStack.push('b'); });
+      });
+      assert.deepEqual(stack, ['a', '', 'b', 'c']);
+      assert.deepEqual(cbStack, ['a', 'empty', 'b']);
+    });
+    it('writeSync queues behind the exact paused chunk until its handler resumes', async () => {
+      const handler = new PausingAction('a');
+      wb = new WriteBuffer(handler.action);
+      wb.handleUserInput();
+      wb.write('a', () => { cbStack.push('a'); });
+      wb.writeSync('b', 0);
+      wb.writeSync('c', 0);
+      assert.deepEqual(handler.chunks, ['a']);
+      assert.deepEqual(cbStack, []);
+      handler.resolve(false);
+      await new Promise<void>(resolve => wb.write('', resolve));
+      assert.deepEqual(handler.chunks, ['a', 'a', 'b', 'c', '']);
+      assert.deepEqual(handler.calls[1], ['a', false]);
+      assert.deepEqual(cbStack, ['a']);
+    });
     it('writeSync', done => {
       wb.write('a', () => { cbStack.push('a'); });
       wb.write('b', () => { cbStack.push('b'); });
