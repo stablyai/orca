@@ -134,10 +134,23 @@ export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): Partial<B
   }
 }
 
+const commitTurns = new Map<string, Promise<unknown>>()
+
+/** One at a time for a Telegram bot, so none takes another's unsaved credential for the earlier one. */
+export function commitTelegramLink(
+  ...args: Parameters<typeof commitInTurn>
+): ReturnType<typeof commitInTurn> {
+  const { telegramBotId } = args[2]
+  const run = () => commitInTurn(...args)
+  const turn = (commitTurns.get(telegramBotId) ?? Promise.resolve()).then(run, run)
+  commitTurns.set(telegramBotId, turn)
+  return turn
+}
+
 /** The credential first, then the record. A record write that fails or has no room puts back
  *  the credential there was, or none, so neither is ever left without the other; then a replaced link's
  *  own credential goes. Null when the record had no room. */
-export async function commitTelegramLink(
+async function commitInTurn(
   host: Pick<TelegramHostService, 'attachBot' | 'detachBot' | 'getCredential'>,
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
