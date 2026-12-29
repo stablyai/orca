@@ -316,6 +316,7 @@ export async function startBotSession(
     userConversationName: input.userConversationName,
     beforeFirstMessage: input.beforeFirstMessage,
     beforeDelivery: input.beforeDelivery,
+    ...(input.tabPlacement ? { tabPlacement: input.tabPlacement } : {}),
     atRest: true,
     activate: false
   })

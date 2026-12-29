@@ -15,7 +15,11 @@ export type BotNewChatLaunch = {
 }
 
 /** Starts side chats from a workspace's + menu, whether picked from the list or the search. */
-export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatLaunch {
+export function useBotNewChatLaunch(
+  bot: Bot,
+  workspaceId?: string,
+  groupId?: string
+): BotNewChatLaunch {
   const onError = (error: unknown): void => void toast.error(botErrorMessage(error))
   // Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet.
   const opened = (start: () => Promise<string>, resolved: ResolvedWorkspaceAction): void => {
@@ -37,7 +41,15 @@ export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatL
     startSideChat: (agent) => {
       const resolved = resolveWorkspaceAction(bot, workspaceId)
       opened(
-        () => startWorkspaceAgentSession(resolved.agent, { agent }, resolved.workspaceId),
+        () =>
+          startWorkspaceAgentSession(
+            resolved.agent,
+            {
+              agent,
+              ...(resolved.isOwnWorkspace && groupId ? { tabPlacement: { groupId } } : {})
+            },
+            resolved.workspaceId
+          ),
         resolved
       )
     }
