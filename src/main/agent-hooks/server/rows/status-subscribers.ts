@@ -53,6 +53,8 @@ export class StatusSubscribers {
   readonly drops = new ListenerSet<string>('status-drop')
   readonly freshness = new ListenerSet<AgentHookStatusFreshnessObservation>('status-freshness')
   readonly rowMutations = new ListenerSet<AgentHookStatusRowMutation>('status-row mutation')
+  /** The last row of each agent that ended or whose pane closed. */
+  readonly rowEnds = new ListenerSet<EnrichedAgentHookEventPayload>('status-row end')
   private readonly enriched = new ListenerSet<EnrichedAgentHookEventPayload>('enriched status')
 
   setAgentStatusListener(listener: StatusSubscribers['agentStatus']): void {
@@ -144,5 +146,6 @@ export class StatusSubscribers {
     this.freshness.clear()
     this.enriched.clear()
     this.rowMutations.clear()
+    this.rowEnds.clear()
   }
 }

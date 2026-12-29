@@ -1,6 +1,7 @@
 import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
+  hasNewThreadMessage,
   isQuietThreadFinish,
   terminalNotificationRequests,
   threadMessageIdentity,
@@ -16,7 +17,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type Store = Pick<RuntimeStore, 'getActivityMarkRecords' | 'getUI' | 'updateUI'>
 
-function read(store: Store) {
+export function threadSnoozes(store: Store) {
   const rows = (store.getActivityMarkRecords?.() ?? store.getUI?.())?.threadNotificationSnoozes
   return rows && typeof rows === 'object' && !Array.isArray(rows) ? rows : undefined
 }
@@ -50,7 +51,7 @@ function validRow(
 const MAX_EXPIRED_ROWS = 200
 
 /** Expired rows keep their revision, so a late write cannot restart a mute; the newest are enough. */
-function retainedRows(rows: ReturnType<typeof read>, now: number) {
+function retainedRows(rows: ReturnType<typeof threadSnoozes>, now: number) {
   const kept = new Map<string, ThreadNotificationSnooze | number>()
   const expired: [string, ThreadNotificationSnooze | number][] = []
   for (const [pane, row] of Object.entries(rows ?? {})) {
@@ -59,7 +60,8 @@ function retainedRows(rows: ReturnType<typeof read>, now: number) {
         kept.set(pane, row)
       } else {
         const { until, revision, setAt } = row
-        expired.push([pane, { cleared: true, until, revision, setAt }])
+        const wokeAt = 'cleared' in row ? row.wokeAt : until
+        expired.push([pane, { cleared: true, until, revision, setAt, wokeAt }])
       }
     } else if (typeof row === 'number' && Number.isSafeInteger(row) && row > 0) {
       expired.push([pane, row])
@@ -88,13 +90,14 @@ function refusal(
 
 export function setThreadNotificationSnooze(
   store: Store,
-  { paneKey, revision, snooze, clearForMs = 0 }: SetThreadSnoozeRequest
+  { paneKey, revision, snooze, clearForMs = 0 }: SetThreadSnoozeRequest,
+  wokeAt?: number
 ): SetThreadSnoozeResult {
   if (!store.updateUI) {
     return { applied: false }
   }
   const now = Date.now()
-  const next = retainedRows(read(store), now)
+  const next = retainedRows(threadSnoozes(store), now)
   const last = next.get(paneKey)
   if (typeof last === 'number' && revision <= last) {
     return refusal(last, now)
@@ -115,7 +118,8 @@ export function setThreadNotificationSnooze(
       cleared: true,
       until: Math.max(prior?.until ?? 0, now + clearForMs),
       revision,
-      setAt: now
+      setAt: now,
+      wokeAt
     })
   }
   store.updateUI({ threadNotificationSnoozes: Object.fromEntries(next) })
@@ -128,7 +132,7 @@ export function isPhoneFinishSnoozed(
   paneKey: string,
   news: ThreadNotification
 ): boolean {
-  const rows = read(store)
+  const rows = threadSnoozes(store)
   const now = Date.now()
   if (rows && news.dispatch && news.requests?.length) {
     for (const [key, lead] of Object.entries(rows)) {
@@ -140,7 +144,8 @@ export function isPhoneFinishSnoozed(
         return true
       }
       if (match === 'new') {
-        setThreadNotificationSnooze(store, { paneKey: key, revision: lead.revision, snooze: null })
+        const { revision } = lead
+        setThreadNotificationSnooze(store, { paneKey: key, revision, snooze: null }, now)
       }
     }
   }
@@ -151,27 +156,14 @@ export function isPhoneFinishSnoozed(
   if (isQuietThreadFinish(snooze, news)) {
     return true
   }
-  setThreadNotificationSnooze(store, { paneKey, revision: snooze.revision, snooze: null })
+  const { revision } = snooze
+  const wokeAt = hasNewThreadMessage(snooze, news) ? undefined : now
+  setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, wokeAt)
   return false
 }
 
-/** Whether the news in an agent's current row can wait until its thread wakes. */
-export function isAgentRowSnoozed(
-  store: Store & Pick<RuntimeStore, 'getSettings'>,
-  row: AgentStatusIpcPayload,
-  dispatch: string | undefined
-): boolean {
-  const rows = read(store)
-  if (
-    !rows ||
-    // A working agent's bell may be its only way to ask.
-    row.state === 'working' ||
-    // Turned off, the sidebar shows no snoozes. A host without a window never set it.
-    store.getSettings().experimentalUnifiedSidebar === false
-  ) {
-    return false
-  }
-  const news: ThreadNotification = {
+function agentRowNews(row: AgentStatusIpcPayload, dispatch?: string): ThreadNotification {
+  return {
     state: row.state,
     outcome: agentMainAgentVerdict(row) ?? undefined,
     agent: row.agentType,
@@ -181,6 +173,86 @@ export function isAgentRowSnoozed(
     faultAt: row.turnEndedAt ?? row.mainAgent?.stateStartedAt ?? row.stateStartedAt,
     requests: terminalNotificationRequests(row.state, row)
   }
+}
+
+/** What a thread's saved snooze comes to now. `row`: its agent's current status, if it still has one. */
+export function threadSnoozeState(
+  saved: ThreadNotificationSnooze | number | undefined,
+  row: AgentStatusIpcPayload | undefined,
+  now: number
+): { until: number } | { wokeAt: number } | undefined {
+  if (!validRow(saved)) {
+    return undefined
+  }
+  if ('cleared' in saved) {
+    return saved.wokeAt === undefined ? undefined : wokenAt(saved.wokeAt, row)
+  }
+  if (row) {
+    const news = agentRowNews(row)
+    const baseline = sinceSnoozed(saved, row, news)
+    if (!isQuietThreadFinish(baseline, news)) {
+      const ownDoing =
+        hasNewThreadMessage(baseline, news) ||
+        (!!news.agent && news.agent !== saved.agent) ||
+        (!!news.provider && !!saved.provider && news.provider !== saved.provider)
+      return ownDoing ? undefined : wokenAt(Math.min(now, saved.until), row)
+    }
+  }
+  return saved.until > now ? { until: saved.until } : wokenAt(saved.until, row)
+}
+
+/** A person who wrote to it since has seen it. */
+function wokenAt(wokeAt: number, row: AgentStatusIpcPayload | undefined) {
+  return (row?.personSentAt ?? 0) > wokeAt ? undefined : { wokeAt }
+}
+
+/** What stood when the host took the snooze is not news, even where its sender could not name it. */
+function sinceSnoozed(
+  saved: Exclude<ThreadNotificationSnooze, { cleared: true }>,
+  row: AgentStatusIpcPayload,
+  news: ThreadNotification
+) {
+  const setAt = saved.setAt ?? Infinity
+  return {
+    ...saved,
+    sentAt: Math.max(saved.sentAt, setAt),
+    requests: saved.requests ?? (row.stateStartedAt <= setAt ? news.requests : undefined),
+    faultAt: saved.faultAt ?? ((news.faultAt ?? Infinity) <= setAt ? news.faultAt : undefined)
+  }
+}
+
+/** Ends the pane's snooze for good once its agent has news, which a later status may no longer show. */
+export function endThreadSnoozeOnNews(store: Store, row: AgentStatusIpcPayload): void {
+  const saved = threadSnoozes(store)?.[row.paneKey]
+  const now = Date.now()
+  if (!validRow(saved) || 'cleared' in saved || saved.until <= now) {
+    return
+  }
+  const state = threadSnoozeState(saved, row, now)
+  if (!state || 'wokeAt' in state) {
+    const { paneKey } = row
+    const { revision } = saved
+    setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.wokeAt)
+  }
+}
+
+/** Whether the news in an agent's current row can wait until its thread wakes. */
+export function isAgentRowSnoozed(
+  store: Store & Pick<RuntimeStore, 'getSettings'>,
+  row: AgentStatusIpcPayload,
+  dispatch: string | undefined
+): boolean {
+  const rows = threadSnoozes(store)
+  if (
+    !rows ||
+    // A working agent's bell may be its only way to ask.
+    row.state === 'working' ||
+    // Turned off, the sidebar shows no snoozes. A host without a window never set it.
+    store.getSettings().experimentalUnifiedSidebar === false
+  ) {
+    return false
+  }
+  const news = agentRowNews(row, dispatch)
   const now = Date.now()
   return Object.entries(rows).some(
     ([pane, snooze]) =>

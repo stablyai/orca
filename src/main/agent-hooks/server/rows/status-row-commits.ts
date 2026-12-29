@@ -24,7 +24,7 @@ export class StatusRowCommits {
       terminalHandles: Pick<TerminalHandlePanes, 'followRow'>
       providerSessionRows: Pick<ProviderSessionStatusRows, 'updatePane'>
       openDialogs: Pick<OpenDialogRenewals, 'followRow'>
-      subscribers: Pick<StatusSubscribers, 'rowMutations' | 'freshness'>
+      subscribers: Pick<StatusSubscribers, 'rowMutations' | 'rowEnds' | 'freshness'>
     }
   ) {}
 
@@ -46,6 +46,13 @@ export class StatusRowCommits {
         before: toMutationIdentity(before),
         after: toMutationIdentity(after)
       })
+    }
+    if (
+      before &&
+      !before.agentPresence?.ended &&
+      (!after || (after.agentPresence?.ended && !after.paneSleep))
+    ) {
+      this.followers.subscribers.rowEnds.emit(before)
     }
     if (
       before &&

@@ -1,3 +1,5 @@
+import type { ThreadState } from '#shared/threads/thread-wire'
+import { listsThreads } from '../../threads/closed-thread-list'
 import type { ActivityMarks } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import {
   isFreshNonDoneAgentStatus,
@@ -140,6 +142,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
   agentListFallbacks?: ReadonlyMap<string, AgentListFallbackMarks>
   /** The host's own activity marks, given only when there is no `agentList` and only to the owner. */
   hostMarks?: ActivityMarks | null
+  /** Each row's thread, given only to the owner. */
+  threadOf?: ((source: RuntimeWorktreeAgentSource) => ThreadState | undefined) | null
 }): void {
   const { rowSources } = args
   const now = Date.now()
@@ -217,6 +221,11 @@ export function attachRuntimeWorktreeAgentRows(args: {
         marks: args.hostMarks,
         now
       })
+    }
+    // A worker belongs to the thread that started it.
+    const thread = orchestration || !listsThreads(summary) ? undefined : args.threadOf?.(source)
+    if (thread) {
+      row.thread = thread
     }
     const rows = rowsBySummary.get(summary)
     if (rows) {
