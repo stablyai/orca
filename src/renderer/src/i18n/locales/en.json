@@ -32176,9 +32176,9 @@
       "updateNeeded": "Update Orca on {{hosts}} to open this bot here.",
       "itemMissing": "That item isn't on this computer.",
       "itemMissingOn": "That item isn't on {{host}}.",
-      "itemRefused": "{{host}} doesn't give this Orca access to that item. Pair them again in Settings > Remote Orca Servers.",
-      "itemUnreachable": "Couldn't reach {{host}}, which has item {{number}}. Open Orca there, then open the link again.",
-      "itemUnpaired": "Item {{number}} is on a computer this Orca isn't paired with. Pair it in Settings > Remote Orca Servers, then open the link again.",
+      "itemRefused": "{{host}} doesn't give this Orca access to that item.",
+      "itemUnpaired": "That link is for a computer this Orca isn't paired with.",
+      "itemAgentMissing": "That item is on {{host}}, but its agent isn't listed there.",
       "itemNotOwner": "This work is tracked in its owner's Orca. Only the agent's owner can open it."
     },
     "chatOpen": {

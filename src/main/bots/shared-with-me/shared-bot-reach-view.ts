@@ -4,7 +4,8 @@ import {
   type SharedBotHostView
 } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { SharedBotHostLink } from './shared-bot-host-link'
-import type { SharedBotHostEntry } from './shared-bot-host-store'
+import { fingerprintOrchestrationPeer } from '../../runtime/orchestration/federation/environment-transport'
+import { sharedBotHostKey, type SharedBotHostEntry } from './shared-bot-host-store'
 import { sharedBotCard } from './shared-bot-mine-apply'
 import type { SharedBotHeldSends } from './shared-bot-held-sends'
 import type { SharedBotOfferWaits } from './shared-bot-offer-waits'
@@ -20,8 +21,10 @@ export function sharedBotReachView(
   }
 ): SharedBotHostView {
   const hostFull = link.hostFull()
+  const hostKey = sharedBotHostKey(entry)
   return sharedBotHostView(sharedBotCard(entry, share), {
     link: link.current(),
+    ...(hostKey ? { hostFingerprint: fingerprintOrchestrationPeer(hostKey) } : {}),
     accepting: from.offerWaits.connecting(entry.shareId, link.current()),
     ...(hostFull ? { hostFull } : {}),
     holds: entry.hostKey !== undefined,

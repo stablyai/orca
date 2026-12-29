@@ -1,6 +1,7 @@
 import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
+import { parsePinnedBotItemLink } from '../../../../../src/shared/bot-deep-link'
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
 import {
   botWorkTopicOfLink,
@@ -268,6 +269,7 @@ function renderPhrasing(
       const only = node.children.length === 1 ? node.children[0] : undefined
       // `item:<n>` where nothing opens items stays words, as desktop draws it.
       const inert =
+        parsePinnedBotItemLink(node.url) !== null ||
         (!ctx.onOpenItem && botItemReferenceNumber(node.url) !== null) ||
         (!ctx.onOpenBotSettings && botWorkTopicOfLink(node.url) !== null)
       if (only?.type === 'inlineCode') {

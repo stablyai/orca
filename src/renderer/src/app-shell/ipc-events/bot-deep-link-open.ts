@@ -12,6 +12,7 @@ import {
   openBotLinkHome,
   openBotLinkItem
 } from '@/app-shell/ipc-events/bot-link-open'
+import { openPinnedBotItem } from '@/components/bots/items/opening/pinned-bot-item-open'
 import { logBotDeepLinkOutcome, logBotDeepLinkReceived } from '@/lib/bot-link-open-feedback'
 import { openBotShareLink } from '@/components/bots/sharing/bot-share-receive-open'
 import {
@@ -59,7 +60,8 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
   } else if (outcome.kind === 'home') {
     void openBotLinkHome(outcome.botId, outcome.conversation ?? null)
   } else if (outcome.kind === 'bot-item') {
-    void openBotLinkItem(outcome.botId, outcome.botItem, outcome)
+    const { botId, botItem, pin } = outcome
+    void (pin ? openPinnedBotItem({ botId, botItem, pin }) : openBotLinkItem(botId, botItem))
   } else if (outcome.kind === 'missing') {
     toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
   } else if (outcome.kind === 'bot-share') {

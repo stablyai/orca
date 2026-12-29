@@ -27,6 +27,10 @@ export type BotLinkTarget =
 
 export function parseBotLinkTarget(url: string): BotLinkTarget | null {
   const bot = parseBotDeepLink(url)
+  // The phone can't check the item or its computer yet, and its number may be another item's.
+  if (bot?.pin) {
+    return null
+  }
   if (bot?.botItem !== undefined) {
     return { kind: 'bot', botId: bot.botId, botItem: bot.botItem }
   }

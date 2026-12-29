@@ -35,6 +35,8 @@ export type SharedBotHostView = {
    *  a computer that names it. */
   accountId?: string
   link: SharedBotHostLink
+  /** Its computer's `peerFingerprint`, as that computer's own pairings know it. Absent: key not known yet. */
+  hostFingerprint?: string
   /** Accepted here and not live yet, while its one share-list read that waits for the host's offer,
    *  and that offer's dial, are out: it reads as connecting rather than away. Absent from an older main. */
   accepting?: boolean
@@ -71,7 +73,10 @@ export function sharedBotHostView(
     | 'agentCard'
     | 'botPurpose'
   >,
-  reach: Pick<SharedBotHostView, 'link' | 'accepting' | 'hostFull' | 'holds' | 'held'>
+  reach: Pick<
+    SharedBotHostView,
+    'link' | 'hostFingerprint' | 'accepting' | 'hostFull' | 'holds' | 'held'
+  >
 ): SharedBotHostView {
   const { environmentId, shareId, botId, botName, ownerName, accountId } = share
   const { placedAt, sidebarOrder, agentCard, botPurpose } = share

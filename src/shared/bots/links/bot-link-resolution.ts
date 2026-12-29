@@ -60,23 +60,6 @@ export function resolveBotLink<B extends BotLinkBot, H extends string>(
     : { kind: 'missing' }
 }
 
-/** Where a link that names its computer opens. `hostIds`: this client's pairings with that one computer. */
-export function resolveBotLinkOnComputer<B extends BotLinkBot, H extends string>(
-  botId: string,
-  answers: readonly BotLinkHostAnswer<B, H>[],
-  hostIds: readonly H[]
-): Exclude<BotLinkResolution<B, H>, { kind: 'pick' }> | { kind: 'unpaired' } {
-  if (hostIds.length === 0) {
-    return { kind: 'unpaired' }
-  }
-  const named = answers.filter(({ hostId }) => hostIds.includes(hostId))
-  if (named.length === 0) {
-    return { kind: 'unreachable', hostIds: [...hostIds] }
-  }
-  const resolution = resolveBotLink(botId, named)
-  return resolution.kind === 'pick' ? { kind: 'open', match: resolution.matches[0]! } : resolution
-}
-
 /** A host's answer to redeeming; a desktop's `redeemed` also carries the request it opens. */
 export type AccessRequestRedeemOutcome<R extends { botId: string } = { botId: string }> =
   | ({ kind: 'redeemed' } & R)

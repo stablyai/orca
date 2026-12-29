@@ -228,15 +228,21 @@ function eventLine(event: BotItemEvent): string | null {
   return words === null ? null : `${event.id}  ${who}${words}`
 }
 
-/** `url`: the item's link when it is another computer's. */
-export function formatBotItemShow(view: BotItemShowView, now = Date.now(), url?: string): string {
+/** `elsewhere`: the computer the item is on when it isn't this one, and its link if there is one. */
+export function formatBotItemShow(
+  view: BotItemShowView,
+  now = Date.now(),
+  elsewhere?: { computer: string; url: string | null }
+): string {
   const { item } = view
   const until = snoozedUntil(item, now)
   const assignee = item.assignee?.kind === 'owner' ? ' · assignee owner' : ''
   const lines = [
     `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
     `Version: ${item.version}`,
-    `Link as: ${botItemReference(item.title, item.number, url)}`,
+    elsewhere?.url === null
+      ? `No link opens it from here. Name it in words: ${titleLine(item)}, ${item.owner.name ?? item.owner.botId} on ${elsewhere.computer}.`
+      : `Link as: ${botItemReference(item.title, item.number, elsewhere?.url)}`,
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),
