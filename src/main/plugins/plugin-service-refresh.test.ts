@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installPluginResidentWorkerWarmer } from './workers/worker-admission/plugin-resident-worker'
 import { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
@@ -131,6 +132,50 @@ function pauseNextDeclarativeVerification(): { entered: Promise<void>; release: 
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+it('restarts a status bar worker without a revision change or another request', async () => {
+  const userDataPath = await createUserDataPath()
+  const { pluginKey, consentFingerprint } = await installTestPlugin(
+    userDataPath,
+    {
+      id: 'status',
+      manifestVersion: 2,
+      execution: 'trusted-worker',
+      engines: { orca: '>=1.4.248' },
+      main: 'worker.js',
+      contributes: { statusBarItems: [{ id: 'count', text: '0' }] }
+    },
+    { 'worker.js': 'export default async function () {}' }
+  )
+  const service = createService(userDataPath, {
+    hostVersion: '1.4.248',
+    getPluginConsents: () => ({ [pluginKey]: consentFingerprint }),
+    workerFactory: async () => ({
+      commands: [],
+      invokeCommand: vi.fn(),
+      deliverEvent: vi.fn(),
+      requestFromPanel: vi.fn(),
+      runHook: vi.fn(),
+      notifyDataChanged: vi.fn(),
+      lastActivityAt: Date.now,
+      inFlightCount: () => 0,
+      dispose: async () => {},
+      kill: vi.fn(),
+      onExit: vi.fn()
+    })
+  })
+  installPluginResidentWorkerWarmer(service)
+  try {
+    await service.initialize()
+    const plugin = service.findApprovedPlugin(pluginKey)!
+    const original = await service.eventDelivery.ensureWorker(plugin)
+    await service.restartPlugin(pluginKey)
+    expect(service.workerState(pluginKey).state).toBe('running')
+    expect(await service.eventDelivery.ensureWorker(plugin)).not.toBe(original)
+  } finally {
+    await service.dispose()
+  }
 })
 
 describe('PluginService refresh approval continuity', () => {
