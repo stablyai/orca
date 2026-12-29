@@ -59,6 +59,7 @@ import { useThreadListCollapse } from './use-thread-list-collapse'
 import { useThreadListReveal } from './use-thread-list-reveal'
 import { useThreadListRows } from './use-thread-list-rows'
 import { useThreadFocus, useThreadListShortcuts } from './use-thread-list-shortcuts'
+import { useThreadsViewTelemetry } from './use-threads-view-telemetry'
 import { useVisibleThreadReviews } from './use-visible-thread-reviews'
 
 const HEADING_HEIGHT_PX = 30
@@ -155,6 +156,7 @@ function Threads({
   useLayoutEffect(() => () => finishCustomSnooze(null), [profile])
   const byProject = view.threadGroupBy === 'repo'
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  useThreadsViewTelemetry(visible && !view.workspaces ? scroller : null)
   const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads(view.threadGroupBy, view.projectName)
