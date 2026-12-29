@@ -49,6 +49,7 @@ export const DEFAULT_OPTIONS: Readonly<Required<ITerminalOptions>> = {
   theme: {},
   reflowCursorLine: false,
   rescaleOverlappingGlyphs: false,
+  rightAlignRtlText: false,
   rightClickSelectsWord: isMac,
   windowOptions: {},
   windowsPty: {},

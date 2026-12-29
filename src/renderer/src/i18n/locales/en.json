@@ -26142,7 +26142,9 @@
     "settings": {
       "TerminalRendering": {
         "boldBrightTitle": "Bold text in bright colors",
-        "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."
+        "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text.",
+        "rightAlignRtlTitle": "Align RTL text to the right",
+        "rightAlignRtlDescription": "Start lines that are mostly right-to-left text, such as Hebrew, Arabic or Persian, at the right edge. Needs GPU acceleration."
       },
       "TerminalInteraction": {
         "animateSplits": "Animate terminal splits",
@@ -26183,6 +26185,9 @@
           "snap": "snap",
           "position": "position",
           "bold": "bold",
+          "arabic": "arabic",
+          "hebrew": "hebrew",
+          "rtl": "rtl",
           "bright": "bright",
           "ansi": "ansi",
           "predictive": "predictive",

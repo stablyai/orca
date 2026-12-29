@@ -249,6 +249,12 @@ declare module '@xterm/xterm' {
     rescaleOverlappingGlyphs?: boolean;
 
     /**
+     * Whether lines that are mostly right-to-left text start at the right edge. Tables and
+     * code stay where they are. WebGL renderer only. The default is false.
+     */
+    rightAlignRtlText?: boolean;
+
+    /**
      * Whether to select the word under the cursor on right click, this is
      * standard behavior in a lot of macOS applications.
      */

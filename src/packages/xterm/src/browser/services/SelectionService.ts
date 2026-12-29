@@ -84,6 +84,8 @@ export class SelectionService extends Disposable implements ISelectionService {
    * The current selection mode.
    */
   protected _activeSelectionMode: SelectionMode;
+  /** Orca: the buffer columns of a block selection in a row that is not drawn in buffer order. */
+  public blockColumns?: (row: number, startCol: number, endCol: number) => number[] | undefined;
 
   /**
    * A setInterval timer that is active while the mouse is down whose callback
@@ -234,7 +236,13 @@ export class SelectionService extends Disposable implements ISelectionService {
       const startCol = start[0] < end[0] ? start[0] : end[0];
       const endCol = start[0] < end[0] ? end[0] : start[0];
       for (let i = start[1]; i <= end[1]; i++) {
-        const lineText = buffer.translateBufferLineToString(i, true, startCol, endCol);
+        const line = buffer.lines.get(i);
+        const length = line?.getTrimmedLength() ?? 0;
+        const lineText = this.blockColumns?.(i, startCol, endCol)
+          // The second half of a wide character is a space, unless its first half is in the block too.
+          ?.filter((x, n, columns) => x < length && (line?.getWidth(x) !== 0 || columns[n - 1] !== x - 1))
+          .map(x => line?.getWidth(x) === 0 ? ' ' : buffer.translateBufferLineToString(i, false, x, x + 1)).join('')
+          ?? buffer.translateBufferLineToString(i, true, startCol, endCol);
         result.push(lineText);
       }
     } else {
@@ -336,6 +344,13 @@ export class SelectionService extends Disposable implements ISelectionService {
       return false;
     }
 
+    // Orca: the pointer is on a buffer column, a block selection has screen columns.
+    if (this._activeSelectionMode === SelectionMode.COLUMN && coords[1] >= start[1] && coords[1] <= end[1]) {
+      const columns = this.blockColumns?.(coords[1], Math.min(start[0], end[0]), Math.max(start[0], end[0]));
+      if (columns) {
+        return columns.includes(coords[0]);
+      }
+    }
     return this._areCoordsInSelection(coords, start, end);
   }
 
@@ -384,6 +399,7 @@ export class SelectionService extends Disposable implements ISelectionService {
   public selectAll(): void {
     this._model.isRightClickWord = false;
     this._model.isSelectAllActive = true;
+    this._activeSelectionMode = SelectionMode.NORMAL;
     this.refresh();
     this._onSelectionChange.fire();
   }
@@ -392,6 +408,7 @@ export class SelectionService extends Disposable implements ISelectionService {
     this._model.clearSelection();
     start = Math.max(start, 0);
     end = Math.min(end, this._bufferService.buffer.lines.length - 1);
+    this._activeSelectionMode = SelectionMode.NORMAL;
     this._model.selectionStart = [0, start];
     this._model.selectionEnd = [this._bufferService.cols, end];
     this.refresh();
@@ -592,9 +609,14 @@ export class SelectionService extends Disposable implements ISelectionService {
 
     // If the mouse is over the second half of a wide character, adjust the
     // selection to cover the whole character
-    if (line.hasWidth(this._model.selectionStart[0]) === 0) {
+    if (line.hasWidth(this._toBufferColumn(this._model.selectionStart)) === 0) {
       this._model.selectionStart[0]++;
     }
+  }
+
+  /** Orca: block selections use screen columns. */
+  private _toBufferColumn([x, y]: [number, number]): number {
+    return this._activeSelectionMode === SelectionMode.COLUMN ? this.blockColumns?.(y, x, x + 1)?.[0] ?? x : x;
   }
 
   /**
@@ -690,7 +712,7 @@ export class SelectionService extends Disposable implements ISelectionService {
     const buffer = this._bufferService.buffer;
     if (this._model.selectionEnd[1] < buffer.lines.length) {
       const line = buffer.lines.get(this._model.selectionEnd[1]);
-      if (line && line.hasWidth(this._model.selectionEnd[0]) === 0) {
+      if (line && line.hasWidth(this._toBufferColumn(this._model.selectionEnd)) === 0) {
         if (this._model.selectionEnd[0] < this._bufferService.cols) {
           this._model.selectionEnd[0]++;
         }
@@ -831,6 +853,7 @@ export class SelectionService extends Disposable implements ISelectionService {
   public setSelection(col: number, row: number, length: number): void {
     this._model.clearSelection();
     this._removeMouseDownListeners();
+    this._activeSelectionMode = SelectionMode.NORMAL;
     this._model.selectionStart = [col, row];
     this._model.selectionStartLength = length;
     this.refresh();
@@ -840,6 +863,7 @@ export class SelectionService extends Disposable implements ISelectionService {
   public rightClickSelect(ev: MouseEvent): void {
     if (!this._isClickInSelection(ev)) {
       if (this._selectWordAtCursor(ev, false)) {
+        this._activeSelectionMode = SelectionMode.NORMAL;
         this._model.isRightClickWord = true;
         this.refresh(true);
       }

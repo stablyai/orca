@@ -44,6 +44,7 @@ export function buildPreviewAppearanceOptions(
     ),
     scrollOnUserInput: resolveTerminalScrollOnUserInput(settings?.terminalScrollOnUserInput),
     drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(settings?.terminalBoldBrightColors),
+    rightAlignRtlText: settings?.terminalRightAlignRtl === true,
     lineHeight: normalizeTerminalLineHeight(settings?.terminalLineHeight),
     wordSeparator: settings?.terminalWordSeparator,
     // Why only 'true': 'left'/'right' are handled by the keydown policy, which needs Option composable at the xterm level.

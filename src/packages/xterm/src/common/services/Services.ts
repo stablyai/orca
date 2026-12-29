@@ -233,6 +233,7 @@ export interface ITerminalOptions {
   mouseEventsRequireAlt?: boolean;
   reflowCursorLine?: boolean;
   rescaleOverlappingGlyphs?: boolean;
+  rightAlignRtlText?: boolean;
   rightClickSelectsWord?: boolean;
   rows?: number;
   showCursorImmediately?: boolean;

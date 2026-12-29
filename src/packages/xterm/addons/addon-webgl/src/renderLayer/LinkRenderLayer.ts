@@ -7,12 +7,14 @@ import { is256Color } from '../CharAtlasUtils';
 import { INVERTED_DEFAULT_COLOR } from 'browser/renderer/shared/Constants';
 import { IRenderDimensions } from 'browser/renderer/shared/Types';
 import { ICoreBrowserService, IThemeService } from 'browser/services/Services';
-import { ILinkifier2, ILinkifierEvent } from 'browser/Types';
+import { ILinkifier2, ILinkifierEvent, ITerminal } from 'browser/Types';
 import { IOptionsService } from 'common/services/Services';
 import { Terminal } from '@xterm/xterm';
+import { bidiRowInViewport } from '../BidiMouse';
 import { BaseRenderLayer } from './BaseRenderLayer';
 
 export class LinkRenderLayer extends BaseRenderLayer {
+  private readonly _core: ITerminal;
   private _dimensions: IRenderDimensions | undefined;
   private _state: ILinkifierEvent | undefined;
 
@@ -26,6 +28,7 @@ export class LinkRenderLayer extends BaseRenderLayer {
     themeService: IThemeService
   ) {
     super(terminal, container, 'link', zIndex, true, coreBrowserService, optionsService, themeService);
+    this._core = (terminal as any)._core;
 
     this._register(linkifier2.onShowLinkUnderline(e => this._handleShowLinkUnderline(e)));
     this._register(linkifier2.onHideLinkUnderline(e => this._handleHideLinkUnderline(e)));
@@ -92,6 +95,7 @@ export class LinkRenderLayer extends BaseRenderLayer {
   }
 
   private _handleShowLinkUnderline(e: ILinkifierEvent): void {
+    e = this._toScreenColumns(e);
     this._positionUnderline(e);
     if (e.fg === INVERTED_DEFAULT_COLOR) {
       this._ctx.fillStyle = this._themeService.colors.background.css;
@@ -117,6 +121,37 @@ export class LinkRenderLayer extends BaseRenderLayer {
       this._fillBottomLineAtCells(x1, y, x2 - x1);
     }
     this._state = e;
+  }
+
+  /** In a right-to-left row one link can cover several separate groups of cells. */
+  private _toScreenColumns(e: ILinkifierEvent): ILinkifierEvent {
+    const spans: { y: number, x1: number, x2: number }[] = [];
+    let hasBidi = false;
+    const addRow = (y: number, x1: number, x2: number): void => {
+      const bidi = bidiRowInViewport(this._core, y, e.cols);
+      if (!bidi) {
+        spans.push({ y, x1, x2 });
+        return;
+      }
+      hasBidi = true;
+      for (let x = 0; x < e.cols; x++) {
+        const start = x;
+        while (x < e.cols && bidi.toLogical[x] >= x1 && bidi.toLogical[x] < x2) {
+          x++;
+        }
+        if (x > start) {
+          spans.push({ y, x1: start, x2: x });
+        }
+      }
+    };
+    for (let y = e.y1; y <= e.y2; y++) {
+      addRow(y, y === e.y1 ? e.x1 : 0, y === e.y2 ? e.x2 : e.cols);
+    }
+    for (const { y, x1, x2 } of e.siblings ?? []) {
+      addRow(y, x1, x2);
+    }
+    const [first, ...siblings] = spans;
+    return hasBidi && first ? { ...e, x1: first.x1, x2: first.x2, y1: first.y, y2: first.y, siblings } : e;
   }
 
   private _handleHideLinkUnderline(e: ILinkifierEvent): void {

@@ -125,6 +125,7 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
     ])
   },
   ...getTerminalBoldBrightSearchEntry(),
+  ...getTerminalRtlAlignmentSearchEntry(),
   ...getTerminalImageSearchEntries()
 ])
 
@@ -144,6 +145,25 @@ export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
       ['components.settings.terminal.search.bright', 'bright'],
       ['components.settings.terminal.search.ansi', 'ansi'],
       ['auto.components.settings.terminal.search.minimumContrast.colors', 'colors']
+    ])
+  }
+])
+
+export const getTerminalRtlAlignmentSearchEntry = createLocalizedCatalog(() => [
+  {
+    title: translate(
+      'components.settings.TerminalRendering.rightAlignRtlTitle',
+      'Align RTL text to the right'
+    ),
+    description: translate(
+      'components.settings.TerminalRendering.rightAlignRtlDescription',
+      'Start lines that are mostly right-to-left text, such as Hebrew, Arabic or Persian, at the right edge. Needs GPU acceleration.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['components.settings.terminal.search.hebrew', 'hebrew'],
+      ['components.settings.terminal.search.arabic', 'arabic'],
+      ['components.settings.terminal.search.rtl', 'rtl']
     ])
   }
 ])
