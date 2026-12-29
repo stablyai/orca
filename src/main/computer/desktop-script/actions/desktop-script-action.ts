@@ -193,7 +193,8 @@ const RANGE_CONTROL_TYPES = new Set([
   'scrollbar',
   'slider',
   'spin button',
-  'spinner'
+  'spinner',
+  'split pane'
 ])
 const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 
