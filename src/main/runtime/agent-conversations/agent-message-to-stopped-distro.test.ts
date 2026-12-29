@@ -676,15 +676,14 @@ it('skips a scheduled run whose new workspace goes into a stopped distro', async
     automation,
     automation.nextRunAt
   )
-  const now = vi.spyOn(Date, 'now').mockReturnValue(automation.nextRunAt + spread + 1)
-  await service.evaluateDueRuns()
-  now.mockRestore()
-
-  expect(store.listAutomationRuns(automation.id)).toMatchObject([
-    {
+  vi.spyOn(Date, 'now').mockReturnValue(automation.nextRunAt + spread + 1)
+  service.start()
+  await vi.waitFor(() =>
+    expect(store.listAutomationRuns(automation.id)[0]).toMatchObject({
       status: 'skipped_unavailable',
-      error: expect.stringContaining(`The WSL distro ${distro} is stopped, so this scheduled run`)
-    }
-  ])
+      error: `The WSL distro ${distro} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.`
+    })
+  )
+  service.stop()
   expect(launch).not.toHaveBeenCalled()
 })
