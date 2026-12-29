@@ -173,6 +173,7 @@ function Threads({
   )
   const collapse = useThreadListCollapse(rows, build)
   const { revealedKey, mountedKey } = useThreadListReveal({
+    visibleRows: rows,
     build,
     groupBy: view.threadGroupBy,
     folded,

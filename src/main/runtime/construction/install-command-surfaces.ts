@@ -12,7 +12,7 @@ import { installRuntimeServiceCommandSurface } from './runtime-service-command-s
 /** Gives the service the commands that a part's controllers hold, each under its own name. */
 export function installCommandSurfaces(
   service: OrcaRuntimeService,
-  { host, events, input, browser, startupPrompts, commands, projects, workspaces }: RuntimeParts
+  { host, input, browser, startupPrompts, commands, projects }: RuntimeParts
 ): void {
   installRuntimeFileCommandSurface(service, commands.files)
   installRuntimeGitCommandSurface(service, commands.gitCommands)
@@ -21,8 +21,7 @@ export function installCommandSurfaces(
     projectGroups: projects.projectGroups,
     reviews: commands.reviews,
     repositoryHooks: commands.repositoryHooks,
-    repositoryIssueCommand: commands.repositoryIssueCommand,
-    workspaces
+    repositoryIssueCommand: commands.repositoryIssueCommand
   })
   installRuntimeReviewCommandSurface(service, commands.reviews)
   installRuntimeAzureDevOpsCommandSurface(service, commands.reviews)
@@ -32,16 +31,12 @@ export function installCommandSurfaces(
       host.store,
       host.inputs.applySessionSearchSettings
     ),
-    clientEvents: events.clientEvents,
     nativeChatDraftResolutions: startupPrompts.nativeChatDraftResolutions,
-    subscriptions: events.subscriptions,
-    mobileNotifications: events.mobileNotifications,
-    promptSettlements: events.promptSettlements,
     accounts: host.accounts,
     mobileSpeechOwners: commands.mobileSpeechOwners,
     browserDrivers: browser.browserDrivers,
     messageWaiters: input.messageWaiters
   })
   installRuntimeSkillCommandSurface(service, commands.skillCommands)
-  Object.assign(service, browser.edgeCommands.surface, commands.automations)
+  Object.assign(service, browser.edgeCommands.surface)
 }

@@ -45,6 +45,7 @@ import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed
 import { hasExplicitTuiLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { removeTree } from '../../../../../shared/file-write/windows-transient-lock-removal'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const installations = new Map<string, ManagedRuntimeInstallation>()
 const revisionClocks = new Map<string, RevisionClock>()
@@ -332,7 +333,10 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
-    handler: async ({ agent, program }, { runtime }) => {
+    handler: async (
+      { agent, program },
+      { runtime }
+    ): Promise<RpcResultByMethod['managedRuntime.install']> => {
       const installation = selectedInstallation(agent, runtime, program)
       installation.install()
       return installation.status()
@@ -343,7 +347,10 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeCancelParams,
-    handler: async ({ agent, operationId }, { runtime }) => {
+    handler: async (
+      { agent, operationId },
+      { runtime }
+    ): Promise<RpcResultByMethod['managedRuntime.cancel']> => {
       // The outcome once the run has unwound: `cancelled`, or `succeeded` if it had committed.
       const running = installationPrograms(agent)
         .map((program) => installationOf(agent, program, runtime))
@@ -356,7 +363,10 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
-    handler: async ({ agent, program }, { runtime }) => {
+    handler: async (
+      { agent, program },
+      { runtime }
+    ): Promise<RpcResultByMethod['managedRuntime.remove']> => {
       // An older client names a program this host no longer has; removing another would surprise.
       if (program && !installationPrograms(agent).includes(program)) {
         throw new Error('That runtime is no longer used on this host.')

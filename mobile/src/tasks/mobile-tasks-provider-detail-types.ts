@@ -260,6 +260,7 @@ export type DetailPayload =
       provider: 'jira'
       description: string
       comments: DetailComment[]
+      commentsLoaded?: false
       labels: string[]
       assignee?: string
       projectName: string
