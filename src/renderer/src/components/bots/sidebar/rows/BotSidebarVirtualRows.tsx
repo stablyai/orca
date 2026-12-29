@@ -223,15 +223,11 @@ export function BotSidebarVirtualRows<
   const gap =
     drag && draggingId !== null ? findDropGap(virtualizer, indexById, draggingId, drag) : null
   return (
-    <div
-      ref={rowsRef}
-      data-bot-rows=""
-      className={cn('shrink-0', isFolderChild && '@container/bot-rows', drag && 'relative')}
-    >
+    <div ref={rowsRef} data-bot-rows="" className={cn('shrink-0', drag && 'relative')}>
       {gap ? (
         <WorktreeSidebarDropIndicator
           y={gap.top + 2}
-          className={drag?.indented ? 'left-8 @3xs/bot-rows:left-12' : undefined}
+          className={drag?.indented ? 'left-12' : undefined}
         />
       ) : null}
       {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}

@@ -320,10 +320,7 @@ export function SidebarBotsSectionContent({
                         const folder = list.folderOf(entry.id)
                         const wrap = (child: React.ReactNode) =>
                           folder ? (
-                            <div
-                              data-bot-parent-folder={folder.id}
-                              className="pl-5 @3xs/bot-rows:pl-9"
-                            >
+                            <div data-bot-parent-folder={folder.id} className="pl-9">
                               {child}
                             </div>
                           ) : (
