@@ -18,7 +18,8 @@ export async function openBotDeepLink(
 ): Promise<BotDeepLinkOutcome> {
   // The item is the target; its thread only told older apps where to go instead.
   if (link.botItem !== undefined) {
-    return { kind: 'bot-item', botId: link.botId, botItem: link.botItem }
+    const { botId, botItem, pin } = link
+    return { kind: 'bot-item', botId, botItem, ...(pin ? { pin } : {}) }
   }
   if (!link.conversation) {
     return { kind: 'home', botId: link.botId }

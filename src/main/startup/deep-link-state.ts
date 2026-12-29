@@ -146,6 +146,7 @@ export class DeepLinkState {
   drainArguments(): string[] {
     const shareId = this.consumeSkillShare()
     const bot = this.consumeBotLink()
+    const botUrl = bot && formatBotDeepLink(bot)
     const connectorLinks = [...this.pendingConnectorLinks.values()]
     this.pendingConnectorLinks.clear()
     const accessRequest = this.consumeAccessRequest()
@@ -153,7 +154,7 @@ export class DeepLinkState {
     const botShareId = this.consumeBotShare()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
-      ...(bot ? [formatBotDeepLink(bot)] : []),
+      ...(botUrl ? [botUrl] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
       ...(teamsItsMe ? [formatTeamsItsMeDeepLink(teamsItsMe)] : []),

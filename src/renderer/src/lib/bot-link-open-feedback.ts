@@ -78,6 +78,67 @@ export function sayNotOpened(
   }
 }
 
+/** Why a link pinned to one item on one computer opened nothing. */
+export type PinnedBotItemProblem =
+  | { kind: 'unpaired' }
+  /** A teammate's computer answered: what it shares doesn't reach that item. */
+  | { kind: 'not-shared' }
+  | {
+      kind: 'away' | 'update-needed' | 'refused' | 'missing' | 'agent-missing'
+      hostId: ExecutionHostId
+    }
+
+export function sayPinnedBotItemNotOpened(problem: PinnedBotItemProblem): void {
+  if (problem.kind === 'unpaired') {
+    toast.info(
+      translate(
+        'bots.deepLink.itemUnpaired',
+        "That link is for a computer this Orca isn't paired with."
+      )
+    )
+    return
+  }
+  if (problem.kind === 'not-shared') {
+    toast.info(
+      translate(
+        'bots.deepLink.itemNotOwner',
+        "This work is tracked in its owner's Orca. Only the agent's owner can open it."
+      )
+    )
+    return
+  }
+  const { kind, hostId } = problem
+  const host = hostNames([hostId])
+  switch (kind) {
+    case 'away':
+      sayUnreachable([hostId])
+      return
+    case 'update-needed':
+      sayNotOpened({ kind, hostIds: [hostId] })
+      return
+    case 'refused':
+      toast.info(
+        translate(
+          'bots.deepLink.itemRefused',
+          "{{host}} doesn't give this Orca access to that item.",
+          { host }
+        )
+      )
+      return
+    case 'missing':
+      toast.info(translate('bots.deepLink.itemMissingOn', "That item isn't on {{host}}.", { host }))
+      return
+    case 'agent-missing':
+      toast.info(
+        translate(
+          'bots.deepLink.itemAgentMissing',
+          "That item is on {{host}}, but its agent isn't listed there.",
+          { host }
+        )
+      )
+  }
+}
+
 /** How an item link's open ended: `unreachable` when its computer didn't answer, as opposed to
  *  answering that it has no such item; `cancelled` when a newer navigation took over meanwhile. */
 export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'

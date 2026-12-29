@@ -6,7 +6,7 @@ import {
 } from './connectors/connector-return-link-url'
 import { CONNECTOR_SOURCES, type ConnectorSource } from './connectors/external-conversation-link'
 
-/** `orca://bot/<botId>?conversation=<source>:<externalId>`, the "Open in Orca" link on bot thread posts; bare `orca://bot/<botId>` opens the bot's Home. `&botItem=<n>` opens that item instead. */
+/** `orca://bot/<botId>?conversation=<source>:<externalId>`, the "Open in Orca" link on bot thread posts; bare `orca://bot/<botId>` opens the bot's Home. `&botItem=<n>` opens that item instead, and with `&itemUid=<uid>&host=<fingerprint>` only that item on that computer. */
 export type BotDeepLink = {
   botId: string
   conversation?: { source: ConnectorSource; externalId: string }
@@ -15,7 +15,17 @@ export type BotDeepLink = {
   itemId?: string
   /** A piece of the bot's tracked work, by its number on the owner's computer (`&botItem=<n>`). */
   botItem?: number
+  pin?: BotItemPin
 }
+
+/** The one item a link opens, whatever has its number now, on the one computer it is on. */
+export type BotItemPin = {
+  itemUid: string
+  /** That computer's `peerFingerprint`, the same on both sides of a pairing. It grants nothing. */
+  host: string
+}
+
+export type PinnedBotItemLink = { botId: string; botItem: number; pin: BotItemPin }
 
 export { parseConnectorLinkUrl, type ConnectorLinkDeepLink, type ConnectorLinkSource }
 
@@ -35,7 +45,7 @@ export type BotDeepLinkOutcome =
   | ({ kind: 'access-request' } & BotAccessRequestDeepLink)
   | ({ kind: 'teams-its-me' } & TeamsItsMeDeepLink)
   | { kind: 'bot-share'; shareId: string }
-  | { kind: 'bot-item'; botId: string; botItem: number }
+  | { kind: 'bot-item'; botId: string; botItem: number; pin?: BotItemPin }
 
 const ACCESS_REQUEST_PATH = 'access-request'
 
@@ -43,6 +53,30 @@ const BOT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 // Matched exactly against stored links, never used as a path; bounded and printable only.
 const EXTERNAL_ID_PATTERN = /^[\x21-\x7e]{1,512}$/
 const BOT_ITEM_PATTERN = /^[1-9]\d{0,9}$/
+
+// The whole link, so nothing else can ride along. A host reads an all-digit uid as an item number.
+const PINNED_BOT_ITEM_LINK =
+  /^orca:\/\/bot\/([A-Za-z0-9_-]{1,128})\?botItem=([1-9]\d{0,9})&itemUid=(?!\d+&)([A-Za-z0-9_-]{1,128})&host=([A-Za-z0-9_-]{43})$/
+
+export function parsePinnedBotItemLink(value: string): PinnedBotItemLink | null {
+  const [, botId, botItem, itemUid, host] = PINNED_BOT_ITEM_LINK.exec(value) ?? []
+  return botId && itemUid && host && botId !== ACCESS_REQUEST_PATH
+    ? { botId, botItem: Number(botItem), pin: { itemUid, host } }
+    : null
+}
+
+/** Null when a part is missing or malformed: such a link would open nothing. */
+export function formatPinnedBotItemLink(
+  botId: string | undefined,
+  botItem: number | undefined,
+  pin: Partial<BotItemPin>
+): string | null {
+  if (!botId || !botItem || !pin.itemUid || !pin.host) {
+    return null
+  }
+  const link = `orca://bot/${botId}?botItem=${botItem}&itemUid=${pin.itemUid}&host=${pin.host}`
+  return parsePinnedBotItemLink(link) ? link : null
+}
 
 function isConnectorSource(value: string): value is ConnectorSource {
   return CONNECTOR_SOURCES.some((source) => source === value)
@@ -57,6 +91,10 @@ export function parseBotDeepLink(value: string): BotDeepLink | null {
   }
   if (url.protocol !== 'orca:' || url.host !== 'bot') {
     return null
+  }
+  // Never read as unpinned: its number may be another item's here.
+  if (url.searchParams.has('itemUid') || url.searchParams.has('host')) {
+    return parsePinnedBotItemLink(url.href)
   }
   const botId = url.pathname.match(/^\/([^/]+)\/?$/)?.[1]
   if (!botId || !BOT_ID_PATTERN.test(botId) || botId === ACCESS_REQUEST_PATH) {
@@ -94,13 +132,18 @@ export function parseBotDeepLink(value: string): BotDeepLink | null {
   }
 }
 
+/** Null for a pinned link that can't keep its pin: without it, the number may open another item. */
 export function formatBotDeepLink({
   botId,
   conversation,
   sessionId,
   itemId,
-  botItem
-}: BotDeepLink): string {
+  botItem,
+  pin
+}: BotDeepLink): string | null {
+  if (pin) {
+    return formatPinnedBotItemLink(botId, botItem, pin)
+  }
   const url = new URL(`orca://bot/${botId}`)
   if (conversation) {
     url.searchParams.set('conversation', `${conversation.source}:${conversation.externalId}`)

@@ -1,5 +1,6 @@
 // An agent's `[words](item:<n>)` in a chat whose home is a bot's or a group's: the words open that
 // item (botItemPanel picks the panel). In any other chat they stay plain words: no item opens there.
+// A link pinned to one item on one computer opens from any chat.
 // Likewise the exact links Orca gives a bot to its owner's settings (bot-work-intro.ts).
 import {
   createContext,
@@ -15,6 +16,7 @@ import {
   runBotItemLinkOpen,
   type BotItemLinkHome
 } from '@/components/bots/items/opening/bot-item-open'
+import { openPinnedBotItem } from '@/components/bots/items/opening/pinned-bot-item-open'
 import { openBotSettings, openBotWorkSettings } from '@/lib/bots/settings/bot-settings-open'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
@@ -26,6 +28,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
+import { parsePinnedBotItemLink, type PinnedBotItemLink } from '#shared/bot-deep-link'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { botItemReferenceNumber } from '../../../../../shared/bots/items/bot-item-references'
 import {
   BOT_WORK_TOPICS,
@@ -38,6 +42,8 @@ import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/nativ
 
 // Hast property sanitize must let through to the span renderer.
 const ITEM_PROPERTY = 'dataOrcaBotItem'
+// Raw HTML in a message can write the property too, but not this.
+const ITEM_MARK = `${createNonSecureContextUuid()} `
 const WORK_SETTINGS_PROPERTY = 'dataOrcaBotWorkSettings'
 
 type MarkdownNode = {
@@ -55,11 +61,12 @@ function markItemLinks(node: MarkdownNode): void {
       child.data = { hName: 'span', hProperties: { [WORK_SETTINGS_PROPERTY]: topic } }
       continue
     }
-    if (number === null) {
+    const pinned = child.type === 'link' && child.url && parsePinnedBotItemLink(child.url)
+    if (number === null && !pinned) {
       markItemLinks(child)
       continue
     }
-    child.data = { hName: 'span', hProperties: { [ITEM_PROPERTY]: String(number) } }
+    child.data = { hName: 'span', hProperties: { [ITEM_PROPERTY]: `${ITEM_MARK}${child.url}` } }
   }
 }
 
@@ -135,6 +142,20 @@ function WorkSettingsLink({ topic, children }: { topic: BotWorkTopic; children: 
   )
 }
 
+function PinnedItemLink({
+  link,
+  children
+}: {
+  link: PinnedBotItemLink
+  children: React.ReactNode
+}) {
+  return useBotsEnabled() ? (
+    <WordsLink onOpen={() => void openPinnedBotItem(link)}>{children}</WordsLink>
+  ) : (
+    <>{children}</>
+  )
+}
+
 type SpanProps = ComponentPropsWithoutRef<'span'> & ExtraProps
 
 /** Item links; `span` draws every other span (mentions, visuals). */
@@ -186,7 +207,12 @@ export function createNativeChatItemLinkExtension(
     if (topic) {
       return <WorkSettingsLink topic={topic}>{props.children}</WorkSettingsLink>
     }
-    const number = item === undefined ? null : botItemReferenceNumber(`item:${item}`)
+    const url = item?.startsWith(ITEM_MARK) ? item.slice(ITEM_MARK.length) : ''
+    const pinned = parsePinnedBotItemLink(url)
+    if (pinned) {
+      return <PinnedItemLink link={pinned}>{props.children}</PinnedItemLink>
+    }
+    const number = botItemReferenceNumber(url)
     return number === null ? (
       <Span {...props} />
     ) : (
