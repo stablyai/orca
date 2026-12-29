@@ -50,6 +50,7 @@ it('waits for Slack only once its page was opened', async () => {
   const first = await asked('left', { state: 'not_created' })
   expect(slackOrcaOpened('left', first, false)).toEqual(first)
   expect(slackOrcaStart(waiting, 'T1', 'left')).toMatchObject({ screen: 'first', link: null })
+  expect((await asked('left', waiting)).screen).toBe('first')
   expect(slackOrcaOpened('left', first, true)).toMatchObject({ screen: 'waiting', link: null })
   expect(slackOrcaStart(waiting, 'T1', 'left')).toMatchObject({ screen: 'waiting' })
 })

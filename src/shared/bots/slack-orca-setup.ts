@@ -132,20 +132,22 @@ export function slackOrcaStart(
 /** Slack's answer to a setup was a page to approve Orca on: what to say before it opens. */
 function slackOrcaLinkScreen(
   teamId: string,
-  { before, orca, unasked }: Pick<SettleOptions, 'before' | 'orca' | 'unasked'>
+  { botId, before, orca, unasked }: Pick<SettleOptions, 'botId' | 'before' | 'orca' | 'unasked'>
 ): SlackOrcaScreen {
   if (orca) {
     return orca.screen
   }
+  const place = before?.viaOrca?.find((entry) => entry.teamId === teamId)?.step
   if (unasked) {
     // The cloud says a cancelled approval as `adding`, so that Orca asks again.
-    const place = before?.viaOrca?.find((entry) => entry.teamId === teamId)?.step
     return place === 'adding' ? 'declined' : 'unopened'
   }
   // "Only once" holds where Orca is in none of their workspaces, not even waiting for an admin.
-  const first =
-    before && !before.viaOrca?.length && slackTeamState(before, teamId).state === 'not_created'
-  return first ? 'first' : 'unopened'
+  const left = place === 'waiting' && leftUnopened.get(leftKey(botId, teamId)) === 'first'
+  const known = before?.viaOrca?.some((entry) => !left || entry.teamId !== teamId)
+  return before && !known && slackTeamState(before, teamId).state === 'not_created'
+    ? 'first'
+    : 'unopened'
 }
 
 /** The step once Slack's page was asked for; one that didn't open keeps its link, to press again. */
