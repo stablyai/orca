@@ -77,7 +77,7 @@ it('keeps the only unsaved text when a newer clean snapshot covers the same diff
   releaseCombinedDiffView(inherited)
 })
 
-it('reads the files of a reopened tab again, which nobody watched while it was closed', () => {
+it('reads the changed files of a reopened tab again and keeps the review of a committed one', () => {
   const scope = (scopeId: string): CombinedDiffViewSuccession => ({
     scopeId,
     contentKey: 'unstaged',
@@ -89,19 +89,32 @@ it('reads the files of a reopened tab again, which nobody watched while it was c
     view: {
       entrySignature: '',
       gitStatusSignature: '',
-      sections: [loadedSection('changed.ts'), loadedSection('draft.ts', { dirty: true })],
+      sections: [
+        loadedSection('changed.ts'),
+        loadedSection('draft.ts', { dirty: true }),
+        loadedSection('committed.ts', { modifiedContent: 'reviewed' })
+      ],
       sectionHeights: {},
-      loadedIndices: [0, 1]
+      loadedIndices: [0, 1, 2]
     }
   })
   releaseCombinedDiffView(closed)
 
-  const reopened = claimCombinedDiffView('next', 'worktree', scope('next'))
+  const reopened = claimCombinedDiffView(
+    'next',
+    'worktree',
+    scope('next'),
+    (section) => section.path !== 'committed.ts'
+  )
   expect(readCombinedDiffViewMemory('next')).toMatchObject({
     scrollTop: 40,
     view: {
-      sections: [{ path: 'changed.ts' }, { path: 'draft.ts', dirty: true, baselineStale: true }],
-      loadedIndices: []
+      sections: [
+        { path: 'changed.ts' },
+        { path: 'draft.ts', dirty: true, baselineStale: true },
+        { path: 'committed.ts' }
+      ],
+      loadedIndices: [2]
     }
   })
   releaseCombinedDiffView(reopened)
