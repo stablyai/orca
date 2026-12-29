@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { HOST_TEST_LOCATION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_LOCATION,
+  HOST_TEST_NOW
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -215,7 +218,7 @@ it.each([
         ...(target.method === 'agent.launch'
           ? {
               target: { kind: 'existing', worktree },
-              operationId: mintAgentSessionOperationId(Date.now())
+              operationId: mintAgentSessionOperationId(HOST_TEST_NOW)
             }
           : {}),
         ...target.params
