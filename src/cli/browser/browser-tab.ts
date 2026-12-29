@@ -88,6 +88,13 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     if (split !== undefined && !isBrowserTabSplitDirection(split)) {
       throw new RuntimeClientError('invalid_argument', '--split must be right, left, down, or up')
     }
+    const onThisDevice = flags.has('on-this-device')
+    if (onThisDevice && (flags.has('headless') || client.isRemote)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--on-this-device opens the tab in the Orca desktop on this computer; leave out --headless, --environment and --pairing-code.'
+      )
+    }
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
@@ -100,6 +107,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         profileId,
         ...(split ? { split, ...(callerTabId ? { splitFromTabId: callerTabId } : {}) } : {}),
         ...(flags.has('headless') ? { placement: { kind: 'server' } } : {}),
+        ...(onThisDevice ? { placement: { kind: 'thisDevice' } } : {}),
         // A CLI has no screen, so a paired caller's default 'caller' audience would show it nowhere.
         ...(flags.has('focus') ? { activate: true, navigation: 'all' } : {})
       },

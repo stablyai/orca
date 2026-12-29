@@ -636,6 +636,9 @@
     },
     "request": {
       "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs.",
+      "pairedServerWorkspaceCreate": "This workspace runs on a paired server. Use that server's browser tabs, or pass --on-this-device to open the page on this computer's network.",
+      "wslHostNotRunning": "This workspace's WSL host is not running. Open the workspace in Orca to start it.",
+      "notOnThisDevice": "This workspace cannot open a tab on this device. Leave out --on-this-device to use its own browser setting.",
       "floatingWorkspaceDisabled": "Floating Workspace is disabled on this desktop."
     },
     "newTab": {

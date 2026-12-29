@@ -5,6 +5,10 @@ export type BrowserTabCreateRequest = {
   requestId: string
   url: string
   worktreeId?: string
+  /** The caller asked for this computer's network, so a paired host's workspace may take the page. */
+  onThisDevice?: boolean
+  /** With `onThisDevice`: the selector as typed, which may name a paired host's workspace. */
+  thisDeviceSelector?: string
   browserPageId?: string
   sessionProfileId?: string | null
   sessionPartition?: string
