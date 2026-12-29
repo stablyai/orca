@@ -1,7 +1,15 @@
 import { decodeMobileCanonicalBase64 } from './mobile-paired-e2ee-primitives'
 
-// Opt into our react-native patch: binary messages then arrive as `{ base64 }`, skipping base64-js.
+// Opt into our react-native patch (`{ base64 }`, skipping base64-js) and request ArrayBuffer frames
+// on web sockets so binary messages hit `websocketPayloadToUint8Sync` without async Blob reads.
 export function receiveBinaryAsBase64(socket: WebSocket): WebSocket {
+  if ('binaryType' in socket && socket.binaryType !== 'arraybuffer') {
+    try {
+      socket.binaryType = 'arraybuffer'
+    } catch {
+      // Ignore read-only or mock sockets that reject binaryType writes.
+    }
+  }
   return Object.assign(socket, { orcaBinaryAsBase64: true })
 }
 
