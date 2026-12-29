@@ -1,3 +1,4 @@
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { threadChatSurface } from './thread-surface'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -58,10 +59,11 @@ export type ThreadClose = {
 
 export async function prepareThreadClose(
   thread: SidebarThread,
-  record: SavedThread
+  record: SavedThread,
+  mode?: 'unsaved-worker'
 ): Promise<ThreadClose> {
   const whenEmptied = captureWorkspaceEmptiedReaction(record.workspace)
-  const plan = await planThreadClose(thread, record)
+  const plan = await planThreadClose(thread, record, mode === 'unsaved-worker')
   return {
     ...plan,
     async close(assertCurrent) {
@@ -74,7 +76,11 @@ export async function prepareThreadClose(
   }
 }
 
-async function planThreadClose(thread: SidebarThread, record: SavedThread): Promise<ThreadClose> {
+async function planThreadClose(
+  thread: SidebarThread,
+  record: SavedThread,
+  unsavedWorker: boolean
+): Promise<ThreadClose> {
   const { host, workspace, chat, pendingClose } = record
   const target = chat
     ? structuredAgentSessionTargetForHost(host)
@@ -110,8 +116,12 @@ async function planThreadClose(thread: SidebarThread, record: SavedThread): Prom
     const observed = tab()?.hostTabId
     const prior = pendingClose?.kind === 'chat' ? pendingClose : undefined
     const tabId = prior ? prior.tabId : observed
-    const check = () => {
-      if (tab()?.hostTabId !== observed || (observed && observed !== tabId)) {
+    const check = (allowMissing = false) => {
+      const current = tab()?.hostTabId
+      if (allowMissing && !current) {
+        return
+      }
+      if (current !== observed || (observed && observed !== tabId)) {
         throw new Error('Thread tab changed')
       }
     }
@@ -130,13 +140,19 @@ async function planThreadClose(thread: SidebarThread, record: SavedThread): Prom
           return false
         }
         // A reopened chat has the same session ID but a different host tab.
-        let retired = false
+        let retired = unsavedWorker && !tabId
+        const assertCurrent = () => {
+          beforeSend()
+          if (unsavedWorker) {
+            check(retired)
+          }
+        }
         if (prior || (remote && !tabId)) {
           const snapshot = await callRuntimeRpc(
             target,
             'session.tabs.list',
             { worktree: toRuntimeWorktreeSelector(workspace) },
-            options
+            unsavedWorker ? { ...options, beforeSend: assertCurrent } : options
           )
           check()
           if (
@@ -155,7 +171,7 @@ async function planThreadClose(thread: SidebarThread, record: SavedThread): Prom
           }
         }
         const send = () => {
-          beforeSend()
+          assertCurrent()
           stopStructuredAgentSessionSends(chat)
         }
         if (tabId || retired) {
@@ -170,11 +186,20 @@ async function planThreadClose(thread: SidebarThread, record: SavedThread): Prom
                 reason: 'user',
                 ...(retired ? { retiredChatSessionId: chat } : {})
               },
-              { ...options, beforeSend: retired ? beforeSend : send }
+              { ...options, beforeSend: retired ? assertCurrent : send }
             )
-          const result = remote
-            ? await closeTab()
-            : await withLocalSessionTabCloseOwner(workspace, originalTab, closeTab)
+          const closeOriginal = () =>
+            remote ? closeTab() : withLocalSessionTabCloseOwner(workspace, originalTab, closeTab)
+          let result
+          try {
+            result = await closeOriginal()
+          } catch (error) {
+            if (!unsavedWorker || retired || !hasRuntimeRpcErrorCode(error, 'tab_not_found')) {
+              throw error
+            }
+            retired = true
+            result = await closeOriginal()
+          }
           // A delegated or refused close can also return closed: true.
           if (
             result?.closed !== true ||
@@ -183,6 +208,15 @@ async function planThreadClose(thread: SidebarThread, record: SavedThread): Prom
             (retired && result.agentStopped !== true)
           ) {
             return false
+          }
+          if (unsavedWorker && retired) {
+            const remaining = tab()
+            if (!remaining || remaining.hostTabId !== observed) {
+              return !remaining
+            }
+            await refresh()
+            await waitForClose(() => tab()?.hostTabId === observed)
+            return !tab()
           }
         } else {
           const result = await callRuntimeRpc(

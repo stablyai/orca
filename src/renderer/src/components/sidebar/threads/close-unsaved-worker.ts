@@ -2,16 +2,10 @@ import {
   activityTabHostsOf,
   resolveActivityExecutionHostId
 } from '@/lib/workspace/activity/activity-tab-hosts'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
-import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { prepareThreadClose } from './close-thread'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import { describe, type SavedThread, type SidebarThread } from './thread-record'
@@ -29,21 +23,6 @@ function runsElsewhere({ paneKey, tab }: SidebarThread, { chat, host, workspace 
   return owner !== undefined && owner !== host && !(chat && owner === LOCAL_EXECUTION_HOST_ID)
 }
 
-/** The window can still hold a chat tab its host no longer lists. The chat is closed by its session then. */
-async function closeUnlistedChat(chat: string, host: ExecutionHostId): Promise<boolean> {
-  const target = structuredAgentSessionTargetForHost(host)
-  if (!target) {
-    return false
-  }
-  const result = await callRuntimeRpc(
-    target,
-    'agentSession.close',
-    { sessionId: chat },
-    { timeoutMs: 15000 }
-  )
-  return result?.ok === true
-}
-
 /** Closes a worker listed only because it needs an answer, which history has no record of. */
 export async function prepareUnsavedWorkerClose(thread: SidebarThread): Promise<{
   rowOnly: boolean
@@ -56,37 +35,42 @@ export async function prepareUnsavedWorkerClose(thread: SidebarThread): Promise<
   }
   const { chat, host, workspace } = record
   const stale = createThreadOwnerChangeCheck(host)
-  const turn = () => useAppStore.getState().agentStatusByPaneKey.get(paneKey)?.turnStartedAt
+  const turn = () => {
+    const entry = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
+    return entry?.turnStartedAt ?? entry?.stateStartedAt
+  }
   const startedAt = turn()
+  const changed = () => stale() || turn() !== startedAt || runsElsewhere(thread, record)
   // Nothing is left to close or open once the worktree and its tab are both gone.
   const rowOnly =
     !(chat && host === LOCAL_EXECUTION_HOST_ID) &&
     !threadSurface(paneKey, record) &&
     worktreeCatalogConfirmsAbsence(useAppStore.getState(), workspace, host)
-  const plan = rowOnly ? null : await prepareThreadClose(thread, record)
+  const plan = rowOnly ? null : await prepareThreadClose(thread, record, 'unsaved-worker')
   return {
     rowOnly,
     async close() {
-      if (stale() || turn() !== startedAt) {
+      if (changed()) {
         return 'changed'
       }
-      const closed =
-        !plan ||
-        (await plan
-          .close(() => {
-            if (stale()) {
-              throw new Error('Worker owner changed before close')
-            }
+      if (plan) {
+        const closed = await plan.close(() => {
+          if (changed()) {
+            throw new Error('Worker changed before close')
+          }
+          if (!chat) {
             plan.check()
-          })
-          .catch((error: unknown) => {
-            if (!chat || stale() || !hasRuntimeRpcErrorCode(error, 'tab_not_found')) {
-              throw error
-            }
-            return closeUnlistedChat(chat, host)
-          }))
-      if (!closed || stale()) {
-        return 'failed'
+          }
+        })
+        if (!closed || stale()) {
+          return 'failed'
+        }
+        if (turn() === undefined) {
+          return 'closed'
+        }
+        if (changed()) {
+          return 'changed'
+        }
       }
       // Closing a tab the window already lost clears no row. A chat keeps its read marks for reopening.
       if (chat) {
