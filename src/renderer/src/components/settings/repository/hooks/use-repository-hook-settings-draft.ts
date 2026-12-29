@@ -3,7 +3,7 @@ import type {
   RepoHookSettings,
   RepoHookSettingsChanges
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { applyHookSettingsChanges } from '../../../../../../shared/workspace-setup/repo-hook-settings-defaults'
+import { applyHookSettingsChanges } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import {
@@ -12,6 +12,14 @@ import {
   type HookSettingsPolicyDraft,
   type LocalHookName
 } from './repository-hook-settings-draft'
+
+const HOOK_SETTINGS_FIELDS = [
+  'setup',
+  'archive',
+  'setupRunPolicy',
+  'setupAgentStartupPolicy',
+  'commandSourcePolicy'
+] as const satisfies readonly (keyof RepoHookSettingsChanges)[]
 
 /** Resolves false when the save failed. */
 export type SaveHookSettings = (
@@ -77,7 +85,7 @@ export function useRepositoryHookSettingsDraft({
       }
       if ((await persistHookSettings(hookSettingsDraftRef.current, sent)) !== false) {
         // An edit made meanwhile stays unsaved.
-        for (const key of Object.keys(sent) as (keyof RepoHookSettingsChanges)[]) {
+        for (const key of HOOK_SETTINGS_FIELDS) {
           if (unsaved[key] === sent[key]) {
             delete unsaved[key]
           }
