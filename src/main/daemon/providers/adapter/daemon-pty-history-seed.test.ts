@@ -1,5 +1,5 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import type * as WindowsRetryFileOperations from '#shared/file-write/windows-ret
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { getHistorySessionDirName } from '../../history/storage/history-paths'
+import { encodeLogBatch } from '../../history/storage/terminal-history-log'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -239,4 +240,59 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       /ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT.*THIRD-OUTPUT/
     )
   })
+
+  it.each([
+    [
+      'a record a crash cut off',
+      encodeLogBatch(1, [{ kind: 'output', data: 'TORN' }]).subarray(0, -7)
+    ],
+    ['garbage', Buffer.alloc(64, 7)]
+  ])(
+    'keeps every readable old row over two restarts after %s at the end of the log',
+    async (_, tail) => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-damaged-restart-'))
+      dir = root
+      const historyPath = join(root, 'history')
+      let shell = controllableSubprocess()
+      const restart = async (run: string): Promise<DaemonPtyAdapter> => {
+        adapter?.dispose()
+        await server?.shutdown()
+        const runDir = join(root, run)
+        mkdirSync(runDir)
+        const socketPath = getDaemonSocketPath(runDir)
+        const tokenPath = join(runDir, 'daemon.token')
+        server = new DaemonServer({
+          socketPath,
+          tokenPath,
+          spawnSubprocess: () => (shell = controllableSubprocess()).handle,
+          hostTerminalLedgerDir: join(runDir, 'terminals')
+        })
+        await server.start()
+        return (adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath }))
+      }
+      const pane = { sessionId: 'pane', cols: 80, rows: 24 }
+      const printAndSleep = async (from: DaemonPtyAdapter, text: string): Promise<void> => {
+        shell.emit(`${text}\r\n`)
+        await expect
+          .poll(async () => (await from.getBufferSnapshot('pane'))?.data ?? '')
+          .toContain(text)
+        await from.shutdown('pane', { keepHistory: true, immediate: true })
+      }
+      const first = await restart('1')
+      await first.spawn({ ...pane, isNewSession: true })
+      // More rows than the daemon keeps itself.
+      shell.emit(Array.from({ length: 3000 }, (_row, i) => `ROW-${i}-\r\n`).join(''))
+      await printAndSleep(first, 'FIRST-OUTPUT')
+      appendFileSync(join(historyPath, getHistorySessionDirName('pane'), 'output.log'), tail)
+
+      const second = await restart('2')
+      await second.spawn(pane)
+      await printAndSleep(second, 'SECOND-OUTPUT')
+
+      const third = await restart('3')
+      expect((await third.spawn(pane)).coldRestore?.scrollback).toMatch(
+        /ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT[^]*SECOND-OUTPUT/
+      )
+    }
+  )
 })

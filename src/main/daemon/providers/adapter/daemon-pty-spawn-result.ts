@@ -36,7 +36,7 @@ type SpawnResultParts = {
   needs: CheckpointNeeds
   focusTracker: Pick<DaemonPtyFocusTracker, 'forget'>
   recovery: Pick<DaemonPtyDaemonRecovery, 'clearSessionAwaitingRecovery'>
-  coldRestores: Pick<DaemonPtyColdRestores, 'keep' | 'recoverForSpawn'>
+  coldRestores: Pick<DaemonPtyColdRestores, 'keep' | 'recoverForSpawn' | 'saveOnDamagedFiles'>
   pendingSpawns: Pick<DaemonPtyPendingSpawns, 'resultForExitBeforeSpawnReply'>
   requests: Pick<DaemonPtySpawnRequest, 'createOrAttachSpawn'>
   snapshots: Pick<DaemonPtyBufferSnapshots, 'overlayDurableRestoreSnapshot'>
@@ -223,11 +223,22 @@ export class DaemonPtySpawnResult {
       // Preserve existing recovery bytes until the revived generation can safely re-anchor history.
       if (historyManager && !historyRecovery.identityChanged) {
         const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-        if (historyRecovery.unreadableSessionId === sessionId) {
+        const size = { cwd: effectiveCwd ?? '', cols: effectiveCols, rows: effectiveRows }
+        if (
+          coldRestore &&
+          coldRestores.saveOnDamagedFiles(
+            sessionId,
+            result,
+            historyRecovery,
+            recoveryFreeze,
+            coldRestore,
+            size
+          )
+        ) {
+          // Its first full save replaces the damaged files.
+        } else if (historyRecovery.unreadableSessionId === sessionId) {
           await historyManager.openSession(sessionId, {
-            cwd: effectiveCwd ?? '',
-            cols: effectiveCols,
-            rows: effectiveRows,
+            ...size,
             ...(recoveryFreeze ? { recoveryFreeze } : {}),
             quarantineUnreadableRecovery: true
           })

@@ -9,6 +9,7 @@ import {
 } from '../../history/restoration/cold-restore-payload-cache'
 import { markMemorySeededForCheckpoint } from '../../history/seed-transfer/terminal-history-seed-segments'
 import type { HistoryManager } from '../../history/storage/history-manager'
+import type { HistoryRecoveryFreeze } from '../../history/storage/terminal-history-recovery-quarantine'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 
 type ColdRestoresParts = {
@@ -17,6 +18,8 @@ type ColdRestoresParts = {
   needs: CheckpointNeeds
   markSessionDirty: (sessionId: string) => void
 }
+
+type SessionSize = { cwd: string; cols: number; rows: number }
 
 /** Recovered screens kept until their panes have painted them. */
 export class DaemonPtyColdRestores {
@@ -36,7 +39,7 @@ export class DaemonPtyColdRestores {
     sessionId: string,
     result: CreateOrAttachResult,
     historyRecovery: HistoryRecoveryContext,
-    size: { cwd: string; cols: number; rows: number }
+    size: SessionSize
   ) {
     const cached = this.cache.resolveSpawn(
       sessionId,
@@ -50,26 +53,17 @@ export class DaemonPtyColdRestores {
     if (this.parts.historyManager && !historyRecovery.identityChanged) {
       const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
       if (
-        historyRecovery.unreadableSessionId === sessionId &&
-        result.isNew &&
-        historyRecovery.damaged &&
-        recoveryFreeze &&
-        // A save without the old screen would replace the old text with new output only.
-        result.historySeeded === true &&
-        cached.kind === 'cold'
+        cached.kind === 'cold' &&
+        this.saveOnDamagedFiles(
+          sessionId,
+          result,
+          historyRecovery,
+          recoveryFreeze,
+          cached.payload,
+          size
+        )
       ) {
-        // Without this the new shell's output would never be saved.
-        this.parts.historyManager.replaceDamagedSession(sessionId, recoveryFreeze, size)
-        if (this.parts.historyManager.hasWriter(sessionId)) {
-          this.parts.needs.sleptScreens.set(sessionId, sleptScreenOf(cached.payload))
-          // Saved even if the shell stays silent: only the window still has the old screen.
-          markMemorySeededForCheckpoint(
-            sessionId,
-            this.parts.needs.full,
-            this.parts.needs.lastFullAt,
-            this.parts.markSessionDirty
-          )
-        }
+        // Its first full save replaces the damaged files.
       } else if (historyRecovery.unreadableSessionId === sessionId) {
         this.parts.historyManager.suspendSession(sessionId, recoveryFreeze)
       } else {
@@ -82,6 +76,36 @@ export class DaemonPtyColdRestores {
       }
     }
     return cached
+  }
+
+  /** Saves a new shell on its whole old screen; false when that screen or the files don't allow it. */
+  saveOnDamagedFiles(
+    sessionId: string,
+    result: Pick<CreateOrAttachResult, 'isNew' | 'historySeeded'>,
+    historyRecovery: HistoryRecoveryContext,
+    recoveryFreeze: HistoryRecoveryFreeze | undefined,
+    screen: ColdRestorePayload,
+    size: SessionSize
+  ): boolean {
+    const { historyManager, needs, markSessionDirty } = this.parts
+    if (
+      !historyManager ||
+      historyRecovery.unreadableSessionId !== sessionId ||
+      !historyRecovery.damaged ||
+      !recoveryFreeze ||
+      !result.isNew ||
+      // A save without the old screen would replace the old text with new output only.
+      result.historySeeded !== true
+    ) {
+      return false
+    }
+    historyManager.replaceDamagedSession(sessionId, recoveryFreeze, size)
+    if (historyManager.hasWriter(sessionId)) {
+      needs.sleptScreens.set(sessionId, sleptScreenOf(screen))
+      // Saved even if the shell stays silent: only the window still has the old screen.
+      markMemorySeededForCheckpoint(sessionId, needs.full, needs.lastFullAt, markSessionDirty)
+    }
+    return true
   }
 
   keep(sessionId: string, payload: ColdRestorePayload): void {
