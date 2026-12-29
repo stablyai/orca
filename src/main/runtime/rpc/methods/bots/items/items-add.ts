@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import type { BotItemsAddParams } from '../../../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { BOT_ITEM_LIMITS } from '../../../../../../shared/bots/items/bot-items'
+import { botItemHandoffMailId } from '#shared/bots/items/bot-item-note-runs'
 import { botItemRequestMail } from '../../../../../bots/items/bot-items-mail-text'
 import {
   assertBotItemAddable,
@@ -15,6 +16,7 @@ import {
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../../../core'
+import { decideBotWorkIntro } from '../work-intro'
 import type { BotItemWriter } from './items-caller'
 import { readBotTurnStart } from '../../orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
@@ -37,12 +39,14 @@ export async function addItem(
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const writer = writerOf(params, context)
+  // Before the first item is there, which would read as earlier use.
+  await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
-    ? botNamed(params.forBot, writer.bot, runtime.bots.list())
+    ? botNamed(params.forBot, writer.bot, runtime.parts.bots.records.list())
     : writer.bot
   const fields = {
     title: params.title,
@@ -75,7 +79,7 @@ export async function addItem(
   const sent = await sendItemRequest(context, {
     type: 'handoff',
     to,
-    messageId: `msg_item_${uid.replaceAll('-', '')}`,
+    messageId: botItemHandoffMailId(uid),
     ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
   })
   try {
@@ -119,7 +123,7 @@ async function turnStart(
   try {
     const { place, actsFor, slackOrigin } = await readBotTurnStart(
       context.runtime,
-      context.runtime.getOrchestrationDb(),
+      context.runtime.parts.orchestration.getOrchestrationDb(),
       writer.sessionId,
       writer.actor.chatId,
       writer.bot.id
@@ -164,7 +168,7 @@ export async function sendItemRequest(
   }
 ): Promise<{ landed: string; nudge: () => void }> {
   const { runtime } = context
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const caller = sessionCallerOf(context.orchestrationCaller)
   if (!caller) {
     throw new BotItemError('invalid_argument', "Run this from the bot's chat.")

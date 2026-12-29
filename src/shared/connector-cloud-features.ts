@@ -123,6 +123,10 @@ export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
  *  it. */
 export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 
+/** The cloud reads an answered prompt's `closed`. Its own constant, as the cloud's contract keeps
+ *  it. */
+export const CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE = 'prompts.closed'
+
 /** This Orca takes a send's `resume` (Resume on a failed turn's status). Its own constant, as the
  *  cloud's contract keeps it. */
 export const CONNECTOR_RESUME_FEATURE = 'resume'
@@ -139,6 +143,10 @@ export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
 /** Listed only for an account Teams is switched on for: without it this Orca asks, sends and shows
  *  nothing of Teams. Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
+
+/** False while nobody can say. */
+export const listsTeams = (cloudFeatures: ReadonlySet<string> | null | undefined): boolean =>
+  cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) === true
 
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'

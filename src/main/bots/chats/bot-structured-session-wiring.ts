@@ -23,6 +23,11 @@ import {
   sessionMcpLaunchTools
 } from '../../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../../mcp-servers/session-host-mcp-delivery'
+import {
+  botWorkChoices,
+  type BotWorkChoiceDefaults,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
 import { createBotTurnContext } from '../turns/bot-turn-context'
 import type { TurnEndedVerdict } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from '../turns/bot-turn-rows'
@@ -70,7 +75,8 @@ export function botStructuredSessionWiring(
       getBots: () => readonly Bot[]
       getRepos: () => readonly Repo[]
       getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
-        NewChatPermissionSettings
+        NewChatPermissionSettings &
+        BotWorkChoiceDefaults
     } & BotProjectRuntimeEnvStore
     /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
     bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared'>
@@ -99,6 +105,8 @@ export function botStructuredSessionWiring(
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
     /** Connected iMessage bot id on this host, if paired. */
     imessageBotId?: () => string | null
+    /** Whether Orca Cloud lists Teams for this host's account. */
+    cloudHasTeams?: () => boolean
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
   }
@@ -126,6 +134,14 @@ export function botStructuredSessionWiring(
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots())
   const botById = (botId: string) => lookup.byId(botId)
+  const withChoices = (bot: Bot) => ({
+    ...bot,
+    choices: botWorkChoices(bot, deps.store().getSettings?.())
+  })
+  const rulesOwner = (botId: string) => {
+    const bot = botById(botId)
+    return bot ? withChoices(bot) : null
+  }
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
   const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
@@ -143,7 +159,11 @@ export function botStructuredSessionWiring(
   })
   const launchScans = new Map<
     string,
-    { ids: readonly string[] | null; disabled?: ReadonlySet<string> }
+    {
+      ids: readonly string[] | null
+      disabled?: ReadonlySet<string>
+      codeWork: BotWorkChoices['codeWork']
+    }
   >()
   const offlineSkills = createOfflineSkillsNotes()
   const launchedTools = createSessionLaunchedToolsStore()
@@ -159,7 +179,8 @@ export function botStructuredSessionWiring(
     localBotHomeFilesystem,
     botFirstRun(botById, (botId) => deps.bots.endFirstRun(botId)),
     deps.chats,
-    (sessionId, message) => deps.work.turnNote(sessionId, message),
+    (sessionId, message) =>
+      deps.work.turnNote(sessionId, message, (botId) => rulesOwner(botId)?.choices),
     deps.bots.memory,
     {
       projects: (botId) => {
@@ -170,12 +191,19 @@ export function botStructuredSessionWiring(
       launchScanned: (sessionId) => launchScans.get(sessionId)?.ids ?? null,
       disabledSkills: (id) => disabledOf(botById(id)),
       launchDisabledSkills: (sessionId) => launchScans.get(sessionId)?.disabled,
+      codeWork: (botId) => rulesOwner(botId)?.choices.codeWork,
+      launchCodeWork: (sessionId) => launchScans.get(sessionId)?.codeWork,
       listed: async (botId, projects, sessionId, forWorker) => {
         const store = deps.store()
         const disabled = disabledOf(botById(botId), store)
+        const owner = rulesOwner(botId)
+        if (!owner) {
+          return null
+        }
+        const { codeWork } = owner.choices
         const list = async () => {
           const linked = await linkedSkillListing(projects, store.getRepos(), disabled)
-          return linkedSkillsSection({ projects: linked, forWorker }, linked)
+          return linkedSkillsSection({ projects: linked, forWorker, codeWork }, linked)
         }
         if (!liveSkills.has(sessionId)) {
           return list()
@@ -195,14 +223,14 @@ export function botStructuredSessionWiring(
         }
         const { linked, unread } = synced
         assertLinkedSkillsRead(unread)
-        return linkedSkillsSection({ ...linked, forWorker }, [], true)
+        return linkedSkillsSection({ ...linked, forWorker, codeWork }, [], true)
       }
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId) ?? null,
+    rulesOwner,
     undefined,
-    botTurnChatApps(botById, deps.imessageBotId)
+    botTurnChatApps(botById, deps)
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -222,13 +250,20 @@ export function botStructuredSessionWiring(
       disabled
     )
     // An unread project counts as not scanned, so a turn lists it once its distro runs.
-    return { linked, ids: ids.filter((id) => !unread.includes(id)), disabled, offline }
+    return {
+      linked: { ...linked, codeWork: withChoices(bot).choices.codeWork },
+      ids: ids.filter((id) => !unread.includes(id)),
+      disabled,
+      offline
+    }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
   const sessionInstructions = createBotSessionInstructionsResolver(turnContext, deps)
   return {
-    resolveSessionInstructions: (record, ...launch) =>
-      sessionInstructions(ownSkills.noteSession(record), record, ...launch),
+    resolveSessionInstructions: (record, ...launch) => {
+      const bot = ownSkills.noteSession(record)
+      return sessionInstructions(bot ? withChoices(bot) : null, record, ...launch)
+    },
     resolveSessionEnv: (record, launch) =>
       resolveBotSessionEnv(botOfRecord(record), deps.store(), record.provider, launch),
     // The agent turned its roots down after launch: its next turn gets the list.
@@ -300,7 +335,8 @@ export function botStructuredSessionWiring(
       try {
         const { linked, ids, disabled, offline } = await syncLinkedSkills(bot)
         offlineSkills.launched(record.sessionId, bot.name, offline)
-        launchScans.set(record.sessionId, { ids: ids.length > 0 ? ids : null, disabled })
+        const { codeWork } = linked
+        launchScans.set(record.sessionId, { ids: ids.length > 0 ? ids : null, disabled, codeWork })
         if (LIVE_SKILLS_PROVIDERS.has(record.provider)) {
           liveSkills.add(record.sessionId)
         } else {

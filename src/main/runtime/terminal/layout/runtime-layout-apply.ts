@@ -182,6 +182,7 @@ export async function applyWindowLayoutCommand(
     workspace,
     tabId,
     leafId,
+    equalize: command.equalize ?? store.getSettings().terminalEqualizeSplits !== false,
     userPaneClose: true as const
   }
   const { onUserPaneClose } = followUps

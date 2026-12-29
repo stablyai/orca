@@ -5,7 +5,12 @@ export function createWslReadLimit(total: number, perDistro: number, localUpload
   const reads = new PrioritySemaphore(total)
   const distros = new Map<
     string,
-    { slots: PrioritySemaphore; users: number; starts?: PrioritySemaphore }
+    {
+      slots: PrioritySemaphore
+      users: number
+      starts?: PrioritySemaphore
+      background?: PrioritySemaphore
+    }
   >()
 
   async function withSlot<T>(
@@ -13,18 +18,25 @@ export function createWslReadLimit(total: number, perDistro: number, localUpload
     read: () => Promise<T>,
     signal?: AbortSignal,
     reserve?: (yieldDistro: () => void) => Promise<(() => void) | undefined>,
-    onGrant?: () => void
+    onGrant?: () => void,
+    background = false
   ): Promise<T> {
     const key = distro?.toLowerCase() ?? ''
     const limit = !key && localUploads ? localUploads : perDistro
     const group = distros.get(key) ?? { slots: new PrioritySemaphore(limit), users: 0 }
     distros.set(key, group)
     group.users++
+    let releaseBackground: (() => void) | undefined
     let releaseStart: (() => void) | undefined
     let releaseDistro: (() => void) | undefined
     let releaseGate: (() => void) | undefined
     let releaseGlobal: (() => void) | undefined
     try {
+      // One background contender per distro leaves space in the FIFO for clicks and drive lookups.
+      if (background) {
+        group.background ??= new PrioritySemaphore(1)
+        releaseBackground = await group.background.acquire(0, signal)
+      }
       if (reserve) {
         group.starts ??= new PrioritySemaphore(1)
         releaseStart = await group.starts.acquire(0, signal)
@@ -62,6 +74,7 @@ export function createWslReadLimit(total: number, perDistro: number, localUpload
       releaseGate?.()
       releaseDistro?.()
       releaseStart?.()
+      releaseBackground?.()
       if (--group.users === 0) {
         distros.delete(key)
       }
