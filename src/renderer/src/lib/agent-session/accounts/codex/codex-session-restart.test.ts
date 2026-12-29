@@ -13,7 +13,13 @@ const accounts = ['A', 'B', 'C'].map((id) => ({ id, email: id }))
 let selected: string | null
 let answers: 'with account' | 'without account' | 'none'
 
-function switchTo(next: string | null, from = selected): Promise<void> {
+function switchTo(
+  next: string | null,
+  account: Pick<Parameters<typeof markLiveCodexSessionsForRestart>[0], 'owner' | 'target'> = {
+    owner: { kind: 'environment', environmentId: 'server' }
+  }
+): Promise<void> {
+  const from = selected
   selected = next
   return markLiveCodexSessionsForRestart({
     previousAccountId: from,
@@ -21,7 +27,7 @@ function switchTo(next: string | null, from = selected): Promise<void> {
     nextAccountId: next,
     nextAccountLabel: next ?? 'System default',
     accounts,
-    owner: { kind: 'environment', environmentId: 'server' }
+    ...account
   })
 }
 
@@ -47,6 +53,7 @@ beforeEach(() => {
   useAppStore.setState({
     codexRestartNoticeByPtyId: {},
     pendingPaneAccountRestarts: {},
+    runtimeEnvironments: [],
     tabsByWorktree: {
       wt: [
         {
@@ -87,6 +94,34 @@ it('names the real account when this window missed a switch', async () => {
   await switchTo('C')
   expect(shown()).toBe('A > C')
   await switchTo('B')
+  expect(shown()).toBe('A > B')
+})
+
+it('keeps asking on a WSL host, whose accounts are this computer’s', async () => {
+  vi.mocked(processInspection.inspectRuntimeTerminalProcess).mockResolvedValue({
+    foregroundProcess: 'codex',
+    hasChildProcesses: true,
+    codexAccount: { launchId: null, selectedId: null }
+  })
+  useAppStore.setState({
+    runtimeEnvironments: [
+      {
+        id: 'server',
+        name: 'Ubuntu',
+        createdAt: 1,
+        updatedAt: 1,
+        lastUsedAt: null,
+        runtimeId: null,
+        endpoints: [],
+        preferredEndpointId: 'e',
+        orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 1 }
+      }
+    ]
+  })
+  await switchTo('B', {
+    owner: { kind: 'local' },
+    target: { runtime: 'wsl', wslDistro: 'Ubuntu' }
+  })
   expect(shown()).toBe('A > B')
 })
 

@@ -121,7 +121,8 @@ async function publishLiveCodexSessionRestartNotices(
         return []
       }
       // Only the server's record may end the question; what this window saw is a guess.
-      if (scan.serverAccount) {
+      // A WSL host's accounts are this computer's, so its own record says nothing.
+      if (scan.serverAccount && !isLocalCodexSelectionLaneKey(scan.laneKey)) {
         const { launchId, selectedId } = scan.serverAccount
         const { codexRestartNoticeByPtyId, clearCodexRestartNotice } = useAppStore.getState()
         const shown = codexRestartNoticeByPtyId[scan.ptyId]

@@ -203,7 +203,10 @@ export const TERMINAL_QUERY_METHODS = [
       ) {
         return { process }
       }
-      const codexAccount = await runtime.parts.queries.readTerminalCodexAccount(params.terminal)
+      const codexAccount = await runtime.parts.queries
+        .readTerminalCodexAccount(params.terminal)
+        // The terminal may be replaced meanwhile; the finished inspection still stands.
+        .catch(() => null)
       return { process: codexAccount ? { ...process, codexAccount } : process }
     }
   }),

@@ -37,14 +37,17 @@ export async function inspectTerminalProcess(
   return { foregroundProcess, hasChildProcesses }
 }
 
-/** Null unless this host recorded the account when the terminal started. */
+/** Null unless this host owns the accounts (a WSL host does not) and recorded one when the terminal started. */
 export async function readTerminalCodexAccount(
   { records, host }: Pick<TerminalQueriesDeps, 'records' | 'host'>,
   handle: string
 ): Promise<TerminalCodexAccount | null> {
+  if (!host.store || !host.accounts.hostAccountSelection('codex')) {
+    return null
+  }
   const ptyId = records.resolveLiveLeafForHandle(handle)?.ptyId
   const record = ptyId ? await readCodexPaneAccount(ptyId) : undefined
-  return record && host.store
+  return record
     ? {
         launchId: record.accountId,
         selectedId: selectedAccountForPane(record, host.store.getSettings())
