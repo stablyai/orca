@@ -94,6 +94,7 @@ it.each(['update', 'mount'])(
       unregister()
     }
 
+    expect(editorInstance.getSelection()?.toString()).toBe('[2,1 -> 3,1]')
     split.trigger('keyboard', 'deleteLeft', {})
 
     expect(model.getValue()).toBe('requests\nruff\n')
