@@ -28,11 +28,13 @@ import {
   type ReplyFileLinkReader
 } from './files/terminal-reply-file-links'
 import { createTerminalHandleLinkProvider } from './handles/terminal-handle-links'
+import { createTerminalAppSchemeLinkProvider } from './terminal-app-scheme-link-provider'
 import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkifier-click-priming'
 import { installTerminalLinkPointerGesture } from './gestures/terminal-link-pointer-gesture'
 import { terminalUrlHovers } from '@/lib/pane-manager/terminal-links/terminal-url-hover'
 import { installHttpLinkClickFallback } from './http/terminal-url-link-hit-testing'
-import { handleOscLink } from './terminal-osc-link-routing'
+import { handleOscLink, opensExternalApp } from './terminal-osc-link-routing'
+import { getTerminalExternalAppOpenHint } from './terminal-link-open-hints'
 import { resolveTerminalOscLinkText } from '../../../../../shared/terminal/links/recover-truncated-osc-link'
 import { refreshLocalHostnameForLink } from './terminal-local-hostname'
 import { copyTerminalSelectionFromUserInput } from '../clipboard/terminal-selection-copy'
@@ -108,10 +110,18 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
   const pathLinks = pane.terminal.registerLinkProvider(
     createFilePathLinkProvider(pane.id, linkDeps, fileOpenLinkHint)
   )
+  const appSchemeLinks = pane.terminal.registerLinkProvider(
+    createTerminalAppSchemeLinkProvider(
+      pane.terminal,
+      pane.linkTooltip,
+      () => settingsRef.current?.terminalAllowedLinkSchemes
+    )
+  )
   refs.linkProviderDisposablesRef.current.set(pane.id, {
     dispose: () => {
       replyLinks.dispose()
       pathLinks.dispose()
+      appSchemeLinks.dispose()
     }
   })
   refs.terminalHandleLinkDisposablesRef.current.set(
@@ -230,7 +240,9 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       refreshLocalHostnameForLink(resolvedText)
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
-      const hint = getUrlOpenLinkHint(pane.id)
+      const hint = opensExternalApp(resolvedText)
+        ? getTerminalExternalAppOpenHint()
+        : getUrlOpenLinkHint(pane.id)
       pane.linkTooltip.textContent = `${resolvedText} (${hint})`
       pane.linkTooltip.style.display = ''
       void formatTerminalUrlTooltip(

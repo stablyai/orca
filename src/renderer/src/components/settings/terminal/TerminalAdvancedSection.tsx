@@ -21,6 +21,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getTerminalWindowsPowershellImplementationSearchEntry } from './platform/terminal-windows-search'
+import { TerminalLinkSchemesSetting } from './TerminalLinkSchemesSetting'
 import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSection'
 import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -285,6 +286,8 @@ export function TerminalAdvancedSection({
           }
         />
       </SearchableSetting>
+
+      <TerminalLinkSchemesSetting settings={settings} updateSettings={updateSettings} />
 
       {hostScope && !isWebClientLocation() ? (
         <TerminalShellHistorySetting

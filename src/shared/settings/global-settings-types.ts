@@ -147,6 +147,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalPaddingY?: number
   terminalMouseHideWhileTyping?: boolean
   terminalWordSeparator?: string
+  /** Schemes such as `s3` whose plain-text `scheme://` urls become links that ask before another app opens them. */
+  terminalAllowedLinkSchemes?: string[]
   terminalCursorOpacity?: number
   terminalQuickCommands?: TerminalQuickCommand[]
   /** Saved commands whose agent this version can't run; each load tries them again. */

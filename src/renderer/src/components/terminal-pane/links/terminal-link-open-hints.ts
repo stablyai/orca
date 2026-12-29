@@ -168,6 +168,19 @@ export function getTerminalUrlOrcaBrowserHint(): string {
       )
 }
 
+/** For another app's link (`slack://…`): only the modifier click opens it, after Orca asks. */
+export function getTerminalExternalAppOpenHint(): string {
+  return isMacPlatform()
+    ? translate(
+        'auto.components.terminal.pane.linkOpenHints.externalAppMac',
+        '⌘+click to open in another app'
+      )
+    : translate(
+        'auto.components.terminal.pane.linkOpenHints.externalAppOther',
+        'Ctrl+click to open in another app'
+      )
+}
+
 export function getTerminalWorktreePathOpenHint(
   canOpenWithSystemDefault: boolean,
   showActions = true

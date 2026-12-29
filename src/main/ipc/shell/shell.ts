@@ -28,6 +28,7 @@ import {
   openPathInDefaultApp
 } from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
+import { registerExternalAppLinkHandler } from './external-app-link-handler'
 import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -163,6 +164,7 @@ export function registerShellHandlers(
   )
 
   registerForwardedUrlOpenHandler(ipc)
+  registerExternalAppLinkHandler(ipc)
 
   ipc.handle('shell:openUrl', (_event, rawUrl: string) => {
     let parsed: URL
