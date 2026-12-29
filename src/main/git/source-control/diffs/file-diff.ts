@@ -26,6 +26,8 @@ import {
   UnreadableGitBlobError
 } from './git-blob-read'
 import { readWorktreeFile } from './worktree-file-read'
+import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
+import { isUnfetchedBlobError, readStagedRenameSource } from './staged-rename-source'
 import {
   findContainingSubmodule,
   listSubmodulePaths,
@@ -321,6 +323,7 @@ async function loadDiff(
     throw new UnreadableGitBlobError(filePath, 'HEAD')
   }
 
+  let checkedRenames = false
   let blobs: [GitBlobReadResult, GitBlobReadResult]
   const conversion = blobConversion(
     worktreePath,
@@ -363,7 +366,35 @@ async function loadDiff(
           return blob
         }
         const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)
-        return trackedPath === null ? blob : readHeadBlob(trackedPath)
+        const head = trackedPath === null ? blob : await readHeadBlob(trackedPath)
+        if (head.exists || head.failed) {
+          return head
+        }
+        const target = trackedPath ?? filePath
+        // An untracked file cannot be a staged rename. Avoid scanning the index for rename pairs.
+        const entry = await readDiffEntry(worktreePath, undefined, target, options, 'preview')
+        if (entry?.type !== 'blob') {
+          return head
+        }
+        // Neither rename settings nor the source path's attributes are in the destination stamp.
+        checkedRenames = true
+        const source = await readStagedRenameSource(
+          worktreePath,
+          target,
+          options,
+          offlineGitEnv()
+        ).catch((error: unknown) => {
+          options.signal?.throwIfAborted()
+          if (isUnfetchedBlobError(error)) {
+            return undefined
+          }
+          throw new UnreadableGitBlobError(target, 'HEAD')
+        })
+        if (!source) {
+          return head
+        }
+        const original = blobConversion(worktreePath, source, options, 'checkout')
+        return readGitSide(worktreePath, 'HEAD', source, options, original, false)
       }
       blobs = await Promise.all([
         // Only the editor names a file as the disk does; other callers pass Git's own spelling.
@@ -388,6 +419,7 @@ async function loadDiff(
   )
   // Converted output and the LFS store can change independently of the stamp.
   const reusable =
+    !checkedRenames &&
     canReuseBlob(leftBlob) &&
     canReuseBlob(rightBlob) &&
     !(await conversion.hasDriver) &&
