@@ -128,6 +128,8 @@ export function applyWorktreeRowDisplayState(
           emptyChatAgentTypes: undefined,
           liveTerminalCount: 0,
           hasAttachedPty: false,
+          hasHostSidebarActivity: false,
+          sidebarStatus: undefined,
           status: 'inactive' as const
         }
       : null
