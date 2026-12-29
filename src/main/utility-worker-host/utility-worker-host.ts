@@ -1,6 +1,6 @@
 import type { Worker } from 'node:worker_threads'
 import { app, MessageChannelMain } from 'electron'
-import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
   UtilityWorkerHostCrashLoop,
@@ -12,6 +12,7 @@ import {
   flushHostAcks,
   queueHostAck,
   recordHostHeapSample,
+  scheduleDetachedHostExit,
   scheduleHostIdleExit,
   spawnUtilityWorkerHostProcess,
   stopChild,
@@ -42,6 +43,10 @@ let quitting = false
 
 /** A new thread that can't get memory in a crowded host could load in a healthy one. */
 const RESOURCE_START_FAILURES = new Set(['ERR_WORKER_OUT_OF_MEMORY', 'ERR_WORKER_INIT_FAILED'])
+/** A worker silent this long when its owner gives up means its host may no longer start threads. */
+const WORKER_UNANSWERED_MS = 5_000
+// When a fresh host fails the same way, the cause is the machine: don't fork one per request.
+const HOST_REPLACE_INTERVAL_MS = 10_000
 
 /**
  * Runs worker threads in one Electron utility process. Electron main and its worker threads share
@@ -55,6 +60,7 @@ export class UtilityWorkerHost {
   private readonly neverHost = new Set<string>()
   private retryAt = 0
   private retryMs = 0
+  private replaceAt = 0
   private nextId = 0
   private readonly crashLoop?: UtilityWorkerHostCrashLoop
 
@@ -105,6 +111,12 @@ export class UtilityWorkerHost {
             this.host = undefined
           }
         }
+      },
+      terminating: () => {
+        if (host.ready && !worker.heard && Date.now() - worker.spawnedAt >= WORKER_UNANSWERED_MS) {
+          this.detach(host)
+        }
+        this.scheduleIdleExit(host)
       },
       outOfMemory: () => this.workerOutOfMemory(host, worker),
       // A lost host keeps its workers listed for the exit breadcrumb; retiring it clears them.
@@ -226,6 +238,8 @@ export class UtilityWorkerHost {
     host.workers.delete(worker.id)
     if (error?.code && RESOURCE_START_FAILURES.has(error.code)) {
       this.workerOutOfMemory(host, worker, error.code)
+      // Before its consumer hears, so a retry starts in a fresh host.
+      this.detach(host)
       worker.fail(error, 1)
     } else {
       this.neverHost.add(worker.spawn.filename)
@@ -271,13 +285,27 @@ export class UtilityWorkerHost {
     }
   }
 
+  /** New workers get a fresh host; this one's live workers finish where they are. */
+  private detach(host: Host): void {
+    if (this.host === host && Date.now() >= this.replaceAt) {
+      this.replaceAt = Date.now() + HOST_REPLACE_INTERVAL_MS
+      this.host = undefined
+      host.detached = true
+    }
+  }
+
   private scheduleIdleExit(host: Host): void {
-    scheduleHostIdleExit(host, () => this.retireAndStop(host))
+    const schedule = host.detached ? scheduleDetachedHostExit : scheduleHostIdleExit
+    schedule(host, () => this.retireAndStop(host))
   }
 
   private retireAndStop(host: Host): void {
+    const unanswered = [...host.workers.values()]
     this.retire(host)
     stopChild(host)
+    for (const worker of unanswered) {
+      worker.finish(0)
+    }
   }
 
   /** A host that never got ready never received a spawn, so its workers move in-process unrun. */

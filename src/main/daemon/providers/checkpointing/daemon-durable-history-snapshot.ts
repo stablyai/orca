@@ -161,7 +161,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
 }
 
 /** Finish a replay that holds the durable base; any failure yields live unchanged. */
-async function rebaseLiveOnReplay(
+export async function rebaseLiveOnReplay(
   emulator: DurableHistoryReplayEmulator,
   replay: ColdRestoreReplayWriter,
   liveSnapshot: TerminalSnapshot,
@@ -232,7 +232,12 @@ export async function boundSnapshot(
   }
 }
 
-function restoreSegments(restoreInfo: ColdRestoreInfo): string[] {
+export function restoreSegments(
+  restoreInfo: Pick<
+    TerminalSnapshot,
+    'modes' | 'scrollbackAnsi' | 'rehydrateSequences' | 'snapshotAnsi' | 'pendingEscapeTailAnsi'
+  >
+): string[] {
   return [
     // Normal-screen snapshotAnsi already includes scrollback.
     restoreInfo.modes.alternateScreen ? restoreInfo.scrollbackAnsi : '',
@@ -242,12 +247,18 @@ function restoreSegments(restoreInfo: ColdRestoreInfo): string[] {
   ]
 }
 
-function rebaseOnOlderRows(live: TerminalSnapshot, head: NormalBufferHead): TerminalSnapshot {
+export function rebaseOnOlderRows(
+  live: TerminalSnapshot,
+  head: NormalBufferHead
+): TerminalSnapshot {
   if (head.rowCount === 0) {
     return live
   }
-  // Scroll older rows off-screen, then leave a blank, homed screen for live replay.
-  const prefix = `${head.ansi}${OLDER_ROWS_SEAM}${'\r\n'.repeat(live.rows)}\x1b[H`
+  // ECH clears the overlap without clearing its soft-wrap flag.
+  const clearForLive = head.continuesWrappedLine
+    ? `\r\x1b[${live.cols}X`
+    : `${'\r\n'.repeat(live.rows)}\x1b[H`
+  const prefix = `${head.ansi}${OLDER_ROWS_SEAM}${clearForLive}`
   const scrollbackLines = live.scrollbackLines + head.rowCount
   if (live.modes.alternateScreen) {
     // Alternate-screen links are unaffected by older normal-buffer rows.

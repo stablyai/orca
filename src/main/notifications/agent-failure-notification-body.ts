@@ -1,14 +1,14 @@
-import { readWholeAgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   AGENT_SESSION_FAILURE_COPY,
   sayAgentSessionFailureEnglish,
   type AgentSessionFailureCopyId,
   type AgentSessionFailureSay
-} from '../../shared/agent-session/failures/agent-session-failure-copy'
-import { agentSessionFailureSentence } from '../../shared/agent-session/failures/agent-session-failure-words'
-import { formatUsageLimitResetClock } from '../../shared/agent-session/failures/agent-session-usage-limit'
-import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
-import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
 
 export type NotificationTranslator = (key: string, fallback: string) => string
 
@@ -25,18 +25,16 @@ const AGENT_FAILURE_WRITE_NOTICE_COPY_IDS: ReadonlySet<AgentSessionFailureCopyId
   'freeDiskSpace'
 ])
 
-function agentFailureCopyKey(id: AgentSessionFailureCopyId): string {
-  return AGENT_FAILURE_WRITE_NOTICE_COPY_IDS.has(id)
-    ? `components.native-chat.writeNotice.${id}`
-    : `components.native-chat.failureWords.${id}`
-}
-
 function agentFailureSay(
   translate: NotificationTranslator,
   fillPlaceholders: (template: string, values: Record<string, string | undefined>) => string
 ): AgentSessionFailureSay {
   return (id, values) => {
-    const template = translate(agentFailureCopyKey(id), AGENT_SESSION_FAILURE_COPY[id])
+    const english = AGENT_SESSION_FAILURE_COPY[id]
+    // Keys stay inside translate(): the main build drops catalog keys it can't see there.
+    const template = AGENT_FAILURE_WRITE_NOTICE_COPY_IDS.has(id)
+      ? translate(`components.native-chat.writeNotice.${id}`, english)
+      : translate(`components.native-chat.failureWords.${id}`, english)
     return values ? fillPlaceholders(template, values) : template
   }
 }

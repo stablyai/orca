@@ -14,6 +14,7 @@ import {
   nativeChatRowContentMetrics,
   type NativeChatRowTypography
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { nativeChatRowRendersProse } from '#shared/native-chat/transcript/folding/native-chat-trailing-run'
 import type { NativeChatTimedRow } from './native-chat-timed-rows'
 import type {
   NativeChatMessageSlot,
@@ -31,6 +32,7 @@ function activityEdges(slot: NativeChatTranscriptSlot | undefined): NativeChatAc
     slot?.kind !== 'message' ||
     !slot.drawsMessage ||
     slot.folded ||
+    slot.webhookSetupCard ||
     slot.receipt !== undefined ||
     slot.workRun !== undefined
   ) {
@@ -80,6 +82,22 @@ function endsWorkAboveReply(
   )
 }
 
+// The marker draws no slot. Keep the full gap after the reply it closes.
+export function markNativeChatReplyBlockEnd(
+  slot: NativeChatTranscriptSlot | undefined,
+  turnKey: string | undefined
+): void {
+  if (
+    slot?.kind === 'message' &&
+    slot.turnKey === turnKey &&
+    slot.drawsMessage &&
+    slot.message.role === 'assistant' &&
+    nativeChatRowRendersProse(slot.message)
+  ) {
+    slot.endsBlock = true
+  }
+}
+
 /** Marks each drawn turn row followed by another assistant/reasoning step in the same turn
  *  (`continuesTurn`), and of those the ones that still end a block (`endsBlock`): the person's
  *  prompt, a row ending on its bar, and in an open turn (`turnIsOpen`) the work right above its reply. */
@@ -96,17 +114,28 @@ export function markNativeChatTurnContinuations(
       next.kind === 'message' &&
       slot.turnKey !== undefined &&
       next.turnKey === slot.turnKey &&
-      // The agent's own next step, not a notice or task row that trails its answer.
-      (next.message.role === 'assistant' || next.message.role === 'reasoning') &&
-      next.drawsMessage &&
-      next.leaving !== 'row'
+      // The agent's own next step, or its item row right under work; not a notice or task row that trails its answer.
+      (next.message.role === 'assistant' ||
+        next.message.role === 'reasoning' ||
+        (next.message.botItemNote !== undefined &&
+          nativeChatMetricsEndOnWork(nativeChatRowContentMetrics(slot.message, typography)))) &&
+      next.drawsMessage
     ) {
-      slot.continuesTurn = true
-      if (
+      const endsBlock =
+        slot.endsBlock === true ||
         slot.message.role === 'user' ||
         nativeChatSlotEndsOnBar(slot) ||
         (turnIsOpen(slot.turnKey) && endsWorkAboveReply(slot, next, typography))
-      ) {
+      if (next.leaving === 'row' && slot.leaving !== 'row') {
+        // The row that stays keeps its place when the fading one goes, so that one holds the join.
+        next.joinsStaying = !endsBlock
+        continue
+      }
+      slot.continuesTurn = true
+      if (next.message.botItemNote !== undefined) {
+        slot.continuesIntoItem = true
+      }
+      if (endsBlock) {
         slot.endsBlock = true
       }
     }
@@ -134,23 +163,20 @@ export function markNativeChatActivityJoins(
 /**
  * Whether a slot that opens on an activity row draws pulled up against the one above. Only when row
  * meets row: a timed row drawn under the slot before (an approval card) or the "New" marker on
- * this row keeps the whole row gap. A row that fades out whole keeps it too, as its negative margin
- * would pass through to the window's wrapper rather than shorten the row.
+ * this row keeps the whole row gap.
  */
 export function nativeChatSlotJoinsActivityAbove({
   slot,
   previous,
   timedRowsAfter,
-  markerKey,
-  leavesWhole
+  markerKey
 }: {
   slot: NativeChatTranscriptSlot
   previous: NativeChatTranscriptSlot | undefined
   timedRowsAfter: ReadonlyMap<string, readonly NativeChatTimedRow[]> | undefined
   markerKey: string | undefined
-  leavesWhole: boolean
 }): boolean {
-  if (slot.kind !== 'message' || slot.followsActivity !== true || leavesWhole) {
+  if (slot.kind !== 'message' || slot.followsActivity !== true) {
     return false
   }
   if (previous?.kind !== 'message') {

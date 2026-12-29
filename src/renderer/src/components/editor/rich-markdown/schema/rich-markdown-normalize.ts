@@ -15,10 +15,19 @@ export function normalizeSoftBreaks(editor: Editor): void {
 
 /** The document as `normalizeSoftBreaks` leaves it in an editor, built in one pass. */
 export function splitSoftBreakParagraphs(node: PmNode): PmNode {
+  return normalizedCopy(node, { splitSoftBreakParagraphs: true })
+}
+
+/** The document as `normalizeEmptyListItems` leaves it in an editor. */
+export function fillEmptyListItems(node: PmNode): PmNode {
+  return normalizedCopy(node, { splitSoftBreakParagraphs: false })
+}
+
+function normalizedCopy(node: PmNode, options: NormalizeOptions): PmNode {
   const children = node.children.flatMap(
     (child) =>
-      normalizedNodes(child, { splitSoftBreakParagraphs: true }) ?? [
-        child.isTextblock ? child : splitSoftBreakParagraphs(child)
+      normalizedNodes(child, options) ?? [
+        child.isTextblock ? child : normalizedCopy(child, options)
       ]
   )
   return children.some((child, index) => child !== node.children[index])

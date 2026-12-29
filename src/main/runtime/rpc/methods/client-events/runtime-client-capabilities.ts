@@ -1,6 +1,7 @@
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { defineMethod } from '../../core'
-import { ClientCapabilitiesUpdate } from '../../../../../shared/rpc-contract/host-management/runtime-client-capabilities-params'
+import { ClientCapabilitiesUpdate } from '#shared/rpc-contract/host-management/runtime-client-capabilities-params'
+import { MEMBER_OWN } from '../../callers/rpc-method-callers'
 
 export const RUNTIME_CLIENT_CAPABILITY_METHODS = [
   defineMethod({
@@ -8,7 +9,7 @@ export const RUNTIME_CLIENT_CAPABILITY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // The Mac also forwards it to every open server connection of that phone.
-    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'paired-desktop', teammate: MEMBER_OWN },
     params: ClientCapabilitiesUpdate,
     handler: (params, { updateClientCapabilities }) => {
       if (!updateClientCapabilities) {

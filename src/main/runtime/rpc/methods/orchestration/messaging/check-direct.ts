@@ -1,5 +1,6 @@
 import type { MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
@@ -29,7 +30,7 @@ export async function checkDirectMailbox(args: {
   recordMutationReceipt?: (receipt: unknown) => void
   /** Only this Run id's mail, as `check --run run_unbound` asks. */
   runId?: string
-}): Promise<unknown> {
+}): Promise<OrchestrationCheckResult> {
   const { params, runtime, db, handle, typeFilter, signal } = args
   // Direct mail has no Delivery, so any --ack names one outside this mailbox.
   if (params.ack) {

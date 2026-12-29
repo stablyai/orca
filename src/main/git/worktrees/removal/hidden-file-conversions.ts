@@ -7,217 +7,236 @@ import { offlineGitEnv } from '../../command-runner/git-environment/git-process-
 import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 
-const HASH_YIELD_BYTES = 256 * 1024
-// The runner caps output before stripping WSL login banners and fences.
+const CHUNK_BYTES = 256 * 1024
+// The output cap applies before stripping WSL login banners and fences.
 const CAPTURE_HEADROOM = 64 * 1024
-const LEADING_WHITESPACE = /^[ \t]/
-const MAX_LITERAL_PATHS = 4
+export type HiddenFile = { path: string; mode: string; oid: string; size: number }
+type Candidate = HiddenFile & { raw: string }
 
-export type FlaggedEntry = { mode: string; oid: string; size?: number; raw?: string }
+async function hashFiles(files: HiddenFile[], execution: GitExecOptions, overrides?: string[]) {
+  const args = overrides ? [...overrides, 'hash-object'] : ['hash-object', '--no-filters']
+  const { stdout } = await gitExecFileAsync([...args, '--stdin-paths'], {
+    ...execution,
+    stdin: `${files.map(({ path }) => path).join('\n')}\n`
+  })
+  const hashes = stdout.trim().split(/\r?\n/)
+  if (hashes.length !== files.length) {
+    throw new Error('Incomplete hidden file comparison')
+  }
+  return hashes
+}
 
-// Ask only about changed paths. A normalizing clean filter can erase the very edit being checked.
-export async function checkoutConversions(paths: string[], execution: GitExecOptions) {
+export async function compareHiddenFiles(
+  files: HiddenFile[],
+  execution: GitExecOptions
+): Promise<string[]> {
+  // check-attr repeats each path three times. Leave room for names and values under Git's output cap.
+  const changed: string[] = []
+  let end = 0
+  while (end < files.length) {
+    const start = end
+    let bytes = 0
+    do {
+      bytes += Buffer.byteLength(files[end++].path) + 64
+    } while (end < files.length && bytes < 2 * 1024 * 1024)
+    changed.push(...(await compareHiddenBatch(files.slice(start, end), execution)))
+  }
+  return changed
+}
+
+async function compareHiddenBatch(
+  files: HiddenFile[],
+  execution: GitExecOptions
+): Promise<string[]> {
+  // A raw match needs no conversion. With core.symlinks=false, link text is always stored raw.
+  const raw = await hashFiles(files, execution)
+  const candidates: Candidate[] = []
+  const changed: string[] = []
+  for (const [index, file] of files.entries()) {
+    if (file.oid !== raw[index]) {
+      if (file.mode === '120000') {
+        changed.push(file.path)
+      } else {
+        candidates.push({ ...file, raw: raw[index] })
+      }
+    }
+  }
+  if (!candidates.length) {
+    return changed
+  }
+  const { overrides, conversions } = await checkoutConversions(candidates, execution)
+  const normalized = await hashFiles(candidates, execution, overrides)
+  const verify: Candidate[] = []
+  for (const [index, file] of candidates.entries()) {
+    const conversion = conversions.get(file)
+    if (file.oid !== normalized[index]) {
+      changed.push(file.path)
+    } else if (
+      conversion === 'encoding' ||
+      (conversion === 'ident' && (await hasIdentExpansion(file, execution)))
+    ) {
+      verify.push(file)
+    }
+  }
+  if (verify.length) {
+    changed.push(...(await verifyCheckout(verify, overrides, execution)))
+  }
+  return changed
+}
+
+// A clean filter can discard the only copy of a local edit. An LFS pointer alone cannot restore its payload.
+async function checkoutConversions(files: Candidate[], execution: GitExecOptions) {
   const { stdout } = await gitExecFileAsync(
     ['check-attr', '-z', '--stdin', 'filter', 'ident', 'working-tree-encoding'],
-    {
-      ...execution,
-      stdin: `${paths.join('\0')}\0`
-    }
+    { ...execution, stdin: `${files.map(({ path }) => path).join('\0')}\0` }
   )
   const fields = iterateNulDelimitedFields(stdout)
-  const next = (): string | undefined => fields.next().value
-  const ident = new Map<string, boolean>()
-  const lfs = new Set<string>()
-  const drivers = new Set<string>()
+  const value = (path: string, name: string): string => {
+    if (fields.next().value !== path || fields.next().value !== name) {
+      throw new Error('Incomplete hidden file attributes')
+    }
+    const field = fields.next()
+    if (field.done) {
+      throw new Error('Incomplete hidden file attributes')
+    }
+    return field.value
+  }
+  const conversions = new Map<Candidate, 'encoding' | 'ident'>()
   const overrides: string[] = []
-  // Bound the generated command line on Windows.
+  const drivers = new Set<string>()
   let remaining = 8192
-  for (const path of paths) {
-    if (next() !== path || next() !== 'filter') {
-      throw new Error('Incomplete hidden file attributes')
+  for (const file of files) {
+    const driver = value(file.path, 'filter')
+    const ident = value(file.path, 'ident')
+    const encoding = value(file.path, 'working-tree-encoding')
+    if (encoding !== 'unspecified' && encoding !== 'unset') {
+      conversions.set(file, 'encoding')
+    } else if (ident === 'set') {
+      conversions.set(file, 'ident')
     }
-    const driver = next()
-    if (driver === undefined || next() !== path || next() !== 'ident') {
-      throw new Error('Incomplete hidden file attributes')
+    if (drivers.has(driver)) {
+      continue
     }
-    const expandsId = next() === 'set'
-    if (next() !== path || next() !== 'working-tree-encoding') {
-      throw new Error('Incomplete hidden file attributes')
+    if (/[=\p{Cc}\uFFFD]/u.test(driver)) {
+      throw new Error('Cannot override a selected filter during removal')
     }
-    const encoding = next()
-    if (expandsId) {
-      ident.set(path, encoding === 'unspecified' || encoding === 'unset')
-    }
-    if (driver === 'lfs') {
-      lfs.add(path)
-    }
-    // An explicit filter= selects the empty driver name.
-    if (!drivers.has(driver)) {
-      if (/[=\p{Cc}\uFFFD]/u.test(driver)) {
+    // An explicit filter= selects the empty driver. Bound the command line on Windows.
+    drivers.add(driver)
+    for (const setting of ['process=', 'clean=', 'smudge=', 'required=false']) {
+      const key = `filter.${driver}.${setting}`
+      remaining -= key.length + 4
+      if (remaining < 0) {
         throw new Error('Cannot override a selected filter during removal')
       }
-      drivers.add(driver)
-      for (const setting of ['process=', 'clean=', 'smudge=', 'required=false']) {
-        const value = `filter.${driver}.${setting}`
-        remaining -= value.length + 4
-        if (remaining < 0) {
-          throw new Error('Cannot override a selected filter during removal')
-        }
-        overrides.push('-c', value)
-      }
+      overrides.push('-c', key)
     }
   }
-  if (next() !== '' || !fields.next().done) {
+  if (fields.next().value !== '' || !fields.next().done) {
     throw new Error('Incomplete hidden file attributes')
   }
-  return { ident, lfs, overrides }
+  return { overrides, conversions }
 }
 
-export async function matchesHiddenEntry(
-  path: string,
-  entry: FlaggedEntry,
-  oid: string,
-  conversions: Awaited<ReturnType<typeof checkoutConversions>> | null,
-  execution: GitExecOptions
+// A freshly staged CRLF file can still have a literal $Id$ until its first checkout.
+async function hasIdentExpansion(
+  file: Candidate,
+  { cwd, signal }: GitExecOptions
 ): Promise<boolean> {
-  entry.raw ??= oid
-  if (oid === entry.oid) {
-    if (
-      conversions?.ident.get(path) &&
-      (await matchesHiddenFile('unexpanded-ident', path, entry, execution))
-    ) {
-      conversions.ident.delete(path)
-    }
-    return true
-  }
-  if (conversions?.lfs.has(path) && (await matchesHiddenFile('lfs', path, entry, execution))) {
-    conversions.ident.delete(path)
-    return true
-  }
-  return false
-}
-
-// Check the same raw bytes Git hashed without running an external filter.
-async function matchesHiddenFile(
-  check: 'lfs' | 'unexpanded-ident',
-  path: string,
-  entry: FlaggedEntry,
-  execution: GitExecOptions
-): Promise<boolean> {
-  if (!entry.size || !entry.raw) {
-    return false
-  }
-  execution.signal?.throwIfAborted()
-  const { handle, stats } = await openLocalRegularFile(join(execution.cwd, path))
+  signal?.throwIfAborted()
+  const { handle, stats } = await openLocalRegularFile(join(cwd, file.path))
   try {
-    if (stats.size !== entry.size) {
-      return false
+    if (stats.size !== file.size) {
+      throw new Error('Hidden file changed during removal')
     }
-    const algorithm = entry.oid.length === 64 ? 'sha256' : 'sha1'
-    const raw = createHash(algorithm).update(`blob ${entry.size}\0`)
-    const payload = check === 'lfs' ? createHash('sha256') : null
-    let tail = ''
     const stream = handle.createReadStream({
       autoClose: false,
-      signal: execution.signal,
-      end: entry.size,
-      highWaterMark: HASH_YIELD_BYTES
+      signal,
+      end: file.size,
+      highWaterMark: CHUNK_BYTES
     })
+    const hash = blobHash(file)
+    let expanded = false
+    let tail = ''
     for await (const chunk of stream) {
-      raw.update(chunk)
-      if (payload) {
-        payload.update(chunk)
-      } else {
-        // A freshly added CRLF file can have literal $Id$ until its first checkout.
+      hash.update(chunk)
+      if (!expanded) {
         const text = tail + chunk.toString('latin1')
-        if (text.includes('$Id:')) {
-          return false
-        }
+        expanded = text.includes('$Id:')
         tail = text.slice(-3)
       }
     }
-    if (raw.digest('hex') !== entry.raw) {
-      return false
+    if (hash.digest('hex') !== file.raw) {
+      throw new Error('Hidden file changed during removal')
     }
-    if (!payload) {
-      return true
-    }
-    const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${payload.digest('hex')}\nsize ${entry.size}\n`
-    return (
-      createHash(algorithm).update(`blob ${pointer.length}\0${pointer}`).digest('hex') === entry.oid
-    )
+    return expanded
   } finally {
     await handle.close()
   }
 }
 
-// Git can collapse an edited $Id: ... $ back to $Id$. Confirm checkout restores the exact bytes.
-export async function verifyIdent(
-  paths: string[],
-  flagged: Map<string, FlaggedEntry>,
+function blobHash({ oid, size }: HiddenFile) {
+  return createHash(oid.length === 64 ? 'sha256' : 'sha1').update(`blob ${size}\0`)
+}
+
+// Git can collapse edited $Id: ... $ text. Check that checkout restores the exact bytes.
+async function verifyCheckout(
+  files: Candidate[],
   overrides: string[],
   execution: GitExecOptions
 ): Promise<string[]> {
-  // --batch strips leading whitespace. Prefixing ./ instead changes which attribute rules match.
-  const literal = paths.filter((path) => LEADING_WHITESPACE.test(path))
-  if (literal.length > MAX_LITERAL_PATHS) {
-    throw new Error('Cannot verify hidden files within removal limits')
-  }
   const args = ['--no-replace-objects', ...overrides, 'cat-file', '--filters']
   const options = { ...execution, env: offlineGitEnv() }
   let hashed = 0
-  const matchesRaw = async (bytes: Buffer, raw: string): Promise<boolean> => {
-    const hash = createHash(raw.length === 64 ? 'sha256' : 'sha1').update(`blob ${bytes.length}\0`)
-    for (let pos = 0; pos < bytes.length; pos += HASH_YIELD_BYTES) {
-      if (hashed >= HASH_YIELD_BYTES) {
+  const matches = async (file: Candidate, bytes: Buffer): Promise<boolean> => {
+    const hash = blobHash(file)
+    for (let pos = 0; pos < bytes.length; pos += CHUNK_BYTES) {
+      if (hashed >= CHUNK_BYTES) {
         await setImmediate(undefined, { signal: execution.signal })
         hashed = 0
       }
-      const chunk = bytes.subarray(pos, pos + HASH_YIELD_BYTES)
+      const chunk = bytes.subarray(pos, pos + CHUNK_BYTES)
       hash.update(chunk)
       hashed += chunk.length
     }
-    return hash.digest('hex') === raw
+    return bytes.length === file.size && hash.digest('hex') === file.raw
   }
-  for (const path of literal) {
-    const entry = flagged.get(path)
-    if (!entry?.raw || entry.size === undefined) {
-      return [path]
-    }
-    const { stdout } = await gitExecFileAsyncBuffer([...args, `--path=${path}`, entry.oid], {
+  // --batch strips leading whitespace. Prefixing ./ changes nested attribute matching.
+  const literal = files.filter(({ path }) => /^[ \t]/.test(path))
+  if (literal.length > 4) {
+    throw new Error('Cannot verify hidden files within removal limits')
+  }
+  for (const file of literal) {
+    const { stdout } = await gitExecFileAsyncBuffer([...args, `--path=${file.path}`, file.oid], {
       ...options,
-      maxBuffer: entry.size + CAPTURE_HEADROOM
+      maxBuffer: file.size + CAPTURE_HEADROOM
     })
-    if (stdout.length !== entry.size || !(await matchesRaw(stdout, entry.raw))) {
-      return [path]
+    if (!(await matches(file, stdout))) {
+      return [file.path]
     }
   }
-  const batch = paths.filter((path) => !LEADING_WHITESPACE.test(path))
+  const batch = files.filter(({ path }) => !/^[ \t]/.test(path))
   if (!batch.length) {
     return []
   }
   const { stdout } = await gitExecFileAsyncBuffer([...args, '--batch=%(objectname)'], {
     ...options,
     maxBuffer: batch.reduce(
-      (limit, path) => limit + (flagged.get(path)?.size ?? 0) + 66,
+      (limit, file) => limit + file.size + file.oid.length + 2,
       CAPTURE_HEADROOM
     ),
-    stdin: batch.map((path) => `${flagged.get(path)?.oid} ${path}\n`).join('')
+    stdin: batch.map(({ path, oid }) => `${oid} ${path}\n`).join('')
   })
-  // Git reports the stored blob's length, so frame the converted bytes by the observed file size.
+  // Git reports the stored length. Frame the converted bytes by the observed file size.
   let at = 0
-  for (const path of batch) {
-    const entry = flagged.get(path)
-    if (!entry?.raw || entry.size === undefined) {
-      return [path]
-    }
-    const from = at + entry.oid.length + 1
-    const end = from + entry.size
-    if (stdout.toString('utf8', at, from) !== `${entry.oid}\n` || stdout[end] !== 10) {
-      return [path]
-    }
-    if (!(await matchesRaw(stdout.subarray(from, end), entry.raw))) {
-      return [path]
+  for (const file of batch) {
+    const from = at + file.oid.length + 1
+    const end = from + file.size
+    if (
+      stdout.toString('utf8', at, from) !== `${file.oid}\n` ||
+      stdout[end] !== 10 ||
+      !(await matches(file, stdout.subarray(from, end)))
+    ) {
+      return [file.path]
     }
     at = end + 1
   }

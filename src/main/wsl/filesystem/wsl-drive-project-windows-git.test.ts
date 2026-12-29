@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { resolveProjectExecutionRuntime } from '../../../shared/execution-host/project-execution-runtime'
-import type { LocalWindowsRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
+import type { LocalWindowsRuntimePreference } from '#shared/execution-host/project-runtime-preference'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   convertWslDriveProjectToWindowsGit,
   type WslDriveProjectDeps

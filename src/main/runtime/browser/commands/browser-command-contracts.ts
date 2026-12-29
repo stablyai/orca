@@ -58,6 +58,7 @@ export type RuntimeBrowserCommandHost = {
   resolveBrowserWorkspace(selector: string): Promise<{
     id: string
     repoId?: string
+    instanceId?: string
     hostId?: ExecutionHostId
   }>
   resolveBrowserNetworkExecutionHost(worktree?: {
@@ -86,6 +87,7 @@ export type RuntimeBrowserCommandHost = {
     browserPageId: string,
     options?: BrowserSessionTabSelectionOptions
   ): Promise<void>
+  notifyBrowserDefaultProfileSet?(): void
   /** A workspace's engine tabs changed; a client page's change goes through `notifyBrowserPageList`. */
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
   /** A client page changed: only the list that holds it hears (`notifyBrowserPageList`). */

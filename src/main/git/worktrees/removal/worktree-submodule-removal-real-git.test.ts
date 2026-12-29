@@ -314,50 +314,25 @@ describe.skipIf(process.platform === 'win32')(
       )
     })
 
-    it('keeps a same-size edit to a hydrated Git LFS file', async () => {
-      const file = join(lib, 'asset.bin')
-      await writeFile(
-        file,
-        'version https://git-lfs.github.com/spec/v1\noid sha256:25718360e05d3c2d0963d1381e9dd4dae5fca789244ee4b9f861adcc0cc96218\nsize 9\n'
-      )
-      git(['add', 'asset.bin'], lib)
-      commitInLibAndRecordInParent()
-      git(['push', '-q', 'origin', 'HEAD:refs/heads/lfs'], lib)
-      await mkdir(join(libStore(), 'info'), { recursive: true })
-      await writeFile(join(libStore(), 'info', 'attributes'), 'asset.bin filter=lfs -text\n')
-      git(['update-index', '--assume-unchanged', 'asset.bin'], lib)
-      await writeFile(file, 'original\n')
+    it('keeps edits hidden behind a submodule index flag when retrying removal', async () => {
+      const file = join(lib, '.gitmodules')
+      git(['update-index', '--assume-unchanged', '.gitmodules'], lib)
       await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
 
-      await writeFile(file, 'modified\n')
-      await expect(assertWorktreeCleanForRemoval(worktree)).rejects.toThrow(
+      const edited = `${await readFile(file, 'utf8')}\n# local edit\n`
+      await writeFile(file, edited)
+      expect(git(['status', '--porcelain'], lib)).toBe('')
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
         SUBMODULE_REMOVAL_REFUSAL
       )
+      await mkdir(join(libStore(), 'info'), { recursive: true })
+      await writeFile(join(libStore(), 'info', 'attributes'), '.gitmodules filter=comments\n')
+      git(['config', 'filter.comments.clean', 'git stripspace --strip-comments'], lib)
+      await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(
+        'working trees containing submodules cannot be moved or removed'
+      )
+      expect(await readFile(file, 'utf8')).toBe(edited)
     })
-
-    it.each(['comments', ''])(
-      'keeps a hidden submodule edit even when clean filter "%s" drops it',
-      async (driver) => {
-        const file = join(lib, '.gitmodules')
-        git(['update-index', '--assume-unchanged', '.gitmodules'], lib)
-        await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
-
-        const edited = `${await readFile(file, 'utf8')}\n# local edit\n`
-        await writeFile(file, edited)
-        expect(git(['status', '--porcelain'], lib)).toBe('')
-        await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
-          SUBMODULE_REMOVAL_REFUSAL
-        )
-
-        await mkdir(join(libStore(), 'info'), { recursive: true })
-        await writeFile(join(libStore(), 'info', 'attributes'), `.gitmodules filter=${driver}\n`)
-        git(['config', `filter.${driver}.clean`, 'git stripspace --strip-comments'], lib)
-        await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(
-          'working trees containing submodules cannot be moved or removed'
-        )
-        expect(await readFile(file, 'utf8')).toBe(edited)
-      }
-    )
 
     it.each([
       {

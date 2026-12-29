@@ -2,7 +2,7 @@
 // ends that turn: its conversation would wait on it forever. Each such turn its conversation heard
 // ends once, as interrupted, so the conversation offers Resume.
 
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionRestartCut,
   StructuredAgentSessionRestartResume
@@ -14,10 +14,10 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import type { ExternalConversationSeam } from './external-conversation-seam'
-import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import { connectorReplyStampsOf } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import { turnOpenerOf } from './external-conversation-ended-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { slackMirrorMayPost } from '../../shared/connectors/slack-mirror-state'
+import { slackMirrorMayPost } from '#shared/connectors/slack-mirror-state'
 import { opensConversationReport, stampedRequests } from './external-conversation-turn-opener'
 import { conversationPane } from './external-conversation-types'
 
@@ -168,14 +168,12 @@ export function heldTurnEnds(seam: () => Pick<ExternalConversationSeam, 'tellTur
  *  so do kept chats whose agent ended before its reattach, cut after it. */
 export function endRestartCutTurns(
   store: ExternalConversationLinkStore,
-  launch:
-    | {
-        continued: Promise<{
-          cutByLastRun: ReadonlySet<string>
-          goneCut?: Promise<ReadonlySet<string>>
-        }>
-      }
-    | undefined,
+  launch: {
+    continued: Promise<{
+      cutByLastRun: ReadonlySet<string>
+      goneCut?: Promise<ReadonlySet<string>>
+    }>
+  },
   signal: AbortSignal,
   tell: (event: TurnEnded) => void
 ): void {
@@ -205,7 +203,7 @@ export function endRestartCutTurns(
       ends.forEach(tell)
     }
   }
-  void launch?.continued
+  void launch.continued
     .then(async ({ cutByLastRun, goneCut }) => {
       const handled = new Set(cutByLastRun)
       await end(handled, true)

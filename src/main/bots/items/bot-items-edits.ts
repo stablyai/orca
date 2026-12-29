@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
+import { botItemStillAsks } from './bot-item-still-asks'
 import {
   assertBotItemAddable,
   assertBotItemCloseForceArgs,
@@ -37,9 +38,12 @@ export class BotItemsEdits {
     private readonly db: SyncDatabase,
     private readonly tables: Pick<
       BotItemsTables,
-      'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
+      'events' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly transactions: Pick<
+      BotItemTransactions,
+      'appendEvent' | 'openQuestions' | 'run'
+    >,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
   ) {}
 
@@ -127,7 +131,7 @@ export class BotItemsEdits {
     if (waitNote !== undefined && item.status === 'needs_you') {
       throw new BotItemError(
         'invalid_argument',
-        `Item ${item.number} waits on your owner's answer. It stays Needs you; put the wait in a comment.`
+        botItemStillAsks(this.tables, item, this.transactions.openQuestions(item))
       )
     }
     const baseMail = mailsItemChat(item, actor)
@@ -220,7 +224,13 @@ export class BotItemsEdits {
       eventId = move(comment)
     }
     const asked = status === 'needs_you' && item.status !== 'needs_you'
-    return { uid, eventId, ...(asked ? { asked: true as const } : {}) }
+    const plain = changes.status === 'needs_you' && !changes.ask
+    const open = plain ? this.transactions.openQuestions(item) : []
+    const advice = open.length > 0 && {
+      codes: ['still_asks'],
+      tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
+    }
+    return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
   }
 
   private writeFields(

@@ -7,7 +7,7 @@ import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtim
 import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import { subscribeRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import { subscribeSharedRuntimeClientEvents } from '../subscriptions/shared-runtime-client-events'
-import { isRuntimeSubscriptionReplayResponse } from '../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
+import { isRuntimeSubscriptionReplayResponse } from '#shared/remote-runtime/rpc/runtime-subscription-replay'
 import { serverClientEventChange } from './runtime-environment-change-events'
 
 /** Main's own client-event stream to one server, sharing any active desktop or relay stream on that transport. */
@@ -77,7 +77,7 @@ export async function watchRuntimeEnvironmentChanges(args: {
         const change = isRuntimeSubscriptionReplayResponse(response)
           ? 'reposChanged'
           : serverClientEventChange(response.result)
-        if (change === 'agentRows') {
+        if (change === 'rows') {
           callbacks.onRowsChanged?.()
         } else if (change) {
           callbacks.onChange({ catalog: change !== 'worktreesChanged' })
