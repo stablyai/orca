@@ -3,7 +3,7 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/co
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import type { PairingVerificationStage } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import type { PairingVerificationStage } from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { pairingStageLabel } from '@/lib/remote-pairing/pairing-stage-copy'
 import { RemoteServerFields } from './AddRemoteHostFields'
 

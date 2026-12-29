@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import type {
   PairingVerificationCancelResult,
   VerifyAndAddRuntimeEnvironmentResult
-} from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { useRuntimeEnvironmentMutationActions } from './use-runtime-environment-mutation-actions'
 
 vi.mock('@/i18n/use-translate', () => ({
@@ -50,6 +50,7 @@ function renderMutationActions() {
   const loadEnvironments = vi.fn(async () => {})
   const { result, unmount } = renderHook(() =>
     useRuntimeEnvironmentMutationActions({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only activeRuntimeEnvironmentId from settings.
       settings: { activeRuntimeEnvironmentId: null } as never,
       mountedRef,
       setAddServerFormOpen,
@@ -100,7 +101,9 @@ describe('useRuntimeEnvironmentMutationActions cancellation', () => {
     await act(async () => {
       verify.resolve({
         ok: true,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only id and name from the saved environment.
         environment: { id: 'env-1', name: 'Office' } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook forwards runtimeStatus to loadEnvironments without reading it.
         runtimeStatus: {} as never
       })
       await savePromise
@@ -133,7 +136,9 @@ describe('useRuntimeEnvironmentMutationActions cancellation', () => {
     await act(async () => {
       verify.resolve({
         ok: true,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only id and name from the saved environment.
         environment: { id: 'env-1', name: 'Office' } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook forwards runtimeStatus to loadEnvironments without reading it.
         runtimeStatus: {} as never
       })
       await savePromise
@@ -152,7 +157,9 @@ describe('useRuntimeEnvironmentMutationActions cancellation', () => {
     expect(api.runtimeEnvironments.cancelVerifyAndAddFromPairingCode).toHaveBeenCalledTimes(1)
     verify.resolve({
       ok: true,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only id and name from the saved environment.
       environment: { id: 'env-1', name: 'Office' } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook forwards runtimeStatus to loadEnvironments without reading it.
       runtimeStatus: {} as never
     })
     await savePromise

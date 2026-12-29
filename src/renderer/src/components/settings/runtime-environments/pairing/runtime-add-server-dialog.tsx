@@ -9,7 +9,7 @@ import {
 } from '../../../ui/dialog'
 import { RuntimeHostAccessForm } from '../../../runtime-access/RuntimeHostAccessForm'
 import type { RuntimeHostAccessFailure } from '../../../runtime-access/RuntimeHostAccessFailureAlert'
-import type { PairingVerificationStage } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import type { PairingVerificationStage } from '#shared/remote-runtime/pairing/remote-pairing-verification'
 
 type RuntimeAddServerDialogProps = {
   open: boolean

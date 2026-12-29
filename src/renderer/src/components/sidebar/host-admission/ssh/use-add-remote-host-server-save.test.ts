@@ -2,12 +2,12 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-import { encodePairingOffer } from '../../../../../../shared/remote-runtime/pairing/pairing'
-import { parseHostAccessLink } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { parseHostAccessLink } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import type {
   PairingVerificationCancelResult,
   VerifyAndAddRuntimeEnvironmentResult
-} from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { useAddRemoteHostServerSave } from './use-add-remote-host-server-save'
 
 const storeActions = vi.hoisted(() => ({
@@ -101,7 +101,9 @@ describe('useAddRemoteHostServerSave cancellation', () => {
     await act(async () => {
       verify.resolve({
         ok: true,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only name and updatedExisting from the result.
         environment: { id: 'env-1', name: 'Office' } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook does not read runtimeStatus.
         runtimeStatus: {} as never
       })
       await savePromise

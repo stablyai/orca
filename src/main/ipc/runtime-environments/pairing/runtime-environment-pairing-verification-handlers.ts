@@ -5,7 +5,7 @@ import {
   PAIRING_VERIFICATION_CANCEL_CHANNEL,
   PAIRING_VERIFICATION_STAGE_CHANNEL,
   type PairingVerificationStageEvent
-} from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import {
   beginPairingVerification,
   cancelPairingVerification,

@@ -1,9 +1,9 @@
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type {
   PairingVerificationCancelResult,
   PairingVerificationStage,
   VerifyAndAddRuntimeEnvironmentResult
-} from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 
 type PairingVerificationApi = {
   verifyAndAddFromPairingCode: (

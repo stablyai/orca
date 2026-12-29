@@ -4,7 +4,7 @@ import {
   type PairingVerificationCancelResult,
   type PairingVerificationStage,
   type VerifyAndAddRuntimeEnvironmentResult
-} from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { startPairingVerification } from './verify-and-add-from-pairing-code'
 
 // Electron's contextBridge copies own enumerable properties; an AbortSignal arrives as {}.
@@ -19,6 +19,7 @@ function copyAcrossContextBridge<T>(value: T): T {
   for (const [key, nested] of Object.entries(value)) {
     copy[key] = copyAcrossContextBridge(nested)
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the copy keeps the own enumerable properties the bridge preserves.
   return copy as T
 }
 

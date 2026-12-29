@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { encodePairingOffer } from '../../../../../shared/remote-runtime/pairing/pairing'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
 
 const mocks = vi.hoisted(() => ({
   clientCall: vi.fn(),

@@ -1,19 +1,19 @@
-import '../../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
+import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
-import { PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/pairing/ticket-exchange-capability'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
+import { PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/pairing/ticket-exchange-capability'
 import {
   classifyPairingVerificationError,
   verifyAndAddRuntimeEnvironmentFromPairingCode
 } from './runtime-environment-pairing-verification'
 
 const socket = vi.hoisted(() => ({ send: vi.fn() }))
-vi.mock('../../../../shared/remote-runtime/requests/remote-runtime-request-socket', () => ({
+vi.mock('#shared/remote-runtime/requests/remote-runtime-request-socket', () => ({
   sendRemoteRuntimeRequestOnSocket: socket.send
 }))
 
@@ -84,6 +84,7 @@ describe('pairing verification cancellation', () => {
     socket.send.mockImplementation(
       async (_connection: unknown, method: string, params: unknown) => {
         if (method === 'pairing.exchangeTicket') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake socket receives the real exchangeTicket params, which carry deviceToken.
           exchangedToken = (params as { deviceToken: string }).deviceToken
           controller.abort()
           return { ok: true, result: {} }

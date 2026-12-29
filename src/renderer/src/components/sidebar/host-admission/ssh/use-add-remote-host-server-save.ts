@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import type { ParseHostAccessLinkResult } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import type {
   PairingVerificationCancelResult,
   PairingVerificationStage
-} from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import {
   startPairingVerification,
   type PairingVerificationSession

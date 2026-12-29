@@ -2,7 +2,7 @@
 import type {
   PairingVerificationCancelResult,
   PairingVerificationStage
-} from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 
 type PendingVerification = {
   controller: AbortController

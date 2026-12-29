@@ -11,7 +11,7 @@ vi.mock('electron', () => ({ ipcRenderer: ipc }))
 import {
   PAIRING_VERIFICATION_CANCEL_CHANNEL,
   PAIRING_VERIFICATION_STAGE_CHANNEL
-} from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { runtimeEnvironmentsApi } from './runtime-environments-bridge'
 
 // Electron's contextBridge copies own enumerable properties; an AbortSignal arrives as {}.
@@ -26,6 +26,7 @@ function copyAcrossContextBridge<T>(value: T): T {
   for (const [key, nested] of Object.entries(value)) {
     copy[key] = copyAcrossContextBridge(nested)
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the copy keeps the own enumerable properties the bridge preserves.
   return copy as T
 }
 
@@ -64,6 +65,7 @@ describe('runtimeEnvironmentsApi pairing verification over contextBridge', () =>
       cancelToken: 'tok-1'
     })
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge registers its stage listener with this signature.
     const listener = ipc.on.mock.calls[0][1] as (event: unknown, payload: unknown) => void
     listener({}, { requestId: 'other', stage: 'saving' })
     listener({}, { requestId: 'req-1', stage: 'saving' })

@@ -19,11 +19,14 @@ vi.mock('electron', () => ({
 vi.mock('../../../runtime/environments/pairing/runtime-environment-pairing-verification', () => ({
   verifyAndAddRuntimeEnvironmentFromPairingCode: mocks.verify
 }))
-vi.mock('../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish', () => ({
-  publishVerifiedPairing: mocks.publish
-}))
+vi.mock(
+  '../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish',
+  () => ({
+    publishVerifiedPairing: mocks.publish
+  })
+)
 
-import { PAIRING_VERIFICATION_CANCEL_CHANNEL } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import { PAIRING_VERIFICATION_CANCEL_CHANNEL } from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { registerRuntimeEnvironmentPairingVerificationHandlers } from './runtime-environment-pairing-verification-handlers'
 
 type FakeSender = EventEmitter & {
@@ -35,6 +38,7 @@ type FakeSender = EventEmitter & {
 
 function createFakeSender(id: number): FakeSender {
   let destroyed = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the emitter gets its FakeSender members on the following lines.
   const sender = new EventEmitter() as FakeSender
   sender.id = id
   sender.isDestroyed = () => destroyed
@@ -51,6 +55,7 @@ function verifyHandler() {
   if (!handler) {
     throw new Error('verify handler not registered')
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ipcMain.handle stores the verify handler with this event and args shape.
   return handler as (
     event: { sender: FakeSender },
     args: {
@@ -67,6 +72,7 @@ function cancelHandler() {
   if (!handler) {
     throw new Error('cancel handler not registered')
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ipcMain.handle stores the cancel handler with this event and args shape.
   return handler as (
     event: { sender: FakeSender },
     args: { requestId?: unknown; cancelToken?: unknown }
