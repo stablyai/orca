@@ -1,15 +1,20 @@
 import { useState, type ReactNode, type TouchEvent } from 'react'
-import { Bell, BellOff, Check, Undo2, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
+import { Bell, BellOff, Check, Clock, Undo2, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { SnoozeMenuItems } from '../snooze/SnoozeMenuItems'
 import type { SidebarThread } from '../thread-record'
+import { shownThreadTitle } from './thread-list-title'
 import { captureThreadMenuTarget } from './thread-menu-target'
 import type { UnifiedThreadActions } from './unified-threads-store'
 
@@ -22,7 +27,7 @@ export function UnifiedThreadMenu({
   actions,
   archived = false,
   doneDisabled,
-  removable = true,
+  snooze,
   onOpenChange,
   openThreadItems,
   children
@@ -31,7 +36,8 @@ export function UnifiedThreadMenu({
   actions: UnifiedThreadActions
   archived?: boolean
   doneDisabled?: 'closing' | 'running'
-  removable?: boolean
+  /** Absent where the view has no Snoozed section. */
+  snooze?: 'snoozed' | 'available' | 'unavailable'
   onOpenChange?: (open: boolean) => void
   /** Items for a thread that is open in a tab; passed in to keep them out of the cards' startup code. */
   openThreadItems?: (close: () => void) => ReactNode
@@ -135,15 +141,34 @@ export function UnifiedThreadMenu({
             ) : null}
           </ContextMenuItem>
         )}
+        {snooze === 'snoozed' ? (
+          <ContextMenuItem onSelect={select(() => actions.wake(thread.paneKey))}>
+            <Clock />
+            {t('threads.snooze.wake', 'Wake thread')}
+          </ContextMenuItem>
+        ) : snooze ? (
+          <ContextMenuSub>
+            <ContextMenuSubTrigger disabled={snooze === 'unavailable'}>
+              <Clock />
+              {t('threads.snooze.menu', 'Snooze')}
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <SnoozeMenuItems
+                paneKey={thread.paneKey}
+                target={target}
+                Item={ContextMenuItem}
+                Separator={ContextMenuSeparator}
+                title={shownThreadTitle(thread, t)}
+                onSnooze={(until) => void actions.snooze(thread, until)}
+              />
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        ) : null}
         {openThreadItems?.(() => changeOpen(false))}
         {!thread.plainTerminal ? (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem
-              variant="destructive"
-              disabled={!removable}
-              onSelect={select(() => actions.remove(thread))}
-            >
+            <ContextMenuItem variant="destructive" onSelect={select(() => actions.remove(thread))}>
               <Trash2 />
               {t('threads.delete', 'Delete thread')}
             </ContextMenuItem>

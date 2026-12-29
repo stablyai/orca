@@ -45,6 +45,11 @@ export type FolderWorkspaceDeleteOptions = {
   remove?: () => Promise<boolean>
   /** Unsaved texts the user confirmed discarding; the removal then closes them. */
   confirmedDiscards?: ConfirmedUnsavedDiscards
+  /** Rechecks a confirmed thread right before its host removes it. */
+  threadDelete?: {
+    blocked: () => Promise<boolean>
+    stillValid: () => boolean
+  }
 }
 export const ERROR_TOAST_DURATION = 60_000
 
