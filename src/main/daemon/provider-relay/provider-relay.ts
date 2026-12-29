@@ -37,6 +37,8 @@ export class ProviderRelay {
   stdoutEnded = false
   /** Orca stopped this agent (a chat's close, idle stop, lost output, shutdown), not its own exit. */
   closeRequested = false
+  /** A client asked for a close, even one that found the agent already ended. */
+  clientClosed = false
   private disposed = false
   private readonly stdoutPipe: ProviderRelayStdoutPipe
   private exitAnnounced = false
@@ -212,6 +214,10 @@ export class ProviderRelay {
     return detached
   }
 
+  captureBeforeDelete(): Promise<void> | undefined {
+    return this.options.tree?.capture()
+  }
+
   write(chunk: string): void {
     const data = this.input.take(chunk)
     const answered = this.pending.observeClientData(data)
@@ -250,6 +256,7 @@ export class ProviderRelay {
       this.disposed ||
       this.attachment === null ||
       (this.exitAnnounced && this.exitSentTo === this.attachment)
+    this.spool.beginCloseDrain()
     return this.stdoutPipe.drainForClose(ready, waitMs)
   }
 

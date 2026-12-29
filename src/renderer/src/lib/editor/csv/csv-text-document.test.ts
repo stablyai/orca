@@ -52,6 +52,44 @@ describe('CSV text mutations', () => {
       expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows[1]).toEqual(untouched)
     }
   )
+  it('keeps prices in their cells after removing a comma from a product name', () => {
+    const source = 'Item;Price, EUR\r\nTea, green;1,50\r\nCoffee;2,75\r\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'cells', edits: [{ row: 1, column: 0, value: 'Tea' }] }
+    )
+    expect(result).toBe('Item;"Price, EUR"\r\nTea;1,50\r\nCoffee;2,75\r\n')
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows[2]).toEqual(['Coffee', '2,75'])
+  })
+  it('keeps tab-separated prices together after adding a comma to a heading', () => {
+    const source = 'Item\tPrice\r\nTea\t1,50\r\nCoffee\t2,75\r\n'
+    const edit = (path: string): string =>
+      mutateCsvTextDocument(parseCsvTextDocument(source, detectCsvDelimiter(path, source), path), {
+        kind: 'cells',
+        edits: [{ row: 0, column: 1, value: 'Price, EUR' }]
+      })
+    expect(edit('prices.tsv')).toBe(source.replace('Price', 'Price, EUR'))
+    const result = edit('prices.csv')
+    expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows).toEqual([
+      ['Item', 'Price, EUR'],
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
+  it('keeps a comma CSV with one data row intact after editing a heading with tabs', () => {
+    const source = 'Name,Price\nTea,10'
+    const path = 'orders.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'cells', edits: [{ row: 0, column: 0, value: 'Name\tType\tGroup' }] }
+    )
+    expect(result).toBe('"Name\tType\tGroup",Price\nTea,10')
+    expect(parseCsvTextDocument(result, detectCsvDelimiter(path, result), path).rows).toEqual([
+      ['Name\tType\tGroup', 'Price'],
+      ['Tea', '10']
+    ])
+  })
   it('keeps an untouched route together when an edit makes semicolons consistent', () => {
     const source = 'Route,Start;Via;End\r\nA,London\r\nB,Paris;Lyon;Nice\r\n'
     const document = parseCsvTextDocument(source, detectCsvDelimiter('routes.csv', source))

@@ -5,6 +5,7 @@ export const BACKEND_SESSION_IPC_INVOKE_CHANNELS = [
   'session:set',
   'session:patch',
   'session:patch-entries',
+  'session:edit-browser-history',
   'session:flush',
   'session:list-host-ids',
   'session:list-pure-client-frozen',

@@ -351,7 +351,13 @@ it('saves names and links as refs, and no rule that could never start', async ()
   await settled()
   const save = async (rule: Partial<Rule>) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host is read.
-    const runtime = { telegramHost: host } as unknown as Parameters<typeof withLocalTriggerRefs>[0]
+    const runtime = {
+      parts: {
+        bots: {
+          telegramHost: host
+        }
+      }
+    } as unknown as Parameters<typeof withLocalTriggerRefs>[0]
     const on = { id: 'on-new', source: 'telegram', event: 'message', ...rule } as const
     return (await withLocalTriggerRefs(runtime, bot, [on]))[0]
   }
@@ -373,7 +379,7 @@ it('saves names and links as refs, and no rule that could never start', async ()
   const busy = { status: 503, errorCode: 503, description: 'Service Unavailable' }
   fake.injectNextError(TOKEN, 'getChat', busy)
   await expect(save({ in: ['help desk'] })).rejects.toThrow("didn't answer")
-  await expect(save({ in: ['telegram:999:-1'] })).rejects.toThrow('in= takes a group')
+  await expect(save({ in: ['telegram:999:-1'] })).rejects.toThrow('Name a group')
   expect(await save({ in: ['telegram:800101:workspace'], subject: `${place}:40:40` })).toBeTruthy()
   bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
   await expect(save({})).rejects.toThrow('several Telegram connections')
