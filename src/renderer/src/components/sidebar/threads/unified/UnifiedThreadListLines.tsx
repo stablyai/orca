@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { ChevronDown, Folder, GitBranch, Terminal } from 'lucide-react'
 import { branchDisplayName } from '../../workspace-card/identity/worktree-branch-display'
 import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
@@ -54,7 +54,7 @@ export function ThreadListMoreLine({
 }
 
 /** A workspace that has no thread, or its tabs while it has no name to go by. */
-export function ThreadListWorkspaceRow({
+export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
   worktree,
   repo,
   namesHomeHosts,
@@ -152,4 +152,4 @@ export function ThreadListWorkspaceRow({
   ) : (
     named(<Icon className="size-full" />)
   )
-}
+})
