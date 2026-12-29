@@ -146,3 +146,22 @@ LEFTOVER  Added after run 52586736135 (arm64 takeover) had FAILED "no process is
 FROZEN CONTROL  Added after v1.4.327 FAILED "frozen" on both chips in 52586736135 and before this run. The same script, checks and chips with published
           v1.4.326 as NEW (switch v4). The part also notes, unjudged, what the window says. v1.4.326 passing "the old daemon is gone" on a chip means v1.4.327
           changed it there; failing the same way means it did not. The v1.4.327 verdict stays FAILED either way.
+
+HANG  Added before any run. PR #93677: does Restart of a frozen Bun service lead to Node, and only then? The real start, Restart, switch, marker and telemetry
+          code of the PR (FIX) and of its parent commit (BASE), bundled, run by the signed published v1.4.327 app in Node mode, with that release's own signed
+          Node and Bun helpers. NOT the full app: before a merge no Bun helper can be built for the PR's version. One process per app start. Both chips.
+          frozen = SIGSTOP; Restart = the handler behind both buttons, asked and confirmed. FIX on Bun three rounds, all other arms one.
+          A closed      two terminals, app closed, frozen, app opened, Restart.           FIX Bun: Node, marker, one event with ended_by_restart.
+          B open        two terminals, frozen with the app open, Restart.                  same
+          C no terminal frozen with the app open, no terminal, Restart.                    same
+          D by itself   no terminal, app closed, frozen, app opened, no Restart.           BASE and FIX Bun: Node, marker, one event WITHOUT ended_by_restart.
+          E healthy     two terminals, Restart.                                             Bun, no marker, no event.
+          F recovered   two terminals, frozen 60 s with the app open, thawed 3 s, Restart. Bun, no marker, no event.
+          G recovered   as A, but thawed 3 s before Restart.                                Bun, no marker, no event.
+          H late        FIX Bun, as B, thawed 2, 4, 6, 7, 8, 9, 11 s after the press. Counted if and only if the last attempt before the end got no answer within its
+                        limit. At least one thaw must fall into the first and one into the second attempt, else the row proves nothing and is rerun with other times.
+          In EVERY row: Restart succeeds, a new terminal works, the old service is gone, exactly one runs, it has the app's designated requirement, runs as its
+          own launchd job and is not a fork. After A-D one more app start and healthy Restart still give Node; after E-G still Bun.
+          Node service, BASE and FIX, A-G: always Node, never a marker or event, and FIX is not over 1.5 s slower than BASE per Restart.
+          BASE Bun must show the fault in A, B and C (Bun again, no marker), else the test does not test the fix.
+          One wrong row = the PR is not proven, told at once.

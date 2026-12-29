@@ -322,6 +322,15 @@ say(
 )
 if (what === 'identity') {
   identity()
+} else if (what === 'hang') {
+  const good = join(LAB, 'assets-hang', 'good')
+  mkdirSync(good, { recursive: true })
+  for (const f of [asset, `${asset}.sha256`]) {
+    cpSync(join(DL, NEW, f), join(good, f))
+  }
+  const { hang } = await import('./hang.mjs')
+  const [base, fix] = process.env.HANG_COMMITS.split(' ')
+  await hang({ root, LAB, app: app(NEW), version: NEW, say, verdict, commits: { base, fix } })
 } else {
   const proof = await bundleProof()
   if (what === 'registered') {
