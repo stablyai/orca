@@ -35,7 +35,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   const { rootSession: _root, ...ask } = parsed.data
   const decline = () => declineHeldPairedServerAsk(runtime, row)
   // Its agent is gone: an address by its id would fall back to a name match on another agent.
-  if (!runtime.bots.list().some((bot) => bot.id === row.bot_id)) {
+  if (!runtime.parts.bots.records.list().some((bot) => bot.id === row.bot_id)) {
     decline()
     return
   }
@@ -54,8 +54,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   }
   let dropped = false
   try {
-    const runtimeId =
-      typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+    const runtimeId = runtime.parts.host.getRuntimeId()
     const routed = await deliverPeerMailToBot(
       runtime,
       // By the bot id its card showed, so a rename while it waited never sends it to another bot.
@@ -67,9 +66,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       },
       pairing,
       peerMailSenderSnapshot(ask.senderLabel, ask.sender, {
-        ownInstallationId: runtimeId
-          ? getPublishedHostDescriptor(runtimeId)?.installationId
-          : undefined,
+        ownInstallationId: getPublishedHostDescriptor(runtimeId)?.installationId,
         verifiedHostId,
         teammate: stripBotIdentity
       }),
@@ -94,7 +91,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       // Only an agent's bot takes these; anything else is declined.
       decline()
     } else {
-      runtime.notifyBotsChanged({ kinds: ['chats'], botIds: [row.bot_id] })
+      runtime.parts.bots.notifyBotsChanged({ kinds: ['chats'], botIds: [row.bot_id] })
     }
   } catch (error) {
     if (error instanceof AskNoLongerAdmitted) {

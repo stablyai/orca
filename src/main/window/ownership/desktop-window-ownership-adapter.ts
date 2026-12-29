@@ -90,7 +90,7 @@ export function installDesktopWindowOwnershipAdapter(
   const unsubscribeOwnershipState = windowOwnership.onStateChanged(() => {
     scheduleRebuildAppMenu()
   })
-  const unsubscribeBotsWritten = runtime.onBotsWritten(() => {
+  const unsubscribeBotsWritten = runtime.parts.bots.onBotsWritten(() => {
     if (windowOwnership.hasSecondaryClaims()) {
       scheduleRebuildAppMenu()
     }

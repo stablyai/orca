@@ -160,8 +160,8 @@ describe('orca telegram actions via connector.act', () => {
 
     ;({ runtime } = harness.setup(false))
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
-    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(runtime.bots, 'list').mockImplementation(() => [bot])
+    vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => [bot])
     vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockImplementation(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only replyTarget is read.
       () => ({ replyTarget: () => wakingTarget }) as never
@@ -284,6 +284,19 @@ describe('orca telegram actions via connector.act', () => {
       result: { ok: false, refusal: 'not_connected' }
     })
     expect(sendCalls()).toEqual([])
+  })
+
+  it('finds Turkish dotted-I names in Telegram destinations', async () => {
+    await host.stateStore.recordPerson(SCOUT, {
+      userId: '6010',
+      name: 'İPEK',
+      seenInDm: true
+    })
+    bot.members = [...bot.members, member('6010', 'İPEK')]
+    expect(await act('find', 'ipek')).toMatchObject({
+      ok: true,
+      result: { result: { matches: [{ label: 'İPEK' }] } }
+    })
   })
 
   it('posts to a group it has seen without letting anyone there ask, and says when it was removed', async () => {
@@ -415,6 +428,27 @@ describe('orca telegram actions via connector.act', () => {
     expect(JSON.stringify(await act('find', undefined))).not.toContain('Telegram group)')
     expect(await say(ref)).toContain('"target"')
     expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: SAM }, { chat_id: GROUP }])
+
+    // A longer name than the one listed is another one.
+    const listedAs = 'Sam '.repeat(16).trim()
+    bot.members = bot.members.map((each) =>
+      each.id === String(SAM) ? { ...each, name: `${listedAs}!` } : each
+    )
+    expect(await say(`${listedAs}! Garden`)).toContain('"refused"')
+
+    // A group the owner listed under a person's name: nobody gets a post meant for the other.
+    for (const name of ['Sam', 'Sam [Ops]']) {
+      const others = bot.members.filter((each) => each.kind !== 'group' && each.id !== String(SAM))
+      bot.members = [...others, member(String(SAM), name)]
+      bot.members.push(member(String(GROUP), name, { kind: 'group' }))
+      for (const typed of [name, name.replace(/[[\]]/g, '')]) {
+        const refusal = await say(typed)
+        expect(refusal).toContain('"ambiguous"')
+        expect(refusal).toContain(ref)
+        expect(refusal).toContain(`telegram:${SCOUT}:${SAM}`)
+      }
+    }
+    expect(sendCalls()).toHaveLength(3)
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {
@@ -429,7 +463,7 @@ describe('orca telegram actions via connector.act', () => {
       result: { ok: true }
     })
 
-    vi.spyOn(runtime.lookAround, 'botOfLook').mockReturnValue('bot-scout')
+    vi.spyOn(runtime.parts.bots.lookAround, 'botOfLook').mockReturnValue('bot-scout')
     expect(await act('find', undefined)).toMatchObject({ ok: true, result: { ok: true } })
     expect(await act('post', '@sam', { text: 'nope' })).toMatchObject({
       ok: false,

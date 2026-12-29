@@ -1,6 +1,5 @@
 import type { RuntimeOrchestrationPart } from '../runtime-orchestration-part'
 import type { ORCHESTRATION_WORKER_READ_SOURCES } from '#shared/orchestration/workers/orchestration-worker-output'
-import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { OrchestrationError } from '../orchestration-error'
 import {
   createWorkerOutputSourceIdentity,
@@ -30,8 +29,7 @@ export async function readLegacyFederatedTerminal(args: {
       { reason: 'remote_capability_unavailable' }
     )
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationRead answers this shape.
-  const remote = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
+  const remote = await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
     args.server.environmentId,
     'orchestration.federationRead',
     {
@@ -42,7 +40,7 @@ export async function readLegacyFederatedTerminal(args: {
     15_000,
     undefined,
     { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-  )) as { runtimeEpoch: string; terminal: RuntimeTerminalRead }
+  )
   const sourceIdentity = createWorkerOutputSourceIdentity([
     'legacy-remote-terminal',
     args.federated.peer_fingerprint,
