@@ -390,6 +390,17 @@ export function readBotRoster(): readonly Bot[] {
   return roster
 }
 
+let pausedBots: readonly Bot[] = []
+
+/** The bots their host answered as paused this session, never from a kept list; stable until they change. */
+export function readPausedBots(): readonly Bot[] {
+  const next = flattened.filter((bot) => bot.paused && readBotHostListed(bot.hostId))
+  if (next.length !== pausedBots.length || next.some((bot, i) => bot !== pausedBots[i])) {
+    pausedBots = next
+  }
+  return pausedBots
+}
+
 export function readHasSyncedBot(): boolean {
   return (hasSyncedBot ??= flattened.some(botHasSyncedConnector))
 }
