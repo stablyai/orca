@@ -1,1 +1,1 @@
-[{"name": "la-user", "sha": "83174f555b900adc302ac0412ad863c046e0a0a0", "plain": true}]
+[{"name": "off50", "sha": "c759be5c86ce1a78adc747e5751654c89dfbf73b", "tree": "ab628006d656f4930ad772196e28c4f9d0dce9a0", "serverOnly": true, "rounds": ["o50-ownopen"]}, {"name": "la-idleopen", "sha": "83174f555b900adc302ac0412ad863c046e0a0a0", "plain": true}]

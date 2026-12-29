@@ -4,10 +4,10 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { asPrerelease, moveRecords, presence } from './released.mjs'
 import { openIt } from './drafts.mjs'
-import { terminal } from './bridge-drop.mjs'
+import { answers, terminal } from './bridge-drop.mjs'
 import { follow } from './move-states.mjs'
 import { cases, verdict } from './mv.mjs'
-const { step, log, js, sleep } = q, DS = ['qarun', 'qastop'], J = (x, n = 1500) => String(JSON.stringify(x)).slice(0, n), up = (d) => q.running().split(',').includes(d), ON = { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' }
+const { step, log, js, sleep } = q, DS = ['qarun', 'qastop'], J = (x, n = 1500) => String(JSON.stringify(x)).slice(0, n), up = (d) => q.running().split(',').includes(d), ON = { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on', ...(globalThis.IDLE ? { ORCA_E2E_ORCAD_IDLE_TIMEOUT_MS: '90000' } : {}) }
 const facts = () => js(`return {repos:g().repos.map(r=>[r.path,r.executionHostId??'local']),active:(g().activeWorktreeId||'').replace(/^.*?::/,''),on:g().settings.experimentalWslHosts,hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses().catch(()=>[])).map(x=>[x.distro,x.state])}`).catch(() => null)
 async function stop(d) { for (let i = 0; i < 5 && up(d); i++) await q.stopDistro(d); if (up(d)) throw new Error(`SETUP: ${d} does not stay stopped`) }
 const AWAY = () => q.mainJs(`const e=require('electron');for(const w of e.BrowserWindow.getAllWindows())delete w.isVisible;e.powerMonitor.getSystemIdleTime=()=>9999;return e.BrowserWindow.getAllWindows().map(w=>w.isVisible())`)
@@ -42,7 +42,16 @@ async function one(name, kind) {
     const works = () => q.wsl('-d', 'qarun', '--', 'pgrep', '-fa', '^sleep 3333'); log('work in the terminal ' + works()); await q.shot('launch-work'); if (!/sleep 3333/.test(works())) throw new Error('SETUP: no running work in the terminal'); log(`+${at()} s the user leaves, window visible: ` + J(await AWAY())); const s = at(); await watch(900, () => got('qastop') && at() - s > 700)
     verdict(`${name}: qarun has running work, the project in qastop still moves`, got('qastop'), { secondsAfterTheUserLeft: got('qastop') ? first['moved qastop'] - s : null, first, records: rec() }); verdict(`${name}: the project with running work is not moved and its work still runs`, !got('qarun') && /sleep 3333/.test(works()), { work: works(), first })
   }
+  if (kind === 'idleopen') { // both moved while nobody is there; the user comes back, the server of qastop has stopped idle, its distro runs, and the user clicks the project for the first time
+    await watch(780, both); order(); if (!got('qastop')) throw new Error('SETUP: qastop was not moved'); log('the user is back ' + J(await presence(true))); const idle = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state,x.terminals??null])`).catch(String); let l = '', i0 = Date.now(), st = null
+    while (Date.now() - i0 < 420000) { st = await idle(); if (J(st) !== l) log(`+${at()} s hosts ${l = J(st)}`); if (Array.isArray(st) && st.some(([d, x]) => d === 'qastop' && x !== 'ready')) break; await sleep(2000) }
+    if (!Array.isArray(st) || !st.some(([d, x]) => d === 'qastop' && x !== 'ready') || !up('qastop')) throw new Error('SETUP: the server of qastop did not stop idle with its distro running ' + J(st)); await sleep(5000)
+    const row = await js(`const r=g().repos.find(r=>r.path===A.p&&decodeURIComponent(r.executionHostId??'').includes('qastop'));const w=(g().worktreesByRepo[r?.id]||[])[0];const e=()=>[...document.querySelectorAll('[data-worktree-id]')].find(e=>e.dataset.worktreeId===w?.id&&e.getClientRects().length);if(!e()){let c=[...document.querySelectorAll('[data-worktree-id]')].find(x=>x.getClientRects().length);while(c&&!(c.scrollHeight>c.clientHeight+20&&/auto|scroll/.test(getComputedStyle(c).overflowY)))c=c.parentElement;for(let y=0;c&&y<=c.scrollHeight&&!e();y+=120){c.scrollTop=y;await zz(250)}}e()?.scrollIntoView({block:'center'});await zz(800);return {id:w?.id,shown:!!e(),tabs:(g().tabsByWorktree[w?.id]||[]).length}`, { p: `/home/u/${w}/cw` }); log('row ' + J(row)); if (!row.shown) throw new Error('SETUP: no row for the project')
+    const t1 = Date.now(); log('real click on the project ' + await q.click(q.rect(`[...document.querySelectorAll('[data-worktree-id]')].find(e=>e.dataset.worktreeId===${JSON.stringify(row.id)}&&e.getClientRects().length)`))); let err = null, m = ''
+    while (Date.now() - t1 < 60000) { const v = await js(`return {active:g().activeWorktreeId===A.id,error:(document.body.innerText.match(/The terminal could not start[^]{0,200}/)||[null])[0],tabs:(g().tabsByWorktree[A.id]||[]).map(t=>[t.title,t.ptyId!=null])}`, { id: row.id }).catch(() => null); if (v?.error) err ??= { ms: Date.now() - t1, text: v.error.replace(/\n+/g, ' | ') }; const s = J([v, await idle()]); if (s !== m) { m = s; log(`+${Date.now() - t1} ms after the click ${s}`) } await sleep(700) }
+    await q.shot('launch-idle-opened'); verdict(`${name}: no "The terminal could not start" after a real click`, !err, err); const a = await answers().catch(String); await q.shot('launch-idle-typed'); verdict(`${name}: the terminal answers`, a === true, a)
+  }
   await q.shot('launch-' + kind); log('STATES ' + J(S.end(), 4000)); log('MOVES\n' + moveRecords(w)); log('FIRST SEEN ' + J(first))
 }
-const NAMES = { both: 'both distros running', one: 'one distro stopped', user: 'user there, then away', toggle: 'WSL hosts turned on later', offon: 'WSL hosts on, off, on' }
+const NAMES = { both: 'both distros running', one: 'one distro stopped', user: 'user there, then away', toggle: 'WSL hosts turned on later', offon: 'WSL hosts on, off, on', idleopen: 'moved while away, server stopped idle, first click' }
 export async function run(kind) { app(); asPrerelease(); await cases([kind, () => one(NAMES[kind], kind)]); await q.killApp().catch(() => ''); process.exit(0) }
