@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { HOSTED_BROWSER_EVENT } from '#shared/backend/backend-hosted-browser'
 import { hostedBrowserEvent } from './backend-hosted-browser-control'
 import { SERVER_EVENT } from '#shared/backend/backend-server-calls'
@@ -270,6 +271,7 @@ export async function stopBackendUtilityChild(args: {
   exited: Promise<void>
   isCurrentChild: (child: UtilityProcess) => boolean
   deadlineMs: number
+  reason: AgentSessionResumeTrigger
 }): Promise<void> {
   if (!args.child) {
     return
@@ -290,7 +292,7 @@ export async function stopBackendUtilityChild(args: {
   deadline.unref?.()
   let postedStop = false
   try {
-    child.postMessage({ type: 'stop' })
+    child.postMessage({ type: 'stop', reason: args.reason })
     postedStop = true
   } catch {}
   // Keep control and owner-watch open after explicit stop so backend shutdown cleanups can finish cleanly.

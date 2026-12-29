@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { hostedBrowserDisconnected, hostedBrowserReady } from './backend-hosted-browser-control'
 import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
@@ -344,14 +345,15 @@ export function spawnBackendChild(args: {
     bootstrapFailed,
     args.windowRestoresTerminals
   )
-  const stop = (deadlineMs: number): Promise<void> =>
+  const stop = (deadlineMs: number, reason: AgentSessionResumeTrigger): Promise<void> =>
     stopBackendUtilityChild({
       child,
       control,
       closeOwnerWatch,
       exited,
       isCurrentChild: args.isCurrent,
-      deadlineMs
+      deadlineMs,
+      reason
     })
   return { child, control, ready, exited, stop }
 }

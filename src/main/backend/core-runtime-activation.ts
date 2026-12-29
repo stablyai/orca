@@ -1,3 +1,4 @@
+import { finishDesktopRuntime } from './desktop-runtime-shutdown'
 import { stopQuitService } from '../startup/quit/quit-service-stop'
 import { installWslOrcadAccountShim } from '../startup/wsl-startup/wsl-orcad-account-env-wiring'
 import { scheduleRebootRecovery } from '../startup/pty-startup/reboot-recovery'
@@ -121,11 +122,11 @@ export async function activateBackendRuntime(
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(profileShutdown.finalize)
-  registerCleanup(async () => {
+  registerCleanup(async ({ reason }) => {
     // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
     const results = await Promise.allSettled([
       disposeWatcherProcessAndWait(),
-      stopOrcadStructuredAgentSessions()
+      stopOrcadStructuredAgentSessions(reason)
     ])
     const failures = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason] : []
@@ -304,6 +305,7 @@ export async function activateBackendRuntime(
   })
   activeRuntime = runtime
   if (workspaceServices) {
+    profileShutdown.finishDesktopRuntime = () => finishDesktopRuntime(runtime)
     // Install sleep holds before terminal restore or SSH startup can dial a sleeping VM.
     workspaceServices.installDesktopWorkspaceVmWaker(runtime, userDataPath)
     const { wireRecipeWorkspaceRemoval } =

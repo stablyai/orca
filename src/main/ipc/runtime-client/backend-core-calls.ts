@@ -47,6 +47,7 @@ export type BackendDesktopCoreClient = {
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
   flushDiagnostics(signal: AbortSignal): Promise<Record<string, unknown> | null>
   getUpdateBlockers(): Promise<UpdateBlockers>
+  recordSystemSessionEnd(): Promise<void>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
@@ -138,6 +139,11 @@ export function createBackendDesktopCoreCalls(
     },
     async getUpdateBlockers() {
       return UpdateBlockersSchema.parse(await invoke({ call: 'getUpdateBlockers' }))
+    },
+    async recordSystemSessionEnd() {
+      if ((await invoke({ call: 'recordSystemSessionEnd' })) !== true) {
+        throw new Error('Backend did not confirm the system session end.')
+      }
     },
     async settleCloudSessions() {
       if ((await invoke({ call: 'settleCloudSessions' })) !== true) {
