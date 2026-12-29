@@ -1,5 +1,5 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isDeepStrictEqual } from 'node:util'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import {
@@ -41,6 +41,15 @@ export const HISTORY_ITEM_TIMINGS = [
   'startedAt',
   'completedAt'
 ] as const
+
+export function copyKnown(
+  source: Record<string, unknown>,
+  keys: readonly string[]
+): Record<string, unknown> {
+  return Object.fromEntries(
+    keys.filter((key) => source[key] != null).map((key) => [key, source[key]])
+  )
+}
 
 export function terminalHistoryStatus(value: unknown): boolean {
   return typeof value === 'string' && TURN_TERMINAL.has(value)

@@ -6,7 +6,10 @@ import {
 } from '@/lib/source-control/graph/git-graph-tab'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { runWorktreeDelete } from '@/components/sidebar/workspace-actions/deletion/delete-worktree-flow'
+import {
+  runSelectedWorktreeDelete,
+  runWorktreeDelete
+} from '@/components/sidebar/workspace-actions/deletion/delete-worktree-flow'
 import { buildCmdJQuickActionContext } from '@/components/cmd-j/quick-action-context'
 import { rankCmdJMiddleResults } from '@/components/cmd-j/palette-results'
 import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-navigation-action'
@@ -116,7 +119,10 @@ export function useWorktreeJumpPaletteQuickActions({
   const openCreateWorkspaceAction = useCallback(() => {
     prefetchCreateWorkspaceBaseForComposer()
     queueMicrotask(() =>
-      openModal('new-workspace-composer', { telemetrySource: 'command_palette' })
+      openModal('new-workspace-composer', {
+        startsWorkspace: true,
+        telemetrySource: 'command_palette'
+      })
     )
   }, [openModal, prefetchCreateWorkspaceBaseForComposer])
   const deleteActiveWorkspaceAction = useCallback(() => {
@@ -129,10 +135,9 @@ export function useWorktreeJumpPaletteQuickActions({
       return
     }
     queueMicrotask(() =>
-      runWorktreeDelete(
-        currentWorktreeId,
-        activeWorkspaceExecutionHostId ? { expectedHostId: activeWorkspaceExecutionHostId } : {}
-      )
+      activeWorkspaceExecutionHostId
+        ? runSelectedWorktreeDelete(currentWorktreeId, activeWorkspaceExecutionHostId)
+        : runWorktreeDelete(currentWorktreeId)
     )
   }, [])
   const openBrowserUrlAction = useCallback(

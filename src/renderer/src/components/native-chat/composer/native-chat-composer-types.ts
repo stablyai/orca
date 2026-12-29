@@ -1,3 +1,4 @@
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatAfterStopSend } from './submit/native-chat-composer-target'
 import type { NativeChatOptimisticSendOutcome } from '../session/terminal/delivery/native-chat-optimistic-send-outcome'
@@ -5,6 +6,7 @@ import type { NativeChatLocalCommandAnswer } from '../session/options/terminal/u
 import type { NativeChatLaunchSeed } from '../drafts/native-chat-launch-seed'
 import type { NativeChatStructuredComposerTransport } from './submit/native-chat-structured-composer-transport'
 import type { NativeChatComposerNotice } from './controls/native-chat-composer-notice'
+import type { LinkedPromptSource } from '@/lib/workspace/creation/linked-prompt-source'
 import type { NativeChatRecallSource } from '../drafts/native-chat-sent-prompt-history'
 
 /** A room target `@` lists, e.g. a bot group's member or another bot from a bot's chat. */
@@ -41,13 +43,31 @@ export function nativeChatMentionValue(mention: NativeChatRoomMention): string {
 export type NativeChatComposerRoom = {
   replies?: {
     label: (draft: string) => string
-    render: (label: string) => React.ReactNode
+    /** `focusComposer` is where focus lands after a pick. */
+    render: (label: string, focusComposer?: () => void) => React.ReactNode
   }
   mentions: readonly NativeChatRoomMention[]
   placeholder: string
   /** Keeps the context ring's place while its session has nothing to report. */
   holdsContextUsage?: true
   withFiles?: true
+}
+
+/** A launch prompt that is the page's whole box: the chat's own control row, with the page's agent and button. */
+export type NativeChatLaunchToolbar = {
+  /** Draws the + button, in place of the chat's own. */
+  attach?: (attach: { disabled: boolean; onAttach: () => void }) => React.ReactNode
+  /** The issue or PR the task is linked to, shown as a pill where the task names it. */
+  linkedSource?: LinkedPromptSource | null
+  /** The user deleted that pill. */
+  onUnlinkSource?: () => void
+  /** The text and caret after each edit or move. */
+  onCaret?: (text: string, caret: number) => void
+  agent: React.ReactNode
+  /** Set by the agent picker, which holds the effort here. */
+  stepEffortRef?: React.RefObject<StepEffort | null>
+  primary: React.ReactNode
+  onEscape: () => void
 }
 
 export type NativeChatComposerProps = {
@@ -106,7 +126,11 @@ export type NativeChatComposerProps = {
   workspacePending?: true
   /** The first prompt in an agent's launch panel: two lines that grow, Attach and dictation as its only controls,
    *  no /resume, the launch workspace's skills, and a draft kept in memory until the launch. */
-  launchPrompt?: { placeholder: string; onEmptySubmit: () => void }
+  launchPrompt?: {
+    placeholder: string
+    onEmptySubmit: () => void
+    toolbar?: NativeChatLaunchToolbar
+  }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */
   steerHead?: () => boolean
   /** The chat's own notices, shown in the composer's notice card above its input. */

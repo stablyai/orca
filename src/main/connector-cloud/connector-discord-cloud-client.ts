@@ -10,9 +10,9 @@ import {
   ConnectorDiscordPeopleResponse,
   ConnectorDiscordState,
   DISCORD_WORKSPACE
-} from '../../shared/connector-bot-discord-contract'
-import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
-import { CONNECTOR_LINKS_OFF } from '../../shared/connectors/connector-links-contract'
+} from '#shared/connector-bot-discord-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_LINKS_OFF } from '#shared/connectors/connector-links-contract'
 import { offAnswer } from './bots-cloud-answer'
 import type { ConnectorCloud } from './connector-cloud'
 import { connectorLinksClient } from './connector-links-cloud-client'

@@ -32,7 +32,7 @@ export const readChatWorkerPrompt: ChatWorkerPromptReader = async (sessionId, it
   if (!host) {
     throw new Error('No chat host is running.')
   }
-  const item = await host.approvalPrompt(sessionId, itemId)
+  const item = await host.reads.approvalPrompt(sessionId, itemId)
   return item?.body.kind === 'approval' ? { revision: item.revision, body: item.body } : null
 }
 
@@ -180,7 +180,7 @@ export async function answerChatWorkerApproval(input: {
     return notOpen
   }
   const fields = { itemId: approvalId, expectedRevision: prompt.revision, optionId: option.id }
-  const result = await host.respondToPrompt(
+  const result = await host.mutations.respondToPrompt(
     { callerKey },
     {
       envelope: {

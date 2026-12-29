@@ -51,7 +51,7 @@ export const GITHUB_PR_REVIEW_CHANNELS = [
 ] as const
 export type GitHubPRReviewChannel = (typeof GITHUB_PR_REVIEW_CHANNELS)[number]
 
-export const BACKEND_GITHUB_PR_MUTATION_CHANNELS = [
+export const GITHUB_PR_MUTATION_CHANNELS = [
   'gh:updatePRTitle',
   'gh:mergePR',
   'gh:setPRAutoMerge',
@@ -59,12 +59,7 @@ export const BACKEND_GITHUB_PR_MUTATION_CHANNELS = [
   'gh:markPRReadyForReview',
   'gh:rerunPRChecks',
   'gh:requestPRReviewers',
-  'gh:removePRReviewers'
-] as const
-
-// The backend does not serve review submission yet, so its list leaves that channel out.
-export const GITHUB_PR_MUTATION_CHANNELS = [
-  ...BACKEND_GITHUB_PR_MUTATION_CHANNELS,
+  'gh:removePRReviewers',
   'gh:submitPRReview'
 ] as const
 export type GitHubPRMutationChannel = (typeof GITHUB_PR_MUTATION_CHANNELS)[number]

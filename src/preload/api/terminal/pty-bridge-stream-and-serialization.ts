@@ -30,6 +30,8 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.send('pty:cancelRunningWorkCheck', checkId),
   confirmForegroundProcess: (id: string): Promise<string | null> =>
     ipcRenderer.invoke('pty:confirmForegroundProcess', { id }),
+  confirmMouseTrackingStale: (id: string): Promise<boolean> =>
+    ipcRenderer.invoke('pty:confirmMouseTrackingStale', { id }),
   isCodexOnSharedServer: (id: string): Promise<CodexSharedServerStatus> =>
     ipcRenderer.invoke('pty:isCodexOnSharedServer', { id }),
   disableCodexSharedServerAutoStart: (id: string): Promise<boolean> =>
@@ -143,6 +145,7 @@ export const ptyStreamAndSerializationApi = {
   management: {
     asyncIoHealth: () => ipcRenderer.invoke('pty:management:asyncIoHealth'),
     listSessions: () => ipcRenderer.invoke('pty:management:listSessions'),
+    unkeptTerminals: () => ipcRenderer.invoke('pty:management:unkeptTerminals'),
     killAll: () => ipcRenderer.invoke('pty:management:killAll'),
     killOne: (session) => ipcRenderer.invoke('pty:management:killOne', session),
     killOlderHostSessions: (args) =>

@@ -25,6 +25,7 @@ import type {
 const DISCOVER_TIMEOUT_MS = 30_000
 const PARSE_TIMEOUT_MS = 15_000
 const CAPTURE_TIMEOUT_MS = 30_000
+const HOLDS_CHATS_TIMEOUT_MS = 15_000
 const IDLE_TEARDOWN_MS = 30_000
 const MAX_CONSECUTIVE_DEATHS = 3
 
@@ -170,6 +171,19 @@ export class OrcaJournalSqliteWorkerClient {
       throw new Error('Unexpected Orca journal capture response.')
     }
     return parseOrcaJournalCaptureValue(response.value)
+  }
+
+  /** Rejects when the database can't be read or the worker can't answer; neither means empty. */
+  async holdsChats(dbPath: string, signal?: AbortSignal): Promise<boolean> {
+    const response = await this.dispatch(
+      (id) => ({ id, kind: 'orcaJournalHoldsChats', dbPath }),
+      HOLDS_CHATS_TIMEOUT_MS,
+      signal
+    )
+    if (response.kind !== 'orcaJournalHoldsChats') {
+      throw new Error('Unexpected Orca journal chats response.')
+    }
+    return response.value
   }
 
   dispose(): void {

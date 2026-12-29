@@ -6,7 +6,6 @@ import type {
   RuntimeRepositoryHooksSurface,
   RuntimeRepositoryIssueCommandSurface
 } from './lazy-runtime-repository-review-commands'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -21,6 +20,7 @@ import type { RuntimeRepositoryRegistrationController } from './runtime-reposito
 import type { RuntimeRepositorySettingsController } from './runtime-repository-settings-controller'
 import type { RuntimeRepositorySparsePresets } from './runtime-repository-sparse-presets'
 import type { RuntimeServerEnvironmentCommands } from '../files/server-browse/runtime-server-environment-commands'
+import type { RuntimeWorkspaces } from '../workspaces/runtime-workspaces-contract'
 
 export type RuntimeRepositoryCommandSurface = {
   listProjects: RuntimeProjectHostSetupController['listProjects']
@@ -84,15 +84,11 @@ type RuntimeRepositoryCommandOwners = {
   reviews: Pick<RuntimeReviewCommands, 'hostedReviews' | 'gitHubRepositoryQueries'>
   repositoryHooks: RuntimeRepositoryHooksSurface
   repositoryIssueCommand: RuntimeRepositoryIssueCommandSurface
+  workspaces: Pick<RuntimeWorkspaces, 'assertNoLiveChildWorker'>
 }
 
 export function installRuntimeRepositoryCommandSurface(
-  target: RuntimeRepositoryCommandSurface & {
-    assertNoLiveChildWorker: (
-      targetIds: string | readonly string[],
-      hostId?: ExecutionHostId
-    ) => void
-  },
+  target: RuntimeRepositoryCommandSurface,
   owners: RuntimeRepositoryCommandOwners
 ): void {
   const host = owners.repositories.hostSetups
@@ -109,6 +105,7 @@ export function installRuntimeRepositoryCommandSurface(
   const forkBackfill = owners.repositories.forkBackfill
   const hooks = owners.repositoryHooks
   const issueCommand = owners.repositoryIssueCommand
+  const { workspaces } = owners
   Object.assign(target, {
     listProjects: host.listProjects.bind(host),
     updateProject: host.updateProject.bind(host),
@@ -135,7 +132,7 @@ export function installRuntimeRepositoryCommandSurface(
         .filter((f) => deleted.has(f.projectGroupId))
         .map((f) => folderWorkspaceKey(f.id))
       if (ids.length > 0) {
-        target.assertNoLiveChildWorker(ids)
+        workspaces.assertNoLiveChildWorker(ids)
       }
       return groups.deleteGroup(groupId)
     },
@@ -146,7 +143,7 @@ export function installRuntimeRepositoryCommandSurface(
     deleteFolderWorkspace: (id, opts) =>
       groups.deleteFolderWorkspace(id, {
         ...opts,
-        assertNoLiveChildWorker: target.assertNoLiveChildWorker.bind(target)
+        assertNoLiveChildWorker: workspaces.assertNoLiveChildWorker.bind(workspaces)
       }),
     scanNestedRepos: nested.scan.bind(nested),
     importNestedRepos: nested.import.bind(nested),
@@ -219,5 +216,5 @@ export function installRuntimeRepositoryCommandSurface(
     inspectRepoSetupScriptImports: hooks.inspectRepoSetupScriptImports.bind(hooks),
     readRepoIssueCommand: issueCommand.read.bind(issueCommand),
     writeRepoIssueCommand: issueCommand.write.bind(issueCommand)
-  })
+  } satisfies Partial<RuntimeRepositoryCommandSurface>)
 }

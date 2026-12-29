@@ -25,11 +25,19 @@ export const COMPAT_FOLDERS = [
     entries: ['remote-layout-snapshot-persistence', 'remote-layout-snapshot-recorder'],
     importers: [
       'src/main/ipc/runtime-environments/runtime-environments.ts',
-      'src/main/ipc/runtime-environments/catalog/runtime-environment-removal-cleanup.ts',
+      'src/main/runtime/environments/catalog/runtime-environment-removal-cleanup.ts',
       'src/main/persistence/loading-store/store-parts.ts'
     ]
   }
 ]
+
+export function compatSourceFilter(folders = COMPAT_FOLDERS) {
+  const folderNames = folders.map(({ folder }) => path.posix.basename(folder))
+  // Escapes can hide a folder name; relative imports can inherit it from the file path.
+  return (file, contents) =>
+    /\\[ux]/.test(contents) ||
+    folderNames.some((name) => contents.includes(name) || file.includes(name))
+}
 
 export function assessCompatBoundaryImports(
   sources,
@@ -37,13 +45,9 @@ export function assessCompatBoundaryImports(
   specifiersFor = collectModuleSpecifiers
 ) {
   const violations = []
-  const folderNames = folders.map(({ folder }) => path.posix.basename(folder))
+  const relevant = compatSourceFilter(folders)
   for (const [file, contents] of sources) {
-    // Escapes can hide a folder name; relative imports can inherit it from the file path.
-    if (
-      !/\\[ux]/.test(contents) &&
-      !folderNames.some((name) => contents.includes(name) || file.includes(name))
-    ) {
+    if (!relevant(file, contents)) {
       continue
     }
     for (const specifier of specifiersFor(file, contents)) {
@@ -73,7 +77,7 @@ export function assessCompatBoundaryImports(
 
 export function main(root, sharedSources, specifiersFor = collectModuleSpecifiers) {
   const violations = assessCompatBoundaryImports(
-    sharedSources ?? collectProcessHostSources(root),
+    sharedSources ?? collectProcessHostSources(root, compatSourceFilter()),
     COMPAT_FOLDERS,
     specifiersFor
   )

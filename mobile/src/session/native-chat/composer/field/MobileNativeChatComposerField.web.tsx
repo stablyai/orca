@@ -1,9 +1,10 @@
 import { Editor } from '@tiptap/core'
-import { TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
+import { groupMentionSeparators } from '../../../../../../src/shared/native-chat/input/composer/dom/group-mention-separators'
 import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
   MESSAGE_MAX_HEIGHT,
@@ -11,6 +12,7 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
+import { isAndroidUserAgent } from '../../../../platform/text-input/live-input-composing-range'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatPasteText } from '../attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
@@ -64,6 +66,8 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const draftScope = useRef(draftScopeKey)
   const initial = useRef({ value, imageCount })
   const reported = useRef(false)
+  const groupRoom = !!props.roomMentions
+  const members = useEffectEvent(() => props.roomMentions)
 
   const reportSelection = useEffectEvent((view: EditorView) => {
     reported.current = true
@@ -104,6 +108,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (action === 'submit') {
       flushSync(() => flushDomObserver(view))
       submit()
+    } else if (action === 'newline') {
+      flushDomObserver(view)
+      const newline = promptDoc.promptSlice(view.state.schema, '\n')
+      view.dispatch(view.state.tr.replaceSelection(newline).scrollIntoView())
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
     }
@@ -133,14 +141,34 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       return true
     }
     const key = DELETE_KEYS[event.inputType]
+    if (
+      key === 'Backspace' &&
+      event.cancelable &&
+      !view.composing &&
+      view.state.selection instanceof NodeSelection &&
+      isAndroidUserAgent()
+    ) {
+      // Gboard can collapse a selected pill to its trailing caret before selectionchange arrives.
+      flushDomObserver(view)
+    }
     const block =
       event.cancelable &&
       ((editable === false && !view.composing) ||
         (key !== undefined && nativeChatPromptPillKey(view, key)))
     if (block) {
       event.preventDefault()
+      return true
     }
-    return block
+    if (
+      key === 'Backspace' &&
+      isAndroidUserAgent() &&
+      document.getSelection()?.isCollapsed === false
+    ) {
+      // Gboard can retype a selected word unchanged, fooling ProseMirror's delayed Backspace retry.
+      flushDomObserver(view, 'flushSoon')
+      return true
+    }
+    return false
   })
   const handleFocus = useEffectEvent((view: EditorView, focused: boolean): boolean => {
     if (!composition.resetting) {
@@ -166,7 +194,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     const instance = new Editor({
       element,
-      extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
+      extensions: [
+        ...promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
+        ...(groupRoom ? [groupMentionSeparators(promptDoc, promptDoc.DRAFT_SYNC, members)] : [])
+      ],
       content: promptDoc.mobilePromptDocument(initial.current.value, initial.current.imageCount),
       editorProps: {
         attributes: {
@@ -230,7 +261,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       instance.destroy()
       pills.flush()
     }
-  }, [pills])
+  }, [pills, groupRoom])
 
   // Read off the ref, not state, so parents' mount effects already find the field.
   useLayoutEffect(() => {

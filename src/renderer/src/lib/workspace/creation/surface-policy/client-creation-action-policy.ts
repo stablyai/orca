@@ -19,6 +19,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 
 function getManagedBrowserUnavailableMessage(): string {
   return translate(
@@ -155,6 +156,11 @@ export function getWorkspaceClientCreationActionPolicy(
   statuses: RuntimeStatuses = readAppRuntimeStatuses()
 ): ClientCreationActionPolicy {
   const floatingWorkspace = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  const memberReason = floatingWorkspace ? null : workspaceMemberReason(state, worktreeId)
+  if (memberReason) {
+    const hidden = { state: 'hidden', reason: memberReason } as const
+    return { 'managed-browser': hidden, 'mobile-emulator': hidden }
+  }
   const runtimeEnvironmentId = floatingWorkspace
     ? null
     : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)

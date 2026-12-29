@@ -28,6 +28,7 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { terminalPaneRecoveryController } from './terminal-pane-recovery-controller'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -371,21 +372,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
           onRenameBlur={handleRenameBlur}
         />
       )}
-      <TerminalPaneRecoveryPortals
-        controller={{
-          worktreeId,
-          isVisible,
-          isolatedPaneKey: groups.tabSurface.isolatedPaneKey,
-          paneTransportsRef,
-          setTerminalError: groups.errors.setTerminalError,
-          setTerminalErrorsByPaneId: groups.errors.setTerminalErrorsByPaneId,
-          ptyRecoveryStatesByPaneId: groups.paneProcess.ptyRecoveryStatesByPaneId,
-          wslStartWaitingPaneIds: groups.paneProcess.wslStartWaitingPaneIds,
-          setWslStartWaitingPaneIds: groups.paneProcess.setWslStartWaitingPaneIds,
-          managedPanes,
-          showSshReconnectOverlay: groups.activeView.showSshReconnectOverlay
-        }}
-      />
+      <TerminalPaneRecoveryPortals controller={terminalPaneRecoveryController(groups)} />
       <TerminalPaneSleepingPortals tabSurface={groups.tabSurface} activeView={groups.activeView} />
       <TerminalPaneMobileDriverPortals
         tabSurface={groups.tabSurface}

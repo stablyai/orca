@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { projectRuntimeMobileSessionTabs } from './runtime-mobile-session-projection'
 
 function projectAgentStatus(

@@ -84,6 +84,12 @@ export class ClaudeUsageLimits {
     this.clearPending()
   }
 
+  forgetAttempt(attempt: object | undefined): void {
+    if (attempt) {
+      this.attempts.delete(attempt)
+    }
+  }
+
   clearPending(): void {
     this.pending = undefined
   }

@@ -4,7 +4,6 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   resolveWslDefaultDistro,
@@ -18,6 +17,7 @@ import {
   readAntigravitySnapshotDecision,
   stampAttributedAntigravityReading
 } from './antigravity-reading-fetch'
+import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
 
 // Covers WSL credential gate (8 s) + version probe (5 s) + agy /usage timeout (30 s).
 const ANTIGRAVITY_TARGET_USAGE_READ_TIMEOUT_MS = 45_000
@@ -44,7 +44,7 @@ export type AntigravityTargetUsageExecutionContext = {
   fetchLiveLane: (force: boolean) => Promise<void>
   readLiveLaneSnapshot: () => AntigravityTargetUsageRead
   recorder: AntigravityAccountUsageRecorder | null
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: AntigravityUsageProxySettings
 }
 
 /** Rejects at the signal's deadline while removing the listener once the race settles. */

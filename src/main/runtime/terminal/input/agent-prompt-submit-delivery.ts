@@ -1,6 +1,5 @@
 import {
   AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS,
-  AGENT_PROMPT_SUBMIT,
   getAgentPromptSubmitDelayMs,
   resolveAgentPromptSubmitDelayForAgent
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
@@ -45,7 +44,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
   ) => 'empty' | 'stale' | 'ready'
   rearmRenderGate: () => { wait(): Promise<RuntimeTerminalPromptSubmit['renderWait']> } | null
   writePaste: () => boolean
-  writeSubmit: (bytes: string) => boolean
+  writeSubmit: () => boolean
   onSubmitWritten?: () => void
 }): Promise<{
   baseline: AgentPromptActivity
@@ -134,7 +133,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
         continue
       }
     }
-    if (!args.writeSubmit(AGENT_PROMPT_SUBMIT)) {
+    if (!args.writeSubmit()) {
       throw new Error(args.suffixFailureError ?? 'terminal_not_writable')
     }
     const enteredAt = Date.now()

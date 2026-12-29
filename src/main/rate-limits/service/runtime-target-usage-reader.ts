@@ -8,16 +8,18 @@ import {
 import {
   normalizeCodexAccountSelectionTarget,
   type NormalizedCodexAccountSelectionTarget
-} from '../../../shared/agent-accounts/codex/codex-selection-lane'
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import type {
   HeldTargetUsageLogins,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
   RuntimeTargetUsageRead,
+  SystemDefaultUsageProvider,
   TargetUsageReadProvider,
   UsageReadingAccount
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isSystemDefaultUsageProvider } from '#shared/agent-usage/rate-limits/system-default-usage-provider'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { raceDeadline } from './antigravity-target-usage-read'
 import { usageReadError } from './target-usage-read-error'
@@ -30,7 +32,7 @@ import {
 // Why: a hung WSL probe must not pin the renderer's owner usage read forever.
 const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
 
-const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
+const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot', 'grok']
 
 type ProviderRead = {
   reading: ProviderRateLimits | null
@@ -74,7 +76,7 @@ export class RuntimeTargetUsageReader {
       this.readProviderForTarget(provider, target, signal, {
         explicit,
         recordLogin: explicit && automaticUsageOff[index] && target.runtime === 'wsl',
-        heldLogin: provider === 'copilot' ? undefined : heldLogins?.[provider]
+        heldLogin: isSystemDefaultUsageProvider(provider) ? undefined : heldLogins?.[provider]
       }).catch((error): ProviderRead => ({
         reading: usageReadError(provider, error)
       }))
@@ -88,7 +90,7 @@ export class RuntimeTargetUsageReader {
       const accountId =
         readingAccountId !== undefined
           ? readingAccountId
-          : provider === 'copilot'
+          : isSystemDefaultUsageProvider(provider)
             ? null
             : before[provider] === after[provider]
               ? after[provider]
@@ -127,33 +129,15 @@ export class RuntimeTargetUsageReader {
     const isBlocked = (): boolean =>
       providerSignal.aborted || (!explicit && !this.host.isProviderUsageEnabled(provider))
     if (isBlocked()) {
-      return provider !== 'copilot' && heldLogin !== undefined && !explicit
+      return !isSystemDefaultUsageProvider(provider) && heldLogin !== undefined && !explicit
         ? {
             reading: null,
             ...(await this.checkHeldLogin(provider, target, signal, heldLogin))
           }
         : { reading: null }
     }
-    if (provider === 'copilot') {
-      const combinedSignal = AbortSignal.any([signal, providerSignal])
-      const { readCopilotUsageForTarget } = await import('../providers/copilot/copilot-wsl-usage')
-      if (isBlocked()) {
-        return { reading: null, readingAccountId: null }
-      }
-      let reading: ProviderRateLimits | null
-      try {
-        // The deadline must cover the WSL running-state check as well as the distro/gh read.
-        reading =
-          (await raceDeadline(readCopilotUsageForTarget(target, combinedSignal), combinedSignal)) ??
-          null
-      } catch (error) {
-        if (providerSignal.aborted) {
-          return { reading: null, readingAccountId: null }
-        }
-        throw error
-      }
-      // Why null: Copilot has no Orca-managed accounts, so its reading is the target's System default.
-      return { reading: isBlocked() ? null : reading, readingAccountId: null }
+    if (isSystemDefaultUsageProvider(provider)) {
+      return this.readSystemDefaultUsageForTarget(provider, target, signal, isBlocked)
     }
     return provider === 'claude'
       ? this.readClaudeUsageForTarget(
@@ -169,6 +153,36 @@ export class RuntimeTargetUsageReader {
           isBlocked,
           recordLogin
         )
+  }
+
+  private async readSystemDefaultUsageForTarget(
+    provider: SystemDefaultUsageProvider,
+    target: RateLimitRuntimeTarget,
+    signal: AbortSignal,
+    isBlocked: () => boolean
+  ): Promise<ProviderRead> {
+    const providerSignal = this.host.providerUsageAbortSignal(provider)
+    const combinedSignal = AbortSignal.any([signal, providerSignal])
+    const readUsage =
+      provider === 'copilot'
+        ? (await import('../providers/copilot/copilot-wsl-usage')).readCopilotUsageForTarget
+        : (await import('../providers/grok/grok-wsl-usage')).readGrokUsageForTarget
+    if (isBlocked()) {
+      return { reading: null, readingAccountId: null }
+    }
+    let reading: ProviderRateLimits | null
+    try {
+      // The deadline must cover the WSL running-state check as well as the distro read.
+      reading = (await raceDeadline(readUsage(target, combinedSignal), combinedSignal)) ?? null
+    } catch (error) {
+      // Why: a Grok read past its deadline may not know yet whether the distro is signed in.
+      if (providerSignal.aborted || (provider === 'grok' && signal.aborted)) {
+        return { reading: null, readingAccountId: null }
+      }
+      throw error
+    }
+    // Why null: Orca manages no accounts for these, so the reading is the target's System default.
+    return { reading: isBlocked() ? null : reading, readingAccountId: null }
   }
 
   /** Checks files only; an unreadable login (a stopped distro) is no evidence of a change. */

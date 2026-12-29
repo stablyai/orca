@@ -2,7 +2,7 @@ import { lstatSync, readlinkSync, realpath as realpathCallback, realpathSync } f
 import { lstat, readlink } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { basename, dirname, join, resolve } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   observeResolvedFilePath,
   observeResolvedFilePathError

@@ -145,9 +145,7 @@ function mergeForSpaceScan(
   const worktreeId = `${repo.id}::${gitWorktree.path}`
   const executionHostId = getRepoExecutionHostId(repo)
   const repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
-  const allMeta = store.getAllWorktreeMeta?.()
-  const legacyMeta = store.getWorktreeMeta?.(worktreeId)
-  const metaById = allMeta ?? (legacyMeta ? { [worktreeId]: legacyMeta } : {})
+  const metaById = store.getAllWorktreeMeta()
   const meta =
     readWorktreeMetaForHost(store, worktreeId, executionHostId) ??
     getRepoOwnedWorktreeMeta(repo, worktreeId, metaById, repoOwnerCount)

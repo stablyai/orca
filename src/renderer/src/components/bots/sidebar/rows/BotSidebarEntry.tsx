@@ -24,7 +24,7 @@ import type { BotLineLive } from '../../../../../../shared/bots/sidebar/bot-side
 import { useBotOwnChatTree } from '../../chat-tree/use-bot-chat-tree'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { useBotStatusWorkers } from '@/lib/bot-own-work'
+import { useBotOwnChats, useBotStatusWorkers } from '@/lib/bot-own-work'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -225,6 +225,7 @@ export function BotSidebarList({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
+  const ownChats = useBotOwnChats(bot)
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
     if (chatTree.state === 'ready') {
@@ -260,6 +261,7 @@ export function BotSidebarList({
       <BotSidebarChats
         bot={bot}
         tree={chatTree}
+        ownChats={ownChats}
         workspaces={workspaces}
         allWorkspaces={allWorkspaces}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
