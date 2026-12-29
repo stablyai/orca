@@ -78,7 +78,21 @@ for (const [card, button] of [
   const at = p().getByRole('complementary', { name: card })
   await p().addLocatorHandler(at, () => at.getByRole('button', { name: button }).last().click())
 }
-await step('add the SSH host', () => ui.addHost('h1'), fatal)
+// Five apps that start together are slow enough for a menu to close under the click.
+await step(
+  'add the SSH host',
+  async () => {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await ui.addHost('h1')
+      } catch (e) {
+        if (tries === 3) throw e
+        await ui.clear()
+      }
+    }
+  },
+  fatal
+)
 await step(
   'connect',
   async () => {
