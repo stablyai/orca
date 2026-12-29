@@ -219,7 +219,8 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectRowEditorsMo
       ) {
         return
       }
-      const syncTaskLists = captureProjectBoardTaskSync()
+      const task = projectRowTaskItem(row, repo, 'pr', activeGitHubProjectHost)
+      const syncTaskLists = captureProjectBoardTaskSync(task, repo.id)
       setProjectMutating(true)
       setProjectRowDetailError('')
       const mergeFailedCopy = () =>
@@ -241,7 +242,6 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectRowEditorsMo
           throw new Error(result.error ?? mergeFailedCopy())
         }
         triggerSuccess()
-        const task = projectRowTaskItem(row, repo, 'pr', activeGitHubProjectHost)
         const queued = result.queued === true
         syncTaskLists(queued ? { mutatedItem: task } : { removed: task, mutatedItem: task })
         if (queued) {
