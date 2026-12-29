@@ -1,5 +1,8 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
+import {
+  THREAD_HOME_REQUEST,
+  UNNAMED_THREAD_HOME
+} from '../../../shared/folder-workspaces/thread-home'
 import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
 import type {
   RuntimeProjectGroupDependencies,
@@ -186,7 +189,7 @@ export class RuntimeProjectGroupController {
       return createThreadWorkspace(store, (thread) =>
         this.createInGroup(store, {
           ...thread,
-          name: 'New thread',
+          name: UNNAMED_THREAD_HOME,
           pendingFirstAgentMessageRename: true,
           agentLaunchMode: 'structured',
           setupDecision: 'skip',

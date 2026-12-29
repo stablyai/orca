@@ -16,7 +16,10 @@ import {
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
-import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import {
+  isThreadHomeRequestOrGroup,
+  UNNAMED_THREAD_HOME
+} from '#shared/folder-workspaces/thread-home'
 import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import {
@@ -35,7 +38,6 @@ const EMPTY_RUNTIME_STATUSES: RuntimeStatuses = new Map()
 const identity = <T>(value: T): T => value
 // What main calls such a folder until it is renamed; "Home" is the one older versions shared.
 const HOME_NAME = 'Home'
-const THREAD_NAME = 'New thread'
 
 /** Folders as the Unified sidebar names them, in the user's language. */
 export function useNamedFolders(folders: readonly FolderWorkspace[]): readonly FolderWorkspace[] {
@@ -50,8 +52,15 @@ export function useNamedFolders(folders: readonly FolderWorkspace[]): readonly F
     () =>
       enabled
         ? folders.map((folder) => {
+            if (folder.pendingFirstAgentMessageRename === false) {
+              return folder
+            }
             const name =
-              folder.name === HOME_NAME ? home : folder.name === THREAD_NAME ? thread : folder.name
+              folder.name === HOME_NAME
+                ? home
+                : folder.name === UNNAMED_THREAD_HOME
+                  ? thread
+                  : folder.name
             return name !== folder.name && isThreadHomeRequestOrGroup(folder.projectGroupId)
               ? { ...folder, name }
               : folder
