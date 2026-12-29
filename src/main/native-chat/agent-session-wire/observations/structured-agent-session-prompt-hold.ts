@@ -120,17 +120,19 @@ export class SessionPromptHolds {
         }
         this.holds.delete(hold)
         const prompts = this.callbacks.readPrompts()
-        const promptId = [...hold.ids].find((id) => prompts.has(id))
-        if (promptId !== undefined) {
+        const promptIds = [...hold.ids].filter((id) => prompts.has(id))
+        if (promptIds.length > 0) {
           this.owed = null
-          this.callbacks.broadcastPromptAware({
-            type: 'prompt',
-            prompt: {
-              ...prompt,
-              promptId,
-              ...onlyQuestions(this.callbacks.readAsksOnlyQuestions())
-            }
-          })
+          for (const promptId of promptIds) {
+            this.callbacks.broadcastPromptAware({
+              type: 'prompt',
+              prompt: {
+                ...prompt,
+                promptId,
+                ...onlyQuestions(this.callbacks.readAsksOnlyQuestions())
+              }
+            })
+          }
         } else if (this.holds.size === 0) {
           this.deliverOwed()
         }

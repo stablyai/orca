@@ -58,11 +58,12 @@ export class ReopenedPrompts {
         return
       }
       const known = this.chats.get(sessionId)
-      const promptId = known?.open.splice(0)[0]
-      if (known && promptId !== undefined) {
+      if (known && known.open.length > 0) {
         const asks = onlyQuestions(known.onlyQuestions)
-        const prompt = { ...known.chat, raisedAt, promptId, ...asks }
-        this.subscribers.broadcast({ type: 'prompt', prompt }, 'reopened')
+        for (const promptId of known.open.splice(0)) {
+          const prompt = { ...known.chat, raisedAt, promptId, ...asks }
+          this.subscribers.broadcast({ type: 'prompt', prompt }, 'reopened')
+        }
       }
     }, PROMPT_ATTENTION_HOLD_MS)
     timer.unref?.()

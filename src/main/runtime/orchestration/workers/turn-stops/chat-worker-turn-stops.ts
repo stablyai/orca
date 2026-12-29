@@ -69,6 +69,8 @@ export function chatWorkerTurnStopReporter(
   now: () => number = Date.now
 ) {
   const generations = new Map<string, number>()
+  const promptGenerations = new Map<string, Map<string, number>>()
+  const completionGenerations = new Map<string, number>()
   // A turn begins after its session's previous turn completed; a prompt arrives mid-turn and bounds nothing.
   const previousCompletionAt = new Map<string, number>()
   const previousCompletionSequence = new Map<string, number>()
@@ -117,9 +119,22 @@ export function chatWorkerTurnStopReporter(
       if (!sessionId) {
         return
       }
-      // Any later edge, even one not reported (a failed or cancelled turn), supersedes a pending stop.
+      // A later completion supersedes a pending stop, even when it is not reported (a failed or cancelled
+      // turn). Parallel prompts are stops of their own, so one prompt does not cancel another's report.
       const generation = (generations.get(sessionId) ?? 0) + 1
       generations.set(sessionId, generation)
+      let promptGeneration: number | undefined
+      if (event.type === 'prompt') {
+        const byPrompt = promptGenerations.get(sessionId) ?? new Map<string, number>()
+        promptGenerations.set(sessionId, byPrompt)
+        promptGeneration = (byPrompt.get(event.prompt.promptId) ?? 0) + 1
+        byPrompt.set(event.prompt.promptId, promptGeneration)
+      }
+      const completionGeneration = completionGenerations.get(sessionId) ?? 0
+      if (event.type === 'completion') {
+        completionGenerations.set(sessionId, completionGeneration + 1)
+        promptGenerations.delete(sessionId)
+      }
       const previousTurnEndedAt = previousCompletionAt.get(sessionId)
       const prevSeq = previousCompletionSequence.get(sessionId)
       const db = deps.getDb()
@@ -176,9 +191,14 @@ export function chatWorkerTurnStopReporter(
           }
           const current = deps.getDb()
           const status = readStatus(stop.sessionId)
-          // A newer edge supersedes this one, and a queued follow-up already started the next turn.
+          // A newer completion supersedes this stop, and a queued follow-up already started the next turn.
+          const superseded =
+            stop.promptId !== undefined
+              ? promptGenerations.get(stop.sessionId)?.get(stop.promptId) !== promptGeneration ||
+                (completionGenerations.get(stop.sessionId) ?? 0) !== completionGeneration
+              : generations.get(stop.sessionId) !== generation
           if (
-            generations.get(stop.sessionId) !== generation ||
+            superseded ||
             !current ||
             status?.status === 'working' ||
             // A turn its own background tasks hold open is a wait, which those waits record.
@@ -301,6 +321,8 @@ export function chatWorkerTurnStopReporter(
         cancel()
       }
       generations.clear()
+      promptGenerations.clear()
+      completionGenerations.clear()
       previousCompletionAt.clear()
       previousCompletionSequence.clear()
       inFlightAfterSequence.clear()
