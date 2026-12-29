@@ -5,6 +5,7 @@ type TerminalLineCell = {
 
 type TerminalLine<Cell extends TerminalLineCell> = {
   readonly length: number
+  skipBlankCells?(start: number): number
   getCell(column: number, reusableCell?: Cell): Cell | undefined
   translateToString(trimRight?: boolean, startColumn?: number, endColumn?: number): string
 }
@@ -44,7 +45,8 @@ export function getClippedTerminalLineColumns<Cell extends TerminalLineCell>(
   if (splitWideCell || overhang > cols) {
     return clipped
   }
-  for (let x = cols; x < line.length; x += 1) {
+  const start = line.skipBlankCells?.(cols) ?? cols
+  for (let x = start; x < line.length; x += 1) {
     const cell = line.getCell(x, reusableCell)
     if (cell?.getChars() !== '' || cell.getWidth() > 1) {
       return clipped

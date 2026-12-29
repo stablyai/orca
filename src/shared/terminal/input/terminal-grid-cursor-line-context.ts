@@ -16,8 +16,26 @@ export function isPlaceholderStyledGlyph(cell: TerminalCursorCell): boolean {
   return !cell.isFgDefault() && !cell.isBold()
 }
 
+type GridLine<Cell extends TerminalCursorCell> = TerminalCursorLine<Cell> & {
+  getTrimmedLength?(): number
+  appendUndimmedText?(start: number, end: number, text: string): string | undefined
+}
+
+function styleScanEnd<Cell extends TerminalCursorCell>(
+  line: GridLine<Cell>,
+  clipped: ClippedTerminalLineColumns | undefined,
+  trimRight: boolean
+): number {
+  const end = clipped?.textEnd ?? line.length
+  // Only trailing empty cells are skipped. Soft wraps still need every space.
+  if (!trimRight || !line.getTrimmedLength || (clipped && !clipped.blankOverhang)) {
+    return end
+  }
+  return Math.min(end, line.getTrimmedLength())
+}
+
 function undimmedText<Cell extends TerminalCursorCell>(
-  line: TerminalCursorLine<Cell>,
+  line: GridLine<Cell>,
   clipped: ClippedTerminalLineColumns | undefined,
   fromX: number,
   trimRight: boolean,
@@ -25,7 +43,7 @@ function undimmedText<Cell extends TerminalCursorCell>(
 ): { text: string; placeholderStyle: boolean } {
   let text = ''
   let placeholderStyle: boolean | undefined
-  const end = clipped?.textEnd ?? line.length
+  const end = styleScanEnd(line, clipped, trimRight)
   for (let x = fromX; x < end; x += 1) {
     const cell = line.getCell(x, reusableCell)
     if (!cell || cell.isDim() || cell.getWidth() === 0) {
@@ -44,25 +62,29 @@ function undimmedText<Cell extends TerminalCursorCell>(
 }
 
 function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
-  line: TerminalCursorLine<Cell>,
+  line: GridLine<Cell>,
   clipped: ClippedTerminalLineColumns | undefined,
   trimRight: boolean,
   style: 'bold' | 'customForeground',
   reusableCell?: Cell
 ): { text: string; firstVisibleStyle: boolean } {
   let text = ''
-  let firstVisibleStyle = false
-  let foundVisibleCell = false
-  const end = clipped?.textEnd ?? line.length
+  let firstVisibleStyle: boolean | undefined
+  const end = styleScanEnd(line, clipped, trimRight)
   for (let x = 0; x < end; x += 1) {
     const cell = line.getCell(x, reusableCell)
     if (!cell || cell.getWidth() === 0) {
       continue
     }
     const chars = cell.getChars()
-    if (!foundVisibleCell && chars.trim()) {
+    if (firstVisibleStyle === undefined && chars.trim()) {
       firstVisibleStyle = style === 'bold' ? Boolean(cell.isBold()) : !cell.isFgDefault()
-      foundVisibleCell = true
+      // From the first visible glyph on, only dimming affects the remaining text.
+      const complete = line.appendUndimmedText?.(x, end, text)
+      if (complete !== undefined) {
+        text = complete
+        break
+      }
     }
     if (!cell.isDim()) {
       text += chars || ' '
@@ -71,7 +93,7 @@ function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
   if (!trimRight && clipped?.splitWideCell) {
     text += ' '
   }
-  return { text: trimRight ? text.trimEnd() : text, firstVisibleStyle }
+  return { text: trimRight ? text.trimEnd() : text, firstVisibleStyle: firstVisibleStyle ?? false }
 }
 
 export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCell>(

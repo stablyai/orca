@@ -26,6 +26,37 @@ const $utf16 = Buffer.from($utf16Codes.buffer);
 /** Bits set in any code of the last run sameStyleEnd() walked. */
 let $runBits = 0;
 
+/** Reuse the prefix to avoid allocating a second string for each row. */
+export function appendUndimmedText(line: BufferLine, start: number, end: number, text: string): string | undefined {
+  if (!isFastPathOn) {
+    return;
+  }
+  for (let x = start; x < end; x++) {
+    if (line.getWidth(x) && !(line.getBg(x) & BgFlags.DIM)) {
+      text += line.getString(x) || ' ';
+    }
+  }
+  return text;
+}
+
+/** First cell still to check after skipping default single-width blanks. */
+export function skipBlankCells(line: BufferLine, start: number): number {
+  if (!isFastPathOn) {
+    return start;
+  }
+  if (line._compactChars !== null) {
+    return line._compactChars.length <= start ? line.length : start;
+  }
+  const data = line._data;
+  const limit = Math.min(data.length, line.length * 3);
+  for (let i = start * 3 | 0; i < limit; i += 3) {
+    if (((data[i] ^ EMPTY_CONTENT) | data[i + 1] | data[i + 2]) !== 0) {
+      return i / 3;
+    }
+  }
+  return line.length;
+}
+
 /** Last cell that is not blank, or -1. */
 export function lastUsedCell(data: Uint32Array, cols: number): number {
   let i = cols * 3 - 3;
