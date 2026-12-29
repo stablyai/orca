@@ -25521,7 +25521,6 @@
       "workerDock": {
         "commandOutputPending": "No output yet.",
         "commandUnavailable": "Command unavailable",
-        "copy": "Copy",
         "copyCommand": "Copy command",
         "copyFailed": "Couldn't copy",
         "loadingCommand": "Loading command",
