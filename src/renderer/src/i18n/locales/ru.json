@@ -34452,6 +34452,17 @@
       "stopCouldNotBeConfirmed": "Не удалось подтвердить остановку.",
       "useEachBotSNativeSessionForCommands": "Использовать для команд собственную сессию каждого бота.",
       "attachmentsHostTooOld": "Чтобы прикреплять файлы в групповых чатах, нужно обновить {{host}}.",
+      "artifacts": {
+        "about": "Файлы от ботов в группе «{{group}}»",
+        "source": "Показать в чате",
+        "allTypes": "Все типы",
+        "documents": "Документы",
+        "images": "Изображения",
+        "videos": "Видео",
+        "audio": "Аудио",
+        "other": "Другое",
+        "empty": "В этих ответах нет файлов"
+      },
       "loadEarlierMessages": "Загрузить более ранние сообщения",
       "loadingGroup": "Загрузка группы…",
       "manageMembers": "Управление участниками",

@@ -34327,6 +34327,17 @@
       "stopCouldNotBeConfirmed": "停止を確認できませんでした。",
       "useEachBotSNativeSessionForCommands": "コマンドには各ボットのネイティブセッションを使用します。",
       "attachmentsHostTooOld": "グループチャットでファイルを添付するには、{{host}} の更新が必要です。",
+      "artifacts": {
+        "about": "{{group}} でボットが共有したファイル",
+        "source": "チャットで表示",
+        "allTypes": "すべての種類",
+        "documents": "ドキュメント",
+        "images": "画像",
+        "videos": "動画",
+        "audio": "音声",
+        "other": "その他",
+        "empty": "これらの返信にはファイルがありません"
+      },
       "loadEarlierMessages": "以前のメッセージを読み込む",
       "loadingGroup": "グループを読み込み中…",
       "manageMembers": "メンバーを管理",

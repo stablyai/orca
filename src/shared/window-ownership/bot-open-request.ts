@@ -30,6 +30,9 @@ function isBotOpenSettingsPlace(value: unknown): value is BotOpenSettingsPlace {
   return typeof value === 'string' && BOT_OPEN_SETTINGS_PLACE_SET.has(value)
 }
 
+/** A room's message to reveal. Only the layout owner can identify a separate room tab. */
+export type GroupRoomSource = { readonly messageId: string; readonly tabId?: string }
+
 /** What to open inside a bot's owning window. */
 export type BotOpenTarget =
   | {
@@ -39,7 +42,7 @@ export type BotOpenTarget =
       readonly itemId?: string
     }
   /** No room: the one the owning window last showed. */
-  | { readonly kind: 'groupRoom'; readonly roomId?: string }
+  | { readonly kind: 'groupRoom'; readonly roomId?: string; readonly source?: GroupRoomSource }
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
@@ -108,6 +111,34 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
   }
 }
 
+function parseGroupRoomTarget(raw: Record<string, unknown>): BotOpenTarget | null {
+  const { roomId, source } = raw
+  if (roomId === undefined && source === undefined) {
+    return { kind: 'groupRoom' }
+  }
+  if (!isNonEmptyString(roomId)) {
+    return null
+  }
+  if (source === undefined) {
+    return { kind: 'groupRoom', roomId }
+  }
+  if (
+    !isPlainRecord(source) ||
+    !isNonEmptyString(source.messageId) ||
+    (source.tabId !== undefined && !isNonEmptyString(source.tabId))
+  ) {
+    return null
+  }
+  return {
+    kind: 'groupRoom',
+    roomId,
+    source: {
+      messageId: source.messageId,
+      ...(source.tabId !== undefined ? { tabId: source.tabId } : {})
+    }
+  }
+}
+
 export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
   if (!isPlainRecord(raw)) {
     return null
@@ -131,10 +162,7 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       }
     }
     case 'groupRoom':
-      if (raw.roomId === undefined) {
-        return { kind: 'groupRoom' }
-      }
-      return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
+      return parseGroupRoomTarget(raw)
     case 'needsYou':
       return { kind: 'needsYou' }
     case 'newChat':

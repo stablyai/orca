@@ -34283,6 +34283,17 @@
       "stopCouldNotBeConfirmed": "Não foi possível confirmar a parada.",
       "useEachBotSNativeSessionForCommands": "Usar a sessão nativa de cada bot para comandos.",
       "attachmentsHostTooOld": "{{host}} precisa de uma atualização para anexar arquivos em chats de grupo.",
+      "artifacts": {
+        "about": "Arquivos compartilhados pelos bots em {{group}}",
+        "source": "Mostrar no chat",
+        "allTypes": "Todos os tipos",
+        "documents": "Documentos",
+        "images": "Imagens",
+        "videos": "Vídeos",
+        "audio": "Áudio",
+        "other": "Outros",
+        "empty": "Nenhum arquivo nestas respostas"
+      },
       "loadEarlierMessages": "Carregar mensagens anteriores",
       "loadingGroup": "Carregando grupo…",
       "manageMembers": "Gerenciar membros",

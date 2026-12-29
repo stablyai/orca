@@ -1,6 +1,6 @@
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
+import type { BotOpenTarget, GroupRoomSource } from '#shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   hasWindowOwnershipSnapshotHydrated,
@@ -118,7 +118,8 @@ export function isBotHomeOnlyHere(home: Omit<RoutableBotHome, 'id'>): boolean {
  *  whether main took it, or null to open it here. */
 export function routeGroupRoomToOwner(
   group: RoutableBotHome,
-  roomId?: string
+  roomId?: string,
+  source?: GroupRoomSource
 ): Promise<boolean> | null {
   if (isBotHomeOpenableHere(group)) {
     return null
@@ -127,15 +128,31 @@ export function routeGroupRoomToOwner(
   const taken = new Promise<boolean>((resolve) => {
     settle = resolve
   })
-  const target = { kind: 'groupRoom', ...(roomId ? { roomId } : {}) } as const
+  const target = {
+    kind: 'groupRoom',
+    ...(roomId ? { roomId } : {}),
+    ...(source ? { source } : {})
+  } as const
   return routeBotOpen(group, target, settle) ? taken : null
 }
 
 /** Raise the window showing a group's room tab: whether main did, or null when this client has no windows. */
 export function raiseGroupRoomTab(
-  group: Omit<RoutableBotHome, 'id'>,
-  tabId: string
+  group: RoutableBotHome,
+  tabId: string,
+  roomId: string,
+  source?: GroupRoomSource
 ): Promise<boolean> | null {
+  if (source && typeof window !== 'undefined' && window.api?.ownership?.openBot) {
+    return window.api.ownership
+      .openBot({
+        hostId: group.hostId,
+        botId: group.id,
+        homeWorkspaceKey: folderWorkspaceKey(group.folderWorkspaceId),
+        target: { kind: 'groupRoom', roomId, source: { ...source, tabId } }
+      })
+      .then((result) => result.ok)
+  }
   const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
   if (!select) {
     return null

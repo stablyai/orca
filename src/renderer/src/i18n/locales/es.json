@@ -34915,6 +34915,17 @@
       "stopCouldNotBeConfirmed": "No se pudo confirmar la detención.",
       "useEachBotSNativeSessionForCommands": "Usa la sesión nativa de cada bot para los comandos.",
       "attachmentsHostTooOld": "{{host}} necesita una actualización para adjuntar archivos en los chats de grupo.",
+      "artifacts": {
+        "about": "Archivos que comparten los bots en {{group}}",
+        "source": "Mostrar en el chat",
+        "allTypes": "Todos los tipos",
+        "documents": "Documentos",
+        "images": "Imágenes",
+        "videos": "Vídeos",
+        "audio": "Audio",
+        "other": "Otros",
+        "empty": "Estas respuestas no contienen archivos"
+      },
       "loadEarlierMessages": "Cargar mensajes anteriores",
       "loadingGroup": "Cargando grupo…",
       "manageMembers": "Gestionar miembros",

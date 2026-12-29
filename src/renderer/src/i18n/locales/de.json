@@ -34061,6 +34061,17 @@
       "stopCouldNotBeConfirmed": "Das Stoppen konnte nicht bestätigt werden.",
       "useEachBotSNativeSessionForCommands": "Nutze für Befehle die native Sitzung des jeweiligen Bots.",
       "attachmentsHostTooOld": "{{host}} braucht ein Update, um in Gruppenchats Dateien anzuhängen.",
+      "artifacts": {
+        "about": "Von Bots in {{group}} geteilte Dateien",
+        "source": "Im Chat anzeigen",
+        "allTypes": "Alle Typen",
+        "documents": "Dokumente",
+        "images": "Bilder",
+        "videos": "Videos",
+        "audio": "Audio",
+        "other": "Sonstige",
+        "empty": "Keine Dateien in diesen Antworten"
+      },
       "loadEarlierMessages": "Frühere Nachrichten laden",
       "loadingGroup": "Gruppe wird geladen…",
       "manageMembers": "Mitglieder verwalten",

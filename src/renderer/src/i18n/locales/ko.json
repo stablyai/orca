@@ -34278,6 +34278,17 @@
       "stopCouldNotBeConfirmed": "중지를 확인할 수 없습니다.",
       "useEachBotSNativeSessionForCommands": "명령은 각 봇의 자체 세션에서 사용하세요.",
       "attachmentsHostTooOld": "그룹 채팅에서 파일을 첨부하려면 {{host}}을(를) 업데이트해야 합니다.",
+      "artifacts": {
+        "about": "{{group}}에서 봇이 공유한 파일",
+        "source": "채팅에서 보기",
+        "allTypes": "모든 유형",
+        "documents": "문서",
+        "images": "이미지",
+        "videos": "동영상",
+        "audio": "오디오",
+        "other": "기타",
+        "empty": "이 답변에는 파일이 없습니다"
+      },
       "loadEarlierMessages": "이전 메시지 로드",
       "loadingGroup": "그룹 로드 중…",
       "manageMembers": "멤버 관리",

@@ -163,6 +163,10 @@ export async function routeBotOpenInMain(
   beforeOpen?: (window: BrowserWindow) => void
 ): Promise<boolean> {
   const homeIdentity = workspaceIdentityOf(request.hostId, request.homeWorkspaceKey)
+  if (request.target.kind === 'groupRoom' && request.target.source?.tabId) {
+    const owner = ownerOfTab(homeIdentity, request.target.source.tabId)
+    return deliverBotOpenToOwner(owner, request, { focus: true })
+  }
   const homeOwnerKey = ownerOf(homeIdentity)
 
   if (

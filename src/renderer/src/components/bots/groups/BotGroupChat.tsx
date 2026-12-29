@@ -38,6 +38,8 @@ import {
   NativeChatDockTranscript
 } from '../../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
+import { BotGroupArtifacts } from './BotGroupArtifacts'
+import { useGroupArtifactSource } from './bot-group-artifact-source'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
@@ -93,12 +95,8 @@ export function BotGroupChat({
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier, loadEarlierUntil, stopLoading } = useBotGroupTranscript(
-    place?.group,
-    threadId,
-    isVisible,
-    setError
-  )
+  const { data, refreshed, apply, loadEarlier, loadEarlierUntil, stopLoading } =
+    useBotGroupTranscript(place?.group, threadId, isVisible, setError)
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
@@ -185,12 +183,15 @@ export function BotGroupChat({
   })
   const { onLinkClick } = surface
   const { scrollRef } = follow
-  const openQuestion = useCallback(
+  const revealMessage = useCallback(
     (messageId: string, focus: boolean) =>
-      loadEarlierUntil(() =>
-        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus })
-      ),
-    [loadEarlierUntil, scrollRef]
+      requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus }),
+    [scrollRef]
+  )
+  const openQuestion = useCallback(
+    (messageId: string, focus: boolean, finish?: () => void) =>
+      loadEarlierUntil(() => revealMessage(messageId, focus), finish),
+    [loadEarlierUntil, revealMessage]
   )
   const roomLinks = useMemo<BotGroupRoomLinks>(
     () => ({
@@ -241,6 +242,12 @@ export function BotGroupChat({
   const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
   const [latestAsked, setLatestAsked] = useState<object | null>(null)
   const isFront = isVisible && isFocusedGroup
+  const setArtifactSource = useGroupArtifactSource(
+    group,
+    roomId,
+    isFront && refreshed,
+    openQuestion
+  )
   useEffect(() => {
     if (asked) {
       setAsked((current) => (current === asked ? null : current))
@@ -287,8 +294,27 @@ export function BotGroupChat({
               />
             ))
           : null}
-        {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
-          <BotGroupChatHeader group={group} title={roomName} />
+        {group &&
+        roomName &&
+        !surface.find.isOpen &&
+        (messages.length > 0 || pendingRow || group.threads?.length) ? (
+          <div className="relative shrink-0 px-10">
+            <BotGroupChatHeader group={group} title={roomName} />
+            {data && isVisible ? (
+              <BotGroupArtifacts
+                key={`${group.hostId}:${group.id}:${roomId}`}
+                transcript={data}
+                roomId={roomId}
+                messages={messages}
+                sessions={sessions}
+                fileContexts={fileContexts}
+                reveal={(messageId) => {
+                  stopLoading()
+                  setArtifactSource(revealMessage(messageId, true) ? null : { messageId })
+                }}
+              />
+            ) : null}
+          </div>
         ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>

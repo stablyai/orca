@@ -56,3 +56,11 @@ it('takes a group with no room named, but no malformed room', () => {
   expect(parseBotOpenTarget({ kind: 'groupRoom' })).toEqual({ kind: 'groupRoom' })
   expect(parseBotOpenTarget({ kind: 'groupRoom', roomId: '' })).toBeNull()
 })
+it('carries a message only for a named group room, including a split tab', () => {
+  const room = { kind: 'groupRoom', roomId: 'thread-1' }
+  const source = { messageId: 'answer-1', tabId: 'tab-1' }
+  expect(parseBotOpenTarget({ ...room, source })).toEqual({ ...room, source })
+  expect(parseBotOpenTarget({ kind: 'groupRoom', source })).toBeNull()
+  expect(parseBotOpenTarget({ ...room, source: { ...source, messageId: '' } })).toBeNull()
+  expect(parseBotOpenTarget({ ...room, source: { ...source, tabId: 1 } })).toBeNull()
+})

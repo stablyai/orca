@@ -33827,6 +33827,17 @@
       "stopCouldNotBeConfirmed": "无法确认是否已停止",
       "useEachBotSNativeSessionForCommands": "请在各个 bot 自己的会话中使用命令",
       "attachmentsHostTooOld": "{{host}} 需要更新才能在群组聊天中附加文件",
+      "artifacts": {
+        "about": "{{group}} 中机器人分享的文件",
+        "source": "在聊天中查看",
+        "allTypes": "全部类型",
+        "documents": "文档",
+        "images": "图片",
+        "videos": "视频",
+        "audio": "音频",
+        "other": "其他",
+        "empty": "这些回复中没有文件"
+      },
       "loadEarlierMessages": "加载更早的消息",
       "loadingGroup": "正在加载群组…",
       "manageMembers": "管理成员",

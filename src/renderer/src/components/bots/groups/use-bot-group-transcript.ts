@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -62,7 +62,8 @@ export function useBotGroupTranscript(
   const hostId = group?.hostId
   const cacheKey = roomCacheKey(hostId, groupId, threadId)
   const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
-  const awaited = useRef<(() => boolean) | null>(null)
+  const [refreshedRoom, setRefreshedRoom] = useState<string | null>(null)
+  const awaited = useRef<{ reached: () => boolean; finish?: () => void } | null>(null)
   const [asked, ask] = useReducer((count: number) => count + 1, 0)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const sameRoom = data !== null && data.group.id === groupId && data.group.hostId === hostId
@@ -78,6 +79,7 @@ export function useBotGroupTranscript(
   }, [cacheKey, active])
   useEffect(() => {
     if (!groupId || !hostId || !isVisible) {
+      setRefreshedRoom(null)
       return
     }
     const ref = { hostId, id: groupId }
@@ -102,6 +104,7 @@ export function useBotGroupTranscript(
         .then((page) => {
           if (!closed && request === current) {
             apply({ kind: 'recent', page })
+            setRefreshedRoom(cacheKey)
             setError(null)
           }
         })
@@ -122,27 +125,49 @@ export function useBotGroupTranscript(
       earlier.current = awaited.current = null
       stopListening()
     }
-  }, [apply, groupId, hostId, threadId, isVisible, setError])
+  }, [apply, cacheKey, groupId, hostId, threadId, isVisible, setError])
   const stopLoading = useCallback(() => {
+    const target = awaited.current
     awaited.current = null
+    target?.finish?.()
   }, [])
   const loadEarlier = () => earlier.current?.(active)
   const loadOn = useEffectEvent(() => {
-    if (awaited.current?.() || !active?.hasEarlier) {
-      awaited.current = null
-    } else if (awaited.current) {
-      const target = awaited.current
-      // A page the room had moved past changes nothing, so the next one is asked for here.
-      void loadEarlier()?.then(
-        (taken) => awaited.current === target && (taken ? ask() : stopLoading())
-      )
+    const target = awaited.current
+    if (!target) {
+      return
     }
+    if (target.reached() || !active?.hasEarlier) {
+      stopLoading()
+      return
+    }
+    // A failed source lookup waits for the next room refresh instead of spinning on the same page.
+    void loadEarlier()?.then((taken) => {
+      if (awaited.current === target) {
+        if (taken) {
+          ask()
+        } else if (!target.finish) {
+          stopLoading()
+        }
+      }
+    })
   })
   useEffect(() => loadOn(), [active, asked])
   /** Loads earlier pages, each once the last is drawn, until `reached` or the room's start. */
-  const loadEarlierUntil = useCallback((reached: () => boolean) => {
-    awaited.current = reached
-    ask()
-  }, [])
-  return { data, apply, loadEarlier, loadEarlierUntil, stopLoading }
+  const loadEarlierUntil = useCallback(
+    (reached: () => boolean, finish?: () => void) => {
+      stopLoading()
+      const target = { reached, finish }
+      awaited.current = target
+      ask()
+      return () => {
+        if (awaited.current === target) {
+          awaited.current = null
+        }
+      }
+    },
+    [stopLoading]
+  )
+  const refreshed = active !== null && refreshedRoom === cacheKey
+  return { data, refreshed, apply, loadEarlier, loadEarlierUntil, stopLoading }
 }

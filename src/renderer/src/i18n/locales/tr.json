@@ -33132,6 +33132,17 @@
       "stopCouldNotBeConfirmed": "Durdurma işlemi doğrulanamadı.",
       "useEachBotSNativeSessionForCommands": "Komutlar için her botun kendi oturumunu kullanın.",
       "attachmentsHostTooOld": "Grup sohbetlerine dosya ekleyebilmek için {{host}} üzerindeki Orca’yı güncelleyin.",
+      "artifacts": {
+        "about": "{{group}} grubunda botların paylaştığı dosyalar",
+        "source": "Sohbette göster",
+        "allTypes": "Tüm türler",
+        "documents": "Belgeler",
+        "images": "Görseller",
+        "videos": "Videolar",
+        "audio": "Ses",
+        "other": "Diğer",
+        "empty": "Bu yanıtlarda dosya yok"
+      },
       "loadEarlierMessages": "Önceki mesajları yükle",
       "loadingGroup": "Grup yükleniyor…",
       "manageMembers": "Üyeleri yönet",
