@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveRemoteWorkspaceContext } from './active-worktree-context-fallback'
 
 const hostId = toRuntimeExecutionHostId('env 1')
