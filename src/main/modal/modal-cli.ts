@@ -1,5 +1,6 @@
 // Talks to Modal through the user's own `modal` command, because Modal has no REST API.
 // Read-only: nothing here creates, stops or changes anything on Modal.
+import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { z } from 'zod'
@@ -15,6 +16,7 @@ import {
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { isMissingCommandBinaryError } from '../git/command-runner/process-capture/exec-error'
+import { orcaUserDir } from '../credentials/orca-user-directory'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { withConfiguredProxyEnv } from '../network/configured-proxy-child-env'
 
@@ -22,8 +24,10 @@ const MODAL_CLI_TIMEOUT_MS = 30_000
 const MODAL_CLI_MAX_OUTPUT_BYTES = 4 * 1024 * 1024
 const DETAIL_MAX_LENGTH = 400
 
-// Why removed: any of these would make the CLI sign in as something other than the saved token.
+// Why removed: any of these would make the CLI sign in as someone else, or send the saved token
+// to a server other than Modal's.
 const OTHER_MODAL_AUTH_ENV_KEYS = new Set([
+  'MODAL_SERVER_URL',
   'MODAL_ACCESS_TOKEN',
   'MODAL_OIDC_TOKEN_FILE',
   'MODAL_OIDC_TRUST_ID',
@@ -40,7 +44,7 @@ export type ModalCliDeps = {
   env?: NodeJS.ProcessEnv
 }
 
-/** The child's environment: the saved token wins over ~/.modal.toml and over inherited sign-ins. */
+/** The child's environment: only the saved token, whatever ~/.modal.toml or the parent says. */
 export function buildModalCliEnv(token: ModalToken, baseEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(baseEnv)) {
@@ -48,6 +52,9 @@ export function buildModalCliEnv(token: ModalToken, baseEnv: NodeJS.ProcessEnv):
       env[key] = value
     }
   }
+  // Why a file that is never created, in a folder only this user writes: ~/.modal.toml can also
+  // name another sign-in or server, and the CLI reads no config when this path does not exist.
+  env.MODAL_CONFIG_PATH = join(orcaUserDir(), 'modal-cli-no-config.toml')
   env.MODAL_TOKEN_ID = token.tokenId
   env.MODAL_TOKEN_SECRET = token.tokenSecret
   // Plain text keeps the answers parseable.

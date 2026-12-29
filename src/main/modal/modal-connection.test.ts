@@ -78,7 +78,12 @@ describe('Modal connection through a faked modal CLI', () => {
 
   it('hands the secret to modal only through the environment and saves it sealed', async () => {
     const cli = fakeModalCli()
-    const inherited = { PATH: '/usr/bin', MODAL_ACCESS_TOKEN: 'other', modal_profile: 'work' }
+    const inherited = {
+      PATH: '/usr/bin',
+      MODAL_ACCESS_TOKEN: 'other',
+      modal_profile: 'work',
+      MODAL_SERVER_URL: 'https://elsewhere.example'
+    }
 
     await expect(connectModal(TOKEN, { ...cli.deps, env: inherited })).resolves.toEqual({
       ok: true,
@@ -90,6 +95,7 @@ describe('Modal connection through a faked modal CLI', () => {
     expect(cli.calls[0].args).toEqual(['token', 'info'])
     expect(cli.calls[0].env).toEqual({
       PATH: '/usr/bin',
+      MODAL_CONFIG_PATH: join(homeState.dir, '.orca', 'modal-cli-no-config.toml'),
       MODAL_TOKEN_ID: 'ak-TESTID',
       MODAL_TOKEN_SECRET: 'as-TESTSECRET',
       NO_COLOR: '1'

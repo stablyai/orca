@@ -156,7 +156,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'token-id':
     '--token-id <id>        Modal token id (starts with ak-); the secret is read from stdin',
   'modal-environment':
-    '--modal-environment <name> Modal environment to list; defaults to the one the modal CLI uses',
+    '--modal-environment <name> Modal environment to list; defaults to MODAL_ENVIRONMENT, else the workspace default',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
   format: '--format <png|jpeg>    Screenshot image format'
