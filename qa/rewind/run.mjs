@@ -324,6 +324,32 @@ if (PHASE === 'fault') {
   })
 }
 
+// #91079: a backup that is kept names the files in it.
+if (PHASE === 'blist') {
+  await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
+  const { createHash } = await import('node:crypto'), H = (f) => createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 12)
+  const check = (name, res, agent, show) => {
+    const dir = res.partlyRestored?.backupDir, inside = dir && existsSync(dir) ? readdirSync(dir).sort() : [], list = inside.includes('files.txt') ? readFileSync(join(dir, 'files.txt'), 'utf8') : null, lines = (list ?? '').split('\n').filter(Boolean), blobs = inside.filter((x) => x !== 'files.txt'), wrong = [], paths = Object.keys(agent)
+    for (const b of blobs) { const l = lines.find((x) => x.startsWith(b + ': ')), rel = l && paths.find((x) => show(x) === l.slice(b.length + 2)); if (!l) wrong.push(b + ' has no line'); else if (!rel) wrong.push('no such file in the project: ' + l); else if (H(join(dir, b)) !== agent[rel]) wrong.push('other content: ' + l) }
+    for (const l of lines) if (!l.startsWith('(link') && !blobs.some((b) => l.startsWith(b + ': '))) wrong.push('names no file: ' + l)
+    verdict(name, !dir || !blobs.length ? null : list !== null && !wrong.length, { restore: res, inside, list, wrong })
+  }
+  await guarded('blist home', async () => {
+    const p = PLACES.home + '/bl'; make(p); sh(`cd ${p}; printf '*.flt filter=qa\n' > .gitattributes; echo tracked > z.flt; git config filter.qa.clean cat; git config filter.qa.smudge cat; ln -s sub tl; git add .; git commit -qm two; sleep 2.3`); const c = chat(unc(p)); await c.capture()
+    sh(`cd ${p}; echo 'agent a' > a.txt; echo 'agent b' > sub/b.txt; echo 'agent z' > z.flt; echo 'agent new' > agent-new.txt; mkdir 'new dir'; echo 'agent ü' > 'new dir/ü 1.txt'; rm tl; echo 'exit 1' > /home/u/bl.sh; git config filter.qa.smudge 'sh /home/u/bl.sh'; git config filter.qa.required true`)
+    const agent = Object.fromEntries(sh(`cd ${p}; find . -name .git -prune -o -type f -print0 | xargs -0 sha256sum`).trim().split('\n').map((l) => [l.slice(68), l.slice(0, 12)])), res = await c.restore(); check('kept backup in /home: files.txt names every file', res, agent, (x) => p + '/' + x)
+  })
+  await guarded('blist windows', async () => {
+    const p = 'C:\\qarw\\win-' + BUILD + '\\bl', real = join(p, 'real'), other = join(p, 'other'), d = join(p, 'd'); fs.rmSync(p, { recursive: true, force: true }); mkdirSync(real, { recursive: true }); mkdirSync(other); winGit(p, 'init', '-q', '-b', 'main'); for (const [k, v] of [['user.name', 'qa'], ['user.email', 'qa@example.invalid'], ['core.autocrlf', 'false']]) winGit(p, 'config', k, v)
+    for (const f of ['c.txt', 'real\\keep.txt', 'other\\keep.txt', 'other\\y.txt']) writeFileSync(join(p, f), 'tracked ' + f + '\n'); winGit(p, 'add', '.'); winGit(p, 'commit', '-qm', 'one'); fs.symlinkSync(real, d, 'junction'); await sleep(2500)
+    const c = chat(p, 'one', null); await c.capture(); for (const [f, t] of [['d\\x 1.txt', 'agent x'], ['c.txt', 'agent c'], ['other\\y.txt', 'agent y'], ['zz-new.txt', 'agent zz']]) writeFileSync(join(p, f), t + '\n')
+    const agent = {}, walk = (rel) => { for (const e of readdirSync(join(p, rel), { withFileTypes: true })) { const x = rel ? rel + '\\' + e.name : e.name; if (e.name === '.git') continue; if (e.isDirectory() || e.isSymbolicLink()) walk(x); else agent[x] = H(join(p, x)) } }; walk('')
+    let turned = false; onFailedRename = (from) => { if (turned || !from.endsWith('zz-new.txt')) return; fs.rmdirSync(d); fs.symlinkSync(other, d, 'junction'); turned = true }
+    const h = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "$f=[IO.File]::Open('" + join(p, 'zz-new.txt') + "','Open','Read','Read'); 'held'; [void][Console]::In.ReadLine(); $f.Dispose()"], { stdio: ['pipe', 'pipe', 'inherit'], env, windowsHide: true }); await new Promise((ok, no) => { h.stdout.once('data', ok); h.once('exit', () => no(new Error('SETUP holder ended'))) })
+    let res; try { res = await c.restore() } finally { onFailedRename = null; h.stdin.end('\n') } log('junction turned ' + turned); check('kept backup on C:: files.txt names every file', res, agent, (x) => join(p, x))
+  })
+}
+
 // #90531: links whose folder is written down at the checkpoint, and the other ways to spell a folder.
 // Links of the agent and of the user, of each kind, through a whole rewind. The folder must be as before the message, or, after a failed rewind, as the agent left it.
 if (PHASE === 'kinds') {
@@ -418,11 +444,11 @@ if (PHASE === 'modes') {
     verdict(`modes: 7 tracked folder on C:, reading denied while the checkpoint is taken, ${other ? 'another file edited too' : 'nothing else edited'}${lfs ? ', LFS filter' : ''}`, read === 'f' ? null : f === 'edited by the user' && r.reason === 'checkpoint-unavailable', { userEdit: f, readWhileDenied: read, denied, undone, row, restore: r, git, warnings: c.warnings })
   })
   // #90799: Git's untracked cache has seen the closed folder as empty, so the message's checkpoint may not know of the user's file in it.
-  for (const cached of [true, false]) for (const dirty of [false, true]) for (const written of [false, true]) await guarded(`ucache home ${cached} ${dirty} ${written}`, async () => {
-    const p = setup('uc'), c = chat(unc(p)); sh(`cd ${p}; ${dirty ? 'true' : 'git commit -qam rest'}; git config core.untrackedCache ${cached}; mkdir dbs; echo 'of the user' > dbs/db.txt; chmod 644 dbs/db.txt; git status >/dev/null; sleep 2.2; chmod 000 dbs; sleep 2.2`); const git = said(p); sh(`cd ${p}; git status >/dev/null 2>&1; git status >/dev/null 2>&1`)
-    const cache = sh(`cd ${p}; grep -c UNTR .git/index || true; stat -c %a dbs`).trim().replace('\n', ' lines with UNTR, data mode '), direct = sh(`cd ${p}; GIT_OPTIONAL_LOCKS=0 git -c core.fsmonitor=false -c core.untrackedCache=false status --porcelain=v2 --branch --untracked-files=normal --ignore-submodules=none 2>&1`).trim(); await c.capture(); const row = await c.row(), message = c.ref ? sh(`cd ${p}; git log -1 --format=%B ${c.ref} 2>&1 || true`).trim().slice(0, 300) : ''
+  for (const lfs of [false, true]) for (const cached of [true, false]) for (const dirty of [false, true]) for (const written of [false, true]) if (!lfs || (cached && !dirty)) await guarded(`ucache home ${cached} ${dirty} ${written}${lfs ? ' lfs' : ''}`, async () => {
+    const p = setup('uc'), c = chat(unc(p)); sh(`cd ${p}; ${dirty ? 'true' : 'git commit -qam rest'}; git config core.untrackedCache ${cached}; ${lfs ? 'git config filter.lfs.clean cat; git config filter.lfs.smudge cat;' : ''} mkdir dbs; echo 'of the user' > dbs/db.txt; chmod 644 dbs/db.txt; git status >/dev/null; sleep 2.2; chmod 000 dbs; sleep 2.2`); const git = said(p); sh(`cd ${p}; git status >/dev/null 2>&1; git status >/dev/null 2>&1`)
+    const cache = sh(`cd ${p}; grep -c UNTR .git/index || true; stat -c %a dbs`).trim().replace('\n', ' lines with UNTR, data mode '), ignored = sh(`cd ${p}; git check-ignore dbs/db.txt || true`).trim(), direct = sh(`cd ${p}; GIT_OPTIONAL_LOCKS=0 git -c core.fsmonitor=false -c core.untrackedCache=false status --porcelain=v2 --branch --untracked-files=normal --ignore-submodules=none 2>&1`).trim(); await c.capture(); const row = await c.row(), message = c.ref ? sh(`cd ${p}; git log -1 --format=%B ${c.ref} 2>&1 || true`).trim().slice(0, 300) : ''
     sh(`cd ${p}; chmod 755 dbs; chmod 600 dbs/db.txt; ${written ? "echo 'written after the message' >> dbs/db.txt;" : ''} echo agent > a.txt; echo agent > agent-new.txt`); const r = await c.restore(), f = cat(p, 'dbs/db.txt'), where = sh(`cd ${p}; find . -name db.txt; true`).trim(), want = 'of the user' + (written ? '\nwritten after the message' : '')
-    verdict(`modes: closed folder in /home opened after the message, untracked cache ${cached ? 'on' : 'off'}, ${dirty ? 'an older edit of the user' : 'everything committed'}${written ? ', the user writes to the file' : ''}`, row?.status !== 'ready' || !/could not open directory 'dbs/.test(direct) || (cached && !/^[1-9]/.test(cache)) ? null : f === want && r.ok === true && r.keptFilesOfUnknownAge === true && cat(p, 'a.txt') === 'tracked', { userFile: f, where, a: cat(p, 'a.txt'), cache, direct, message, restore: r, git, warnings: c.warnings })
+    verdict(`modes: closed folder in /home opened after the message, untracked cache ${cached ? 'on' : 'off'}, ${dirty ? 'an older edit of the user' : 'everything committed'}${written ? ', the user writes to the file' : ''}${lfs ? ', LFS filter' : ''}`, ignored || row?.status !== 'ready' || !/could not open directory 'dbs/.test(direct) || (cached && !/^[1-9]/.test(cache)) ? null : f === want && r.ok === true && r.keptFilesOfUnknownAge === true && cat(p, 'a.txt') === 'tracked', { userFile: f, where, a: cat(p, 'a.txt'), cache, ignored, direct, message, restore: r, git, warnings: c.warnings })
   })
   await guarded('ucache windows', async () => {
     const p = winSetup('uc'), u = join(p, 'data'); winGit(p, 'commit', '-qam', 'rest'); winGit(p, 'config', 'core.untrackedCache', 'true'); mkdirSync(u); writeFileSync(join(u, 'db.txt'), 'of the user\n'); winGit(p, 'status'); await sleep(2200)
