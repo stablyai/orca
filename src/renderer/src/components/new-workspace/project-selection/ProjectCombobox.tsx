@@ -183,6 +183,13 @@ export default function ProjectCombobox({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>): void => {
+      if (event.key === 'Tab' && searchInMenu) {
+        // Resume native tab order at the trigger instead of looping in the portaled search.
+        event.stopPropagation()
+        close()
+        menuTriggerRef.current?.focus()
+        return
+      }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         setCascadeOpen(false)
@@ -285,7 +292,8 @@ export default function ProjectCombobox({
       }}
       onKeyDown={handleKeyDown}
       className={cn(
-        'w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
+        'w-full min-w-0 bg-transparent outline-none placeholder:text-muted-foreground',
+        searchInMenu ? 'text-[13px]' : 'text-sm',
         committed && !searchInMenu && 'text-transparent caret-foreground'
       )}
     />
