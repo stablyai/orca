@@ -152,8 +152,12 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     path: ['browser', 'inserttext'],
     retiredPaths: [['inserttext']],
     summary: 'Insert text without key events',
-    usage: 'orca browser inserttext --text <text> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'text', 'worktree']
+    usage:
+      'orca browser inserttext (--text <text> | --text-stdin) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'text', 'text-stdin', 'worktree'],
+    notes: [
+      'Use --text-stdin to keep text out of the command line. It drops one trailing newline and rejects empty input.'
+    ]
   },
   {
     path: ['browser', 'find'],

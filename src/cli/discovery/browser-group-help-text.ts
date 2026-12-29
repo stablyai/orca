@@ -18,6 +18,8 @@ export const BROWSER_GROUP_HELP_TEXT = [
   '  --value <text>            Value to fill or select',
   '  --value-stdin             Read the fill value from stdin (keeps secrets out of argv)',
   '  --input <text>            Text to type at current focus (no element needed)',
+  '  --input-stdin             Read text for type from stdin',
+  '  --text-stdin              Read text for inserttext from stdin',
   '  --expression <js>         JavaScript expression to evaluate',
   '  --key <key>               Key to press (Enter, Tab, Escape, Control+a, etc.)',
   '  --direction <dir>         Scroll direction: up or down',
