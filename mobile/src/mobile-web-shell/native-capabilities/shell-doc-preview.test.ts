@@ -11,7 +11,16 @@ function createView() {
     openDocPreview: async (grantId: string, entry: string) =>
       `orca-mobile-preview://${grantId}/${entry}`,
     closeDocPreview: vi.fn(async (_grantId: string) => {}),
-    replyDocPreview: vi.fn(async () => {})
+    replyDocPreview: vi.fn(
+      async (
+        _requestId: string,
+        _status: number,
+        _contentType: string,
+        _byteCount: number,
+        _contentRange: string | null,
+        _contentBase64: string
+      ) => {}
+    )
   }
 }
 
@@ -53,6 +62,48 @@ it('requires the approved entry digest before granting workspace-wide reads', as
   approved.requests[0].resolve(document)
   expect(await approvedOpening).not.toEqual({ preview: null })
   approvedPreview.dispose()
+})
+
+it('keeps serving the approved entry snapshot for reload, HEAD and range requests', async () => {
+  const client = createFakeRpcClient()
+  const view = createView()
+  const preview = createShellDocPreview(view)
+  const opening = preview.serve(
+    {
+      ...source,
+      allowWorkspaceResources: true,
+      approvedEntrySha256: 'a8333b42ea5f005af74fe8cdc986afd92527ba63fde59fdb54a8167041b804e8'
+    },
+    client
+  )
+  client.requests[0].resolve(document)
+  const { preview: opened } = await opening
+  const grantId = opened!.grantId
+  const args = {
+    grantId,
+    relativePath: 'reports/index.html'
+  }
+  await preview.read({ ...args, requestId: 'first', method: 'GET' }, client)
+  await preview.read({ ...args, requestId: 'reload', method: 'GET' }, client)
+  await preview.read({ ...args, requestId: 'head', method: 'HEAD' }, client)
+  await preview.read({ ...args, requestId: 'range', method: 'GET', range: 'bytes=0-3' }, client)
+  expect(client.requests).toHaveLength(1)
+  const fullBody = Buffer.from('<h1>Report</h1>').toString('base64')
+  expect(view.replyDocPreview.mock.calls.map((call) => call[5])).toEqual([
+    fullBody,
+    fullBody,
+    '',
+    Buffer.from('<h1>').toString('base64')
+  ])
+  expect(view.replyDocPreview.mock.calls[3]).toEqual([
+    'range',
+    206,
+    'text/html; charset=utf-8',
+    4,
+    'bytes 0-3/15',
+    Buffer.from('<h1>').toString('base64')
+  ])
+  preview.dispose()
 })
 
 it('revokes the old grant and drops a delayed resource response after same-path cutover', async () => {

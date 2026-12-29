@@ -55,7 +55,7 @@ final class MobileWebShellDocPreview: NSObject, WKURLSchemeHandler {
 
   func isActiveEntry(_ url: URL?) -> Bool {
     guard let target = target(for: url), let activeEntryPath else { return false }
-    return target.path == activeEntryPath
+    return target.path.utf8.elementsEqual(activeEntryPath.utf8)
   }
 
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {

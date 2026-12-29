@@ -241,6 +241,11 @@ import Foundation
     precondition(!policy.navigationAllowed(targetGrant: grant, targetPath: "other.html", entryPath: "main.html", sourceGrant: nil, sourceIsShell: true, targetsSubframe: true))
     precondition(!policy.navigationAllowed(targetGrant: grant, targetPath: "main.html", entryPath: "main.html", sourceGrant: grant, sourceIsShell: false, targetsSubframe: false))
     precondition(!policy.navigationAllowed(targetGrant: grant, targetPath: "main.html", entryPath: "main.html", sourceGrant: String(repeating: "f", count: 32), sourceIsShell: false, targetsSubframe: true))
+    let nfcEntry = "reports/caf\u{E9}.html"
+    let nfdSibling = "reports/cafe\u{301}.html"
+    precondition(nfcEntry == nfdSibling)
+    precondition(policy.navigationAllowed(targetGrant: grant, targetPath: nfcEntry, entryPath: nfcEntry, sourceGrant: grant, sourceIsShell: false, targetsSubframe: true))
+    precondition(!policy.navigationAllowed(targetGrant: grant, targetPath: nfdSibling, entryPath: nfcEntry, sourceGrant: grant, sourceIsShell: false, targetsSubframe: true))
     let shellOrigin = "orca-mobile-web://\(grant)"
     let headers = policy.headers(shellOrigin: shellOrigin, grantId: grant)
     let csp = headers["Content-Security-Policy"] ?? ""

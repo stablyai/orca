@@ -38,7 +38,10 @@ private val DOC_PREVIEW_SCRIPT = """
       if(href===null)return;
       let url;
       try{url=new URL(href,document.baseURI)}catch{return;}
-      if(url.protocol===location.protocol&&url.host===location.host){e.preventDefault();return;}
+      if(url.protocol===location.protocol&&url.host===location.host){
+        if(url.pathname===location.pathname&&url.search===location.search&&(url.hash||href.startsWith('#')))return;
+        e.preventDefault();return;
+      }
       if(!['http:','https:','mailto:'].includes(url.protocol))return;
       e.preventDefault();
       parent.postMessage({type:'orca-doc-preview-link',url:url.href},'*');

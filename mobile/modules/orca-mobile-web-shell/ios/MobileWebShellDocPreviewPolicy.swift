@@ -64,7 +64,7 @@ enum MobileWebShellDocPreviewPolicy {
     targetGrant: String, targetPath: String, entryPath: String?, sourceGrant: String?,
     sourceIsShell: Bool, targetsSubframe: Bool
   ) -> Bool {
-    guard targetsSubframe, let entryPath, targetPath == entryPath else { return false }
+    guard targetsSubframe, let entryPath, targetPath.utf8.elementsEqual(entryPath.utf8) else { return false }
     return sourceIsShell || sourceGrant == targetGrant
   }
 }

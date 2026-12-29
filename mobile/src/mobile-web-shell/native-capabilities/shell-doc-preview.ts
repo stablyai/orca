@@ -15,7 +15,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { docPreviewSha256Hex } from './doc-preview-digest'
 import { createMobileDocPreviewGrants, encodeMobileDocPreviewEntry } from './doc-preview-grants'
-import { readMobileDocPreviewResource } from './doc-preview-resource-read'
+import { readMobileDocPreviewResource, resolveDocPreviewRange } from './doc-preview-resource-read'
 
 export const nativeDocPreviewSupported = supportsNativeDocPreview()
 
@@ -38,6 +38,7 @@ export function createShellDocPreview(
     path?: ReturnType<NonNullable<RpcClient['getActivePath']>>
     connectedAt: number | null
     unsubscribe: (() => void)[]
+    entryPath?: string
   } | null = null
   let entry: { grantId: string; path: string; response: MobileDocPreviewResponse } | null = null
 
@@ -60,6 +61,51 @@ export function createShellDocPreview(
   const revoke = () => {
     if (active) {
       void close(active.grantId)
+    }
+  }
+  const serveEntrySnapshot = (
+    request: MobileDocPreviewRequest
+  ): MobileDocPreviewResponse | null => {
+    if (
+      entry?.grantId !== request.grantId ||
+      entry.path !== request.relativePath ||
+      entry.response.status !== 200
+    ) {
+      return null
+    }
+    const bytes = Buffer.from(entry.response.contentBase64, 'base64')
+    if (bytes.length !== entry.response.byteCount) {
+      return null
+    }
+    if (!request.range) {
+      return request.method === 'HEAD'
+        ? {
+            status: 200,
+            contentType: entry.response.contentType,
+            byteCount: bytes.length,
+            contentBase64: ''
+          }
+        : entry.response
+    }
+    const range = resolveDocPreviewRange(request.range, bytes.length)
+    if (!range) {
+      return {
+        status: 416,
+        contentType: entry.response.contentType,
+        byteCount: 0,
+        contentBase64: '',
+        contentRange: `bytes */${bytes.length}`
+      }
+    }
+    return {
+      status: 206,
+      contentType: entry.response.contentType,
+      byteCount: range.end - range.start + 1,
+      contentBase64:
+        request.method === 'HEAD'
+          ? ''
+          : bytes.subarray(range.start, range.end + 1).toString('base64'),
+      contentRange: `bytes ${range.start}-${range.end}/${bytes.length}`
     }
   }
   const isCurrentGrant = (grantId: string, client: RpcClient | null) => {
@@ -134,7 +180,8 @@ export function createShellDocPreview(
         generation: client.getGeneration?.(),
         path: client.getActivePath?.(),
         connectedAt: client.getLastConnectedAt(),
-        unsubscribe
+        unsubscribe,
+        entryPath: path
       }
       // migrateTo publishes state even when the connection stays connected.
       const checkConnection = () => isCurrentGrant(grantId, client)
@@ -179,18 +226,10 @@ export function createShellDocPreview(
       const controller = new AbortController()
       pending.set(request.requestId, controller)
       try {
-        let response: MobileDocPreviewResponse | null
-        if (
-          entry?.grantId === request.grantId &&
-          entry.path === request.relativePath &&
-          request.method === 'GET' &&
-          request.range === undefined
-        ) {
-          response = entry.response
-          entry = null
-        } else {
-          response = await read(request, client, controller.signal)
-        }
+        const response: MobileDocPreviewResponse | null =
+          request.relativePath === active?.entryPath
+            ? serveEntrySnapshot(request)
+            : await read(request, client, controller.signal)
         if (!controller.signal.aborted && isCurrentGrant(request.grantId, client)) {
           await view.replyDocPreview(
             request.requestId,
