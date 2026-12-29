@@ -10319,7 +10319,9 @@
       "workspace": "Workspace",
       "project": "Project",
       "agent": "Agent",
-      "computer": "Computer"
+      "computer": "Computer",
+      "none": "None",
+      "pullRequest": "Pull request"
     },
     "options": {
       "groupBy": "Group by",
@@ -10343,7 +10345,11 @@
       "idle": "Idle",
       "results": "Results",
       "needYouCount_one": "{{count}} needs you",
-      "needYouCount_other": "{{count}} need you"
+      "needYouCount_other": "{{count}} need you",
+      "recent": "Recent",
+      "noPullRequest": "No pull request",
+      "limited": "Limited",
+      "stopped": "Stopped"
     },
     "swipe": {
       "read": "Read",

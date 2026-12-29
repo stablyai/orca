@@ -10305,7 +10305,9 @@
       "workspace": "工作区",
       "project": "项目",
       "agent": "智能体",
-      "computer": "电脑"
+      "computer": "电脑",
+      "none": "无",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "分组依据",
@@ -10329,7 +10331,11 @@
       "idle": "空闲",
       "results": "结果",
       "needYouCount_one": "{{count}} 个需要你",
-      "needYouCount_other": "{{count}} 个需要你"
+      "needYouCount_other": "{{count}} 个需要你",
+      "recent": "最近",
+      "noPullRequest": "无 PR",
+      "limited": "受限",
+      "stopped": "已停止"
     },
     "swipe": {
       "read": "已读",

@@ -13,9 +13,11 @@ function decodeAgentListView(raw: string | null): AgentListView {
   const groupBy = 'groupBy' in parsed ? parsed.groupBy : undefined
   const showWorkers = 'showWorkers' in parsed ? parsed.showWorkers : undefined
   const unreadOnly = 'unreadOnly' in parsed ? parsed.unreadOnly : undefined
+  // Status was the default before None, so an unmarked one need not have been picked.
+  const defaulted = groupBy === 'status' && !('statusPicked' in parsed)
   return {
     groupBy:
-      AGENT_LIST_GROUP_BY_CHOICES.find((choice) => choice === groupBy) ??
+      AGENT_LIST_GROUP_BY_CHOICES.find((choice) => choice === groupBy && !defaulted) ??
       DEFAULT_AGENT_LIST_VIEW.groupBy,
     showWorkers:
       typeof showWorkers === 'boolean' ? showWorkers : DEFAULT_AGENT_LIST_VIEW.showWorkers,
@@ -23,9 +25,17 @@ function decodeAgentListView(raw: string | null): AgentListView {
   }
 }
 
+const encodeAgentListView = ({ groupBy, showWorkers, unreadOnly }: AgentListView) =>
+  JSON.stringify({
+    groupBy,
+    showWorkers,
+    unreadOnly,
+    ...(groupBy === 'status' ? { statusPicked: true } : {})
+  })
+
 export const { load: loadAgentListView, save: saveAgentListView } =
   createStoredSetting<AgentListView>({
     key: 'orca:agentListView',
     decode: decodeAgentListView,
-    encode: JSON.stringify
+    encode: encodeAgentListView
   })

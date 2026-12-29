@@ -10724,7 +10724,9 @@
       "workspace": "Рабочее пространство",
       "project": "Проект",
       "agent": "Агент",
-      "computer": "Компьютер"
+      "computer": "Компьютер",
+      "none": "Нет",
+      "pullRequest": "Пул-реквест"
     },
     "options": {
       "groupBy": "Группировать по",
@@ -10750,7 +10752,11 @@
       "needYouCount_one": "{{count}} ждёт вас",
       "needYouCount_few": "{{count}} ждут вас",
       "needYouCount_many": "{{count}} ждут вас",
-      "needYouCount_other": "{{count}} ждут вас"
+      "needYouCount_other": "{{count}} ждут вас",
+      "recent": "Недавние",
+      "noPullRequest": "Без пул-реквеста",
+      "limited": "Ограничено",
+      "stopped": "Остановлен"
     },
     "swipe": {
       "read": "Прочитано",

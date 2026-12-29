@@ -228,6 +228,21 @@ export function rowNeedsYou(row: AgentListRow): boolean {
   return !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
 }
 
+/** The time a row is placed by: the one it shows, but for a working row when its work started, so no
+ *  update moves it. */
+export function agentRowPlaceAt(row: AgentListRow): number {
+  return agentStatusGroup(row.dotState) === 'working'
+    ? row.entry.agent.stateStartedAt || row.timeAt
+    : row.timeAt
+}
+
+/** What needs the user, then the newest; ties by computer, then pane. */
+export const byNeedThenPlace = (a: AgentListRow, b: AgentListRow): number =>
+  Number(rowNeedsYou(b)) - Number(rowNeedsYou(a)) ||
+  agentRowPlaceAt(b) - agentRowPlaceAt(a) ||
+  compareText(a.hostId, b.hostId) ||
+  compareText(a.key, b.key)
+
 /** Working now, or when a computer still reconnecting was last read: a kept row that was waiting then
  *  has no claim to either heading until its computer answers. */
 export function rowWorks(row: AgentListRow, now: number): boolean {

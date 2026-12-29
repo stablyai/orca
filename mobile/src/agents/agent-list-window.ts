@@ -4,7 +4,6 @@ import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
 // The Agents tab's load order: how much of each section reaches the list before the user asks for more.
 export const NEEDS_YOU_FIRST = 25
 export const SECTION_FIRST = 10
-export const GROUP_FIRST = 5
 export const GROUPS_OPEN_FIRST = 3
 export const GROUPS_PER_PAGE = 20
 /** One tap's worth: a "Show more", an opened section or group, a coordinator's workers, a search page. */
@@ -47,6 +46,10 @@ export type AgentListWindow = Readonly<{
   groupsRemaining: number
 }>
 
+/** Whether the view is cut into the user's own groups rather than the list's fixed sections. */
+export const isGroupedAgentList = (groupBy: AgentListGroupBy): boolean =>
+  groupBy !== 'none' && groupBy !== 'status'
+
 export function agentSectionDisclosureKey(groupBy: AgentListGroupBy, sectionKey: string): string {
   return sectionKey === 'idle'
     ? `agents:idle:${groupBy}`
@@ -71,16 +74,17 @@ function firstSlice(
   grouped: boolean,
   openByDefault: ReadonlySet<string>
 ): { defaultOpen: boolean; first: number } {
-  if (grouped) {
+  // Pull request lanes are few and fixed, so all of them start open.
+  if (grouped && section.kind !== 'pull-request') {
     // A group the user opens shows a full page; a default-open group only a preview.
     const latched = openByDefault.has(section.key)
-    return { defaultOpen: latched, first: latched ? GROUP_FIRST : AGENT_LIST_PAGE }
+    return { defaultOpen: latched, first: latched ? SECTION_FIRST : AGENT_LIST_PAGE }
   }
-  // Failed, Working, Done and a last-seen computer start open with SECTION_FIRST rows.
+  // Failed, Working, Done, a pull request lane and a last-seen computer start open with SECTION_FIRST rows.
   const first =
     section.kind === 'needs-you'
       ? NEEDS_YOU_FIRST
-      : section.kind === 'search' || section.kind === 'idle'
+      : section.kind === 'recent' || section.kind === 'search' || section.kind === 'idle'
         ? AGENT_LIST_PAGE
         : SECTION_FIRST
   return { defaultOpen: section.kind !== 'idle', first }
@@ -134,7 +138,7 @@ export function buildAgentListWindow(
   sections: readonly AgentListSection[],
   state: AgentListWindowState
 ): AgentListWindow {
-  const grouped = state.groupBy !== 'status' && !state.searching
+  const grouped = isGroupedAgentList(state.groupBy) && !state.searching
   const listed = grouped ? sections.slice(0, state.groupsShown) : sections
   return {
     sections: listed.map((section) => windowSection(section, state, grouped)),

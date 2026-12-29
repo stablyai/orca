@@ -10,6 +10,7 @@ import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-pr
 import {
   AGENT_LIST_PAGE,
   buildAgentListWindow,
+  isGroupedAgentList,
   settleAgentListPaging,
   toggleAgentListSection,
   GROUPS_PER_PAGE
@@ -142,7 +143,7 @@ export function MobileHomeAgentsTab(props: {
     doneClearable.length > 0 ? () => props.handlers.onClear(doneClearable) : undefined
 
   const searching = filterQuery.trim() !== ''
-  const grouped = view.groupBy !== 'status' && !searching
+  const grouped = isGroupedAgentList(view.groupBy) && !searching
   const latchKey = [view.groupBy, view.unreadOnly, view.showWorkers, hostFilter, refreshes].join(
     '\u0000'
   )

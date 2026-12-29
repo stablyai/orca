@@ -7787,7 +7787,9 @@
       "workspace": "Espace de travail",
       "project": "Projet",
       "agent": "Agent",
-      "computer": "Ordinateur"
+      "computer": "Ordinateur",
+      "none": "Aucun",
+      "pullRequest": "Pull request"
     },
     "options": {
       "groupBy": "Grouper par",
@@ -7812,7 +7814,11 @@
       "results": "Résultats",
       "needYouCount_one": "{{count}} nécessite votre attention",
       "needYouCount_many": "{{count}} nécessitent votre attention",
-      "needYouCount_other": "{{count}} nécessitent votre attention"
+      "needYouCount_other": "{{count}} nécessitent votre attention",
+      "recent": "Récents",
+      "noPullRequest": "Sans pull request",
+      "limited": "Limité",
+      "stopped": "Arrêté"
     },
     "swipe": {
       "read": "Lu",

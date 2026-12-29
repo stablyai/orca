@@ -137,3 +137,22 @@ function prStateLabels(t: Translate): Record<PRState, string> {
 export function prStateBadge(state: PRState, t: Translate): PRStateBadge {
   return { label: prStateLabels(t)[state] ?? state, token: prStateToken(state) }
 }
+
+const isPRState = (state: string): state is PRState =>
+  state === 'open' || state === 'merged' || state === 'draft' || state === 'closed'
+
+/** The state's word; one the host hasn't read stays as it came. */
+export function prStateWord(state: string, t: Translate): string {
+  return isPRState(state) ? prStateBadge(state, t).label : state
+}
+
+/** What a row's label says for its pull request. */
+export function spokenPullRequest(
+  { number, state }: { number: number; state: string },
+  t: Translate
+): string {
+  const spoken = t('homeWorkspaces.simple.pullRequest', 'Pull request {{state}}', {
+    state: prStateWord(state, t)
+  })
+  return `${spoken} #${number}`
+}
