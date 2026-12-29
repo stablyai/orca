@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure the synchronous launch check on Node and Bun
+run-name: Measure pairing input snapshots on dev startup
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify launch checks on ${{ matrix.os }}, file selection and diagnostics
+    name: Verify pairing startup on ${{ matrix.os }}, fresh and stale outputs
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -39,20 +39,20 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: e812b814b60da22326d14eee94230be70b7d62ee
-          fetch-depth: 3
+          ref: dd4543a02528dc9006d6e8ca303213189e550128
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Check all source names, contents, findings and baseline pruning
+      - name: Measure both paths and verify snapshots, skipped launches and failed builds
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = e812b814b60da22326d14eee94230be70b7d62ee
-          test "$(git rev-parse HEAD^^)" = b4c86f4a3f0453381433d1d26913d4bd6f6231d6
-          export RUNDIR="$RUNNER_TEMP/spawn-scan"
+          test "$(git rev-parse HEAD)" = dd4543a02528dc9006d6e8ca303213189e550128
+          test "$(git rev-parse HEAD^)" = 28ec5d4f0e4fce124b9bf3eddc3975ed2c27e383
+          export RUNDIR="$RUNNER_TEMP/web-snapshot"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -110,106 +110,269 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/proof.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {createHash} from 'node:crypto'
-          import {mkdirSync, mkdtempSync, writeFileSync, readFileSync, symlinkSync, rmSync} from 'node:fs'
-          import {dirname,join,resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const r=await import(pathToFileURL(resolve('config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs')).href)
-          const mode=process.argv[2],engine=process.versions.bun?'bun':'node'
-          const output=join(process.env.RUNDIR,mode+'-'+engine+'.proof')
-          const expected='config/main-sync-spawn-baseline.txt'
-          const sha=createHash('sha256')
-          let files=0,bytes=0
-          function* trace(){
-           for(const [name,text] of r.collectSyncSpawnSources(process.cwd())){
-            files++;bytes+=Buffer.byteLength(text)
-            sha.update(name).update('\0').update(text).update('\0')
-            yield [name,text]
+          cat > "$RUNDIR/measure.mjs" <<'PROBE'
+          import {join,resolve} from 'node:path'
+          import {existsSync,mkdirSync,readFileSync,writeFileSync,symlinkSync,rmSync} from 'node:fs'
+          import {strict as assert} from 'node:assert'
+          const d=import.meta.dirname
+          const sample=join(d,'app')
+          const out=join(sample,'out','web')
+          const record=join(out,'.orca-dev-web-inputs.json')
+          const [label,phase]=process.argv.slice(2)
+          const before=await import('./before.mjs')
+          const head=await import('./after.mjs')
+          const startup=label==='before'?()=>before.isDevWebClientFresh(sample)?null:before.captureDevWebClientInputs(sample):()=>head.getDevWebClientBuildInputs(sample)
+          if(phase==='init'){
+           mkdirSync(out,{recursive:true})
+           for(const dir of ['config','src'])symlinkSync(resolve(dir),join(sample,dir),process.platform==='win32'?'junction':'dir')
+           const data=before.captureDevWebClientInputs(sample)
+           assert.deepEqual(head.getDevWebClientBuildInputs(sample),data)
+           writeFileSync(join(out,'web-index.html'),'<html></html>')
+           before.recordDevWebClientInputs(sample,data)
+           const fresh=readFileSync(record,'utf8')
+           writeFileSync(join(d,'fresh.json'),fresh)
+           writeFileSync(join(d,'original.json'),JSON.stringify(data))
+           writeFileSync(join(d,'stale.json'),JSON.stringify({...JSON.parse(fresh),signature:'stale'}))
+           console.log('reference',data.signature.slice(0,15),data.latestMtime)
+          }else{
+           assert(['fresh','stale'].includes(phase))
+           writeFileSync(record,readFileSync(join(d,phase+'.json')))
+           const start=process.hrtime.bigint()
+           const inputs=startup()
+           const ms=Number(process.hrtime.bigint()-start)/1e6
+           const target=JSON.parse(readFileSync(join(d,'original.json'),'utf8'))
+           assert.deepEqual(inputs,phase==='fresh'?null:target)
+           console.log('decision',label,phase,Math.round(ms),'ms',inputs?.signature.slice(0,15)??'skip',Math.round(process.resourceUsage().maxRSS/1024),'MiB RSS')
+          }
+          PROBE
+          cat > "$RUNDIR/measure.sh" <<'PROBE'
+          set -euo pipefail
+          d=$RUNDIR
+          node "$d/measure.mjs" before init
+          for label in "$@";do
+           mode=${label%-*}
+           phase=${label#*-}
+           if [[ $RUNNER_OS = Linux ]]; then
+             python3 "$d/meter.py" "$mode" "$phase" node "$d/measure.mjs" "$mode" "$phase">"$d/$label.log" 2>&1 || { tail -18 "$d/$label.log"|cut -c1-151;exit 1; }
+             grep '^decision' "$d/$label.log"
+           else
+             node "$d/measure.mjs" "$mode" "$phase"
+           fi
+          done
+          PROBE
+          cat > "$RUNDIR/count.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import {join,resolve} from 'node:path'
+          import {syncBuiltinESMExports} from 'node:module'
+          import {strict as assert} from 'node:assert'
+          import * as before from './before.mjs'
+          import * as after from './after.mjs'
+          const root=join(import.meta.dirname,'app')
+          const file=join(root,'out','web','.orca-dev-web-inputs.json')
+          const old=fs.statSync
+          let count=0
+          try{
+           fs.statSync=function(name,...rest){
+            if(typeof name==='string'&&name.startsWith(root)&&!name.includes('web-index.html'))count++
+            return old.call(this,name,...rest)
+           }
+           syncBuiltinESMExports()
+           for(const label of ['fresh','stale']){
+            fs.writeFileSync(file,fs.readFileSync(join(import.meta.dirname,label+'.json')))
+            count=0
+            const a=before.isDevWebClientFresh(root)?null:before.captureDevWebClientInputs(root)
+            const parent=count
+            count=0
+            const b=after.getDevWebClientBuildInputs(root)
+            assert.deepEqual(b,a)
+            assert.equal(parent,(label==='stale'?2:1)*count)
+            assert(count>10000)
+            console.log('PASS',label,parent,'->',count,'input stat calls')
+           }
+          }finally{fs.statSync=old;syncBuiltinESMExports()}
+          PROBE
+          cat > "$RUNDIR/stub.mjs" <<'PROBE'
+          import {strict as assert} from 'node:assert'
+          import {join,resolve} from 'node:path'
+          import {readFileSync,existsSync,appendFileSync,mkdirSync,writeFileSync} from 'node:fs'
+          import {setTimeout as delay} from 'node:timers/promises'
+          assert.equal(process.env.ORCA_BACKGROUND_LAUNCH,'1')
+          const log=join(import.meta.dirname,'calls')
+          if(process.argv[2]==='build'){
+           const folder=process.argv[process.argv.indexOf('--outDir')+1]
+           assert.equal(folder,resolve('out','.web-next'))
+           appendFileSync(log,'build\n')
+           if(process.env.SCENARIO==='interrupted')process.exit(7)
+           mkdirSync(folder,{recursive:true})
+           writeFileSync(join(folder,'web-index.html'),process.env.SCENARIO)
+          }else{
+           assert.equal(process.argv[2],'dev')
+           if(['force','rebuild'].includes(process.env.SCENARIO)){
+            const file=resolve('out','web','web-index.html')
+            const stamp=resolve('out','web','.orca-dev-web-inputs.json')
+            let installed=false
+            for(let i=0;i<300;i++){
+             try{installed=existsSync(stamp)&&readFileSync(file,'utf8')===process.env.SCENARIO}
+             catch{}
+             if(installed)break
+             await delay(50)
+            }
+            assert(installed)
+           }
+           if(process.env.SCENARIO==='interrupted'){
+            for(let i=0;i<300&&!existsSync(log);i++)await delay(50)
            }
           }
-          const result=r.countSyncSpawnUses(trace())
-          const digest=sha.digest('hex')
-          const proof={files,bytes,digest,counts:[...result.counts],symbols:[...result.symbols]}
-          const root=mkdtempSync(join(process.env.RUNDIR,'spawn-sources-'))
-          const put=(name,body)=>{const target=join(root,name);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,body)}
+          PROBE
+          cat > "$RUNDIR/launch.mjs" <<'PROBE'
+          import {strict as assert} from 'node:assert'
+          import {join,resolve} from 'node:path'
+          import {readFileSync,existsSync,rmSync,mkdirSync,writeFileSync} from 'node:fs'
+          import {spawnSync} from 'node:child_process'
+          import * as original from './before.mjs'
+          import * as next from './after.mjs'
+          const d=import.meta.dirname
+          const home=join(d,'private-home')
+          const target=resolve('out','web')
+          const index=join(target,'web-index.html')
+          const record=join(target,'.orca-dev-web-inputs.json')
+          assert(!existsSync(target)&&!existsSync(resolve('out','.web-next')))
+          const cli=join(d,'stub.mjs')
+          const log=join(d,'calls')
+          mkdirSync(home,{recursive:true})
+          function invoke(scenario,expected){
+           rmSync(log,{force:true})
+           const env={...process.env,HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,ORCA_BACKGROUND_LAUNCH:'1',ORCA_SKIP_DEV_STORAGE_RECLAIM:'1',ORCA_SKIP_DEV_CLI_PREPARE:'1',ORCA_SKIP_DEV_ELECTRON_APP_PREPARE:'1',ORCA_ELECTRON_VITE_CLI:cli,ORCA_VITE_CLI:cli,ORCA_DEV_WEB_PREPARE:scenario==='force'?'1':'0',ORCA_SKIP_DEV_WEB_PREPARE:scenario==='skipped'?'1':'0',SCENARIO:scenario}
+           const r=spawnSync(process.execPath,['config/scripts/development/launch/run-electron-vite-dev.mjs','--worktree-profile'],{encoding:'utf8',env,timeout:30000})
+           assert.equal(r.status,0,scenario+' '+r.stderr?.slice(-800))
+           assert.equal(r.stderr.includes('Building web client for pairing in the background'),expected,scenario)
+           assert.equal(existsSync(log)?readFileSync(log,'utf8'):'',expected?'build\n':'',scenario+' calls')
+           console.log('LAUNCH',scenario,expected?'build':'no build')
+          }
+          invoke('missing',false)
+          invoke('force',true)
+          assert.equal(readFileSync(index,'utf8'),'force')
+          assert(original.isDevWebClientFresh(process.cwd()))
+          invoke('current',false)
+          const stale=JSON.stringify({...JSON.parse(readFileSync(record,'utf8')),signature:'changed'})
+          writeFileSync(record,stale)
+          invoke('skipped',false)
+          invoke('interrupted',true)
+          assert.equal(readFileSync(index,'utf8'),'force')
+          assert.equal(readFileSync(record,'utf8'),stale)
+          invoke('rebuild',true)
+          assert.equal(readFileSync(index,'utf8'),'rebuild')
+          assert(original.isDevWebClientFresh(process.cwd()))
+          assert.equal(next.getDevWebClientBuildInputs(process.cwd()),null)
+          invoke('repeat',false)
+          console.log('PASS publication, failed build, next launch and existing snapshot compatibility')
+          PROBE
+          cat > "$RUNDIR/equivalence.mjs" <<'PROBE'
+          import {strict as assert} from 'node:assert'
+          import {mkdtempSync,rmSync,mkdirSync,writeFileSync,utimesSync,readFileSync,existsSync,renameSync,symlinkSync} from 'node:fs'
+          import {join,dirname} from 'node:path'
+          import * as original from './before.mjs'
+          import * as next from './after.mjs'
+          const root=mkdtempSync(join(import.meta.dirname,'fixture-'))
+          const out=join(root,'out/web/web-index.html')
+          const record=join(root,'out/web/.orca-dev-web-inputs.json')
+          const put=(name,text)=>{mkdirSync(dirname(name),{recursive:true});writeFileSync(name,text)}
+          const data=()=>existsSync(record)?readFileSync(record,'utf8'):null
+          let cases=0
+          function compare(name,shouldBuild){
+           const saved=data()
+           const expected=original.isDevWebClientFresh(root)?null:original.captureDevWebClientInputs(root)
+           const adopted=data()
+           if(saved===null)rmSync(record,{force:true})
+           else put(record,saved)
+           const actual=next.getDevWebClientBuildInputs(root)
+           assert.deepEqual(actual,expected,name)
+           assert.equal(data(),adopted,name+' adoption')
+           assert.equal(!!actual,shouldBuild,name)
+           cases++
+           return actual
+          }
           try{
-           const source="import {spawnSync as launch} from 'node:child_process'\nvoid launch('fixture')\n"
-           for(const directory of ['src/main','src/shared','src/preload','src/renderer']){
-            for(const ext of ['js','ts','tsx','cjs','mjs','cts','mts','jsx','mjsx','ts.backup','TS','txt','json','d.ts','d.mts','test.ts','spec.js']){
-             put(directory+'/nested/untracked.'+ext,source)
-            }
-            for(const name of ['sp ace/ü.ts','foo.mock.ts','node_modules/dep/index.ts','__tests__/index.ts','nested/.hidden.ts','.hidden/code.ts','test-support/stub.js','a.b/no-extension','a.b/fixture.cjs']){
-             put(directory+'/'+name,source)
-            }
-           }
-           put('src/main/escaped.ts',"import {spawnSync} from 'node:child\\u005fprocess'\nvoid spawnSync('fixture')")
-           put('src/preload/reexport.ts',"export { execFileSync } from 'node:child_process'")
-           if(process.platform!=='win32')symlinkSync('./untracked.ts',join(root,'src/main/nested/linked.ts'))
-           put('outside/launch.ts',source)
-           symlinkSync(join(root,'outside'),join(root,'src/main/linked'),process.platform==='win32'?'junction':'dir')
-           const fixture=new Map(r.collectSyncSpawnSources(root))
-           assert(!fixture.has('src/main/linked/launch.ts'))
-           const details=r.countSyncSpawnUses(fixture)
-           proof.fixture=[...fixture.keys()]
-           for (const dir of ["src/main","src/shared","src/preload"]) for(const ext of ["js","ts","tsx","cjs","mjs","cts","mts"])assert.equal(details.counts.get(dir+"/nested/untracked."+ext),1)
-           for(const excluded of ["src/main/nested/untracked.jsx","src/main/nested/untracked.test.ts","src/main/node_modules/dep/index.ts"]) assert(!fixture.has(excluded))
-           proof.syntheticCounts=[...details.counts]
-           proof.syntheticSymbols=[...details.symbols]
-           put(expected,'2 src/shared/nested/untracked.mts # stale\n3 src/preload/missing.js # gone\n')
-           const errors=[]
-           const error=console.error
-           try{console.error=(...a)=>errors.push(a.join(' '));assert.equal(r.main(root),1)}
-           finally{console.error=error}
-           proof.errors=errors
-           r.prune(root)
-           proof.pruned=readFileSync(join(root,expected),'utf8')
-           console.log('PROOF',mode,engine,files,bytes,digest.slice(0,16),result.counts.size,'files with findings',proof.fixture.length,'fixture files',details.counts.size,'flagged',errors.length,'diagnostics')
-           console.log('sample',JSON.stringify(proof.fixture.slice(0,13)))
-           writeFileSync(output,JSON.stringify(proof))
+           const empty=compare('missing output and inputs',true)
+           assert.equal(empty.latestMtime,0)
+           put(out,'index')
+           utimesSync(out,0,0)
+           compare('zero timestamp',true)
+           const shared=join(root,'src/shared/ü ? file.ts'.replace('?','雪'))
+           const contents=['src/renderer/β/App.tsx','src/renderer/røøt/test.ts','src/renderer/2026/two.mts','src/preload/api-types.ts','config/vite.web.config.ts']
+           if(process.platform!=='win32')contents.push('src/renderer/quotes "new\nline".jsx')
+           for(const path of contents)put(join(root,path),'a')
+           put(shared,'a')
+           const before=new Date(Date.now()-3600000)
+           const future=new Date(Date.now()+3600000)
+           utimesSync(out,before,before)
+           const initial=compare('standalone predates sources',true)
+           next.recordDevWebClientInputs(root,initial)
+           compare('next snapshot readable with original',false)
+           put(join(root,'src/renderer/β/example.test.mjs'),'new')
+           put(join(root,'src/renderer/.hidden/module.js'),'hidden')
+           put(join(root,'src/shared/fixture.spec.ctsx'),'excluded')
+           put(join(root,'src/shared/node_modules/dep/index.js'),'ignored')
+           compare('test sources and invisible paths',false)
+           renameSync(shared,shared+'.tsx')
+           compare('rename',true)
+           rmSync(shared+'.tsx')
+           compare('removal',true)
+           put(shared,'bb')
+           utimesSync(shared,before,before)
+           compare('backdated replacement',true)
+           original.recordDevWebClientInputs(root,original.captureDevWebClientInputs(root))
+           compare('old snapshot readable with next',false)
+           rmSync(record)
+           utimesSync(out,future,future)
+           compare('adopt current standalone output',false)
+           put(record,'{')
+           compare('invalid JSON with new output',false)
+           put(record,JSON.stringify({version:999}))
+           compare('unknown snapshot version',false)
+           const edited=join(root,'src/renderer/β/App.tsx')
+           put(edited,'edited')
+           compare('edits since snapshot even when output newer',true)
+           put(out,'replaced')
+           utimesSync(out,before,before)
+           compare('stale replacement output',true)
+           const stale=compare('identity mismatch',true)
+           put(edited,'edited during build')
+           next.recordDevWebClientInputs(root,stale)
+           compare('concurrent edit invalidates recorded inputs',true)
+           const side=join(root,'fixture')
+           put(join(side,'child.ts'),'nested')
+           symlinkSync(side,join(root,'src/shared/link'),process.platform==='win32'?'junction':'dir')
+           compare('linked directory',true)
+           rmSync(out)
+           compare('missing HTML with prior record',true)
+           console.log('PASS',cases,'decisions, identical input signatures and snapshot adoption')
           }finally{rmSync(root,{recursive:true,force:true})}
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d=$RUNDIR
-          file=config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs
-          test "$(git diff --name-only HEAD^^ HEAD)" = "$file"
-          before=parent
-          after=head
-          if [[ $PAIR = head-first ]];then before=head;after=parent;fi
-          bun_path=$(node --input-type=module -e "import {resolvePinnedBunExecutable} from './config/scripts/tool-invocation/pinned-bun-executable.mjs'; const p=resolvePinnedBunExecutable(process.cwd()); if(!p)throw Error('Expected pinned Bun'); process.stdout.write(p)")
-          TIMEFORMAT='real %R user %U sys %S'
-          compare_scan(){
-           local version=$1
-           local runtime=$2
-           local program=node
-           local ref=HEAD
-           if [[ $version = parent ]];then ref=HEAD^^;fi
-           if [[ $runtime = bun ]];then program=$bun_path;fi
-           git restore --source="$ref" --worktree -- "$file"
-           git diff --exit-code "$ref" -- "$file"
-           echo "Timing $version $runtime"
-           if [[ $RUNNER_OS = Linux ]];then
-            python3 "$d/meter.py" "$version" "$runtime" "$program" "$file"
-           else
-            time "$program" "$file"
-           fi
-           "$program" "$d/proof.mjs" "$version"
-          }
-          for k in "$before" "$after";do compare_scan "$k" node;done
-          cmp "$d/head-node.proof" "$d/parent-node.proof"
-          for k in "$after" "$before";do compare_scan "$k" bun;done
-          cmp "$d/head-bun.proof" "$d/parent-bun.proof"
-          git restore --source=HEAD --worktree -- "$file"
-          git diff --exit-code HEAD -- "$file"
+          src=config/scripts/development/web-client/dev-web-client-freshness.mjs
+          cli=config/scripts/development/launch/run-electron-vite-dev.mjs
+          expected=$(printf '%s\n' "$cli" "$src")
+          test "$(git diff --name-only HEAD^ HEAD)" = "$expected"
+          git show "HEAD^:$src" > "$d/before.mjs"
+          cp "$src" "$d/after.mjs"
+          node --check "$cli"
+          node "$d/equivalence.mjs"
+          items=(before-fresh after-fresh after-stale before-stale)
+          if [[ $PAIR = head-first ]];then items=(after-fresh before-fresh before-stale after-stale);fi
+          bash "$d/measure.sh" "${items[@]}"
+          node "$d/count.mjs"
+          node "$d/launch.mjs"
+          git diff --exit-code HEAD -- "$src" "$cli"
           if [[ $RUNNER_OS = Linux ]];then
            python3 - "$d/metrics" <<'PY'
           import json,sys
-          print('| Engine | Version | Wall s | CPU s | Peak MiB | MiB·s |')
+          print('| Version | Cache | Wall s | CPU s | Peak MiB | MiB·s |')
           for line in open(sys.argv[1]):
            r=json.loads(line)
-           print('|',r['label'],'|',r['kind'],'|',' | '.join(str(round(r[k],3))for k in ['wall','cpu','pss','memorySeconds']),'|')
+           print('|',r['kind'],'|',r['label'],'|',' | '.join(str(round(r[k],3))for k in ['wall','cpu','pss','memorySeconds']),'|')
           PY
           fi
           PROBE
