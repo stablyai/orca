@@ -161,14 +161,17 @@ recognizes as shown to users fails: translate it, or get the exclusion reviewed 
 | [`mobile-localization-coverage`](../../mobile-localization-coverage-allowlist.json)   | the mobile app                                           | `pnpm verify:mobile-localization-coverage`           |
 | [`startup-worktree-localization`](../../startup-worktree-localization-allowlist.json) | messages in `src/main/startup` and `src/shared/worktree` | `pnpm verify:startup-worktree-localization-coverage` |
 
-## Function length and complexity
+## Function length, complexity and parameters
 
 Not a ratchet, so it has no list. The changed-code check
 ([script](../preflight/changed-checks/function-growth.mjs)) compares the change with its base and fails when
 
 - a function over 200 code lines is new or grew by more than 25;
 - a function over 40 branches (`if`, loop, `case`, `catch`, `?:`, `&&`, `||`, `??`, `?.`, default value) is new or
-  gained more than 5. A nested function's branches count only for that function.
+  gained more than 5. A nested function's branches count only for that function;
+- a function with more than 7 parameters is new or gained one. It passes if an earlier function in the changed files
+  had the same name and as many parameters, or the same parameter list, so
+  renaming one and changing its parameters at once makes it new.
 
 Splitting, shrinking, renaming, moving or restoring one passes. Tests, fixtures, generated files and `cloud/` are skipped.
 
@@ -199,5 +202,5 @@ If there is no better way, put `// class-chain-ok: <reason>` above the class or 
 above the import.
 
 These checks and function growth fail only pull requests opened from the date in
-[growth-rule-scope.mjs](../preflight/changed-checks/growth-rule-scope.mjs). Older ones and local runs get
-warnings.
+[growth-rule-scope.mjs](../preflight/changed-checks/growth-rule-scope.mjs), or from `enforcedFrom` in the function growth
+script for parameters. Older ones and local runs get warnings.
