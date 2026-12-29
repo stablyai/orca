@@ -1,65 +1,29 @@
 {
-  "note": "main with the fix: upgrade and back",
+  "note": "the published 1.4.327: upgrade and back, Linux",
   "jobs": [
     {
       "os": "ubuntu-24.04",
-      "rounds": "6001 6002 6003 6004 6005",
+      "rounds": "6301 6302 6303 6304 6305",
       "kinds": "upgrade reverse",
-      "control": "6001 6002"
+      "control": "6301 6302"
     },
     {
       "os": "ubuntu-24.04",
-      "rounds": "6006 6007 6008 6009 6010",
+      "rounds": "6306 6307 6308 6309 6310",
       "kinds": "upgrade reverse",
-      "control": "6006"
+      "control": "6306"
     },
     {
       "os": "ubuntu-24.04",
-      "rounds": "6011 6012 6013 6014 6015",
+      "rounds": "6311 6312 6313 6314 6315",
       "kinds": "upgrade reverse",
-      "control": "6011"
+      "control": "6311"
     },
     {
       "os": "ubuntu-24.04",
-      "rounds": "6016 6017 6018 6019 6020",
+      "rounds": "6316 6317 6318 6319 6320",
       "kinds": "upgrade reverse",
-      "control": "6016"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6101 6102 6103 6104 6105",
-      "kinds": "upgrade reverse",
-      "control": "6101 6102"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6106 6107 6108 6109 6110",
-      "kinds": "upgrade reverse",
-      "control": "6106"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6111 6112 6113 6114 6115",
-      "kinds": "upgrade reverse",
-      "control": "6111"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6116 6117 6118 6119 6120",
-      "kinds": "upgrade reverse",
-      "control": "6116"
-    },
-    {
-      "os": "macos-15",
-      "rounds": "6201 6202 6203 6204 6205 6206 6207 6208 6209 6210",
-      "kinds": "upgrade reverse",
-      "control": "6201 6202 6203"
-    },
-    {
-      "os": "macos-15",
-      "rounds": "6211 6212 6213 6214 6215 6216 6217 6218 6219 6220",
-      "kinds": "upgrade reverse",
-      "control": "6211 6212"
+      "control": "6316"
     }
   ]
 }

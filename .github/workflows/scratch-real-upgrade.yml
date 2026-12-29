@@ -10,7 +10,7 @@ env:
     OLD: 1.4.326,
     PREV: '',
     BEFORE: '',
-    NEW: 1.4.328-hourly.202612291701,
+    NEW: 1.4.327,
     ORCA_TELEMETRY_DISABLED: '1',
     DO_NOT_TRACK: '1'
   }

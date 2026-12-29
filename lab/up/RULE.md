@@ -160,3 +160,12 @@ BLOCKING on a system, in any upgrade session:
   What control does too is reported as "same as today", except a missing line, which always blocks.
   A runner or script fault is named and that round is run once more; nothing else is rerun.
   Mac: this is also the test of the fix on a signed build. Earlier signed builds repeated in 14 to 20 of 40; none in 20 is what the fix should show.
+
+Result, Linux x64 (52576727949): not blocking. Upgrade 0 of 20 repeated, reverse 5 of 20, control 2 of 5; no line missing; every other step passed; one
+service and no leftover after each last quit.
+
+# The published v1.4.327 (committed before any of its sessions)
+
+v1.4.327 (34283ef696c) was published without #92215. NEW: 1.4.327; everything else, and the rule, as in the section above, rounds 6301 on.
+Repeats are expected here and are counted, since the fix is not in it; what the run is for is anything else: a missing line, a lost shell, chat,
+message or session, a leftover process, an app that doesn't open or quit. Linux first, then Windows and the Mac when their jobs on main end.
