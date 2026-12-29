@@ -71,6 +71,7 @@ list and no `--prune`:
 | [`runtime-electron`](process-boundaries/check-runtime-electron-ratchet.mjs)                              | importing `electron` from the runtime, the CLI or structured chat                                               | a port in `src/main/host/`                                                                                 |
 | [`tab-map-seam`](ratchets/renderer-state/check-tab-map-seam-ratchet.mjs)                                 | in the modules it pins: walking whole tab maps, or storing a hand-built copy of one                             | follow the failure message; the check lists what each reader may import                                    |
 | [`terminal-parking-ownership`](ratchets/renderer-state/check-terminal-parking-ownership-ratchet.mjs)     | reading whole tab and layout maps in terminal parking code, and changing them without saying which keys changed | read the entries by id; follow the failure message for a write                                             |
+| [`worktree-id-composer`](ratchets/renderer-state/check-worktree-id-composer-ratchet.mjs)                 | hand-built worktree ids                                                                                         | `composeWorktreeId` or `getRepoMainWorktreeId`                                                             |
 
 [`react-compiler-compat`](ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs) also forbids renderer code
 React Compiler would run differently, outside the hand-kept
@@ -140,7 +141,6 @@ Prune one with `pnpm check:ratchets <check> --prune`. The rows are short: the fa
 | [`whole-hot-map-selector`](ratchets/renderer-state/check-whole-hot-map-selector-ratchet.mjs)         | [`whole-hot-map-selector`](../../whole-hot-map-selector-baseline.txt)                                                                                                                                                                                                                                                                               | components that re-render on every change to a fleet-wide map, or to anything in the store                                                                                                    | select only the answer for your own item; `useAppStoreKey` or `useAppStoreFields` for part of the store                                                                                                                       |
 | [`whole-workspace-map-walk`](ratchets/renderer-state/check-whole-workspace-map-walk-ratchet.mjs)     | [`whole-workspace-map-walk`](../../whole-workspace-map-walk-baseline.txt)                                                                                                                                                                                                                                                                           | walks over tab maps, which also hold the tabs of a teammate's workspace you are viewing                                                                                                       | `*ByWorktree` maps: `ownWorkspaceEntries`, `ownWorkspaceValues` or `ownWorkspaceKeys`. `*ByTabId` maps: those helpers skip nothing there; take the tabs from `ownWorkspaceEntries(tabsByWorktree)` and read the map by tab id |
 | [`workspace-record-read`](ratchets/renderer-state/check-workspace-record-read-ratchet.mjs)           | [`workspace-record-read`](../../workspace-record-read-baseline.txt)                                                                                                                                                                                                                                                                                 | raw workspace record reads outside the selectors                                                                                                                                              | the selectors in `workspace-record-fields.ts`                                                                                                                                                                                 |
-| [`worktree-id-composer`](ratchets/renderer-state/check-worktree-id-composer-ratchet.mjs)             | [`worktree-id-composer`](../../worktree-id-composer-baseline.txt)                                                                                                                                                                                                                                                                                   | hand-built worktree ids                                                                                                                                                                       | `composeWorktreeId` or `getRepoMainWorktreeId`                                                                                                                                                                                |
 | [`zod-prefer-lazy`](ratchets/main-startup/check-zod-prefer-lazy-ratchet.mjs)                         | [`zod-prefer-lazy`](../../zod-prefer-lazy-baseline.txt)                                                                                                                                                                                                                                                                                             | schemas built at startup even when never used                                                                                                                                                 | wrap it in `lazyZodSchema`                                                                                                                                                                                                    |
 
 Two lists have their own command:
@@ -161,14 +161,17 @@ recognizes as shown to users fails: translate it, or get the exclusion reviewed 
 | [`mobile-localization-coverage`](../../mobile-localization-coverage-allowlist.json)   | the mobile app                                           | `pnpm verify:mobile-localization-coverage`           |
 | [`startup-worktree-localization`](../../startup-worktree-localization-allowlist.json) | messages in `src/main/startup` and `src/shared/worktree` | `pnpm verify:startup-worktree-localization-coverage` |
 
-## Function length and complexity
+## Function length, complexity and parameters
 
 Not a ratchet, so it has no list. The changed-code check
 ([script](../preflight/changed-checks/function-growth.mjs)) compares the change with its base and fails when
 
 - a function over 200 code lines is new or grew by more than 25;
 - a function over 40 branches (`if`, loop, `case`, `catch`, `?:`, `&&`, `||`, `??`, `?.`, default value) is new or
-  gained more than 5. A nested function's branches count only for that function.
+  gained more than 5. A nested function's branches count only for that function;
+- a function with more than 7 parameters is new or gained one. It passes if an earlier function in the changed files
+  had the same name and as many parameters, or the same parameter list, so
+  renaming one and changing its parameters at once makes it new.
 
 Splitting, shrinking, renaming, moving or restoring one passes. Tests, fixtures, generated files and `cloud/` are skipped.
 
@@ -199,5 +202,5 @@ If there is no better way, put `// class-chain-ok: <reason>` above the class or 
 above the import.
 
 These checks and function growth fail only pull requests opened from the date in
-[growth-rule-scope.mjs](../preflight/changed-checks/growth-rule-scope.mjs). Older ones and local runs get
-warnings.
+[growth-rule-scope.mjs](../preflight/changed-checks/growth-rule-scope.mjs), or from `enforcedFrom` in the function growth
+script for parameters. Older ones and local runs get warnings.
