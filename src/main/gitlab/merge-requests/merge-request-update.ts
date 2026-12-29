@@ -45,10 +45,12 @@ export async function updateMR(
       ) {
         return { ok: true }
       }
-      await acquire()
+      let slotTaken = false
       let readinessApplied = false
       let bodySent = false
       try {
+        await acquire()
+        slotTaken = true
         if (updates.readyForReview && updates.title !== undefined) {
           return codeHostFailure('gitlab.readyTitleConflict')
         }
@@ -146,7 +148,9 @@ export async function updateMR(
         const failure = classifiedFailure(classifyGlabError(msg))
         return updates.body === undefined || bodySent ? failure : { ...failure, bodyNotSent: true }
       } finally {
-        release()
+        if (slotTaken) {
+          release()
+        }
         // Even a failed write may have landed; later reads must not reuse an answer from before it.
         invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
       }
