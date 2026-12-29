@@ -88,6 +88,18 @@ describe('requestPluginChatLink', () => {
     })
   })
 
+  it('counts the wait for a worker slot against the request timeout', async () => {
+    vi.useFakeTimers()
+    const d = { ...deps(null), ensureWorker: () => new Promise<PluginWorkerHandle>(() => {}) }
+    const outcome = requestPluginChatLink(d, KEY, OPEN).then(
+      () => 'answered',
+      (error: { code?: string }) => error.code
+    )
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await Promise.race([outcome, 'still waiting'])).toBe('timeout')
+    vi.useRealTimers()
+  })
+
   it('refuses an answer over the panel post size before parsing it', async () => {
     const d = deps({ kind: 'panel', panel: 'tasks', reveal: 'x'.repeat(300 * 1024) })
     await expect(requestPluginChatLink(d, KEY, OPEN)).rejects.toMatchObject({ code: 'too_large' })
