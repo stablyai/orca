@@ -235,7 +235,7 @@ export const sessionHistoryRows = defineFixture({
   store,
   setup: stubNamingFeed,
   render: () => (
-    <div className="divide-y divide-border bg-sidebar">
+    <div className="space-y-1.5 bg-sidebar p-2">
       {['fork', 'fork-of-fork', 'unnamed-fork', 'legacy-fork', 'user-named'].map((id, index) => (
         <VaultSessionRow
           key={id}
