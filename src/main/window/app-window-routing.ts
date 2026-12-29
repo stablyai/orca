@@ -107,7 +107,7 @@ export function routeMenuZoomToFocusedWindow(direction: UIZoomDirection): boolea
   return sendToFocusedFullWindow('terminal:zoom', direction)
 }
 
-/** All-window (full trust): broadcast to every live full app window. */
+/** All-window: broadcast to every live full app window and the Activity window. */
 export function sendToAllFullWindows(channel: string, ...args: unknown[]): number {
   let sent = 0
   for (const entry of fullAndActivityWindows()) {
@@ -118,7 +118,7 @@ export function sendToAllFullWindows(channel: string, ...args: unknown[]): numbe
   return sent
 }
 
-/** All-window (full trust): broadcast to every live full app window except the originating sender. */
+/** All-window: broadcast to every live full app window and the Activity window, except the sender. */
 export function sendToOtherFullWindows(
   excludedWebContentsId: number | undefined,
   channel: string,
