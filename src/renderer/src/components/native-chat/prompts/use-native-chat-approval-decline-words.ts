@@ -6,6 +6,7 @@ import { approvalDeclineOptionId } from '../../../../../shared/agent-session/req
 import { nativeChatAnswerSendIntent } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { isPlanApprovalSubject } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
@@ -29,8 +30,8 @@ export type NativeChatApprovalDeclineWords = {
   placeholder: string
 }
 
-/** The words typed on the chat's open approval, saved with the chat for one request at a time. They
- *  go with the decline where its agent takes them, otherwise as the next message. */
+/** The words typed on the chat's open approval, kept with the tab for one request at a time and saved
+ *  for a reload. They go with the decline where its agent takes them, otherwise as the next message. */
 export function useNativeChatApprovalDeclineWords(
   prompt: StructuredPromptItem | null,
   { respond, holds }: ReturnType<typeof useStructuredPromptResponseHold>,
@@ -46,11 +47,11 @@ export function useNativeChatApprovalDeclineWords(
   }, [])
   const body = prompt?.body.kind === 'approval' ? prompt.body : null
   const asked = useMemo(() => body && fingerprintString(canonicalJson(body)), [body])
-  const {
-    words: value,
-    setWords,
-    returnWords
-  } = useNativeChatApprovalWords(
+  const [kept, setKept] = useNativeChatViewState<{ itemId: string; text: string } | null>(
+    'decline-words',
+    null
+  )
+  const saved = useNativeChatApprovalWords(
     prompt && reply && asked
       ? { sessionId: reply.sessionId, promptKey: `${prompt.itemId}:${prompt.revision}`, asked }
       : null
@@ -58,6 +59,17 @@ export function useNativeChatApprovalDeclineWords(
   const optionId = body && reply ? approvalDeclineOptionId(body) : null
   if (!prompt || !body || !reply || optionId === null) {
     return undefined
+  }
+  const { itemId } = prompt
+  // The tab's copy first: a question open in the same chat can replace the saved one.
+  const value = kept?.itemId === itemId ? kept.text : saved.words
+  const setWords = (text: string): void => {
+    saved.setWords(text)
+    setKept(text ? { itemId, text } : null)
+  }
+  const returnWords = (text: string): void => {
+    saved.returnWords(text)
+    setKept((current) => current ?? { itemId, text })
   }
   const plan = isPlanApprovalSubject(body.subject)
   const agent = { agent: reply.agentLabel }

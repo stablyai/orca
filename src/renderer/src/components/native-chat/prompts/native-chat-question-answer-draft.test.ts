@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { StructuredPromptItem } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { structuredQuestionCard } from '#shared/native-chat/input/questions/structured-agent-question-card'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { useAppStore } from '@/store'
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
   flushNativeChatComposerDrafts,
@@ -13,16 +17,24 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import {
+  NativeChatViewTabContext,
+  releaseNativeChatViewTabs
+} from '../pane/ownership/native-chat-view-memory'
+import {
   nativeChatQuestionsAskedKey,
-  useNativeChatApprovalWords,
   useNativeChatQuestionAnswerDraftCleanup
 } from './native-chat-question-answer-draft'
+import { useNativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 import { useNativeChatQuestionForm } from './use-native-chat-question-form'
 
 const SCOPE = 'question-answer:session-1'
+const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
 let storage = createMemoryNativeChatComposerDraftStorage()
 
-const openQuestion = (memoryKey: string, optionId = 'short') => {
+const inTab = ({ children }: { children: ReactNode }) =>
+  createElement(NativeChatViewTabContext, { value: TAB }, children)
+
+const openQuestion = (memoryKey: string, optionId = 'short', wrapper?: typeof inTab) => {
   const questions = [
     {
       id: 'q1',
@@ -31,17 +43,40 @@ const openQuestion = (memoryKey: string, optionId = 'short') => {
       options: [{ id: optionId, label: 'Short' }]
     }
   ]
-  return renderHook(() =>
-    useNativeChatQuestionForm({
-      prompt: structuredQuestionCard(questions).prompt,
-      memoryKey,
-      savedAnswer: {
-        sessionId: 'session-1',
-        promptKey: memoryKey,
-        asked: nativeChatQuestionsAskedKey(questions)
-      }
-    })
+  return renderHook(
+    () =>
+      useNativeChatQuestionForm({
+        prompt: structuredQuestionCard(questions).prompt,
+        memoryKey,
+        savedAnswer: {
+          sessionId: 'session-1',
+          promptKey: memoryKey,
+          asked: nativeChatQuestionsAskedKey(questions)
+        }
+      }),
+    { wrapper }
   ).result
+}
+
+const openApproval = (itemId: string) => {
+  const prompt: StructuredPromptItem = {
+    itemId,
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'approval',
+      title: 'Run it?',
+      detail: null,
+      options: [{ id: 'no', label: 'No', intent: 'reject_once' }],
+      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+    }
+  }
+  const hold = { respond: async () => null, holds: () => false }
+  const reply = { sessionId: 'session-1', agentLabel: 'Claude', send: () => true }
+  return renderHook(() => useNativeChatApprovalDeclineWords(prompt, hold, reply), {
+    wrapper: inTab
+  }).result
 }
 
 /** Everything in memory goes; only what reached storage comes back. */
@@ -49,12 +84,19 @@ async function reloadWindow(): Promise<void> {
   flushNativeChatComposerDrafts()
   await nativeChatComposerDraftWritesSettled()
   cleanup()
+  releaseNativeChatViewTabs([TAB.tabId])
   clearNativeChatComposerDraftsForTests()
   setNativeChatComposerDraftStorageForTests(storage)
   await hydrateNativeChatComposerDrafts()
 }
 
 beforeEach(async () => {
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these checks read only a tab's id.
+      [TAB.worktreeId]: [{ id: TAB.tabId } as Tab]
+    }
+  })
   storage = createMemoryNativeChatComposerDraftStorage()
   await reloadWindow()
   const form = openQuestion('ask:1')
@@ -64,6 +106,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup()
+  releaseNativeChatViewTabs([TAB.tabId])
   clearNativeChatComposerDraftsForTests()
 })
 
@@ -75,15 +118,20 @@ it('brings a typed answer back after a reload, to that exact question only', () 
 })
 
 it('brings the words typed on an approval back after a reload, to that request only', async () => {
-  const open = (promptKey: string) =>
-    renderHook(() => useNativeChatApprovalWords({ sessionId: 'session-1', promptKey, asked: 'a' }))
-      .result
-  const approval = open('push:1')
-  act(() => approval.current.setWords('keep the old page'))
-  expect(approval.current.words).toBe('keep the old page')
+  const approval = openApproval('push')
+  act(() => approval.current?.onChange('keep the old page'))
   await reloadWindow()
-  expect(open('push:2').current.words).toBe('')
-  expect(open('push:1').current.words).toBe('keep the old page')
+  expect(openApproval('other').current?.value).toBe('')
+  expect(openApproval('push').current?.value).toBe('keep the old page')
+})
+
+it('keeps the words typed on an approval when a half answered question opens after it', () => {
+  openQuestion('ask:1', 'short', inTab)
+  const approval = openApproval('push')
+  act(() => approval.current?.onChange('keep the old page'))
+  cleanup()
+  openQuestion('ask:1', 'short', inTab)
+  expect(openApproval('push').current?.value).toBe('keep the old page')
 })
 
 it('drops the saved answer only once the host says the question is no longer open', async () => {
