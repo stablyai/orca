@@ -21,9 +21,7 @@ export function addressForPort(port: WorkspacePort): string {
   if (port.kind === 'workspace' && port.advertisedUrl) {
     try {
       const url = new URL(port.advertisedUrl)
-      if (url.hostname) {
-        return `${url.hostname}:${url.port || port.port}`
-      }
+      return url.host || `${hostForLocalAction(port.connectHost)}:${port.port}`
     } catch {
       // Fall through to OS-derived address.
     }
