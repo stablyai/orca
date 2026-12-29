@@ -82,8 +82,12 @@ async function quitBeforeTheAgentGotIt(): Promise<QueuedMessageTestRig> {
 function runtimeOf(chat: QueuedMessageTestRig): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls recovery makes
   return {
-    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } },
-    openAgentSessionRecordStore: async () => chat.store
+    parts: {
+      host: {
+        openAgentSessionRecordStore: async () => chat.store
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
 }
 
