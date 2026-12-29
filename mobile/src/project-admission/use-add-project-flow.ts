@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MobileWorkspaceRepo } from '../new-workspace/creation/forms/new-worktree-modal-types'
 import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
-import {
-  addHostProject,
-  admissionErrorMessage,
-  createHostProject
-} from './project-admission-operations'
+import { addHostProject, createHostProject } from './project-admission-operations'
 import type { AddProjectPage, HostPath } from './add-project-flow-types'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { useProjectClone } from './use-project-clone'
 import { useCloneTargetCheck } from './use-clone-target-check'
 import { useHostPlaces } from './use-host-places'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
@@ -20,7 +17,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     repo: MobileWorkspaceRepo,
     host: ProjectAdmissionHost,
     tag: Tag | undefined,
-    /** False for a clone left running that lands after another add opened: its sheets aren't this one's. */
+    /** False for a background clone that no longer owns the visible page. */
     current: boolean
   ) => void
   /** Back from the first view. */
@@ -66,7 +63,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const projectClone = useProjectClone<Tag>((repo, cloneHost, cloneTag, startedIn) => {
     setUrl('')
     setCloneName('')
-    landed(repo, cloneHost, cloneTag, startedIn)
+    landed(repo, cloneHost, cloneTag, startedIn, true)
   })
   const { job: cloneJob, setJob: setCloneJob } = projectClone
 
@@ -104,6 +101,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
 
   /** Back from a sheet: to the chooser it came from, or out of the flow. */
   function back(from: AddProjectPage): void {
+    if (adding || creating) {
+      return
+    }
     if (from === 'clone' && cloneJob.status === 'lost') {
       leaveSettledClone()
     }
@@ -161,7 +161,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       )
       landed(repo, host, tag, startedIn)
     } catch (error) {
-      setAddError(admissionErrorMessage(error))
+      setAddError(errorMessage(error))
     } finally {
       setAdding(false)
     }
@@ -200,9 +200,12 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     repo: MobileWorkspaceRepo,
     on: ProjectAdmissionHost,
     landedTag: Tag | undefined,
-    startedIn: number
+    startedIn: number,
+    fromClone = false
   ) {
-    const current = startedIn === opening.current
+    const current =
+      startedIn === opening.current &&
+      (!fromClone || pageNow.current === null || pageNow.current === 'clone')
     if (current) {
       close()
     }
@@ -222,7 +225,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       setCreateName('')
       landed(repo, host, tag, startedIn)
     } catch (error) {
-      setCreateError(admissionErrorMessage(error))
+      setCreateError(errorMessage(error))
     } finally {
       setCreating(false)
     }

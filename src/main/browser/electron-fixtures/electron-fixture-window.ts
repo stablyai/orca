@@ -31,6 +31,8 @@ export function letFixtureGuestPaint(guest: WebContents): void {
   }
   const keepPainting = (): void => {
     if (!guest.isDestroyed()) {
+      // Force a state toggle so Electron propagates WasShown to the new widget.
+      guest.setBackgroundThrottling(true)
       guest.setBackgroundThrottling(false)
     }
   }

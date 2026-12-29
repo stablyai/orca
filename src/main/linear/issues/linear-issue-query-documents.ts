@@ -3,6 +3,7 @@ import type { LinearIssueWriteRecord } from './linear-issue-write-support'
 
 export type LinearIssueListOptions = {
   teamId?: string
+  teamIds?: string[]
   attributeFilter?: LinearIssueAttributeFilter | null
   /** Skip description and labels when the caller only returns summaries. */
   summaryOnly?: boolean
@@ -19,6 +20,7 @@ export type LinearIssueNode = {
   dueDate?: string | null
   estimate?: number | null
   priority: number
+  createdAt?: string | null
   updatedAt: string
   labelIds?: string[] | null
   state?: {
@@ -80,6 +82,7 @@ const LINEAR_ISSUE_SUMMARY_FIELDS = `
   dueDate
   priority
   estimate
+  createdAt
   updatedAt
   state {
     name
@@ -130,8 +133,8 @@ const LINEAR_ISSUE_LIST_FIELDS = `
 `
 
 export const SEARCH_ISSUES_QUERY = `
-  query OrcaLinearIssueSearch($term: String!, $first: Int) {
-    searchIssues(term: $term, first: $first) {
+  query OrcaLinearIssueSearch($term: String!, $first: Int, $filter: IssueFilter) {
+    searchIssues(term: $term, first: $first, filter: $filter) {
       nodes {
         ${LINEAR_ISSUE_NODE_FIELDS}
       }
@@ -252,11 +255,11 @@ export const ATTACHMENT_BY_UUID_QUERY = `
   }
 `
 
-// Fetch authors with comments to avoid SDK per-author requests holding the shared concurrency slot; retain its 50-comment page size.
+// Fetch authors with comments to avoid SDK per-author requests holding the shared concurrency slot.
 export const ISSUE_COMMENTS_QUERY = `
-  query OrcaLinearIssueComments($id: String!) {
+  query OrcaLinearIssueComments($id: String!, $first: Int, $after: String) {
     issue(id: $id) {
-      comments(first: 50) {
+      comments(first: $first, after: $after) {
         nodes {
           id
           body
@@ -266,6 +269,7 @@ export const ISSUE_COMMENTS_QUERY = `
             avatarUrl
           }
         }
+        pageInfo { hasNextPage endCursor }
       }
     }
   }
@@ -309,6 +313,7 @@ export type LinearIssueCommentsResponse = {
             user?: { displayName?: string | null; avatarUrl?: string | null } | null
           }[]
         | null
+      pageInfo?: { hasNextPage?: boolean | null; endCursor?: string | null } | null
     } | null
   } | null
 }

@@ -1,6 +1,7 @@
 import {
   TERMINAL_SETTINGS_STORAGE_KEYS,
   isHostWorkspaceStorageKey,
+  isPageStorageKey,
   isPageStorageKeyForRoute,
   PAGE_STORAGE_MAX_VALUE_CHARS
 } from '../../page-storage/page-storage-keys'
@@ -17,8 +18,8 @@ const REFUSAL_SENTENCES: Record<PageStorageRefusal, string> = {
   'not-delivered': 'the app did not take the write'
 }
 
-// Reject only too-large writes: the durable journal’s composer catches that to prevent mutations with unpersisted operation ids (ruling 7).
-// Unlisted/ungranted preferences drop silently because their callers have no rejection handlers; log the refusal instead (ruling 33.4).
+// Reject only too-large writes: the durable journal’s composer catches that to prevent mutations with unpersisted operation ids.
+// Unlisted/ungranted preferences drop silently because their callers have no rejection handlers; log the refusal instead.
 export class PageStorageRefusedError extends Error {
   readonly refusal: PageStorageRefusal
   readonly key: string
@@ -33,7 +34,7 @@ export class PageStorageRefusedError extends Error {
 
 const values = new Map<string, string>()
 let write: PageStorageWriter = () => false
-// Refuse withheld oversized keys as too-large: the page holds no starting value, so any write would overwrite rather than extend the native value (ruling 33.6).
+// Refuse withheld oversized keys as too-large: the page holds no starting value, so any write would overwrite rather than extend the native value.
 let oversizeKeys: ReadonlySet<string> = new Set()
 let hostId = ''
 let routePathname = ''
@@ -82,7 +83,9 @@ export function refreshPageTerminalSettings(
 }
 
 function getItem(key: string): Promise<string | null> {
-  return readWorkspaceKey !== null && isHostWorkspaceStorageKey(key, hostId)
+  return readWorkspaceKey !== null &&
+    isPageStorageKey(key) &&
+    isHostWorkspaceStorageKey(key, hostId)
     ? readWorkspaceKey(key)
     : Promise.resolve(values.get(key) ?? null)
 }
@@ -131,7 +134,7 @@ function settle(key: string, refusal: PageStorageRefusal | null): Promise<void> 
   return error === null ? Promise.resolve() : Promise.reject(error)
 }
 
-// Apply pairs in order and stop at the first refusal: one batch has one result, not a reported failure mixed with later successful writes (ruling 35).
+// Apply pairs in order and stop at the first refusal: one batch has one result, not a reported failure mixed with later successful writes.
 function applyBatch(pairs: readonly (readonly [string, string | null])[]): Promise<void> {
   for (const [key, value] of pairs) {
     const refusal = accept(key, value)

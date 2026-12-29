@@ -23,15 +23,19 @@ import {
 } from '../../../../../../shared/browser/profiles/browser-profile-scope'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 
-/** Profile a new tab gets when its caller names none: the repo's pick, else the workspace's own under a repo or workspace scope, else the host default. */
-export function resolveNewBrowserTabProfile(
+/** What a new tab's profile would be, without creating anything: a known profile (null = Default) or a repo's/workspace's own. */
+export type NewBrowserTabProfilePlan =
+  | { kind: 'profile'; profileId: string | null; fromRepoPick: boolean }
+  | { kind: 'managed'; owner: ManagedBrowserProfileOwner }
+
+export function planNewBrowserTabProfile(
   state: AppState,
   worktreeId: string,
   hostId: ExecutionHostId
-): NewBrowserTabProfile {
+): NewBrowserTabProfilePlan {
   const repoProfileId = getRepoBrowserProfileId(state, worktreeId, hostId)
   if (repoProfileId !== undefined) {
-    return { sessionProfileId: repoProfileId }
+    return { kind: 'profile', profileId: repoProfileId, fromRepoPick: true }
   }
   const hostKind = parseExecutionHostId(hostId)?.kind
   // Why local and SSH only: those pages render on this desktop's profiles; a paired host's pages use its own.
@@ -40,12 +44,29 @@ export function resolveNewBrowserTabProfile(
       ? getManagedBrowserProfileOwner(state.settings?.browserProfileScope, worktreeId)
       : null
   if (owner) {
+    return { kind: 'managed', owner }
+  }
+  return {
+    kind: 'profile',
+    profileId: getDefaultBrowserProfileForHost(state, hostId),
+    fromRepoPick: false
+  }
+}
+
+/** Profile a new tab gets when its caller names none: the repo's pick, else the workspace's own under a repo or workspace scope, else the host default. */
+export function resolveNewBrowserTabProfile(
+  state: AppState,
+  worktreeId: string,
+  hostId: ExecutionHostId
+): NewBrowserTabProfile {
+  const plan = planNewBrowserTabProfile(state, worktreeId, hostId)
+  if (plan.kind === 'managed') {
     return state.ensureManagedBrowserSessionProfile(
-      owner,
-      managedProfileLabel(state, owner, worktreeId)
+      plan.owner,
+      managedBrowserProfileLabel(state, plan.owner, worktreeId)
     )
   }
-  return { sessionProfileId: getDefaultBrowserProfileForHost(state, hostId) }
+  return { sessionProfileId: plan.profileId }
 }
 
 /** The repo's own profile pick (null = Default), or undefined to follow the Browser setting. */
@@ -85,7 +106,7 @@ export function getRepoBrowserProfileId(
   return profileId
 }
 
-function managedProfileLabel(
+export function managedBrowserProfileLabel(
   state: AppState,
   owner: ManagedBrowserProfileOwner,
   worktreeId: string

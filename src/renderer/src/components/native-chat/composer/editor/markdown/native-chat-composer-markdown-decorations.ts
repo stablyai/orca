@@ -153,7 +153,8 @@ function languageButton(block: CodeBlock): HTMLElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.contentEditable = 'false'
-  button.className = 'nc-md-language'
+  button.className =
+    'nc-md-language absolute end-2 top-0 z-10 h-6 max-w-[min(60%,12rem)] truncate rounded-md border border-border bg-popover ps-2 pe-6 text-2xs font-medium text-popover-foreground shadow-xs select-none hover:bg-accent hover:text-accent-foreground'
   // Mouse only: from the keyboard, the fence's info string is the language, edited in place.
   button.tabIndex = -1
   button.dataset.ncMdLanguage = block.language
@@ -178,8 +179,6 @@ export function revealDecorations(
   const touches = (item: Range): boolean => caret.from <= item.to && caret.to >= item.from
   const fromLine = index.line(caret.from)
   const toLine = index.line(caret.to)
-  const onLine = (number: number | null): boolean =>
-    number !== null && number >= fromLine && number <= toLine
   const reveal = (from: number, to: number): void => {
     if (to > from) {
       decorations.push(
@@ -198,7 +197,7 @@ export function revealDecorations(
     }
   }
   for (const line of syntax.lines) {
-    if (onLine(line.line)) {
+    if (line.line >= fromLine && line.line <= toLine) {
       revealLine(line.line)
       if (line.marker) {
         reveal(line.marker.from, line.marker.to)
@@ -208,13 +207,6 @@ export function revealDecorations(
   for (const item of [...syntax.bullets, ...syntax.tasks]) {
     if (touches({ from: item.from, to: item.to + 1 })) {
       reveal(item.from, item.to)
-    }
-  }
-  for (const block of syntax.code) {
-    for (const number of [block.open, block.close]) {
-      if (onLine(number)) {
-        revealLine(number)
-      }
     }
   }
   return decorations

@@ -3,12 +3,14 @@ import type { ColdRestoreDetection } from '../../../daemon/history/restoration/t
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 
 export type WslMoveRestoreHint = { paneKey: string; cwd: string }
 
 export type WslMoveRestoreHintPane = {
   paneKey: string
+  /** The key its shell was started with; absent when unreported. */
+  shellPaneKey?: string
   sessionId: string
   /** Daemon-reported distro; null means a native shell. */
   wslDistro?: string | null

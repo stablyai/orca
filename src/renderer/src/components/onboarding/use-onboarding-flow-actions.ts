@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { launchOnboardingCompletionAgent } from './onboarding-completion-agent-launch'
@@ -44,6 +45,8 @@ type OnboardingFlowActionsArgs = {
   settings: GlobalSettings | null
   persistCurrentStep: () => Promise<PersistCurrentStepResult>
   selectedWorkspaceId: string | null
+  /** The Unified sidebar's start page needs no project; the classic one ends setup by adding one. */
+  needsProject: boolean
   closeWith: CloseWith
   openModal: (modal: 'add-repo') => void
   getNextStepIndex: (index: number) => number
@@ -70,6 +73,7 @@ export function useOnboardingFlowActions({
   settings,
   persistCurrentStep,
   selectedWorkspaceId: worktreeId,
+  needsProject,
   closeWith,
   openModal,
   getNextStepIndex,
@@ -118,16 +122,16 @@ export function useOnboardingFlowActions({
           trackCurrentStepCompleted(advancedVia)
           if (currentStep.id === 'notifications') {
             setBusyLabel(
-              worktreeId
-                ? translate('components.onboarding.flow.actions.continue', 'Continue')
-                : translate(
+              needsProject
+                ? translate(
                     'components.onboarding.flow.actions.openingAddProject',
                     'Opening Add Project...'
                   )
+                : translate('components.onboarding.flow.actions.continue', 'Continue')
             )
             await complete(
               workspaceExecutionHostId,
-              worktreeId ? 'workspace' : 'add_project_modal',
+              needsProject ? 'add_project_modal' : 'workspace',
               agent
             )
             return
@@ -145,7 +149,7 @@ export function useOnboardingFlowActions({
                   'Could not save progress'
                 ),
                 {
-                  description: err instanceof Error ? err.message : String(err)
+                  description: readIpcErrorDetail(err) ?? String(err)
                 }
               )
             }
@@ -167,6 +171,7 @@ export function useOnboardingFlowActions({
       currentStep.stepNumber,
       getNextStepIndex,
       worktreeId,
+      needsProject,
       selectedAgent,
       onOnboardingChange,
       persistCurrentStep,

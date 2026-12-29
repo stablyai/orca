@@ -1,3 +1,4 @@
+import type { GitLabProjectRef } from '../gitlab/gitlab-types'
 import { parseJiraIssueUrl } from '../jira/jira-issue-url'
 import { getLinearOrganizationUrlKeyFromIssueUrl } from '../linear/links'
 import { branchRefLabel } from '../git/refs/branch-ref-label'
@@ -5,8 +6,8 @@ import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../worktr
 import type { JiraIssue } from '../jira/jira-types'
 import type { LinearIssue } from '../linear/issue-types'
 import {
-  getLinkedWorkItemSuggestedName,
   getLinkedWorkItemWorkspaceName,
+  type WorkspaceIntentName,
   type WorkspaceIntentWorkItem
 } from '../workspace/naming/workspace-name'
 import { isWorkItemLookupText } from './work-item-lookup-text'
@@ -14,6 +15,7 @@ import { isWorkItemLookupText } from './work-item-lookup-text'
 export type WorkspaceSourceProvider = FolderWorkspaceLinkedTask['provider']
 
 export type WorkspaceSourceLinkedItem = FolderWorkspaceLinkedTask & {
+  projectRef?: GitLabProjectRef
   linearWorkspaceId?: string
   linearOrganizationUrlKey?: string
   linearBranchName?: string
@@ -102,6 +104,7 @@ export function buildGitHubWorkspaceSource(item: {
 }
 
 export function buildGitLabWorkspaceSource(item: {
+  projectRef?: GitLabProjectRef
   type: 'issue' | 'mr'
   number: number
   title: string
@@ -167,16 +170,8 @@ function toWorkspaceIntentItem(item: WorkspaceSourceItemLike): WorkspaceIntentWo
   return { ...item, provider: getWorkspaceSourceProvider(item) }
 }
 
-export function getWorkspaceSourceName(item: WorkspaceSourceItemLike): {
-  seedName: string
-  displayName: string
-} {
-  const normalized = toWorkspaceIntentItem(item)
-  const resolved = getLinkedWorkItemWorkspaceName(normalized)
-  return {
-    seedName: resolved?.seedName ?? getLinkedWorkItemSuggestedName(normalized),
-    displayName: resolved?.displayName ?? item.title.trim()
-  }
+export function getWorkspaceSourceName(item: WorkspaceSourceItemLike): WorkspaceIntentName {
+  return getLinkedWorkItemWorkspaceName(toWorkspaceIntentItem(item))
 }
 
 export function buildWorkspaceSourceSelection(args: {

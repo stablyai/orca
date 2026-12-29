@@ -1,6 +1,9 @@
 import { asRecord } from './session-record-fields'
 
-export function timestampMs(value: unknown): number {
+const MAX_DATE_MS = 8_640_000_000_000_000
+
+// History identity and title precedence use numeric ordering without requiring a calendar date.
+export function orderingTimestampMs(value: unknown): number {
   if (typeof value === 'string') {
     const parsed = Date.parse(value)
     return Number.isFinite(parsed) ? parsed : Number.NaN
@@ -9,6 +12,15 @@ export function timestampMs(value: unknown): number {
     return Number.NaN
   }
   return value > 1_000_000_000_000 ? value : value * 1000
+}
+
+export function isDateTimestamp(ms: number): boolean {
+  return Math.abs(ms) <= MAX_DATE_MS
+}
+
+export function timestampMs(value: unknown): number {
+  const ms = orderingTimestampMs(value)
+  return isDateTimestamp(ms) ? ms : Number.NaN
 }
 
 export function timeObjectValue(value: unknown, key: string): string | null {

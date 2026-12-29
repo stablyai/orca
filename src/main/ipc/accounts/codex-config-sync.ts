@@ -8,7 +8,7 @@ import type { CodexMirroredHomeStatus } from '../../codex-accounts/runtime-home/
 
 /** The read-only slice of the runtime home service this channel needs. */
 type CodexMirroredHomeResolver = {
-  getMirroredHostHomePathForStatus: () => CodexMirroredHomeStatus
+  getMirroredHostHomePathForStatus: () => CodexMirroredHomeStatus | Promise<CodexMirroredHomeStatus>
 }
 
 export function registerCodexConfigSyncHandlers(
@@ -18,9 +18,9 @@ export function registerCodexConfigSyncHandlers(
   if (ipc === ipcMain) {
     ipcMain.removeHandler('codexConfigSync:status')
   }
-  ipc.handle('codexConfigSync:status', (): CodexConfigSyncStatus => {
+  ipc.handle('codexConfigSync:status', async (): Promise<CodexConfigSyncStatus> => {
     const systemHomePath = getSystemCodexHomePath()
-    const mirrored = runtimeHome.getMirroredHostHomePathForStatus()
+    const mirrored = await runtimeHome.getMirroredHostHomePathForStatus()
     if (mirrored.kind === 'unavailable') {
       // Return a stall: Settings catches thrown status errors and otherwise displays nothing.
       return {

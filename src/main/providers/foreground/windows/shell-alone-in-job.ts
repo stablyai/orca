@@ -1,10 +1,11 @@
-import { isGitForWindowsBashLauncherPath } from '../../../pty/shell-startup/git-bash'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
+import { isGitForWindowsBashLauncherPathAsync } from '../../../pty/shell-startup/git-bash'
 import type { WindowsProcessIdentityRow } from '../../../windows/windows-process-table'
 import {
   buildProcessTableIndex,
   collectDescendantsFromIndex,
   getProcessTableIndex
-} from '../../../../shared/process-observation/tables/process-table-index'
+} from '#shared/process-observation/tables/process-table-index'
 
 const MSYS_BASH_IMAGE = 'bash.exe'
 const WSL_IMAGE = 'wsl.exe'
@@ -25,10 +26,14 @@ export async function isWindowsShellAloneInJob(
   if (!jobProcessIds?.has(shellPid)) {
     return false
   }
+  // Windows never sees the guest's work, and a Store-alias wsl.exe keeps even its helpers outside the job.
+  if (isWslShellName(spawnedShellPath)) {
+    return false
+  }
   if (jobProcessIds.size === 1) {
     return jobMembershipOnly || !hasLiveDescendant(shellPid, await readIdentityTable())
   }
-  const isLauncher = isGitForWindowsBashLauncherPath(spawnedShellPath)
+  const isLauncher = await isGitForWindowsBashLauncherPathAsync(spawnedShellPath)
   if (!isLauncher && !readConsoleAttachedProcessIds) {
     return false
   }
@@ -78,9 +83,9 @@ function hasLiveDescendant(shellPid: number, rows: readonly WindowsProcessIdenti
   if (!shell || !shellName) {
     return true
   }
-  // An idle wsl.exe always keeps its own helpers (inner wsl.exe, wslhost.exe, conhost.exe); the guest owns WSL work.
+  // The spawn path can be unknown; the running image still says WSL.
   if (shellName === WSL_IMAGE) {
-    return false
+    return true
   }
   return (index.childrenByPpid.get(shellPid) ?? []).some(
     (child) => child.pid !== shellPid && !startedBefore(child.creationTimeMs, shell.creationTimeMs)

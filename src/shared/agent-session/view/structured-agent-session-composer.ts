@@ -84,6 +84,23 @@ function commandParts(text: string, agent?: AgentType) {
     : { name, typed, argument }
 }
 
+/** A typed `/compact` the agent advertised and the reporting host does not run: prompt text, not a host action. */
+function isAgentOwnedCompact(
+  typed: string,
+  ownership:
+    | Pick<StructuredAgentSessionComposerOptions, 'conversationCommands' | 'sessionCommands'>
+    | undefined
+): boolean {
+  // Until the host reports its conversation commands, ownership is unknown and nothing passes through.
+  if (typed !== 'compact' || !ownership?.conversationCommands) {
+    return false
+  }
+  return (
+    !ownership.conversationCommands.includes(typed) &&
+    ownership.sessionCommands?.some((entry) => entry.name.toLowerCase() === typed) === true
+  )
+}
+
 function structuredRecognizedCommands(): readonly SlashCommandSuggestion[] {
   return [...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS, ...CONVERSATION_COMMANDS]
 }
@@ -110,8 +127,16 @@ export function isStructuredAgentSessionHostCommand(
   hostSetsGoals: boolean,
   agent: AgentType | undefined,
   snapshot: readonly SessionOptionDescriptor[],
-  opensMcpPanel = false
+  opensMcpPanel = false,
+  ownership?: Pick<
+    StructuredAgentSessionComposerOptions,
+    'conversationCommands' | 'sessionCommands'
+  >
 ): boolean {
+  const command = commandParts(text, agent)
+  if (command && isAgentOwnedCompact(command.typed, ownership)) {
+    return false
+  }
   return (
     isStructuredAgentSessionComposerCommand(text, agent, snapshot) ||
     (hostSetsGoals && isStructuredAgentSessionGoalCommand(text)) ||
@@ -168,6 +193,15 @@ export function structuredAgentSessionCommandChangesConversation(
   return command?.name === 'clear' || command?.name === 'compact'
 }
 
+export function isStructuredAgentSessionGoalSetCommand(text: string): boolean {
+  const command = commandParts(text)
+  return (
+    command?.name === 'goal' &&
+    command.argument !== '' &&
+    structuredAgentSessionGoalChange(command.argument).kind === 'set'
+  )
+}
+
 /** `/goal` with nothing after it: an entrance to goal mode, not an objective. */
 export function isBareStructuredAgentSessionGoalCommand(text: string): boolean {
   const command = commandParts(text)
@@ -178,6 +212,12 @@ export function isBareStructuredAgentSessionGoalCommand(text: string): boolean {
 export function isBareStructuredAgentSessionCompactCommand(text: string): boolean {
   const command = commandParts(text)
   return command?.name === 'compact' && command.argument === ''
+}
+
+/** `/clear` (or `/new` where it aliases host `clear`) with nothing after it. */
+export function isBareStructuredAgentSessionClearCommand(text: string, agent?: AgentType): boolean {
+  const command = commandParts(text, agent)
+  return command?.name === 'clear' && command.argument === ''
 }
 
 function unavailable(name: string): StructuredAgentSessionCommandOutcome {
@@ -234,6 +274,9 @@ export async function dispatchStructuredAgentSessionComposerCommand(
     return { handled: false, accepted: false, error: null }
   }
   if (command.name === 'clear' || command.name === 'compact') {
+    if (isAgentOwnedCompact(command.typed, controller)) {
+      return { handled: false, accepted: false, error: null }
+    }
     if (command.argument && !(command.name === 'compact' && controller.compactInstructions)) {
       return {
         handled: true,

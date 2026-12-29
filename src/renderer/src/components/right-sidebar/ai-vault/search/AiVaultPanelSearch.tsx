@@ -67,11 +67,14 @@ export function AiVaultPanelSearch({
   search,
   noAgents,
   listed,
+  listIncomplete,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
   noAgents: boolean
   listed: boolean
+  /** Only listed sessions are matched, and the list is still refreshing. */
+  listIncomplete: boolean
   children: ReactNode
 }) {
   const t = useTranslate()
@@ -147,19 +150,20 @@ export function AiVaultPanelSearch({
       'sessionSearch.panel.changed',
       'The index changed while searching. Search again for current results.'
     )
-  } else if (response?.kind === 'results') {
-    if (
-      response.truncated.candidates ||
-      response.truncated.query ||
-      response.truncated.snippets > 0
-    ) {
-      message = t(
-        'sessionSearch.panel.truncated',
-        'Some results or matching text were limited. Narrow your search for more precise results.'
-      )
-    }
+  } else if (
+    response?.kind === 'results' &&
+    (response.truncated.candidates || response.truncated.query || response.truncated.snippets > 0)
+  ) {
+    message = t(
+      'sessionSearch.panel.truncated',
+      'Some results or matching text were limited. Narrow your search for more precise results.'
+    )
   }
-  if (!message && listed && search.hits.length === 0 && search.replyEmpty) {
+  if (
+    !message &&
+    listed &&
+    ((search.hits.length === 0 && search.replyEmpty) || search.replyHasNoText)
+  ) {
     // Listed rows without hits are local title matches; the notice holds while the next query is pending.
     message = t(
       'sessionSearch.panel.titleMatchesOnly',
@@ -201,6 +205,17 @@ export function AiVaultPanelSearch({
           ) : null}
         </div>
       )}
+      {/* Its own live region, so a refresh doesn't re-announce the notice above. */}
+      <div role="status" className="text-xs text-muted-foreground">
+        {listIncomplete && !noAgents && (
+          <p className="px-3 py-2">
+            {t(
+              'sessionSearch.panel.listIncomplete',
+              'Session list loading; results may be incomplete.'
+            )}
+          </p>
+        )}
+      </div>
       {children}
       {response?.kind === 'results' && response.page.hasMore && (
         <div className="border-t border-sidebar-border p-2">

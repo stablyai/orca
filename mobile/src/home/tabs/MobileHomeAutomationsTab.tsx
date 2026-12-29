@@ -24,51 +24,58 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { HostProfile } from '../../host-catalog/host-profile'
+import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeAutomationRow, MobileHomeAutomationRunRow } from './MobileHomeAutomationRows'
-import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { useHomeTabComputer } from './MobileHomeTabComputer'
+import { useHomeTabHost } from './home-tab-host'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 
 const RECENT_RUN_LIMIT = 5
 const UPDATE_OPTIONS = { failWhenDisconnected: true }
 type AutomationCatalog = ReturnType<typeof useAutomationCatalog>
 
-/** One desktop's automations and recent runs; managing them happens on the Automations page. */
+/** One desktop's automations and recent runs; each opens on its own page. */
 export function MobileHomeAutomationsTab(props: {
   active?: boolean
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
+  hostCatalog: readonly HostCatalogEntry[]
+  hostCatalogLoaded: boolean
+  hostCatalogAuthoritative: boolean
   hostStates: Record<string, ConnectionState>
   bottomInset: number
-  onOpenAutomations: (hostId: string) => void
+  onOpenAutomation: (hostId: string, automationId: string, runId?: string) => void
   /** Reports the desktop the tab is showing, so the floating + can create on it. */
   onHostChange: (hostId: string | null) => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const { host, pick } = useHomeTabHost(props.hosts, props.connectedHosts)
+  const { host, loading, pick } = useHomeTabHost('automations', {
+    hosts: props.hosts,
+    preferred: props.connectedHosts,
+    catalog: props.hostCatalog,
+    catalogLoaded: props.hostCatalogLoaded,
+    catalogAuthoritative: props.hostCatalogAuthoritative
+  })
   const hostId = host?.id ?? null
-  const { onHostChange, onOpenAutomations } = props
+  const { onHostChange, onOpenAutomation } = props
   useEffect(() => {
     onHostChange(hostId)
   }, [hostId, onHostChange])
-  const openAutomations = useCallback(
-    () => (hostId ? onOpenAutomations(hostId) : undefined),
-    [hostId, onOpenAutomations]
+  const openAutomation = useCallback(
+    (automationId: string, runId?: string) =>
+      hostId ? onOpenAutomation(hostId, automationId, runId) : undefined,
+    [hostId, onOpenAutomation]
   )
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.automations', 'Automations')
   const hostTitle = useHostDisplay(host).title
-  const computerOptions = useMemo(() => hostPickerOptions([...props.hosts]), [props.hosts])
+  const computerOptions = useMemo(() => hostPickerOptions(t, [...props.hosts]), [props.hosts, t])
   const { computer, picker } = useHomeTabComputer({
     label: hostTitle,
     state: host ? (props.hostStates[host.id] ?? 'disconnected') : null,
@@ -91,15 +98,19 @@ export function MobileHomeAutomationsTab(props: {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={host ? computer : null} />
         <View style={styles.content}>
-          {host ? (
+          {loading ? (
+            <MobileStateView
+              loading
+              title={t('home.automationsTab.loading', 'Loading automations…')}
+            />
+          ) : host ? (
             <HostAutomations
               key={host.id}
               active={props.active !== false}
               host={host}
               state={props.hostStates[host.id]}
-              onOpen={openAutomations}
+              onOpen={openAutomation}
             />
           ) : (
             <AutomationsEmpty
@@ -121,12 +132,12 @@ function HostAutomations(props: {
   active: boolean
   host: HostProfile
   state: ConnectionState | undefined
-  onOpen: () => void
+  onOpen: (automationId: string, runId?: string) => void
 }) {
   const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const desktop = useHostDisplay(props.host).title
-  const { client } = useHostClient(props.host.id)
+  const { client } = useHostClient(props.host.id, { passive: true })
   const catalog = useAutomationCatalog(props.host.id, client)
   const history = useAutomationRuns(
     client,
@@ -195,7 +206,7 @@ function HostAutomations(props: {
               row={row}
               project={projectName(row.automation)}
               enabled={enabled.valueOf(row)}
-              disabled={!catalog.connected}
+              disabled={!catalog.connected || catalog.busy}
               onToggle={enabled.toggle}
               onOpen={props.onOpen}
             />

@@ -1,13 +1,16 @@
 import type { Client as SshClient, ConnectConfig, KeyboardInteractiveCallback, Prompt } from 'ssh2'
 import { loadSsh2 } from './ssh2-module-load'
 import { CONNECT_TIMEOUT_MS, SSH_CREDENTIAL_TIMEOUT_MS } from '../connection/ssh-connection-timing'
+import { observeConfigAgentSigning } from './ssh-private-key-authentication'
+import { createUnansweredAgentSignatureError } from '../connection/reconnect/ssh-reconnect-error-classification'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
+import { withMultiAddressConnectDetail } from '../connection/multi-address-connect-error'
 import type { HostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
-import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '#shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 
 // Count INFO_REQUEST across every partial-success stage and PAM challenge round.
 const SSH_KEYBOARD_INTERACTIVE_MAX_ROUNDS = 8
-const SSH_KEYBOARD_INTERACTIVE_READY_TIMEOUT_MS = SSH_CREDENTIAL_TIMEOUT_MS + 5_000
+const SSH_USER_ANSWER_READY_TIMEOUT_MS = SSH_CREDENTIAL_TIMEOUT_MS + 5_000
 
 /** What one ssh2 handshake reads from and hands back to its connection. */
 type Ssh2HandshakeHost = {
@@ -26,6 +29,9 @@ type Ssh2HandshakeHost = {
     prompts: Prompt[],
     onPromptStart: () => void
   ) => Promise<string[] | null>
+  /** The agent may be asking the user to approve its key; returns how to end the wait. */
+  awaitAgentSignature: (onAbandoned: () => void) => () => void
+  onAgentSignatureUnanswered: () => void
   hostKeyRejection: () => HostKeyVerificationError | null
   /** Takes ownership of the authenticated client before its startup listeners are removed. */
   adoptClient: (client: SshClient) => void
@@ -37,10 +43,12 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
   return new Promise<void>((resolve, reject) => {
     const client = new (loadSsh2().Client)()
     host.pendingClients.add(client)
+    const readyTimeoutMs = config.readyTimeout ?? CONNECT_TIMEOUT_MS
     let settled = false
     let startupTimer: ReturnType<typeof setTimeout> | null = null
     let keyboardInteractiveRounds = 0
-    let keyboardInteractiveAnswer: Promise<void> | null = null
+    let pendingUserAnswer: Promise<void> | null = null
+    let withdrawAgentSignature: (() => void) | null = null
     const clearStartupTimer = (): void => {
       if (startupTimer) {
         clearTimeout(startupTimer)
@@ -50,10 +58,36 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
     const rearmStartupTimer = (timeoutMs: number): void => {
       clearStartupTimer()
       startupTimer = setTimeout(() => {
+        if (withdrawAgentSignature) {
+          host.onAgentSignatureUnanswered()
+          failStartup(createUnansweredAgentSignatureError())
+          return
+        }
         const error = new Error(SSH2_STARTUP_TIMEOUT_MESSAGE)
         Object.assign(error, { level: 'client-timeout' })
         onStartupError(error)
       }, timeoutMs)
+    }
+
+    const onAgentSign = (withdraw: () => void): (() => void) => {
+      const answered = Promise.withResolvers<void>()
+      const endWait = host.awaitAgentSignature(() =>
+        failStartup(createCancelledConnectAttemptError())
+      )
+      pendingUserAnswer = answered.promise
+      withdrawAgentSignature = () => {
+        withdrawAgentSignature = null
+        endWait()
+        withdraw()
+      }
+      rearmStartupTimer(SSH_USER_ANSWER_READY_TIMEOUT_MS)
+      return () => {
+        withdrawAgentSignature = null
+        pendingUserAnswer = null
+        endWait()
+        rearmStartupTimer(readyTimeoutMs)
+        answered.resolve()
+      }
     }
 
     const onKeyboardInteractive = (
@@ -68,10 +102,10 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
         finish([])
         return
       }
-      rearmStartupTimer(SSH_KEYBOARD_INTERACTIVE_READY_TIMEOUT_MS)
+      rearmStartupTimer(SSH_USER_ANSWER_READY_TIMEOUT_MS)
       const answer = host
         .answerKeyboardInteractive(config.host || host.label, name, instructions, prompts, () =>
-          rearmStartupTimer(SSH_KEYBOARD_INTERACTIVE_READY_TIMEOUT_MS)
+          rearmStartupTimer(SSH_USER_ANSWER_READY_TIMEOUT_MS)
         )
         .then(
           (responses) => {
@@ -96,10 +130,10 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
           },
           () => finish([])
         )
-      keyboardInteractiveAnswer = answer
+      pendingUserAnswer = answer
       const forgetAnswer = (): void => {
-        if (keyboardInteractiveAnswer === answer) {
-          keyboardInteractiveAnswer = null
+        if (pendingUserAnswer === answer) {
+          pendingUserAnswer = null
         }
       }
       void answer.then(forgetAnswer, forgetAnswer)
@@ -112,6 +146,7 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
       client.off('close', onStartupClose)
       host.pendingClients.delete(client)
       clearStartupTimer()
+      withdrawAgentSignature?.()
     }
     const swallowLateStartupError = (): void => {
       // Why: ssh2 can emit another socket error while destroying a settled pre-handshake client.
@@ -129,7 +164,6 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
         settled = true
         guardStartupDestroy()
         cleanupStartupListeners()
-        client.end()
         client.destroy()
         reject(createCancelledConnectAttemptError())
         return
@@ -141,11 +175,12 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
       resolve()
     }
 
-    // LoginGraceTime drops must not close/reopen an active prompt; the user's answer is cached for retry.
-    const onStartupError = (err: Error): void => {
-      if (keyboardInteractiveAnswer && !settled) {
+    // LoginGraceTime drops must not close/reopen an active prompt; a typed answer is cached for retry.
+    const onStartupError = (socketError: Error): void => {
+      const err = withMultiAddressConnectDetail(socketError)
+      if (pendingUserAnswer && !settled) {
         const fail = (): void => failStartup(err)
-        void keyboardInteractiveAnswer.then(fail, fail)
+        void pendingUserAnswer.then(fail, fail)
         return
       }
       failStartup(err)
@@ -179,7 +214,8 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
     client.on('ready', onReady)
     client.on('error', onStartupError)
     client.on('close', onStartupClose)
-    rearmStartupTimer(config.readyTimeout ?? CONNECT_TIMEOUT_MS)
+    observeConfigAgentSigning(config, onAgentSign)
+    rearmStartupTimer(readyTimeoutMs)
     client.connect({ ...config, readyTimeout: 0 })
     // connect creates the socket synchronously; avoid delayed ACKs during key exchange and authentication too.
     client.setNoDelay(true)

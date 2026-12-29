@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { BrowserDataImportDialog } from './BrowserDataImportDialog'
-import type { DetectedImportBrowser } from './browser-data-import-model'
+import type { DetectedImportBrowser } from '@/lib/browser/cookies/browser-data-import-model'
 
 const SEEDED_BROWSERS: DetectedImportBrowser[] = [
   {
@@ -40,9 +40,19 @@ export const configureRemoteHost = defineFixture({
       onOpenChange={() => {}}
       profileId="default"
       detectedBrowsers={SEEDED_BROWSERS}
-      destinationRoute={{ kind: 'remote-runtime', hostLabel: 'build-server' }}
+      destinationRoute={{
+        kind: 'remote-runtime',
+        hostLabel: 'build-server',
+        environmentId: 'fixture-environment'
+      }}
     />
   )
+})
+
+export const searchFailed = defineFixture({
+  width: 560,
+  store: { fetchDetectedBrowsers: async () => {} },
+  render: () => <BrowserDataImportDialog open onOpenChange={() => {}} profileId="default" />
 })
 
 export const completeWithErrors = defineFixture({

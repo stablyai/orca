@@ -9,12 +9,17 @@ import {
   ensureSimulatorTab,
   getSimulatorTabForWorktree
 } from '@/lib/simulator/tabs/ensure-simulator-tab'
-import { buildDuplicatedBrowserTabOptions } from '@/lib/browser/workspace/duplicate-browser-tab-options'
+import {
+  buildDuplicatedBrowserTabOptions,
+  resolveDuplicatedRemoteBrowserProfileId
+} from '@/lib/browser/workspace/duplicate-browser-tab-options'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
+import { appStoreActions } from '@/store/actions'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export function useTabGroupCreationCommands({
   groupId,
@@ -26,31 +31,28 @@ export function useTabGroupCreationCommands({
   worktreeState: Pick<TabGroupWorktreeSnapshot, 'mobileEmulatorEnabled'>
 }) {
   const t = useTranslate()
-  const createBrowserTab = useAppStore((state) => state.createBrowserTab)
-  const openNewBrowserTabInActiveWorkspace = useAppStore(
-    (state) => state.openNewBrowserTabInActiveWorkspace
-  )
-  const openNewMarkdownInActiveWorkspace = useAppStore(
-    (state) => state.openNewMarkdownInActiveWorkspace
-  )
+  const createBrowserTab = appStoreActions.createBrowserTab
+  const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
+  const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
 
   return {
     newBrowserTab: () => {
       void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(errorMessage(error))
       })
     },
     newSimulatorTab: worktreeState.mobileEmulatorEnabled
-      ? () => {
+      ? (options?: { chooseDevice?: boolean }) => {
           if (getSimulatorTabForWorktree(worktreeId)) {
             void ensureSimulatorTab(worktreeId, { surfacePane: true })
             return
           }
           void openMobileEmulatorTab(worktreeId, {
+            ...options,
             placement: 'rightSplit',
             targetGroupId: groupId
           }).catch((error) => {
-            toast.error(error instanceof Error ? error.message : String(error))
+            toast.error(errorMessage(error))
           })
         }
       : undefined,
@@ -73,6 +75,7 @@ export function useTabGroupCreationCommands({
           throw new Error(browserAvailability.reason)
         }
         if (
+          !source.docLocation &&
           browserAvailability.provider === 'paired-runtime' &&
           browserWorkspaceHasRemoteOwner(state, source.id, runtimeEnvironmentId)
         ) {
@@ -80,7 +83,7 @@ export function useTabGroupCreationCommands({
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url: source.url,
-            profileId: source.sessionProfileId,
+            profileId: resolveDuplicatedRemoteBrowserProfileId(state, source),
             targetGroupId: groupId,
             clientAfterTabId: sourceUnifiedTabId
           })
@@ -97,11 +100,14 @@ export function useTabGroupCreationCommands({
         // Why no targetGroupId: a source-following duplicate joins the source's live group.
         createBrowserTab(worktreeId, source.url, {
           ...buildDuplicatedBrowserTabOptions(source),
-          ...(runtimeEnvironmentId ? { browserRuntimeEnvironmentId: null } : {}),
+          ...(source.docLocation ? { docLocation: source.docLocation } : {}),
+          ...(source.docLocation || runtimeEnvironmentId
+            ? { browserRuntimeEnvironmentId: null }
+            : {}),
           afterTabId: sourceUnifiedTabId
         })
       })().catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(errorMessage(error))
       })
     },
     // Why: target the owning group explicitly; the "+" menu can fire from an unfocused panel without updating global group focus.

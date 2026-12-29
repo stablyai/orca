@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { join, posix } from 'node:path'
 import type { CliFsReads } from './cli-fs-reads'
 
@@ -14,8 +13,8 @@ export function getFnmPathSeedDirectories(platform: NodeJS.Platform, homePath: s
   return baseDirs.map((baseDir) => join(baseDir, 'aliases', 'default'))
 }
 
-// fnm's XDG lookup ignores relative values; a relative FNM_DIR would resolve against Orca's cwd, not the user's shell.
-function absoluteEnvDir(name: string): string | undefined {
+// XDG ignores relative values; a relative FNM_DIR or NVM_DIR would resolve against Orca's cwd, not the user's shell.
+export function absoluteEnvDir(name: string): string | undefined {
   const value = process.env[name]
   return value && posix.isAbsolute(value) ? value : undefined
 }
@@ -43,12 +42,4 @@ export function* fnmDefaultAliasDirectories(
     }
   }
   return directories
-}
-
-/** Windows fnm default only backfills a missing node; leading PATH would shadow an inherited system/nvm-windows/`fnm use` Node. */
-export function isWindowsFnmDefaultAliasDir(path: string): boolean {
-  return (
-    process.platform === 'win32' &&
-    getFnmPathSeedDirectories(process.platform, homedir()).includes(path)
-  )
 }

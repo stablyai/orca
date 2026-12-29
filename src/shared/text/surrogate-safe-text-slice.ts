@@ -37,7 +37,9 @@ export function sliceAtGraphemeCodeUnitLimit(value: string, limit: number): stri
     return sliceAtCodeUnitLimit(value, limit)
   }
   let end = 0
-  for (const { index, segment } of segmenter.segment(value)) {
+  // Boundaries up to `limit` depend only on earlier text and the code point at `limit` (at most 2 units),
+  // so segmenting this prefix keeps cost bounded on huge inputs.
+  for (const { index, segment } of segmenter.segment(value.slice(0, limit + 2))) {
     const nextEnd = index + segment.length
     if (nextEnd > limit) {
       break

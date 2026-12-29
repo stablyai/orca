@@ -5,7 +5,7 @@ import {
   getAuthenticatedViewer,
   getRateLimit
 } from '../../gitlab/requests/gitlab-auth-and-rate-limit'
-import { getProjectSlug } from '../../gitlab/merge-requests/merge-request-lookup'
+import { getProjectSlug } from '../../gitlab/projects/gitlab-project-slug'
 import { listTodos } from '../../gitlab/work-items/work-item-queries'
 import { registerGitLabCiJobHandlers } from './gitlab-ci-job-handlers'
 import { registerGitLabIssueHandlers } from './gitlab-issue-handlers'
@@ -16,7 +16,7 @@ import {
   type GitLabRepoSelectorArgs,
   assertRegisteredRepo,
   hostedReviewOptionArgs,
-  localGitOptionArgs,
+  readGitLabRepoUnlessWslStopped,
   repoConnectionId
 } from './gitlab-repo-access'
 import { registerGitLabWorkItemHandlers } from './gitlab-work-item-handlers'
@@ -44,8 +44,16 @@ export function registerGitLabHandlers(store: Store, ipc: IpcHandleRegistrar): v
   registerGitLabCiJobHandlers(store, ipc)
 
   // Todos are user-scoped; repoPath is only the registration guard.
-  ipc.handle('gitlab:todos', async (_event, args: GitLabRepoSelectorArgs) => {
-    const repo = assertRegisteredRepo(args, store)
-    return listTodos(repo.path, repoConnectionId(repo), ...localGitOptionArgs(store, repo))
-  })
+  ipc.handle(
+    'gitlab:todos',
+    async (_event, args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) => {
+      const repo = assertRegisteredRepo(args, store)
+      return readGitLabRepoUnlessWslStopped(
+        store,
+        repo,
+        (localGitArgs) => listTodos(repo.path, repoConnectionId(repo), ...localGitArgs),
+        args.wakeWslDistro
+      )
+    }
+  )
 }

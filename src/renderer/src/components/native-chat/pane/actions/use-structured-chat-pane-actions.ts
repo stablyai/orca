@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTabGroupTabCloseCommands } from '../../../tab-group/workspace-model/useTabGroupTabCloseCommands'
 import { runNativeChatSplitTarget } from '../routing/native-chat-layout-actions'
-import { useBotForChatTab } from '../../../bots/bot-workspace'
-import { isBotHomeTab } from '../../../../../../shared/bots/bot-home-tab'
+import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { isBotHomeTab } from '../../../../../../shared/bots/chats/bot-home-tab'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -24,8 +24,8 @@ export function canCloseChatPane(
 
 export function useStructuredChatPaneActions(tabId: string, worktreeId: string, groupId: string) {
   const t = useTranslate()
-  const tabs = useAppStore((state) => state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_TABS)
-  const groups = useAppStore((state) => state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS)
+  const tabs = useAppStoreEntry('unifiedTabsByWorktree', worktreeId, (value) => value ?? EMPTY_TABS)
+  const groups = useAppStoreEntry('groupsByWorktree', worktreeId, (value) => value ?? EMPTY_GROUPS)
   const groupTabs = useMemo(() => tabs.filter((tab) => tab.groupId === groupId), [tabs, groupId])
   const tab = groupTabs.find((candidate) => candidate.id === tabId)
   // The row's test, on a subscribed catalog: the close command asks the same, so the pane never

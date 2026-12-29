@@ -1,3 +1,5 @@
+import { isAndroidUserAgent } from '../../../../platform/text-input/live-input-composing-range'
+
 // Modern Hangul letters and syllables. Archaic letters such as ㆍ are Cheonjiin's unfinished vowel strokes.
 const HANGUL_TEXT = /^[ㄱ-ㅣ가-힣]+$/
 
@@ -18,6 +20,7 @@ export type MobileNativeChatComposerFieldKeyContext = {
 export type MobileNativeChatComposerFieldKeyAction =
   | 'pass'
   | 'swallow'
+  | 'newline'
   | 'submit'
   | 'accept-suggestion'
 
@@ -42,6 +45,17 @@ export function mobileNativeChatComposerFieldKeyAction(
     !(submit && key.keyCode === 13 && HANGUL_TEXT.test(context.composingText))
   ) {
     return 'pass'
+  }
+  // ProseMirror skips Enter on Android Chrome, including hardware keyboard shortcuts.
+  if (
+    key.key === 'Enter' &&
+    key.keyCode === 13 &&
+    key.altKey !== key.shiftKey &&
+    !key.ctrlKey &&
+    !key.metaKey &&
+    isAndroidUserAgent()
+  ) {
+    return key.repeat ? 'swallow' : 'newline'
   }
   if (
     context.canAcceptSuggestion &&

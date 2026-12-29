@@ -1,34 +1,41 @@
 // Window-only: this desktop's view of the agents shared with its Orca account. Their hosts are reached
 // as paired servers through runtimeEnvironments (shared-host-keys.ts); this computer's own phones only
-// ask for keys of their own (bots-share-phone.ts).
+// ask for keys of their own (rpc/methods/bots/sharing/share-phone.ts).
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
-import { BotShareIdSchema } from '../../shared/bots/bot-team-shares'
-import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
+import { BotShareIdSchema } from '#shared/bots/sharing/bot-team-shares'
+import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
+import { retireStateOfEndedSharedHosts } from '../runtime/environments/saved-runtime-environments'
+import { translateMain } from '../i18n/main-i18n'
+import { setSharedBotAnswerTranslator } from '../bots/shared-with-me/shared-bot-host-answers'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
-import { SwitchedSharedBotHosts } from '../bots/shared-with-me/switched-shared-bot-hosts'
-import { sharedBotsCloud } from '../bots/shared-with-me/shared-bots-cloud'
+import { setSharedBotHostSidebarOrder } from '../bots/shared-with-me/shared-bot-mine-apply'
+import type { OwnAgents } from '../bots/shared-with-me/switched-shared-bot-hosts'
 import {
-  reportingSharedBotsCloud,
-  SharedBotHostFailures
-} from '../bots/shared-with-me/shared-bot-host-failures'
-import { setSharedHostsOwner } from './runtime-environments/requests/runtime-environment-shared-hosts'
-import { retireStateOfEndedSharedHosts } from './runtime-environments/runtime-environments'
-import { setSharedHosts } from '../../shared/remote-runtime/pairing/shared-host-keys'
-import { keptSharedHostRegistry } from '../bots/shared-with-me/shared-bot-host-key'
+  createSharedBotHosts,
+  followSharedBotHosts
+} from '../bots/shared-with-me/shared-bot-hosts-install'
+import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import {
   removeOldSharedBotHomes,
   type SharedBotHomeCleanupDeps
 } from '../bots/shared-with-me/shared-bot-home-cleanup'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 
 const ShareArgs = lazyZodSchema(() => z.object({ shareId: BotShareIdSchema }))
 const SendAgainArgs = lazyZodSchema(() =>
   z.object({
     environmentId: z.string().min(1),
     clientMessageId: z.string().min(1)
+  })
+)
+const HostArgs = lazyZodSchema(() => z.object({ environmentId: z.string().min(1) }))
+const SidebarOrderArgs = lazyZodSchema(() =>
+  z.object({
+    environmentId: z.string().min(1),
+    sidebarOrder: z.number().int().nonnegative()
   })
 )
 
@@ -39,8 +46,9 @@ export function registerSharedBotHostsHandlers(args: {
   homes: Pick<SharedBotHomeCleanupDeps, 'folderWorkspaceIds' | 'deleteFolderWorkspace'>
   /** The list this computer's phones read (sharedBots.phone.list) changed. */
   phoneSharesChanged: () => void
+  ownAgents: () => OwnAgents
+  onOwnKeyReady: (listener: () => void) => void
 }): SharedBotHosts {
-  const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {
     hosts.phones.noteListed(args.phoneSharesChanged)
     for (const window of BrowserWindow.getAllWindows()) {
@@ -49,26 +57,22 @@ export function registerSharedBotHostsHandlers(args: {
       }
     }
   }
-  const hosts = new SwitchedSharedBotHosts(
-    {
-      userDataPath: args.userDataPath,
-      cloud: () => {
-        const cloud = args.cloud()
-        return cloud ? reportingSharedBotsCloud(sharedBotsCloud(cloud), failures) : null
-      },
-      failures,
-      invites: args.cloud()?.invites ?? null,
-      account: () => args.cloud()?.signedInAccount() ?? null,
-      connectorOrigin: () => args.cloud()?.origin() ?? null,
-      publish: send
-    },
-    teamSharingOn
-  )
+  setSharedBotAnswerTranslator(translateMain)
+  const hosts = createSharedBotHosts({
+    userDataPath: args.userDataPath,
+    cloud: args.cloud,
+    account: () => args.cloud()?.signedInAccount() ?? null,
+    ownAgents: args.ownAgents,
+    publish: send,
+    retireEnded: retireStateOfEndedSharedHosts
+  })
   const channels = [
     'sharedBotHosts:list',
     'sharedBotHosts:sendAgain',
     'sharedBotHosts:accept',
-    'sharedBotHosts:decline'
+    'sharedBotHosts:decline',
+    'sharedBotHosts:dialHeldNow',
+    'sharedBotHosts:setSidebarOrder'
   ]
   for (const channel of channels) {
     ipcMain.removeHandler(channel)
@@ -91,25 +95,31 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:decline',
     (_event, raw: unknown) => teamSharingOn() && hosts.decline(ShareArgs.parse(raw).shareId)
   )
-  setSharedHosts(
-    keptSharedHostRegistry(
-      hosts.store,
-      () => hosts.listed(),
-      () => hosts.ready(),
-      teamSharingOn
-    )
-  )
-  setSharedHostsOwner(hosts)
-  // A share that ended takes its host's saved session with it now, not at a later restart.
-  hosts.store.onRemoved(() => {
-    void retireStateOfEndedSharedHosts().catch((error: unknown) =>
-      console.warn('[shared-agents] ended share cleanup failed', error)
-    )
+  ipcMain.handle('sharedBotHosts:dialHeldNow', (_event, raw: unknown) => {
+    const { environmentId } = HostArgs.parse(raw)
+    if (teamSharingOn()) {
+      hosts.dialHeldNow(environmentId)
+    }
   })
-  // Started after it, so no refresh rewrites a share while its old home is removed. Off, neither
-  // runs; turning sharing on or off applies live, the kept shares untouched either way.
-  const start = () =>
-    hosts.start(
+  ipcMain.handle('sharedBotHosts:setSidebarOrder', async (_event, raw: unknown) => {
+    const { environmentId, sidebarOrder } = SidebarOrderArgs.parse(raw)
+    if (!teamSharingOn()) {
+      return false
+    }
+    await hosts.ready()
+    const outcome = setSharedBotHostSidebarOrder(hosts.store, environmentId, sidebarOrder)
+    if (outcome === 'changed') {
+      send(hosts.state())
+    }
+    return outcome !== null
+  })
+  setSharedHostsOwner(hosts)
+  // Started after it, so no refresh rewrites a share while its old home is removed.
+  followSharedBotHosts(hosts, {
+    cloud: args.cloud,
+    isFenced: args.isFenced,
+    onOwnKeyReady: args.onOwnKeyReady,
+    before: () =>
       hosts
         .ready()
         .then(() =>
@@ -119,22 +129,8 @@ export function registerSharedBotHostsHandlers(args: {
             store: hosts.store
           })
         )
-        .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error))
-    )
-  if (!args.isFenced() && teamSharingOn()) {
-    start()
-  }
-  onTeamSharingSwitched((on) => {
-    if (args.isFenced()) {
-      return
-    }
-    if (on) {
-      start()
-    } else {
-      hosts.stop()
-      args.cloud()?.invites.stop()
-    }
-    void hosts.ready().then(() => send(hosts.state()))
+        .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error)),
+    changed: () => void hosts.ready().then(() => send(hosts.state()))
   })
   return hosts
 }

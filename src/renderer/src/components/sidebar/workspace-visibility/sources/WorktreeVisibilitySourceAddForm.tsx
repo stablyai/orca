@@ -15,13 +15,15 @@ export function WorktreeVisibilitySourceAddForm({
   disabled,
   compact = false,
   footer = false,
-  onAdd
+  onAdd,
+  onDraftChange
 }: {
   disabled: boolean
   compact?: boolean
   /** One line for a dialog footer: the button, then field, Cancel and Add side by side. */
   footer?: boolean
   onAdd: (rootPath: string) => Promise<WorktreeVisibilitySourceAddResult>
+  onDraftChange?: (dirty: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const collapsible = compact || footer
@@ -32,9 +34,19 @@ export function WorktreeVisibilitySourceAddForm({
   const handleAdd = async (event: React.FormEvent) => {
     event.preventDefault()
     setInputError(null)
+    if (!rootPath.trim()) {
+      setInputError(
+        t(
+          'auto.components.sidebar.WorktreeVisibilitySourceList.invalidPath',
+          'Enter an absolute path for this host.'
+        )
+      )
+      return
+    }
     const result = await onAdd(rootPath)
     if (result === 'added') {
       setRootPath('')
+      onDraftChange?.(false)
       setExpanded(!collapsible)
       return
     }
@@ -63,6 +75,13 @@ export function WorktreeVisibilitySourceAddForm({
     setExpanded(false)
     setRootPath('')
     setInputError(null)
+    onDraftChange?.(false)
+  }
+
+  const updateRootPath = (value: string): void => {
+    setRootPath(value)
+    setInputError(null)
+    onDraftChange?.(value.length > 0)
   }
 
   if (!expanded) {
@@ -114,14 +133,13 @@ export function WorktreeVisibilitySourceAddForm({
             aria-invalid={inputError ? true : undefined}
             aria-describedby={inputError ? 'custom-worktree-root-error' : undefined}
             onChange={(event) => {
-              setRootPath(event.target.value)
-              setInputError(null)
+              updateRootPath(event.target.value)
             }}
           />
           <Button type="button" variant="ghost" size="xs" onClick={cancel}>
             {t('settings.general.worktrees.cancelAdd', 'Cancel')}
           </Button>
-          <Button type="submit" size="xs" disabled={disabled || !rootPath.trim()}>
+          <Button type="submit" size="xs" disabled={disabled}>
             {t('auto.components.sidebar.WorktreeVisibilitySourceList.add', 'Add')}
           </Button>
         </div>
@@ -158,11 +176,10 @@ export function WorktreeVisibilitySourceAddForm({
           aria-invalid={inputError ? true : undefined}
           aria-describedby="custom-worktree-root-help"
           onChange={(event) => {
-            setRootPath(event.target.value)
-            setInputError(null)
+            updateRootPath(event.target.value)
           }}
         />
-        <Button type="submit" size="sm" disabled={disabled || !rootPath.trim()}>
+        <Button type="submit" size="sm" disabled={disabled}>
           {t('auto.components.sidebar.WorktreeVisibilitySourceList.add', 'Add')}
         </Button>
       </div>

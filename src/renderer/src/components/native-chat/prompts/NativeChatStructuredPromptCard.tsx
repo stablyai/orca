@@ -6,6 +6,7 @@ import {
 import { agentSessionPromptQuestions } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { structuredQuestionCard } from '../../../../../shared/native-chat/input/questions/structured-agent-question-card'
 import { chatApprovalFromJournal } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
 import { NativeChatStructuredQuestionCard } from './NativeChatStructuredQuestionCard'
 import { NativeChatPromptStrip } from './NativeChatPromptCollapse'
@@ -57,21 +58,24 @@ export function NativeChatStructuredPromptCard({
     return (
       <>
         <NativeChatDockDetachedCardSlot card={joined} />
-        <NativeChatApprovalCard
-          approval={chatApprovalFromJournal(prompt.body)}
-          memoryKey={promptKey}
-          onChoose={(optionId) =>
-            awaitingAuthority || void promptResponse.respond(prompt, { kind: 'option', optionId })
-          }
-          isSubmitting={busy}
-          onCancel={awaitingAuthority ? () => {} : onCancel}
-          shouldFocus={shouldFocus}
-          declineWords={
-            declineWords && awaitingAuthority
-              ? { ...declineWords, disabled: true, onSend: () => {} }
-              : declineWords
-          }
-        />
+        {/* The dock fit measures the card through the boxless wrappers above it. */}
+        <div data-native-chat-dock-contents className="contents">
+          <NativeChatApprovalCard
+            approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
+            memoryKey={promptKey}
+            onChoose={(optionId) =>
+              awaitingAuthority || void promptResponse.respond(prompt, { kind: 'option', optionId })
+            }
+            isSubmitting={busy}
+            onCancel={awaitingAuthority ? () => {} : onCancel}
+            shouldFocus={shouldFocus}
+            declineWords={
+              declineWords && awaitingAuthority
+                ? { ...declineWords, disabled: true, onSend: () => {} }
+                : declineWords
+            }
+          />
+        </div>
       </>
     )
   }

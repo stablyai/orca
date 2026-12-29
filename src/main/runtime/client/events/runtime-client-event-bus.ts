@@ -122,7 +122,9 @@ function terminalEventWorkspace(event: RuntimeClientEvent): string | null | unde
   if (event.type === 'terminalSideEffects') {
     return event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)
   }
-  return event.type === 'worktreeTerminalSleepState' ? event.worktreeId : undefined
+  return event.type === 'worktreeTerminalSleepState' || event.type === 'terminalAgentAttention'
+    ? event.worktreeId
+    : undefined
 }
 
 // A terminal no one can place is no list's: only a listener taking every list hears it.

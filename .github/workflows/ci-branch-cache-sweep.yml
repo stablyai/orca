@@ -3,7 +3,7 @@ name: Sweep idle branch caches
 # Branch-scoped caches serve only their branch, and nothing else removes them before LRU eviction
 # reaches main's shared entries. Closed PR merge refs are also swept here as a fallback when
 # ci-closed-pr-caches.yml cannot run (e.g. pull_request_target policy restrictions); tag refs
-# belong to releases. Main keeps only the newest entry per key family plus anything still in use,
+# belong to releases. Main keeps the newest entry per family (two for Electron) plus active entries,
 # so superseded lockfile stores and rebuilt artifacts stop evicting current ones at the 10 GB quota.
 on:
   schedule:
@@ -73,21 +73,29 @@ jobs:
                 .replace(/-v\d+\.\d+\.\d+/g, '-v')
                 .replace(/-rustc\d+\.\d+\.\d+-\d+\.\d+\.\d+/g, '-rustc')
             const shortGracePrefixes = ['orcad-qualified-template-v2-', 'signpath-signed-pe-v1-']
+            // Hosted Linux/Windows/macOS workflows stopped saving/restoring pnpm stores (direct installs beat restoration); sweep retired stores.
+            const retiredMainPrefixes = ['node-cache-Linux-', 'node-cache-Windows-', 'node-cache-macOS-']
             const shortIdleMs = 1 * 60 * 60 * 1000
+            // Keep a rollback download for each platform, architecture and cache layout.
+            const builderKey = /^(electron-builder-(?:linux|mac|win)(?:-(?:arm64|x64))?)-electron\d+\.\d+\.\d+-builder\d+\.\d+\.\d+$/
             const families = new Map()
             for (const cache of caches) {
               if (cache.ref !== 'refs/heads/main') continue
-              const entries = families.get(family(cache.key)) ?? []
-              entries.push(cache)
-              families.set(family(cache.key), entries)
+              const builder = builderKey.exec(cache.key)
+              const name = builder ? builder[1] + ':' + cache.version : family(cache.key)
+              const group = families.get(name) ?? { entries: [], keepLatest: builder ? 2 : 1 }
+              group.entries.push(cache)
+              families.set(name, group)
             }
             let superseded = 0
             let supersededBytes = 0
-            for (const entries of families.values()) {
+            for (const { entries, keepLatest } of families.values()) {
               entries.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-              for (const cache of entries.slice(1)) {
+              const isRetired = entries.length > 0 && retiredMainPrefixes.some((p) => entries[0].key.startsWith(p))
+              const candidates = isRetired ? entries : entries.slice(keepLatest)
+              for (const cache of candidates) {
                 const idle = now - Date.parse(cache.last_accessed_at)
-                const grace = shortGracePrefixes.some((p) => cache.key.startsWith(p)) ? shortIdleMs : idleMs
+                const grace = isRetired || shortGracePrefixes.some((p) => cache.key.startsWith(p)) ? shortIdleMs : idleMs
                 if (!(idle > grace)) continue
                 core.info(`${dryRun ? 'Would delete' : 'Deleting'} superseded ${cache.key} ` +
                   `(${cache.size_in_bytes} B, idle ${Math.round(idle / 3600000)} h)`)
@@ -163,9 +171,9 @@ jobs:
             // Fail visibly before the quota starts evicting main's current entries.
             const total = caches.reduce((sum, cache) => sum + (cache.size_in_bytes ?? 0), 0)
             const usedGb = (total - bytes - closedPrBytes - supersededBytes) / 1e9
-            for (const [name, entries] of families) {
+            for (const [name, { entries, keepLatest }] of families) {
               const kept = entries.filter((cache, index) =>
-                index === 0 || !(now - Date.parse(cache.last_accessed_at) > idleMs))
+                index < keepLatest || !(now - Date.parse(cache.last_accessed_at) > idleMs))
               const keptBytes = kept.reduce((sum, cache) => sum + (cache.size_in_bytes ?? 0), 0)
               // Zero-byte verification markers are harmless; only many live sizable entries signal key churn.
               if (kept.length > 6 && keptBytes > 100e6) {

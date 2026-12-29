@@ -1,9 +1,14 @@
 import { noteRevisedInPlace, positionsRevisedFrom } from './revised-in-place-lists'
-import { onlyStreamedTextChanged } from './structured-agent-session-streamed-text-rows'
+import {
+  noteStreamedTextProjection,
+  onlyStreamedTextChanged,
+  rowsBesideStreamedText
+} from './structured-agent-session-streamed-text-rows'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../journal/agent-session-journal-types'
+import { needsDshResultPairing } from '../journal/agent-session-journal-dsh-results'
 import { compareAgentJournalItems } from '../journal/agent-session-journal-position'
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
 import {
@@ -15,7 +20,12 @@ import {
   compareNativeChatTranscriptMessages,
   sameNativeChatRowPlacement
 } from '../../native-chat/transcript/native-chat-transcript-projection'
-import type { NativeChatMessage } from '../../native-chat/native-chat-types'
+import {
+  isInterruptedStatusMessage,
+  type NativeChatMessage
+} from '../../native-chat/native-chat-types'
+import { isNoiseMessage } from '../../native-chat/transcript/messages/native-chat-noise'
+import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../journal/codex-browser-completion'
 import {
   isQuestionNeutralAgentJournalItem,
   sameQuestionTurnBoundary
@@ -37,6 +47,7 @@ function drawsOnlyItsOwnRow(item: AgentJournalRenderItem, hasUnreadSteers: boole
   return (
     isQuestionNeutralAgentJournalItem(item) &&
     !isAgentSessionContextClear(item.body) &&
+    !needsDshResultPairing(item) &&
     !(item.body.kind === 'message' && item.body.command) &&
     !(
       hasUnreadSteers &&
@@ -48,6 +59,18 @@ function drawsOnlyItsOwnRow(item: AgentJournalRenderItem, hasUnreadSteers: boole
 
 function independentRow(row: NativeChatMessage | undefined): boolean {
   return row === undefined || (!isNativeChatProviderRetryRow(row) && !isNativeChatContextClear(row))
+}
+
+function visibleBrowserTitle(row: NativeChatMessage): boolean {
+  const [block] = row.blocks
+  return (
+    row.role === 'system' &&
+    row.blocks.length === 1 &&
+    block?.type === 'text' &&
+    block.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION &&
+    !isNoiseMessage(row) &&
+    !isInterruptedStatusMessage(row)
+  )
 }
 
 type MessageStream = StructuredAgentSessionMessageRows & {
@@ -151,6 +174,20 @@ function reuseMessages(
       return { ...previous, items }
     }
     noteRevisedInPlace(output, previous.output, revisedAt)
+    // Hidden replies, system titles and stripped cards can change which rows fold at the same count.
+    if (
+      rowsBesideStreamedText(items) === rowsBesideStreamedText(previous.items) &&
+      revisedAt.every((index) => {
+        const row = output[index]!
+        const prior = previous.output[index]!
+        if (row.role === 'assistant' || row.role === 'reasoning') {
+          return row.blocks.length === prior.blocks.length
+        }
+        return visibleBrowserTitle(row) && visibleBrowserTitle(prior)
+      })
+    ) {
+      noteStreamedTextProjection(output, previous.output)
+    }
     return { ...previous, items, output }
   }
   if (

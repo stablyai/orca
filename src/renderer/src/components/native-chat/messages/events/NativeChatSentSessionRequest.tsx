@@ -1,10 +1,10 @@
 import { Send } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
 import {
   BOT_REQUEST_CARD_COPY,
   sentRequestHeading
-} from '../../../../../../shared/bots/bot-request-card-view'
+} from '../../../../../../shared/bots/requests/bot-request-card-view'
 import type { SentSessionRequest } from '../../../../../../shared/native-chat/transcript/events/sent-session-request'
 import { NativeChatEventRow } from './NativeChatEventRow'
 import { NATIVE_CHAT_INLINE_NAME, NATIVE_CHAT_ROW_SHARE } from './native-chat-inline-chip'
@@ -41,7 +41,7 @@ export function NativeChatSentSessionRequest({
   card: SentSessionRequest
   timestamp: number | null
 }): React.JSX.Element {
-  useTranslation()
+  useUiLanguageRevision()
   const { recipient, subject, purpose } = card
   const heading = sentRequestCopy[sentRequestHeading(purpose)]()
   return (

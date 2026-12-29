@@ -12,6 +12,10 @@ import {
 import { PLUGIN_SYNTAX_TOKEN_TYPES, encodePluginSyntaxTokens } from './plugin-syntax-token-legend'
 
 export type PluginSyntaxEngine = {
+  tokenize: (
+    model: Monaco.editor.ITextModel,
+    token: Monaco.CancellationToken
+  ) => Promise<Uint32Array | null>
   /** Moves models still in this slot's language back to plain text, so a later reuse of the
    *  slot by another plugin language never paints them with the wrong grammar. */
   releaseModels: () => void
@@ -65,50 +69,55 @@ export function createPluginSyntaxEngine(options: {
     return client
   }
 
+  const tokenize: PluginSyntaxEngine['tokenize'] = async (model, token) => {
+    // Why length first: reading a huge model's text just to reject it is the cost to avoid.
+    if (
+      failed ||
+      model.getValueLength() > PLUGIN_GRAMMAR_MODEL_CHARACTER_LIMIT ||
+      model.getLineCount() > PLUGIN_GRAMMAR_MODEL_LINE_LIMIT
+    ) {
+      return null
+    }
+    const grammarClient = await loadClient()
+    if (!grammarClient) {
+      fail('unavailable')
+      return null
+    }
+    if (disposed || token.isCancellationRequested || model.isDisposed()) {
+      return null
+    }
+    const controller = new AbortController()
+    const cancel = token.onCancellationRequested(() => controller.abort())
+    try {
+      const lineLengths = Array.from({ length: model.getLineCount() }, (_, index) =>
+        model.getLineLength(index + 1)
+      )
+      const outcome = await grammarClient.tokenize(model.getValue(), lineLengths, controller.signal)
+      if (!outcome.ok) {
+        if (outcome.reason !== 'aborted') {
+          fail(outcome.reason)
+        }
+        return null
+      }
+      return outcome.tokens.data
+    } finally {
+      cancel.dispose()
+    }
+  }
+
   disposables.push(
     monaco.languages.registerDocumentSemanticTokensProvider(languageId, {
       getLegend: () => ({ tokenTypes: [...PLUGIN_SYNTAX_TOKEN_TYPES], tokenModifiers: [] }),
       releaseDocumentSemanticTokens: () => {},
       provideDocumentSemanticTokens: async (model, _lastResultId, token) => {
-        // Why length first: reading a huge model's text just to reject it is the cost to avoid.
-        if (
-          failed ||
-          model.getValueLength() > PLUGIN_GRAMMAR_MODEL_CHARACTER_LIMIT ||
-          model.getLineCount() > PLUGIN_GRAMMAR_MODEL_LINE_LIMIT
-        ) {
-          return null
-        }
-        const grammarClient = await loadClient()
-        if (!grammarClient) {
-          fail('unavailable')
-          return null
-        }
-        const controller = new AbortController()
-        const cancel = token.onCancellationRequested(() => controller.abort())
-        try {
-          const lineLengths = Array.from({ length: model.getLineCount() }, (_, index) =>
-            model.getLineLength(index + 1)
-          )
-          const outcome = await grammarClient.tokenize(
-            model.getValue(),
-            lineLengths,
-            controller.signal
-          )
-          if (!outcome.ok) {
-            if (outcome.reason !== 'aborted') {
-              fail(outcome.reason)
-            }
-            return null
-          }
-          return { data: encodePluginSyntaxTokens(outcome.tokens.data) }
-        } finally {
-          cancel.dispose()
-        }
+        const data = await tokenize(model, token)
+        return data && { data: encodePluginSyntaxTokens(data) }
       }
     })
   )
 
   return {
+    tokenize,
     releaseModels: () => {
       for (const model of monaco.editor.getModels()) {
         if (!model.isDisposed() && model.getLanguageId() === languageId) {
