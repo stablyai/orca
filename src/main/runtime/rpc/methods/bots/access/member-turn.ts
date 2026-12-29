@@ -44,13 +44,20 @@ export async function membersInTurn(
   const wrote = turn.askedBy.some((asker) => asker.kind === 'unknown')
     ? turn.askers
     : [...turn.askedBy, ...(turn.carried ?? [])]
-  const { shareRoles } = runtime.parts.bots.records
-  const people = wrote.flatMap((asker) => teammateOf(asker) ?? [])
-  return people.filter(
-    ({ accountId }, at) =>
-      people.findIndex((person) => person.accountId === accountId) === at &&
-      shareRoles.accessOf({ botId, accountId }) === 'member'
+  const isMember = (accountId: string) =>
+    runtime.parts.bots.records.shareRoles.accessOf({ botId, accountId }) === 'member'
+  const people = new Map(
+    wrote.flatMap((asker) => {
+      const teammate = teammateOf(asker)
+      return teammate && isMember(teammate.accountId) ? [[teammate.accountId, teammate]] : []
+    })
   )
+  // Several people's queued messages sent as one name nobody, so a Member may be among them.
+  return people.size === 0 &&
+    turn.typedByUnnamed &&
+    shares?.some((share) => share.kind === 'account' && isMember(share.accountId))
+    ? [{ accountId: '', name: 'Someone here' }]
+    : [...people.values()]
 }
 
 /** `bots.` methods no teammate's app calls that a bot's work needs, and that leave the bot as it is.
