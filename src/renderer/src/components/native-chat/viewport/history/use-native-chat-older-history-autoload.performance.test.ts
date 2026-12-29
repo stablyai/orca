@@ -264,6 +264,28 @@ describe('older history on return to a chat', () => {
     expect(oldestRow(owner)).toBe(61)
   })
 
+  it('stops filling a short page after four reads that draw nothing, and leaves the rest to the button', async () => {
+    const { owner, leave } = await keptChat(2_001, 2_040)
+    leave()
+    const answerOlderReads = holdOlderReads(2_041)
+    const { result } = showTranscript(owner)
+    act(() => result.current.retention.returnToEnd())
+    owner.activate(EFFECTS)
+    stream().deliver(missedRows(2_041, 2_041))
+    for (let read = 0; read < 8; read++) {
+      await settle(100)
+      expect(host.history.mock.calls.length).toBeLessThanOrEqual(read + 1)
+      answerOlderReads()
+    }
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(4)
+    expect(result.current.history.isAutoLoadEnabled).toBe(false)
+
+    act(() => result.current.history.loadEarlierManually())
+    await settle(0)
+    expect(host.history).toHaveBeenCalledTimes(5)
+  })
+
   it('offers a manual load only once catching up fails, and until it is current', async () => {
     const { owner, leave } = await keptChat(261, 300)
     leave()

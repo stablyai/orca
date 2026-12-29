@@ -7,6 +7,8 @@ export type NativeChatTranscriptScrollOptions = {
   contentRef: RefObject<HTMLDivElement | null>
   /** Pass a count to follow row changes synchronously in addition to observed resizes. */
   itemCount: number | undefined
+  /** Changes when a batch of rows lands, which pins the end at once instead of gliding to it. */
+  landing?: string
   isWorking: boolean
   /** Whether the list draws a row after the transcript (live activity or a wait). */
   showsTailRow: boolean
