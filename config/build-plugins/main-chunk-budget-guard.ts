@@ -145,6 +145,7 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
 }
 
 const BACKEND_MAIN_STARTUP_BUDGET = 8_500_000
+const BACKEND_BROWSER_STARTUP_BUDGET = 10_250_000
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
   'backend-entry': 3.5 * 1024 * 1024,
@@ -229,7 +230,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       const guardedEntries = ['index', 'backend-entry']
         .map((name) => entryByName.get(name))
         .filter((entry): entry is OutputChunk => entry !== undefined)
-      const backendStartup = assertDeferredPluginAndBackendReadyIsolation(
+      const { backendStartup, browserStartup } = assertDeferredPluginAndBackendReadyIsolation(
         allMainChunks,
         byFileName,
         (id) => this.getModuleInfo(id),
@@ -320,6 +321,12 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         if (startupBytes > BACKEND_MAIN_STARTUP_BUDGET) {
           throw new Error(
             `[main-chunk-budget-guard] backend-mode main startup is ${startupBytes} bytes (budget ${BACKEND_MAIN_STARTUP_BUDGET})`
+          )
+        }
+        const browserBytes = closureBytes(new Set([...backendStartup, ...browserStartup]))
+        if (browserBytes > BACKEND_BROWSER_STARTUP_BUDGET) {
+          throw new Error(
+            `[main-chunk-budget-guard] backend-mode main startup with browser is ${browserBytes} bytes (budget ${BACKEND_BROWSER_STARTUP_BUDGET})`
           )
         }
         for (const [workerName, budgetBytes] of [

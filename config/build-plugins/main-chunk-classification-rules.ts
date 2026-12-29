@@ -92,6 +92,33 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts'
 ] as const
 
+export const BACKEND_BROWSER_ROOT_SUFFIXES = [
+  '/src/main/browser/hub/browser-hub.ts',
+  '/src/main/browser/extensions/register-browser-extension-namespaces.ts',
+  '/src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts',
+  '/src/main/browser/cookies/sign-in-import/browser-sign-in-import-offers.ts',
+  '/src/main/browser-passwords/browser-password-guest-service.ts',
+  '/src/main/browser/cookies/session-restore/browser-session-cookie-save-now.ts',
+  '/src/main/browser/cookies/staging/browser-session-cookie-staging.ts',
+  '/src/main/ipc/browser/browser-extensions.ts',
+  '/src/main/browser/extensions/browser-extension-startup.ts',
+  '/src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts',
+  '/src/main/browser/extensions/profile-sessions/browser-extension-page-readiness.ts',
+  '/src/main/browser/extensions/web-store/browser-extension-webstore-bridge-host.ts',
+  '/src/main/ipc/browser/browser-session-profile-ipc.ts'
+] as const
+
+export const BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES = [
+  '/src/main/browser/desktop-browser-bridge/desktop-browser-bridge-executor.ts',
+  '/src/main/browser/desktop-browser-bridge/desktop-browser-bridge-renderer-scope.ts',
+  '/src/main/browser/desktop-browser-bridge/remote-cli-driven-workspaces.ts',
+  '/src/main/backend-desktop/backend-browser-command-host.ts',
+  '/src/main/browser/agent-browser/agent-browser-bridge.ts',
+  '/src/main/runtime/browser/commands/browser-commands.ts',
+  '/src/main/browser/extensions/browser-extension-commands.ts',
+  '/src/main/browser/sessions/profiles/browser-managed-session-profiles.ts'
+] as const
+
 // Keep everyday links, file pickers, notifications and menus independent of the less frequent tools.
 export const BACKEND_ACTION_ROOT_SUFFIXES = [
   '/src/main/ipc/notifications/native-notification-delivery.ts',

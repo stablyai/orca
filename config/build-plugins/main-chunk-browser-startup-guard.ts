@@ -95,9 +95,9 @@ export function assertBrowserHubInLazyBrowserChunk(
       if (!ids.some((id) => id.endsWith(suffix))) {
         continue
       }
-      if (chunk.name !== 'main-lazy-browser') {
+      if (chunk.name !== 'main-lazy-backend-browser') {
         throw new Error(
-          `[main-chunk-budget-guard] "${suffix}" landed in "${chunk.fileName}" instead of main-lazy-browser.`
+          `[main-chunk-budget-guard] "${suffix}" landed in "${chunk.fileName}" instead of main-lazy-backend-browser.`
         )
       }
       missing.delete(suffix)
@@ -105,10 +105,12 @@ export function assertBrowserHubInLazyBrowserChunk(
     if (
       (IDLE_CHUNKS.has(chunk.name) ||
         ids.some((id) => IDLE_ROOTS.some((suffix) => id.endsWith(suffix)))) &&
-      collectChunkClosure(chunk, byFileName, false).some((dep) => dep.name === 'main-lazy-browser')
+      collectChunkClosure(chunk, byFileName, false).some(
+        (dep) => dep.name === 'main-lazy-backend-browser'
+      )
     ) {
       throw new Error(
-        `[main-chunk-budget-guard] Startup chunk "${chunk.fileName}" statically reaches main-lazy-browser. Use loadBrowserHub() on demand.`
+        `[main-chunk-budget-guard] Startup chunk "${chunk.fileName}" statically reaches main-lazy-backend-browser. Use loadBrowserHub() on demand.`
       )
     }
   }
