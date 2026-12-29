@@ -52,16 +52,10 @@ function isCleanExit({ code, cause }: Omit<DaemonPtyRouterExitEvent, 'id'>): boo
  */
 const WINDOWS_SESSION_END_EXIT_CODE = 0x40010004
 
-function isEndedByWindows(exit: Omit<DaemonPtyRouterExitEvent, 'id'>): boolean {
-  return (
-    exit.code === WINDOWS_SESSION_END_EXIT_CODE &&
-    // The user's own `exit` in a guest shell that Windows then cut off.
-    !(exit.cause?.kind === 'exited' && exit.cause.wslShellReportedExit)
-  )
-}
-
 function isHostGoingDown(exit: Omit<DaemonPtyRouterExitEvent, 'id'>): boolean {
-  return isHostShuttingDown() || isSystemSessionEnding() || isEndedByWindows(exit)
+  return (
+    isHostShuttingDown() || isSystemSessionEnding() || exit.code === WINDOWS_SESSION_END_EXIT_CODE
+  )
 }
 
 /** Settles sessions that ended on their own: state first, then everyone listening. */
@@ -195,6 +189,11 @@ export class DaemonPtySessionExits {
       { verdict, code: exit.code, probeMs }
     )
     if (!claimExit()) {
+      return
+    }
+    // Windows may have said so while WSL was asked.
+    if (isUnrequestedExit(exit) && isHostGoingDown(exit)) {
+      this.finishObservedExit(sessionId, exit)
       return
     }
     if (verdict !== 'lost' && verdict !== 'rebooted') {

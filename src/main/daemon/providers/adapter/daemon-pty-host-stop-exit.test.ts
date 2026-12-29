@@ -6,6 +6,7 @@ import { setImmediate } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type * as HostShutdownState from '../../../host/host-shutdown-state'
+import type * as SystemSessionEnding from '../../../host/system-session-ending'
 import { setupTerminals } from '../../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
@@ -16,10 +17,14 @@ import { DaemonClient } from '../../transport/client/daemon-client'
 import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-pane-exit'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 
-const shutdown = vi.hoisted(() => ({ requested: false }))
+const shutdown = vi.hoisted(() => ({ requested: false, sessionEnding: false }))
 vi.mock('../../../host/host-shutdown-state', async (importOriginal) => ({
   ...(await importOriginal<typeof HostShutdownState>()),
   isHostShuttingDown: () => shutdown.requested
+}))
+vi.mock('../../../host/system-session-ending', async (importOriginal) => ({
+  ...(await importOriginal<typeof SystemSessionEnding>()),
+  isSystemSessionEnding: () => shutdown.sessionEnding
 }))
 
 type EndProcess = (code: number, cause?: TerminalExitCause) => void
@@ -31,10 +36,21 @@ describe('terminals ending as their host goes down', () => {
 
   afterEach(async () => {
     shutdown.requested = false
+    shutdown.sessionEnding = false
     for (const cleanup of cleanups.splice(0).toReversed()) {
       await cleanup()
     }
   })
+
+  function spawnInDistro(wslDistro: string | undefined): void {
+    const { request } = DaemonClient.prototype
+    const spy = vi.spyOn(DaemonClient.prototype, 'request')
+    cleanups.push(() => spy.mockRestore())
+    spy.mockImplementation(async function (this: DaemonClient, type, ...args) {
+      const reply = await request.call(this, type, ...args)
+      return type === 'createOrAttach' && wslDistro ? { ...Object(reply), wslDistro } : reply
+    })
+  }
 
   /** Saved, used terminal tabs whose processes run in a daemon, wired as the server wires them. */
   async function runningTabs(
@@ -133,13 +149,7 @@ describe('terminals ending as their host goes down', () => {
     ['a Windows shell', undefined],
     ['a WSL shell, its distro still listed', 'Ubuntu']
   ])('keeps the tabs Windows ends at shutdown: %s', async (_, wslDistro) => {
-    const { request } = DaemonClient.prototype
-    const spy = vi.spyOn(DaemonClient.prototype, 'request')
-    cleanups.push(() => spy.mockRestore())
-    spy.mockImplementation(async function (this: DaemonClient, type, ...args) {
-      const reply = await request.call(this, type, ...args)
-      return type === 'createOrAttach' && wslDistro ? { ...Object(reply), wslDistro } : reply
-    })
+    spawnInDistro(wslDistro)
     const readRunning = vi.fn(async () => ({
       status: 'confirmed' as const,
       distros: ['Ubuntu']
@@ -157,6 +167,24 @@ describe('terminals ending as their host goes down', () => {
     expect(exits[0]).toMatchObject({ code: -1, hostLost: true, hostStopping: true })
     expect(historyIsRestorable('pty-1')).toBe(true)
     expect(readRunning).not.toHaveBeenCalled()
+  })
+
+  it('keeps a WSL tab when Windows says the session ends while WSL is asked', async () => {
+    spawnInDistro('Ubuntu')
+    const { endAll, exits, historyIsRestorable, savedTabs } = await runningTabs(
+      1,
+      undefined,
+      async () => {
+        shutdown.sessionEnding = true
+        return { status: 'unavailable' }
+      }
+    )
+
+    endAll(1, { kind: 'exited', exitCode: 1 })
+
+    await vi.waitFor(() => expect(exits).toHaveLength(1))
+    expect(savedTabs()).toHaveLength(1)
+    expect(historyIsRestorable('pty-1')).toBe(true)
   })
 
   it.each([
