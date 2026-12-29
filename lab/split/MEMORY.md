@@ -34,3 +34,18 @@ Private memory, both sessions per stage (`chat` just after the first answer):
 
 - The lasting 100 MB are memory the allocator keeps. In use, the server holds 26 to 52 MB more than after the first hand-back.
 - After the first hand-back the server used 8 to 10 s of processor time in 12 minutes, most of it for the chat, the new workspace and the settings pages. In quiet minutes it uses 0.1 to 0.5 s a minute, so 30 s take one to several hours.
+
+## Bun server, result (run 52519442729)
+
+One session per stage, same desktop, same main.
+
+| MB                                                                   | first | chat | quiet | work |
+| -------------------------------------------------------------------- | ----- | ---- | ----- | ---- |
+| Total                                                                | 67    | 171  | 79    | 83   |
+| Returned by `Bun.shrink()`, a collection and a second `Bun.shrink()` | 2     | 66   | 3     | 3    |
+| Left                                                                 | 65    | 105  | 76    | 80   |
+| of it JS heap in use, main and workers                               | 22    | 35   | 26    | 28   |
+
+- The lasting 100 MB do not exist there. After work it holds 83 MB against 391 to 394 MB on Node, and a forced hand-back gets 3 MB. It gives the memory of a chat back by itself within minutes.
+- So the growth trigger is not needed on Bun.
+- SQLite and the allocator's own numbers can't be read there.
