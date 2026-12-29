@@ -459,6 +459,8 @@ fn run_canary_loop(
     let mut seq: u64 = 0;
     #[cfg(target_os = "macos")]
     let mut fresh_stream: Option<mpsc::Receiver<()>> = None;
+    #[cfg(target_os = "macos")]
+    let mut last_miss_seq: Option<u64> = None;
     let (lock, cv) = &*shared;
 
     while !stop.load(Ordering::Acquire) {
@@ -549,7 +551,9 @@ fn run_canary_loop(
             break;
         }
         #[cfg(target_os = "macos")]
-        let restart_after = if delivered {
+        let restart_after = if delivered
+            || delivered_late(&mut last_miss_seq, canary_delivery_seq.load(Ordering::Acquire))
+        {
             fresh_stream = None;
             STALL_RESTART_AFTER
         } else if fresh_stream_delivered(&mut fresh_stream, &canary_dir) {
@@ -612,6 +616,12 @@ fn run_canary_loop(
     }
     let _ = std::fs::remove_file(&probe_path);
     let _ = std::fs::remove_file(canary_dir.join("orca-sidecar-canary.new"));
+}
+
+/// Whether the old stream delivered anything since the last miss: then it is slow, not dead.
+#[cfg(target_os = "macos")]
+fn delivered_late(last_miss_seq: &mut Option<u64>, seq: u64) -> bool {
+    last_miss_seq.replace(seq).is_some_and(|last| last != seq)
 }
 
 /// Streams opened before macOS restarted its file event service stay silent for good, so a new
@@ -686,6 +696,15 @@ mod tests {
             state.on_missed(restart_at, STALL_RESTART_AFTER),
             CanaryMissAction::Restart(STALL_RESTART_AFTER)
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_late_stream_is_not_taken_for_a_dead_one() {
+        let mut last_miss_seq = None;
+        assert!(!delivered_late(&mut last_miss_seq, 7));
+        assert!(delivered_late(&mut last_miss_seq, 8));
+        assert!(!delivered_late(&mut last_miss_seq, 8));
     }
 
     #[test]

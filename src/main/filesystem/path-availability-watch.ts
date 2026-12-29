@@ -18,12 +18,14 @@ type PendingPath = {
   lifetime: AbortController
   checking: boolean
   nextProbe: number
+  lastTook: number
 }
 
-const PROBE_INTERVAL_MS = 5_000
+const PROBE_INTERVAL_MS = 1_000
 // Shorter than the interval, so a check a few ms after its round is not left out of the next one.
 const MIN_PATH_DELAY_MS = PROBE_INTERVAL_MS / 2
 // A dead network path can hold its stat for many seconds, so it is asked less often.
+// One slow look can also mean that this process or its file threads were busy.
 const SLOW_PROBE_BACKOFF = 10
 const MAX_PATH_DELAY_MS = 60_000
 // Outstanding stats cannot be canceled.
@@ -50,8 +52,10 @@ async function probe(entry: PendingPath): Promise<void> {
         const startedAt = Date.now()
         const found = await stat(entry.path).catch(() => null)
         const endedAt = Date.now()
-        const slowDelay = Math.min(MAX_PATH_DELAY_MS, (endedAt - startedAt) * SLOW_PROBE_BACKOFF)
-        entry.nextProbe = endedAt + Math.max(MIN_PATH_DELAY_MS, slowDelay)
+        const took = endedAt - startedAt
+        const slowMs = Math.min(took, entry.lastTook) * SLOW_PROBE_BACKOFF
+        entry.lastTook = took
+        entry.nextProbe = endedAt + Math.min(MAX_PATH_DELAY_MS, Math.max(MIN_PATH_DELAY_MS, slowMs))
         return found
       },
       {
@@ -132,7 +136,7 @@ function removeRequest(entry: PendingPath, request: Request): void {
   }
 }
 
-/** Looks for a missing path every few seconds until `accepts` agrees. */
+/** Looks for a missing path every second until `accepts` agrees. */
 export function watchForPathAvailability(
   path: string,
   ready: () => void,
@@ -143,7 +147,8 @@ export function watchForPathAvailability(
     requests: new Set<Request>(),
     lifetime: new AbortController(),
     checking: false,
-    nextProbe: 0
+    nextProbe: 0,
+    lastTook: 0
   }
   pendingByPath.set(path, entry)
   const request = { ready, accepts }

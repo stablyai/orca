@@ -94,7 +94,13 @@ export async function observeFolderForGoogleKeyFiles(
       const file = join(folder, name)
       const info = await stat(file).catch(() => null)
       const stamp = info?.isFile() ? googleKeyFileStamp(info) : null
-      if (info && stamp && info.mtimeMs >= since && !seen.has(stamp)) {
+      if (info && stamp && isFirstLook && info.mtimeMs > Date.now()) {
+        // An old key from a wrong clock, not a download from the future.
+        seen.add(stamp)
+      }
+      // Some drives cut file times to 1 or 2 whole seconds, which puts a new key before the wait.
+      const slack = info && info.mtimeMs % 1_000 === 0 ? CLOCK_SLACK_MS : 0
+      if (info && stamp && info.mtimeMs >= since - slack && !seen.has(stamp)) {
         fresh.push({ file, info, stamp })
       }
     }

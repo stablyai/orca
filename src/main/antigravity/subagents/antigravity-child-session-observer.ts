@@ -28,7 +28,7 @@ import { readParentTranscriptWatermark } from './antigravity-swarm-kill-reconcil
 export { isSafeAntigravityConversationId }
 
 const ACTIVE_POLL_MS = 1_000
-const IDLE_SWARM_POLL_MS = 3_000
+const IDLE_SWARM_POLL_MS = 1_000
 const PENDING_SPAWN_WINDOW_MS = 20_000
 
 export type AntigravityChildObserverOptions = {
