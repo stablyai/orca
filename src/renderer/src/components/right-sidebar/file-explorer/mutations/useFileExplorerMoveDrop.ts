@@ -1,12 +1,15 @@
-import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
+import { fileExplorerOwnerReadOnly } from '@/lib/files/explorer/file-explorer-types'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
 import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
-import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
-import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
-import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
+import {
+  commitFileExplorerOp,
+  startFileExplorerOp
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
+import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
@@ -53,9 +56,9 @@ export function useFileExplorerMoveDrop({
       const newPath = joinPath(destDir, fileName)
       const operationOwner = getOperationOwnerForPath(sourcePath)
 
+      const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       const run = async (): Promise<void> => {
-        const historyMark = getFileExplorerHistoryMark()
         try {
           const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
           const operationRoute = operationGuard.route
@@ -76,7 +79,7 @@ export function useFileExplorerMoveDrop({
             worktreeId: activeWorktreeId,
             worktreePath
           })
-          commitFileExplorerOp(historyMark, {
+          commitFileExplorerOp(started, {
             undo: async () => {
               operationGuard.assertCurrent()
               await executeOpenEditorPathMove({
@@ -100,7 +103,9 @@ export function useFileExplorerMoveDrop({
               await Promise.all([refreshDir(sourceDir), refreshDir(destDir)])
             }
           })
+          started.end()
         } catch (err) {
+          started.end()
           toast.error(
             stripIpcInvokeWrapper(
               err,

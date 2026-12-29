@@ -1,6 +1,6 @@
 // A bot's Tidy-up as its host has it: the setting, the last run's summary, Tidy now and Undo.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BOT_VIEW_KINDS } from '../../../../../shared/bots/bot-change-scope'
+import { BOT_VIEW_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -53,11 +53,7 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
     clearTimeout(retry.current)
     async function attempt(failures: number): Promise<void> {
       try {
-        const { tidyUp } = await callBotRpc<{ tidyUp: BotTidyUpView }>(
-          { hostId },
-          'bots.tidyUp.get',
-          { botId }
-        )
+        const { tidyUp } = await callBotRpc({ hostId }, 'bots.tidyUp.get', { botId })
         if (read === reads.current) {
           setView(tidyUp)
         }
@@ -98,11 +94,10 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
       const stillShown = (): boolean =>
         shown.current.hostId === hostId && shown.current.botId === botId
       try {
-        const { undone, tidyUp } = await callBotRpc<{ undone: boolean; tidyUp: BotTidyUpView }>(
-          { hostId },
-          'bots.tidyUp.undo',
-          { botId, rowId }
-        )
+        const { undone, tidyUp } = await callBotRpc({ hostId }, 'bots.tidyUp.undo', {
+          botId,
+          rowId
+        })
         if (!stillShown()) {
           return
         }

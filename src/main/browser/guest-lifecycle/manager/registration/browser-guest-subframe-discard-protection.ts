@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { BROWSER_GUEST_PROTECTION_CHALLENGE } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { BROWSER_GUEST_PROTECTION_CHALLENGE } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import type { GuestFormDataTracker } from './browser-guest-post-latch'
 import {
   createSubframeScheduler,
@@ -12,12 +12,11 @@ import {
   createSubframeFrameIndex,
   createSubframeState,
   readChildFrames,
-  readSubframesDiscardProtection,
   shouldChallengeSubframe,
   type SubframeProtection
 } from './browser-guest-subframe-tree'
 
-export { readChildFrames, readSubframesDiscardProtection, type SubframeProtection }
+export { readChildFrames }
 
 export function createSubframeProtectionController(args: {
   guest: Electron.WebContents

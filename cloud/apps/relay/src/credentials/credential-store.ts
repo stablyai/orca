@@ -412,10 +412,11 @@ export class RelayCredentialStore {
         [input.userId, input.relayHostId, input.relayDeviceId]
       )
       const current = devices[0]
-      if (input.expectedCurrentHash) {
-        if (!current || !equalHash(string(current, 'current_hash'), input.expectedCurrentHash)) {
-          throw new RelayStoreError('current_hash_mismatch')
-        }
+      if (
+        input.expectedCurrentHash &&
+        (!current || !equalHash(string(current, 'current_hash'), input.expectedCurrentHash))
+      ) {
+        throw new RelayStoreError('current_hash_mismatch')
       }
       const currentVersion = current ? number(current, 'current_version') + 1 : 1
       const resumeExpiresAt = now + RELAY_PROTOCOL_LIMITS.resumeTtlMs
@@ -440,24 +441,22 @@ export class RelayCredentialStore {
           current ? number(current, 'current_version') : null, graceExpiresAt, now
         ]
       )
-      if (basisInviteHash) {
-        await transaction.query(
-          `UPDATE relay_invites SET state = ?, reservation_id = NULL,
+      await (basisInviteHash
+        ? transaction.query(
+            `UPDATE relay_invites SET state = ?, reservation_id = NULL,
            reservation_expires_at = NULL, updated_at = ? WHERE token_hash = ?`,
-          ['consumed', now, basisInviteHash]
-        )
-      } else {
-        await transaction.query(
-          `UPDATE relay_invites SET state = ?, reservation_id = NULL,
+            ['consumed', now, basisInviteHash]
+          )
+        : transaction.query(
+            `UPDATE relay_invites SET state = ?, reservation_id = NULL,
            reservation_expires_at = NULL, updated_at = ?
            WHERE user_id = ? AND relay_host_id = ? AND relay_device_id = ?
              AND state IN (?, ?, ?)`,
-          [
-            'invalidated', now, input.userId, input.relayHostId, input.relayDeviceId,
-            'available', 'reserved', 'cooldown'
-          ]
-        )
-      }
+            [
+              'invalidated', now, input.userId, input.relayHostId, input.relayDeviceId,
+              'available', 'reserved', 'cooldown'
+            ]
+          ))
       await transaction.query(
         `UPDATE relay_direct_authorizations SET consumed_at = ?
          WHERE user_id = ? AND relay_host_id = ? AND relay_device_id = ?

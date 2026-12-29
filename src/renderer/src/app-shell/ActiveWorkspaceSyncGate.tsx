@@ -2,7 +2,7 @@ import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/workt
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
+import { useSourceControlWatchConsumers } from '@/lib/editor/external-changes/watching/source-control-watch-consumers'
 import { useWebSessionTabsSync } from '../runtime/web-session-tabs-sync/use-web-session-tabs-sync'
 import { useVisibleReviewRefreshReporting } from '../store/slices/hosted-review/refresh/use-visible-review-refresh-reporting'
 import { useRemoteHostPRAutoRefreshCadence } from '../store/github/refresh/use-remote-host-pr-auto-refresh-cadence'

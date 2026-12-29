@@ -83,7 +83,8 @@ export function editorSavePluginHook(
   trigger: EditorSaveTrigger,
   text: string
 ): Promise<string> | null {
-  return (trigger === 'user' || trigger === 'overwrite' || trigger === 'convert') &&
+  return trigger !== 'autosave' &&
+    trigger !== 'restart' &&
     // Bytes documents (images, binaries edited by plugin editors) are not text to transform.
     !hasEditorBytesDraft(file.id) &&
     editorSaveHookWanted()

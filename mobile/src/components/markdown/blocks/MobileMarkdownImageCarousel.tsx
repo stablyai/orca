@@ -7,7 +7,7 @@ import {
   type MarkdownCarouselImage
 } from '../../../../../src/shared/markdown/markdown-carousel'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
@@ -15,6 +15,7 @@ export function renderMobileMarkdownCarouselCode(
   language: string | null | undefined,
   source: string,
   key: number,
+  textScale: number,
   renderImage?: (href: string, alt: string, width?: number) => ReactNode
 ): ReactNode | null {
   if (!renderImage || !isMarkdownCarouselLanguage(language)) {
@@ -24,13 +25,15 @@ export function renderMobileMarkdownCarouselCode(
   if (!images || images.some((image) => renderImage(image.src, image.alt) == null)) {
     return null
   }
-  return <MobileMarkdownImageCarousel key={key} images={images} renderImage={renderImage} />
+  return <MobileMarkdownImageCarousel key={key} {...{ images, textScale, renderImage }} />
 }
 
 function MobileMarkdownImageCarousel({
   images,
+  textScale,
   renderImage
 }: {
+  textScale: number
   images: [MarkdownCarouselImage, ...MarkdownCarouselImage[]]
   renderImage: (href: string, alt: string, width?: number) => ReactNode
 }): React.JSX.Element {
@@ -41,6 +44,10 @@ function MobileMarkdownImageCarousel({
   const active = Math.min(index, images.length - 1)
   const image = images[active] ?? images[0]
   const caption = image.title?.trim() || ''
+  const small = {
+    fontSize: type.chatMeta.fontSize * textScale,
+    lineHeight: type.chatMeta.lineHeight * textScale
+  }
   const step = (delta: number): void => setIndex((active + delta + images.length) % images.length)
 
   return (
@@ -52,7 +59,7 @@ function MobileMarkdownImageCarousel({
         <Fragment key={`${active}:${image.src}`}>{renderImage(image.src, image.alt)}</Fragment>
       </View>
       {caption ? (
-        <Text style={styles.caption} numberOfLines={2}>
+        <Text style={[styles.caption, small]} numberOfLines={2}>
           {caption}
         </Text>
       ) : null}
@@ -67,7 +74,7 @@ function MobileMarkdownImageCarousel({
           >
             <ChevronLeft size={16} color={colors.textPrimary} />
           </Pressable>
-          <Text style={styles.counter}>
+          <Text style={[styles.counter, small]}>
             {active + 1} / {images.length}
           </Text>
           <Pressable
@@ -98,7 +105,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   caption: {
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
     textAlign: 'center'
   },
   controls: {
@@ -116,7 +122,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   counter: {
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
     fontVariant: ['tabular-nums']
   }
 }))

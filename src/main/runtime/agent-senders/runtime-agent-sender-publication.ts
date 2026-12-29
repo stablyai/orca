@@ -4,7 +4,7 @@ import {
   type AgentSenderAssociation,
   type AgentSenderPublication,
   type AgentSenderRevision
-} from '../../../shared/orchestration/mailbox/agent-sender-associations'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
 
 export type AgentSenderScope = AgentSenderPublication & {
   associations: AgentSenderAssociation[]

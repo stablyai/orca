@@ -1,4 +1,4 @@
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 
 // Admit pages before they retain a response body. Sixteen 1 MiB pages fit the parser queue.
 const slots = new PrioritySemaphore(16)

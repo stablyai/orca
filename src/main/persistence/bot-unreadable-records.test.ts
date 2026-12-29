@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
 import {
   closeTestStores,
@@ -59,7 +59,7 @@ describe('unreadable bot records', () => {
       shares: [{ kind: 'team', teamId: 'future-team' }],
       futureField: { keep: true }
     }
-    const unknownAgent = { ...makeTestBot({ id: 'future' }), agent: 'future-agent' }
+    const unknownAgent = { ...makeTestBot({ id: 'future' }), agent: '123-future-agent' }
     seed({
       bots: [makeTestBot(), unreadable],
       botsNewerAgents: [unknownAgent]

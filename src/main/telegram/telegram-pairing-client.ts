@@ -3,8 +3,8 @@ import * as z from 'zod'
 import type {
   TelegramPairingPollResponse,
   TelegramPairingStartResponse
-} from '../../shared/connector-bot-telegram-contract'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+} from '#shared/connector-bot-telegram-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 
 const PAIRINGS_PATH = '/v1/telegram/pairings'

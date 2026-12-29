@@ -54,14 +54,18 @@ export function axTreeOrientation(tree: unknown): AxNode['orientation'] {
   return axRoots(tree)[0]?.orientation
 }
 
+/** Whether anything in the tree has a position; a screen that is still starting has none. */
+export function hasAxFrames(tree: unknown): boolean {
+  const hasFrame = (node: AxNode): boolean =>
+    hasArea(node.frame) || (node.children ?? []).some(hasFrame)
+  return axRoots(tree).some(hasFrame)
+}
+
 /** Whether a missing label proves it is off screen: not in an empty tree, one without positions, or a cut-off one. */
 export function isCompleteAxTree(tree: unknown): boolean {
   const isWhole = (node: AxNode): boolean =>
     node.truncated !== true && (node.children ?? []).every(isWhole)
-  const hasFrame = (node: AxNode): boolean =>
-    hasArea(node.frame) || (node.children ?? []).some(hasFrame)
-  const roots = axRoots(tree)
-  return roots.every(isWhole) && roots.some(hasFrame)
+  return axRoots(tree).every(isWhole) && hasAxFrames(tree)
 }
 
 /** On-screen elements labelled `label`; a whole label beats one line of a multi-line label. */
@@ -93,9 +97,16 @@ export function requireSingleAxMatch(tree: unknown, label: string): AxMatch {
   }
   if (matches.length > 1) {
     const centers = matches.map(({ x, y }) => `${x.toFixed(4)} ${y.toFixed(4)}`).join(', ')
+    const orientation = axTreeOrientation(tree)
+    // Coordinate taps ignore iOS rotation, and an upside-down app's tree also says portrait.
+    const advice =
+      orientation === 'portrait'
+        ? 'Unless the simulator is upside down, tap one by its coordinates.'
+        : 'Tap one by its coordinates.'
+    const hint = orientation === 'landscape' ? '.' : `, centered at: ${centers}. ${advice}`
     throw new RuntimeClientError(
       'emulator_element_ambiguous',
-      `${matches.length} elements are labelled "${label}", centered at: ${centers}. Tap one by its coordinates.`
+      `${matches.length} elements are labelled "${label}"${hint}`
     )
   }
   if (!match.enabled) {

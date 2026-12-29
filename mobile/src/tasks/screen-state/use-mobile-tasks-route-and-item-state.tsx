@@ -1,4 +1,4 @@
-import { useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemResultKey, useMobileTasksSelection } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -7,13 +7,9 @@ import type {
 import type { GitHubRepoSlugCacheEntry } from '../project-board/github-project-repo-match'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostRepoList } from '../repositories/use-host-repo-list'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
-import {
-  useLastConnectedAt,
-  useRelayRecoveryStatus,
-  useReconnectAttempt
-} from '../../transport/connection/client-context-connection-metrics'
+import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff as useRouter } from '../../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -28,7 +24,6 @@ import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-opt
 import { useHiddenTaskSources } from '../task-list/hidden-task-sources'
 import { taskBaseQuery, type TasksView, type TaskState } from '../task-list/task-view'
 import type {
-  GitHubProjectRow,
   GitHubTaskKind,
   LinearDisplayProperty,
   LinearFilter,
@@ -45,11 +40,15 @@ import type {
   TasksSupportState
 } from '../mobile-tasks-provider-detail-types'
 import type {
+  ActionableTaskItem,
   PendingHostedMerge,
   PendingHostedStateChange,
   PendingProjectGitHubMerge,
+  HostedMergeStart,
+  ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
+import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
 import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
 import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
@@ -62,9 +61,7 @@ export function useMobileTasksRouteAndItemState() {
   const insets = useSafeAreaInsets()
   const { client: desktopClient, state: connState } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
-  const reconnectAttempts = useReconnectAttempt(hostId)
-  const lastConnectedAt = useLastConnectedAt(hostId)
-  const relayRecovery = useRelayRecoveryStatus(hostId)
+  const connectionInputs = useHostConnectionInputs(hostId)
   const clientRef = useRef<RpcClient | null>(null)
   const loadGenerationRef = useRef(0)
   const taskResumeRef = useRef<TaskResumeState>({})
@@ -155,9 +152,10 @@ export function useMobileTasksRouteAndItemState() {
   const [taskSort, setTaskSort] = useState<TaskSort>('updated')
   const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(new Set())
   // Readers narrow saved ids without pruning; only user edits may drop temporarily absent server repos.
-  const effectiveRepoKey = [...reconcileRepoSelection(repos, [...selectedRepoIds])]
-    .sort()
-    .join('\n')
+  const effectiveRepoKey = useMemo(
+    () => [...reconcileRepoSelection(repos, [...selectedRepoIds])].sort().join('\n'),
+    [repos, selectedRepoIds]
+  )
   const effectiveRepoIds = useMemo(
     (): ReadonlySet<string> => new Set(effectiveRepoKey ? effectiveRepoKey.split('\n') : []),
     [effectiveRepoKey]
@@ -197,18 +195,37 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [error, setError] = useState('')
+  const [error, setListError] = useState('')
+  const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
+  // An item's failure is kept under its name; without an item the text is the list's own.
+  const setError = useCallback(
+    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
+      if (item) {
+        failItem(item, typeof update === 'function' ? update('') : update, action)
+      } else {
+        setListError(update)
+      }
+    },
+    [failItem]
+  )
+  // An action on an item starts with nothing said about it, and the list's error read.
+  const clearErrors = useCallback(
+    (item: ActionableTaskItem) => {
+      setListError('')
+      clearItemFailure(taskItemResultKey(item))
+    },
+    [clearItemFailure]
+  )
   const itemState = useMobileTasksItemState()
   const itemSelection = useMobileTasksSelection(
+    hostId,
     client,
     itemState.readDetailPayload,
     itemState.reconcilePrFileConnection
   )
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(itemSelection.actionItem)
-  const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<
-    Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }> | null
-  >(null)
-  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<GitHubProjectRow | null>(null)
+  const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
+  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
   const [pendingHostedMerge, setPendingHostedMerge] = useState<PendingHostedMerge | null>(null)
   const [pendingProjectGitHubMerge, setPendingProjectGitHubMerge] =
     useState<PendingProjectGitHubMerge | null>(null)
@@ -222,9 +239,8 @@ export function useMobileTasksRouteAndItemState() {
     desktopClient,
     hostCapabilities,
     connState,
-    reconnectAttempts,
-    lastConnectedAt,
-    relayRecovery,
+    connectionInputs,
+    lastConnectedAt: connectionInputs.lastConnectedAt,
     clientRef,
     loadGenerationRef,
     taskResumeRef,
@@ -346,6 +362,9 @@ export function useMobileTasksRouteAndItemState() {
     setTasksSupportState,
     error,
     setError,
+    clearErrors,
+    itemFailures,
+    clearItemFailure,
     ...itemSelection,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,

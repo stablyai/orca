@@ -55,27 +55,27 @@ export const createCheckActions = (
       getGitHubSourceTarget(get(), repo, options?.sourceContext)
     )
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey(
+    const cacheKey = sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prChecksCacheSuffix(prNumber, prRepo, headSha),
-      requestSettings,
-      repo?.connectionId,
-      repo?.executionHostId,
-      options?.sourceContext,
-      repo !== undefined
-    )
+      suffix: prChecksCacheSuffix(prNumber, prRepo, headSha),
+      settings: requestSettings,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      sourceContext: options?.sourceContext,
+      hasRepoOwner: repo !== undefined
+    })
     const legacyCacheKey = headSha
-      ? sourceScopedRepoCacheKey(
+      ? sourceScopedRepoCacheKey({
           repoPath,
           repoId,
-          prChecksCacheSuffix(prNumber, prRepo),
-          requestSettings,
-          repo?.connectionId,
-          repo?.executionHostId,
-          options?.sourceContext,
-          repo !== undefined
-        )
+          suffix: prChecksCacheSuffix(prNumber, prRepo),
+          settings: requestSettings,
+          connectionId: repo?.connectionId,
+          executionHostId: repo?.executionHostId,
+          sourceContext: options?.sourceContext,
+          hasRepoOwner: repo !== undefined
+        })
       : cacheKey
     const inflightKey = cacheKey
     const cached = get().checksCache[cacheKey] ?? get().checksCache[legacyCacheKey]
@@ -84,19 +84,19 @@ export const createCheckActions = (
     const noCache = force || Boolean(options?.noCache)
     const syncLegacyChecks = (checks: PRCheckDetail[], observedHead: string | undefined) =>
       !checkContract.complete && checkContract.current()
-        ? syncPRChecksStatus(
-            get(),
+        ? syncPRChecksStatus({
+            state: get(),
             repoPath,
             repoId,
             branch,
             checks,
-            observedHead,
+            headSha: observedHead,
             prRepo,
-            requestSettings,
-            repo?.connectionId,
-            repo?.executionHostId,
-            repo !== undefined
-          )
+            settings: requestSettings,
+            connectionId: repo?.connectionId,
+            executionHostId: repo?.executionHostId,
+            hasRepoOwner: repo !== undefined
+          })
         : null
     if (
       !force &&

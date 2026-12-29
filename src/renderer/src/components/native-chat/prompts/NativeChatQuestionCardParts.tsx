@@ -2,12 +2,14 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { endInterruptedMessage } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
-import { focusPromptCard } from './use-native-chat-prompt-card-focus'
+import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { NativeChatQuestionAnswerDraftKey } from './native-chat-question-answer-draft'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 
@@ -56,6 +58,8 @@ export type NativeChatQuestionCardProps = {
   draft?: NativeChatQuestionCardDraft
   /** The prompt's identity in its chat, so a half-made answer survives the chat view being released. */
   memoryKey?: string
+  /** Where the chat's saved drafts also keep that answer, so it survives a window reload. */
+  savedAnswer?: NativeChatQuestionAnswerDraftKey
   /** A card drawn flush on top (the dock's usage-limit card); the card squares its top corners under it. */
   joinedAbove?: React.ReactNode
   attachments?: NativeChatQuestionAttachments
@@ -73,7 +77,7 @@ export function useReportNativeChatQuestionDraft(
 
 /** Escape closes an active context overlay first, then folds the card unless it comes from a text field. */
 export function foldNativeChatQuestionOnEscape(
-  event: React.KeyboardEvent,
+  event: React.KeyboardEvent<HTMLElement>,
   collapse: (() => void) | undefined,
   overlayRef?: RefObject<{ escape: () => boolean } | null>
 ): void {
@@ -90,6 +94,7 @@ export function foldNativeChatQuestionOnEscape(
   ) {
     event.preventDefault()
     event.stopPropagation()
+    endInterruptedMessage(event.currentTarget)
     collapse()
   }
 }

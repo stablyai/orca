@@ -22,6 +22,8 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'acceptedReply'
   | 'replyCandidate'
 > & {
+  /** Inventory matching only. Never publish this as a label or proof of life. */
+  claudeTeammateTasks?: Record<string, string>
   turnBootId?: string
   launchTokenHash?: string
 }

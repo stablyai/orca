@@ -5,9 +5,13 @@ import { useCallback, useEffect, useMemo, useState, type ComponentProps } from '
 import { useTranslate } from '@/i18n/use-translate'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import type { AgentPickerRailVariant } from '@/components/agent/AgentPickerAgentRail'
-import { agentLaunchSetupState } from '@/components/agent/agent-launch-setup-state'
+import {
+  agentLaunchSetupState,
+  agentLaunchSetupSummaryParts
+} from '@/components/agent/agent-launch-setup-state'
 import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
@@ -17,6 +21,7 @@ import {
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { agentChatPermissionModes } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   isAgentChatPermissionMode,
@@ -39,6 +44,8 @@ import {
   useBotHostPermissionSettings,
   type BotHostPermissionState
 } from '../settings-view/use-bot-new-chat-permission'
+import { botAgentPermissionSupport } from '../bot-agent-permission-support'
+import { botAgentLabel } from '../core/bot-presentation'
 import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
 
 export type BotAgentSetup = {
@@ -52,9 +59,10 @@ type Projection = { signature: string; entry: AgentPickerEntry; draft: AgentPick
 /** The bot's permission override where `agent` offers it; otherwise the agent's default. */
 function permissionOn(
   agent: string,
-  mode: AgentChatPermissionMode | undefined
+  mode: AgentChatPermissionMode | undefined,
+  hostId?: ExecutionHostId
 ): AgentChatPermissionMode | undefined {
-  return agentChatPermissionModes(agent)?.modes.find((offered) => offered === mode)
+  return botAgentPermissionSupport(agent, hostId)?.modes.find((offered) => offered === mode)
 }
 
 /** What a pick in the bot's picker keeps: the choices made, and nothing for what follows the defaults. */
@@ -208,6 +216,8 @@ type BotAgentLaunchPickerProps = {
   choices: readonly BotAgent[]
   value: BotAgentSetup
   variant?: AgentPickerRailVariant
+  /** Another agent's tab only shows its models; picking one changes the agent. */
+  browseOnTab?: boolean
   /** The bot's folder workspace, where agents such as OMP list their models; none before the bot exists. */
   worktreeId?: string
   defaultModelHint?: { model?: { id: string; label: string }; observeModel: (id: string) => void }
@@ -222,8 +232,9 @@ type BotAgentLaunchPickerProps = {
   /** A bot from a link: the owner's permission, which another agent opens with in place of the one
    *  shown (the shown one may be this agent's fallback for it). */
   keptPermission?: BotPermissionIntent
-  /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one. */
-  onChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
+  /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one.
+   *  `modelLabel` names the model picked with another agent. */
+  onChange: (setup: BotAgentSetup, permissionPicked?: boolean, modelLabel?: string) => void
 }
 
 const UNKNOWN_HOST_PERMISSION: BotHostPermissionState = { status: 'unknown' }
@@ -258,6 +269,7 @@ function BotAgentLaunchPickerWithPermission(props: BotAgentLaunchPickerProps): R
   return (
     <BotAgentLaunchPickerInner
       {...props}
+      hostId={effectiveHostId}
       withPermission
       menuOpen={menuOpen}
       onMenuOpenChange={setMenuOpen}
@@ -273,7 +285,9 @@ function BotAgentLaunchPickerInner({
   choices,
   value,
   variant,
+  browseOnTab,
   worktreeId,
+  hostId,
   defaultModelHint,
   withPermission,
   showChatDefaultHint = true,
@@ -310,7 +324,7 @@ function BotAgentLaunchPickerInner({
     worktreeId,
     model,
     menuOpen,
-    catalogAgent ?? value.agent
+    catalogAgent ?? (isTuiAgent(value.agent) ? value.agent : undefined)
   )
   const { entries, draftForEntry } = useBotAgentPickerEntries(
     observed,
@@ -335,19 +349,24 @@ function BotAgentLaunchPickerInner({
   // A kept setup reseeds the panel's drafts from what the bot now has.
   const scope = useAgentPickerDraftScope(JSON.stringify(value))
   const onPick = useCallback<ComponentProps<typeof AgentLaunchPicker>['onPick']>(
-    (agent, draft, _entry, _surface, permissionPicked) => {
+    (agent, draft, entry, _surface, permissionPicked) => {
       if (!isBotAgent(agent)) {
         return
       }
       if (draft) {
-        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked)
+        const setup = botAgentSetupFromDraft(agent, draft)
+        const modelLabel =
+          entry && agent !== value.agent && setup.launch?.model
+            ? agentLaunchSetupSummaryParts(entry, agentLaunchSetupState(entry, draft)).model
+            : undefined
+        onChange(setup, permissionPicked, modelLabel)
       } else if (agent !== value.agent) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
-        const permissionMode = permissionOn(agent, carried)
+        const permissionMode = permissionOn(agent, carried, hostId)
         onChange({ agent, ...(permissionMode ? { permissionMode } : {}) })
       }
     },
-    [onChange, value.agent, carried]
+    [onChange, value.agent, carried, hostId]
   )
   const resetLabel = t('bots.new.useChatDefaults', 'Use chat defaults')
   const defaults =
@@ -372,6 +391,32 @@ function BotAgentLaunchPickerInner({
         onSelect: inherit.onChoose
       }
     : undefined
+  const customAgentChoices = choices
+    .filter((agent) => !isTuiAgent(agent))
+    .map((agent) => {
+      const label = botAgentLabel(agent)
+      return {
+        id: `custom:${agent}`,
+        label,
+        icon: <AgentIcon agent={agent} label={label} size={14} />,
+        checked: !inherit?.chosen && !chatDefaultChosen && value.agent === agent,
+        matches: (query: string) => {
+          const q = query.trim().toLowerCase()
+          return label.toLowerCase().includes(q) || agent.toLowerCase().includes(q)
+        },
+        onSelect: () => {
+          const permissionMode = permissionOn(agent, carried, hostId)
+          onChange({
+            agent,
+            ...(value.agent === agent && value.launch ? { launch: value.launch } : {}),
+            ...(permissionMode ? { permissionMode } : {})
+          })
+        }
+      }
+    })
+  const pickerChoices = [chatDefaultChoice, ...customAgentChoices, extraChoice].filter(
+    (choice) => choice !== undefined
+  )
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <AgentLaunchPicker
@@ -393,14 +438,11 @@ function BotAgentLaunchPickerInner({
         draftForEntry={draftForEntry}
         disabled={disabled}
         selectAgentOnTab
+        browseOnTab={browseOnTab}
         onOpenChange={setMenuOpen}
         onCatalogOpen={setCatalogAgent}
         onPick={onPick}
-        choices={
-          extraChoice || chatDefaultChoice
-            ? [chatDefaultChoice, extraChoice].filter((choice) => choice !== undefined)
-            : undefined
-        }
+        choices={pickerChoices.length > 0 ? pickerChoices : undefined}
       />
       {showChatDefaultHint && !inherit && !value.launch?.model ? (
         // Without its own model the picker shows the owner's chat default, which the bot didn't choose.

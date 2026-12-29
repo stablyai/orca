@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hook-server'
+import type { LateHookReport } from '../rows/status-subscribers'
+import { GOOD_PANE, PANE, buildBody, postHookEvent } from './server.test-fixtures'
 import { HOOK_REQUEST_MAX_BYTES, readRequestBody } from '#shared/agent-hook-listener/request-body'
 import { isHookRequestTruncatedError } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
 
@@ -100,5 +102,165 @@ describe('readRequestBody', () => {
       bigDeclaredError = error
     }
     expect(isHookRequestTruncatedError(bigDeclaredError)).toBe(true)
+  })
+})
+
+describe('/hook-late', () => {
+  it('accepts authenticated form reports with valid enums and ignores unknown values', async () => {
+    const reports: LateHookReport[] = []
+    server.setLateHookListener((report) => {
+      reports.push(report)
+    })
+    const env = server.buildPtyEnv()
+    const postLate = (body: string, token = env.ORCA_AGENT_HOOK_TOKEN) =>
+      fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook-late`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Connection: 'close',
+          'X-Orca-Agent-Hook-Token': token
+        },
+        body
+      })
+
+    expect((await postLate('agent=claude&stage=input', 'wrong-token')).status).toBe(403)
+    expect((await postLate('agent=claude&stage=input')).status).toBe(204)
+    expect((await postLate('agent=unknown-agent&stage=input')).status).toBe(204)
+    expect((await postLate('agent=claude&stage=unknown-stage')).status).toBe(204)
+    expect(reports).toEqual([{ agent: 'claude', stage: 'input' }])
+  })
+
+  it('drops /hook-late for refused agents so they cannot consume the telemetry window', async () => {
+    const reports: LateHookReport[] = []
+    server.setLateHookListener((report) => {
+      reports.push(report)
+    })
+    server.setStatusHooksEnabled(true, (agent) => agent === 'codex' || agent === 'openclaude')
+    const env = server.buildPtyEnv()
+    const postLate = (body: string) =>
+      fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook-late`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Connection: 'close',
+          'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN
+        },
+        body
+      })
+
+    expect((await postLate('agent=claude&stage=input')).status).toBe(204)
+    // Extra fields must not override source admission with another agent or pane identity.
+    const spoofed = `agent=claude&stage=input&paneKey=tab:1&payload=${encodeURIComponent(
+      JSON.stringify({ transcript_path: '/home/.openclaude/projects/p' })
+    )}`
+    expect((await postLate(spoofed)).status).toBe(204)
+    expect((await postLate('agent=codex&stage=input')).status).toBe(204)
+    expect(reports).toEqual([{ agent: 'codex', stage: 'input' }])
+  })
+})
+
+describe('/hook/custom multi-step transitions', () => {
+  it('tracks prompt, permission, and stop transitions under the custom agent ID', async () => {
+    const latestFor = (paneKey: string) => server.getStatusSnapshotForPane(paneKey)[0]
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            {
+              hook_event_name: 'UserPromptSubmit',
+              session_id: 's1',
+              prompt: 'hello custom claude'
+            },
+            { paneKey: PANE, hookEventName: 'UserPromptSubmit', agentProcess: '12345:100' }
+          ),
+          '/hook/custom/claude/my-claude'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(PANE)).toMatchObject({
+      agentType: 'my-claude',
+      state: 'working',
+      prompt: 'hello custom claude'
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            {
+              hook_event_name: 'PermissionRequest',
+              session_id: 's1',
+              tool_name: 'Bash',
+              tool_use_id: 'tool-1',
+              tool_input: { command: 'ls' }
+            },
+            { paneKey: PANE, hookEventName: 'PermissionRequest', agentProcess: '12345:100' }
+          ),
+          '/hook/custom/claude/my-claude'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(PANE)).toMatchObject({
+      agentType: 'my-claude',
+      state: 'waiting',
+      providerSession: { id: 's1' }
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            { hook_event_name: 'Stop', session_id: 's1', last_assistant_message: 'all done' },
+            { paneKey: PANE, hookEventName: 'Stop', agentProcess: '12345:100' }
+          ),
+          '/hook/custom/claude/my-claude'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(PANE)).toMatchObject({
+      agentType: 'my-claude',
+      state: 'done',
+      lastAssistantMessage: 'all done'
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            { hook_event_name: 'agent_start', sessionId: 'p1', prompt: 'hello custom pi' },
+            { paneKey: GOOD_PANE, tabId: 'tab-good', hookEventName: 'agent_start' }
+          ),
+          '/hook/custom/pi/my-pi'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(GOOD_PANE)).toMatchObject({
+      agentType: 'my-pi',
+      state: 'working',
+      prompt: 'hello custom pi'
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            { hook_event_name: 'agent_end', sessionId: 'p1', last_assistant_message: 'pi done' },
+            { paneKey: GOOD_PANE, tabId: 'tab-good', hookEventName: 'agent_end' }
+          ),
+          '/hook/custom/pi/my-pi'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(GOOD_PANE)).toMatchObject({
+      agentType: 'my-pi',
+      state: 'done',
+      prompt: 'hello custom pi'
+    })
   })
 })

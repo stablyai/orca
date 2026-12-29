@@ -61,6 +61,12 @@ const SERVICE_GROUPS = [
   ),
   group(
     [],
+    async () =>
+      (await import('./host-management/server-unsaved-files')).SERVER_UNSAVED_FILES_METHODS,
+    { exactNames: ['runtimeEnvironment.unsavedFiles'] }
+  ),
+  group(
+    [],
     async () => (await import('./host-management/environment-doctor')).ENVIRONMENT_DOCTOR_METHODS,
     { exactNames: ['environment.doctor'] }
   ),
@@ -69,6 +75,10 @@ const SERVICE_GROUPS = [
     async () =>
       (await import('./host-management/managed-runtime-install')).MANAGED_RUNTIME_INSTALL_METHODS,
     { streamingNames: ['managedRuntime.subscribe'] }
+  ),
+  group(
+    ['acpRegistry.'],
+    async () => (await import('./acp-registry/acp-registry-methods')).ACP_REGISTRY_METHODS
   ),
   group(
     ['agentCliUpdate.'],

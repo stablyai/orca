@@ -1,9 +1,11 @@
 import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
 import {
   checkpointWslDistro,
   runCheckpointGit,
+  type CheckpointGitResult,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import {
@@ -19,6 +21,7 @@ import {
   removeCaptureIndexesForScopes
 } from './git-checkpoint-capture-index'
 import { isCaptureIndexUnchanged } from './git-checkpoint-index-staleness'
+import { readCheckpointCommitMetadata } from './git-checkpoint-commit-metadata'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 
@@ -27,7 +30,8 @@ export async function copyGitCheckpointRefIfUnchanged(
   target: CheckpointGitTarget,
   fromCheckpointRef: string,
   toCheckpointRef: string,
-  includeSubmodules = true
+  includeSubmodules = true,
+  onDiffersFromHead?: () => void
 ): Promise<boolean> {
   if (checkpointWslDistro(target.cwd, target.wslDistro)) {
     return false
@@ -76,7 +80,10 @@ export async function copyGitCheckpointRefIfUnchanged(
     topLevel,
     prefix,
     head,
-    tree
+    tree,
+    readUnopenedFolders: async () =>
+      (await readCheckpointCommitMetadata(target, commit)).unopenedFolders,
+    onDiffersFromHead
   })
   if (!unchanged) {
     return false
@@ -176,6 +183,18 @@ export async function isOutsideLocalGitRepository(
   return false
 }
 
+/** Throws when wsl.exe itself failed: Git never ran, so nothing is known about the repository. */
+async function askCleanupGit(
+  target: CheckpointGitTarget,
+  args: readonly string[]
+): Promise<CheckpointGitResult> {
+  const result = await runCheckpointGit(target, args, { allowNonZeroExit: true })
+  if (isWslHostFailureExitCode(result.exitCode)) {
+    throw new Error('wsl.exe could not run Git for the checkpoint clean-up')
+  }
+  return result
+}
+
 /** Delete checkpoint refs in one batched `update-ref --stdin -z` call; throws on Git error so callers retain cleanup debt. */
 export async function deleteGitCheckpointRefs(
   target: CheckpointGitTarget,
@@ -207,20 +226,19 @@ export async function deleteGitCheckpointRefs(
       resolvedCommonDir = await resolveLocalGitCommonDir(cleanupTarget.cwd)
     }
   } else {
-    const probe = await runCheckpointGit(cleanupTarget, ['rev-parse', '--git-common-dir'], {
-      allowNonZeroExit: true
-    })
+    const probe = await askCleanupGit(cleanupTarget, ['rev-parse', '--git-common-dir'])
     if (probe.exitCode !== 0) {
       if (!resolvedCommonDir) {
         return
       }
-      gitTarget = { ...cleanupTarget, cwd: resolvedCommonDir }
+      // A Linux folder does not name the distro, which so far only the cwd may have.
+      gitTarget = { ...cleanupTarget, cwd: resolvedCommonDir, wslDistro }
       gitDirArgs = ['--git-dir', resolvedCommonDir]
-      const commonCheck = await runCheckpointGit(
-        gitTarget,
-        [...gitDirArgs, 'rev-parse', '--is-inside-git-dir'],
-        { allowNonZeroExit: true }
-      )
+      const commonCheck = await askCleanupGit(gitTarget, [
+        ...gitDirArgs,
+        'rev-parse',
+        '--is-inside-git-dir'
+      ])
       if (commonCheck.exitCode !== 0) {
         return
       }
@@ -228,11 +246,12 @@ export async function deleteGitCheckpointRefs(
   }
   const refs = new Set(checkpointRefs)
   if (options.sweepScopePrefix) {
-    const listed = await runCheckpointGit(
-      gitTarget,
-      [...gitDirArgs, 'for-each-ref', '--format=%(refname)', options.sweepScopePrefix],
-      { allowNonZeroExit: true }
-    )
+    const listed = await askCleanupGit(gitTarget, [
+      ...gitDirArgs,
+      'for-each-ref',
+      '--format=%(refname)',
+      options.sweepScopePrefix
+    ])
     if (listed.exitCode === 0) {
       for (const line of listed.stdout.split(/\r?\n/)) {
         if (line) {
@@ -276,6 +295,7 @@ export async function deleteGitCheckpointRefs(
   for (const subCwd of await listPopulatedSubmodules(cleanupTarget)) {
     await deleteGitCheckpointRefs({ ...cleanupTarget, cwd: subCwd }, [...refs], {
       ...(options.sweepScopePrefix ? { sweepScopePrefix: options.sweepScopePrefix } : {}),
+      removeScopeIndexes: options.removeScopeIndexes,
       includeSubmodules: false
     })
   }

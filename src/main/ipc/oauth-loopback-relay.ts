@@ -4,12 +4,12 @@
 import { randomUUID } from 'node:crypto'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   OauthLoopbackOpened,
   OauthLoopbackOutcome,
   OauthLoopbackWaitResult
-} from '../../shared/oauth-loopback-ipc'
+} from '#shared/oauth-loopback-ipc'
 import {
   serveHeldLoopbackCallback,
   type HeldLoopbackReturn,

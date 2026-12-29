@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { getWorkspaceAttachmentSourceContext } from '../review/workspace-attachment-source-result'
-import { getWorkspaceReferenceLinearWorkspaceId } from '../review/workspace-reference-details'
+import { getWorkspaceAttachmentSourceContext } from '@/lib/workspace/references/workspace-attachment-source-result'
+import { getWorkspaceReferenceLinearWorkspaceId } from '@/lib/workspace/references/workspace-reference-details'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'
@@ -60,16 +60,16 @@ export function useWorktreeCardReviewDetails({
   const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(worktree, repo, null)
   const issueCacheKey =
     repo && worktree.linkedIssue
-      ? getIssueCacheKey(
-          repo.path,
-          repo.id,
-          worktree.linkedIssue,
-          null,
-          repo.connectionId,
-          repo.executionHostId,
-          true,
-          getWorktreeGitHubIssueRepository(worktree)
-        )
+      ? getIssueCacheKey({
+          repoPath: repo.path,
+          repoId: repo.id,
+          issueNumber: worktree.linkedIssue,
+          settings: null,
+          connectionId: repo.connectionId,
+          executionHostId: repo.executionHostId,
+          hasRepoOwner: true,
+          ownerRepo: getWorktreeGitHubIssueRepository(worktree)
+        })
       : ''
   // Saved workspace bindings keep equal Linear identifiers separate.
   const nextLinearSourceContext = worktree.linkedLinearIssue

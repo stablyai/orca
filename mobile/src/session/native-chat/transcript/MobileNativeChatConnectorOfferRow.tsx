@@ -94,6 +94,10 @@ function connectorGives(t: Translate, source: ConnectorOfferSource, bot: string)
   }
 }
 
+/** Linear and GitHub sign in as the owner, so a teammate can't connect them. */
+const signsInAsOwner = (bot: PhoneBot | null, source: ConnectorOfferSource): boolean =>
+  Boolean(bot?.shareViewer) && (source === 'linear' || source === 'github')
+
 const LIST: ConnectorPage = { kind: 'list' }
 
 /** Where the desktop card's Connect (or add access) goes on the phone: the source's setup page, or for a
@@ -125,7 +129,7 @@ export function MobileNativeChatConnectorOfferRow({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const bot = useHostBotById(offer.botId)
-  const answer = useMobileBotOfferAnswer(offer.botId, cardId)
+  const answer = useMobileBotOfferAnswer(offer.botId, cardId, offer.source)
   const clipboard = useClipboardWriter()
   const [copied, setCopied] = useState(false)
   const name = CONNECTOR_OFFER_NAMES[offer.source]
@@ -147,12 +151,14 @@ export function MobileNativeChatConnectorOfferRow({
     github.view.status === 'ready' &&
     ghSignedOut(github.view.value)
   const panel = useBotPanelOpener(offer.botId)
-  const openSetup = panel ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
+  const ownerOnly = signsInAsOwner(bot, offer.source)
+  const openSetup =
+    panel && !ownerOnly ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
   const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
   // As the desktop: a GitHub offer naming an org for a bot already on GitHub adds that org.
   const addsWorkspace =
     workspace !== undefined && connectorOfferConnected(bot, { ...offer, workspace: undefined })
-  const addsAccess = offer.addAccess === true && offer.source !== 'google'
+  const addsAccess = offer.addAccess === true && offer.source !== 'google' && !ownerOnly
   const mayAddWorkspace = !answer.dismissed && namesUnaddedWorkspace(bot, offer)
   const named = workspace ? `${name} · ${workspace}` : name
   const mark = <MobileConnectorLogo source={offer.source} size={NOTIFICATION_MARK} />
@@ -208,9 +214,10 @@ export function MobileNativeChatConnectorOfferRow({
     )
   }
   // Orca on the computer connects it where this phone has no page for it.
-  const elsewhere = openSetup
-    ? null
-    : t('chat.botCards.google.connect.inOrca', 'In Orca on your computer')
+  const elsewhere =
+    openSetup || ownerOnly
+      ? null
+      : t('chat.botCards.google.connect.inOrca', 'In Orca on your computer')
   if (connected && addsAccess) {
     return (
       <MobileNativeChatCard

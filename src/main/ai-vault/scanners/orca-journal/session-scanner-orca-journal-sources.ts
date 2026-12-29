@@ -1,7 +1,11 @@
 import { access, constants } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { basename, dirname } from 'node:path'
 import {
   aiVaultHistoryAgents,
+  isAiVaultSessionResumableContent,
+  isBuiltInAiVaultAgent,
+  type AiVaultSession,
   type AiVaultAgent,
   type AiVaultScanIssue
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -14,6 +18,10 @@ import type {
 } from '../../session-scanner-types'
 import { scopeOnlyScan } from '../../scope/session-scope-cwd'
 import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
+import {
+  getSessionParseCacheEntry,
+  storeSessionParseCacheEntry
+} from '../../parse-cache/session-parse-cache-store'
 import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import type { OrcaJournalDiscoveryRow } from './orca-journal-sqlite-protocol'
@@ -21,6 +29,7 @@ import {
   nativePathsCoverSession,
   nativeSearchableCoverage
 } from './session-scanner-orca-journal-coverage'
+import { parseOrcaJournalSession } from './session-scanner-orca-journal-parser'
 import { discoverOrcaJournalRowsViaWorker } from './session-scanner-orca-journal-worker'
 import { archivedClaudeJournalSessions } from '../claude/session-scanner-claude-archive'
 
@@ -42,8 +51,112 @@ export type PreparedOrcaJournalDiscovery =
       issue: AiVaultScanIssue
     }
 
+// Unlimited scans parse files during discovery. Share the same journal snapshot with both paths.
+const claudeJournalScan = new AsyncLocalStorage<{
+  prepared?: Promise<PreparedOrcaJournalDiscovery | null>
+  byNativeId?: Map<string, OrcaJournalDiscoveryRow>
+  options: AiVaultScanOptions
+}>()
+
+export function withClaudeJournalScan<T>(
+  options: AiVaultScanOptions,
+  run: () => Promise<T>
+): Promise<T> {
+  return claudeJournalScan.run({ options }, run)
+}
+
+export async function recoverClaudeJournalTurns(
+  session: AiVaultSession,
+  platform: NodeJS.Platform
+): Promise<AiVaultSession> {
+  const scan = claudeJournalScan.getStore()
+  if (!scan?.prepared || basename(session.filePath) !== `${session.sessionId}.jsonl`) {
+    return session
+  }
+  const prepared = await scan.prepared
+  if (prepared?.status !== 'ready') {
+    return session
+  }
+  if (!scan.byNativeId) {
+    scan.byNativeId = new Map()
+    for (const row of prepared.rows) {
+      if (row.agent === 'claude' && row.nativeId) {
+        scan.byNativeId.set(row.nativeId, row)
+      }
+    }
+  }
+  const row = scan.byNativeId.get(session.sessionId)
+  if (!row) {
+    return session
+  }
+  const saved = await savedJournalSession(prepared.dbPath, row, platform, scan.options)
+  if (
+    !saved ||
+    saved.agent !== 'claude' ||
+    saved.sessionId !== session.sessionId ||
+    !isAiVaultSessionResumableContent(saved)
+  ) {
+    return session
+  }
+  return {
+    ...saved,
+    ...(session.titleKind === 'named'
+      ? { title: session.title, titleKind: session.titleKind }
+      : {}),
+    cwd: saved.cwd ?? session.cwd,
+    // Child transcripts are located relative to the native parent file.
+    ...(session.subagentTranscriptCount ? { filePath: session.filePath, id: session.id } : {}),
+    subagentTranscriptCount: session.subagentTranscriptCount,
+    queuedMessageCount: session.queuedMessageCount
+  }
+}
+
+/** Shares the parse cache row a journal-only chat uses, so unchanged chats are not read again each scan. */
+async function savedJournalSession(
+  dbPath: string,
+  row: OrcaJournalDiscoveryRow,
+  platform: NodeJS.Platform,
+  options: AiVaultScanOptions
+): Promise<AiVaultSession | null> {
+  const key = buildOrcaJournalSessionPath(dbPath, row.sessionId)
+  const cached = getSessionParseCacheEntry(key)
+  if (
+    cached?.platform === platform &&
+    cached.mtimeMs === row.mtimeMs &&
+    cached.sizeBytes === row.lastSequence
+  ) {
+    return cached.session
+  }
+  const session = await parseOrcaJournalSession({
+    dbPath,
+    orcaSessionId: row.sessionId,
+    platform,
+    signal: options.signal,
+    folderWorkspacePathsById: options.folderWorkspacePathsById,
+    taskFolderRootsByWorkspaceId: options.taskFolderRootsByWorkspaceId
+  })
+  storeSessionParseCacheEntry(key, {
+    agent: row.agent,
+    mtimeMs: row.mtimeMs,
+    sizeBytes: row.lastSequence,
+    platform,
+    session,
+    resume: null
+  })
+  return session
+}
+
 /** Read local journal metadata once so native slot discovery and journal filtering share it. */
-export async function prepareOrcaJournalDiscovery(
+export function prepareOrcaJournalDiscovery(options: AiVaultScanOptions) {
+  const scan = claudeJournalScan.getStore()
+  const prepared = readOrcaJournalDiscovery(options)
+  if (scan) {
+    scan.prepared = prepared
+  }
+  return prepared
+}
+
+async function readOrcaJournalDiscovery(
   options: AiVaultScanOptions
 ): Promise<PreparedOrcaJournalDiscovery | null> {
   const dbPath = options.orcaJournalDbPath
@@ -74,6 +187,7 @@ export async function prepareOrcaJournalDiscovery(
   const rows = await discoverOrcaJournalRowsViaWorker({
     dbPath,
     folderWorkspacePathsById: options.folderWorkspacePathsById,
+    taskFolderRootsByWorkspaceId: options.taskFolderRootsByWorkspaceId,
     issues: dbIssues,
     signal: options.signal
   })
@@ -126,7 +240,7 @@ export async function orcaJournalDiscoveries(
     if (scopeOnly && !matchesScope) {
       return false
     }
-    const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent)
+    const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent) || !isBuiltInAiVaultAgent(row.agent)
     const historyAgents = aiVaultHistoryAgents(row.agent)
     const exhausted = historyAgents.every((agent) => exhaustiveByAgent.get(agent) ?? true)
     const cappedNativeId = !primary && !exhausted && !matchesScope ? row.nativeId : null

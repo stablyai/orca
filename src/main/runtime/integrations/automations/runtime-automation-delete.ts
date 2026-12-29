@@ -3,10 +3,7 @@
 // edited since is theirs and stays.
 import { groupedBy } from '../../../../shared/collections/grouped-by'
 import type { Automation } from '../../../../shared/automations/automation-definition'
-import {
-  isFinalAutomationRunStatus,
-  type ReadonlyAutomationRun
-} from '../../../../shared/automations/history/automation-run'
+import type { ReadonlyAutomationRun } from '../../../../shared/automations/history/automation-run'
 import type { AutomationOwnerPrecondition } from '../../../../shared/automations/ownership/automation-owner-precondition'
 import { automationRunOperationId } from '../../../automations/launch/automation-run-operation'
 import type {
@@ -21,7 +18,7 @@ import {
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-type PromptRun = Pick<ReadonlyAutomationRun, 'id' | 'status' | 'createdAt'>
+type PromptRun = Pick<ReadonlyAutomationRun, 'id' | 'createdAt'>
 
 export type PromptsWithdrawn = (sessionId: string, messageIds: readonly string[]) => Promise<void>
 
@@ -35,7 +32,7 @@ export async function deleteRuntimeAutomation(
   expectedOwner?: AutomationOwnerPrecondition
 ): Promise<AutomationRemoved> {
   // Read first: the delete drops the automation's runs with it.
-  const prompts = queuedPrompts(automation, store?.listAutomationRuns?.(automation.id) ?? [])
+  const prompts = queuedPrompts(automation, store?.listAutomationRuns(automation.id) ?? [])
   const result = await removeRuntimeAutomation(store, automation, expectedOwner)
   if (prompts) {
     // Not awaited: a chat's lane can be busy for as long as its agent takes to start.
@@ -50,11 +47,11 @@ export async function removeRuntimeAutomation(
   automation: Automation,
   expectedOwner?: AutomationOwnerPrecondition
 ): Promise<AutomationRemoved> {
-  if (!store?.deleteAutomation) {
+  if (!store) {
     throw new Error('runtime_unavailable')
   }
   store.deleteAutomation(automation.id, expectedOwner ? { expectedOwner } : undefined)
-  await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+  await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   return { removed: true, id: automation.id }
 }
 
@@ -63,9 +60,10 @@ function queuedPrompts(
   automation: Pick<Automation, 'id'> & { bot?: unknown },
   runs: readonly PromptRun[]
 ): AutomationQueuedPrompts | null {
-  const reuseSendIds = runs.flatMap((run) =>
-    isFinalAutomationRunStatus(run.status) ? [] : [automationRunOperationId(run, 'reuse-send')]
-  )
+  // Even a cancelled run can still have a waiting prompt. Bot cards name their automation.
+  const reuseSendIds = automation.bot
+    ? []
+    : runs.map((run) => automationRunOperationId(run, 'reuse-send'))
   return automation.bot || reuseSendIds.length > 0
     ? { automationId: automation.id, reuseSendIds }
     : null

@@ -7,12 +7,16 @@ import {
   readSettledConfirmedRunningWslDistros,
   type WslRunningDistrosRead
 } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import { wslHostAddFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-note'
+import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrator-ports'
 
 export type WslMoveHostReadinessDeps = {
-  /** Defaults to the gate's settled read: a distro a link just died in may still be listed. */
+  /** Defaults to the gate's settled read, begun now: after a stop, a kept list would hide a later start. */
   readRunningDistros?: (distro: string) => Promise<WslRunningDistrosRead>
   isHostReady: (distro: string) => boolean
   /** A Remove that could not prove the server stopped; such a host is never touched. */
@@ -36,7 +40,9 @@ export async function prepareWslMoveHost(
   if (await deps.removalPending(distro)) {
     return 'failed'
   }
-  const readRunning = deps.readRunningDistros ?? readSettledConfirmedRunningWslDistros
+  const readRunning =
+    deps.readRunningDistros ??
+    ((target) => readSettledConfirmedRunningWslDistros(target, performance.now()))
   const running = await readRunning(distro).catch((): WslRunningDistrosRead => ({
     status: 'unavailable'
   }))
@@ -45,7 +51,9 @@ export async function prepareWslMoveHost(
   }
   const key = wslMoveJournalKey(distro)
   if (!running.distros.some((candidate) => wslMoveJournalKey(candidate) === key)) {
-    return 'not-running'
+    // `not-running` is checked again; a host the user keeps disconnected has nothing to wait for.
+    const leftAlone = (await deps.hasHost(distro)) && (await deps.keptDisconnected(distro))
+    return leftAlone ? 'kept-disconnected' : 'not-running'
   }
   if (deps.isHostReady(distro)) {
     return 'ready'
@@ -56,17 +64,59 @@ export async function prepareWslMoveHost(
   }
   try {
     if (await deps.hasHost(distro)) {
-      if ((await deps.keptDisconnected(distro)) || !stillWanted()) {
+      if (await deps.keptDisconnected(distro)) {
+        return 'kept-disconnected'
+      }
+      if (!stillWanted()) {
         return 'failed'
       }
       // The list may have gone stale since: a stopped distro must fail the step, not boot.
       // An automatic step, not the user's: it respects a held lasting launch refusal.
       await deps.connect(distro, { noBoot: true, background: true })
-    } else if (connectOnly || !stillWanted() || !(await deps.add(distro)).ok) {
+    } else if (connectOnly || !stillWanted()) {
+      return 'failed'
+    } else {
+      const added = await deps.add(distro)
+      if (!added.ok) {
+        const reason = wslHostAddFailureReason(added)
+        // The other refusals stand until the user changes something.
+        const tried = added.kind === 'failed' || added.kind === 'deferred'
+        return stillWanted() ? setupReadiness(reason, tried ? added.message : undefined) : 'failed'
+      }
+    }
+  } catch (error) {
+    if (!stillWanted() || (await deps.removalPending(distro))) {
       return 'failed'
     }
-  } catch {
-    return 'failed'
+    return (await deps.keptDisconnected(distro))
+      ? 'kept-disconnected'
+      : setupReadiness(wslHostFailureReason(error), errorMessage(error))
   }
-  return deps.isHostReady(distro) ? 'ready' : 'failed'
+  // Tried again and counted like a failed set-up: nothing else wakes the move.
+  return deps.isHostReady(distro)
+    ? 'ready'
+    : { failed: 'no_answer', setupError: 'The WSL host connected but did not become ready.' }
+}
+
+/** Ended by the user or a quit, or only a change by the user can help. */
+const NOT_TRIED_AGAIN: ReadonlySet<WslHostFailureReason> = new Set([
+  'interrupted',
+  'switched_off',
+  'no_host',
+  'distro_missing'
+])
+
+function setupReadiness(
+  reason: WslHostFailureReason,
+  setupError: string | undefined
+): WslMoveHostReadiness {
+  if (reason === 'distro_stopped') {
+    return 'not-running'
+  }
+  if (reason === 'wsl_not_ready') {
+    return 'unverifiable'
+  }
+  return setupError === undefined || NOT_TRIED_AGAIN.has(reason)
+    ? { failed: reason }
+    : { failed: reason, setupError }
 }

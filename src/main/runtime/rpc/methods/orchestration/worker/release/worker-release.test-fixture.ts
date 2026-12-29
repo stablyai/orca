@@ -3,10 +3,12 @@ import path from 'node:path'
 import { expect, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeStore } from '../../../../../construction/runtime-store-contract'
 import { isStreamingMethod, eraseRpcMethods, type RpcContext } from '../../../../core'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 import { recordWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { PtyProcessInfo } from '../../../../../../providers/pty/process-info'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 
 export const coordinatorPaneKey = 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 export const workerPaneKey = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -38,17 +40,17 @@ export function deferred<T>(): {
 }
 
 /** A runtime with one coordinator and a worker terminal `term_worker`, its pane and process stubbed. */
-export function createWorkerReleaseFixture() {
+export function createWorkerReleaseFixture(store?: RuntimeStore) {
   const db = new OrchestrationDb(':memory:')
-  const runtime = new OrcaRuntimeService()
-  runtime.setOrchestrationDb(db)
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+  const runtime = new OrcaRuntimeService(store)
+  runtime.parts.crew.setOrchestrationDb(db)
+  vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === 'term_coord' ? coordinatorPaneKey : handle === 'term_worker' ? workerPaneKey : null
   )
-  vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+  vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
     handle === 'term_worker' ? workerIncarnation : null
   )
-  const liveAuthority: OrcaRuntimeService['getOrchestrationDispatchAuthority'] = (handle) =>
+  const liveAuthority: RuntimeOrchestrationPart['getOrchestrationDispatchAuthority'] = (handle) =>
     handle === 'term_worker'
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the authority fields worker start reads.
         ({
@@ -58,52 +60,61 @@ export function createWorkerReleaseFixture() {
           hostScope: { kind: 'local', hostId: 'local' }
         } as never)
       : null
-  vi.spyOn(runtime, 'getOrchestrationDispatchAuthority').mockImplementation(liveAuthority)
-  vi.spyOn(runtime, 'validateOrchestrationAgentLauncher').mockImplementation(() => {})
-  vi.spyOn(runtime, 'showTerminal').mockImplementation(
+  vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDispatchAuthority').mockImplementation(
+    liveAuthority
+  )
+  vi.spyOn(runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.queries, 'showTerminal').mockImplementation(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release reads only the handle, worktree and status of a shown terminal.
     async (handle) => ({ handle, worktreeId: 'repo::worktree', status: 'running' }) as never
   )
-  vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockResolvedValue(
+  vi.spyOn(runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only the workspace id.
     { id: 'repo::worktree' } as never
   )
-  vi.spyOn(runtime, 'createTerminal').mockResolvedValue({
+  vi.spyOn(runtime.parts.launches, 'createTerminal').mockResolvedValue({
     handle: 'term_worker',
     worktreeId: 'repo::worktree',
     title: 'worker'
   })
-  vi.spyOn(runtime, 'waitForTerminal').mockResolvedValue({
+  vi.spyOn(runtime.parts.input, 'waitForTerminal').mockResolvedValue({
     handle: 'term_worker',
     condition: 'tui-idle',
     satisfied: true,
     status: 'running',
     exitCode: null
   })
-  vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
+  vi.spyOn(runtime.parts.orchestration, 'getTerminalOrchestrationCliTarget').mockReturnValue({
     cliCommand: 'orca',
     runsOnNativeWindows: false
   })
-  vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockResolvedValue({
-    handle: 'term_worker',
-    accepted: true,
-    bytesWritten: 1
+  vi.spyOn(runtime.parts.input, 'getTerminalPromptRequestBinding').mockReturnValue({
+    ptyId: 'pty-worker',
+    processIncarnation: workerIncarnation,
+    generation: 1
   })
-  vi.spyOn(runtime, 'isTerminalRunningAgent').mockResolvedValue(true)
-  vi.spyOn(runtime, 'getExactWorkerProviderSession').mockReturnValue(null)
-  vi.spyOn(runtime, 'readTerminal').mockResolvedValue({
+  vi.spyOn(runtime.parts.input, 'assertTerminalPromptBinding').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementation(
+    async (_handle, _prompt, options) => {
+      options.assertContinuation?.()
+      return { handle: 'term_worker', accepted: true, bytesWritten: 1 }
+    }
+  )
+  vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockResolvedValue(true)
+  vi.spyOn(runtime.parts.workers, 'getExactWorkerProviderSession').mockReturnValue(null)
+  vi.spyOn(runtime.parts.queries, 'readTerminal').mockResolvedValue({
     handle: 'term_worker',
     status: 'running',
     tail: ['worker output line 1', 'worker output line 2'],
     truncated: false,
     nextCursor: '2'
   })
-  vi.spyOn(runtime, 'closeTerminal').mockResolvedValue({
+  vi.spyOn(runtime.parts.tabClose, 'closeTerminal').mockResolvedValue({
     handle: 'term_worker',
     tabId: 'tab-worker',
     ptyKilled: true
   })
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   const activeRunId = db.runs.createRun({
     objective: 'Release recovery test Run',
     coordinatorHandle: 'term_coord',
@@ -155,7 +166,7 @@ export function createWorkerReleaseFixture() {
   function loseWorkerTerminal(
     listing: () => Promise<{ processes: PtyProcessInfo[]; inProcessOwner: boolean }>
   ): void {
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => false,
       kill: () => false,
       getForegroundProcess: async () => null,
@@ -165,18 +176,24 @@ export function createWorkerReleaseFixture() {
 
   /** The terminal is gone: as in the runtime, its handle stops resolving and its dispatch authority with it. */
   function goneAfterSettle(): void {
-    vi.mocked(runtime.showTerminal).mockRejectedValue(new Error('terminal_handle_stale'))
-    vi.mocked(runtime.getOrchestrationDispatchAuthority).mockReturnValue(null)
-    vi.spyOn(runtime, 'resolveTerminalHandleByProcessIncarnation').mockReturnValue(null)
+    vi.mocked(runtime.parts.queries.showTerminal).mockRejectedValue(
+      new Error('terminal_handle_stale')
+    )
+    vi.mocked(runtime.parts.orchestration.getOrchestrationDispatchAuthority).mockReturnValue(null)
+    vi.spyOn(runtime.parts.records, 'resolveTerminalHandleByProcessIncarnation').mockReturnValue(
+      null
+    )
   }
 
   /** The terminal resolves again, with its live dispatch authority. */
   function terminalBack(): void {
-    vi.mocked(runtime.showTerminal).mockImplementation(
+    vi.mocked(runtime.parts.queries.showTerminal).mockImplementation(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release reads only the handle, worktree and status of a shown terminal.
       async (handle) => ({ handle, worktreeId: 'repo::worktree', status: 'running' }) as never
     )
-    vi.mocked(runtime.getOrchestrationDispatchAuthority).mockImplementation(liveAuthority)
+    vi.mocked(runtime.parts.orchestration.getOrchestrationDispatchAuthority).mockImplementation(
+      liveAuthority
+    )
   }
 
   /** The boot stamp the worker's PTY started in, as its terminal row records it. */

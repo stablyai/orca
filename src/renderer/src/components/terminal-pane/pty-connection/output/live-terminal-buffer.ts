@@ -2,6 +2,7 @@ import {
   installTerminalLiveScrollbackRestore,
   type TerminalLiveScrollbackRestore
 } from '@/lib/pane-manager/terminal-scroll/terminal-live-scrollback-restore'
+import { isTerminalOnAlternateScreen } from '@/lib/pane-manager/terminal-output/terminal-output-screen'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export type LiveTerminalBuffer = {
@@ -16,8 +17,8 @@ export function bindLiveTerminalBuffer(
   session.liveScrollbackRestore?.dispose()
   session.liveScrollbackRestore = installTerminalLiveScrollbackRestore(session.pane.terminal)
 
-  // Switch buffers only on mismatch: repeated ?1049 still restores cursor and swaps Kitty slots. Read parsed state best-effort; draining first can stall recovery and break cancellation.
+  // Switch buffers only on mismatch: repeated ?1049 still restores cursor and swaps Kitty slots. Count unparsed writes instead of draining, which can stall recovery and break cancellation.
   session.isPaneOnAlternateScreen = function (): boolean {
-    return session.pane.terminal.buffer.active.type === 'alternate'
+    return isTerminalOnAlternateScreen(session.pane.terminal)
   }
 }

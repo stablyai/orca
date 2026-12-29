@@ -1,8 +1,8 @@
 import { toast } from 'sonner'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import type { Bot, BotAgent } from '../../../../../shared/bot-types'
-import { botErrorMessage } from '../bot-presentation'
-import { startAndOpenBotChat } from '../bot-session-open'
+import { botErrorMessage } from '../core/bot-presentation'
+import { startAndOpenBotChat } from './bot-session-open'
 import {
   resolveWorkspaceAction,
   startWorkspaceAgentSession,
@@ -15,7 +15,7 @@ export type BotNewChatLaunch = {
 }
 
 /** Starts side chats from a workspace's + menu, whether picked from the list or the search. */
-export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatLaunch {
+export function botNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatLaunch {
   const onError = (error: unknown): void => void toast.error(botErrorMessage(error))
   // Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet.
   const opened = (start: () => Promise<string>, resolved: ResolvedWorkspaceAction): void => {

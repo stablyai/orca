@@ -79,7 +79,7 @@ export function grokUsageResult(
 
 /** Host account identity for provenance checks without storing raw tokens or changing UI labels. */
 export function grokSessionAttemptedAccount(
-  session: GrokAuthSession
+  session: Pick<GrokAuthSession, 'email' | 'userId'>
 ): UsageReadingAccount | undefined {
   const accountId = session.email?.trim().toLowerCase() || session.userId?.trim() || null
   return accountId ? { accountId, runtime: 'host', wslDistro: null } : undefined
@@ -202,9 +202,16 @@ export function grokHelpListsSubcommand(
   return false
 }
 
+/** Whether the CLI's argument parser refused `usage --json`, so this binary cannot report usage. */
+export function grokRejectedUsageCommand(output: string): boolean {
+  return /unknown (?:command|subcommand|flag)|unrecognized (?:command|subcommand|option|flag|argument)|unexpected argument/i.test(
+    output
+  )
+}
+
 export function parseGrokCliUsageStdout(
   stdout: string,
-  session: GrokAuthSession
+  session: Pick<GrokAuthSession, 'email' | 'userId'>
 ): ProviderRateLimits | null {
   const trimmed = stdout.trim()
   const start = trimmed.indexOf('{')

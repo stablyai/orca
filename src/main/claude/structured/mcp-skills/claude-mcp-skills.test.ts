@@ -224,4 +224,25 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       MCP_SKILL_NOTICES.signInNotShared
     )
   })
+
+  it('sends an MCP prompt only once its server, plugin servers included, is connected', async () => {
+    const send = (text: string, status: () => Promise<unknown>) =>
+      M.withClaudeMcpSkill(sessionOf(undefined, null, { mcp: { status } }), [
+        { type: 'text', text }
+      ]).then(
+        () => 'sent',
+        (error) => error.failure?.kind
+      )
+    const status = async () => [
+      { name: 'plugin:kit:team', status: 'connected' },
+      { name: 'down', status: 'failed' }
+    ]
+
+    expect(await send('/plugin:kit:team:greet (MCP) Ada', status)).toBe('sent')
+    expect(await send('/down:greet (MCP)', status)).toBe('commandUnavailable')
+    expect(await send('/removed:greet (MCP)', status)).toBe('commandUnavailable')
+    expect(await send('/down:greet (MCP)', () => Promise.reject(new Error('timed out')))).toBe(
+      'commandUnavailable'
+    )
+  })
 })

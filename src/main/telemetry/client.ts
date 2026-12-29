@@ -7,11 +7,9 @@ import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property
 import type { Store } from '../persistence/loading-store/store'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
-import {
-  noteTelemetryEventQueued,
-  resetEventSamplingForSession,
-  telemetryEventSampleRate
-} from './event-sampling'
+import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
+import { createSidebarChoiceReporter } from './sidebar-choice'
+import * as sampling from './event-sampling'
 import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
 import { bindAgentHookTelemetrySession, syncFirstHookHeardListener } from './agent-hook-telemetry'
@@ -35,7 +33,7 @@ import {
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
-import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
+import { createAppOpenedTracker, mergeAppOpenedProps } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 import { createListenerSet } from '../../shared/collections/listener-set'
 
@@ -63,29 +61,43 @@ let posthog: PostHog | null = null
 let commonProps: events.CommonProps | null = null
 let shuttingDown = false
 let dailyRows = 0
-let observationExpiries: number[] = []
+const observationExpiries: Record<'item' | 'other', number[]> = { item: [], other: [] }
 // An accepted opt-out blocks new events at once, even while its save waits for the SDK to load.
 let optOutPending = false
 let storeRef: Store | null = null
+let sidebarChoices: ReturnType<typeof createSidebarChoiceReporter> | undefined
 let stopObservingTeamCapabilities: (() => void) | null = null
 
 const telemetryAdmissionListeners = createListenerSet()
 
 // Banner resolution gates first app_opened; mark and emit atomically.
-let appOpenedTrackedThisSession = false
+const appOpened = createAppOpenedTracker(
+  (platformProps) => {
+    // Repo count zero identifies the pre-repo cohort.
+    const tracked = track('app_opened', { ...getCohortAtEmit(), ...platformProps })
+    if (tracked) {
+      flushPickerAccepts(Date.now(), storeRef, track)
+      remote.flushRemoteOutcomes()
+    }
+    return tracked
+  },
+  () => shuttingDown
+)
 
 export function initTelemetry(store: Store, scheduleStart: postHogStart.StartScheduler): void {
   // Retain Store even for contributor builds so opt-out persists.
   storeRef = store
+  sidebarChoices?.stop()
+  sidebarChoices = undefined
   // Rollout cohorts bucket by install whatever telemetry consent says; nothing leaves the machine.
   setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
-  dailyRows = observationExpiries.length = 0
-  resetEventSamplingForSession()
+  dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
+  sampling.resetEventSamplingForSession()
   openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
-  appOpenedTrackedThisSession = false
+  appOpened.reset()
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
@@ -129,6 +141,14 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
+  if (isDesktopProfileTelemetryOwner()) {
+    sidebarChoices = createSidebarChoiceReporter(
+      store,
+      track,
+      () => isDesktopProfileTelemetryOwner() && isTelemetryEnabled(),
+      onTelemetryAvailable
+    )
+  }
   openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
   telemetryAdmissionListeners.notify()
 }
@@ -189,16 +209,23 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return false
   }
   if (name === 'remote_outcome_observed') {
-    if (!remote.inCohort(id) || performance.now() < (observationExpiries.at(-30) ?? 0)) {
+    const key = props && typeof props === 'object' && 'key' in props ? props.key : null
+    const bucket = typeof key === 'string' && key.startsWith('bot_item_show_') ? 'item' : 'other'
+    const expiries = observationExpiries[bucket]
+    if (!remote.inCohort(id) || performance.now() < (expiries.at(-30) ?? 0)) {
       return false
     }
-    observationExpiries = [...observationExpiries.slice(-29), performance.now() + 60_000]
+    observationExpiries[bucket] = [...expiries.slice(-29), performance.now() + 60_000]
     const result = isTelemetryEnabled() && validate(name, props)
     return result && result.ok && remote.rollUpRemoteOutcome(result.props)
   }
   const now = Date.now()
-  const sampleRate = telemetryEventSampleRate(name, props, now, telemetrySettings)
-  const sampledOut = sampleRate < 1 && Math.random() >= sampleRate
+  const installSampleRate = sampling.telemetryInstallSampleRate(name, props, id)
+  const sampleRate =
+    installSampleRate ?? sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
+  const sampledOut =
+    sampleRate === 0 ||
+    (installSampleRate === undefined && sampleRate < 1 && Math.random() >= sampleRate)
   // Milestones derive from every observation, so sampling and budgets cannot hide them.
   const milestoneDay = protectedMilestones.observationDay(name)
   if (sampledOut && milestoneDay === null) {
@@ -253,7 +280,8 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return rollUpPickerAccept(result.props, now, storeRef, track)
   }
   enqueueCapture(name, captureProps)
-  noteTelemetryEventQueued(name, result.props, now, storeRef)
+  sampling.noteTelemetryEventQueued(name, result.props, now, storeRef)
+  sidebarChoices?.observe(name, result.props)
   if (dashboardActive) {
     saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
   }
@@ -327,27 +355,19 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
   telemetryAdmissionListeners.notify()
 }
 
-export function trackAppOpenedOnce(): void {
-  if (appOpenedTrackedThisSession) {
-    return
-  }
-  withAppOpenedSigningProvider((signingProps) => {
-    if (!appOpenedTrackedThisSession) {
-      // Repo count zero identifies the pre-repo cohort.
-      appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
-      flushPickerAccepts(Date.now(), storeRef, track)
-      remote.flushRemoteOutcomes()
-    }
-  })
-}
+export const trackAppOpenedOnce = appOpened.trackOnce
 
 export async function shutdownTelemetry(): Promise<void> {
+  // Flush an in-flight app_opened before the shutdown fence so quit does not drop it or unsent picker counts.
+  appOpened.flushPending()
   // Send any pending summaries before closing the door; cleared first so a second quit sends nothing.
   openPerformanceSummary.flushOpenPerformanceSummary()
   remote.flushRemoteOutcomes(true)
   // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
-  dailyRows = observationExpiries.length = 0
+  sidebarChoices?.stop()
+  sidebarChoices = undefined
+  dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
   bindAgentHookTelemetrySession(null)
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
@@ -364,4 +384,5 @@ export async function shutdownTelemetry(): Promise<void> {
 
 export function _setStoreForTests(store: Store | null): void {
   storeRef = store
+  appOpened.reset()
 }

@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
@@ -18,10 +19,11 @@ import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accou
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
-import type { AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneResult } from '../spawn/spawn-types'
 import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
-import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
+import type { ResumeSpawnAdmission } from '../../../pty/host-env/saved-resume-admission'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
@@ -68,6 +70,7 @@ export type RuntimePtySpawnState = {
   wslHoldReadAnchor: number | undefined
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
+  startAdmission?: PtyStartAdmission
   codexSelectionTarget: CodexAccountSelectionTarget
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   antigravityLaunchAccountId?: string
@@ -120,6 +123,7 @@ export type RuntimePtySpawnState = {
   pendingRegistrationPtyId: string | null
   pendingRegistrationClaim?: PtyRegistrationClaim
   provedSnapshotSeq: number | undefined
+  earlyOutput: EarlyAttachOutput | undefined
   preparedProvisionalExecutionContext: boolean
   releaseWorktreeSpawn: (() => void) | undefined
   reportPtySpawnCommitted: () => void
@@ -176,6 +180,8 @@ export type RuntimePtySpawnArgs = {
   launcherColorQueryReplies?: { foreground?: string; background?: string }
   /** That launcher's palette and cursor, so its PTY's OSC 4/12 agree with its OSC 10/11. */
   launcherViewAttributes?: TerminalViewAttributes
+  /** The launcher's paired device id, whose current theme the PTY's owner answers with. */
+  launcherColorKey?: string
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
     surface: AgentSessionSurfaceBinding
@@ -205,6 +211,12 @@ export type RuntimePtySpawnArgs = {
     materialized?: true
   }
 }
+
+const runtimeWindowsFallbackSpawns = new WeakSet<RuntimePtySpawnState>()
+export const markRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): void =>
+  void runtimeWindowsFallbackSpawns.add(ctx)
+export const takeRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): boolean =>
+  runtimeWindowsFallbackSpawns.delete(ctx)
 
 export function createRuntimePtySpawnState(
   deps: PtyRuntimeControllerDeps,
@@ -265,6 +277,7 @@ export function createRuntimePtySpawnState(
     rejectedRegistrationCandidate: null,
     pendingRegistrationPtyId: null,
     provedSnapshotSeq: undefined,
+    earlyOutput: undefined,
     preparedProvisionalExecutionContext: false,
     releaseWorktreeSpawn: undefined,
     reportPtySpawnCommitted: () => {},

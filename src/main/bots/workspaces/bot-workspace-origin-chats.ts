@@ -1,15 +1,15 @@
 import type { BotChatBaseBuild } from '../chat-tree/bot-chat-tree-base'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   handedAgentRows,
   type BotHandedAgentObservation
-} from '../../../shared/bots/work/bot-activity-handed-agents'
-import type { BotChatTreeWorker } from '../../../shared/bots/bot-chat-tree'
+} from '#shared/bots/work/bot-activity-handed-agents'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import type {
   BotChatTreeExtra,
   BotChatTreePlaced
-} from '../../../shared/bots/chat-tree/bot-chat-tree-model'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+} from '#shared/bots/chat-tree/bot-chat-tree-model'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 
 /** Retain worker chats for search while listing their dispatches under the originating chat. */
 export function partitionWorkerChats<T extends { chatId: string }>(
@@ -41,20 +41,15 @@ export function partitionWorkerChats<T extends { chatId: string }>(
 
 /** Origin chat sessions stamped on local workspaces under the bot's home. */
 export function readLocalWorkspaceOriginChats(
-  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
+  runtime: { parts: { host: Pick<RuntimeHostPart, 'requireStore'> } },
   bot: Pick<Bot, 'id'>,
   workspaceIds: ReadonlySet<string>
 ): Record<string, string> {
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const originChats: Record<string, string> = {}
   for (const worktreeId of workspaceIds) {
     const owner = store.getWorktreeMeta(worktreeId)?.botOwner
-    if (
-      owner?.how === 'created' &&
-      !owner.released &&
-      owner.botId === bot.id &&
-      owner.originChatSessionId
-    ) {
+    if (owner?.originChatSessionId && !owner.released && owner.botId === bot.id) {
       originChats[worktreeId] = owner.originChatSessionId
     }
   }

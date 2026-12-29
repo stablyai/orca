@@ -23,6 +23,7 @@ export function toTaskItem(
       provider: 'gitlab',
       source: {
         type: item.type === 'mr' ? 'mr' : 'issue',
+        projectRef: item.projectRef,
         repoId: item.repoId ?? targetRepoId,
         number: item.number,
         title: item.title,
