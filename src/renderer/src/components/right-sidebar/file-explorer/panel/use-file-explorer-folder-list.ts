@@ -17,6 +17,7 @@ import {
   useFileListOperationOwner
 } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { listFileExplorerFolders, readListedFolderEntries } from './file-explorer-folder-list'
+import { createFolderWalkScheduler } from './folder-walk-scheduler'
 import { describeFileExplorerReadError } from './file-explorer-read-error'
 
 type FolderListing = {
@@ -35,8 +36,6 @@ const EMPTY_LISTING: FolderListing = {
 }
 const LOADING_LISTING: FolderListing = { ...EMPTY_LISTING, loading: true }
 const IGNORE_BATCH = 256
-/** Rest between walk cycles while files keep changing. */
-export const FOLDER_WALK_COOLDOWN_MS = 5000
 
 export function useFileExplorerFolderList({
   enabled,
@@ -199,66 +198,38 @@ export function useFileExplorerFolderList({
       })
     }
 
-    let walking = false
-    let changedWhileWalking = false
-    let cooldownTimer: number | undefined
     const walk = async (): Promise<void> => {
-      // Why: restarting on each change could keep a large walk from ever finishing under a busy build.
-      if (walking) {
-        changedWhileWalking = true
-        return
-      }
-      // The walk at the end of the cooldown also covers this change.
-      if (cooldownTimer !== undefined) {
-        return
-      }
-      walking = true
-      // One walk, then at most one follow-up for changes that arrived during it.
-      for (let remaining = 2; remaining > 0; remaining -= 1) {
-        changedWhileWalking = false
-        try {
-          const listing = await scan()
-          if (signal.aborted) {
-            return
-          }
-          settledKeyRef.current = key
-          setResult({ ...listing, key, loading: false, error: null })
-        } catch (error) {
-          if (signal.aborted) {
-            return
-          }
-          // Why: callers still show cached folders, so the failed walk marks that fallback incomplete.
-          settledKeyRef.current = null
-          setResult({
-            ...EMPTY_LISTING,
-            key,
-            truncated: true,
-            error: describeFileExplorerReadError(error)
-          })
+      try {
+        const listing = await scan()
+        if (signal.aborted) {
+          return
         }
-        if (!changedWhileWalking) {
-          break
+        settledKeyRef.current = key
+        setResult({ ...listing, key, loading: false, error: null })
+      } catch (error) {
+        if (signal.aborted) {
+          return
         }
-      }
-      walking = false
-      // Why: changes during the follow-up must still show up, but must not chain walks back to back.
-      if (changedWhileWalking) {
-        cooldownTimer = window.setTimeout(() => {
-          cooldownTimer = undefined
-          void walk()
-        }, FOLDER_WALK_COOLDOWN_MS)
+        // Why: callers still show cached folders, so the failed walk marks that fallback incomplete.
+        settledKeyRef.current = null
+        setResult({
+          ...EMPTY_LISTING,
+          key,
+          truncated: true,
+          error: describeFileExplorerReadError(error)
+        })
       }
     }
+    const scheduler = createFolderWalkScheduler(walk)
     // The last listing stays up while a watch event's walk runs.
-    const requestWalk = (): void => void walk()
-    requestWalkRef.current = requestWalk
+    requestWalkRef.current = scheduler.request
     if (!settled) {
-      requestWalk()
+      scheduler.request()
     }
     return () => {
-      window.clearTimeout(cooldownTimer)
+      scheduler.stop()
       controller.abort()
-      if (requestWalkRef.current === requestWalk) {
+      if (requestWalkRef.current === scheduler.request) {
         requestWalkRef.current = null
       }
     }

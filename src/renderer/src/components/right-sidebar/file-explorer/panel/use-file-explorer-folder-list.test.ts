@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { FOLDER_WALK_COOLDOWN_MS, useFileExplorerFolderList } from './use-file-explorer-folder-list'
+import { FOLDER_WALK_COOLDOWN_MS } from './folder-walk-scheduler'
+import { useFileExplorerFolderList } from './use-file-explorer-folder-list'
 
 type Walk = {
   rootPath: string
