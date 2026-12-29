@@ -1,21 +1,15 @@
-import type { AgentSessionFailureFact } from './agent-session-failure'
-import type {
-  AgentSessionFailureCopyId,
-  AgentSessionFailureSay
-} from './agent-session-failure-copy'
-
-const COPY_OF_REASON = {
-  programMissing: 'startProgramMissing',
-  notAllowed: 'startNotAllowed',
-  storageFull: 'startStorageFull',
-  folderNotPrivate: 'startFolderNotPrivate',
-  noAnswer: 'startNoAnswer',
-  serviceRestarted: 'startServiceRestarted',
+const REASONS = [
+  'programMissing',
+  'notAllowed',
+  'storageFull',
+  'folderNotPrivate',
+  'noAnswer',
+  'serviceRestarted',
   /** No cause is certain; an error code, when there is one, stands under Details. */
-  other: 'startOther'
-} as const satisfies Record<string, AgentSessionFailureCopyId>
+  'other'
+] as const
 
-type AgentSessionStartProblemReason = keyof typeof COPY_OF_REASON
+type AgentSessionStartProblemReason = (typeof REASONS)[number]
 
 /** Why Orca's background service started no agent. */
 export type AgentSessionStartProblem = {
@@ -54,15 +48,5 @@ export function readAgentSessionStartProblem(value: unknown): AgentSessionStartP
 }
 
 function isReason(value: string): value is AgentSessionStartProblemReason {
-  return Object.hasOwn(COPY_OF_REASON, value)
-}
-
-export function startProblemSentences(
-  { startProblem, detail }: AgentSessionFailureFact,
-  say: AgentSessionFailureSay,
-  agent: { agent: string }
-): string[] {
-  return !startProblem || (startProblem.reason === 'other' && !detail)
-    ? []
-    : [say(COPY_OF_REASON[startProblem.reason], { ...agent, folder: startProblem.folder })]
+  return REASONS.some((reason) => reason === value)
 }

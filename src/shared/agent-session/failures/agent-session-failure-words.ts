@@ -27,7 +27,7 @@ import { namingAgent, SETUP_REFUSAL_SENTENCES } from './agent-session-setup-refu
 import { HOST_STOP_SENTENCES } from './agent-session-host-stop-words'
 import { wslOfflineSentence } from './agent-session-wsl-offline'
 import { mcpServerFailureLead } from './agent-session-mcp-server-failure'
-import { startProblemSentences } from './agent-session-start-problem'
+import { startProblemSentences } from './agent-session-start-problem-words'
 import * as dispatch from '../requests/structured-agent-session-dispatch-rejection'
 
 // Build legacy text/reason/error and newer typed facts together. Quote provider text only when authored for a person; shared sentence pieces let desktop translate the same fact.
@@ -163,9 +163,13 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
         ? [failed, say('startNewChat')]
         : [
             ...mcpServerFailureLead(fact, say, failed),
-            ...startProblemSentences(fact, say, agent(say, context)),
-            ...startRetry(say, context),
-            ...(fact.startProblem?.serverLog ? [say('startServerLog')] : [])
+            ...startProblemSentences(
+              fact,
+              say,
+              agent(say, context),
+              startRetry(say, context),
+              !context.retryControl && !context.command && context.messageSubmitted !== false
+            )
           ]
     )
   }
