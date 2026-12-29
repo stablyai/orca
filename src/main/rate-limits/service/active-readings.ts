@@ -27,6 +27,7 @@ export class ActiveReadings {
     zcode: null,
     muse: null,
     deepseek: null,
+    kiro: null,
     mistralVibe: null
   }
   private readonly museWeeklyExpiry = new MuseWeeklyExpiry()

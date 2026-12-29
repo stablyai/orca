@@ -230,6 +230,12 @@ export function getProviderUsageErrorMessage(
       )
     )
   }
+  if (delegatedCliProvider === 'kiro') {
+    return t(
+      'auto.components.status.bar.tooltip.kiro.refresh.message',
+      'Run kiro-cli in a terminal on the computer running Orca and wait for it to start. If prompted, sign in, then retry usage.'
+    )
+  }
   if (delegatedCliProvider === 'mistral-vibe') {
     return getMistralVibeRefreshMessage(t)
   }

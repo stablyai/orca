@@ -27,6 +27,7 @@ export type FetchAllCyclePrepared = SiblingProviderFetches & {
   miniMaxDisabled: boolean
   grokDisabled: boolean
   geminiDisabled: boolean
+  kiroDisabled: boolean
   cursorDisabled: boolean
   zcodeConfigChanged: boolean
   zcodeGeneration: number
@@ -45,6 +46,7 @@ export type FetchAllCyclePrepared = SiblingProviderFetches & {
 export type SiblingProviderFetches = {
   grokResultPromise: Promise<SettledProviderResult>
   geminiResultPromise: Promise<SettledProviderResult>
+  kiroResultPromise: Promise<SettledProviderResult>
   mistralVibeResultPromise: Promise<SettledProviderResult> | null
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>

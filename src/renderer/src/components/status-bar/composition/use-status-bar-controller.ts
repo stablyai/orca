@@ -118,7 +118,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null => getVisibleUsageProvider(id, limits, usageSettings)
   const cliUsage = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
+    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse' | 'kiro',
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null =>
     isStatusBarItemAvailable(id, detectedAgentIds) ? visibleUsage(id, limits) : null
@@ -148,6 +148,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     visibleUsage('copilot', rateLimits.copilot),
     zcodeAvailable ? visibleUsage('zcode', rateLimits.zcode) : null,
     cliUsage('muse', rateLimits.muse),
+    cliUsage('kiro', rateLimits.kiro),
     visibleUsage('deepseek', rateLimits.deepseek),
     visibleUsage('mistral-vibe', rateLimits.mistralVibe)
   ].filter((p): p is ProviderRateLimits => p !== null)

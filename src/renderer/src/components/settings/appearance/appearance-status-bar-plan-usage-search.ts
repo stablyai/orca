@@ -190,6 +190,24 @@ export function getPlanUsageStatusBarToggles(): StatusBarToggleEntry[] {
       )
     },
     {
+      id: 'kiro',
+      title: translate('auto.components.settings.appearance.search.kiroUsageTitle', 'Kiro Usage'),
+      description: translate(
+        'auto.components.settings.appearance.search.kiroUsageDescription',
+        'Show Kiro monthly credit usage in the status bar.'
+      ),
+      keywords: searchKeywords([
+        ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+        ['auto.components.settings.appearance.search.kiro', 'kiro'],
+        ['auto.components.settings.appearance.search.00a028f25f', 'usage'],
+        ['auto.components.settings.appearance.search.credits', 'credits']
+      ]),
+      toggleDescription: translate(
+        'settings.appearance.statusBar.kiroToggleDescription',
+        'Show Kiro monthly credit usage when signed in via kiro-cli.'
+      )
+    },
+    {
       id: 'mistral-vibe',
       title: translate(
         'auto.components.settings.appearance.search.mistralVibeUsage',

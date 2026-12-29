@@ -116,7 +116,12 @@ function mergeWithPrevious(
   }
 
   const current = withoutResetWindows(previous, now)
-  if (!hasUsageData(current)) {
+  // Kiro는 보너스가 섞이면 월간 사용률 없이 추가 크레딧 잔액만 제공한다.
+  const hasCurrentKiroBalance =
+    current.provider === 'kiro' &&
+    current.extraUsage?.enabled &&
+    (current.extraUsage.resetsAt === null || current.extraUsage.resetsAt > now)
+  if (!hasUsageData(current) && !hasCurrentKiroBalance) {
     return fresh
   }
 

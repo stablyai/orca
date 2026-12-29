@@ -1422,7 +1422,8 @@
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
         "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
-        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI."
+        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI.",
+        "kiroToggleDescription": "Show Kiro monthly credit usage when signed in via kiro-cli."
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
@@ -7769,7 +7770,8 @@
             "resetMinuteSuffix": "m",
             "resetHourSuffix": "h",
             "resetDaySuffix": "d",
-            "mistralVibeUsageMenu": "Mistral Vibe Usage"
+            "mistralVibeUsageMenu": "Mistral Vibe Usage",
+            "kiroUsageMenu": "Kiro Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -8018,6 +8020,13 @@
               "refresh": {
                 "label": "Run Vibe to refresh",
                 "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
+              }
+            },
+            "kiro": {
+              "overage": "Overage",
+              "refresh": {
+                "label": "Run Kiro to refresh",
+                "message": "Run kiro-cli in a terminal on the computer running Orca and wait for it to start. If prompted, sign in, then retry usage."
               }
             }
           },
@@ -13188,7 +13197,11 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "kiroUsageTitle": "Kiro Usage",
+            "kiroUsageDescription": "Show Kiro monthly credit usage in the status bar.",
+            "kiro": "kiro",
+            "credits": "credits"
           }
         },
         "auto": {

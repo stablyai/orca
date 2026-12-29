@@ -88,6 +88,12 @@ export function statusBarVisibilityItems(
       feature: 'usage-tracking'
     },
     {
+      id: 'kiro',
+      icon: <AgentIcon agent="kiro" size={14} />,
+      label: t('auto.components.status.bar.StatusBar.kiroUsageMenu', 'Kiro Usage'),
+      feature: 'usage-tracking'
+    },
+    {
       id: 'mistral-vibe',
       icon: <AgentIcon agent="mistral-vibe" size={14} />,
       label: t('auto.components.status.bar.StatusBar.mistralVibeUsageMenu', 'Mistral Vibe Usage'),

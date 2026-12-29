@@ -43,6 +43,7 @@ type UsageProviderSnapshots = {
   copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  kiro?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
   mistralVibe?: ProviderRateLimits | null
 }
@@ -273,6 +274,7 @@ export function isUsageEmptyState(
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
+    (providers.kiro !== undefined && isProviderSnapshotPending(providers.kiro)) ||
     (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
     (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe))
   ) {
@@ -292,6 +294,7 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
+    !isProviderConfigured(providers.kiro) &&
     !isProviderConfigured(providers.deepseek) &&
     !isProviderConfigured(providers.mistralVibe)
   )
@@ -310,6 +313,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.copilot,
     providers.zcode,
     providers.muse,
+    providers.kiro,
     providers.deepseek,
     providers.mistralVibe
   ].some((provider) => provider?.status === 'fetching')

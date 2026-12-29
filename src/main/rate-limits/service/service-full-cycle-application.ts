@@ -202,8 +202,9 @@ export class FullUsageCycle {
             reading: readings.current.codex
           }
         : null
-    const [geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [geminiSettled, kiroSettled, cursorSettled, zcodeSettled] = await Promise.all([
       prepared.geminiResultPromise,
+      prepared.kiroResultPromise,
       prepared.cursorResultPromise,
       prepared.zcodeResultPromise
     ])
@@ -212,12 +213,14 @@ export class FullUsageCycle {
       return
     }
     const shouldApplyGemini = !prepared.geminiDisabled && isCurrent('gemini')
+    const shouldApplyKiro = !prepared.kiroDisabled && isCurrent('kiro')
     const shouldApplyCursor = !prepared.cursorDisabled && isCurrent('cursor')
     const shouldApplyZcode =
       !prepared.zcodeSkipped &&
       isCurrent('zcode') &&
       prepared.zcodeGeneration === siblings.zcode.generation.current
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
+    const kiro = settleSiblingProviderResult('kiro', kiroSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
@@ -226,6 +229,9 @@ export class FullUsageCycle {
         : settledZcode
     if (shouldApplyGemini) {
       backoff.track('gemini', gemini)
+    }
+    if (shouldApplyKiro) {
+      backoff.track('kiro', kiro)
     }
     if (shouldApplyCursor) {
       backoff.track('cursor', cursor)
@@ -238,6 +244,7 @@ export class FullUsageCycle {
       gemini: shouldApplyGemini
         ? applyStalePolicy(gemini, previousState.gemini)
         : readings.current.gemini,
+      kiro: shouldApplyKiro ? applyStalePolicy(kiro, previousState.kiro) : readings.current.kiro,
       cursor: shouldApplyCursor
         ? hasKnownProvenanceChange(previousState.cursor, cursor)
           ? cursor

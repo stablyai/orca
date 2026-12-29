@@ -11,6 +11,12 @@ type CursorProfileRequest = {
   dbPath: string
 }
 
+type KiroCliCredentialsRequest = {
+  id: number
+  kind: 'kiroCliCredentials'
+  dbPath: string
+}
+
 type OpenCodeBinderSessionsRequest = {
   id: number
   kind: 'openCodeBinderSessions'
@@ -181,6 +187,7 @@ type HermesSubagentsRequest = HermesSubagentsQuery & {
 
 export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
+  | KiroCliCredentialsRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
   | OpenCodeGoCredentialRequest

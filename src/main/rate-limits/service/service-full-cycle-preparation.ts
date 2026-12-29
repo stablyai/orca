@@ -149,6 +149,7 @@ export class FullCyclePreparation {
       miniMaxDisabled: isBlocked('minimax'),
       grokDisabled,
       geminiDisabled: isBlocked('gemini'),
+      kiroDisabled: isBlocked('kiro'),
       cursorDisabled: isBlocked('cursor'),
       zcodeSkipped,
       mistralVibeSkipped:

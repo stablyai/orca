@@ -3,7 +3,7 @@ import type { UsageCopyTranslate } from './usage-copy-translate'
 
 export type DelegatedCliRefreshProvider = Extract<
   ProviderRateLimits['provider'],
-  'grok' | 'kimi' | 'mistral-vibe'
+  'grok' | 'kimi' | 'kiro' | 'mistral-vibe'
 >
 
 export function getDelegatedCliRefreshProvider(p: {
@@ -14,7 +14,10 @@ export function getDelegatedCliRefreshProvider(p: {
     return null
   }
   // Only these providers require a CLI-run credential rotation; Claude reports the same kind in-app.
-  return p.provider === 'grok' || p.provider === 'kimi' || p.provider === 'mistral-vibe'
+  return p.provider === 'grok' ||
+    p.provider === 'kimi' ||
+    p.provider === 'kiro' ||
+    p.provider === 'mistral-vibe'
     ? p.provider
     : null
 }
@@ -29,6 +32,8 @@ export function getDelegatedCliRefreshLabel(
       return t('auto.components.status.bar.tooltip.e2c6a4f917', 'Run Grok to refresh')
     case 'kimi':
       return t('auto.components.status.bar.tooltip.f90b3d7a16', 'Run Kimi to refresh')
+    case 'kiro':
+      return t('auto.components.status.bar.tooltip.kiro.refresh.label', 'Run Kiro to refresh')
     case 'mistral-vibe':
       return t(
         'auto.components.status.bar.tooltip.mistralVibe.refresh.label',

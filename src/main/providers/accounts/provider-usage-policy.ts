@@ -75,6 +75,10 @@ export function resolveProviderUsagePolicy(
         usageSurfaceShown
         ? 'enabled'
         : 'disabled'
+    case 'kiro':
+      return isTuiAgentEnabled('kiro', disabled) && statusBarItemShown && usageSurfaceShown
+        ? 'enabled'
+        : 'disabled'
     case 'muse':
       return isTuiAgentEnabled('muse', disabled) && usageSurfaceShown ? 'enabled' : 'disabled'
     case 'mistral-vibe':
