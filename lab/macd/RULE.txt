@@ -128,3 +128,9 @@ V1.4.327  Added before any run on it, and before its runtime files were publishe
           test does not use light terminals; it PREPARES the takeover: the first start gets both copies ready, later starts use them. Reported: at which
           start each takeover happened. By the third prepared start v1.4.327 must serve, else FAIL.
           ONE lost terminal or line, or one process left = no-go, told at once. A fault of the harness is fixed, that part rerun, both runs reported.
+
+KILLED  Added before any run. Is a Bun service that the app itself ends counted as a crash? Service: published v1.4.326 on Bun with one chat, no terminals.
+          Its address files are then removed, so it can only be ended by force. NEW is published v1.4.327 (no fix) or a signed adhoc build of the PR (FIX=1).
+          the app ends it      "Restart terminals" in NEW, then NEW is started again. The log must name that very service as ended by force.
+                               Without the fix: counted as a crash and v1.4.326 marked. With it: neither. Else the PR is not proven.
+          it dies by itself    the lab kills the service, then NEW starts. Counted as a crash in BOTH builds; else the fix hides real crashes.

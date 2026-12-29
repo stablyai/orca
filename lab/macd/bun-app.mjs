@@ -1,19 +1,21 @@
 // SCRATCH, CI only: bun-app.mjs <fresh|update|crash|frozen|reboot|downloads|freeze>. NEW is the signed adhoc build, OLD published 1.4.324.
 import { spawn as spawnLoad } from 'node:child_process'
-import { chmodSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { connect } from 'node:net'
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { dump } from './inside.mjs'
 import * as m from './mac-app.mjs'
-const { LAB, UD, DOMAIN, WORK, asset, say, verdict, sh, until, exact, alive, terms, file, got } = m
+const { LAB, HOME, UD, DOMAIN, WORK, asset, say, verdict, sh, until, exact, alive, terms, file, got } = m
 const OLD = '1.4.326',
   NEW = process.env.NEW
 const served = NEW.includes('-')
-const good = served && readFileSync(join(LAB, 'dl', NEW, asset)),
-  sum = served && readFileSync(join(LAB, 'dl', NEW, `${asset}.sha256`))
+const has = served && existsSync(join(LAB, 'dl', NEW, asset))
+const good = has && readFileSync(join(LAB, 'dl', NEW, asset)),
+  sum = has && readFileSync(join(LAB, 'dl', NEW, `${asset}.sha256`))
 let mode = 'good',
   asked = 0
 const srv = createServer((q, r) => {
@@ -1091,10 +1093,102 @@ async function takeover() {
     verdict(!rest() && !all.some(alive), `${who}: no process is left after the terminals ended and the app quit`, `${Math.round((Date.now() - t) / 1000)} s ${rest().slice(0, 500)}`)
   }
 }
+/** A chat's agent in this service, started as the app does it, so it keeps working after the app quits. */
+async function chat() {
+  const dir = join(UD, 'daemon')
+  const token = readFileSync(join(dir, 'daemon-v75.token'), 'utf8').trim()
+  const sock = /--socket (.+?\.sock)/.exec(sh('/bin/ps axww -o args= | grep -- "--socket" | grep -v grep | grep -v relay-entry'))?.[1] ?? join(dir, 'daemon-v75.sock')
+  const owner = sh(`find "${m.APP}" -name orca-provider-exec -type f | head -1`)
+  const link = (role) =>
+    new Promise((ok, no) => {
+      const s = connect({ path: sock })
+      let text = ''
+      s.on('error', no)
+      s.on('data', (b) => {
+        text += b
+        for (let i; (i = text.indexOf('\n')) >= 0; text = text.slice(i + 1)) {
+          const line = JSON.parse(text.slice(0, i))
+          line.type === 'hello' ? ok(s) : s.emit('answer', line)
+        }
+      })
+      s.write(`${JSON.stringify({ type: 'hello', version: 75, token, clientId: 'lab-chat', role })}\n`)
+    })
+  const control = await link('control'), stream = await link('stream')
+  const spec = { command: '/bin/cat', args: [], cwd: HOME, env: { PATH: '/usr/bin:/bin' }, ownerExecutable: owner }
+  const answer = await new Promise((ok) => {
+    control.on('answer', (x) => x.id === 'lab-1' && ok(x))
+    setTimeout(() => ok({ error: 'no answer' }), 30_000)
+    control.write(`${JSON.stringify({ id: 'lab-1', type: 'relaySpawn', payload: { spec, chatKey: 'lab', agent: 'lab' } })}\n`)
+  })
+  say('chat started:', JSON.stringify(answer).slice(0, 300))
+  // Read once: a chat nobody ever read ends after a minute.
+  const relayId = (answer.payload ?? answer.result)?.relayId
+  const read = await new Promise((ok) => {
+    control.on('answer', (x) => x.id === 'lab-2' && ok(x))
+    setTimeout(() => ok({ error: 'no answer' }), 30_000)
+    control.write(`${JSON.stringify({ id: 'lab-2', type: 'relayAttach', payload: { relayId, fromSeq: 0 } })}\n`)
+  })
+  say('chat read:', JSON.stringify(read).slice(0, 300))
+  control.destroy()
+  stream.destroy()
+  return { sock, dir, pid: (answer.payload ?? answer.result)?.pid }
+}
+/** RULE.txt KILLED. FIX=1: NEW carries the fix. */
+async function killed() {
+  m.serveHelper('')
+  const fix = process.env.FIX === '1'
+  for (const how of ['the app ends it', 'it dies by itself']) {
+    const why = `${NEW}${fix ? ' (fix)' : ''}, ${how}`
+    m.forget()
+    await m.stopEverything()
+    m.install(OLD)
+    await m.profile()
+    m.policy(1000, false, false)
+    await m.open()
+    project()
+    await m.download()
+    m.forget()
+    await m.restart()
+    const old = await on('bun', `${why}: ${OLD}`)
+    const record = () => sh(`ls "${UD}/daemon" | grep '^bun-daemon-run-'`)
+    verdict(record() && !markers(), `${why}: the service has its run file and nothing is marked`, record())
+    const c = await chat()
+    await m.quit()
+    verdict(alive(old.pid) && alive(c.pid), `${why}: service and chat outlive the app`, `${old.pid} ${c.pid}`)
+    for (const f of [c.sock, join(c.dir, 'daemon-v75.token'), join(c.dir, 'daemon-v75.pid')]) {
+      rmSync(f, { force: true })
+    }
+    await delay(30_000)
+    verdict(alive(old.pid) && record(), `${why}: without its address it still runs and keeps its run file`, record())
+    if (how !== 'the app ends it') {
+      process.kill(exact(old.pid), 'SIGKILL')
+      await until(() => !alive(old.pid), 10_000)
+    }
+    m.install(NEW)
+    const from = statSync(join(LAB, 'app-log.txt')).size
+    const log = () => readFileSync(join(LAB, 'app-log.txt')).subarray(from).toString()
+    await m.open()
+    await delay(5000)
+    if (how === 'the app ends it') {
+      await m.restart()
+      await until(() => !alive(old.pid), 30_000)
+      verdict(!alive(old.pid) && log().includes(`pid=${old.pid} `) && /Recovered retired macOS terminal service/.test(log()), `${why}: Restart terminals ended exactly that service`, old.pid)
+      say('run files after the kill:', record() || 'none')
+      await m.quit()
+      await m.open()
+      await delay(10_000)
+    }
+    const told = log().includes(`The Bun terminal daemon crashed (pid ${old.pid})`)
+    say(`KILLED ${JSON.stringify({ new: NEW, fix, how, told, markers: markers() })}`)
+    const wanted = how === 'the app ends it' ? !fix : true
+    verdict(told === wanted && Boolean(markers()) === wanted, `${why}: counted as a crash: ${wanted ? 'yes' : 'no'}`, `${told} ${markers() || 'no marker'}`)
+    await m.quit()
+  }
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover }[part]()
+  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }
