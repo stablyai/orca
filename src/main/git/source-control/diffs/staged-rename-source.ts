@@ -44,6 +44,9 @@ async function readRenameSource(
 ): Promise<string | undefined> {
   const renames = await gitExecFileAsync(
     [
+      // A refresh runs the clean filter of every edited file and rewrites the index.
+      '-c',
+      'diff.autoRefreshIndex=false',
       'diff',
       '--relative',
       '--name-status',
