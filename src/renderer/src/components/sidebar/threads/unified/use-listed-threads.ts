@@ -52,6 +52,7 @@ import { isSectionKey } from './unified-thread-rows'
 import { threadAgentStatus, threadCornerMark, threadMark } from './thread-mark'
 import { threadDoneAt, threadSortTime } from './thread-sort'
 import { createPlainThreadHomesSelector } from './plain-thread-homes'
+import { useOfflineWslPlaces, useUnlistedOfflineWorkspaces } from './use-offline-wsl-places'
 import {
   changedClosedRecords,
   inWorkspaceOf,
@@ -435,18 +436,33 @@ export function useListedThreads(
     [workspaces, hasTabs, activeId, activeHostId, repoOf, noProject]
   )
   // A thread without a project has no heading to find it under, so its open tabs keep it listed.
+  const offlinePlaces = useOfflineWslPlaces(repos, projectGroups, openWorkspaces)
+  const { offlineWorkspaces, offlineCopies } = useUnlistedOfflineWorkspaces({
+    places: offlinePlaces,
+    groupBy,
+    workspaces: openWorkspaces,
+    repoOf,
+    active: activeWorkspaces,
+    current: currentWorkspace
+  })
   const shownWorkspaces = useMemo(
-    () => new Set(currentWorkspace ? [...plainHomes, currentWorkspace] : plainHomes),
-    [plainHomes, currentWorkspace]
+    () =>
+      new Set([
+        ...plainHomes,
+        ...offlineWorkspaces,
+        ...(currentWorkspace ? [currentWorkspace] : [])
+      ]),
+    [plainHomes, offlineWorkspaces, currentWorkspace]
   )
   const listedWorkspaces = useMemo(
     () => [
       ...new Set([
         ...placeholders.filter((worktree) => !isThreadHomeWorktree(worktree)),
+        ...offlineCopies,
         ...shownWorkspaces
       ])
     ],
-    [placeholders, shownWorkspaces]
+    [placeholders, offlineCopies, shownWorkspaces]
   )
   const visibleWorktrees = useMemo(
     () => [...activeWorkspaces.values(), ...workspaces],
@@ -476,6 +492,8 @@ export function useListedThreads(
     archived: shownArchived,
     workspaces: listedWorkspaces,
     shownWorkspaces,
+    offlinePlaces,
+    offlineCopies,
     namesHomeHosts,
     visibleWorktrees,
     emptyRepoIds,
