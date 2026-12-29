@@ -17,7 +17,7 @@ internal data class MobileWebShellAsset(val file: File, val contentType: String)
 /** Serve only a prebuilt manifest path map, never request-time path joins. TypeScript verifies bytes before activation; native uses an app-owned directory. */
 internal class MobileWebShellGeneration private constructor(
   val entries: Map<String, MobileWebShellAsset>,
-  val buildId: String?
+  val pageVersion: Int
 ) {
   companion object {
     fun load(directoryPath: String): MobileWebShellGeneration? {
@@ -56,7 +56,7 @@ internal class MobileWebShellGeneration private constructor(
         File(directory, MOBILE_WEB_SHELL_MANIFEST_NAME),
         MOBILE_WEB_SHELL_MANIFEST_CONTENT_TYPE
       )
-      return MobileWebShellGeneration(entries, root.opt("buildId") as? String)
+      return MobileWebShellGeneration(entries, root.opt("pageVersion") as? Int ?: 0)
     }
 
     /** Revalidate the schema across the TypeScript/native file boundary. */

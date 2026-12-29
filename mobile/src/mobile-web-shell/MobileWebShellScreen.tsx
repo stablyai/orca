@@ -424,7 +424,11 @@ export function MobileWebShellScreen({
           const parsed = parseMobileWebShellLoadState(event.nativeEvent)
           if (parsed?.state === 'failed') {
             openTarget.pageLost(parsed.offScreen === true)
-            reportShellFailure(parsed.reason, parsed.reclaimed === true)
+            if (parsed.reason === 'page-too-old') {
+              reportRouteUnsupported()
+            } else {
+              reportShellFailure(parsed.reason, parsed.reclaimed === true)
+            }
           } else if (parsed?.state === 'ready') {
             // Load completion proves only response commit; start waiting for the page’s own first paint here.
             reportDocumentLoaded()

@@ -1,4 +1,5 @@
 allowBuilds:
+  core-js: false
   esbuild: true
   # Its postinstall unpacks the prebuilt libsodium the native builds link.
   react-native-libsodium: true

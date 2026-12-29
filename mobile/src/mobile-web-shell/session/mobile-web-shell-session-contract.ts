@@ -48,7 +48,7 @@ export type MobileWebShellBlockedVerdict =
 
 // page-fault fails as itself only after paint, once per build: those bytes rendered, so Try again keeps the cache.
 export type MobileWebShellReportedFailure =
-  | MobileWebShellFailureReason
+  | Exclude<MobileWebShellFailureReason, 'page-too-old'>
   | 'host-profile-unreadable'
   | 'page-fault'
 

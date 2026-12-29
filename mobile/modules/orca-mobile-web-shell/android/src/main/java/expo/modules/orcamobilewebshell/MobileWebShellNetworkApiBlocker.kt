@@ -26,7 +26,7 @@ internal val MOBILE_WEB_SHELL_NETWORK_API_BLOCKER = """
 /** Where the page-script fallback serves the blocker. Reserved ahead of generation assets, like the chat visual frame. */
 internal const val MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH = "/orca-network-api-blocker.js"
 
-/** The unmodified page was tested down to Chromium 99. Older engines need a separate page build. */
+/** Keep the existing floor for providers without a verified older engine. */
 private const val MOBILE_WEB_SHELL_MIN_PAGE_SCRIPT_CHROMIUM = 99
 
 internal enum class MobileWebShellNetworkFence {
@@ -35,12 +35,12 @@ internal enum class MobileWebShellNetworkFence {
 
   /** The document's first script. Covers the main frame only; the CSP still fences every frame. */
   PAGE_SCRIPT,
-  HUAWEI_92_PAGE_SCRIPT,
+  PAGE_TOO_OLD,
   UNAVAILABLE
 }
 
 /** Query capability first. Vendor WebViews number packages apart from Chromium, so the fallback reads the UA's Chrome/ token. */
-internal fun mobileWebShellNetworkFence(context: Context): MobileWebShellNetworkFence {
+internal fun mobileWebShellNetworkFence(context: Context, pageVersion: Int = 0): MobileWebShellNetworkFence {
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
     return MobileWebShellNetworkFence.UNAVAILABLE
   }
@@ -49,24 +49,22 @@ internal fun mobileWebShellNetworkFence(context: Context): MobileWebShellNetwork
   }
   val userAgent = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
   val major = userAgent?.let { CHROME_MAJOR.find(it)?.groupValues?.get(1)?.toIntOrNull() }
-  return mobileWebShellPageScriptFence(
-    major, Build.VERSION.SDK_INT,
-    provider = { runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.packageName }.getOrNull() },
-    hasAssets = { HuaweiWebView92.isBundled(context.assets) }
-  )
+  return mobileWebShellPageScriptFence(major, Build.VERSION.SDK_INT, pageVersion) {
+    runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.packageName }.getOrNull()
+  }
 }
 
-/** Consult package metadata and assets only for the narrower fallback. */
 internal fun mobileWebShellPageScriptFence(
   major: Int?,
   sdk: Int,
-  provider: () -> String?,
-  hasAssets: () -> Boolean
+  pageVersion: Int,
+  provider: () -> String?
 ): MobileWebShellNetworkFence = when {
   major != null && major >= MOBILE_WEB_SHELL_MIN_PAGE_SCRIPT_CHROMIUM ->
     MobileWebShellNetworkFence.PAGE_SCRIPT
-  major == 92 && sdk >= 26 && provider() == "com.huawei.webview" && hasAssets() ->
-    MobileWebShellNetworkFence.HUAWEI_92_PAGE_SCRIPT
+  major == 92 && sdk >= 26 && provider() == "com.huawei.webview" ->
+    // Page 10 is the first desktop bundle built for Chromium 92, including its missing built-ins.
+    if (pageVersion >= 10) MobileWebShellNetworkFence.PAGE_SCRIPT else MobileWebShellNetworkFence.PAGE_TOO_OLD
   else -> MobileWebShellNetworkFence.UNAVAILABLE
 }
 
@@ -79,13 +77,11 @@ private val LEADING_DOCTYPE = Regex("^\uFEFF?\\s*<!doctype[^>]*>", RegexOption.I
 
 /** Make the blocker the document's first token after the doctype, so no comment or earlier script can precede it.
  * The parser opens html and head around it; the document's own <html> attributes still apply. */
-internal fun withMobileWebShellNetworkApiBlockerScript(document: ByteArray, huawei92: Boolean = false): ByteArray {
+internal fun withMobileWebShellNetworkApiBlockerScript(document: ByteArray): ByteArray {
   val html = document.toString(Charsets.UTF_8)
   val insertAt = LEADING_DOCTYPE.find(html)?.range?.last?.plus(1) ?: 0
   val tag = "<script src=\"$MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH\"></script>"
-  // A parse error in a polyfill must never prevent the blocker from running.
-  val compat = if (huawei92) "<script src=\"$HUAWEI_92_POLYFILLS_PATH\"></script>" else ""
-  return (html.substring(0, insertAt) + tag + compat + html.substring(insertAt)).toByteArray(Charsets.UTF_8)
+  return (html.substring(0, insertAt) + tag + html.substring(insertAt)).toByteArray(Charsets.UTF_8)
 }
 
 /** Requires DOCUMENT_START_SCRIPT; stable WebView has it from Chromium 101.
