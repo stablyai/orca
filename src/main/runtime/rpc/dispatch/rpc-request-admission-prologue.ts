@@ -45,6 +45,7 @@ import {
   teammateAgentRefusal
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
+import { memberTurnRefusal } from '../methods/bots/access/member-turn'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 
 const HOST_WINDOW_REFUSAL =
@@ -125,7 +126,21 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     }
     const admitted = { method, request, caller, params: parsedParams.value }
     if (callerScope.kind !== 'bot-share') {
-      return admitted
+      const refusal = memberTurnRefusal(runtime, method, admitted.params, {
+        ...options,
+        evidence: request.orchestrationCompatibilityEvidence
+      })
+      return refusal
+        ? refusal.then(
+            (refused) =>
+              refused
+                ? reject(
+                    errorResponse(request.id, meta, 'forbidden', refused.message, refused.data)
+                  )
+                : admitted,
+            (error) => reject(mapDispatcherError(request, meta, error))
+          )
+        : admitted
     }
     // Every teammate call, either tier: nothing it opens, focuses or drives lands on the host's window.
     // A browser call's bucket (`TEAMMATE_BROWSER_METHODS`) and list are decided once, here.

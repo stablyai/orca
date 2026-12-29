@@ -8,6 +8,7 @@ import type { BotGroupRoomOfSession } from '../../runtime/agent-session/lifecycl
 import { mailItemUids } from '../items/bot-item-report-fact'
 import type { BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { isRegisteredLookOpening } from '../look-around/bot-look-around-runtime'
+import { botMemberRefusal } from '../team-share/bot-member-refusal'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'
 import type { Bot } from '../../../shared/bot-types'
@@ -173,6 +174,12 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         : undefined
     },
     mailItemUids: (from) => mailItemUids(runtime.parts.orchestration.getOrchestrationDb(), from),
+    members: async (botId, sessionId, message) => {
+      const bot = bots.byId(botId)
+      const { membersInTurn } = await import('../../runtime/rpc/methods/bots/access/member-turn')
+      return bot ? membersInTurn(runtime, bot, sessionId, message) : []
+    },
+    admins: (botId) => botMemberRefusal(runtime, botId).data.admins,
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })

@@ -1,0 +1,185 @@
+// A turn of a shared bot that a team Member wrote in: the bot works in it as for anyone, but nothing in
+// it changes the bot. The bot is told so (`memberTurnLine`), and its own Orca commands are refused here.
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { Bot } from '#shared/bot-types'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { BotMemberRefusal } from '#shared/bots/sharing/bot-share-role'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { botMemberRefusal } from '../../../../../bots/team-share/bot-member-refusal'
+import {
+  memberMayCall,
+  TEAMMATE_ACCOUNT_WIDE,
+  teammateMethodClass
+} from '../../../../../bots/team-share/teammate-rules'
+import { workPersonOfAutomation } from '../../../../../bots/team-share/work-person'
+import { teammateOf, type BotTurnTeammate } from '../../../../../bots/turns/bot-turn-audience'
+import { sameSession } from '../../../../../bots/turns/bot-turn-for'
+import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
+import type { RpcMethod, RpcRequest, RpcStreamingMethod } from '../../../core'
+import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
+import { withCallerHome } from '../../automations/runs-in-caller-chat'
+import { readBotTurn } from '../../orchestration/messaging/bot-turn-read'
+
+/** The Members who wrote in the chat's running turn, or the one `opening` starts, by today's roles: not
+ *  whom its chat is merely for, as an Admin in a Member's chat is an Admin. */
+export async function membersInTurn(
+  runtime: OrcaRuntimeService,
+  { id: botId, shares }: Pick<Bot, 'id' | 'shares'>,
+  sessionId: string,
+  opening?: AgentJournalMessageItem
+): Promise<BotTurnTeammate[]> {
+  // Shared with no one, nor was when this chat began: nobody to look for.
+  const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+  if (!shares && !readBotConversationActsFor(runtime, root)?.actsFor.some(teammateOf)) {
+    return []
+  }
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const { turn } = await readBotTurn(runtime, db, sessionId, opening)
+  // Someone Orca can't name wrote in it: they may be whom the chat is for, so those count too.
+  const wrote = turn.askedBy.some((asker) => asker.kind === 'unknown')
+    ? turn.askers
+    : [...turn.askedBy, ...(turn.carried ?? [])]
+  const { shareRoles } = runtime.parts.bots.records
+  const people = wrote.flatMap((asker) => teammateOf(asker) ?? [])
+  return people.filter(
+    ({ accountId }, at) =>
+      people.findIndex((person) => person.accountId === accountId) === at &&
+      shareRoles.accessOf({ botId, accountId }) === 'member'
+  )
+}
+
+/** `bots.` methods no teammate's app calls that a bot's work needs, and that leave the bot as it is.
+ *  Any other is refused in a Member's turn, so a new one is until it is named here. */
+const BOT_WORK_METHODS: ReadonlySet<string> = new Set([
+  'bots.asks',
+  'bots.chats.close',
+  'bots.chats.open',
+  'bots.connectors',
+  'bots.items.add',
+  'bots.items.cancel',
+  'bots.items.comment',
+  'bots.items.done',
+  'bots.items.link',
+  'bots.items.list',
+  'bots.items.reassign',
+  'bots.items.set',
+  'bots.items.show',
+  'bots.work.forget',
+  'bots.work.list'
+])
+
+const AUTOMATION_WRITES: ReadonlySet<string> = new Set([
+  'automation.cancelRun',
+  'automation.create',
+  'automation.delete',
+  'automation.rerun',
+  'automation.runNow',
+  'automation.update'
+])
+
+type Method = Pick<RpcMethod | RpcStreamingMethod, 'name' | 'permission'>
+
+/** Whether a method changes a bot, its connectors, or this computer's accounts, settings or skills. */
+export function changesBot({ name, permission }: Method): boolean {
+  if (memberMayCall(name) || BOT_WORK_METHODS.has(name)) {
+    return false
+  }
+  return (
+    /^(bots|webhooks)\./.test(name) ||
+    // Gmail, Calendar and Drive are work; the accounts behind them are connectors.
+    (name.startsWith('google.') &&
+      (TEAMMATE_ACCOUNT_WIDE.has(name) || teammateMethodClass(name) !== 'refused')) ||
+    permission === 'accounts-admin' ||
+    permission === 'settings-write' ||
+    permission === 'skills-admin'
+  )
+}
+
+type MemberTurnCaller = Partial<RpcDispatchStreamingOptions> & {
+  evidence: RpcRequest['orchestrationCompatibilityEvidence']
+}
+
+type AutomationWrite = {
+  id?: string
+  automationId?: string
+  callerSessionId?: string
+  bot?: AutomationBotTarget
+  once?: Automation['once']
+  updates?: Pick<Partial<Automation>, 'bot' | 'once'>
+}
+
+type Refusal = { message: string; data: BotMemberRefusal }
+
+/** The refusal for a command a bot's chat runs in a Member's turn; null, with nothing read, for a call
+ *  that changes no bot or that a person makes. A session id names a chat only on its own host. */
+export function memberTurnRefusal(
+  runtime: OrcaRuntimeService,
+  method: Method,
+  params: unknown,
+  { evidence, ...transport }: MemberTurnCaller
+): Promise<Refusal | null> | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission parsed these with the method's own schema, and only the fields automation methods declare are read.
+  const write = (params ?? {}) as AutomationWrite
+  const automation = AUTOMATION_WRITES.has(method.name)
+  const sessionId = evidence?.agentSessionId ?? write.callerSessionId
+  return (automation || changesBot(method)) &&
+    sessionId &&
+    transport.pairedDeviceId === undefined &&
+    transport.plugin === undefined &&
+    isAgentRpcCaller(resolveRpcCallerIdentity(transport))
+    ? refusalInTurn(runtime, sessionId, automation ? write : null)
+    : null
+}
+
+async function refusalInTurn(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  write: AutomationWrite | null
+): Promise<Refusal | null> {
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
+  const members = bot ? await membersInTurn(runtime, bot, sessionId) : []
+  return !bot ||
+    members.length === 0 ||
+    (write && isMembersAutomation(runtime, bot.id, members, sessionId, write))
+    ? null
+    : botMemberRefusal(runtime, bot.id)
+}
+
+/** Whether every automation a call names is a Member's own, or a one-time wait of this chat: the bot's
+ *  way to finish what was asked. */
+function isMembersAutomation(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  members: readonly BotTurnTeammate[],
+  sessionId: string,
+  { id, automationId, bot, once, updates }: AutomationWrite
+): boolean {
+  const savedId = id ?? automationId
+  const saved = savedId === undefined ? null : runtime.showAutomation(savedId)
+  const named: Pick<Automation, 'bot' | 'once'>[] = saved
+    ? [saved, { ...saved, ...updates }]
+    : // As `automation.create` places it: with no chat named, one for this bot is this chat's.
+      [
+        {
+          once,
+          bot:
+            bot?.botId === botId
+              ? withCallerHome(runtime, sessionId, { chat: { sessionId }, ...bot })
+              : bot
+        }
+      ]
+  return named.every((entry) => {
+    const person = workPersonOfAutomation(runtime, entry.bot)
+    return (
+      (person !== 'owner' && members.some((member) => member.accountId === person.accountId)) ||
+      (entry.once !== undefined &&
+        entry.bot?.chat !== undefined &&
+        sameSession(entry.bot.chat.sessionId, sessionId))
+    )
+  })
+}

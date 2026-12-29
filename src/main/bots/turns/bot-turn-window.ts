@@ -167,6 +167,7 @@ export function readTurnWindow(
         ...carried
       ]),
       askedBy: requestTurnAskedBy(records, window, sends, typedByAnother),
+      ...(carried.length > 0 ? { carried } : {}),
       request: null,
       actingOnRequestId: requestIds[0] ?? null,
       requestIds,
@@ -237,6 +238,7 @@ export function readTurnWindow(
         ...carried
       ]),
       askedBy: distinctAskers(askedBy),
+      ...(carried.length > 0 ? { carried } : {}),
       request: requestTextOf(opener.item.body),
       actingOnRequestId: null,
       requestIds: [],
