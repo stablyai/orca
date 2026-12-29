@@ -39,7 +39,9 @@ export async function runPipelineCommand(
   runtime: OrcaRuntimeService,
   worktreeId: string,
   stage: Extract<PipelineDefinition['stages'][number], { type: 'command' }>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  /** Normal exit or a proven process-tree kill; never called when a cancelled tree may live on. */
+  onTerminated?: () => void
 ) {
   const workspace = await runtime.parts.catalog.showManagedTerminalWorkspace(`id:${worktreeId}`)
   const root = await realpath(windowsFsPath(workspace.path))
@@ -123,7 +125,8 @@ export async function runPipelineCommand(
         timeoutMs: Math.min(stage.timeoutMin * 60_000, 2_147_483_647),
         signal,
         maxOutputBytes: 64 * 1024,
-        terminationBarrier: termination ?? 'wait-for-posix-group'
+        terminationBarrier: termination ?? 'wait-for-posix-group',
+        ...(onTerminated ? { onChildTerminated: onTerminated } : {})
       },
       'tail'
     )

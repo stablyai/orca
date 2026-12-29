@@ -15,7 +15,7 @@ import {
 } from '#shared/rpc-contract/pipelines/pipeline-params'
 import { withPipelineApproved } from '#shared/pipelines/pipeline-trust'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
-import { updateStoreUIWithHookTrust } from '../../../client/mutate-trusted-orca-hooks'
+import { updateStoreTrustedOrcaHooks } from '../../../client/mutate-trusted-orca-hooks'
 import { runManualPipeline } from '../../../orchestration/pipelines/manual-pipeline'
 import { pipelineRuns } from '../../../orchestration/pipelines/store/pipeline-store-client'
 import { pipelineDriver } from '../../../orchestration/pipelines/pipeline-driver'
@@ -93,15 +93,9 @@ export const PIPELINE_METHODS = [
       }
       const store = runtime.parts.host.requireStore()
       // Durable before success: a failed save rolls the approval back instead of losing it on restart.
-      await updateStoreUIWithHookTrust(store, {
-        trustedOrcaHooks: withPipelineApproved(
-          store.getUI?.().trustedOrcaHooks ?? {},
-          selected.id,
-          id,
-          hash,
-          fullAccess
-        )
-      })
+      await updateStoreTrustedOrcaHooks(store, (current) =>
+        withPipelineApproved(current, selected.id, id, hash, fullAccess)
+      )
       return { approved: true, hash }
     }
   }),

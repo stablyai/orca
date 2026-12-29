@@ -27,9 +27,36 @@ Without `--repo`, local catalog commands use the enclosing Orca repository when 
 
 ## Run manually
 
+This definition uses only stages that manual execution supports:
+
+```yaml
+version: 1
+id: implement-and-test
+name: Implement and test
+inputs:
+  task:
+    type: string
+    required: true
+stages:
+  - id: dev
+    type: agent
+    needs: []
+    agent: claude
+    model: sonnet
+    effort: high
+    permission: accept-edits
+    worktree: current
+    prompt: 'Implement {{inputs.task}}'
+  - id: tests
+    type: command
+    needs: [dev]
+    run: pnpm check:changed
+    timeoutMin: 10
+```
+
 ```sh
-orca pipeline run dev-review --worktree current --input task=fix-login
-orca pipeline run dev-review --worktree current --dry-run --json
+orca pipeline run implement-and-test --worktree current --input task=fix-login
+orca pipeline run implement-and-test --worktree current --input task=fix-login --dry-run --json
 orca pipeline runs
 orca pipeline status <run-id> --json
 orca pipeline cancel <run-id>
@@ -49,9 +76,9 @@ Restart recovery preserves accepted worker Dispatches and their mutation receipt
 
 The driver runs on the runtime owning the repository. For served SSH or `runtime:` repositories, pass `--environment` and an explicit workspace on that host. Legacy `ssh:` registrations are refused. WSL commands use the selected guest environment and existing process-group termination.
 
-## Example
+## Full-format example
 
-The full-format example below includes future execution features. For a runnable pipeline, use only agent and command stages, omit `limits`, `onFailure` and `output`, and use only the manual trigger.
+This example shows every stage type and is validated but not executable in this release; see [Run manually](#run-manually) for a runnable definition.
 
 ```yaml
 version: 1

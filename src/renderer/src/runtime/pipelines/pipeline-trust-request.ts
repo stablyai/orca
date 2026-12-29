@@ -1,5 +1,6 @@
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { pipelineSchema } from '#shared/pipelines/pipeline-schema'
 
 export function isPipelineTrustRequest(
@@ -22,14 +23,50 @@ export function isPipelineTrustRequest(
   )
 }
 
+type PipelineTrustEvent = Extract<RuntimeClientEvent, { type: 'pipelineTrustRequested' }>
+type PendingTrust = { request: PipelineTrustEvent; environmentId?: string }
+
+// A request that arrives behind another modal waits for it to close instead of being dropped.
+const MAX_PENDING_TRUST = 8
+const pending: PendingTrust[] = []
+let unsubscribe: (() => void) | null = null
+
+function openNextPipelineTrust(): void {
+  if (useAppStore.getState().activeModal !== 'none') {
+    return
+  }
+  const next = pending.shift()
+  if (next) {
+    useAppStore.getState().openModal('confirm-orca-yaml-hooks', {
+      pipelineTrust: next.request,
+      environmentId: next.environmentId
+    })
+  }
+  if (!pending.length) {
+    unsubscribe?.()
+    unsubscribe = null
+  }
+}
+
+/** Shows a pipeline trust review now, or once the open modal closes. */
+export function showPipelineTrust(request: PipelineTrustEvent, environmentId?: string): void {
+  const same = (entry: PendingTrust) =>
+    entry.environmentId === environmentId &&
+    entry.request.repo === request.repo &&
+    entry.request.pipelineId === request.pipelineId &&
+    entry.request.hash === request.hash
+  if (!pending.some(same)) {
+    pending.push({ request, environmentId })
+    pending.splice(0, Math.max(0, pending.length - MAX_PENDING_TRUST))
+  }
+  unsubscribe ??= subscribeAppStoreKeys(['activeModal'], openNextPipelineTrust)
+  openNextPipelineTrust()
+}
+
 export function pipelineTrust(event: RuntimeClientEvent, environmentId?: string): boolean {
   if (event.type !== 'pipelineTrustRequested') {
     return false
   }
-  if (useAppStore.getState().activeModal === 'none') {
-    useAppStore
-      .getState()
-      .openModal('confirm-orca-yaml-hooks', { pipelineTrust: event, environmentId })
-  }
+  showPipelineTrust(event, environmentId)
   return true
 }

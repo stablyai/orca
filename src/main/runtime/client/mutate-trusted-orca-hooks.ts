@@ -186,6 +186,18 @@ export function mutateStoreTrustedOrcaHooks(
   })
 }
 
+/** Computes the next trust map from the one current when this durable write runs, not when it was queued. */
+export function updateStoreTrustedOrcaHooks(
+  store: HookTrustStore,
+  next: (current: PersistedTrustedOrcaHooks) => PersistedTrustedOrcaHooks
+): Promise<PersistedUIState> {
+  return runDurableUIUpdate(store, (ui) => {
+    const current = ui.trustedOrcaHooks ?? {}
+    const updated = next(current)
+    return updated === current ? null : { trustedOrcaHooks: updated }
+  })
+}
+
 export function updateStoreUIWithHookTrust(
   store: HookTrustStore,
   updates: Partial<PersistedUIState>

@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { ModalBoundary } from '@/app-shell/root-surfaces/app-root-surface-boundaries'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStore } from '@/store/index'
-import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isPipelineTrustRequest } from '@/runtime/pipelines/pipeline-trust-request'
+import {
+  isPipelineTrustRequest,
+  showPipelineTrust
+} from '@/runtime/pipelines/pipeline-trust-request'
 import { PipelineTrustDialog } from './PipelineTrustDialog'
 
 const OrcaYamlTrustDialog = lazy(() => import('./OrcaYamlTrustDialog'))
@@ -17,12 +18,7 @@ export function OrcaYamlTrustDialogHost(): React.JSX.Element | null {
   )
   const data = useAppStoreKey('modalData')
   useEffect(
-    () =>
-      window.api.runtime.onPipelineTrustRequested?.((request) => {
-        if (useAppStore.getState().activeModal === 'none') {
-          appStoreActions.openModal('confirm-orca-yaml-hooks', { pipelineTrust: request })
-        }
-      }),
+    () => window.api.runtime.onPipelineTrustRequested?.((request) => showPipelineTrust(request)),
     []
   )
   const request = data.pipelineTrust

@@ -20,6 +20,7 @@ import type {
 const drivers = new WeakMap<OrchestrationDb, PipelineDriver>()
 const ACTIVE = new Set<PipelineStageStatus>(['starting', 'running'])
 const ENDED = new Set<PipelineStageStatus>(['completed', 'failed', 'cancelled'])
+const WORKER_ENDED_UNFINISHED = 'The stage worker ended without completing its Task'
 
 export function pipelineDriver(
   runtime: OrcaRuntimeService,
@@ -44,6 +45,8 @@ export class PipelineDriver {
   private readonly queued = new Set<string>()
   private readonly busy = new Map<string, Promise<void>>()
   private readonly commands = new Map<string, AbortController>()
+  /** Runs whose cancelled command may have left processes behind; they stay cancelling. */
+  private readonly unconfirmedCommandStops = new Set<string>()
   private closed = false
   private restoration: Promise<void> | undefined
 
@@ -196,6 +199,11 @@ export class PipelineDriver {
   }
 
   private async cancelActive(runId: string): Promise<void> {
+    if (this.unconfirmedCommandStops.has(runId)) {
+      throw new Error(
+        'Command termination is unconfirmed; its processes may still run in the workspace'
+      )
+    }
     const stages = await this.runs.stages(runId)
     for (const stage of stages) {
       if (!(await this.stopAcceptedWorker(stage))) {
@@ -235,6 +243,10 @@ export class PipelineDriver {
       const task = this.db.tasks.getTask(stage.task_id)
       if (ACTIVE.has(stage.status) && settledTask(task)) {
         await this.setStage(stage, task.status, { result: task.result })
+      } else if (stage.status === 'running' && this.workerEndedUnfinished(stage)) {
+        // The accepted Dispatch is kept; the stage fails rather than dispatching again.
+        this.db.taskStatus.updateTaskStatus(stage.task_id, 'failed', WORKER_ENDED_UNFINISHED)
+        await this.setStage(stage, 'failed', { reason: WORKER_ENDED_UNFINISHED })
       }
     }
     this.drainRunMail(runId)
@@ -254,6 +266,17 @@ export class PipelineDriver {
         this.queued.add(runId)
       }
     }
+  }
+
+  /** The stage's worker Dispatch ended while its Task is still open, so nothing will finish it. */
+  private workerEndedUnfinished(stage: PipelineStageRow): boolean {
+    const dispatch = this.db.dispatches.getDispatchContext(stage.task_id)
+    return Boolean(
+      dispatch &&
+      dispatch.status !== 'pending' &&
+      dispatch.status !== 'dispatched' &&
+      this.db.workerDispatches.getWorkerDispatch(dispatch.id)
+    )
   }
 
   /** Workers' completion mail wakes the driver; its contents are already on their Tasks. */
@@ -365,8 +388,19 @@ export class PipelineDriver {
       maxDepth: 1
     })
     await this.setStage(stage, 'running')
+    let terminated = false
+    let exited = false
     try {
-      const outcome = await runPipelineCommand(this.runtime, worktreeId, spec, controller.signal)
+      const outcome = await runPipelineCommand(
+        this.runtime,
+        worktreeId,
+        spec,
+        controller.signal,
+        () => {
+          terminated = true
+        }
+      )
+      exited = true
       if (this.closed || (await this.runs.requireRun(runId)).status === 'cancelling') {
         return
       }
@@ -382,6 +416,10 @@ export class PipelineDriver {
       await this.setStage(stage, 'failed', { error: message })
     } finally {
       this.commands.delete(runId)
+      // A rejected start spawned nothing; only a resolved run can leave a tree behind.
+      if (controller.signal.aborted && exited && !terminated) {
+        this.unconfirmedCommandStops.add(runId)
+      }
     }
   }
 }
