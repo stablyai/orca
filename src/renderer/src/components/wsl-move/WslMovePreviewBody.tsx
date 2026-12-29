@@ -64,10 +64,10 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
   const isOffline = useAppStoreKey('wslBridgeOffline')
   const wayBack = useWslBridgeWayBack()
   const [lastCounts, setLastCounts] = React.useState<WslMoveCounts | null>(props.counts)
-  if (props.counts && props.counts !== lastCounts) {
-    setLastCounts(props.counts)
-  } else if (selected.length === 0 && lastCounts !== null) {
-    setLastCounts(null)
+  // One target per render: two competing setters would never settle (React #301).
+  const nextCounts = selected.length === 0 ? null : (props.counts ?? lastCounts)
+  if (nextCounts !== lastCounts) {
+    setLastCounts(nextCounts)
   }
   // Keep previous counts dimmed while re-checking the selection so the project list doesn't bounce.
   const shownCounts =
@@ -91,7 +91,7 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
         <p data-testid="wsl-move-chats-stay">{wslMoveChatsStayCopy(t)}</p>
         <Collapse
           open={Boolean(preview?.outcome === 'ready' && preview.browserLoginsNotCarried)}
-          className="!mt-0"
+          className="-mt-3 flow-root"
         >
           {preview?.outcome === 'ready' && preview.browserLoginsNotCarried ? (
             <p className="pt-3" data-testid="wsl-move-browser-logins">
@@ -101,7 +101,7 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
         </Collapse>
         <Collapse
           open={Boolean(preview?.outcome === 'ready' && preview.relayedPhonesLoseProjects)}
-          className="!mt-0"
+          className="-mt-3 flow-root"
         >
           <p className="pt-3" data-testid="wsl-move-relayed-phones">
             {wslMoveRelayedPhonesCopy(t)}
@@ -132,7 +132,7 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 )
               })}
             </ul>
-            <Collapse open={Boolean(shownCounts)} className="!mt-0">
+            <Collapse open={Boolean(shownCounts)} className="-mt-1.5 flow-root">
               {shownCounts ? (
                 <div
                   className={cn(
@@ -148,13 +148,13 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
           </div>
         ) : null}
         <WslMoveNotMovingList lines={props.notMoving} distro={distro} onRepair={props.onRepair} />
-        <Collapse open={preview === null && selected.length > 0} className="!mt-0">
+        <Collapse open={preview === null && selected.length > 0} className="-mt-3 flow-root">
           <div className="flex items-center gap-2 pt-3 text-xs text-muted-foreground">
             <LoadingSpinner className="size-3.5" />
             {t('wslMove.preview.checking', 'Checking the selected projects…')}
           </div>
         </Collapse>
-        <Collapse open={preview?.outcome === 'refused'} className="!mt-0">
+        <Collapse open={preview?.outcome === 'refused'} className="-mt-3 flow-root">
           {preview?.outcome === 'refused' ? (
             <div className="space-y-3 pt-3">
               <div className="space-y-1 text-destructive" role="alert">
@@ -171,7 +171,7 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
             </div>
           ) : null}
         </Collapse>
-        <Collapse open={blockers.length > 0} className="!mt-0">
+        <Collapse open={blockers.length > 0} className="-mt-3 flow-root">
           <div className="pt-3">
             <WslMoveBlockerList blockers={blockers} onSkip={props.onSkip} />
           </div>

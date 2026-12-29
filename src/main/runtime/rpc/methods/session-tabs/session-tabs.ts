@@ -29,6 +29,7 @@ import {
   SESSION_TABS_UNSUBSCRIBE_ALL_METHOD
 } from './session-tabs-unsubscribe'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const SESSION_TAB_METHODS = [
   SESSION_TAB_LIST_METHOD,
@@ -38,7 +39,7 @@ export const SESSION_TAB_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
-    handler: async (_params, context) => {
+    handler: async (_params, context): Promise<RpcResultByMethod['session.tabs.listAll']> => {
       await prepareStructuredTabsIfSupported(context)
       return listSessionTabsInventory(context)
     }
@@ -79,7 +80,7 @@ export const SESSION_TAB_METHODS = [
       // Safe without a version check: any other release of this key runs our cleanup first, which latches `released`.
       const release = (): void => {
         if (!released && subscriptionId) {
-          runtime.cleanupSubscription(subscriptionId)
+          runtime.parts.events.subscriptions.cleanup(subscriptionId)
         } else {
           released = true
           stopReprojecting()
@@ -96,7 +97,7 @@ export const SESSION_TAB_METHODS = [
           ORCA_SIDEBAR_INPUTS_IS_MAIN && clientKind === 'mobile' && !watching
             ? runtime.parts.sidebar.sidebarFacts?.readAndHoldPhoneSession(worktreeId, callerScope)
             : undefined
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           subscriptionId,
           () => {
             if (released) {

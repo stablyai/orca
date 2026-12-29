@@ -94,21 +94,20 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
       )
     }
     this.acquiring.add(id)
+    let launch: ZcodeStructuredResolvedLaunch | undefined
     let session: ZcodeStructuredSession | undefined
     try {
-      const launch = await this.deps.resolveLaunch({
+      launch = await this.deps.resolveLaunch({
         identity: input.identity,
         spawnToken: input.spawnToken,
         accountFence: input.accountFence,
         targetAccount: input.targetAccount
       })
       if (input.signal?.aborted) {
-        await launch.release?.()
         throw new providerErrors.AgentSessionPreSpawnError(new Error('ZCode closed while starting'))
       }
       const sink = input.events && providerTimelineSink(input.events)
       if (!sink || !input.events) {
-        await launch.release?.()
         throw new providerErrors.AgentSessionPreSpawnError(
           new Error('ZCode structured chat requires the shared timeline sink')
         )
@@ -144,6 +143,7 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
       }
     } catch (error) {
       if (!session) {
+        await launch?.release?.().catch(() => undefined)
         throw error instanceof providerErrors.AgentSessionPreSpawnError
           ? error
           : new providerErrors.AgentSessionPreSpawnError(error)

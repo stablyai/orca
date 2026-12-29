@@ -63,7 +63,7 @@ export class HostPaneLookup {
     timeoutMs?: number
   ): Promise<RuntimeMobileSessionTabsResult> {
     const hintParams = hostActivationResumeHintParams(intent, this.options.resumeHintForUserOpen)
-    return call<RuntimeMobileSessionTabsResult>(
+    return call(
       'session.tabs.activate',
       {
         worktree: toRuntimeWorktreeSelector(worktreeId),
@@ -88,7 +88,7 @@ export class HostPaneLookup {
       environmentId: this.environmentId,
       worktreeId,
       load: async () => ({
-        snapshot: await call<RuntimeMobileSessionTabsResult>(
+        snapshot: await call(
           'session.tabs.list',
           { worktree: toRuntimeWorktreeSelector(worktreeId) },
           timeoutMs
@@ -114,10 +114,10 @@ export class HostPaneLookup {
       return null
     }
     try {
-      const resolved = await this.hostCalls.callOptional<{ terminal: RuntimeTerminalResolvePane }>(
-        'terminal.resolvePane',
-        { paneKey: `${hostTabId}:${leafId}`, worktreeId }
-      )
+      const resolved = await this.hostCalls.callOptional('terminal.resolvePane', {
+        paneKey: `${hostTabId}:${leafId}`,
+        worktreeId
+      })
       // Why: wire data; an answer without a pane must read as unresolved, not throw past this catch.
       return resolved.terminal ?? null
     } catch (error) {
@@ -140,10 +140,7 @@ export class HostPaneLookup {
     }
     let terminal: RuntimeTerminalResolvePane
     try {
-      const resolved = await call<{ terminal: RuntimeTerminalResolvePane }>(
-        'terminal.resolvePane',
-        { paneKey, worktreeId }
-      )
+      const resolved = await call('terminal.resolvePane', { paneKey, worktreeId })
       terminal = resolved.terminal
     } catch (error) {
       const message = runtimeTerminalErrorMessage(error)
@@ -199,9 +196,10 @@ export class HostPaneLookup {
           return false
         }
       }
-      const resolved = await this.hostCalls.callForRecovery<{
-        terminal?: RuntimeTerminalResolvePane
-      }>('terminal.resolvePane', { paneKey: `${paneTabId}:${leafId}`, worktreeId })
+      const resolved = await this.hostCalls.callForRecovery('terminal.resolvePane', {
+        paneKey: `${paneTabId}:${leafId}`,
+        worktreeId
+      })
       const pane = resolved.terminal
       return (
         pane?.handle === exitedHandle &&

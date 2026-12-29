@@ -259,7 +259,7 @@ export function NewWorkspaceComposerProjectSection({
                 describedBy={projectDescriptionId}
               />
             )}
-            <Collapse open={!startPage && Boolean(projectError)} className="!mt-0">
+            <Collapse open={!startPage && Boolean(projectError)} className="-mt-1 flow-root">
               {projectError && !startPage ? (
                 <p
                   id={projectDescriptionId}
@@ -307,7 +307,10 @@ export function NewWorkspaceComposerProjectSection({
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
             />
-            <Collapse open={!startPage && Boolean(ephemeralVmRecipeError)} className="!mt-0">
+            <Collapse
+              open={!startPage && Boolean(ephemeralVmRecipeError)}
+              className="-mt-1 flow-root"
+            >
               {ephemeralVmRecipeError && !startPage ? (
                 <p className="pt-1 whitespace-pre-line text-[11px] text-destructive">
                   {ephemeralVmRecipeError}
@@ -319,7 +322,7 @@ export function NewWorkspaceComposerProjectSection({
       </div>
       <Collapse
         open={!startPage && !shouldShowRunTargetPicker && Boolean(ephemeralVmRecipeError)}
-        className="!mt-0"
+        className="-mt-1 flow-root"
       >
         {!startPage && !shouldShowRunTargetPicker && ephemeralVmRecipeError ? (
           <p className="pt-1 whitespace-pre-line text-2xs text-destructive">
@@ -329,7 +332,7 @@ export function NewWorkspaceComposerProjectSection({
       </Collapse>
       <Collapse
         open={Boolean(!startPage && selectedRepoRequiresConnection && selectedRepoConnectionId)}
-        className="!mt-0"
+        className="-mt-1 flow-root"
       >
         <div className="pt-1">
           <div

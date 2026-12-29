@@ -38,8 +38,12 @@ const actsForDb = {
   }
 } as unknown as OrchestrationDb
 const sources = {
-  getOrchestrationDb: () => actsForDb,
-  getExistingOrchestrationDb: () => actsForDb,
+  parts: {
+    orchestration: {
+      getOrchestrationDb: () => actsForDb,
+      getExistingOrchestrationDb: () => actsForDb
+    }
+  },
   listAutomationRuns: () => [],
   showAutomation: () => {
     throw new Error('gone')

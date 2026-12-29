@@ -191,7 +191,8 @@ async function settleAttempt(
     verdict = await run()
   } catch (error) {
     if (!(error instanceof FirstWorkWorkspaceReplacedError)) {
-      console.warn('[auto-branch-rename] rename attempt failed:', error)
+      // Any exception text here may quote generation output; keep the log fixed.
+      console.warn('[auto-branch-rename] rename attempt failed')
     }
     verdict = {
       outcome:

@@ -1,0 +1,150 @@
+// A teammate setting a shared bot up in Teams signs in as themselves. The owner's own route would link
+// them to the owner's account, so no call of theirs may ever reach it.
+import { beforeEach, expect, it } from 'vitest'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
+import type { RpcContext } from '../runtime/rpc/core'
+import { BOT_CONNECT_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-connect'
+import { BOT_TEAMS_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-teams'
+
+const ACME = '00000001-0000-4000-8000-000000000000'
+const TEAMS = `${CONNECTOR_PATHS.bots}/scout/teams`
+const PAGE = { authorizeUrl: 'https://sign-in.example/start', expiresAt: 9 }
+const OWNER = undefined
+const BO = { kind: 'bot-share', accountId: 'bo', botId: 'scout' }
+const CY = { ...BO, accountId: 'cy' }
+// Cy's workspace as others see it: they act as themselves there.
+const BO_AT_CY = { ...CY, viewedBy: { accountId: 'bo' } }
+const OWNER_AT_CY = { ...CY, viewedBy: 'owner' }
+
+let features: Set<string>
+let asked: string[]
+let answers: Record<string, object>
+
+beforeEach(() => {
+  features = new Set(['teams', 'teams.teammateSetup'])
+  asked = []
+  answers = {
+    [`${CONNECTOR_PATHS.github}/connect`]: { ok: true, value: PAGE },
+    [`${TEAMS}/setup`]: { ok: true, value: PAGE },
+    [`${TEAMS}/teammate-setup`]: { ok: true, value: PAGE }
+  }
+})
+
+const cloud = {
+  signedInAccount: () => 'ada',
+  origin: () => 'https://connect.example',
+  cloudFeatures: () => features,
+  withConnection: (run: () => Promise<unknown>) => run(),
+  call: async (path: string) => {
+    asked.push(path)
+    return answers[path]
+  }
+}
+
+function call(name: string, params: object, callerScope: object | undefined): Promise<unknown> {
+  const records = { assertEnabled: () => {}, list: () => [], update: async () => null }
+  const bots = {
+    getConnectorCloud: () => cloud,
+    notifyConnectorStatusChanged: () => {},
+    records
+  }
+  const runtime = { parts: { bots } }
+  const methods = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS]
+  const method = methods.find((entry) => entry.name === name)!
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
+  const parsed = method.params?.parse(params) as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only this much of the context.
+  return Promise.resolve(method.handler(parsed, { runtime, callerScope } as unknown as RpcContext))
+}
+const setUp = (who: object | undefined, more: object = {}) =>
+  call('bots.teams.setUp', { botId: 'scout', ...more }, who)
+
+it('starts a teammate’s setup only on the teammates’ route, whatever they send', async () => {
+  // Without returnTo too: the page is never the owner's computer's.
+  expect(await setUp(BO)).toMatchObject({ ok: true, value: PAGE })
+  expect(asked).toEqual([`${TEAMS}/teammate-setup`])
+
+  // An older cloud: its bare 404, or no such feature. It can't be done yet, and nothing else is tried.
+  const notYet = { ok: false, error: 'owner_sets_up' }
+  answers[`${TEAMS}/teammate-setup`] = { ok: false, status: 404, error: null }
+  expect(await setUp(BO)).toEqual(notYet)
+  features = new Set(['teams'])
+  expect(await setUp(BO)).toEqual(notYet)
+  expect(await call('bots.teams.offered', {}, BO)).toEqual({
+    ok: true,
+    value: { ownerSetsUp: true }
+  })
+  expect(asked).toEqual([`${TEAMS}/teammate-setup`, `${TEAMS}/teammate-setup`])
+
+  expect(await setUp(OWNER, { returnTo: 'client' })).toMatchObject({ ok: true })
+  expect(asked.at(-1)).toBe(`${TEAMS}/setup`)
+  await call('bots.connect.cancel', { source: 'teams' }, OWNER)
+})
+
+it('ends a teammate’s sign-in only for the teammate who began it', async () => {
+  const redeemPath = `${CONNECTOR_PATHS.teams}/connect/redeem`
+  const company = { companyId: ACME, state: 'review', since: 5, needsOwner: true }
+  const actionUrl = 'https://admin.example/only-for-the-owner'
+  const teamsSetup = { botId: 'scout', company: { ...company, actionUrl } }
+  const linked = { identity: { userId: 'u7', name: '', handle: '' }, install: 'none' }
+  answers[redeemPath] = { ok: true, value: { ...linked, teamsSetup } }
+  const result = 'r'.repeat(43)
+  const redeem = (who: object) => call('bots.teams.redeem', { botId: 'scout', result }, who)
+  const expired = { ok: false, error: 'expired' }
+
+  await setUp(BO)
+  expect(await redeem(CY)).toEqual(expired)
+  expect(await call('bots.connect.redeem', { source: 'teams', result }, OWNER)).toEqual(expired)
+  await call('bots.teams.cancel', { botId: 'scout' }, CY)
+  await call('bots.connect.cancel', { source: 'teams' }, OWNER)
+  expect(asked).not.toContain(redeemPath)
+  expect(await redeem(BO)).toEqual({
+    ok: true,
+    value: { ...linked, teamsSetup: { botId: 'scout', company } }
+  })
+  expect(await redeem(BO)).toEqual(expired)
+
+  // A view of the teammate's own workspace makes nobody them.
+  await setUp(CY)
+  asked = []
+  for (const viewer of [BO_AT_CY, OWNER_AT_CY]) {
+    expect(await redeem(viewer)).toEqual(expired)
+    await call('bots.teams.cancel', { botId: 'scout' }, viewer)
+  }
+  expect(asked).toEqual([])
+  await call('bots.teams.cancel', { botId: 'scout' }, CY)
+
+  // One at a time: another teammate waits, the same one starts anew, and the owner goes first.
+  await setUp(BO)
+  asked = []
+  expect(await setUp(CY)).toEqual({ ok: false, error: 'sign_in_busy' })
+  expect(asked).toEqual([])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a started trip's answer.
+  const { value } = (await setUp(BO)) as { value: { tripId: string } }
+  const endFor = (who: object) =>
+    call('bots.teams.wait', { botId: 'scout', tripId: value.tripId }, who)
+  expect(await endFor(CY)).toEqual({ state: 'done', result: expired })
+  // The owner's that never started takes nothing away; once it has, the teammate's own window is told.
+  const told = endFor(BO)
+  answers[`${TEAMS}/setup`] = { ok: false, status: 429, error: 'rate_limited' }
+  expect(await setUp(OWNER, { returnTo: 'client' })).toMatchObject({ ok: false })
+  expect(await setUp(CY)).toEqual({ ok: false, error: 'sign_in_busy' })
+  answers[`${TEAMS}/setup`] = { ok: true, value: PAGE }
+  expect(await setUp(OWNER, { returnTo: 'client' })).toMatchObject({ ok: true })
+  const replaced = { ok: false, error: 'sign_in_replaced' }
+  expect(await told).toEqual({ state: 'done', result: replaced })
+  // Asked again after a dropped connection, it still says why.
+  expect(await endFor(BO)).toEqual({ state: 'done', result: replaced })
+  expect(await setUp(BO)).toEqual({ ok: false, error: 'sign_in_busy' })
+  await call('bots.connect.cancel', { source: 'teams' }, OWNER)
+
+  // The cloud keeps one sign-in per account, so the owner's for another service counts too.
+  const github = { source: 'github', switchAccount: false, returnTo: 'client' }
+  expect(await call('bots.connect.start', github, OWNER)).toMatchObject({ ok: true })
+  expect(await setUp(BO)).toEqual({ ok: false, error: 'sign_in_busy' })
+  await call('bots.connect.cancel', { source: 'github' }, OWNER)
+
+  await setUp(BO)
+  await call('bots.teams.cancel', { botId: 'scout' }, BO)
+  expect(await redeem(BO)).toEqual(expired)
+})

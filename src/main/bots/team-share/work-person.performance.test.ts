@@ -52,8 +52,12 @@ it('classes any number of chats, Dispatches and workspaces in three statements',
     )
   }
   const sources = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      }
+    },
     listAutomationRuns: () => [],
     showAutomation: () => {
       throw new Error('gone')

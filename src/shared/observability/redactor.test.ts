@@ -198,6 +198,7 @@ describe('redactor — server-mode path redaction', () => {
         'worktree.path': 'C:\\Users\\alice\\orca\\private-app',
         targetPath: '\\\\wsl$\\Ubuntu\\home\\alice\\repo',
         socketPath: '/tmp/orca-alice/daemon.sock',
+        'repo.maintenance_key': 'local::/Users/alice smith/secret-repo/.git',
         'git.common_dir_hash': 'a1b2c3d4e5f67890',
         endpoint: 'https://orca.dev/v1/feedback',
         note: "ENOENT '/Users/alice/My Projects/secret-repo/file.ts' via file:///Users/alice/repo and ~/secrets/key and C:/Users/alice/repo and %USERPROFILE%\\orca"
@@ -220,6 +221,7 @@ describe('redactor — server-mode path redaction', () => {
         'worktree.path': '[redacted:path]',
         targetPath: '[redacted:path]',
         socketPath: '[redacted:path]',
+        'repo.maintenance_key': '[redacted:path]',
         'git.common_dir_hash': 'a1b2c3d4e5f67890',
         endpoint: 'https://orca.dev/v1/feedback'
       }
@@ -437,6 +439,61 @@ describe('redactor — AWS access key IDs', () => {
       'region ASIA, label ASIAN1234567890123456, prefix MYASIA0123456789ABCD and AKIA123'
     ]
   ])('redacts AKIA and ASIA access key IDs without touching lookalikes %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+    expect(redactProviderTokens(input)).toBe(expected)
+  })
+})
+
+describe('redactor — GitLab personal access tokens', () => {
+  const classic = ['glpat', 'a1B2c3D4e5F6g7H8i9J0'].join('-')
+  const trailingHyphen = ['glpat', 'a1B2c3D4e5F6g7H8i9J-'].join('-')
+  const trailingUnderscore = ['glpat', 'a1B2c3D4e5F6g7H8i9J_'].join('-')
+  const digitless = ['glpat', 'AbCdEfGhIjKlMnOpQrSt'].join('-')
+  const lowerWithDigits = ['glpat', 'abcdefghij123456789-'].join('-')
+  const routable = ['glpat', 'c29tZXBheWxvYWR0aGF0aXNyb3V0YWJsZQ.01.120abcdef'].join('-')
+  const placeholder = ['glpat', 'your-token-goes-here-now'].join('-')
+  const upperPlaceholder = ['glpat', 'YOUR_TOKEN_GOES_HERE_NOW'].join('-')
+
+  it.each([
+    [`gitlab token ${classic} failed`, 'gitlab token [redacted:gitlab-token] failed'],
+    [
+      `ending in hyphen ${trailingHyphen} or underscore ${trailingUnderscore}.`,
+      'ending in hyphen [redacted:gitlab-token] or underscore [redacted:gitlab-token].'
+    ],
+    [
+      `digitless ${digitless} and lowercase-digit ${lowerWithDigits}`,
+      'digitless [redacted:gitlab-token] and lowercase-digit [redacted:gitlab-token]'
+    ],
+    [`routable ${routable}. Retry`, 'routable [redacted:gitlab-token]. Retry'],
+    [
+      `prefix _${classic} foo-${classic} --${classic} suffix`,
+      'prefix _[redacted:gitlab-token] foo-[redacted:gitlab-token] --[redacted:gitlab-token] suffix'
+    ],
+    [
+      `glpat-dev glpat-short-123 my${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`,
+      `glpat-dev glpat-short-123 my${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`
+    ]
+  ])(
+    'redacts classic and routable GitLab PATs without touching placeholders or lookalikes %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor - Google API keys', () => {
+  const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+  const prose = `short AIzaShort123 prefix my${key} long ${key}X`
+  it.each([
+    [
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${key}`,
+      'https://generativelanguage.googleapis.com/v1beta/models?key=[redacted:google-api-key]'
+    ],
+    [prose, prose]
+  ])('redacts Google/Gemini API keys without touching lookalikes %#', (input, expected) => {
     expect(redactString(input)).toBe(expected)
     expect(redactString(expected)).toBe(expected)
     expect(redactProviderTokens(input)).toBe(expected)

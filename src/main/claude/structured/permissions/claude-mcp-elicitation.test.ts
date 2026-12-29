@@ -35,6 +35,25 @@ const itemIdOf = (k: string) =>
   agentJournalItemKey(claudePromptIdentity({ sessionId: 's1', promptKey: k }))
 
 describe('claudeElicitationForm', () => {
+  it('keeps invalid durations out of MCP replies and accepts a corrected answer', () => {
+    const form = claudeElicitationForm({
+      serverName: 'calendar',
+      message: 'Duration in minutes',
+      requestedSchema: {
+        type: 'object',
+        properties: { duration: { type: 'integer', minimum: 15, maximum: 480 } },
+        required: ['duration']
+      }
+    })!
+    const answer = (other: string) =>
+      form.reply({ kind: 'answers', answers: [{ questionId: 'q1', optionIds: [], other }] })
+
+    for (const value of ['14', '481', '0x10', '15.5', '15.0000000000000001']) {
+      expect(() => answer(value)).toThrow(expect.objectContaining({ code: -32602 }))
+    }
+    expect(answer('480')).toEqual({ action: 'accept', content: { duration: 480 } })
+  })
+
   it('maps confirmations; declines unsafe or cut-off requests; pairs _other', () => {
     const c = claudeElicitationForm({ serverName: 'gh', message: 'OK?', displayName: ' ' })!
     expect(c.body).toMatchObject({
