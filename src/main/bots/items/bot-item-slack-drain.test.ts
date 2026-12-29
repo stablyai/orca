@@ -549,6 +549,44 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     ;[drain, store].forEach((x) => x.dispose())
   })
 
+  it('never takes back a newer question for the one it replaced', async () => {
+    const { store } = openDb()
+    const uid = askOne(store, 'Page', 2000, ['/Users/ada/one/c.json', '/Users/ada/two/c.json'])
+    const ask = { questions: [{ prompt: 'Then which color?', options: [{ label: 'Blue' }] }] }
+    let replaced = false
+    const { drain, requests } = makeDrain(() => store, {
+      existingStore: async () =>
+        remoteOf(store, (op) => {
+          if (op === 'retireSlackIntents' && !replaced) {
+            replaced = true
+            store.set(uid, { status: 'needs_you', ask }, BOT, 2100)
+          }
+        })
+    })
+    expect(await drain.cardComes(uid)).toBe(true)
+    drain.nudge()
+    await flush()
+    expect(requests).toMatchObject([
+      { state: 'open', content: { questions: [{ prompt: 'Then which color?' }] } }
+    ])
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
+  it('never sends a title given in another chat when it closes a card', async () => {
+    const { store } = openDb()
+    const { drain, requests } = makeDrain(() => store)
+    const uid = askOne(store, 'Page', 2000)
+    drain.nudge()
+    await flush()
+    const elsewhere = { ...BOT, chatId: 'private-chat' }
+    store.set(uid, { title: 'Page for Ada, who leaves', status: 'working' }, elsewhere, 2100)
+    drain.nudge()
+    await flush()
+    expect(requests.map((r) => r.state)).toEqual(['open', 'terminal'])
+    expect(JSON.stringify(requests)).not.toContain('Ada')
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
   it('closes a card answered by typing as answered, naming its question and no choice', async () => {
     const { store } = openDb()
     const { drain, requests } = makeDrain(() => store)

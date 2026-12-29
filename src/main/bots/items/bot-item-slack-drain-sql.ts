@@ -14,12 +14,13 @@ const OPEN_PAGE_SQL = `SELECT * FROM item_slack_intents
     AND (item_uid > ? OR (item_uid = ? AND cycle > ?))
   ORDER BY item_uid ASC, cycle ASC LIMIT ?`
 const RETIRE_ONE =
-  "UPDATE item_slack_intents SET state = 'terminal', terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE item_uid = ? AND cycle = ? AND state = 'open'"
+  "UPDATE item_slack_intents SET state = 'terminal', terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE item_uid = ? AND cycle = ? AND revision = ? AND state = 'open'"
 const RETIRE_BINDING =
   "UPDATE item_slack_intents SET state = 'terminal', terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE item_uid != '' AND state = 'open' AND host_id = ? AND source = ? AND external_id = ? AND (? IS NULL OR bot_id = ?)"
 
 export type SlackIntentRetireTarget =
-  | { uid: string; cycle: number }
+  /** At the revision that was judged: a newer question on the same card stays. */
+  | { uid: string; cycle: number; revision: number }
   | { hostId: string; source: BotItemCardSource; externalId: string; botId?: string }
 
 export const readDirtySlackIntentsPage = (
@@ -51,7 +52,7 @@ export const retireSlackIntents = (
 ): number =>
   Number(
     'uid' in t
-      ? db.prepare(RETIRE_ONE).run(reason, now, t.uid, t.cycle).changes
+      ? db.prepare(RETIRE_ONE).run(reason, now, t.uid, t.cycle, t.revision).changes
       : db
           .prepare(RETIRE_BINDING)
           .run(reason, now, t.hostId, t.source, t.externalId, t.botId ?? null, t.botId ?? null)

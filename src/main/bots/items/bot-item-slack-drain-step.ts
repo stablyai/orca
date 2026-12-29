@@ -2,7 +2,6 @@
 import * as ask from '#shared/connector-item-ask-contract'
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
 import type { ConnectorFailure } from '../../connector-cloud/connector-cloud-request'
-import { sanitizeSlackItemAskTitle } from '../../connector-cloud/connector-slack-text'
 import { slackAnswerGiven } from './bot-item-answer-format'
 import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
 import {
@@ -10,6 +9,7 @@ import {
   cancelConfirm,
   cycleKey,
   noteOnce,
+  openTarget,
   revKey,
   scheduleConfirm,
   setBounded,
@@ -34,17 +34,22 @@ const recordRetry = (rt: DrainRuntime, rKey: string, after: number | null, exhau
   setBounded(rt.retries, rKey, { attempts: done ? d.length : n, nextAt, exhausted: done })
   return done
 }
-const retire = async (c: DrainPassCtx, i: Intent, r: ask.ConnectorItemAskTerminalReason) => (
-  c.rt.retries.delete(revKey(i.itemUid, i.cycle, i.revision)),
-  await c.store.retireSlackIntents({ uid: i.itemUid, cycle: i.cycle }, r, c.rt.now()),
-  c.rt.requestRerun(),
-  false
-)
+/** False when a newer question took its place meanwhile. */
+const takeBack = async (c: DrainPassCtx, i: Intent, r: ask.ConnectorItemAskTerminalReason) => {
+  c.rt.retries.delete(revKey(i.itemUid, i.cycle, i.revision))
+  const retired = await c.store.retireSlackIntents(openTarget(i), r, c.rt.now())
+  c.rt.requestRerun()
+  return retired > 0
+}
+const retire = async (...args: Parameters<typeof takeBack>) => (await takeBack(...args), false)
 
 /** Given up for good, so switching cards on again later never asks an old question a second time. */
 async function cardsOff(ctx: DrainPassCtx, i: Intent, num: number): Promise<boolean> {
-  await noteOnce(ctx.rt, i, num, 'question cards are switched off for now')
-  return await retire(ctx, i, 'continue_in_orca')
+  const retired = await takeBack(ctx, i, 'continue_in_orca')
+  if (retired) {
+    await noteOnce(ctx.rt, i, num, 'question cards are switched off for now')
+  }
+  return retired
 }
 
 async function sendFailed(
@@ -107,9 +112,11 @@ async function sendAndSettle(
       rt.cardsRefused = true
       rt.deps.refreshCloudFeatures?.()
     }
-    await cardsOff(ctx, i, num)
-    // Refused, so there is no card to close.
-    return (await store.ackSlackIntent(i.itemUid, i.cycle, i.revision + 1), false)
+    if (await cardsOff(ctx, i, num)) {
+      // Refused, so there is no card to close.
+      await store.ackSlackIntent(i.itemUid, i.cycle, i.revision + 1)
+    }
+    return false
   }
   if (status !== 'retired' && status !== 'stale' && !openOk) {
     const done = recordRetry(rt, rKey, null)
@@ -142,7 +149,8 @@ async function sendAndSettle(
   return (cancelConfirm(rt, cKey), ctx.postPass?.notePosted(rKey), true)
 }
 
-/** Sends terminal retirement using original cycle and bound externalId, with redacted title/number when available. */
+/** Sends terminal retirement using original cycle and bound externalId, with its number when available. No title:
+ *  the card keeps its own, as a later one may come from a private chat. */
 export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
   // A cloud without cards has no address for this, and nothing of it is in Slack.
   if (i.ackedRevision === 0 && !ctx.rt.deps.cloudFeatures()?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE)) {
@@ -156,7 +164,6 @@ export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promi
   if (ctx.rt.stale(ctx.epoch, ctx.signal)) {
     return false
   }
-  const title = item ? sanitizeSlackItemAskTitle(item.title) : ''
   const itemNumber =
     item &&
     Number.isInteger(item.number) &&
@@ -168,7 +175,6 @@ export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promi
     ...dr.baseReq(i),
     state: 'terminal',
     reason: i.terminalReason ?? 'moved_on',
-    ...(title ? { title } : {}),
     ...(itemNumber !== undefined ? { itemNumber } : {}),
     ...(answer ? { answer } : {})
   })
@@ -192,7 +198,7 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
     return await retire(ctx, i, 'moved_on')
   }
   if (card.kind === 'off') {
-    return await cardsOff(ctx, i, card.item.number)
+    return (await cardsOff(ctx, i, card.item.number), false)
   }
   if (card.kind === 'unclear') {
     const { why } = card
