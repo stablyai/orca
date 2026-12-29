@@ -472,4 +472,307 @@ describe('worker archive partyOpen pending state (#88729)', () => {
       data: { effectsApplied: false }
     })
   })
+
+  it('records hasOpened immediately when A succeeds while B is still in reopen, even if B returns no_resume_command or loses reply', async () => {
+    const { partyOpen, f, ctx, params, ws } = seedClosedWorkerPartyOpen('ho')
+    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    const resumeMutationIds: string[] = []
+    let providerSpawnCount = 0
+    let resolveCount = 0
+    let bScopeEnteredResolve!: () => void
+    const bScopeEntered = new Promise<void>((resolve) => {
+      bScopeEnteredResolve = resolve
+    })
+    let releaseBScope!: (mode: 'no_resume' | 'ok') => void
+    let aProviderEnteredResolve!: () => void
+    const aProviderEntered = new Promise<void>((resolve) => {
+      aProviderEnteredResolve = resolve
+    })
+    let releaseAProvider!: () => void
+    let createCallCount = 0
+
+    const resume = new WorkspaceAgentSessionResume({
+      claims: new AgentSessionResumeClaims({
+        reported: () => false,
+        watchExit: () => () => {}
+      }),
+      resolveLaunchScope: async () => {
+        resolveCount += 1
+        if (resolveCount === 2) {
+          bScopeEnteredResolve()
+          const mode = await new Promise<'no_resume' | 'ok'>((resolve) => {
+            releaseBScope = resolve
+          })
+          if (mode === 'no_resume') {
+            throw new Error('transient scope failure')
+          }
+        }
+        return {
+          id: 'repo::/wt/ho',
+          path: '/wt/ho',
+          connectionId: null,
+          repo: null,
+          folderWorkspace: null,
+          instanceId: 'inst-original',
+          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
+        }
+      },
+      isLiveInAnotherPane: async () => false,
+      getSession: () => null,
+      isPaneOwnedRecord: () => true,
+      resolveResumeCommand: () => ({
+        command: 'claude --resume sess-ho-1',
+        env: {},
+        startupCommandDelivery: undefined,
+        launchConfig: undefined,
+        launchAgent: 'claude',
+        launchRuntime: undefined,
+        resumeProviderSession: { key: 'session_id', id: 'sess-ho-1' }
+      }),
+      claimSleepRecord: async () => true,
+      createTerminal: async (_worktreeId, launch) => {
+        if (!launch) {
+          throw new Error('expected launch options')
+        }
+        createCallCount += 1
+        if (createCallCount === 1) {
+          providerSpawnCount += 1
+          launch.onPtySpawnDispatched?.()
+          aProviderEnteredResolve()
+          await new Promise<void>((resolve) => {
+            releaseAProvider = resolve
+          })
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume claim bind ignores the second arg.
+        launch.onPtyCreated?.('pty-ho-ok', {} as never)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only tab fields.
+        return {
+          tab: {
+            status: 'ready',
+            ptyId: 'pty-ho-ok',
+            terminal: 'term-ho-ok',
+            parentTabId: 'tab-ho',
+            leafId: '00000000-0000-4000-8000-000000000005'
+          }
+        } as never
+      }
+    })
+    vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace').mockImplementation(
+      (id, request) => {
+        resumeMutationIds.push(request.mutationId)
+        return resume.resume(id, request)
+      }
+    )
+
+    let cSecondCheckEnteredResolve!: () => void
+    const cSecondCheckEntered = new Promise<void>((resolve) => {
+      cSecondCheckEnteredResolve = resolve
+    })
+    let releaseCSecondCheck!: () => void
+    let showCount = 0
+    const showSpy = vi
+      .spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
+      .mockImplementation(async () => {
+        showCount += 1
+        if (showCount === 3) {
+          cSecondCheckEnteredResolve()
+          await new Promise<void>((resolve) => {
+            releaseCSecondCheck = resolve
+          })
+          return ws('inst-swap-c')
+        }
+        return ws('inst-original')
+      })
+
+    // Sequence 1: C pauses at second check, A enters provider, B pauses in resolveLaunchScope.
+    const callC = partyOpen.handler(params, ctx).then(
+      () => undefined,
+      (error: unknown) => error
+    )
+    await cSecondCheckEntered
+    const callA = partyOpen.handler(params, ctx)
+    await aProviderEntered
+    const callB = partyOpen.handler(params, ctx)
+    await bScopeEntered
+
+    // A succeeds while B is still reopening, then B returns no_resume_command.
+    releaseAProvider()
+    await expect(callA).resolves.toEqual({ location: { kind: 'terminal', handle: 'term-ho-ok' } })
+    releaseBScope('no_resume')
+    await expect(callB).resolves.toMatchObject({ location: null, lost: 'terminal' })
+
+    // C wakes up seeing replaced checkout: MUST NOT report effectsApplied=false.
+    releaseCSecondCheck()
+    const errC = await callC
+    expect(errC).toMatchObject({ code: 'checkout_identity_changed' })
+    expect(errC).not.toMatchObject({ data: { effectsApplied: false } })
+    expect(mapRuntimeError('req-ho-c', { runtimeId: 'rt-test' }, errC)).not.toMatchObject({
+      error: { data: { effectsApplied: false } }
+    })
+    expect(providerSpawnCount).toBe(1)
+    expect(resumeMutationIds[1]).toBe(resumeMutationIds[0])
+
+    // Once C exits, entry is released cleanly so a fresh replacement check reports effectsApplied=false.
+    showSpy.mockResolvedValueOnce(ws('inst-original')).mockResolvedValueOnce(ws('inst-swap-clean'))
+    let errClean: unknown
+    try {
+      await partyOpen.handler(params, ctx)
+    } catch (error) {
+      errClean = error
+    }
+    expect(errClean).toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
+  })
+
+  it('preserves uncertain and mutationId when A succeeds while B is reopening and B later loses reply', async () => {
+    const { partyOpen, f, ctx, params, ws } = seedClosedWorkerPartyOpen('ho2')
+    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    const resumeMutationIds: string[] = []
+    let resolveCount = 0
+    let bScopeEnteredResolve!: () => void
+    const bScopeEntered = new Promise<void>((resolve) => {
+      bScopeEnteredResolve = resolve
+    })
+    let releaseBScope!: () => void
+    let aProviderEnteredResolve!: () => void
+    const aProviderEntered = new Promise<void>((resolve) => {
+      aProviderEnteredResolve = resolve
+    })
+    let releaseAProvider!: () => void
+    let createCallCount = 0
+    const resume = new WorkspaceAgentSessionResume({
+      claims: new AgentSessionResumeClaims({
+        reported: () => false,
+        watchExit: () => () => {}
+      }),
+      resolveLaunchScope: async () => {
+        resolveCount += 1
+        if (resolveCount === 2) {
+          bScopeEnteredResolve()
+          await new Promise<void>((resolve) => {
+            releaseBScope = resolve
+          })
+        }
+        return {
+          id: 'repo::/wt/ho2',
+          path: '/wt/ho2',
+          connectionId: null,
+          repo: null,
+          folderWorkspace: null,
+          instanceId: 'inst-original',
+          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
+        }
+      },
+      isLiveInAnotherPane: async () => false,
+      getSession: () => null,
+      isPaneOwnedRecord: () => true,
+      resolveResumeCommand: () => ({
+        command: 'claude --resume sess-ho2-1',
+        env: {},
+        startupCommandDelivery: undefined,
+        launchConfig: undefined,
+        launchAgent: 'claude',
+        launchRuntime: undefined,
+        resumeProviderSession: { key: 'session_id', id: 'sess-ho2-1' }
+      }),
+      claimSleepRecord: async () => true,
+      createTerminal: async (_worktreeId, launch) => {
+        if (!launch) {
+          throw new Error('expected launch options')
+        }
+        createCallCount += 1
+        if (createCallCount === 1) {
+          launch.onPtySpawnDispatched?.()
+          aProviderEnteredResolve()
+          await new Promise<void>((resolve) => {
+            releaseAProvider = resolve
+          })
+        } else if (createCallCount === 2) {
+          launch.onPtySpawnDispatched?.()
+          throw new Error('lost reply from B')
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume claim bind ignores the second arg.
+        launch.onPtyCreated?.('pty-ho2-ok', {} as never)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only tab fields.
+        return {
+          tab: {
+            status: 'ready',
+            ptyId: 'pty-ho2-ok',
+            terminal: 'term-ho2-ok',
+            parentTabId: 'tab-ho2',
+            leafId: '00000000-0000-4000-8000-000000000006'
+          }
+        } as never
+      }
+    })
+    vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace').mockImplementation(
+      (id, request) => {
+        resumeMutationIds.push(request.mutationId)
+        return resume.resume(id, request)
+      }
+    )
+    let cEnteredResolve!: () => void
+    const cEntered = new Promise<void>((resolve) => {
+      cEnteredResolve = resolve
+    })
+    let releaseC!: () => void
+    let showCount = 0
+    const showSpy = vi
+      .spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
+      .mockImplementation(async () => {
+        showCount += 1
+        if (showCount === 3) {
+          cEnteredResolve()
+          await new Promise<void>((resolve) => {
+            releaseC = resolve
+          })
+          return ws('inst-swap-c2')
+        }
+        return ws('inst-original')
+      })
+
+    const callC = partyOpen.handler(params, ctx).then(
+      () => undefined,
+      (error: unknown) => error
+    )
+    await cEntered
+    const callA = partyOpen.handler(params, ctx)
+    await aProviderEntered
+    const callB = partyOpen.handler(params, ctx).then(
+      () => undefined,
+      (error: unknown) => error
+    )
+    await bScopeEntered
+
+    releaseAProvider()
+    await expect(callA).resolves.toEqual({ location: { kind: 'terminal', handle: 'term-ho2-ok' } })
+    releaseBScope()
+    await expect(callB).resolves.toMatchObject({ code: 'worker_reopen_failed' })
+    releaseC()
+    const errC = await callC
+    expect(errC).toMatchObject({ code: 'checkout_identity_changed' })
+    expect(errC).not.toMatchObject({ data: { effectsApplied: false } })
+
+    showSpy.mockResolvedValue(ws('inst-original'))
+    await expect(partyOpen.handler(params, ctx)).resolves.toEqual({
+      location: { kind: 'terminal', handle: 'term-ho2-ok' }
+    })
+    expect(resumeMutationIds).toHaveLength(3)
+    expect(resumeMutationIds[1]).toBe(resumeMutationIds[0])
+    expect(resumeMutationIds[2]).toBe(resumeMutationIds[0])
+
+    showSpy.mockResolvedValueOnce(ws('inst-original')).mockResolvedValueOnce(ws('inst-swap-after2'))
+    let errClean: unknown
+    try {
+      await partyOpen.handler(params, ctx)
+    } catch (error) {
+      errClean = error
+    }
+    expect(errClean).toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
+  })
 })

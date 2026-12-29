@@ -15,7 +15,7 @@ type PendingOpen = {
   mutationId: string
   /** True once any reopen attempt for this mutationId may have started or failed ambiguously. */
   uncertain: boolean
-  /** True once a reopen or live tab check succeeded while other callers still held this entry. */
+  /** True once any reopen or live tab check confirmed an open during this entry's lifetime. */
   hasOpened: boolean
   /** Count of overlapping calls currently inside reopenWorkerTerminal. */
   reopening: number
@@ -116,11 +116,10 @@ export async function openClosedWorkerTerminal(
   try {
     const held = await userTabHoldingSession(runtime, session)
     if (held) {
-      // An earlier uncertain resume is settled once its conversation reports and no reopen is in flight.
-      // Keep the entry until finally drops the last holder so overlapping calls keep sharing mutationId.
+      // Record confirmation immediately for this entry's lifetime; clear uncertain only with no reopen in flight.
+      entry.hasOpened = true
       if (entry.reopening === 0) {
         entry.uncertain = false
-        entry.hasOpened = true
       }
       return { kind: 'terminal', handle: held }
     }
@@ -155,9 +154,11 @@ export async function openClosedWorkerTerminal(
       throw error
     }
     entry.reopening -= 1
-    if (reopened && entry.reopening === 0) {
-      entry.uncertain = false
+    if (reopened) {
       entry.hasOpened = true
+      if (entry.reopening === 0) {
+        entry.uncertain = false
+      }
     }
     return reopened ? { kind: 'terminal', handle: reopened.handle } : null
   } finally {
