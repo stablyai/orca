@@ -5,16 +5,11 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { formatCliStatus, formatCliStatus as formatStatus } from '../status/cli-status-format'
 import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../connection/types'
-import { getOptionalServeBind } from './serve-bind-flag'
-import { stripElectronRunAsNode } from '../orca-app-executable'
 import { resolveCliStatusCaller } from '../status/status-caller'
-import { getServeSuperviseValidationError } from '../serve/supervision/serve-supervised-service'
-import { getOptionalServePort } from './serve-port-flag'
-import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
-import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
-function envRecord(): Record<string, string> {
+async function envRecord(): Promise<Record<string, string>> {
+  const { stripElectronRunAsNode } = await import('../orca-app-executable.js')
   // Inherited ELECTRON_RUN_AS_NODE would force nested Electron children into plain Node mode.
   const env = stripElectronRunAsNode(process.env)
   return Object.fromEntries(
@@ -64,7 +59,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
         `${resolveInvokedCliCommand()} claude-teams must be run inside an Orca terminal.`
       )
     }
-    const inheritedEnv = envRecord()
+    const inheritedEnv = await envRecord()
     const response = await client.call('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
@@ -150,6 +145,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       // Why lazy: only this mode needs orcad's lock code, and every other command skips loading it.
       const { printOrcadStaleLockReclaimResult, reclaimStaleOrcadInstanceLock } =
         await import('../../../main/orcad/instance-lock/orcad-stale-lock-reclaim.js')
+      const { resolveLaunchUserDataPath } = await import('../profile/launch-user-data-path.js')
       const result = await reclaimStaleOrcadInstanceLock(
         typeof dataRoot === 'string' ? resolve(dataRoot) : resolveLaunchUserDataPath(),
         // This CLI's own binary is no command to give a user; `orca serve` is.
@@ -159,6 +155,12 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       process.exitCode = result.exitCode
       return
     }
+    const { getOptionalServeBind } = await import('./serve-bind-flag.js')
+    const { getOptionalServePort } = await import('./serve-port-flag.js')
+    const { getServeSuperviseValidationError } =
+      await import('../serve/supervision/serve-supervised-service.js')
+    const { getServeOptionValidationError } =
+      await import('../../../shared/remote-runtime/serve-supervisor/serve-option-validation.js')
     const projectRootValue = flags.get('project-root')
     const projectRoot = typeof projectRootValue === 'string' ? projectRootValue : null
     const noPairing = flags.get('no-pairing') === true

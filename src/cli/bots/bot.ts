@@ -16,9 +16,7 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import { formatBotChats, formatBotChatsClose } from './bot-chats-format'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
-import { formatBotAsks } from './bot-asks-format'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { callBots, findBot } from './bot-client'
 
@@ -55,6 +53,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => 'Forgot it.')
   },
   'bot chats': async ({ flags, client, json }) => {
+    const { formatBotChats } = await import('./bot-chats-format.js')
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots(client, 'bots.chats', {
@@ -66,11 +65,13 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (value) => formatBotChats(value, followUpServerFlag(flags)))
   },
   'bot asks': async ({ client, json }) => {
+    const { formatBotAsks } = await import('./bot-asks-format.js')
     const botToken = readInjectedBotToken()
     const result = await callBots(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
   },
   'bot chats close': async ({ flags, client, json }) => {
+    const { formatBotChatsClose } = await import('./bot-chats-format.js')
     const chatIds = getRepeatedStringFlag(flags, 'chat')
     if (chatIds.length === 0) {
       throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')

@@ -10,12 +10,8 @@ import {
 } from './arguments/args'
 import { specPaths } from './discovery/command-spec'
 import { readOrcaCliVersion } from './cli-version'
+import type * as HostRouting from './hosts/execution-host-flag'
 import { dispatch } from './dispatch/dispatch'
-import {
-  resolveEnvironmentSelectorForStore,
-  resolveHostFlagEnvironmentId
-} from './hosts/execution-host-flag'
-import { fetchSshTargetSummaries, listSshTargets } from './hosts/host-selector-alternatives'
 import {
   describeRemoteServerSelection,
   environmentFlag,
@@ -60,6 +56,14 @@ async function loadRuntimeClientClass(): Promise<typeof RuntimeClient> {
 /** This host's own Orca, whichever server the command names. */
 async function loadLocalRuntimeClient(): Promise<RuntimeClient> {
   return new (await loadRuntimeClientClass())(undefined, undefined, null, null)
+}
+
+// Load --on error recovery before dispatch: an app update can replace the CLI while we wait.
+function loadHostRouting(flags: ReadonlyMap<string, string | boolean>, onCallersOrca: boolean) {
+  if (onCallersOrca || flags.has('environment') || flags.has('host')) {
+    return import('./hosts/execution-host-flag.js')
+  }
+  return undefined
 }
 
 export async function runCliMain(
@@ -127,6 +131,7 @@ export async function runCliMain(
   let environmentId: string | undefined
   const localOnly = ignoresRemoteSelection(parsed.commandPath, parsed.flags)
   const onCallersOrca = runsOnCallersOrca(parsed.commandPath, parsed.flags)
+  let hostRouting: typeof HostRouting | undefined
 
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
@@ -137,6 +142,7 @@ export async function runCliMain(
       process.exitCode = 0
       return
     }
+    hostRouting = await loadHostRouting(parsed.flags, onCallersOrca)
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.
@@ -176,20 +182,28 @@ export async function runCliMain(
       )
     }
     // Eagerly resolve explicit --environment; stale ambient config must not break local-only commands.
-    const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> =>
-      listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
+    const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> => {
+      const { listSshTargets } = await import('./hosts/host-selector-alternatives.js')
+      return listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
+    }
     const storeEnvironment =
-      typeof environmentSelector === 'string' && !explicitLocal
-        ? await resolveEnvironmentSelectorForStore(environmentSelector, listSshTargetsForSuggestion)
+      hostRouting && typeof environmentSelector === 'string' && !explicitLocal
+        ? await hostRouting.resolveEnvironmentSelectorForStore(
+            environmentSelector,
+            listSshTargetsForSuggestion
+          )
         : null
     environmentId = storeEnvironment?.id
     // Select the paired connection before constructing the client; reject conflicting environments.
-    const hostEnvironmentId = ignoreRemoteSelection
+    const resolveHost = !ignoreRemoteSelection && hostRouting?.resolveHostFlagEnvironmentId
+    const hostEnvironmentId = !resolveHost
       ? null
-      : await resolveHostFlagEnvironmentId(parsed.flags, {
+      : await resolveHost(parsed.flags, {
           // SSH targets belong to this machine, even when the missing name was a paired server.
           listSshTargets: listSshTargetsForSuggestion,
           verifySshTargets: async () => {
+            const { fetchSshTargetSummaries } =
+              await import('./hosts/host-selector-alternatives.js')
             const client = await loadLocalRuntimeClient()
             return (await fetchSshTargetSummaries(client)).targets
           },
@@ -246,9 +260,9 @@ export async function runCliMain(
       cliErrorCode(error) === 'selector_not_found'
     ) {
       // --on starts here, but the server resolves --worktree. Its saved name may even be "local".
-      const server = await resolveEnvironmentSelectorForStore(on.trim(), async () => []).catch(
-        () => undefined
-      )
+      const server = await hostRouting
+        ?.resolveEnvironmentSelectorForStore(on.trim(), async () => [])
+        .catch(() => undefined)
       worktreeServerFlag = server ? environmentFlag(server.id) : '--environment <server-id>'
     }
     reportCliError(error, json, {
