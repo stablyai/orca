@@ -265,19 +265,14 @@ export function buildOrcadCli(outfile) {
   })
 }
 
-const sha256File = (...files) => {
-  const hash = createHash('sha256')
-  for (const file of files) {
-    hash.update(readFileSync(file))
-  }
-  return hash.digest('hex')
-}
+const sha256File = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
 
 export function buildOrcadBoot(outfile) {
-  const serverSha256 = sha256File(
-    ...[ORCAD_SERVER_ENTRY_FILENAME, ...ORCAD_SERVER_CODE_FILENAMES].map((filename) =>
-      join(dirname(outfile), filename)
-    )
+  const serverFiles = Object.fromEntries(
+    [ORCAD_SERVER_ENTRY_FILENAME, ...ORCAD_SERVER_CODE_FILENAMES].map((filename) => [
+      filename,
+      sha256File(join(dirname(outfile), filename))
+    ])
   )
   return build({
     ...ORCAD_COMMONJS_MODULE_OPTIONS,
@@ -292,7 +287,7 @@ export function buildOrcadBoot(outfile) {
     sourcemap: false,
     define: {
       ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
-      ORCAD_SERVER_SHA256: JSON.stringify(serverSha256)
+      ORCAD_SERVER_FILES: JSON.stringify(serverFiles)
     },
     logLevel: 'error'
   })
