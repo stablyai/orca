@@ -79,9 +79,12 @@ export function MobileBotAgentPage(props: {
     closePicking()
     const pickedModel = optionId === 'model' ? String(value) : modelId
     // With no model known, an effort is kept on its own rather than adopting a model.
-    const launch = pickedModel
-      ? botLaunchWithPicks(bot.agent, bot.launch, [{ modelId: pickedModel, optionId, value }])
-      : botLaunchFromChoices({ options: { ...bot.launch?.options, [optionId]: String(value) } })
+    // Switching Ultracode alone never gives the bot a model of its own.
+    const adopts = optionId !== 'ultracode' || bot.launch?.model !== undefined
+    const launch =
+      pickedModel && adopts
+        ? botLaunchWithPicks(bot.agent, bot.launch, [{ modelId: pickedModel, optionId, value }])
+        : botLaunchFromChoices({ options: { ...bot.launch?.options, [optionId]: String(value) } })
     if (launch && JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
       props.onLaunch(launch)
     }
