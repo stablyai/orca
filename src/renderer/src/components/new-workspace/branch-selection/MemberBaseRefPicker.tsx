@@ -26,6 +26,7 @@ type MemberBaseRefPickerProps = {
   projectId: string
   member: ProjectMember
   executionHostId?: ExecutionHostId | null
+  isAnchor?: boolean
   isVm?: boolean
   value: string
   disabled?: boolean
@@ -116,7 +117,7 @@ function WslDistroRefusalBanner({
 
 function MemberBaseRefPickerOptions({
   effectiveDefault,
-  branchOptions,
+  visibleBranchOptions,
   labels,
   value,
   trimmedQuery,
@@ -124,7 +125,7 @@ function MemberBaseRefPickerOptions({
   onSelect
 }: {
   effectiveDefault: string | null
-  branchOptions: readonly string[]
+  visibleBranchOptions: readonly string[]
   labels: ReadonlyMap<string, string>
   value: string
   trimmedQuery: string
@@ -153,16 +154,14 @@ function MemberBaseRefPickerOptions({
           <span className="min-w-0 truncate">{defaultOptionLabel}</span>
         </FilePathCursorTooltip>
       </CommandItem>
-      {branchOptions
-        .filter((branch) => !isSameAsDefault(branch, effectiveDefault, labels))
-        .map((branch) => (
-          <CommandItem key={branch} value={branch} onSelect={() => onSelect(branch)}>
-            <Check className={cn('size-4', value === branch ? 'opacity-100' : 'opacity-0')} />
-            <FilePathCursorTooltip path={branch}>
-              <span className="min-w-0 truncate">{labels.get(branch) ?? branch}</span>
-            </FilePathCursorTooltip>
-          </CommandItem>
-        ))}
+      {visibleBranchOptions.map((branch) => (
+        <CommandItem key={branch} value={branch} onSelect={() => onSelect(branch)}>
+          <Check className={cn('size-4', value === branch ? 'opacity-100' : 'opacity-0')} />
+          <FilePathCursorTooltip path={branch}>
+            <span className="min-w-0 truncate">{labels.get(branch) ?? branch}</span>
+          </FilePathCursorTooltip>
+        </CommandItem>
+      ))}
       {trimmedQuery && !queryMatchesOption ? (
         <CommandItem value={trimmedQuery} onSelect={() => onSelect(trimmedQuery)}>
           <Check className={cn('size-4', value === trimmedQuery ? 'opacity-100' : 'opacity-0')} />
@@ -181,6 +180,7 @@ export function MemberBaseRefPicker({
   projectId,
   member,
   executionHostId,
+  isAnchor = false,
   isVm = false,
   value,
   disabled = false,
@@ -207,6 +207,7 @@ export function MemberBaseRefPicker({
     projectId,
     member,
     executionHostId,
+    isAnchor,
     isVm,
     disabled,
     open,
@@ -256,20 +257,28 @@ export function MemberBaseRefPicker({
   }
 
   const searchRefs = searchResults.map((result) => result.refName)
+  // Companion members with no configured base start from HEAD, so only anchor repos use the repo probe as default.
   const effectiveDefault =
     configuredDefault ??
-    matchedRepo?.worktreeBaseRef ??
-    probedDefaultBranchRef(defaultBaseRef, searchRefs)
+    (isAnchor
+      ? (matchedRepo?.worktreeBaseRef ?? probedDefaultBranchRef(defaultBaseRef, searchRefs))
+      : null)
   const triggerLabel = value
     ? branchRefLabel(value)
     : effectiveDefault
       ? branchRefLabel(effectiveDefault)
       : defaultPlaceholder
   const { options: branchOptions, labels } = buildBranchOptions(effectiveDefault, searchRefs, value)
+  // Preserve explicit overrides equal to the default so the active override stays checked and selectable.
+  const visibleBranchOptions = branchOptions.filter(
+    (branch) => value === branch || !isSameAsDefault(branch, effectiveDefault, labels)
+  )
   const trimmedQuery = query.trim()
   const queryMatchesOption =
     !trimmedQuery ||
-    branchOptions.some((branch) => branch === trimmedQuery || labels.get(branch) === trimmedQuery)
+    visibleBranchOptions.some(
+      (branch) => branch === trimmedQuery || labels.get(branch) === trimmedQuery
+    )
 
   return (
     <Popover
@@ -345,7 +354,7 @@ export function MemberBaseRefPicker({
             </CommandEmpty>
             <MemberBaseRefPickerOptions
               effectiveDefault={effectiveDefault}
-              branchOptions={branchOptions}
+              visibleBranchOptions={visibleBranchOptions}
               labels={labels}
               value={value}
               trimmedQuery={trimmedQuery}

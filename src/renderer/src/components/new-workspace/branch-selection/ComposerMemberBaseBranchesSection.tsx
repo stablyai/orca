@@ -201,6 +201,7 @@ export function ComposerMemberBaseBranchesSection({
                   projectId={activeProjectId}
                   member={member}
                   executionHostId={resolvedHostId}
+                  isAnchor={member === anchor}
                   isVm={isVm}
                   disabled={!checked}
                   value={drafts.memberBaseBranches?.[member.id] ?? ''}

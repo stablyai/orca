@@ -77,6 +77,7 @@ export const defaultAndBranches = defineFixture({
           projectId="proj-fixture"
           member={apiMember}
           executionHostId="local"
+          isAnchor
           value=""
           onValueChange={() => {}}
         />
@@ -122,6 +123,7 @@ export const wslStopped = defineFixture({
           projectId="proj-wsl-fixture"
           member={apiMember}
           executionHostId="local"
+          isAnchor
           value=""
           onValueChange={() => {}}
         />
