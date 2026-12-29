@@ -29,6 +29,7 @@ import {
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 import { callerTabPerson, ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 const worktreePsRowHashes = new WorktreeCatalogRowHashes()
 
@@ -75,7 +76,7 @@ export async function worktreeRemovalReply(
       ...result,
       ...(preservedBranch
         ? {
-            preservedBranchRuntimeId: context.runtime.getRuntimeId(),
+            preservedBranchRuntimeId: context.runtime.parts.host.getRuntimeId(),
             preservedBranch: supportsManualBranchRetry
               ? preservedBranch
               : legacyPreservedBranch(preservedBranch)
@@ -126,7 +127,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.ps',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: WorktreePsParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
@@ -164,7 +165,7 @@ export const WORKTREE_CATALOG_METHODS = [
         const installationId = await Promise.resolve()
           .then(() =>
             readCallerStoreInstallationId(
-              context.runtime.getRuntimeId(),
+              context.runtime.parts.host.getRuntimeId(),
               getCanonicalUserDataPath()
             )
           )
@@ -183,7 +184,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.list',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: WorktreeListParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
@@ -211,7 +212,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.detectedList',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: WorktreeDetectedListParams,
     handler: async (params, context) => {
       const removalReceipt = params.removalReceiptId

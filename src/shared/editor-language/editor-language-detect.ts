@@ -22,6 +22,9 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.cjs': 'javascript',
   '.json': 'json',
   '.jsonc': 'json',
+  '.code-workspace': 'json',
+  '.geojson': 'json',
+  '.webmanifest': 'json',
   // Excalidraw scenes are JSON documents; Source shows them as such.
   '.excalidraw': 'json',
   // Dedicated jsonl coloring avoids whole-document JSON diagnostics flagging every record after the first.
@@ -51,6 +54,9 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.twig': 'twig',
   '.xml': 'xml',
   '.svg': 'xml',
+  '.resx': 'xml',
+  '.wsdl': 'xml',
+  '.rss': 'xml',
   '.entitlements': 'xml',
   '.storyboard': 'xml',
   '.xib': 'xml',

@@ -1,5 +1,3 @@
-import type { AgentCliAutoUpdateDefault, AgentCliUpdateMode } from './agent-cli-update-mode'
-
 export const AUTOMATIC_UPDATE_MODES = ['off', 'notify', 'auto'] as const
 
 export type AutomaticUpdateMode = (typeof AUTOMATIC_UPDATE_MODES)[number]
@@ -16,6 +14,12 @@ export type UpdateGlobalSettings = {
   /** Main-owned: whether an unset mode means auto-update yet. */
   agentCliAutoUpdateDefault?: AgentCliAutoUpdateDefault
 }
+
+/** For installed agent CLIs; Orca's own updates use `AutomaticUpdateMode`. */
+export type AgentCliUpdateMode = 'off' | 'remind' | 'auto'
+
+/** 'on' once an unset mode means auto-update; until then, when a new user's quiet first day ends. */
+export type AgentCliAutoUpdateDefault = 'on' | { installedVersion: string; startsAt: number }
 
 function isAutomaticUpdateMode(value: unknown): value is AutomaticUpdateMode {
   return value === 'off' || value === 'notify' || value === 'auto'

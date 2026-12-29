@@ -122,7 +122,7 @@ export async function observeBotAutomationRun(
   if (!botTarget || !sessionId) {
     return null
   }
-  const rawBot = runtime.bots?.list().find((entry) => entry.id === botTarget.botId)
+  const rawBot = runtime.parts.bots.records.list().find((entry) => entry.id === botTarget.botId)
   if (!rawBot) {
     return null
   }
@@ -141,7 +141,7 @@ export async function observeBotAutomationRun(
   if (!send) {
     return null
   }
-  const linkStore = typeof runtime.requireStore === 'function' ? runtime.requireStore() : undefined
+  const linkStore = runtime.parts.host.requireStore()
   const deliveryTarget = resolveReattachedBotRunDeliveryTarget(
     automation,
     run,

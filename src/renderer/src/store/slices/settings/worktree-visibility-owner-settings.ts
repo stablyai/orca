@@ -22,7 +22,7 @@ export async function readRuntimeWorktreeVisibilityDefaults(
   environmentId: string
 ): Promise<WorktreeVisibilityDefaults | null | undefined> {
   try {
-    const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+    const result = await callRuntimeRpc(
       { kind: 'environment', environmentId },
       'settings.get',
       undefined,

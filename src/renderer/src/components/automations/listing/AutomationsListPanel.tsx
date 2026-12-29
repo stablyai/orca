@@ -1,7 +1,7 @@
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 import React, { useRef } from 'react'
-import { Collapse } from '@/components/ui/collapse'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { RailPageBody, RAIL_PAGE_GUTTER_X, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -256,17 +256,6 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     [hostEntries, hostKeysWithRows, listFilter.hostStableKeys, legacyScopeStableKey, t]
   )
   const showFilterPills = listFilterActive || legacyScopeStableKey !== null
-  const [renderedFilterPills, setRenderedFilterPills] = React.useState({
-    filter: listFilter,
-    hostLabel: hostFilterMenu.selectedLabel
-  })
-  if (
-    showFilterPills &&
-    (renderedFilterPills.filter !== listFilter ||
-      renderedFilterPills.hostLabel !== hostFilterMenu.selectedLabel)
-  ) {
-    setRenderedFilterPills({ filter: listFilter, hostLabel: hostFilterMenu.selectedLabel })
-  }
   const emptyStateInput = {
     resolution: hostCatalog.resolution,
     ...searchCounts,
@@ -335,20 +324,22 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         }
       />
       <div className={RAIL_PAGE_GUTTER_X}>
-        <Collapse open={Boolean(notice)}>{notice}</Collapse>
-        <Collapse open={showFilterPills}>
-          <div className="flex flex-wrap items-center gap-1.5 py-2">
-            <AutomationListFilterPills
-              filter={renderedFilterPills.filter}
-              onChange={onListFilterChange}
-              hostLabel={renderedFilterPills.hostLabel}
-              onClearHost={() => {
-                onListFilterChange({ ...listFilter, hostStableKeys: [] })
-                onSelectHost({ kind: 'all' })
-              }}
-            />
-          </div>
-        </Collapse>
+        <CollapsePresence value={notice || null}>{(shown) => shown}</CollapsePresence>
+        <CollapsePresence value={showFilterPills ? listFilter : null}>
+          {(shownFilter) => (
+            <div className="flex flex-wrap items-center gap-1.5 py-2">
+              <AutomationListFilterPills
+                filter={shownFilter}
+                onChange={onListFilterChange}
+                hostLabel={hostFilterMenu.selectedLabel}
+                onClearHost={() => {
+                  onListFilterChange({ ...listFilter, hostStableKeys: [] })
+                  onSelectHost({ kind: 'all' })
+                }}
+              />
+            </div>
+          )}
+        </CollapsePresence>
         <AutomationHostFilterNotice
           resolution={hostCatalog.resolution}
           onRecover={(action) => onRecoverHost(action)}

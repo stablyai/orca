@@ -145,8 +145,9 @@ type CompactAgentRowProps = {
   cacheTimerActive?: boolean
   isUnvisited?: boolean
   hasDraft?: boolean
-  /** Unified sidebar only, and only while the thread can be archived. */
+  /** Unified sidebar only. */
   onArchive?: (paneKey: string) => void
+  archiveRunning?: boolean
 }
 
 export const CompactAgentRow = React.memo(function CompactAgentRow({
@@ -167,7 +168,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   cacheTimerActive = true,
   isUnvisited = false,
   hasDraft = false,
-  onArchive
+  onArchive,
+  archiveRunning
 }: CompactAgentRowProps) {
   const t = useTranslate()
   const view = useClaudeAgentRowView(agent)
@@ -240,7 +242,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const archiveBeforeBadges =
     archive && hasChildDisclosure ? (
       <span className="inline-flex shrink-0 can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
-        <RowDoneButton onArchive={archive} />
+        <RowDoneButton running={archiveRunning} onArchive={archive} />
       </span>
     ) : null
 
@@ -357,7 +359,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           timestamp={timestamp}
         />
       ) : archive ? (
-        <RowDoneButton onArchive={archive} time={timestamp} />
+        <RowDoneButton running={archiveRunning} onArchive={archive} time={timestamp} />
       ) : (
         timestamp
       )}

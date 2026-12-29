@@ -1,5 +1,6 @@
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
-import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import { larkEndpoints, type LarkRegion } from '#shared/connector-bot-lark-contract'
+import type { MainHttpFetchInit } from '../network/http-client'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import {
   asLarkNumber,
@@ -106,7 +107,7 @@ export type LarkRestClientOptions = {
   appSecret: string
   region: LarkRegion
   baseUrl?: string
-  fetchImpl?: typeof fetch
+  fetchImpl?: typeof mainSessionFetch
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   maxRateLimitRetries?: number
@@ -115,12 +116,17 @@ export type LarkRestClientOptions = {
   onQuotaChange?: () => void
 }
 
+type RetryOptions = {
+  maxRateLimitRetries?: number
+  assertCurrent?: () => void
+}
+
 export class LarkHttpTransport {
   readonly appId: string
   readonly region: LarkRegion
   readonly baseUrl: string
   private readonly appSecret: string
-  private readonly fetchImpl: typeof fetch
+  private readonly fetchImpl: typeof mainSessionFetch
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
   private readonly maxRateLimitRetries: number
@@ -174,7 +180,7 @@ export class LarkHttpTransport {
     method: string,
     path: string,
     body?: unknown,
-    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+    options?: RetryOptions & { timeoutMs?: number }
   ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
@@ -184,6 +190,7 @@ export class LarkHttpTransport {
       const init = {
         method,
         headers,
+        beforeSend: options?.assertCurrent,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
       return this.request(
@@ -192,17 +199,24 @@ export class LarkHttpTransport {
         (response) => this.readJsonResponse(path, response),
         options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
       )
-    }, options?.maxRateLimitRetries)
+    }, options)
   }
 
-  authedMultipart(path: string, body: FormData): Promise<LarkRawRecord> {
-    return this.executeWithAuthRetry((token) =>
-      this.request(
-        path,
-        { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body },
-        (response) => this.readJsonResponse(path, response),
-        { timeoutMs: Math.max(this.timeoutMs, UPLOAD_TIMEOUT_MS) }
-      )
+  authedMultipart(path: string, body: FormData, options?: RetryOptions): Promise<LarkRawRecord> {
+    return this.executeWithAuthRetry(
+      (token) =>
+        this.request(
+          path,
+          {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+            body,
+            beforeSend: options?.assertCurrent
+          },
+          (response) => this.readJsonResponse(path, response),
+          { timeoutMs: Math.max(this.timeoutMs, UPLOAD_TIMEOUT_MS) }
+        ),
+      options
     )
   }
 
@@ -252,12 +266,17 @@ export class LarkHttpTransport {
 
   private async executeWithAuthRetry<T>(
     work: (token: string) => Promise<T>,
-    maxRateLimitRetries: number = this.maxRateLimitRetries
+    { maxRateLimitRetries = this.maxRateLimitRetries, assertCurrent }: RetryOptions = {}
   ): Promise<T> {
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
       try {
-        return await this.quota.run(async () => work(await this.getTenantAccessToken()))
+        return await this.quota.run(async () => {
+          assertCurrent?.()
+          const token = await this.getTenantAccessToken()
+          assertCurrent?.()
+          return work(token)
+        })
       } catch (error) {
         if (!tokenRefreshed && isLarkTokenExpiredError(error)) {
           this.tokenCache = null
@@ -312,7 +331,7 @@ export class LarkHttpTransport {
   /** The timeout covers the body read too: a stalled body would otherwise never end. */
   private async request<T>(
     path: string,
-    init: RequestInit,
+    init: MainHttpFetchInit,
     read: (response: Response) => Promise<T>,
     options?: { signal?: AbortSignal; timeoutMs?: number }
   ): Promise<T> {

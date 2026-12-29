@@ -74,18 +74,29 @@ export async function addPRReviewComment(
   }
 }
 
-export async function addPRReviewCommentReply(
-  repoPath: string,
-  prNumber: number,
-  commentId: number,
-  body: string,
-  threadId?: string,
-  path?: string,
-  line?: number,
-  connectionId?: string | null,
-  prRepo?: GitHubApiRepository | null,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<GitHubCommentResult> {
+export async function addPRReviewCommentReply({
+  repoPath,
+  prNumber,
+  commentId,
+  body,
+  threadId,
+  path,
+  line,
+  connectionId,
+  prRepo,
+  localGitOptions = {}
+}: {
+  repoPath: string
+  prNumber: number
+  commentId: number
+  body: string
+  threadId?: string
+  path?: string
+  line?: number
+  connectionId?: string | null
+  prRepo?: GitHubApiRepository | null
+  localGitOptions?: LocalGitExecOptions
+}): Promise<GitHubCommentResult> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
