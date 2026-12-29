@@ -1,4 +1,5 @@
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
+import type { StructuredAgentSessionComposerOptions } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import {
   useCallback,
   useEffect,
@@ -58,7 +59,7 @@ export type MobileNativeChatSessionOptionsController = {
   heldPick?: boolean
   /** A structured Claude chat's own setting, shown with its context usage. */
   autoCompactWindow?: MobileStructuredAutoCompactWindow | null
-  setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+  setOption: StructuredAgentSessionComposerOptions['setOption']
   invokeAction: (id: string) => Promise<boolean>
   recordCommand: (command: string) => void
 }

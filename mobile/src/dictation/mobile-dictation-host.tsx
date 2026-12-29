@@ -251,7 +251,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       ownerRef.current = next
       setOwner(next)
       try {
-        await startDictation(next.client)
+        await startDictation(next.client, next.setupIfHost)
       } catch (err) {
         // The starting screen may already be gone, so a refused start is told wherever the user is now.
         reportFailureRef.current(err instanceof Error ? err : new Error(String(err)))

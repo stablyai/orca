@@ -34,7 +34,8 @@ export function createLinearInvalidationActions(
             // Why: unscoped invalidation must not touch other runtimes' scoped list keys.
             continue
           }
-          delete nextListCache[key]
+          // Expired, not deleted: the rows stay up, and get later edits, until the refetch lands.
+          nextListCache[key] = { ...nextListCache[key], fetchedAt: 0 }
           // The active owned read coalesces its settlement replacement.
           changed = true
         }

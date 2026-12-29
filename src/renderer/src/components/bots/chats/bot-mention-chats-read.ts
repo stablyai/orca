@@ -76,7 +76,7 @@ export function requestBotMentionChats(ref: BotRef, caller: string | null): void
   }
   entry.inFlight = true
   const asked = entry
-  void callBotRpc<{ chats: BotChatRow[] }>(asked.ref, 'bots.chats', {
+  void callBotRpc(asked.ref, 'bots.chats', {
     botId: ref.id,
     ...(caller ? { callerSessionId: caller } : {}),
     all: true

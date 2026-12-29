@@ -84,7 +84,7 @@ export function agentLaunchSurfaceFactory(
           ? supportedStructuredSeedOptions(
               agent,
               structuredLaunchModelSeedOptions(
-                context.runtime.requireStore().getSettings(),
+                context.runtime.parts.host.requireStore().getSettings(),
                 agent,
                 { ...supported, model: supported.model }
               )
@@ -105,7 +105,7 @@ export function agentLaunchSurfaceFactory(
       const created = await createStructuredAgentSessionForWorktree({
         runtime: context.runtime,
         ensureHost: async () => {
-          await context.runtime.ensureStructuredAgentSessionHost()
+          await context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           const host = requireInstalledHost()
           // An older client's create starts the agent itself, with no step between admission and launch.
           if (!atRest && isPersonRpcCaller(context)) {
@@ -274,7 +274,8 @@ export function agentLaunchSurfaceFactory(
     }) => {
       const { runtime } = context
       assertActive?.()
-      const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
+      const launchStarting =
+        freshLaunch || runtime.parts.records.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
       if (launchStarting) {
         return runtime.parts.startupPrompts.deliverStartupFollowup(

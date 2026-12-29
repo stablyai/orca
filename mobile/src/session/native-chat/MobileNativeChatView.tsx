@@ -134,7 +134,7 @@ export function MobileNativeChatView({
   structuredComposer: structured = null,
   ask,
   askKey,
-  askStartedAt,
+  askWait,
   onDismissAsk,
   onAnswerAsk,
   askPending,
@@ -198,15 +198,36 @@ export function MobileNativeChatView({
   // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
   const hasPrompt = promptShown || promptDeferred
   const member = isBotGroupMemberSession(sessionId)
+  const { onStructuredSendSettled } = tail
+  const sendStructured = useCallback<typeof onSend>(
+    async (text, intent) => {
+      let clientMessageId: string | undefined
+      try {
+        return await onSend(text, {
+          ...intent,
+          onCreated: (id) => {
+            clientMessageId = id
+            intent?.onCreated?.(id)
+          }
+        })
+      } finally {
+        if (clientMessageId) {
+          onStructuredSendSettled(clientMessageId)
+        }
+      }
+    },
+    [onSend, onStructuredSendSettled]
+  )
+  const sendToHost = structuredActivityUi ? sendStructured : onSend
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
     held: member || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
-    send: onSend,
+    send: sendToHost,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
   // Typed card fallbacks still need the host's refusal. Never add them to a member's queue.
-  const sendMessage = member ? onSend : offlineQueue.send
+  const sendMessage = member ? sendToHost : offlineQueue.send
   const handleSend = useCallback(
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
@@ -351,7 +372,7 @@ export function MobileNativeChatView({
         key={promptKey ?? undefined}
         answering={promptOwnsInput && keyboardInset > 0}
         {...{ askPending, askSendSource, ask, askKey, onDismissAsk, onAnswerAsk }}
-        {...{ sendSurfaceId, sessionId, askStartedAt, onCancelAsk, onCancelPrompt, onCollapseAsk }}
+        {...{ sendSurfaceId, sessionId, askWait, onCancelAsk, onCancelPrompt, onCollapseAsk }}
         requiresTerminal={askRequiresTerminal}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
         {...{ questionAttachTo, onAnswerInTerminal, notice, collapsedPrompt: collapsed }}

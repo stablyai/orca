@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { feedback, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import { SETTLE_SPRING } from '../motion/sheet-motion-values'
@@ -138,6 +139,7 @@ function SwipeRowActionsInner({
     guardDragRelease: (onPress: () => void) => () => void
   ) => ReactNode
 }) {
+  useBackFromEdgeOnly()
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)

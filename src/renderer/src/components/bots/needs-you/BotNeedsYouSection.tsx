@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotSessionActivityRow } from '../../../../../shared/bots/work/bot-activity-model'
@@ -183,9 +184,11 @@ const NeedItem = memo(function NeedItem({
         <NeedRow
           kind="access"
           title={t('bots.needs.access', '{{person}} asked for access', {
-            person: request.requester.name || request.requester.handle
+            person: accessRequestPerson(request)
           })}
-          detail={`${CONNECTOR_SOURCE_NAMES[request.source]} · ${request.workspaceName}`}
+          detail={[CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
+            .filter(Boolean)
+            .join(' · ')}
           action={{
             label: t('bots.accessRequest.review', 'Review'),
             onOpen: () => reviewAccessRequest(request)
@@ -233,7 +236,8 @@ export function BotNeedsYouSection({
   offline = false,
   expansion,
   focusFallback,
-  backRow = null
+  backRow = null,
+  onShownItems
 }: {
   /** The asks' bot, or in a group's merged list each ask's own, whose face its row then shows. */
   bot: Bot | ((need: BotNeedView) => Bot)
@@ -251,6 +255,8 @@ export function BotNeedsYouSection({
   focusFallback?: React.RefObject<HTMLElement | null>
   /** Back's item row, focused as it mounts. */
   backRow?: { uid: string; ref: (node: HTMLElement | null) => void } | null
+  /** Told the items whose rows show; none once this unmounts. */
+  onShownItems?: (items: readonly BotItem[]) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
@@ -291,10 +297,14 @@ export function BotNeedsYouSection({
       setExpanded(false)
     }
   }, [resetExpanded, setExpanded])
+  const shown = new Set(fold.visible)
+  useLayoutEffect(() => {
+    onShownItems?.(items.filter((item) => shown.has(itemKey(item))))
+    return () => onShownItems?.([])
+  })
   if (rows.length === 0) {
     return null
   }
-  const shown = new Set(fold.visible)
   return (
     <div ref={cardRef} className="contents" onFocus={onFocus} onBlur={onBlur}>
       <NeedsYouRowCommit value={rowCommitted}>
