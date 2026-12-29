@@ -30,6 +30,47 @@ it('keeps a list item that wraps onto more lines whole, so its list stays one li
   ])
 })
 
+it('keeps the written numbers of a list that nested bullets, code or a divider interrupt', async () => {
+  const { text, paragraphs } = await markdownToDocText(
+    ['1. Install', '   - Node', '2. Build', '   ```', '   make', '   ```', '3. Test']
+      .concat('4. Ship', '', '---', '', '1. Rest')
+      .join('\n')
+  )
+
+  expect(text).toBe('Install\n\tNode\n2. Build\nmake\n3. Test\n4. Ship\nRest')
+  expect(paragraphs.map(({ list, indentLevel }) => list ?? indentLevel)).toEqual([
+    'numbered',
+    'bullet',
+    0,
+    undefined,
+    0,
+    0,
+    'numbered'
+  ])
+})
+
+it.each([
+  ['  On a Mac:', 'On a Mac:\n\tBrew'],
+  ['* * *', 'Run\n1. Brew']
+])('counts from 1 again after %j ends the list above', async (end, shown) => {
+  const { text } = await markdownToDocText(
+    ['- Linux', '  1. Install', '  2. Run', '', end, '', '  1. Brew'].join('\n')
+  )
+
+  expect(text.endsWith(shown)).toBe(true)
+})
+
+it.each([
+  '1.  Run\n\n   Note\n\n1. Brew',
+  '10. Run\n\n   Note\n\n1. Brew',
+  '1. Run\n\n   Note\n\n1) Brew'
+])('starts a new list at 1 after a note that %j leaves outside the item', async (markdown) => {
+  const { text, paragraphs } = await markdownToDocText(markdown)
+
+  expect(text.endsWith('Note\nBrew')).toBe(true)
+  expect(paragraphs.at(-1)?.list).toBe('numbered')
+})
+
 it('joins wrapped lines to the nested item they follow and keeps their styles and line breaks', async () => {
   const { text, spans } = await markdownToDocText(
     ['- Plan', '  - Book the room\\', '    for **Friday**', '- Send invites'].join('\n')
@@ -160,4 +201,43 @@ it('separates table rows without outer pipes and resumes wrapping after the tabl
   )
   expect(text).toBe('Items\nItem | Qty\nA | 1\nB | 2\nshort\nX | Y continues')
   expect(paragraphs.some((paragraph) => paragraph.heading)).toBe(false)
+})
+
+it('skips only the header separator and keeps dash-only table body rows', async () => {
+  const { text } = await markdownToDocText(
+    [
+      '| A | B | C |',
+      '| --- | --- | --- |',
+      '| - | - | - |',
+      '| 1 | 2 | 3 |',
+      '| --- | --- | --- |'
+    ].join('\n')
+  )
+
+  expect(text).toBe('| A | B | C |\n| - | - | - |\n| 1 | 2 | 3 |\n| --- | --- | --- |')
+
+  const headerless = await markdownToDocText('Totals | Q1\n| | |\n|---|---|\n| a | b |')
+  expect(headerless.text).toBe('Totals | Q1\n| a | b |')
+})
+
+it('keeps a dash-only row without outer pipes as table data', async () => {
+  const { text, paragraphs } = await markdownToDocText('A | B\n--- | ---\n- | -\nx | y')
+
+  expect(text).toBe('A | B\n- | -\nx | y')
+  expect(paragraphs.map(({ list }) => list)).toEqual([undefined, undefined, undefined])
+})
+
+it('preserves consecutive dash-only rows until a real bullet starts a list', async () => {
+  const { text, paragraphs } = await markdownToDocText(
+    'A | B\n--- | ---\n- | -\n--- | ---\n- | -\n- Compare\n  x | y'
+  )
+
+  expect(text).toBe('A | B\n- | -\n--- | ---\n- | -\nCompare x | y')
+  expect(paragraphs.map(({ list }) => list)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'bullet'
+  ])
 })

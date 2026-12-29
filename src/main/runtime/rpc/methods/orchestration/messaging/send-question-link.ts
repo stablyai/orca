@@ -40,7 +40,7 @@ export function withSendDispatchQuestion(
   return (receipt) => {
     try {
       const questionLink = linkActiveDispatchToQuestion(
-        ctx.runtime.getOrchestrationDb(),
+        ctx.runtime.parts.orchestration.getOrchestrationDb(),
         dispatchId,
         forQuestion,
         caller

@@ -1,13 +1,21 @@
 // Markdown to Docs edits, for `orca docs append` (the Docs API takes no Markdown): headings, bullet
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
-import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
-import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { GLOB_DOUBLE_STAR_PATTERN } from '#shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
+import { createListNumbers } from './google-docs-list-numbers'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
-type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet' | 'numbered' }
+type Paragraph = {
+  start: number
+  end: number
+  heading?: number
+  list?: 'bullet' | 'numbered'
+  /** The list level a typed-out number is indented to. */
+  indentLevel?: number
+}
 type ParagraphStyle = Omit<Paragraph, 'start' | 'end'>
 
 export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
@@ -15,8 +23,15 @@ export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[
 // CommonMark's ASCII punctuation: the characters a backslash escapes.
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
 const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
+// Decode in one pass so an escaped ampersand cannot start a character reference.
+const LINK_ESCAPE = new RegExp(
+  `${ESCAPED_PUNCTUATION.source}|&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);`,
+  'g'
+)
 const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
-const LABEL = String.raw`((?:\\.|[^[\]\\])+)`
+const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
+// A path such as `app/[[...slug]]/page.tsx` nests two deep.
+const LABEL = String.raw`((?:${LABEL_CHAR}|\[(?:${LABEL_CHAR}|\[(?:${LABEL_CHAR})*\](?!\())*\](?!\())+)`
 // An image goes in as a link on its alt text; a linked image keeps only its outer link.
 const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABEL}\]\(`
 // CommonMark flanking: a literal `src/** ` or `f(**kwargs)` must not pair with a later marker.
@@ -126,7 +141,10 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
     if (link && linkText !== undefined) {
       const label = inline(linkText, start, LABEL_INLINE)
       text += label.text
-      const url = link.url.replace(ESCAPED_PUNCTUATION, '$1')
+      const url = link.url.replace(
+        LINK_ESCAPE,
+        (_, punctuation: string | undefined) => punctuation ?? '&'
+      )
       spans.push(...label.spans, { start, end: offset + text.length, link: url })
       continue
     }
@@ -150,10 +168,6 @@ function startsTable(header = '', next = ''): boolean {
 // A blank line, quote, heading, list item or rule.
 const TABLE_END = /^(?:$|>|#{1,6}\s|(?:[-*+]|\d+[.)])(?:\s|$)|([-*_])[ \t]*(?:\1[ \t]*){2,}$)/
 
-function isInTable(wasInTable: boolean, trimmed: string, above?: string): boolean {
-  return startsTable(above, trimmed) || (wasInTable && !TABLE_END.test(trimmed))
-}
-
 /** Whether a `===` or `---` line may make this line a heading: not a quote or a short table row. */
 function isUnderlinable(trimmed: string, inTable: boolean, above = ''): boolean {
   return (
@@ -173,6 +187,13 @@ function indentation(line: string, limit = Infinity): { at: number; column: numb
   return { at, column }
 }
 
+/** Where a list item's text starts; five or more spaces after the marker belong to the text. */
+function itemTextColumn(line: string, marker: string): number {
+  const afterMarker = indentation(line).column + marker.length
+  const text = indentation(line.replace(marker, ' '.repeat(marker.length))).column
+  return text - afterMarker > 4 || line.trim() === marker ? afterMarker + 1 : text
+}
+
 /** The line that closes a leading `---` block, or -1. */
 function frontMatterEndLine(lines: string[]): number {
   return lines[0]?.trim() === '---'
@@ -189,6 +210,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   const out: string[] = []
   // Where the items around the current one are indented, outermost first.
   const listColumns: number[] = []
+  const listNumbers = createListNumbers()
   let length = 0
   const fence = createMarkdownFenceTracker()
   // A fence nested in a list item is indented; its code lines drop that many columns.
@@ -221,6 +243,9 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   }
   const push = (line: string, style: ParagraphStyle = {}) => {
     flush()
+    if (style.list !== 'numbered') {
+      listNumbers.interrupt()
+    }
     pending = { line, style }
   }
   for (const [index, line] of lines.entries()) {
@@ -233,6 +258,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     if (inCode !== fence.insideFence) {
       inTable = false
       fenceIndent = indentation(line).column
+      listNumbers.endListsAt(fenceIndent)
       open = false
       continue
     }
@@ -240,12 +266,19 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       const { at, column } = indentation(line, fenceIndent)
       // A tab that crosses the fence's column keeps the rest of its width as spaces.
       flush()
+      listNumbers.interrupt()
       write(' '.repeat(Math.max(0, column - fenceIndent)) + line.slice(at), {}, true)
       continue
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
-    const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
-    inTable = isInTable(inTable, trimmed, lines[index - 1])
+    const divider = /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed)
+    const dashRow = inTable && TABLE_DELIMITER.test(trimmed)
+    const item = dashRow ? null : /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line)
+    const tableDelimiter: boolean =
+      !inTable && trimmed.includes('-') && startsTable(lines[index - 1], trimmed)
+    if (!dashRow) {
+      inTable = tableDelimiter || (inTable && !TABLE_END.test(trimmed))
+    }
     const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
@@ -260,8 +293,10 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       open = false
     } else if (
       !trimmed ||
-      /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
-      TABLE_DELIMITER.test(trimmed)
+      divider ||
+      tableDelimiter ||
+      // A blank table row, like the empty header of a headerless table.
+      (TABLE_DELIMITER.test(trimmed) && !trimmed.includes('-'))
     ) {
       open = false
     } else if (heading) {
@@ -275,11 +310,23 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       while (listColumns.length > 0 && column < listColumns.at(-1)! + 2) {
         listColumns.pop()
       }
-      // Nesting goes in as leading tabs, which Docs turns into list levels.
-      push(`${'\t'.repeat(listColumns.length)}${item[3] ?? ''}`, {
-        list: /\d/.test(item[2] ?? '') ? 'numbered' : 'bullet'
-      })
+      const level = listColumns.length
+      const marker = item[2] ?? ''
+      const { number, countedByDocs } = listNumbers.next(
+        marker,
+        level,
+        itemTextColumn(line, marker)
+      )
       listColumns.push(column)
+      if (countedByDocs) {
+        // Nesting goes in as leading tabs, which Docs turns into list levels.
+        push(`${'\t'.repeat(level)}${item[3] ?? ''}`, {
+          list: number === undefined ? 'bullet' : 'numbered'
+        })
+      } else {
+        // The Docs API starts every list at 1, so any other number goes in as text.
+        push(`${number}. ${item[3] ?? ''}`, { indentLevel: level })
+      }
       open = item[3] ? 'item' : false
     } else if (
       open &&
@@ -299,6 +346,9 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       push(trimmed.replace(/^>\s?/, ''))
       open = tableRow ? false : 'paragraph'
       underlinable = isUnderlinable(trimmed, inTable, lines[index - 1])
+    }
+    if (divider || (trimmed && !item)) {
+      listNumbers.endListsAt(indentation(line).column)
     }
     // An unindented block that is no list item ends the list.
     if (!item && /^\S/.test(line)) {
@@ -329,14 +379,14 @@ export async function appendRequests(
   // Inserted text takes the style around it; clear that first, then apply the Markdown's own.
   const requests: unknown[] = [
     { insertText: { location: { index }, text: `${newParagraph ? '\n' : ''}${converted.text}` } },
+    { deleteParagraphBullets: { range: all } },
     {
       updateParagraphStyle: {
         range: all,
         paragraphStyle: { namedStyleType: 'NORMAL_TEXT' },
-        fields: 'namedStyleType'
+        fields: 'namedStyleType,indentFirstLine,indentStart'
       }
     },
-    { deleteParagraphBullets: { range: all } },
     {
       updateTextStyle: { range: all, textStyle: {}, fields: 'bold,italic,link,weightedFontFamily' }
     }
@@ -348,6 +398,18 @@ export async function appendRequests(
           range: range(paragraph),
           paragraphStyle: { namedStyleType: `HEADING_${paragraph.heading}` },
           fields: 'namedStyleType'
+        }
+      })
+    }
+    if (paragraph.indentLevel !== undefined) {
+      // Where Docs puts a list item's number and its wrapped lines.
+      const indentFirstLine = { magnitude: 18 + 36 * paragraph.indentLevel, unit: 'PT' }
+      const indentStart = { magnitude: 36 + 36 * paragraph.indentLevel, unit: 'PT' }
+      requests.push({
+        updateParagraphStyle: {
+          range: range(paragraph),
+          paragraphStyle: { indentFirstLine, indentStart },
+          fields: 'indentFirstLine,indentStart'
         }
       })
     }

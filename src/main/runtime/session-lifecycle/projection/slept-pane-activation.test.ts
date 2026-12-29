@@ -93,7 +93,7 @@ async function headlessServerWithOnePane() {
     release: () => {},
     requested: 0
   }
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,
     kill: () => true,
@@ -190,7 +190,7 @@ describe('releasing a chat worker by sleeping its workspace', () => {
         notice.phase === 'ended' && ended.push(notice.slept)
     })
 
-    const [outcome] = await runtime.sleepWorkspaces({
+    const [outcome] = await runtime.parts.workspaces.sleepWorkspaces({
       targets: [{ worktreeId: WORKTREE_ID, terminalHost: { kind: 'self' }, chatHosts: [] }],
       workerRelease: { stopped: false }
     })

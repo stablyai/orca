@@ -54,8 +54,10 @@ describe("a background job's exit wake to the bot chat that started it", () => {
   beforeEach(async () => {
     h = createSessionCallerHarness(hostRef, () => ({ present: true, sessionIds: [SESSION_X] }))
     sessionsOf.docs = [SESSION_X]
-    vi.spyOn(h.runtime.bots, 'list').mockReturnValue([makeTestBot({ id: 'docs', name: 'Docs' })])
-    vi.spyOn(h.runtime.bots, 'enabled').mockReturnValue(true)
+    vi.spyOn(h.runtime.parts.bots.records, 'list').mockReturnValue([
+      makeTestBot({ id: 'docs', name: 'Docs' })
+    ])
+    vi.spyOn(h.runtime.parts.bots.records, 'enabled').mockReturnValue(true)
     wakes = []
     vi.spyOn(h.runtime.parts.mail, 'notifyMessageArrived').mockImplementation(
       (to) => void wakes.push(to)

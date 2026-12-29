@@ -32,7 +32,7 @@ function pairedWorker(source: 'ask' | 'send') {
     creator: { kind: 'system' },
     maxDepth: 3,
     startOptions: { agent: 'codex' },
-    runtimeEpoch: runtime.getRuntimeId()
+    runtimeEpoch: runtime.parts.host.getRuntimeId()
   })
   const to = `dispatch:${dispatch.id}`
   const question =

@@ -9,6 +9,9 @@ const BACKGROUND_COMPLETION_STARTS_TURN: ReadonlySet<BotAgent> = new Set([
   'antigravity',
   'qwen-code',
   'codebuddy',
+  'opencode',
+  'opencode2',
+  'kimi',
   'grok',
   'muse'
 ])

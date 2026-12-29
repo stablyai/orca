@@ -72,7 +72,7 @@ async function setupRuntimeApprovalWorker(options: {
   const writes: string[] = []
   let seq = 1
 
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_id: string, data: string) => {
       writes.push(data)
       options.onWrite?.(data)
