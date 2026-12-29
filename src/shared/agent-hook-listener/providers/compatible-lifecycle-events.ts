@@ -50,12 +50,13 @@ function readCompatibleState(
 }
 
 export function normalizeCompatibleLifecycleEvent(
-  source: 'qoder' | 'qoder-cn' | 'codebuddy',
+  source: 'qoder' | 'qoder-cn' | 'codebuddy' | 'custom',
   state: HookListenerState,
   eventName: unknown,
   promptText: string,
   paneKey: string,
-  hookPayload: Record<string, unknown>
+  hookPayload: Record<string, unknown>,
+  newIdentity = false
 ): ParsedAgentStatusPayload | null {
   if (shouldIgnoreCompactContinuationUserPromptSubmit(eventName, promptText)) {
     return null
@@ -75,7 +76,7 @@ export function normalizeCompatibleLifecycleEvent(
   if (!stateName) {
     return null
   }
-  const resetOnNewTurn = isNewTurnEvent(source, eventName)
+  const resetOnNewTurn = newIdentity || isNewTurnEvent(source, eventName)
   const toolFields = extractToolFields(source, eventName, hookPayload)
   if (
     source === 'codebuddy' &&
@@ -92,6 +93,10 @@ export function normalizeCompatibleLifecycleEvent(
     (eventName === 'Notification' && stateName === 'done')
       ? previousDoneVerdict(state, paneKey, source)
       : {}
+  // Why: a harness-injected prompt keeps the cached one, which belongs to the previous identity.
+  if (newIdentity) {
+    state.lastPromptByPaneKey.delete(paneKey)
+  }
   return normalizeAgentStatusPayload({
     state: stateName,
     agentType: source,

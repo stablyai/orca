@@ -37,6 +37,7 @@ import { normalizeDshEvent } from './providers/dsh/dsh-events'
 import { normalizeZCodeEvent } from './providers/zcode/zcode-events'
 import { normalizeJcodeEvent } from './providers/jcode/jcode-events'
 import { normalizeKiroEvent } from './providers/kiro/kiro-events'
+import { readCustomAgentId } from './providers/custom/custom-agent-id'
 
 export type ProviderDispatchResult = {
   payload: ParsedAgentStatusPayload | null
@@ -222,6 +223,24 @@ export function normalizeProviderEvent(input: {
         childToolsCarryAgentType: false
       })
       payload = normalized ? { ...normalized, agentType: 'qwen-code' } : null
+      break
+    }
+    case 'custom': {
+      const agentId = readCustomAgentId(hookPayload)
+      // Why: pane-keyed prompt and tool caches hold the last reporter's turn; another identity starts clean.
+      const newIdentity = state.lastStatusByPaneKey.get(paneKey)?.payload.agentType !== agentId
+      const normalized = agentId
+        ? normalizeCompatibleLifecycleEvent(
+            source,
+            state,
+            eventName,
+            promptText,
+            paneKey,
+            hookPayload,
+            newIdentity
+          )
+        : null
+      payload = normalized && agentId ? { ...normalized, agentType: agentId } : null
       break
     }
     case 'qoder':

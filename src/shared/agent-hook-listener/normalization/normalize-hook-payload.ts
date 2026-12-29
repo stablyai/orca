@@ -84,10 +84,15 @@ export function normalizeHookPayload(
     eventName,
     paneKey: stampedPaneKey,
     hookPayloadRecord,
+    agentType,
     tabId: stampedTabId,
     worktreeId: stampedWorktreeId,
     launchToken: stampedLaunchToken
   } = envelope
+  // Why: a rejected custom id must not reach the pane-scoped launch token and prompt caches below.
+  if (source === 'custom' && agentType === source) {
+    return null
+  }
   if (source === 'claude') {
     state.claudeUnconfirmedRestoredStatusPaneKeys.delete(stampedPaneKey)
   }
@@ -196,7 +201,7 @@ export function normalizeHookPayload(
         statusAdmissionSession,
         ...claudeClear.markers,
         agentPresence: reportedProcess ? { agent: source, process: reportedProcess } : undefined,
-        payload: { agentType: source, state: 'working', prompt: '' }
+        payload: { agentType, state: 'working', prompt: '' }
       },
       admissionStatus,
       processAdmission.verdict
@@ -229,6 +234,7 @@ export function normalizeHookPayload(
     return buildProcessExitSessionEndEvent({
       eventName,
       hookPayload: hookPayloadRecord,
+      agentType,
       paneKey,
       source,
       launchToken,
