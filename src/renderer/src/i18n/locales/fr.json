@@ -4549,7 +4549,8 @@
           "branch": "était {{branch}}",
           "mr": "était la MR !{{number}}",
           "pr": "était la PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "Le script de configuration ou son paramètre d’exécution a été modifié ailleurs. Vérifiez-le, puis créez à nouveau."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Échec de l'envoi des fichiers déposés.",
@@ -9102,10 +9103,6 @@
           "openTerminalWarning_other": "{{count}} terminaux ouverts dans ce projet seront fermés.",
           "openTerminalWarning_many": "{{count}} terminaux ouverts dans ce projet seront fermés."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Masquer de la barre latérale",
-          "88d402b71d": "Checklist d'intégration"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Afficher moins",
           "showMore_one": "Afficher {{count}} ligne de plus",
@@ -10401,8 +10398,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Terminez les workflows essentiels qui rendent Orca utile au travail parallèle avec des agents.",
-            "48a9e5ef2d": "Premiers pas",
-            "f3b5ffb2a6": "Masquer la liste"
+            "48a9e5ef2d": "Premiers pas"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} étapes de configuration sur {{value1}} terminées"
@@ -24158,13 +24154,11 @@
         "percentLabel": "Contexte utilisé à {{percent}} %",
         "title": "Contexte",
         "estimated": "Estimation basée sur la dernière réponse.",
-        "deferredNote": "Chargé à la demande. Non compté dans le total utilisé.",
+        "onDemand": "À la demande, non comptés",
         "categories": {
           "systemPrompt": "Prompt système",
           "systemTools": "Outils système",
-          "deferredSystemTools": "Outils système à la demande",
           "mcpTools": "Outils MCP",
-          "deferredMcpTools": "Outils MCP à la demande",
           "mcpInstructions": "Instructions MCP",
           "customAgents": "Agents personnalisés",
           "memoryFiles": "Fichiers de mémoire",
@@ -25141,6 +25135,10 @@
       },
       "workerDock": {
         "commandOutputPending": "Pas encore de sortie.",
+        "copyFailed": "Impossible de copier",
+        "loadingCommand": "Chargement de la commande",
+        "output": "Sortie",
+        "preview": "Aperçu",
         "notNow": "Pas maintenant",
         "retry": "Réessayer",
         "dismiss": "Ignorer",
@@ -25225,6 +25223,7 @@
         "elsewhereSpoken_many": "{{count}} workers en cours dans d’autres discussions",
         "otherChats": "Autres discussions",
         "untitledChat": "Discussion sans titre",
+        "commandUnavailable": "Commande indisponible",
         "copyCommand": "Copier la commande",
         "subagentResultUnavailable": "Résultat du sous-agent indisponible",
         "subagentsRegion": "Sous-agents",
@@ -26214,6 +26213,7 @@
         "bareGitHubReferencesSearchPreview": "aperçu"
       },
       "voice": {
+        "setupFailed": "Impossible de configurer la dictée.",
         "dictationLanguage": {
           "unsupported": "{{model}} ne prend pas en charge {{language}} et détecte donc la langue lui-même.",
           "auto": "Détection automatique",
@@ -26295,6 +26295,7 @@
             "parakeetV3": "Rapide. {{languages}} langues européennes.",
             "parakeetV2": "Rapide. Anglais uniquement, et le plus précis en anglais.",
             "parakeetUnifiedEn": "Anglais uniquement. Les mots s’affichent à mesure que vous parlez.",
+            "qwen3Asr": "Détecte automatiquement {{languages}} langues, dont le cantonais et l’hindi.",
             "whisperTiny": "Le plus petit téléchargement. Idéal pour essayer la dictée.",
             "whisperTurbo": "Le plus de langues, environ 100. Lent sans GPU.",
             "senseVoice": "Rapide. Pour le chinois, le japonais et le coréen.",
@@ -26419,7 +26420,8 @@
         "localOnlyNotice": "Les réglages de compatibilité s’appliquent uniquement à cet ordinateur. {{host}} garde ses propres réglages."
       },
       "repositoryHooks": {
-        "availableEnvVars": "Variables d'environnement disponibles"
+        "availableEnvVars": "Variables d'environnement disponibles",
+        "saveFailed": "Les paramètres de hook pour {{name}} n’ont peut-être pas été enregistrés. Vérifiez-les et réessayez."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Approuver",
@@ -30312,6 +30314,9 @@
       "download": "Ouvrir les téléchargements"
     },
     "remoteUpdateBusy": "Ce serveur est déjà en cours de mise à jour. Vérifiez à nouveau une fois qu'elle sera terminée.",
+    "ready": {
+      "cliBusy": "En attente de la fin de la mise à jour de la CLI de l’agent local"
+    },
     "releaseNotReady": {
       "title": "Aucune mise à jour pour le moment"
     }
@@ -31165,7 +31170,6 @@
     "contactGroup": "Groupe de bots",
     "contactBot": "Bot",
     "reasoning": "Raisonnement",
-    "openInTerminal": "Ouvrir dans le terminal",
     "commandNotRunnable": "Commande impossible à exécuter",
     "otherAgents": "Autres agents",
     "terminalIgnoresModel": "{{agent}} utilise son propre modèle dans le terminal. Votre choix s’applique aux chats.",
@@ -31457,7 +31461,13 @@
       "autoMovedNoticeSkippedNamed_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} de plus"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} de plus",
+      "autoMovedNoticeChats_one": "Votre chat ouvert est toujours sur cet ordinateur. Vous le trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "showChats_one": "Afficher le chat",
+      "autoMovedNoticeChats_many": "Vos chats ouverts sont toujours sur cet ordinateur. Vous les trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "showChats_many": "Afficher les chats",
+      "autoMovedNoticeChats_other": "Vos chats ouverts sont toujours sur cet ordinateur. Vous les trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "showChats_other": "Afficher les chats"
     },
     "bridgePrompt": {
       "label": "Déplacer les projets vers l'hôte {{distro}}",
@@ -34268,6 +34278,7 @@
       "hostNeedsUpdate": "Votre Orca doit être mis à jour avant que {{bot}} puisse faire cela.",
       "errors": {
         "notFound": "Ce webhook a été supprimé.",
+        "goneOrNotShared": "Ce webhook a été supprimé ou n’est pas partagé avec vous.",
         "unavailable": "Les webhooks ne sont pas disponibles pour le moment.",
         "signedOut": "En pause tant que vous êtes déconnecté d’Orca."
       },
@@ -34973,7 +34984,8 @@
         "settingUp": "Configuration en cours",
         "reconnectAccount": "Reconnecter {{email}}",
         "chooseAccounts": "Choisir des comptes…",
-        "accounts": "Comptes"
+        "accounts": "Comptes",
+        "whoNoteOwner": "Toute personne autorisée à solliciter {{name}} peut lui faire consulter et envoyer les e-mails, l’agenda et les fichiers de {{owner}}."
       },
       "copied": "Copié. Envoyez-le à votre administrateur Google.",
       "share": {
@@ -36659,6 +36671,11 @@
         "ask": "Demandez à {{owner}} de se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams.",
         "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams."
       }
+    },
+    "member": {
+      "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
+      "adminOnly": "Seul un administrateur peut faire cela.",
+      "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra."
     }
   },
   "plugins": {
@@ -36731,6 +36748,11 @@
       "installTooltip": "Téléchargement unique · {{size}} Mo",
       "downloading": "Configuration de la dictée",
       "downloadingTooltip": "{{done}} sur {{size}} Mo",
+      "english": "Anglais",
+      "european": "25 langues européennes",
+      "cjk": "CJK + anglais",
+      "allLanguages": "Les ~100 langues",
+      "advanced": "Paramètres → Voix · Cloud et avancé",
       "ready": "La dictée est prête. Appuyez sur <kbd></kbd>",
       "readyNoShortcut": "La dictée est prête.",
       "failed": "Téléchargement interrompu. Vérifiez votre connexion.",
@@ -37462,8 +37484,7 @@
     "orcaFail": "Échec de la mise à jour d’Orca",
     "prep": "Préparation…",
     "ready": "Orca prêt",
-    "readyTitle": "Orca v{{v}} prêt",
-    "restart": "Redémarrer"
+    "readyTitle": "Orca v{{v}} prêt"
   },
   "window": {
     "workspaceHeader": {
@@ -37676,6 +37697,14 @@
     "stopUnconfirmed": "Impossible de confirmer l’arrêt de l’agent. Réessayez de supprimer le fil.",
     "closeError": "Impossible de fermer le fil.",
     "deleteError": "Impossible de supprimer le fil.",
+    "deleteMenu": "Supprimer le fil",
+    "deleteCountMenu": "Supprimer {{count}} fils",
+    "deleteCount": "Supprimer {{count}} fils",
+    "deleteCountTitle": "Supprimer {{count}} fils ?",
+    "deleteWorkspace": "Les onglets seront fermés, les tâches en cours arrêtées et les messages non envoyés supprimés. Les sessions enregistrées seront conservées.",
+    "filesKept": "Les fichiers créés ici sont conservés.",
+    "showFiles": "Afficher les fichiers",
+    "filesStayOnHost": "Les fichiers sur {{hosts}} sont conservés.",
     "doneError": "Impossible d’enregistrer l’état du fil.",
     "closed": "Fermé",
     "open": "Ouvert",
@@ -37932,16 +37961,20 @@
     "noProject": "Aucun projet",
     "command": "Commande à exécuter",
     "commandPlaceholder": "Commande à exécuter (facultatif)",
+    "openBrowser": "Ouvrir le navigateur",
+    "newFile": "Nouveau fichier",
     "disconnected": "{{name}} est déconnecté.",
     "branchInUse": "Un espace de travail utilise déjà {{branch}}.",
     "taskPlaceholder": "Décrivez une tâche, / pour les compétences, @ pour les fichiers",
     "taskPlaceholderFiles": "Décrivez une tâche, @ pour les fichiers",
     "baseBranchLookupFailedHelp": "Réessayez ou choisissez une autre branche de départ dans les options.",
     "missingBaseBranchHelp": "Créez un commit initial (par exemple sur main) ou choisissez une autre branche de départ dans les options, puis réessayez.",
+    "moreProjects": "+{{count}} de plus",
     "projectOrFolder": "Projet ou dossier",
     "clearProject": "Travailler sans projet",
     "startFrom": "Partir de",
     "whereSearch": "Rechercher des espaces de travail",
+    "recentPlaces": "Récents",
     "namedPlace": "{{place}} « {{name}} »",
     "findSource": "Rechercher des issues, PRs et branches",
     "findGroupSource": "Rechercher des issues et PRs",
@@ -37981,6 +38014,56 @@
     "noMatchesHelp": "Essayez moins de mots ou collez un lien.",
     "showClosedIssues": "Afficher les issues fermées",
     "showClosedPullRequests": "Afficher fusionnées et fermées",
-    "noTypedSources": "Aucune issue ni pull request pour l’instant"
+    "noTypedSources": "Aucune issue ni pull request pour l’instant",
+    "alwaysStartNew": "Toujours démarrer dans un nouvel espace de travail ?",
+    "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?",
+    "hostUpdate": {
+      "updateAndSend": "Mettre à jour et envoyer",
+      "updateAndStart": "Mettre à jour et démarrer",
+      "retry": "Réessayer la mise à jour",
+      "gettingReady": "Préparation",
+      "restarting": "Redémarrage",
+      "updating": "Mise à jour",
+      "updatingProgress": "Mise à jour {{percent}} %",
+      "stepDownload": "Sur {{host}}, ouvrez {{url}}",
+      "stepInstall": "Installez Orca par-dessus l’ancienne version",
+      "stepOpen": "Rouvrez Orca",
+      "hostRestarting": "Redémarrage d’Orca sur {{host}}",
+      "hostUpdating": "Mise à jour d’Orca sur {{host}}",
+      "checking": "Vérification des mises à jour pour {{host}}…",
+      "checkFailed": "Impossible de vérifier les mises à jour pour {{host}}",
+      "failed": "Impossible de mettre à jour Orca sur {{host}}",
+      "chat": "S’ouvre dans un terminal sur {{host}}",
+      "tooOld": "Orca sur {{host}} est trop ancien",
+      "dontSend": "Ne pas envoyer",
+      "sendsAfter": "Restez ici pour envoyer dès que {{host}} est de retour",
+      "review": "Mettre à jour…",
+      "firstDisconnects_one": "Peut déconnecter {{count}} terminal sur {{host}}",
+      "firstDisconnects_other": "Peut déconnecter {{count}} terminaux sur {{host}}",
+      "firstDisconnects_many": "Peut déconnecter {{count}} terminaux sur {{host}}",
+      "first": "Met à jour Orca sur {{host}} en premier",
+      "updateForChat": "Mettre à jour pour discuter",
+      "update": "Mettre à jour",
+      "byHand": "Mettre à jour manuellement",
+      "details": "Détails",
+      "showSteps": "Afficher les étapes",
+      "title": "Mettre à jour Orca sur {{host}}",
+      "disconnects_one": "Orca redémarre sur cet hôte, ce qui peut déconnecter {{count}} terminal ouvert pendant un instant.",
+      "disconnects_other": "Orca redémarre sur cet hôte, ce qui peut déconnecter {{count}} terminaux ouverts pendant un instant.",
+      "disconnects_many": "Orca redémarre sur cet hôte, ce qui peut déconnecter {{count}} terminaux ouverts pendant un instant.",
+      "updateAnyway": "Mettre à jour quand même",
+      "copyFailed": "Impossible de copier les étapes.",
+      "copied": "Copié",
+      "copySteps": "Copier les étapes",
+      "notSent": "Orca sur {{host}} est mis à jour, mais votre tâche n’a pas été envoyée. Vérifiez les choix sous la tâche, puis envoyez-la."
+    }
+  },
+  "tabMove": {
+    "busy": "Cet onglet est encore en cours de démarrage. Réessayez dans un instant.",
+    "stays": "Cet onglet appartient à son espace de travail.",
+    "unsaved": "Enregistrez ce fichier avant de le déplacer vers une autre fenêtre.",
+    "alreadyOpen": "Ce fichier est déjà ouvert dans cet espace de travail.",
+    "failed": "Impossible de déplacer l’onglet vers cet espace de travail.",
+    "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte."
   }
 }

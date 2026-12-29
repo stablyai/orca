@@ -28,7 +28,7 @@ export type TerminalCursorLine<Cell extends TerminalCursorCell> = {
 export type TerminalCursorContextSource<Cell extends TerminalCursorCell = TerminalCursorCell> = {
   readonly cols: number
   readonly rows: number
-  readonly modes: { readonly showCursor: boolean }
+  readonly modes: { readonly showCursor: boolean; readonly sendFocusMode?: boolean }
   readonly buffer: {
     readonly active: {
       readonly type?: 'normal' | 'alternate'
@@ -63,7 +63,8 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
   const hiddenCursorEvidence = cursorHidden
     ? {
         activeBuffer: buffer.type,
-        cursorInverse: Boolean(cursorLine.getCell(buffer.cursorX, reusableCell)?.isInverse())
+        cursorInverse: Boolean(cursorLine.getCell(buffer.cursorX, reusableCell)?.isInverse()),
+        focusReporting: terminal.modes.sendFocusMode === true
       }
     : {}
   const rows: string[] = []

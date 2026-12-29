@@ -21,6 +21,7 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
     isMultiContext,
     lineageDescendantCount,
     repo,
+    threadDeleteCount,
     worktree
   } = model
   const primary = !isMultiContext && worktree.isMainWorktree
@@ -51,16 +52,20 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
   }
   const label = contextDeletePending
     ? t('auto.components.sidebar.WorktreeContextMenu.b42391d8bf', 'Deleting…')
-    : isMultiContext
-      ? deleteLabel
-      : folderWorkspaceId
-        ? t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')
-        : lineageDescendantCount > 0
-          ? t(
-              'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
-              'Delete with Descendants…'
-            )
-          : t('auto.components.sidebar.WorktreeContextMenu.f4475537d8', 'Delete')
+    : threadDeleteCount > 1
+      ? t('threads.deleteCountMenu', 'Delete {{count}} Threads', { count: threadDeleteCount })
+      : threadDeleteCount === 1
+        ? t('threads.deleteMenu', 'Delete Thread')
+        : isMultiContext
+          ? deleteLabel
+          : folderWorkspaceId
+            ? t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')
+            : lineageDescendantCount > 0
+              ? t(
+                  'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
+                  'Delete with Descendants…'
+                )
+              : t('auto.components.sidebar.WorktreeContextMenu.f4475537d8', 'Delete')
   return (
     <DropdownMenuItem
       variant="destructive"
@@ -68,7 +73,7 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
       disabled={
         contextDeletePending ||
         projectMissing ||
-        (isMultiContext && batchDeleteWorktrees.length === 0)
+        (isMultiContext && batchDeleteWorktrees.length + threadDeleteCount === 0)
       }
       title={
         projectMissing
@@ -84,7 +89,7 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
       {shouldShowWorktreeContextMenuDeleteShortcut({
         isMultiContext,
         worktree,
-        batchDeleteCount: batchDeleteWorktrees.length
+        batchDeleteCount: batchDeleteWorktrees.length + threadDeleteCount
       }) && deleteShortcut ? (
         <DropdownMenuShortcut>{deleteShortcut}</DropdownMenuShortcut>
       ) : null}

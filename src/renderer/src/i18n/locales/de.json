@@ -4659,6 +4659,7 @@
         "provisioningVm": "VM wird bereitgestellt…",
         "settingUpWorkspace": "Arbeitsbereich wird eingerichtet…",
         "preparingWorkspace": "Arbeitsbereich wird vorbereitet…",
+        "creatingNewWorkspace": "Neuer Arbeitsbereich wird erstellt",
         "creatingWorktree": "Worktree wird erstellt…",
         "fetchingBaseBranch": "Basis-Branch wird gefetcht…",
         "checkingVmEnvironment": "VM-Umgebung wird geprüft…",
@@ -4979,7 +4980,8 @@
           "branch": "war {{branch}}",
           "mr": "war MR !{{number}}",
           "pr": "war PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "Das Einrichtungsskript oder seine Ausführungseinstellung wurde an anderer Stelle geändert. Prüfe es und erstelle dann erneut."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Die abgelegten Dateien konnten nicht hochgeladen werden.",
@@ -9426,10 +9428,6 @@
           "openTerminalWarning_one": "{{count}} offenes Terminal in diesem Projekt wird geschlossen.",
           "openTerminalWarning_other": "{{count}} offene Terminals in diesem Projekt werden geschlossen."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Aus der Seitenleiste ausblenden",
-          "88d402b71d": "Checkliste für den Einstieg"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Weniger anzeigen",
           "showMore_one": "{{count}} weitere Zeile anzeigen",
@@ -10697,8 +10695,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Die grundlegenden Abläufe abschließen, die Orca für die parallele Arbeit mit Agenten nützlich machen.",
-            "48a9e5ef2d": "Erste Schritte",
-            "f3b5ffb2a6": "Checkliste ausblenden"
+            "48a9e5ef2d": "Erste Schritte"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} von {{value1}} Einrichtungsschritten abgeschlossen"
@@ -24430,13 +24427,11 @@
         "percentLabel": "Kontext zu {{percent}} % genutzt",
         "title": "Kontext",
         "estimated": "Anhand der letzten Antwort geschätzt.",
-        "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten.",
+        "onDemand": "Bei Bedarf, nicht mitgezählt",
         "categories": {
           "systemPrompt": "Systemprompt",
           "systemTools": "Systemtools",
-          "deferredSystemTools": "Systemtools (bei Bedarf)",
           "mcpTools": "MCP-Tools",
-          "deferredMcpTools": "MCP-Tools (bei Bedarf)",
           "mcpInstructions": "MCP-Anweisungen",
           "customAgents": "Eigene Agenten",
           "memoryFiles": "Gedächtnisdateien",
@@ -25317,6 +25312,10 @@
       },
       "workerDock": {
         "commandOutputPending": "Noch keine Ausgabe.",
+        "copyFailed": "Kopieren fehlgeschlagen",
+        "loadingCommand": "Befehl wird geladen",
+        "output": "Ausgabe",
+        "preview": "Vorschau",
         "notNow": "Nicht jetzt",
         "retry": "Erneut versuchen",
         "dismiss": "Ausblenden",
@@ -25393,6 +25392,7 @@
         "elsewhereSpoken_other": "{{count}} Worker laufen in anderen Chats",
         "otherChats": "Andere Chats",
         "untitledChat": "Unbenannter Chat",
+        "commandUnavailable": "Befehl nicht verfügbar",
         "copyCommand": "Befehl kopieren",
         "subagentResultUnavailable": "Ergebnis des Unteragenten nicht verfügbar",
         "subagentsRegion": "Unteragenten",
@@ -25698,7 +25698,10 @@
         "updateHostToSwitchAgents": "Zum Wechseln ist eine neuere Version auf {{host}} erforderlich",
         "hostOff": "Auf {{host}} kann der Agent noch nicht gewechselt werden",
         "serverOff": "Auf diesem Server kann der Agent noch nicht gewechselt werden",
-        "hostUnreachable": "Keine Verbindung zu {{host}} – Agenten können gerade nicht gewechselt werden"
+        "hostUnreachable": "Keine Verbindung zu {{host}} – Agenten können gerade nicht gewechselt werden",
+        "clearUnconfirmed": "Orca konnte nicht bestätigen, dass der ausstehende Agentenwechsel gelöscht wurde. Prüfe den Chat.",
+        "clearFailed": "Der ausstehende Agentenwechsel wurde nicht gelöscht.",
+        "saveFailed": "Der Agentenwechsel konnte nicht gespeichert werden. Versuche es erneut."
       },
       "attachment": {
         "preview": "Vorschau des Anhangs anzeigen"
@@ -26288,6 +26291,7 @@
         "bareGitHubReferencesSearchPreview": "Vorschau"
       },
       "voice": {
+        "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",
         "dictationLanguage": {
           "unsupported": "{{model}} unterstützt {{language}} nicht und erkennt die Sprache daher selbst.",
           "auto": "Automatisch erkennen",
@@ -26351,6 +26355,7 @@
             "parakeetV3": "Schnell. {{languages}} europäische Sprachen.",
             "parakeetV2": "Schnell. Nur Englisch, darin am genauesten.",
             "parakeetUnifiedEn": "Nur Englisch. Wörter erscheinen, während du sprichst.",
+            "qwen3Asr": "Erkennt automatisch {{languages}} Sprachen, darunter Kantonesisch und Hindi.",
             "whisperTiny": "Kleinster Download. Gut zum Ausprobieren.",
             "whisperTurbo": "Die meisten Sprachen, rund 100. Langsam ohne GPU.",
             "senseVoice": "Schnell. Für Chinesisch, Japanisch und Koreanisch.",
@@ -26493,7 +26498,8 @@
         "localOnlyNotice": "Kompatibilitätseinstellungen gelten nur für diesen Computer. {{host}} behält seine eigenen Einstellungen."
       },
       "repositoryHooks": {
-        "availableEnvVars": "Verfügbare Umgebungsvariablen"
+        "availableEnvVars": "Verfügbare Umgebungsvariablen",
+        "saveFailed": "Die Hook-Einstellungen für {{name}} wurden möglicherweise nicht gespeichert. Prüfe sie und versuche es erneut."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Genehmigen",
@@ -29436,6 +29442,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Warten auf den Abschluss der lokalen Agent-CLI-Aktualisierung"
+    },
     "releaseNotReady": {
       "title": "Noch kein Update"
     },
@@ -29985,7 +29994,11 @@
       "autoMovedNoticeSkipped_other": "{{count}} Projekte blieben auf diesem Computer, weil ihr Ordner bereits ein Projekt auf dem WSL-Host ist. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} Projekt blieb auf diesem Computer, weil sein Ordner bereits ein Projekt auf dem WSL-Host ist: {{names}}. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} Projekte blieben auf diesem Computer, weil ihr Ordner bereits ein Projekt auf dem WSL-Host ist: {{names}}. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} und {{others}} weitere"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} und {{others}} weitere",
+      "autoMovedNoticeChats_one": "Dein offener Chat ist weiterhin auf diesem Computer. Du findest ihn in der Seitenleiste unter „Auf WSL-Hosts verschoben“.",
+      "showChats_one": "Chat anzeigen",
+      "autoMovedNoticeChats_other": "Deine offenen Chats sind weiterhin auf diesem Computer. Du findest sie in der Seitenleiste unter „Auf WSL-Hosts verschoben“.",
+      "showChats_other": "Chats anzeigen"
     },
     "bridgePrompt": {
       "label": "Projekte auf den Host {{distro}} verschieben",
@@ -33861,6 +33874,7 @@
       "hostNeedsUpdate": "Dein Orca braucht ein Update, bevor {{bot}} das kann.",
       "errors": {
         "notFound": "Dieser Webhook wurde gelöscht.",
+        "goneOrNotShared": "Dieser Webhook wurde gelöscht oder ist nicht für dich freigegeben.",
         "unavailable": "Webhooks sind gerade nicht verfügbar.",
         "signedOut": "Pausiert, solange du von Orca abgemeldet bist."
       },
@@ -34836,7 +34850,8 @@
         "settingUp": "Wird eingerichtet",
         "reconnectAccount": "{{email}} erneut verbinden",
         "chooseAccounts": "Konten auswählen…",
-        "accounts": "Konten"
+        "accounts": "Konten",
+        "whoNoteOwner": "Wer {{name}} fragen darf, kann den Bot E-Mails, Kalender und Dateien von {{owner}} lesen und senden lassen."
       },
       "copied": "Kopiert. Sende es an deinen Google-Administrator.",
       "share": {
@@ -35871,6 +35886,11 @@
         "ask": "Bitte {{owner}}, sich einmal bei Microsoft anzumelden. Bis dahin kann {{name}} in Teams nicht antworten.",
         "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Microsoft anmelden. Bis dahin kann {{name}} in Teams nicht antworten."
       }
+    },
+    "member": {
+      "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
+      "adminOnly": "Das kann nur ein Admin.",
+      "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen."
     }
   },
   "plugins": {
@@ -35981,7 +36001,6 @@
     "contactGroup": "Bot-Gruppe",
     "contactBot": "Bot",
     "reasoning": "Denkprozess",
-    "openInTerminal": "Im Terminal öffnen",
     "commandNotRunnable": "Befehl nicht ausführbar",
     "otherAgents": "Andere Agenten",
     "terminalIgnoresModel": "{{agent}} verwendet im Terminal ein eigenes Modell. Deine Auswahl gilt für Chats.",
@@ -36095,6 +36114,11 @@
       "installTooltip": "Einmaliger Download · {{size}} MB",
       "downloading": "Diktieren wird eingerichtet",
       "downloadingTooltip": "{{done}} von {{size}} MB",
+      "english": "Englisch",
+      "european": "25 europäische Sprachen",
+      "cjk": "CJK + Englisch",
+      "allLanguages": "Alle ~100 Sprachen",
+      "advanced": "Einstellungen → Spracheingabe · Cloud und erweitert",
       "ready": "Diktieren ist bereit. Drücke <kbd></kbd>",
       "readyNoShortcut": "Diktieren ist bereit.",
       "failed": "Download abgebrochen. Prüfe deine Verbindung.",
@@ -36797,8 +36821,7 @@
     "orcaFail": "Orca-Update fehlgeschlagen",
     "prep": "Vorbereitung…",
     "ready": "Orca bereit",
-    "readyTitle": "Orca v{{v}} bereit",
-    "restart": "Neu starten"
+    "readyTitle": "Orca v{{v}} bereit"
   },
   "window": {
     "workspaceHeader": {
@@ -37010,6 +37033,14 @@
     "stopUnconfirmed": "Der Stopp des Agenten konnte nicht bestätigt werden. Versuche erneut, den Thread zu löschen.",
     "closeError": "Der Thread konnte nicht geschlossen werden.",
     "deleteError": "Der Thread konnte nicht gelöscht werden.",
+    "deleteMenu": "Thread löschen",
+    "deleteCountMenu": "{{count}} Threads löschen",
+    "deleteCount": "{{count}} Threads löschen",
+    "deleteCountTitle": "{{count}} Threads löschen?",
+    "deleteWorkspace": "Alle Tabs werden geschlossen, laufende Aufgaben beendet und nicht gesendete Nachrichten verworfen. Gespeicherte Sitzungen bleiben erhalten.",
+    "filesKept": "Hier erstellte Dateien bleiben erhalten.",
+    "showFiles": "Dateien anzeigen",
+    "filesStayOnHost": "Dateien auf {{hosts}} bleiben erhalten.",
     "doneError": "Der Thread-Status konnte nicht gespeichert werden.",
     "closed": "Geschlossen",
     "open": "Offen",
@@ -37260,16 +37291,20 @@
     "noProject": "Kein Projekt",
     "command": "Auszuführender Befehl",
     "commandPlaceholder": "Auszuführender Befehl (optional)",
+    "openBrowser": "Browser öffnen",
+    "newFile": "Neue Datei",
     "disconnected": "{{name}} ist getrennt.",
     "branchInUse": "Ein Arbeitsbereich verwendet {{branch}} bereits.",
     "taskPlaceholder": "Aufgabe beschreiben, / für Skills, @ für Dateien",
     "taskPlaceholderFiles": "Aufgabe beschreiben, @ für Dateien",
     "baseBranchLookupFailedHelp": "Versuche es erneut oder wähle in den Optionen einen anderen Basis-Branch.",
     "missingBaseBranchHelp": "Erstelle einen ersten Commit (z. B. auf main) oder wähle in den Optionen einen anderen Basis-Branch und versuche es erneut.",
+    "moreProjects": "+{{count}} weitere",
     "projectOrFolder": "Projekt oder Ordner",
     "clearProject": "Ohne Projekt arbeiten",
     "startFrom": "Starten von",
     "whereSearch": "Arbeitsbereiche suchen",
+    "recentPlaces": "Zuletzt verwendet",
     "namedPlace": "{{place}} „{{name}}“",
     "findSource": "Issues, PRs und Branches suchen",
     "findGroupSource": "Issues und PRs suchen",
@@ -37309,6 +37344,54 @@
     "noMatchesHelp": "Versuche es mit weniger Wörtern oder füge einen Link ein.",
     "showClosedIssues": "Geschlossene Issues anzeigen",
     "showClosedPullRequests": "Zusammengeführte und geschlossene anzeigen",
-    "noTypedSources": "Noch keine Issues oder Pull Requests"
+    "noTypedSources": "Noch keine Issues oder Pull Requests",
+    "hostUpdate": {
+      "updateAndSend": "Aktualisieren & senden",
+      "updateAndStart": "Aktualisieren & starten",
+      "retry": "Update erneut versuchen",
+      "gettingReady": "Wird vorbereitet",
+      "restarting": "Wird neu gestartet",
+      "updating": "Wird aktualisiert",
+      "updatingProgress": "Aktualisierung {{percent}} %",
+      "stepDownload": "Öffne auf {{host}} {{url}}",
+      "stepInstall": "Installiere Orca über die alte Version",
+      "stepOpen": "Öffne Orca erneut",
+      "hostRestarting": "Orca wird auf {{host}} neu gestartet",
+      "hostUpdating": "Orca wird auf {{host}} aktualisiert",
+      "checking": "{{host}} wird auf ein Update geprüft…",
+      "checkFailed": "{{host}} konnte nicht auf ein Update geprüft werden",
+      "failed": "Orca konnte auf {{host}} nicht aktualisiert werden",
+      "chat": "Öffnet sich in einem Terminal auf {{host}}",
+      "tooOld": "Orca auf {{host}} ist zu alt",
+      "dontSend": "Nicht senden",
+      "sendsAfter": "Bleib hier, um zu senden, sobald {{host}} wieder da ist",
+      "review": "Aktualisieren…",
+      "firstDisconnects_one": "Kann {{count}} Terminal auf {{host}} trennen",
+      "firstDisconnects_other": "Kann {{count}} Terminals auf {{host}} trennen",
+      "first": "Aktualisiert Orca zuerst auf {{host}}",
+      "updateForChat": "Für Chat aktualisieren",
+      "update": "Aktualisieren",
+      "byHand": "Manuell aktualisieren",
+      "details": "Details",
+      "showSteps": "Schritte anzeigen",
+      "title": "Orca auf {{host}} aktualisieren",
+      "disconnects_one": "Orca startet dort neu, wodurch {{count}} offenes Terminal kurz getrennt werden kann.",
+      "disconnects_other": "Orca startet dort neu, wodurch {{count}} offene Terminals kurz getrennt werden können.",
+      "updateAnyway": "Trotzdem aktualisieren",
+      "copyFailed": "Die Schritte konnten nicht kopiert werden.",
+      "copied": "Kopiert",
+      "copySteps": "Schritte kopieren",
+      "notSent": "Orca auf {{host}} ist aktualisiert, aber deine Aufgabe wurde nicht gesendet. Prüfe die Optionen darunter und sende sie dann."
+    },
+    "alwaysStartNew": "Immer in einem neuen Arbeitsbereich starten?",
+    "alwaysStartLast": "Immer im letzten Arbeitsbereich starten?"
+  },
+  "tabMove": {
+    "busy": "Dieser Tab wird noch gestartet. Versuche es gleich noch einmal.",
+    "stays": "Dieser Tab gehört zu seinem Arbeitsbereich.",
+    "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
+    "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
+    "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
+    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden."
   }
 }
