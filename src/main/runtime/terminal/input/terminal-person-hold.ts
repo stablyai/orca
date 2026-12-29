@@ -67,7 +67,7 @@ export async function readTerminalPersonHold(
   const agent = agents.getPaneAgentForTuiIdle(ptyId)
   const readHook = () =>
     agents.getFreshExplicitAgentStatusForPty(handle, ptyId, { ignoreStaleness: true })
-  // Why a provider's screen only then: each read is a round trip, and no other check here needs it.
+  // Why a provider's screen only then: each read is a round trip, and only the menu check, which fetches its own, needs it too.
   if (
     !screens.prefersProviderSnapshot(ptyId) ||
     (agent === 'claude' && readHook()?.status === 'permission')
