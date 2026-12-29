@@ -5,6 +5,7 @@ import type {
 import type { AddRepoPathOptions } from './add-repo-path-options'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
+import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type {
@@ -85,6 +86,8 @@ export type RepoUpdate = Partial<
   ghAccount?: GhAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   browserProfileId?: string | null
+  /** Changes this one hook setting, keeping the rest of the saved row's. */
+  setupAgentStartupPolicy?: SetupAgentStartupPolicy
   /** The import list the write started from, so main applies only its change. */
   importedExternalWorktreePathsBase?: string[]
   /** Forgotten paths a rolled-back import released, forgotten again if it un-imports them. */
@@ -193,7 +196,8 @@ export type RepoSlice = {
   folderWorkspaceCatalogByHost: Partial<Record<ExecutionHostId, HostCatalogIdentity>>
   /** Local projects a WSL host now owns: never in `repos`/`folderWorkspaces`, read-only, chats only. */
   wslMovedProjects: readonly WslMovedProject[]
-  fetchWslMovedProjects: () => Promise<void>
+  /** `beforeSessionRead`: startup's own call, which must not wait for startup to finish. */
+  fetchWslMovedProjects: (options?: { beforeSessionRead?: boolean }) => Promise<void>
   /** Startup only: a stopped WSL host's saved project list, before its live catalog is asked for. */
   seedReposFromHostCatalogSnapshots: () => Promise<void>
   folderWorkspacePathStatuses: Record<string, FolderWorkspacePathStatusCacheEntry>

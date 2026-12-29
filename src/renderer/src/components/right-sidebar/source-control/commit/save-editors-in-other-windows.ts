@@ -22,7 +22,7 @@ const CHANNEL_NAME = 'orca:save-editors-before-stage'
 /** Long enough for a write over SSH; only a window that hangs or closes never answers. */
 const ANSWER_TIMEOUT_MS = 30_000
 
-/** The staged paths each open window shows in a tab, on the host they are staged on. */
+/** The staged paths each open window shows, on the host they are staged on. */
 async function pathsShownInOtherWindows(
   { worktreePath, runtimeEnvironmentId, hostId }: StageEditorScope,
   paths: readonly string[]
@@ -44,10 +44,14 @@ async function pathsShownInOtherWindows(
     return pathsByWindow
   }
   for (const path of paths) {
+    // A combined diff's tab names the workspace folder, and can show any of the files.
+    const shownAs = [
+      worktreePath,
+      joinGitFilePath(worktreePath, path),
+      joinPath(worktreePath, path)
+    ]
     const windowKeys = new Set(
-      [joinGitFilePath(worktreePath, path), joinPath(worktreePath, path)].flatMap((filePath) => [
-        ...(windowsByPathKey.get(pathKeyOf(filePath)) ?? [])
-      ])
+      shownAs.flatMap((filePath) => [...(windowsByPathKey.get(pathKeyOf(filePath)) ?? [])])
     )
     for (const windowKey of windowKeys) {
       const shownPaths = pathsByWindow.get(windowKey) ?? []

@@ -120,4 +120,40 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
       )
     ).toContain(`BACK:${home}|||${join(home, 'hist')}|`)
   })
+
+  it('keeps the login store bound to the pinned home across profile and command overrides', () => {
+    const codex = join(home, 'codex')
+    writeFileSync(codex, '#!/bin/sh\n[ "$1" = --help ] || echo "ARGS:$*:"\n')
+    chmodSync(codex, 0o755)
+    const profile = `PATH="${home}:$PATH"\nexport HOME=/changed\n`
+    const input = 'codex resume abc\nexit 0\n'
+    const own = { ORCA_CODEX_HOME: join(home, '.codex'), ORCA_CODEX_FILE_AUTH: '0' }
+    expect(run(profile, input, own)).toContain('ARGS:resume abc:')
+
+    const account = {
+      ORCA_CODEX_HOME: join(home, 'my logins', '.codex'),
+      ORCA_CODEX_FILE_AUTH: '1'
+    }
+    const output = run(
+      profile,
+      'HOME=/later codex resume abc\n' +
+        'CODEX_HOME="$ORCA_CODEX_HOME//" codex resume def\n' +
+        'ORCA_CODEX_HOME="$CODEX_HOME///" codex resume ghi\n' +
+        'CODEX_HOME=/other codex login\nunset CODEX_HOME\ncodex logout\nexit 0\n',
+      account
+    )
+    expect(output).toContain('ARGS:-c cli_auth_credentials_store=file resume abc:')
+    expect(output).toContain('ARGS:-c cli_auth_credentials_store=file resume def:')
+    expect(output).toContain('ARGS:-c cli_auth_credentials_store=file resume ghi:')
+    expect(output).toContain('ARGS:login:')
+    expect(output).toContain('ARGS:logout:')
+    // Git Bash supports lowercase locals, unlike macOS system Bash.
+    if (process.platform === 'linux') {
+      const gitBash = run(profile, 'CODEX_HOME=/c/logins/a/ codex resume abc\nexit 0\n', {
+        ORCA_CODEX_HOME: 'C:\\Logins\\A',
+        MSYSTEM: 'MINGW64'
+      })
+      expect(gitBash).toContain('ARGS:-c cli_auth_credentials_store=file resume abc:')
+    }
+  })
 })

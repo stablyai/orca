@@ -163,7 +163,7 @@ async function codexRestoredAsDone(shown: string) {
   insertDirectRunMessage(db, createBoundRun(db, 'Codex restored as done').id, 'Worker finished')
   runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
   runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
-  runtime.startReattachedOutputClock(PTY_ID)
+  runtime.parts.records.startReattachedOutputClock(PTY_ID)
   runtime.parts.agents.restoreReattachedAgentStatus(PTY_ID)
   return { db, runtime, write }
 }

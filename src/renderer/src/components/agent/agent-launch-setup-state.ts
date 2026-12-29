@@ -18,7 +18,7 @@ import {
   structuredModelEfforts
 } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
-import { effortSliderLevels } from '../native-chat/session/options/controls/native-chat-effort-levels'
+import { effortSliderLevels } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
@@ -29,7 +29,6 @@ import {
   agentPickerEntryOptions,
   agentPickerModels
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
-import { isReadOnlySessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 import type { AgentDedicatedChoices } from '../../../../shared/agent-launch/choices/agent-launch-choices'
 import {
   agentPickerEffectiveChoices,
@@ -40,7 +39,8 @@ import {
 import { createListenerSet } from '../../../../shared/collections/listener-set'
 import {
   agentLaunchSetupCatalogState,
-  agentLaunchSetupOptionRows
+  agentLaunchSetupOptionRows,
+  type EffortDefaultStop
 } from './agent-launch-setup-option-rows'
 
 /** What the setup pane shows for one agent's draft: its models, current model and option rows. */
@@ -87,7 +87,7 @@ export function agentLaunchSetupState(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   disabled?: boolean,
-  effortDefault?: boolean
+  effortDefault?: EffortDefaultStop
 ) {
   const argumentsKnown = agentPickerArgumentsKnown(entry, draft)
   const effective = agentPickerEffectiveChoices(entry, draft)
@@ -129,34 +129,6 @@ export function agentLaunchSetupState(
       effortDefault
     })
   }
-}
-
-/** Whether the setup beside a picked model has, or may still get, anything to change. */
-export function agentLaunchSetupEditable(
-  entry: AgentPickerEntry,
-  draft: AgentPickerDraft,
-  disabled?: boolean
-): boolean {
-  if (entry.surfaces.length > 1) {
-    return !disabled
-  }
-  const { currentModel, optionRows, catalogPending } = agentLaunchSetupState(
-    entry,
-    draft,
-    disabled,
-    false
-  )
-  return (
-    catalogPending ||
-    entry.catalogRead === 'pending' ||
-    awaitsModelEfforts(entry, currentModel) ||
-    optionRows.some(
-      (row) =>
-        row.settable &&
-        !isReadOnlySessionOptionValue(row) &&
-        (row.kind.type === 'boolean' || row.kind.choices.length > 1)
-    )
-  )
 }
 
 /** Effective choices plus the checked model and known option values the setup pane shows. */

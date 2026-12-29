@@ -17,16 +17,33 @@ const DESTINATION_STOP_RE = /[\s\uE000]/g
 // Angle-bracket destinations allow spaces and unbalanced parens, stopping on `<`, `>`, line breaks, or code spans.
 const ANGLE_STOP_RE = /[<>\r\n\uE000]/g
 const PAREN_OR_ESCAPE_RE = /\\[^]|[()]/g
+const WINDOWS_ROUTE_GROUP_RE = /\\\([^()<>/\\\s]+\)(?=[\\/])/y
 // Only `\(`/`\)` are undone; other backslashes in hrefs stay literal, as before.
 const ESCAPED_PAREN_RE = /\\([()])/g
 
 /** Maps each unescaped `(` to its balanced `)` in one pass. */
-function matchParens(text: string): Map<number, number> {
+function matchParens(text: string) {
   const closes = new Map<number, number>()
+  const routeSeparators = new Set<number>()
   const opens: number[] = []
   for (const { 0: token, index } of text.matchAll(PAREN_OR_ESCAPE_RE)) {
     if (token === '(') {
       opens.push(index)
+    } else if (token === '\\(') {
+      const open = opens.at(-1)
+      if (
+        open === undefined ||
+        text[open - 1] !== ']' ||
+        !/^[A-Za-z]:\\/.test(text.slice(open + 1, open + 4))
+      ) {
+        continue
+      }
+      // In C:\app\(auth)\page.tsx the backslash separates folders, even before the '('.
+      WINDOWS_ROUTE_GROUP_RE.lastIndex = index
+      if (WINDOWS_ROUTE_GROUP_RE.test(text)) {
+        routeSeparators.add(index)
+        opens.push(index + 1)
+      }
     } else if (token === ')') {
       const open = opens.pop()
       if (open !== undefined) {
@@ -34,7 +51,7 @@ function matchParens(text: string): Map<number, number> {
       }
     }
   }
-  return closes
+  return { closes, routeSeparators }
 }
 
 /** Finds the closing `)` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
@@ -87,7 +104,7 @@ export function replaceInlineLinks(
   if (!text.includes('](')) {
     return text
   }
-  const closes = matchParens(text)
+  const { closes, routeSeparators } = matchParens(text)
   const parts: string[] = []
   let last = 0
   let stop = -1
@@ -127,7 +144,11 @@ export function replaceInlineLinks(
     const start = isImage ? match.index - 1 : match.index
     const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
     const url =
-      isSpaced && /^[A-Za-z]:[\\/]/.test(rawUrl) ? rawUrl : rawUrl.replace(ESCAPED_PAREN_RE, '$1')
+      isSpaced && /^[A-Za-z]:[\\/]/.test(rawUrl)
+        ? rawUrl
+        : rawUrl.replace(ESCAPED_PAREN_RE, (escaped, paren: string, offset: number) =>
+            routeSeparators.has(destStart + offset) ? escaped : paren
+          )
     parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage))
     last = close + 1
   }
