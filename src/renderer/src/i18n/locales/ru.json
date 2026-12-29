@@ -32286,6 +32286,7 @@
       "resultsToThreadUnsupported": "Обсуждение события (Orca Cloud пока не поддерживает это)",
       "resultsToNone": "Никуда",
       "channelPlaceholder": "#канал или ссылка на Slack",
+      "anyChannelPlaceholder": "Название канала или группы",
       "channelLabel": "Канал",
       "prompt": "Что он должен делать?",
       "when": "Когда",

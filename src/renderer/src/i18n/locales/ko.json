@@ -31160,6 +31160,7 @@
       "resultsToThreadUnsupported": "이벤트의 스레드(Orca Cloud는 아직 지원하지 않음)",
       "resultsToNone": "보내지 않음",
       "channelPlaceholder": "#채널 또는 Slack 링크",
+      "anyChannelPlaceholder": "채널 또는 그룹 이름",
       "channelLabel": "채널",
       "prompt": "무엇을 할까요?",
       "when": "시점",
