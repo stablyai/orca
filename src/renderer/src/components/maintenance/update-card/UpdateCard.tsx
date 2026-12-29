@@ -25,7 +25,6 @@ export function UpdateCard(): React.JSX.Element | null {
   const setCollapsed = appStoreActions.setUpdateCardCollapsed
   const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
-  const hasStartedDownload = useRef(false)
   const dismissAnimationTimerRef = useRef<number | null>(null)
   const collapseAnimationTimerRef = useRef<number | null>(null)
   const [mediaFailed, setMediaFailed] = useState(false)
@@ -54,7 +53,6 @@ export function UpdateCard(): React.JSX.Element | null {
   const prevVersionRef = useRef<string | null>(null)
   if (status.state === 'available' && status.version !== prevVersionRef.current) {
     prevVersionRef.current = status.version
-    hasStartedDownload.current = false
     setMediaFailed(false)
     setMediaLoaded(false)
   }
@@ -99,19 +97,6 @@ export function UpdateCard(): React.JSX.Element | null {
         installRequestPending.current = false
       })
   }, [])
-  useEffect(() => {
-    // macOS may still finish this download later; that must not restart Orca unasked.
-    if (status.state === 'error' && status.messageCode === 'macStagingTimeout') {
-      hasStartedDownload.current = false
-    }
-    if (status.state !== 'downloaded' || !hasStartedDownload.current) {
-      return
-    }
-    hasStartedDownload.current = false
-    if (!status.installing && !status.automaticDownload && !status.requiredByTeam) {
-      requestInstall(installTarget)
-    }
-  }, [status, installTarget, requestInstall])
 
   const prefersReducedMotion = usePrefersReducedMotion()
   const clearAnimationTimers = useCallback(() => {
@@ -147,7 +132,6 @@ export function UpdateCard(): React.JSX.Element | null {
   }
 
   const handleUpdate = (): void => {
-    hasStartedDownload.current = true
     if (!reassuranceSeen) {
       markReassuranceSeen()
     }
@@ -253,7 +237,6 @@ export function UpdateCard(): React.JSX.Element | null {
       errorCard={errorCard}
       linuxPackageRecovery={linuxPackageRecovery}
       isLocalBuild={isLocalBuild}
-      hasStartedDownload={hasStartedDownload.current}
       prefersReducedMotion={prefersReducedMotion}
       mediaFailed={mediaFailed}
       mediaLoaded={mediaLoaded}
