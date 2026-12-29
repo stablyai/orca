@@ -174,7 +174,6 @@ export function useThreadHistory(
     isBot,
     keepOpenThreads
   )
-  useAutoDoneClosedThreads(autoDoneOnTabClose, opened, closed.records, ready, choose)
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
     // Merges preserve the pending object even when both the pane and history key change.
@@ -246,6 +245,9 @@ export function useThreadHistory(
     }
     return undefined
   }
+  useAutoDoneClosedThreads(autoDoneOnTabClose, opened, closed.records, ready, (record) =>
+    setDone(`history:${record.key}`, true)
+  )
   function currentChoice(choice: SavedThread, before: SavedThread) {
     // An in-memory write can resolve before React has published the new snapshot.
     const open = opened.records.get(choice.boundPane ?? choice.pane)

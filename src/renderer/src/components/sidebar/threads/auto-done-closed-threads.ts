@@ -25,13 +25,15 @@ type OpenThreads = {
   records: ReadonlyMap<string, SavedThread>
 }
 
+type ClosedRecords = { values(): Iterable<SavedThread> }
+
 /** Move threads to Done when the tab that held them closes, while the setting is on. */
 export function useAutoDoneClosedThreads(
   enabled: boolean,
   opened: OpenThreads,
-  closedRecords: ReadonlyMap<string, SavedThread>,
+  closedRecords: ClosedRecords,
   ready: boolean,
-  choose: (record: SavedThread, done: boolean) => Promise<unknown>
+  moveToDone: (record: SavedThread) => Promise<unknown>
 ): void {
   const previouslyVisible = useRef<ReadonlySet<string>>(new Set())
   const waiting = useRef<Set<string>>(new Set())
@@ -75,9 +77,9 @@ export function useAutoDoneClosedThreads(
       if (record.done || record.archived || record.pendingClose || openPanes.has(record.pane)) {
         continue
       }
-      void choose(record, true).catch((error) => {
+      void moveToDone(record).catch((error) => {
         console.warn('Could not move thread to Done', error)
       })
     }
-  }, [opened, closedRecords, enabled, ready, choose])
+  }, [opened, closedRecords, enabled, ready, moveToDone])
 }
