@@ -41,7 +41,12 @@ const ops = {
   }, id),
   log: () => p().evaluate(() => __meter.at.log),
   see: (t, ms) => ui.see(new RegExp(t), ms).then(() => true),
-  type: (t) => ui.type(t),
+  async type(t) {
+    // While a phone has the terminal the app pauses the keyboard; a person takes it back first.
+    const b = p().getByRole('button', { name: 'Take back', exact: true }).first()
+    if (await b.isVisible().catch(() => false)) { await b.click(); await b.waitFor({ state: 'hidden' }); await sleep(1000) }
+    return ui.type(t)
+  },
   // The page's own thread stands still, as when the app is busy.
   stand(ms) { void p().evaluate((ms) => { const e = performance.now() + ms; while (performance.now() < e); }, ms).catch((e) => log('stand', e.message)) },
   // What the person's window really is, since the app picks the terminal's size from it.

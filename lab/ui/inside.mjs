@@ -318,7 +318,7 @@ const METER = `function () {
     return { empty: !lines.length, n: n && !lines.at(-1).includes('done-') ? +n : null }
   }
   const tick = () => {
-    if (m.on) {
+    if (m.on && t.element?.querySelector('.xterm-screen .xterm-rows')) {
       // A reconnect can draw the terminal into new elements.
       const screen = t.element.querySelector('.xterm-screen'), rows = screen.querySelector('.xterm-rows')
       const under = rows.innerText, a = read(under)

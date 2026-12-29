@@ -64,6 +64,8 @@ async function round(kind, output, { victim = null, act = null, cutsBoth = false
   const r = { n, kind, victim, typist: typist.name, id, viewers: {} }
   const vs = ALONE ? [a] : [a, b]
   try {
+    // A person who types on the phone opens the terminal there; that gives the phone the terminal's size.
+    if (by?.kind === 'phone') { await by.close(); await by.open(); await by.subscribe(); await sleep(1500) }
     for (const v of vs) await v.start()
     const t = Date.now()
     await typist.type(`${flood[output]}; echo done-${id}-$((40+2))`)

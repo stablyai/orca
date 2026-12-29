@@ -34,3 +34,7 @@ TRIAL 1 (run 52614253841, not counted): with both, 0 lines wrong in all 4 jobs. 
   that types owns the terminal's size, and the phone opens the terminal as a person does.
 ADDED PROOF: in a resize round the terminal's size on the host must really change and change back; in at least 5 of 6 rounds for each viewer, else VOID for that case. A viewer that nobody disturbed must have a measured pause above 0.
 PART 2 also starts with a trial that is not counted: 2 stand-still rounds and 1 natural flood on each system.
+TRIAL 2 of part 1 (run 52618357323, not counted): both window jobs clean on both builds, 0 lines wrong with main and with both. In both phone jobs, on both builds, no command was typed any more after the phone had taken the
+  terminal: the app then pauses the desktop's keyboard by design, and the test did not press "Take back". It does now. The pause after an own reconnect was still not measured; the counter stopped when the terminal was off the
+  screen. Corrected. No limit moved. TRIAL 3 is the same again.
+PART 2 on Windows: Orca's own Node does not start in WSL 1, so the Linux host there needs WSL 2.
