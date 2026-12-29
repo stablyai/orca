@@ -23,9 +23,9 @@ import { setRuntimeDesktopSurfaceGate } from '../construction/runtime-desktop-su
 import { WindowGraphAuthority } from '../session-graph/window-graph-authority'
 import { windowOwns } from '../session-tabs/person/person-workspace-target'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
-import { resumeQuitAbortedRuntimeProjection } from '../terminal/surface/main-terminal-surfaces'
 import type { RuntimeWindow, RuntimeWindowDeps } from './runtime-window-contract'
 import { WindowOwnershipService } from './window-ownership'
+import { notifyWindowOwnershipResumed } from './window-ownership-resume'
 import type { WindowTarget } from './window-target'
 
 type WindowGrids = Pick<
@@ -126,7 +126,7 @@ export class RuntimeWindowPart implements RuntimeWindow {
 
   /** The CLI hooks notice, for the window showing this terminal. */
   readonly sendAgentHookNotice = (ptyId: string, notice: AgentHookNotice): void => {
-    this.notifier?.agentHookNotice?.(ptyId, notice)
+    this.notifier?.agentHookNotice(ptyId, notice)
   }
 
   /** Publish before spawn when a window owns the layout; otherwise return null. */
@@ -134,21 +134,21 @@ export class RuntimeWindowPart implements RuntimeWindow {
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished> | null =>
     this.hasAuthoritativeWindow()
-      ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab?.(request) ?? null)
+      ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab(request) ?? null)
       : null
 
   reportAgentLaunchPaneVerdict(
     pane: AgentLaunchPaneAddress,
     verdict: AgentLaunchPaneVerdict
   ): void {
-    this.notifier?.agentLaunchPaneVerdict?.({ ...pane, verdict })
+    this.notifier?.agentLaunchPaneVerdict({ ...pane, verdict })
   }
 
   private resumeAfterQuitAborted(): void {
-    resumeQuitAbortedRuntimeProjection(
-      this.deps.service,
-      this.deps.layout().workspaceLayoutStream,
-      () => this.deps.graph().graphLifecycle.headlessFallback.restoreIfDetached()
-    )
+    const { key, mainSurfaces, layout, graph } = this.deps
+    notifyWindowOwnershipResumed(key)
+    layout().workspaceLayoutStream.resumeAfterQuitAborted()
+    mainSurfaces.resumeAfterQuitAborted()
+    graph().graphLifecycle.headlessFallback.restoreIfDetached()
   }
 }

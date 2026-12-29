@@ -14,7 +14,7 @@ import {
   noteWindowsInstallDirAclProbePending,
   startWindowsInstallDirAclRepairIfPoisoned
 } from '../windows-install-permissions/windows-install-dir-acl-recovery'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import {
   notifyMainWindowBecameVisible,
   notifyMainWindowFocused,
@@ -157,7 +157,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       }),
     isRendererRecoveryHeld: installedBundleRestart.isReloadSuppressed,
     subscribeRendererRecoveryResume: installedBundleRestart.onReloadHoldReleased,
-    onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
+    onRendererRecoveryExhausted: (recovery) => {
+      const { details, recentRecoveryCount, cause, lowCommit } = recovery
       // Name non-breaker failures separately so diagnostics do not misreport an opened breaker.
       recordDurableCrashBreadcrumb(
         cause === 'reload-stalled'
@@ -174,20 +175,19 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
           ...lowCommit
         }
       )
-      void showRendererRecoveryPrompt(
-        recentRecoveryCount,
-        cause,
-        retry,
-        lowCommit?.availableCommitMB
-      )
+      void showRendererRecoveryPrompt(recovery)
     },
     deferLoad: true,
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
     revealInBackground,
     title: state.devInstanceIdentity?.name ?? app.name,
-    getKeybindings: () => keybindings?.getOverrides() ?? {},
+    getKeybindings: () =>
+      (backendOwned ? state.core.keybindings : keybindings)?.getOverrides() ?? {},
     getFloatingWorkspaceShortcutsActive: () =>
-      keybindings?.committedFloatingWorkspaceShortcutsActive() ?? false,
+      (backendOwned
+        ? state.core.keybindings
+        : keybindings
+      )?.committedFloatingWorkspaceShortcutsActive() ?? false,
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
       if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         markExpectedRendererReload(webContentsId)

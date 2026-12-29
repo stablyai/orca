@@ -2,8 +2,7 @@
 import type { HandedWorkspace } from '../../shared/bots/workspaces/bot-made-for-workspaces'
 import type {
   RuntimeWorktreePsResult,
-  RuntimeWorktreePsSummary,
-  RuntimeWorktreeRecord
+  RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeClient } from '../runtime/client'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
@@ -141,7 +140,7 @@ export async function handedWorkspacesOf(
       matches.length === 1
         ? { id: matches[0]!.worktreeId, displayName: matches[0]!.displayName }
         : (
-            await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+            await client.call('worktree.show', {
               worktree: selector
             })
           ).result.worktree

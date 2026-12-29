@@ -22,6 +22,8 @@ import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
+import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
 import { withSendDispatchQuestion } from './send-question-link'
@@ -52,9 +54,9 @@ export const ORCHESTRATION_SEND_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SendParams,
-    replay: (params, { runtime, replayedMutationReceipt, orchestrationMutation }) =>
-      replayAcceptedSend(runtime, params, replayedMutationReceipt, orchestrationMutation),
+    replay: replayAcceptedSend,
     handler: withPeerMailSend(async (params, context) => {
       const {
         runtime,
@@ -64,7 +66,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCaller,
         orchestrationCompatibilityEvidence
       } = context
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
@@ -144,6 +146,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       params = botRoute.body === undefined ? params : { ...params, body: botRoute.body }
 
       const sendWarnings: SendRecipientWarning[] = []
+      let redirectedDispatchId: string | undefined
       let messageRunId = routing.run?.id
       const { capture, planFollowUp } = sentSessionRequestRouting(
         runtime,
@@ -152,6 +155,11 @@ export const ORCHESTRATION_SEND_METHODS = [
         params
       )
       const sentSessionRequest = capture && (await capture)
+      // A worker's own report is no work it hands on.
+      const joining = isDispatchMutationMessageType(params.type)
+        ? undefined
+        : joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
+      const joinWorker = joining && (await joining)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -176,8 +184,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             { effectsApplied: false }
           )
         }
-        to = recipient.to
-        messageRunId = recipient.runId
+        ;({ to, runId: messageRunId, redirectedDispatchId } = recipient)
         if (recipient.warning) {
           sendWarnings.push(recipient.warning)
         }
@@ -225,6 +232,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           )
           addressedDispatchId = resolved.dispatchId
           to = deliverable.to
+          redirectedDispatchId = to.startsWith('run:') ? addressedDispatchId : undefined
           messageRunId = deliverable.runId
           sendWarnings.push(...deliverable.warnings)
         }
@@ -275,6 +283,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           from,
           to,
           dispatchId: routing.dispatchId,
+          redirectedDispatchId,
           messageRunId,
           senderPaneKey,
           legacyCoordinatorRunId: context.legacyCoordinatorRunId,
@@ -286,7 +295,8 @@ export const ORCHESTRATION_SEND_METHODS = [
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s),
-          bindGroupMail
+          bindGroupMail,
+          joinWorker
         })
         return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
       }
@@ -303,7 +313,8 @@ export const ORCHESTRATION_SEND_METHODS = [
         legacyCoordinatorRunId: context.legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         recordMutationReceipt,
-        withSendWarnings
+        withSendWarnings,
+        joinWorker
       })
     })
   })

@@ -1,4 +1,5 @@
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+import { movedDistroFolder, movedFolderPath } from '#shared/wsl-move/moved-folder-path'
 import type { SessionMeta } from '../storage/terminal-history-metadata'
 import type { TerminalModes } from '../../protocol/terminal-modes'
 import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
@@ -34,14 +35,17 @@ export type ColdRestoreDetection =
       sessionId: string
       restoreInfo: ColdRestoreInfo
       hasUnreadableRecovery: boolean
+      couldNotRead?: true
       /** No snapshot recorded a folder, so `restoreInfo.cwd` is where the session started. */
       cwdFromSpawn?: true
     }
-  | { status: 'unreadable'; sessionId: string }
+  /** `couldNotRead`: a read failed, so the files may be fine; without it they were read and are bad. */
+  | { status: 'unreadable'; sessionId: string; couldNotRead?: true }
 
 export type IncrementalLogRestore = {
   restoreInfo: ColdRestoreInfo | null
   readFailed: boolean
+  couldNotRead?: true
   cwdFromSpawn?: true
   /** A continuation took over the replay, so no restore info was serialized. */
   continued?: true
@@ -76,6 +80,13 @@ type RestoredSnapshot = {
   terminalOwner?: TerminalOwner
 }
 
+/** A recorded folder, or its new place when the workspace moved since. */
+export function restoredFolder(cwd: string, { movedFolders }: SessionMeta): string {
+  return movedFolders
+    ? (movedFolderPath(cwd, movedFolders) ?? movedDistroFolder(cwd, movedFolders) ?? cwd)
+    : cwd
+}
+
 export function coldRestoreInfoFromSnapshot(
   snapshot: RestoredSnapshot,
   cwd: string | null,
@@ -89,7 +100,7 @@ export function coldRestoreInfoFromSnapshot(
     scrollbackAnsi,
     oscLinks: snapshot.oscLinks,
     rehydrateSequences: snapshot.rehydrateSequences,
-    cwd: cwd ?? meta.cwd,
+    cwd: restoredFolder(cwd ?? meta.cwd, meta),
     cols: snapshot.cols,
     rows: snapshot.rows,
     scrollbackLines: snapshot.scrollbackLines,
@@ -115,7 +126,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   const { meta, checkpoint, log, wslDistro, continueLogReplay } = opts
   const emulation = await loadHeadlessEmulator().catch(() => null)
   if (!emulation) {
-    return { restoreInfo: null, readFailed: true }
+    return { restoreInfo: null, readFailed: true, couldNotRead: true }
   }
   const emulator = new emulation.DurableHistoryReplayEmulator({
     cols: checkpoint?.cols ?? meta.cols,
@@ -151,7 +162,10 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
         emulator,
         replay,
         lastBatchSeq: lastBatch.seq,
-        cwd: emulator.getCwd() ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? meta.cwd,
+        cwd: restoredFolder(
+          emulator.getCwd() ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? meta.cwd,
+          meta
+        ),
         resizeModel: meta.resizeModel
       })
       if (continued) {
@@ -176,7 +190,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
       throw error
     }
     // Degrade to checkpoint-only restore instead of failing spawn.
-    return { restoreInfo: null, readFailed: true }
+    return { restoreInfo: null, readFailed: true, couldNotRead: true }
   } finally {
     replay.reportIfSlow(opts.sessionId)
     emulator.dispose()

@@ -33,7 +33,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 class LocationProbe extends OrcaRuntimeService {
   location(selector: string) {
-    return this.structuredSessionLocations.resolve(selector)
+    return this.parts.chatHost.structuredSessionLocations.resolve(selector)
   }
 
   launchFolder(workspaceId: string) {
@@ -169,7 +169,7 @@ it("resolves a moved folder's chat with its rows gone, and never as its host twi
   }
   resolve.mockResolvedValueOnce(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the location reads only these target fields; the UNC folder is not on this machine.
-    target as Awaited<ReturnType<typeof runtime.resolveRuntimeFileTarget>>
+    target as Awaited<ReturnType<typeof runtime.parts.commands.resolveRuntimeFileTarget>>
   )
   const withRow = await runtime.location(selector)
   resolve.mockRestore()

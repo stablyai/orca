@@ -6,10 +6,11 @@
 //        'back'        the viewing row's Back button
 //        'escape'      Esc while a teammate's workspace is active
 //        'agent-row'   the agent's row in the left sidebar
-//        'list-gone'   the host refused or ended their list (access removed, an older host)
+//        'list-gone'   the host refused their list (access removed, an older host)
 // Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
 // session serialization rewrites active selection back to the owner's workspace.
 // The workspace runs on its view environment (teammateViewHostId): the paired paths draw and act on it.
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
@@ -142,6 +143,14 @@ export function useCanViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'> | n
   )
 }
 
+let viewMoves = 0
+
+/** Grows each time the person enters or leaves a teammate's workspace here. Neither records a
+ *  workspace visit, so work waiting on the person's navigation compares this too. */
+export function teammateViewRevision(): number {
+  return viewMoves
+}
+
 /** Makes `accountId`'s workspace the active workspace, remembering the owner's workspace to return to. */
 export function viewTeammateWorkspace(
   bot: Pick<Bot, 'id' | 'hostId' | 'folderWorkspaceId' | 'shareViewer'>,
@@ -184,6 +193,7 @@ export function viewTeammateWorkspace(
   void bound
     .then(() => ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)))
     .catch(() => null)
+  viewMoves += 1
   state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
   noteTeammateWorkspaceShown(view)
 }
@@ -206,9 +216,9 @@ export function endTeammateView(
   const target = state.teammateViewReturnTarget
   const useHome = (exit === 'agent-row' || exit === 'pick-self') && activeHome !== null
   const worktreeId = useHome ? activeHome : (target?.worktreeId ?? activeHome)
-  // A teammate's Home runs on the agent's host, the owner's here: back there with no return target too.
+  // A Home runs on its own agent's host: Back and Forward select it without one, and a view can lack a return target.
   const executionHostId =
-    worktreeId === activeHome && target?.worktreeId !== activeHome
+    worktreeId === activeHome && (target?.worktreeId !== activeHome || !target?.executionHostId)
       ? activeHome
         ? agentHomeOwnerHostId(activeHome, { rows: selectFolderWorkspaces(state) })
         : LOCAL_EXECUTION_HOST_ID
@@ -218,16 +228,24 @@ export function endTeammateView(
   if (!worktreeId) {
     return
   }
-  state.setActiveWorktree(worktreeId, executionHostId, {
-    skipActivationSpawn: true,
-    ...(matchedTarget
-      ? {
-          stateTransition: () => ({
-            activate: true,
-            patch: { activeRepoId: matchedTarget.activeRepoId }
-          })
-        }
-      : {})
-  })
+  const goBack = () =>
+    state.setActiveWorktree(worktreeId, executionHostId, {
+      skipActivationSpawn: true,
+      ...(matchedTarget
+        ? {
+            stateTransition: () => ({
+              activate: true,
+              patch: { activeRepoId: matchedTarget.activeRepoId }
+            })
+          }
+        : {})
+    })
+  // A list that went away takes the person back without their asking.
+  if (exit === 'list-gone') {
+    runAsAutomaticWorkspaceOpen(goBack)
+  } else {
+    viewMoves += 1
+    goBack()
+  }
   onLeft?.()
 }

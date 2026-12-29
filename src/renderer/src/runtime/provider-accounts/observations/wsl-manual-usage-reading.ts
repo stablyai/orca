@@ -7,7 +7,9 @@ import type {
   ProviderRateLimits,
   TargetUsageReadProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isSystemDefaultUsageProvider } from '#shared/agent-usage/rate-limits/system-default-usage-provider'
 import type { WslProviderUsageEntry } from './wsl-owner-usage-store'
+import { isStoppedWslUsage, usageKeptWhileStopped } from './wsl-stopped-usage-reading'
 
 /** The login a manual reading was taken for; a null key was unreadable then and is still to be learned. */
 export type ManualUsageLogin = { key: string | null } | 'replaced'
@@ -37,6 +39,16 @@ export function usageAfterRead(
   { force, heldLoginChecked }: { force: boolean; heldLoginChecked: boolean },
   now: number
 ): { reading: ProviderRateLimits | null; manualLogin?: ManualUsageLogin } {
+  if (read.reading && isStoppedWslUsage(read.reading)) {
+    const held = read.automaticUsageOff ? heldManualReading(entry, now) : null
+    if (held) {
+      return { reading: held.reading, manualLogin: held.login }
+    }
+    const previous = entry?.usage.kind === 'read' ? entry.usage.reading : null
+    // Only Claude has a row without a reading; the others may not be set up in the distro at all.
+    const unread = provider === 'claude' ? read.reading : null
+    return { reading: usageKeptWhileStopped(previous, read.reading, now) ?? unread }
+  }
   if (!read.automaticUsageOff) {
     return { reading: read.reading }
   }
@@ -91,7 +103,7 @@ export function manualLoginsHeld(
   const held: HeldTargetUsageLogins = {}
   for (const [provider, key] of due) {
     const manual = heldManualReading(entries.get(key), now)
-    if (provider !== 'copilot' && manual) {
+    if (!isSystemDefaultUsageProvider(provider) && manual) {
       held[provider] = manual.login.key
     }
   }

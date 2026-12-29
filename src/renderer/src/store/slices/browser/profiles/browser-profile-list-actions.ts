@@ -1,6 +1,10 @@
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice } from '../browser-slice-contract'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type {
+  BrowserSessionProfile,
+  BrowserSessionProfileSource
+} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -123,6 +127,22 @@ export function createBrowserProfileListActions(
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
+        // Creating a profile can populate the cache while the host listing is still pending.
+        const setPending = (pending: boolean): void => {
+          const current = get().pendingBrowserProfileLists
+          if (Boolean(current[hostId]) !== pending) {
+            set({
+              pendingBrowserProfileLists: replaceRecordEntries<true | undefined>(current, [
+                [hostId, pending ? true : null]
+              ])
+            })
+          }
+        }
+        if (
+          !get().browserSessionProfilesByHostId[hostId]?.some((profile) => profile.id === 'default')
+        ) {
+          setPending(true)
+        }
         try {
           const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
           const result = await callRuntimeRpc(
@@ -134,7 +154,7 @@ export function createBrowserProfileListActions(
           // Server never observes client imports; overlay desktop-tracked import badges onto each environment’s jar.
           const clientImportSources = await window.api.browser
             .sessionClientRouteImportSources?.({ environmentId: runtimeEnvironmentId })
-            .catch(() => ({}))
+            .catch((): Record<string, BrowserSessionProfileSource> => ({}))
           const profiles = result.profiles.map((profile) =>
             !profile.source && clientImportSources?.[profile.id]
               ? { ...profile, source: clientImportSources[profile.id] }
@@ -155,6 +175,10 @@ export function createBrowserProfileListActions(
           if (isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
             set((s) => profileListByHostUpdate(s, [], hostId))
           }
+        } finally {
+          if (isLatest()) {
+            setPending(false)
+          }
         }
         return
       }
@@ -168,7 +192,7 @@ export function createBrowserProfileListActions(
           parsedHostId?.kind === 'ssh'
             ? await window.api.browser
                 .sessionClientRouteImportSources({ sshTargetId: parsedHostId.targetId })
-                .catch(() => ({}))
+                .catch((): Record<string, BrowserSessionProfileSource> => ({}))
             : null
         const profiles = sshSources
           ? localProfiles.map((profile) => ({ ...profile, source: sshSources[profile.id] ?? null }))

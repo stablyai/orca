@@ -2,6 +2,10 @@ import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { RuntimeWorktreePsResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isThreadFolder } from '../../repositories/thread-home'
 import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import type { RuntimeWorktreePsSummaryLookup } from './runtime-worktree-summary-paths'
@@ -20,6 +24,29 @@ type OverviewDraft = {
   ptysById: ReturnType<WorkspaceOverviewDeps['records']['ptysVisibleTo']>
 }
 
+/** Every thread without a project has its own folder, so finished ones would bury the real workspaces. */
+function dropClosedThreadFolders(summaries: OverviewDraft['summaries']): void {
+  for (const [key, summary] of summaries) {
+    if (
+      summary.hasHostSidebarActivity ||
+      summary.agents.length ||
+      summary.emptyChatAgentTypes?.length ||
+      summary.isActive ||
+      summary.isPinned ||
+      summary.unread ||
+      summary.unverifiableTerminalCount ||
+      (summary.hostId && summary.hostId !== 'local') ||
+      !projectGroupIdFromRepoId(summary.repoId)?.startsWith(THREAD_HOME_GROUP_PREFIX)
+    ) {
+      continue
+    }
+    const scope = parseWorkspaceKey(summary.worktreeId)
+    if (scope?.type === 'folder' && isThreadFolder(scope.folderWorkspaceId, summary.path)) {
+      summaries.delete(key)
+    }
+  }
+}
+
 export class WorkspaceOverviewPart implements WorkspaceOverview {
   constructor(private readonly deps: WorkspaceOverviewDeps) {}
 
@@ -31,7 +58,8 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     {
       viewer = 'owner',
       agentInventory = false,
-      hostReadMarks = false
+      hostReadMarks = false,
+      includeEmptyChats = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
@@ -39,12 +67,13 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       agentInventory?: boolean
       /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
       hostReadMarks?: boolean
+      includeEmptyChats?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
-    const { host, records, catalog, events, bots, mail } = this.deps
+    const { host, records, catalog, events, input, bots, mail } = this.deps
     const { worktrees: resolvedWorktrees, platformByRepoId } =
       catalog.visibleResolvedWorktreeSnapshot(
         await catalog.listResolvedWorktreeSnapshot(),
@@ -74,6 +103,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
+      chatHost: includeEmptyChats && viewer === 'owner' ? getStructuredAgentSessionHost() : null,
       orchestrationByPaneKey: bots.agentOrchestrationByPaneKey(),
       getSummary: draft.getSummary,
       conversationName: mail.orchestrationSenderNames.agentRowNamer(),
@@ -81,6 +111,9 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       agentListFallbacks: events.agentList.readFallbacks(),
       hostMarks: hostReadMarks ? events.readWindowlessMarks() : null
     })
+    if (!agentInventory && worktreeId === undefined) {
+      dropClosedThreadFolders(summaries)
+    }
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
     const page = buildWorktreeListingPage(
@@ -89,7 +122,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       withoutHiddenHosts(records.terminalHostScope.knownHostIds(), runtimeHiddenHostIds(host.store))
     )
     return includeAgentWait
-      ? ps.attachRuntimeWorktreeAgentRowWaits(page, rowSources, host.service)
+      ? ps.attachRuntimeWorktreeAgentRowWaits(page, rowSources, { input, records })
       : page
   }
 
@@ -107,8 +140,8 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       countedPtyIds,
       leaves: records.leaves.values(),
       ptysById,
-      tabs: records.tabs,
-      session: host.store?.getWorkspaceSession?.(),
+      tabs: records.windowTabs,
+      session: host.store?.getWorkspaceSession(),
       getPaneKey: (leaf) => records.makeRuntimePaneKey(leaf),
       paneOf: (pty) => records.paneOfPty(pty),
       getTitleDisplayClear: (ptyId) => records.terminalTitles.displayClear(ptyId),
@@ -138,7 +171,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
         summaries,
         repoById: new Map((host.store?.getRepos() ?? []).map((repo) => [repo.id, repo])),
         ptysById,
-        tabs: records.tabs,
+        tabs: records.windowTabs,
         paneOf: (pty) => records.paneOfPty(pty),
         getTerminalHandlesForPty: (ptyId) => records.getExistingTerminalHandlesForPtyId(ptyId),
         readChatStatus: worktreePsChatStatus(chatHost),

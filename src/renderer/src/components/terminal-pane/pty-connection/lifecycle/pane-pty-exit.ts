@@ -2,6 +2,7 @@ import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
 } from '@/store/terminals/retirement/terminal-notice-lifetime'
+import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
 import { isPaneSleepingInView } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -17,11 +18,13 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PanePtyExitSession, PanePtyExitStateSession } from './pane-pty-exit-session'
 import {
   isPtyExitHostLost,
+  isPtyExitHostStopping,
   isPtyExitReplacedByRestart
 } from '../../pty-transport/delivery/pty-exit-delivery'
 import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
+import { noticeEndedShellUnlessHostStops } from './stopped-host-ended-notice'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 
 export type PanePtyExit = {
@@ -54,7 +57,10 @@ export function initializePanePtyExit(session: PanePtyExitStateSession): void {
     if (targetPaneId !== null) {
       // Retain newborn split failures for diagnostics, moving focus to a sibling with a live PTY.
       session.manager.setActivePane(targetPaneId, {
-        focus: session.deps.isActiveRef.current && session.deps.isVisibleRef.current
+        focus:
+          session.deps.isActiveRef.current &&
+          session.deps.isVisibleRef.current &&
+          isFocusInsideOrUnclaimed(session.pane.container)
       })
     }
   }
@@ -118,7 +124,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       scheduleRuntimeGraphSync()
       return
     }
-    session.resetRendererOrderedSeqForPtyExit(ptyId)
+    session.rendererSequence.resetForPtyExit(ptyId)
     session.predictiveEcho?.reset()
     if (!isUnverifiedExit) {
       session.predictiveEcho?.setForegroundProgram(null)
@@ -175,6 +181,9 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       // Record unknown liveness before any close branch can remove the row.
       session.manager.setPaneGpuRendering(session.pane.id, true)
       session.deps.onPtyExitRef.current(ptyId, exitCode)
+      if (isPtyExitHostStopping(ptyId)) {
+        noticeEndedShellUnlessHostStops(session, ptyId)
+      }
       const isWslPane =
         session.projectRuntime?.status === 'resolved' &&
         session.projectRuntime.runtime.kind === 'wsl'

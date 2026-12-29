@@ -1,6 +1,6 @@
 // Electron-free: shared by the identity worker and its hook-server client.
 import type { AgentProviderKey } from './agent-provider-key'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type AgentIdentityWorkerRequest =
   | { id: number; kind: 'identify'; path: string; key: AgentProviderKey }

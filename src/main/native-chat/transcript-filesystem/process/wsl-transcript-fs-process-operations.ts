@@ -1,5 +1,5 @@
 import { access, lstat, open, readdir, readFile, stat, type FileHandle } from 'node:fs/promises'
-import type { Dirent } from 'node:fs'
+import { realpath, type Dirent } from 'node:fs'
 import {
   invalidTranscriptHandleError,
   type WslTranscriptFsDirent,
@@ -26,6 +26,10 @@ export class WslTranscriptFsProcessOperations {
 
   async execute(request: WslTranscriptFsProcessRequest): Promise<unknown> {
     switch (request.operation) {
+      case 'drive-root':
+        return new Promise<string>((resolve, reject) =>
+          realpath.native(request.path, (error, path) => (error ? reject(error) : resolve(path)))
+        )
       case 'access':
         await access(request.path)
         return true

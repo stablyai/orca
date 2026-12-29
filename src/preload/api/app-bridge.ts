@@ -24,6 +24,7 @@ import { prepareAndInvokeAppRestart } from '../renderer/restart/renderer-restart
 import {
   awaitBeforeUnloadCheckpoint,
   invokeRendererRequestedReload,
+  onAutomaticUnload,
   startupDiagnosticsEnabled
 } from '../renderer/renderer-runtime'
 import type { PreloadApi } from '../api-types'
@@ -49,8 +50,6 @@ export const appApi = {
       () => ipcRenderer.invoke('app:restartAsAdministrator'),
       awaitBeforeUnloadCheckpoint
     ),
-  getFeatureWallAssetBaseUrl: (): Promise<string> =>
-    ipcRenderer.invoke('app:getFeatureWallAssetBaseUrl'),
   getLocalHostname: (): Promise<string> => ipcRenderer.invoke('app:getLocalHostname'),
   setWindowMaterialSuppressed: (suppressed: boolean): Promise<void> =>
     ipcRenderer.invoke('app:setWindowMaterialSuppressed', suppressed),
@@ -104,6 +103,7 @@ export const appApi = {
     }
   },
   awaitBeforeUnloadCheckpoint: () => awaitBeforeUnloadCheckpoint(),
+  onAutomaticUnload,
   awaitFirstWindowStartupServices: (): Promise<void> =>
     ipcRenderer.invoke('app:awaitFirstWindowStartupServices'),
   awaitGitEnvironmentStartupBarrier: (): Promise<void> =>

@@ -3,20 +3,20 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import {
   assertOrcadMigrationDormantWorkspaceSessionReferences,
   parseOrcadMigrationDormantWorkspaceSession
-} from '../../../../shared/orcad-migration/orcad-migration-dormant-session-validation'
+} from '#shared/orcad-migration/orcad-migration-dormant-session-validation'
 import type {
   OrcadStayedTabsImport,
   OrcadStayedTabsImportResult
-} from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WslMoveStayedWorkspace } from '../../../../shared/wsl-move/wsl-move-stayed-workspace'
+} from '#shared/orcad-migration/orcad-stayed-tabs-import'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WslMoveStayedWorkspace } from '#shared/wsl-move/wsl-move-stayed-workspace'
 import { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'

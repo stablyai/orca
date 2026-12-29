@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React from 'react'
 import {
   ArrowDownUp,
   ArrowUp,
@@ -16,17 +16,15 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
-  hasExpandedCommitFailureDetails,
-  summarizeCommitFailure
-} from '../../../../../../shared/source-control/recovery/source-control-commit-failure'
-import { isCommitMessageFieldDisabled } from '../../../../../../shared/source-control/decisions/source-control-commit-eligibility'
+  isCommitGloballyBusy,
+  isCommitMessageFieldDisabled
+} from '../../../../../../shared/source-control/decisions/source-control-commit-eligibility'
 import { CommitActionMenu } from './commit-action-menu'
 import type { CommitAreaProps } from './commit-area-types'
 import { CommitMessageComposer } from './commit-message-composer'
 import { CommitNotices } from './commit-notices'
 import { getCommitMessageTextareaRows } from './commit-message-rows'
 import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
-import { getSourceControlRecoveryFailureKindLabel } from '../sync/push-recovery'
 
 // Omit Pull's icon because a down arrow reads as download/save; hoist the map to avoid render allocations.
 const PRIMARY_ICONS: Partial<
@@ -48,48 +46,23 @@ const PRIMARY_ICONS: Partial<
 }
 
 export function CommitArea({
-  worktreeId,
-  groupId,
-  connectionId,
-  repoId,
-  launchPlatform,
+  showComposer,
   commitMessage,
-  commitError,
-  commitFailureRecoveryPrompt,
-  pushRecovery,
-  remoteActionError,
-  divergedTwinsNotice,
-  createPrIntentNotice,
-  isCommitting,
-  isFixingCommitFailureWithAI,
-  isFixingPushFailureWithAI,
-  isCreatingPr = false,
-  isCreatePrIntentInFlight = false,
-  showComposer = true,
-  sourceControlAiActionsVisible,
-  aiAgentConfigured,
-  isGenerating,
-  generateError,
-  stagedCount,
-  hasPartiallyStagedChanges,
-  hasUnresolvedConflicts,
-  isRemoteOperationActive,
-  inFlightRemoteOpKind,
-  primaryAction,
-  dropdownItems,
-  fixCommitFailureRecipe,
-  fixPushFailureRecipe,
   onCommitMessageChange,
-  onGenerate,
-  onCancelGenerate,
-  onSaveLaunchActionDefault,
-  onOpenSourceControlAiSettings,
-  onFixCommitFailureWithAI,
-  onFixPushFailureWithAI,
+  readiness,
+  progress,
+  generator,
+  primaryAction,
   onPrimaryAction,
-  onDropdownAction
+  dropdownItems,
+  onDropdownAction,
+  divergedTwinsNotice,
+  notices
 }: CommitAreaProps): React.JSX.Element {
   const t = useTranslate()
+  const { stagedCount, hasPartiallyStagedChanges, hasUnresolvedConflicts } = readiness
+  const { isCommitting, isCreatingPr, isRemoteOperationActive, inFlightRemoteOpKind } = progress
+  const { isGenerating } = generator
   // Cap rows so long messages scroll internally instead of pushing Commit offscreen.
   const rows = getCommitMessageTextareaRows(commitMessage)
   // Spin the primary only for its matching operation; Fetch uses the chevron and commits use isCommitting.
@@ -101,54 +74,42 @@ export function CommitArea({
       ? isCreatingPr
       : primaryAction.kind === 'commit'
         ? isCommitting
-        : isRemoteOperationActive &&
-          primaryHostsRemoteOperation &&
-          !primaryAction.isWaitingForRemoteOperation
+        : primaryAction.kind === 'stage'
+          ? progress.isStaging
+          : isRemoteOperationActive &&
+            primaryHostsRemoteOperation &&
+            !primaryAction.isWaitingForRemoteOperation
   // Spin the chevron for operations absent from the primary; otherwise no-op Fetch has no immediate feedback.
   const showChevronSpinner =
     (isCommitting || isCreatingPr || isRemoteOperationActive) &&
     !showSpinner &&
     !primaryAction.isWaitingForRemoteOperation
-  const commitFailureSummary = useMemo(
-    () => (commitError ? summarizeCommitFailure(commitError) : null),
-    [commitError]
-  )
-  const commitFailureKindLabel = useMemo(
-    () =>
-      commitFailureSummary ? getSourceControlRecoveryFailureKindLabel(commitFailureSummary) : null,
-    [commitFailureSummary]
-  )
-  const hasCommitFailureDetails = useMemo(
-    () =>
-      commitError && commitFailureSummary
-        ? hasExpandedCommitFailureDetails(commitError, commitFailureSummary)
-        : false,
-    [commitError, commitFailureSummary]
-  )
   const PrimaryIcon = PRIMARY_ICONS[primaryAction.kind]
   const hasMessage = commitMessage.trim().length > 0
   const isCommitMessageDisabled = isCommitMessageFieldDisabled({
     stagedCount,
     hasPartiallyStagedChanges,
     hasMessage,
-    hasUnresolvedConflicts,
+    hasUnresolvedConflicts
+  })
+  const isBusy = isCommitGloballyBusy({
     isCommitting,
     isRemoteOperationActive,
     isPullRequestOperationActive: isCreatingPr
   })
   const describedBy = [
-    commitError ? 'commit-area-error' : null,
-    pushRecovery ? 'commit-area-push-error' : null,
-    remoteActionError ? 'commit-area-remote-error' : null,
+    notices.commitError ? 'commit-area-error' : null,
+    notices.pushRecovery ? 'commit-area-push-error' : null,
+    notices.remoteActionError ? 'commit-area-remote-error' : null,
     divergedTwinsNotice ? 'commit-area-diverged-twins' : null,
-    createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
-    generateError ? 'commit-area-generate-error' : null
+    notices.createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
+    notices.generateError ? 'commit-area-generate-error' : null
   ]
     .filter(Boolean)
     .join(' ')
 
   // The feature toggle owns visibility; dialogs report config errors, and Create PR intent owns its generation spinner.
-  const showGenerate = showComposer && sourceControlAiActionsVisible && !isCreatePrIntentInFlight
+  const showGenerate = showComposer && generator.enabled && !progress.isCreatePrIntentInFlight
   let generateTooltip: string | undefined
   if (isGenerating) {
     generateTooltip = t(
@@ -170,7 +131,7 @@ export function CommitArea({
       'auto.components.right.sidebar.source.control.commit.area.0904be2505',
       'Clear the message to regenerate.'
     )
-  } else if (!aiAgentConfigured) {
+  } else if (!generator.agentConfigured) {
     generateTooltip = t(
       'auto.components.right.sidebar.source.control.commit.area.1ea9ba37aa',
       'Pick an agent in Settings -> Git -> Source Control AI.'
@@ -233,13 +194,14 @@ export function CommitArea({
           rows={rows}
           commitMessage={commitMessage}
           disabled={isCommitMessageDisabled}
+          busy={isBusy}
           onCommitMessageChange={onCommitMessageChange}
           describedBy={describedBy}
           showGenerate={showGenerate}
           isGenerating={isGenerating}
-          onCancelGenerate={onCancelGenerate}
+          onCancelGenerate={generator.cancel}
           isGenerateDisabled={isGenerateDisabled}
-          onGenerate={onGenerate}
+          onGenerate={generator.start}
           generateTooltip={generateTooltip}
         />
       ) : null}
@@ -257,37 +219,13 @@ export function CommitArea({
         <p
           id="commit-area-diverged-twins"
           role="status"
-          className="mt-1 flex items-start gap-1 text-[11px] text-status-warning-text [overflow-wrap:anywhere]"
+          className="mt-2 flex items-start gap-1 pb-1 text-2xs text-status-warning-text [overflow-wrap:anywhere]"
         >
-          <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+          <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
           <span className="min-w-0">{divergedTwinsNotice}</span>
         </p>
       ) : null}
-      <CommitNotices
-        worktreeId={worktreeId}
-        groupId={groupId}
-        connectionId={connectionId}
-        repoId={repoId}
-        launchPlatform={launchPlatform}
-        commitError={commitError}
-        commitFailureSummary={commitFailureSummary}
-        commitFailureKindLabel={commitFailureKindLabel}
-        hasCommitFailureDetails={hasCommitFailureDetails}
-        commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
-        pushRecovery={pushRecovery}
-        remoteActionError={remoteActionError}
-        createPrIntentNotice={createPrIntentNotice}
-        generateError={generateError}
-        sourceControlAiActionsVisible={sourceControlAiActionsVisible}
-        isFixingCommitFailureWithAI={isFixingCommitFailureWithAI}
-        isFixingPushFailureWithAI={isFixingPushFailureWithAI}
-        fixCommitFailureRecipe={fixCommitFailureRecipe}
-        fixPushFailureRecipe={fixPushFailureRecipe}
-        onSaveLaunchActionDefault={onSaveLaunchActionDefault}
-        onOpenSourceControlAiSettings={onOpenSourceControlAiSettings}
-        onFixCommitFailureWithAI={onFixCommitFailureWithAI}
-        onFixPushFailureWithAI={onFixPushFailureWithAI}
-      />
+      <CommitNotices {...notices} />
     </div>
   )
 }

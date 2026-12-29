@@ -1,6 +1,7 @@
 import type * as pty from 'node-pty'
-import { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
+import { PhysicalExitTracker } from '#shared/process-observation/physical-exit-tracker'
 import { killWithDescendantSweep } from '../../pty/process-retirement/pty-descendant-termination'
+import { excludeCodexManagedDaemons } from '../../pty/process-retirement/pty-shell-job-preservation'
 import { terminateShutdownDescendants } from '../../daemon/sessions/terminal-descendant-shutdown'
 import { forceKillPosixPtyProcessGroupsSync } from '../../pty/process-retirement/posix-pty-process-groups'
 import { shouldHangUpPosixPtyRoot } from '../../pty/process-retirement/posix-pty-root-hangup'
@@ -16,6 +17,7 @@ import {
   disposePtyExitListener,
   disposePtyListeners,
   ptyAgentSessionIds,
+  ptyLastRecognizedForeground,
   ptyForceKillTimers,
   ptyPhysicalExits,
   ptyProcesses,
@@ -228,11 +230,14 @@ async function shutdownTrackedPty(
     // Typed agents also detach tool process groups; immediate close must snapshot before root exit.
     await killWithDescendantSweep(proc.pid, signalRoot, {
       ownsRoot: () => ptyProcesses.get(id) === proc,
-      terminateOwnedTree: () => terminatePtyJob(proc),
+      terminateOwnedTree: () =>
+        terminatePtyJob(proc, isAgent || ptyLastRecognizedForeground.get(id)?.pid != null),
       terminateDescendants: (snapshot) =>
-        terminateShutdownDescendants(snapshot, shellIsRootChild).then((verdict) => {
-          hangUpRoot = !isAgent && shouldHangUpPosixPtyRoot(verdict, shellIsRootChild)
-        }),
+        excludeCodexManagedDaemons(snapshot)
+          .then((owned) => terminateShutdownDescendants(owned, shellIsRootChild))
+          .then((verdict) => {
+            hangUpRoot = !isAgent && shouldHangUpPosixPtyRoot(verdict, shellIsRootChild)
+          }),
       // Group SIGKILL must wait out the SIGTERM grace so agents can run exit hooks (Claude SessionEnd).
       awaitEscalation: () => operation.immediate
     })

@@ -187,7 +187,7 @@ function patchChildProcessModule(target: object): void {
 }
 
 function readGlobalBunRuntime(): object | null {
-  const bun: unknown = 'Bun' in globalThis ? globalThis.Bun : undefined
+  const bun: unknown = Reflect.get(globalThis, 'Bun')
   return typeof bun === 'object' && bun !== null ? bun : null
 }
 
