@@ -86,14 +86,25 @@ export function wslMoveDistroMappedDrivesLastKnown(
   distro: string,
   check: WslMoveInUseCheck = {}
 ): readonly WslMappedDrive[] | 'unverifiable' {
+  const { mapped, allKnown } = wslMoveDistroKnownMappedDrives(store, distro, check)
+  return allKnown ? mapped : 'unverifiable'
+}
+
+/** The drives known to map into the distro; `allKnown` is false when another one has no answer. */
+export function wslMoveDistroKnownMappedDrives(
+  store: Pick<Store, 'getRepos' | 'getFolderWorkspaces'>,
+  distro: string,
+  check: WslMoveInUseCheck = {}
+): { mapped: readonly WslMappedDrive[]; allKnown: boolean } {
   if (process.platform !== 'win32') {
-    return []
+    return { mapped: [], allKnown: true }
   }
   const letters = wslMoveDriveLettersInUse({
     repos: store.getRepos(),
     folderWorkspaces: store.getFolderWorkspaces()
   })
   const mapped: WslMappedDrive[] = []
+  let allKnown = true
   for (const letter of letters) {
     if (letter === windowsSystemDriveLetter()) {
       continue
@@ -106,8 +117,8 @@ export function wslMoveDistroMappedDrivesLastKnown(
       continue
     }
     if (!known || known.lookup === 'failed' || (!known.lookup && check.droppingLostHold)) {
-      return 'unverifiable'
+      allKnown = false
     }
   }
-  return mapped
+  return { mapped, allKnown }
 }

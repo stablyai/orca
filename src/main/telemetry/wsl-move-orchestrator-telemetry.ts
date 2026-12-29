@@ -116,7 +116,11 @@ export function wslMoveOrchestratorEventProps(
         : 'none'
   return {
     trigger:
-      trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,
+      trigger === 'project-opened' || trigger === 'project-restored'
+        ? 'project_opened'
+        : trigger === 'launch-check'
+          ? 'launch_check'
+          : trigger,
     transition: event ? EVENT_TRANSITION[event.kind] : transition(record),
     ...(event?.kind === 'away-wait' ? { presence: PRESENCE[event.presence] } : {}),
     refusal,
