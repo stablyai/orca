@@ -13,12 +13,14 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import type {
   AutomationLaunchPreferences,
   AutomationLaunchSetupPatch
 } from '../../../../../shared/automations/launch/automation-launch-types'
 import type {
+  Automation,
   AutomationBotTarget,
   AutomationSchedulePreset,
   AutomationWorkspaceMode
@@ -30,7 +32,6 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { closeUnfocusedMonacoFindOrPreventDialogDismiss } from '@/components/editor/monaco/monaco-find-widget'
@@ -53,7 +54,7 @@ export const AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS =
 export type AutomationDraft = {
   name: string
   prompt: string
-  agentId: TuiAgent
+  agentId: Automation['agentId']
   surface?: 'chat' | 'terminal'
   /** Saved as-is; empty means none. */
   extraAgentArgs: string
@@ -239,7 +240,7 @@ export function AutomationEditorDialog({
       listedAgentIds({
         detected: catalog.map((agent) => agent.id),
         disabled: settings?.disabledTuiAgents,
-        kept: draft.agentId
+        kept: isTuiAgent(draft.agentId) ? draft.agentId : undefined
       })
     )
     return catalog.filter((agent) => enabledIds.has(agent.id))
