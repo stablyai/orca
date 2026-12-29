@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
@@ -98,6 +98,11 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
   const commandsRef = useRef<TerminalQuickCommand[]>([])
   const operationIdRef = useRef(0)
   const mutationContextRef = useRef<MutationContext | null>(null)
+  // Changes with each reconnect, so an open sheet reads the list again.
+  const connectedAt = useSyncExternalStore(
+    useCallback((onChange) => client?.onStateChange(onChange) ?? (() => {}), [client]),
+    () => client?.getLastConnectedAt() ?? null
+  )
 
   useEffect(() => {
     if (!enabled || !client) {
@@ -181,7 +186,7 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
     return () => {
       stale = true
     }
-  }, [client, enabled, readProjectSetups])
+  }, [client, connectedAt, enabled, readProjectSetups])
 
   const persist = useCallback(
     async (commandMutation: TerminalQuickCommandMutation) => {

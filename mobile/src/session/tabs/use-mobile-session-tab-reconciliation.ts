@@ -241,6 +241,15 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
   const hostQueryReplyInputSupportedRef = useRef(false)
   const hostProgramStatusSupportedRef = useRef(false)
 
+  // Only another host closes the sheet: a dropped line must not take a half-typed command with it.
+  useEffect(
+    () => () => {
+      setShowQuickCommands(false)
+      setQuickCommandAgentPromptMaxLength(null)
+    },
+    [client, setQuickCommandAgentPromptMaxLength, setShowQuickCommands]
+  )
+
   useEffect(() => {
     if (!client || connState !== 'connected') {
       setBrowserScreencastSupported(null)
@@ -248,8 +257,6 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
       setAgentSessionHistorySupported(null)
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
-      setQuickCommandAgentPromptMaxLength(null)
-      setShowQuickCommands(false)
       hostQueryReplyInputSupportedRef.current = false
       hostProgramStatusSupportedRef.current = false
       return
@@ -259,7 +266,11 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
       setBrowserHostSupport(mobileBrowserHostSupport(capabilities))
       setAgentSessionHistorySupported(capabilities.includes(MOBILE_AI_VAULT_CAPABILITY))
       setAgentSessionHostSupport(structuredAgentSessionHostSupport(capabilities))
-      setQuickCommandsSupported(supportsMobileQuickCommands(capabilities))
+      const quickCommands = supportsMobileQuickCommands(capabilities)
+      setQuickCommandsSupported(quickCommands)
+      if (!quickCommands) {
+        setShowQuickCommands(false)
+      }
       setQuickCommandAgentPromptMaxLength(terminalQuickCommandAgentPromptMaxLength(capabilities))
       // Older hosts discard inputKind, turning forwarded xterm replies into floor-stealing shell input.
       hostQueryReplyInputSupportedRef.current = capabilities.includes(
@@ -280,8 +291,6 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
       setAgentSessionHistorySupported(null)
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
-      setQuickCommandAgentPromptMaxLength(null)
-      setShowQuickCommands(false)
       hostQueryReplyInputSupportedRef.current = false
       hostProgramStatusSupportedRef.current = false
     }
