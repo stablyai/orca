@@ -6660,7 +6660,8 @@
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
-      "updateIssueSourceFailed": "更新議題來源失敗"
+      "updateIssueSourceFailed": "更新議題來源失敗",
+      "selectLinearTeam": "請先選擇 Linear 團隊。"
     },
     "projectBoard": {
       "addProjectFailed": "新增專案失敗。",
@@ -7187,6 +7188,7 @@
       "resultsToLinear": "Linear 議題",
       "resultsToNone": "不傳送",
       "channelPlaceholder": "#頻道名或 Slack 連結",
+      "anyChannelPlaceholder": "頻道或群組的名稱",
       "channelLabel": "頻道",
       "linearIssuePlaceholder": "議題編號（例如 ENG-123）或 Linear 連結",
       "linearIssueLabel": "Linear 議題",
@@ -9953,7 +9955,8 @@
     },
     "settingsView": {
       "sharing": "分享",
-      "sharingOn": "已開啟"
+      "sharingOn": "已開啟",
+      "effort": "推理強度"
     },
     "settingsPage": {
       "off": "關閉",

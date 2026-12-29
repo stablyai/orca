@@ -134,7 +134,7 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
 
   it('keeps a numbered line after a hard break inside a list item as text', () => {
     // Why: `15\\. März` lost its escape on save and reopened as a new list item.
-    const source = '1. Anreise:  \n15\\. März 2027\n2. Hotel buchen'
+    const source = '1. Anreise:  \n   15\\. März 2027\n2. Hotel buchen'
     expect(roundTrip(source)).toBe(source)
     expect(readDocJson(roundTrip(source))).toEqual(readDocJson(source))
   })
