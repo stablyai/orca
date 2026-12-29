@@ -11,6 +11,7 @@ import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
 import {
   collectSymbolCaptures,
   isCommonJsExportName,
+  isEcmascriptMember,
   nodeToSite,
   withParsedTree,
   type SymbolDefinitionSite
@@ -62,9 +63,6 @@ const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<st
   python: new Set(['function_definition', 'class_definition']),
   go: new Set(['block'])
 }
-
-const ECMASCRIPT_MEMBER_TYPE =
-  /^(?:method_definition|abstract_method_signature|public_field_definition|field_definition)$/
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
@@ -231,7 +229,7 @@ function isPlainName(node: Node): boolean {
 
 function isMemberHiddenFrom(user: Node): (nameNode: Node) => boolean {
   return ({ parent: declaration }) => {
-    if (!declaration || ECMASCRIPT_MEMBER_TYPE.test(declaration.type)) {
+    if (!declaration || isEcmascriptMember(declaration)) {
       return declaration !== null
     }
     const scope = findScope(declaration)
