@@ -8,7 +8,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  orca agent-context [--json]',
   '  orca search <query> [--scope conversation|all] [--fresh] [--limit <n>] [--cursor <c>] [--agent <id>] [--path <p>] [--since <iso>] [--sort relevance|newest] [--debug] [--json]',
   '  orca search --index-status [--json]',
-  '  orca account add [--agent claude|codex|opencode|devin] [--label <name>] [--integration <id>] [--method <id>] [--answer <key=value>]... [--json]',
+  '  orca account add [--agent claude|codex|opencode|devin] [--label <name>] [--integration <id>] [--method <id>] [--answer <key=value>]... [--json]',\n  '  (Account add flags vary by provider; run `orca account add --help` for provider-specific restrictions.)',
   '  orca account list [--agent claude|codex|opencode|devin|antigravity] [--json]',
   '  orca account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system> [--json]',
   '  orca host list [--include-wsl] [--json]',
