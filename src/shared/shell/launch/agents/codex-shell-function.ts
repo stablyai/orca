@@ -137,13 +137,13 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
             $global:LASTEXITCODE = 127
             return
         }
-        $flags = @()
+        $f=@()
         # Why: execution policy can block npm's codex.ps1 shim, so run the Node entry point it wraps.
         $dir = Split-Path $exe
         $js = "$dir/node_modules/@openai/codex/bin/codex.js"
         if ($exe -like '*.ps1' -and (Test-Path -LiteralPath $js)) {
             $exe = if (Test-Path -LiteralPath "$dir/node.exe") { "$dir/node.exe" } else { 'node.exe' }
-            $flags = @($js)
+            $f=@($js)
         }
         # Why try/catch: under the user's $ErrorActionPreference = 'Stop', a failing prep or probe must not abort the launch.
         if ($env:ORCA_CODEX_LAUNCH_PREFLIGHT) {
@@ -152,22 +152,22 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
             } catch {
             }
         }
-        $isolate = $env:ORCA_CODEX_ISOLATE -ne '0' -and !($args -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')
-        if ($isolate -and $args -cnotcontains '--no-daemon') {
+        $iso=$env:ORCA_CODEX_ISOLATE -ne '0' -and !($args -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')
+        if ($iso -and $args -cnotcontains '--no-daemon') {
             try {
-                if ((& $exe @flags --help 2>$null) -match '--no-daemon') {
-                    $flags += '--no-daemon'
+                if ((& $exe @f --help 2>$null) -match '--no-daemon') {
+                    $f+='--no-daemon'
                 }
             } catch {
             }
         }
         $clip = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and !(Test-Path Env:SSH_CONNECTION) -and !(Test-Path Env:SSH_TTY)
-        $cfg = @()
-        if ($isolate) {
-            foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and !$v.Contains("'")) { $cfg += '-c', "${identitySetArg('$k', '$v')}" } }
+        $cfg=@()
+        if ($iso) {
+            foreach($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}){$v=[Environment]::GetEnvironmentVariable($k);if($v -and !$v.Contains("'")){$cfg+='-c',"${identitySetArg('$k', '$v')}"}}
             if ($clip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $cfg += '-c', "${CLEAR_SSH_MARKER_ARG}" }
-            $pin = $env:ORCA_CODEX_HOME
-            if ($pin -and $env:ORCA_CODEX_FILE_AUTH -ne '0' -and $env:CODEX_HOME -and $pin.Replace('\\','/').TrimEnd('/') -eq $env:CODEX_HOME.Replace('\\','/').TrimEnd('/')) { $cfg += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
+            $p,$h=$env:ORCA_CODEX_HOME,$env:CODEX_HOME
+            if($p -and $h -and $env:ORCA_CODEX_FILE_AUTH -ne '0' -and $p.Replace('\\','/').TrimEnd('/') -eq $h.Replace('\\','/').TrimEnd('/')){$cfg+='-c','${MANAGED_HOME_FILE_AUTH_STORE_ARG}'}
         }
         $argv = @(__OrcaEscapeNativeArgs $exe ($cfg + $args))
         if ($clip) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
@@ -176,9 +176,9 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
         # Why: a native command inside a function never sees the function's pipeline input on its own.
         try {
             if ($MyInvocation.ExpectingInput) {
-                $input | & $exe @flags @argv
+                $input | & $exe @f @argv
             } else {
-                & $exe @flags @argv
+                & $exe @f @argv
             }
         } finally {
             if ($clip) { Remove-Item Env:SSH_CONNECTION }

@@ -130,7 +130,10 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
     const own = { ORCA_CODEX_HOME: join(home, '.codex'), ORCA_CODEX_FILE_AUTH: '0' }
     expect(run(profile, input, own)).toContain('ARGS:resume abc:')
 
-    const account = { ORCA_CODEX_HOME: join(home, 'my logins', '.codex'), ORCA_CODEX_FILE_AUTH: '1' }
+    const account = {
+      ORCA_CODEX_HOME: join(home, 'my logins', '.codex'),
+      ORCA_CODEX_FILE_AUTH: '1'
+    }
     const output = run(
       profile,
       'HOME=/later codex resume abc\nCODEX_HOME=/other codex login\nunset CODEX_HOME\ncodex logout\nexit 0\n',
