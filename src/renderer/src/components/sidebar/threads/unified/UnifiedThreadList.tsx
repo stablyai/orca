@@ -409,7 +409,7 @@ function Threads({
             archived={list.archived}
           >
             {rows.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[11px] text-muted-foreground">
+              <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
                 {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
               </p>
             ) : null}
