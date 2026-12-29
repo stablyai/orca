@@ -22,16 +22,25 @@ enter() {
 leads_to() { [ -L "$leaf" ] && [ "$(readlink -n -- "$leaf"; echo x)" = "$(printf '%sx' "$1")" ]; }
 bad=0`
 
+// Per run: the count, a line of times for each path, NUL, then a target for each path. One process
+// per link would take too long for thousands of them, but BusyBox `readlink` takes one path only.
 const READ_SCRIPT = String.raw`
-for path do
-  if [ -L "$path" ]; then
-    stat -c '%Y %Z %y|%z' -- "$path" || exit 1
-    printf '\0'
-    readlink -n -- "$path" || exit 1
-    printf '\0'
-  else
-    printf '\0\0'
-  fi
+printf '%s\n' $#
+only_links=1
+for file do [ -L "$file" ] || only_links=0; done
+if [ $only_links = 1 ] && readlink -z -- "$1" >/dev/null 2>&1; then
+  stat -c '%Y %Z %y|%z' -- "$@" || exit 1
+  printf '\0'
+  readlink -z -- "$@" || exit 1
+  exit 0
+fi
+for file do
+  if [ -L "$file" ]; then stat -c '%Y %Z %y|%z' -- "$file" || exit 1; else echo; fi
+done
+printf '\0'
+for file do
+  if [ -L "$file" ]; then readlink -n -- "$file" || exit 1; fi
+  printf '\0'
 done`
 
 const REMOVE_SCRIPT = String.raw`${ENTER_PARENT}
@@ -75,7 +84,7 @@ async function runInDistro(
     loginPath: 'none',
     script: 'LC_ALL=C; export LC_ALL; exec xargs -0 -n "$1" sh -c "$2" sh',
     // xargs may split a record that does not fit into one run; 255 makes it stop there.
-    args: [String(60 * perRecord), `[ $(($# % ${perRecord})) -eq 0 ] || exit 255\n${script}`],
+    args: [String(240 * perRecord), `[ $(($# % ${perRecord})) -eq 0 ] || exit 255\n${script}`],
     input: inDistro.map(({ fields }) => fields.map((field) => `${field}\0`).join('')).join(''),
     timeoutMs: LINK_CALL_TIMEOUT_MS,
     maxOutputBytes: LINK_OUTPUT_MAX_BYTES
@@ -114,15 +123,22 @@ export async function readDistroLinks(
     hostPaths.map((hostPath) => ({ hostPath }))
   )
   const fields = output.split('\0')
-  if (fields.length !== hostPaths.length * 2 + 1) {
+  const links = new Map<string, DistroLink | null>()
+  for (let field = 0; field < fields.length - 1;) {
+    const [count, ...times] = fields[field++]!.split('\n')
+    for (let index = 0; index < Number(count); index++) {
+      const target = fields[field++] ?? ''
+      const hostPath = hostPaths[links.size]
+      if (hostPath === undefined) {
+        break
+      }
+      links.set(hostPath, target.includes('\uFFFD') ? null : parseLink(times[index] ?? '', target))
+    }
+  }
+  if (links.size !== hostPaths.length) {
     throw new Error('Could not read the Linux links in the distro.')
   }
-  return new Map(
-    hostPaths.map((hostPath, index) => {
-      const target = fields[index * 2 + 1]!
-      return [hostPath, target.includes('\uFFFD') ? null : parseLink(fields[index * 2]!, target)]
-    })
-  )
+  return links
 }
 
 export type DistroLinkAt = { hostPath: string; link: Pick<DistroLink, 'target' | 'modified'> }
