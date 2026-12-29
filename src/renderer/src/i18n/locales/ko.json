@@ -3502,7 +3502,8 @@
       "composerCreateHandoff": {
         "reopen": "다시 열기",
         "preparationTimedOut": "워크트리 준비 시간이 초과되었습니다.",
-        "needsInput": "추가 입력이 필요하여 워크트리가 생성되지 않았습니다."
+        "needsInput": "추가 입력이 필요하여 워크트리가 생성되지 않았습니다.",
+        "needsSetupChoice": "{{project}}의 워크스페이스가 생성되지 않았습니다. 다시 선택한 후 설정을 실행할지 선택하세요."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "파일 체크아웃 중… {{percent}}%",

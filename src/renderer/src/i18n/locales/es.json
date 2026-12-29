@@ -3567,7 +3567,8 @@
       "composerCreateHandoff": {
         "reopen": "Reabrir",
         "preparationTimedOut": "Se agotó el tiempo de preparación del worktree.",
-        "needsInput": "No se creó el worktree porque necesita más información."
+        "needsInput": "No se creó el worktree porque necesita más información.",
+        "needsSetupChoice": "No se creó ningún espacio de trabajo para {{project}}. Vuelve a seleccionarlo y elige si se debe ejecutar su configuración."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Extrayendo archivos… {{percent}}%",

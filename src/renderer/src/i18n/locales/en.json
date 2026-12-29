@@ -4869,7 +4869,8 @@
       "composerCreateHandoff": {
         "reopen": "Reopen",
         "preparationTimedOut": "Worktree preparation timed out.",
-        "needsInput": "Worktree was not created because it needs more input."
+        "needsInput": "Worktree was not created because it needs more input.",
+        "needsSetupChoice": "No workspace was made for {{project}}. Pick it again and choose whether to run its setup."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Checking out files… {{percent}}%",
