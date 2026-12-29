@@ -24,7 +24,7 @@ export type UseComposerStateResult = {
   projectChips?: StartPageProjects
   composerRef: RefObject<HTMLDivElement | null>
   nameInputRef: RefObject<HTMLInputElement | null>
-  submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
+  submitQuick: (agent: TuiAgent | null, options: QuickSubmitOptions) => Promise<void>
   createDisabled: boolean
   prompt: { value: string; onChange: (value: string) => void }
   parentBranchPrefill?: ParentBranchPrefill

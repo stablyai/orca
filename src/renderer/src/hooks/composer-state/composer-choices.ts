@@ -71,7 +71,7 @@ export function composerSnapshotSource(
   const identity = groups.workspaceIdentityState
   const decision = isProjectGroupTarget
     ? groups.groupSetup.decision
-    : groups.setupScript.keptDecision
+    : (groups.setupScript.keptDecision ?? pickedSetup(groups.setupScript))
   return {
     choices: {
       note: note || undefined,
@@ -100,6 +100,14 @@ export function composerSnapshotSource(
     ephemeralVmRecipeId: selectedEphemeralVmRecipeId ?? unlistedEphemeralVmRecipeId,
     taskSourceContext
   }
+}
+
+/** The dialog keeps its Run/Skip only while it is open; the default is not a choice. */
+function pickedSetup({
+  decision,
+  defaultDecision
+}: ComposerGroups['setupScript']): 'run' | 'skip' | null {
+  return decision === defaultDecision ? null : decision
 }
 
 export function readComposerFilled(

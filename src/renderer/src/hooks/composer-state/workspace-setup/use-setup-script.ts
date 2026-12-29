@@ -145,11 +145,11 @@ export function useSetupScript({
   const chooseDecision = useCallback(
     (choice: 'run' | 'skip'): void => {
       setDecision(choice)
-      if (keepsChoice) {
+      if (keepsChoice || keptDecision) {
         setKeptChoice({ repoId, decision: choice })
       }
     },
-    [keepsChoice, repoId]
+    [keepsChoice, keptDecision, repoId]
   )
 
   const needsChoice = requiresExplicitSetupChoice && !decision

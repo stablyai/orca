@@ -27,7 +27,11 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { ComposerAgentPick, ComposerModalData } from './composer-modal-data'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 
-type QuickAgentPick = Omit<NonNullable<ComposerModalData['recovery']>, 'note'> & {
+type QuickAgentPick = Omit<ComposerAgentPick, 'launch'> & {
+  entry?: AgentPickerEntry
+  /** The project and computer it was picked for. */
+  contextKey?: string
+  hostKey?: string
   /** From a saved draft, which knows what the pick launches with but not the menu it came from. */
   saved?: Pick<ComposerAgentPick, 'launch'> & { settled?: true }
 }
@@ -45,14 +49,10 @@ function listedAgents(model: NewTabAgentMenuModel): Set<TuiAgent> | null {
 export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
   {
-    recovery,
     resumed,
     initialProjectGroupId,
     initialWorkspaceTarget
-  }: Pick<
-    ComposerModalData,
-    'recovery' | 'resumed' | 'initialProjectGroupId' | 'initialWorkspaceTarget'
-  >,
+  }: Pick<ComposerModalData, 'resumed' | 'initialProjectGroupId' | 'initialWorkspaceTarget'>,
   /** Set for a thread without a project, which runs on Home's machine. */
   homeAgentRows: ComposerAgentRows | null,
   /** That machine cannot run one now; the pick waits for one that can. */
@@ -60,7 +60,7 @@ export function useComposerQuickAgent(
 ) {
   // User picks outrank newly detected preferences. Derive from an override so detection stays current without an effect-driven extra commit.
   const [quickAgentOverride, setQuickAgentOverride] = useState<TuiAgent | null | undefined>(
-    resumed?.agent ? resumed.agent.agent : recovery?.agent
+    resumed?.agent?.agent
   )
   const agentRows = homeBlocked ? null : (homeAgentRows ?? cardProps.agentRows)
   const observation = useAgentMenuObservation(
@@ -103,7 +103,7 @@ export function useComposerQuickAgent(
   )
   // Why keyed by agent: a fallback agent must not carry the pick's surface.
   const [quickAgentPick, setQuickAgentPick] = useState<QuickAgentPick>(
-    resumed?.agent ? savedPick(resumed.agent) : (recovery ?? { agent: null })
+    resumed?.agent ? savedPick(resumed.agent) : { agent: null }
   )
   const [originalProject] = useState(
     initialProjectGroupId
@@ -204,7 +204,6 @@ export function useComposerQuickAgent(
     launchWorkspace,
     agentPreferences,
     quickAgent,
-    quickAgentPick,
     /** What the user picked, for a draft to keep; undefined while the default stands. */
     readAgentPick: (): ComposerAgentPick | undefined =>
       quickAgentOverride === undefined
