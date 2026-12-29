@@ -24957,8 +24957,6 @@
         "balance": "균형",
         "equalizeSplitsFailed": "터미널 분할 균등화를 끌 수 없습니다.",
         "equalizeSplitsNoticeBody": "창을 분할하거나 닫으면 Orca가 해당 행 또는 열 전체의 공간을 균등하게 나눕니다.",
-        "equalizeSplitsDiagram": "이전에는 한 창이 절반을 차지하고 두 창이 각각 4분의 1을 차지했습니다. 이제 각 창이 3분의 1씩 차지합니다.",
-        "settingsLink": "설정 › 터미널",
         "equalizeSplitsNotice": "이제 터미널 분할이 공간을 균등하게 공유합니다.",
         "turnOff": "끄기",
         "copyTrimsGutterDescription": "선택한 모든 줄에 공통된 앞쪽 공백만 제거합니다.",
@@ -36019,6 +36017,26 @@
         "entries": "더 이상 답하지 않습니다. {{company}} 관리자만 삭제할 수 있는 항목이 두 개 남아 있습니다.",
         "entriesUnnamed": "더 이상 답하지 않습니다. 회사 관리자만 삭제할 수 있는 항목이 두 개 남아 있습니다.",
         "message": "어시스턴트 {{name}}은(는) 이제 Microsoft Teams에서 사용하지 않습니다.\nTeams 관리 센터의 앱 관리에서 삭제하고 Microsoft Entra의 ID도 삭제해 주세요: {{link}}"
+      },
+      "itsMe": {
+        "title": "Microsoft 계정 연결",
+        "why": "어시스턴트가 Teams에서 나를 알아볼 수 있도록",
+        "which": "“It’s me”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
+        "again": "“It’s me”는 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
+        "goBack": "Teams로 돌아가 다시 요청하세요.",
+        "done": "Microsoft 계정이 연결되었습니다"
+      },
+      "update": {
+        "button": "Teams에서 업데이트",
+        "old": "Teams에 아직 {{name}}의 이전 이름이나 사진이 표시됩니다.",
+        "title": "Teams에서 {{name}} 업데이트",
+        "how": "Teams에 아직 이전 이름과 사진이 표시됩니다. Teams 관리자가 이 파일로 업데이트합니다.",
+        "message": "Teams 관리 센터에서 어시스턴트 {{name}}을(를) 업데이트해 주세요. 앱 관리에서 열고 파일 업로드를 선택한 다음 첨부된 파일을 고르세요.",
+        "addAgain": "업데이트한 뒤 각 팀에서 {{name}}을(를) 제거하고 다시 추가하세요. 그러지 않으면 스레드의 이전 메시지를 보지 못할 수 있습니다."
+      },
+      "unreadable": {
+        "team": "{{name}}이(가) {{team}}의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다.",
+        "unnamed": "{{name}}이(가) 한 팀의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다."
       }
     }
   },

@@ -35936,6 +35936,26 @@
         "entries": "它不再回答。还剩两个条目，只有 {{company}} 的管理员才能删除。",
         "entriesUnnamed": "它不再回答。还剩两个条目，只有你公司的管理员才能删除。",
         "message": "助手 {{name}} 已不再用于 Microsoft Teams。\n请在 Teams 管理中心的“管理应用”中将其删除，并删除它在 Microsoft Entra 中的标识：{{link}}"
+      },
+      "itsMe": {
+        "title": "连接你的 Microsoft 账户",
+        "why": "让你的助手在 Teams 中认出你",
+        "which": "请使用你在按下“It’s me”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
+        "again": "每个“It’s me”只能用一次，十分钟内有效。请在 Teams 中再按一次。",
+        "goBack": "回到 Teams，再问一次。",
+        "done": "你的 Microsoft 账户已连接"
+      },
+      "update": {
+        "button": "在 Teams 中更新",
+        "old": "Teams 仍显示 {{name}} 的旧名称或旧图片。",
+        "title": "在 Teams 中更新 {{name}}",
+        "how": "Teams 仍显示旧名称和旧图片。你的 Teams 管理员可用此文件更新它们。",
+        "message": "请在 Teams 管理中心更新助手 {{name}}：在“管理应用”中打开它，选择“上传文件”，然后选取附件中的文件。",
+        "addAgain": "更新后，请将 {{name}} 从每个团队中移除，再重新添加。否则它可能看不到讨论串中较早的消息。"
+      },
+      "unreadable": {
+        "team": "{{name}} 无法读取 {{team}} 中较早的消息。团队所有者可以解决：将 {{name}} 从该团队移除，再重新添加。",
+        "unnamed": "{{name}} 无法读取某个团队中较早的消息。团队所有者可以解决：将 {{name}} 从该团队移除，再重新添加。"
       }
     }
   },
