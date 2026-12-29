@@ -133,17 +133,7 @@ export function ProviderPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  // Older hosts still report Claude resets.
-  const rawResetCount =
-    showResetCredits && reading && reading.provider !== 'claude'
-      ? (reading.rateLimitResetCredits?.availableCount ?? 0)
-      : 0
-  const resetCreditCount = rawResetCount > 0 ? rawResetCount : null
-  const now = useResetCountdownClock(
-    reading ? usageResetTimes(reading) : [],
-    true,
-    !embedded && resetCreditCount !== null
-  )
+  const now = useResetCountdownClock(reading ? usageResetTimes(reading) : [], true, !embedded)
   const p = reading && usageAfterReset(reading, now)
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
@@ -214,6 +204,10 @@ export function ProviderPanel({
     p.usageMetadata?.refreshNeedsGhSetup ||
     isMuseUsageNotReported(p) ||
     (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token')
+  // Older hosts still report Claude resets.
+  const rawResetCount =
+    showResetCredits && p.provider !== 'claude' ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
+  const resetCreditCount = rawResetCount > 0 ? rawResetCount : null
   const resetCreditUnsupported: ResetCreditUnsupportedRuntime | undefined =
     p.provider === 'antigravity'
       ? 'antigravity'
