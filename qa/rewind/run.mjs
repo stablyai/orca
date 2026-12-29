@@ -474,6 +474,9 @@ if (PHASE === 'dlinks') {
   await one("3 the same, and the user's older ignored link", 'mkdir data; ln -s ../other data/l; ln -s nowhere data/n', all(''))
   await one("3 the same, and the agent empties .gitignore", 'mkdir data; ln -s ../other data/l; ln -s nowhere data/n', `${all('')}; : > .gitignore`)
   await one('4 the agent adds a folder with links of all six kinds', 'true', `mkdir -p nd/deep; ${all('nd/')}; ${all('nd/deep/')}`)
+  const ND = `mkdir -p nd/deep; echo agent > nd/file; echo agent > nd/deep/file; ${all('nd/')}; ${all('nd/deep/')}`
+  for (const fails of [false, true]) await one(`7 the agent adds a folder with files and links${fails ? ', the rewind fails' : ''}`, 'true', ND, { fails })
+  await one('7 the agent replaces a tracked folder by a link to itself: refused', 'true', 'rm -r sub; ln -s sub sub', { refused: true })
   const FIVE = { 'a link in place of a tracked file': ['true', 'rm a.txt; LN a.txt'], 'a link in place of a tracked folder': ['true', 'rm -r sub; LN sub'], 'a tracked link changed': ['LN tl; git add tl; git commit -qm tl', 'ln -sfn other/b.txt tl'], 'a tracked link deleted': ['LN tl; git add tl; git commit -qm tl', 'rm tl'], 'a tracked link replaced by a file': ['LN tl; git add tl; git commit -qm tl', 'rm tl; echo agent-file > tl'], 'a new link and an untouched one of the user': ['LN ul', 'LN new-link'] }
   for (const [w, [first, act]] of Object.entries(FIVE)) for (const [k, target] of Object.entries(KINDS)) for (const fails of [false, true]) { if (process.env.QA_NO_SELF && /tracked folder/.test(w) && k === 'itself') continue; await one(`5 ${w}, to ${k}${fails ? ', the rewind fails' : ''}`, first, act, { target, fails }) }
   for (const i of [1, 3, 5, 8, 12]) await one(`6 the distro is stopped during the rewind, after ${i} calls`, 'LN tl; git add tl; git commit -qm tl', `${all('')}; rm tl; mkdir nd; ${all('nd/')}; for i in $(seq 1 300); do echo $i > nd/f$i; done`, { target: 'other', stopIt: i })
