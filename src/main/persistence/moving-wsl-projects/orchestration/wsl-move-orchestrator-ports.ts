@@ -101,6 +101,8 @@ export type WslMoveOrchestratorPorts = {
    * never contacts the distro. True when they can't say.
    */
   mayHaveWork: (distro: string) => Promise<boolean>
+  /** Whether a project here is known to be the distro's and unmoved; false when unsure. */
+  hasUnmovedProject: (distro: string) => boolean
   /** Whether the distro still has a WSL host record; never connects. */
   hasHost: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro's host connection is ready now; never connects. Gates timer steps. */

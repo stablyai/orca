@@ -25310,6 +25310,10 @@
       },
       "workerDock": {
         "commandOutputPending": "Noch keine Ausgabe.",
+        "copyFailed": "Kopieren fehlgeschlagen",
+        "loadingCommand": "Befehl wird geladen",
+        "output": "Ausgabe",
+        "preview": "Vorschau",
         "notNow": "Nicht jetzt",
         "retry": "Erneut versuchen",
         "dismiss": "Ausblenden",
@@ -25386,6 +25390,7 @@
         "elsewhereSpoken_other": "{{count}} Worker laufen in anderen Chats",
         "otherChats": "Andere Chats",
         "untitledChat": "Unbenannter Chat",
+        "commandUnavailable": "Befehl nicht verfügbar",
         "copyCommand": "Befehl kopieren",
         "subagentResultUnavailable": "Ergebnis des Unteragenten nicht verfügbar",
         "subagentsRegion": "Unteragenten",
@@ -26491,7 +26496,8 @@
         "localOnlyNotice": "Kompatibilitätseinstellungen gelten nur für diesen Computer. {{host}} behält seine eigenen Einstellungen."
       },
       "repositoryHooks": {
-        "availableEnvVars": "Verfügbare Umgebungsvariablen"
+        "availableEnvVars": "Verfügbare Umgebungsvariablen",
+        "saveFailed": "Die Hook-Einstellungen für {{name}} wurden möglicherweise nicht gespeichert. Prüfe sie und versuche es erneut."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Genehmigen",
@@ -29434,6 +29440,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Warten auf den Abschluss der lokalen Agent-CLI-Aktualisierung"
+    },
     "releaseNotReady": {
       "title": "Noch kein Update"
     },
@@ -33863,6 +33872,7 @@
       "hostNeedsUpdate": "Dein Orca braucht ein Update, bevor {{bot}} das kann.",
       "errors": {
         "notFound": "Dieser Webhook wurde gelöscht.",
+        "goneOrNotShared": "Dieser Webhook wurde gelöscht oder ist nicht für dich freigegeben.",
         "unavailable": "Webhooks sind gerade nicht verfügbar.",
         "signedOut": "Pausiert, solange du von Orca abgemeldet bist."
       },
@@ -36102,6 +36112,11 @@
       "installTooltip": "Einmaliger Download · {{size}} MB",
       "downloading": "Diktieren wird eingerichtet",
       "downloadingTooltip": "{{done}} von {{size}} MB",
+      "english": "Englisch",
+      "european": "25 europäische Sprachen",
+      "cjk": "CJK + Englisch",
+      "allLanguages": "Alle ~100 Sprachen",
+      "advanced": "Einstellungen → Spracheingabe · Cloud und erweitert",
       "ready": "Diktieren ist bereit. Drücke <kbd></kbd>",
       "readyNoShortcut": "Diktieren ist bereit.",
       "failed": "Download abgebrochen. Prüfe deine Verbindung.",
@@ -37016,6 +37031,14 @@
     "stopUnconfirmed": "Der Stopp des Agenten konnte nicht bestätigt werden. Versuche erneut, den Thread zu löschen.",
     "closeError": "Der Thread konnte nicht geschlossen werden.",
     "deleteError": "Der Thread konnte nicht gelöscht werden.",
+    "deleteMenu": "Thread löschen",
+    "deleteCountMenu": "{{count}} Threads löschen",
+    "deleteCount": "{{count}} Threads löschen",
+    "deleteCountTitle": "{{count}} Threads löschen?",
+    "deleteWorkspace": "Alle Tabs werden geschlossen, laufende Aufgaben beendet und nicht gesendete Nachrichten verworfen. Gespeicherte Sitzungen bleiben erhalten.",
+    "filesKept": "Hier erstellte Dateien bleiben erhalten.",
+    "showFiles": "Dateien anzeigen",
+    "filesStayOnHost": "Dateien auf {{hosts}} bleiben erhalten.",
     "doneError": "Der Thread-Status konnte nicht gespeichert werden.",
     "closed": "Geschlossen",
     "open": "Offen",
@@ -37279,6 +37302,7 @@
     "clearProject": "Ohne Projekt arbeiten",
     "startFrom": "Starten von",
     "whereSearch": "Arbeitsbereiche suchen",
+    "recentPlaces": "Zuletzt verwendet",
     "namedPlace": "{{place}} „{{name}}“",
     "findSource": "Issues, PRs und Branches suchen",
     "findGroupSource": "Issues und PRs suchen",
@@ -37319,7 +37343,53 @@
     "showClosedIssues": "Geschlossene Issues anzeigen",
     "showClosedPullRequests": "Zusammengeführte und geschlossene anzeigen",
     "noTypedSources": "Noch keine Issues oder Pull Requests",
+    "hostUpdate": {
+      "updateAndSend": "Aktualisieren & senden",
+      "updateAndStart": "Aktualisieren & starten",
+      "retry": "Update erneut versuchen",
+      "gettingReady": "Wird vorbereitet",
+      "restarting": "Wird neu gestartet",
+      "updating": "Wird aktualisiert",
+      "updatingProgress": "Aktualisierung {{percent}} %",
+      "stepDownload": "Öffne auf {{host}} {{url}}",
+      "stepInstall": "Installiere Orca über die alte Version",
+      "stepOpen": "Öffne Orca erneut",
+      "hostRestarting": "Orca wird auf {{host}} neu gestartet",
+      "hostUpdating": "Orca wird auf {{host}} aktualisiert",
+      "checking": "{{host}} wird auf ein Update geprüft…",
+      "checkFailed": "{{host}} konnte nicht auf ein Update geprüft werden",
+      "failed": "Orca konnte auf {{host}} nicht aktualisiert werden",
+      "chat": "Öffnet sich in einem Terminal auf {{host}}",
+      "tooOld": "Orca auf {{host}} ist zu alt",
+      "dontSend": "Nicht senden",
+      "sendsAfter": "Bleib hier, um zu senden, sobald {{host}} wieder da ist",
+      "review": "Aktualisieren…",
+      "firstDisconnects_one": "Kann {{count}} Terminal auf {{host}} trennen",
+      "firstDisconnects_other": "Kann {{count}} Terminals auf {{host}} trennen",
+      "first": "Aktualisiert Orca zuerst auf {{host}}",
+      "updateForChat": "Für Chat aktualisieren",
+      "update": "Aktualisieren",
+      "byHand": "Manuell aktualisieren",
+      "details": "Details",
+      "showSteps": "Schritte anzeigen",
+      "title": "Orca auf {{host}} aktualisieren",
+      "disconnects_one": "Orca startet dort neu, wodurch {{count}} offenes Terminal kurz getrennt werden kann.",
+      "disconnects_other": "Orca startet dort neu, wodurch {{count}} offene Terminals kurz getrennt werden können.",
+      "updateAnyway": "Trotzdem aktualisieren",
+      "copyFailed": "Die Schritte konnten nicht kopiert werden.",
+      "copied": "Kopiert",
+      "copySteps": "Schritte kopieren",
+      "notSent": "Orca auf {{host}} ist aktualisiert, aber deine Aufgabe wurde nicht gesendet. Prüfe die Optionen darunter und sende sie dann."
+    },
     "alwaysStartNew": "Immer in einem neuen Arbeitsbereich starten?",
     "alwaysStartLast": "Immer im letzten Arbeitsbereich starten?"
+  },
+  "tabMove": {
+    "busy": "Dieser Tab wird noch gestartet. Versuche es gleich noch einmal.",
+    "stays": "Dieser Tab gehört zu seinem Arbeitsbereich.",
+    "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
+    "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
+    "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
+    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden."
   }
 }

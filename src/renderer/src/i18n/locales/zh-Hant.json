@@ -37013,6 +37013,14 @@
     "stopUnconfirmed": "無法確認代理程式是否已停止。請再次選擇「刪除討論串」。",
     "closeError": "無法關閉討論串。",
     "deleteError": "無法刪除討論串。",
+    "deleteMenu": "刪除討論串",
+    "deleteCountMenu": "刪除 {{count}} 個討論串",
+    "deleteCount": "刪除 {{count}} 個討論串",
+    "deleteCountTitle": "要刪除 {{count}} 個討論串嗎？",
+    "deleteWorkspace": "這會關閉所有分頁、停止執行中的工作，並捨棄未傳送的訊息。已儲存的工作階段會保留。",
+    "filesKept": "在此建立的檔案會保留。",
+    "showFiles": "顯示檔案",
+    "filesStayOnHost": "{{hosts}} 上的檔案會保留。",
     "doneError": "無法儲存討論串狀態。",
     "closed": "已關閉",
     "open": "已開啟",
@@ -37271,6 +37279,7 @@
     "clearProject": "不使用專案",
     "startFrom": "起始於",
     "whereSearch": "搜尋工作區",
+    "recentPlaces": "最近",
     "namedPlace": "{{place}}「{{name}}」",
     "findSource": "搜尋議題、PR 與分支",
     "findGroupSource": "搜尋議題與 PR",
@@ -37313,5 +37322,13 @@
     "noTypedSources": "尚無議題或 PR",
     "alwaysStartNew": "一律從新工作區開始？",
     "alwaysStartLast": "一律從上次的工作區開始？"
+  },
+  "tabMove": {
+    "busy": "此分頁仍在啟動。請稍後再試。",
+    "stays": "此分頁屬於其所在的工作區，無法移動。",
+    "unsaved": "請先儲存此檔案，再將其移到其他視窗。",
+    "alreadyOpen": "此檔案已在該工作區中開啟。",
+    "failed": "無法將分頁移到該工作區。",
+    "otherHost": "分頁只能在同一主機上的工作區之間移動。"
   }
 }
