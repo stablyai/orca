@@ -71,6 +71,32 @@ describe('Antigravity failed-turn row for a Google API error', () => {
   }
   const translateNotice = (text: string) => translateTurn(text)
 
+  it('keeps the retry on its own failed turn without saving private request details', () => {
+    const lane = new AcpTimelineTranslator({ sessionId: 'root', dialect: ANTIGRAVITY_ACP_DIALECT })
+    const notice = '⚠ There was a network issue connecting to the server, please try again.'
+    lane.failures.observeRetry('p:root:prompt%3Afirst', {
+      kind: 'connection_error',
+      reason: 'connection_closed',
+      attempt: 8,
+      rawMessage: 'Post "https://example.invalid/private": EOF'
+    })
+    const fail = (turn: string) =>
+      lane.failures
+        .row(turn, { stopReason: 'error', failureDetail: notice })
+        .flatMap((event) =>
+          event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+        )
+    const first = fail('prompt:first')
+    expect(first).toMatchObject([
+      {
+        text: expect.stringMatching(/attempt 8.*connection closed/i),
+        providerFrame: { payload: { head: notice } }
+      }
+    ])
+    expect(JSON.stringify(first)).not.toContain('example.invalid')
+    expect(fail('prompt:next')).toMatchObject([{ text: notice }])
+  })
+
   it('fails the turn for a standalone verification notice while keeping quoted prose', () => {
     const notice = '\u26a0\ufe0f Verification Required'
     const blocked = translateTurn(`\n${notice}\n`)
