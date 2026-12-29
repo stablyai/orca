@@ -1,4 +1,4 @@
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Server } from 'lucide-react'
 import { toast } from 'sonner'

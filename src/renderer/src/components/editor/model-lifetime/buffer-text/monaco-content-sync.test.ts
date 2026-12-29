@@ -2,6 +2,7 @@
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { syncContentOnMount, syncContentUpdate } from './monaco-content-sync'
+import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 
 const models: monaco.editor.ITextModel[] = []
@@ -69,6 +70,36 @@ it('does not type over a line added right below a selected line', () => {
 
   expect(model.getValue()).toBe('a\nb\nZAGENT\nd')
 })
+
+it.each(['update', 'mount'])(
+  'keeps appended text when deleting a selected final line after %s',
+  (path) => {
+    // Why: Monaco grows a selection that ends where text arrives, so Backspace deleted the appended line.
+    const before = 'requests\npytest\n'
+    const after = `${before}ruff\n`
+    const { model, editorInstance } = createEditor(before)
+    const split = monaco.editor.create(document.createElement('div'), { model })
+    editors.push(split)
+    editorInstance.setSelection(new monaco.Selection(2, 1, 3, 1))
+    split.setSelection(new monaco.Selection(3, 1, 2, 1))
+
+    const unregister = editorModelRegistry.register(monaco)
+    try {
+      if (path === 'update') {
+        syncContentUpdate(editorInstance, after, 'undoable', { diskText: true })
+      } else {
+        syncContentOnMount(editorInstance, after, 'undoable', undefined, { diskText: true })
+      }
+    } finally {
+      unregister()
+    }
+
+    expect(editorInstance.getSelection()?.toString()).toBe('[2,1 -> 3,1]')
+    split.trigger('keyboard', 'deleteLeft', {})
+
+    expect(model.getValue()).toBe('requests\nruff\n')
+  }
+)
 
 it.each([
   { name: 'LF over CRLF', model: 'one\r\ntwo\r\n', disk: 'one\nTWO\n', eol: '\n' },
