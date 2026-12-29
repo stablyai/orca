@@ -44,9 +44,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { nativeChatComposerDraftLeftAfterSend } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
-import {
-  admitNativeChatPastedText,
-} from '../../paste/native-chat-composer-pasted-text-references'
+import { admitNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 
 export type UseNativeChatStructuredComposerSendArgs = {
   agent: AgentType

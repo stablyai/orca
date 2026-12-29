@@ -1,4 +1,4 @@
-import { typedCodexSkill } from '../../../../../../shared/native-chat/input/composer/native-chat-typed-skill'
+import { typedCodexSkill } from '#shared/native-chat/input/composer/native-chat-typed-skill'
 import { useNativeChatPickerContext } from './use-native-chat-picker-context'
 import type {
   applyNativeChatMention as applyMention,

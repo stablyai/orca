@@ -2,7 +2,10 @@ import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { codexRunningOrOpeningTurn } from './codex-structured-turn-open-wait'
-import { codexPickedSkillText, pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  codexPickedSkillText,
+  pickedSkillsInText
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'

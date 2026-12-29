@@ -1,4 +1,4 @@
-import { codexPickedSkillText } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { codexPickedSkillText } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { promptSkillRefs } from '../editor/native-chat-prompt-document'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { recoverUnsentSlashDraft } from './recover-unsent-slash-draft'

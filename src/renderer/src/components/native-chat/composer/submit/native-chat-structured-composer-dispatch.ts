@@ -34,7 +34,7 @@ import {
   promptHasInteractionModeSkill,
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 /** The prompt a structured send carries: image chips become `[Image #N]`, numbered by their
  *  attachment order in this message. */
@@ -75,7 +75,8 @@ export function prepareNativeChatStructuredSubmission(
 } {
   const text = projectNativeChatPastedText(input, draft.pastedTextFiles)
   const pickedModeSkill = promptHasInteractionModeSkill(agent, text, draft.document)
-  const pickedSkill = agent === 'codex' && hasLeadingSkill(text, resolveSkillRefs(text, draft, typedSkill))
+  const pickedSkill =
+    agent === 'codex' && hasLeadingSkill(text, resolveSkillRefs(text, draft, typedSkill))
   const parsed =
     !pickedModeSkill && transport.optionSnapshot.some((entry) => entry.id === 'interactionMode')
       ? parseAgentSessionInteractionCommand(agent, text)
