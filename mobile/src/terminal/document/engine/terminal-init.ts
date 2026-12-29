@@ -194,8 +194,8 @@ export function init(
       // Live writes queued before ready can already replace the snapshot's labels.
       const { cols: sourceCols, rows: sourceRows } = nextTerm
       const sourceScrollback = nextTerm.options.scrollback
-      const resizes = new Set<() => void>()
-      scope.replayResizes = resizes
+      const updates = new Set<() => void>()
+      scope.pendingReplayUpdates = updates
       enqueueWriteBoundary(scope, () => {
         // Optional xterm internals must never stall ready or live write acknowledgements.
         try {
@@ -242,8 +242,8 @@ export function init(
             resized || possiblyTrimmed ? validate : undefined
           )
         } catch {}
-        if (resizes.size === 0) {
-          scope.replayResizes = undefined
+        if (updates.size === 0) {
+          scope.pendingReplayUpdates = undefined
         }
       })
     }

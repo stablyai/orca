@@ -19,7 +19,7 @@ import {
 } from '../engine/predictive-echo'
 import { init, resize, write } from '../engine/terminal-init'
 import { applyTerminalFontStyle, applyTextScale } from '../viewport/text-scaling'
-import { afterQueuedWrites, enqueueWriteBoundary, resetWriteQueue } from '../engine/write-queue'
+import { afterQueuedWrites, enqueueReplayUpdate, resetWriteQueue } from '../engine/write-queue'
 
 export type TerminalHostMessage = {
   active?: boolean
@@ -59,31 +59,14 @@ function holdHostFrame(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
   scope.hostFrame = hostFrameOf(msg) ?? scope.hostFrame
 }
 
-// Keep the grid stable across snapshot slices, and drain earlier live output first.
+// Keep the grid stable while parsing a linked snapshot and any updates queued behind it.
 function afterLinkReplay(scope: TerminalDocumentScope, apply: () => void) {
-  const resizes = scope.replayResizes
-  if (!scope.ready || !resizes) {
+  const pending = scope.pendingReplayUpdates
+  if (!scope.ready || !pending) {
     apply()
     return
   }
-  resizes.add(apply)
-  enqueueWriteBoundary(scope, () => {
-    resizes.delete(apply)
-    if (resizes.size === 0) {
-      scope.replayResizes = undefined
-    }
-    // Let init report ready first when no later output needs this grid yet.
-    if (scope.writeQueueHead === scope.writeQueue.length) {
-      const generation = scope.terminalGeneration
-      scope.afterDrainCallbacks.push(() => {
-        if (generation === scope.terminalGeneration) {
-          apply()
-        }
-      })
-    } else {
-      apply()
-    }
-  })
+  enqueueReplayUpdate(scope, pending, apply)
   scope.term?._core?._writeBuffer?.flushSyncAttempt?.()
 }
 
@@ -158,7 +141,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     setDocumentPredictiveInitReplaying(scope, false)
     resetDocumentPredictiveEcho(scope)
     scope.pendingReplayScrollAnchorRows = null
-    const resizes = scope.replayResizes
+    const updates = scope.pendingReplayUpdates
     scope.terminalGeneration++
     resetWriteQueue(scope)
     resumeTerminalDataReplyAuthority(scope)
@@ -171,8 +154,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     scope.sgrMouseMode = false
     scope.sgrMousePixelsMode = false
     if (scope.term) {
-      // Clear drops queued text but keeps the grid the host already selected.
-      resizes?.forEach((apply) => apply())
+      updates?.forEach((apply) => apply())
       scope.term.clear()
       scope.term.reset()
     }

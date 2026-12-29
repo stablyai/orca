@@ -76,7 +76,7 @@ export function resetWriteQueue(scope: TerminalDocumentScope) {
     runtime.offset = 0
     runtime.frameStart = null
   }
-  scope.replayResizes = undefined
+  scope.pendingReplayUpdates = undefined
   scope.writeQueue = []
   scope.writeQueueHead = 0
 }
@@ -128,6 +128,32 @@ export function enqueueWrite(scope: TerminalDocumentScope, data: string) {
 
 export function enqueueWriteBoundary(scope: TerminalDocumentScope, callback: () => void) {
   scope.writeQueue.push(callback)
+}
+
+// Clear discards pending output but must keep the host's grid and scrollback changes in order.
+export function enqueueReplayUpdate(
+  scope: TerminalDocumentScope,
+  pending: Set<() => void>,
+  apply: () => void
+) {
+  pending.add(apply)
+  enqueueWriteBoundary(scope, () => {
+    pending.delete(apply)
+    if (pending.size === 0) {
+      scope.pendingReplayUpdates = undefined
+    }
+    // Let init report ready first when no later output needs this grid yet.
+    if (scope.writeQueueHead === scope.writeQueue.length) {
+      const generation = scope.terminalGeneration
+      scope.afterDrainCallbacks.push(() => {
+        if (generation === scope.terminalGeneration) {
+          apply()
+        }
+      })
+    } else {
+      apply()
+    }
+  })
 }
 
 // Runs once xterm has parsed every write queued so far; a reset or new generation discards it.

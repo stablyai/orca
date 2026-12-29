@@ -1,4 +1,5 @@
 import type { TerminalDocumentScope } from '../document-scope'
+import { enqueueReplayUpdate } from './write-queue'
 
 // The page sends the host's Scrollback Rows (already capped for phone memory) and Word Separator.
 export function applyTerminalHostSettings(
@@ -18,6 +19,16 @@ export function applyTerminalHostSettings(
     return
   }
   scope.scrollbackRows = scrollbackRows
+  // Test retention at the new height. A pending shrink can otherwise discard history.
+  const pending = scope.pendingReplayUpdates
+  if (pending?.size) {
+    enqueueReplayUpdate(scope, pending, () => applyScrollback(scope, scrollbackRows))
+    return
+  }
+  applyScrollback(scope, scrollbackRows)
+}
+
+function applyScrollback(scope: TerminalDocumentScope, scrollbackRows: number) {
   // A full buffer keeps its size until the next init: under a full-screen program a smaller scrollback
   // drops normal-screen rows unseen, since only the active screen's onTrim is observed.
   const term = scope.term
