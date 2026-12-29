@@ -107,7 +107,8 @@ export function getLinearIssueGridTemplate(
     columns.push('minmax(132px,0.9fr)')
   }
   if (visibleProperties.has('team')) {
-    columns.push('minmax(172px,0.9fr)')
+    // Why: without Labels, Team makes up for the wider fixed columns so the table still fits.
+    columns.push(visibleProperties.has('labels') ? 'minmax(172px,0.9fr)' : 'minmax(136px,0.9fr)')
   }
   if (visibleProperties.has('state')) {
     columns.push('138px')
