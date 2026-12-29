@@ -212,11 +212,14 @@ async function showCreatedWslWorkspace(
   if (!open || !('environmentId' in project) || !isWslOrcadEnvironmentId(project.environmentId)) {
     return
   }
-  await openPluginWslHostWorkspace(ctx, workspaceId).catch((error: unknown) => {
+  await openPluginWslHostWorkspace(ctx, workspaceId, true).catch((error: unknown) => {
     const known = error instanceof PluginHostCallError
+    const message = known
+      ? error.message.replace(/\.\s*$/, '')
+      : 'Orca could not show the workspace'
     throw new PluginHostCallError(
       known ? error.code : 'action_failed',
-      `${known ? error.message : 'Orca could not show the workspace'}; the workspace was created: ${workspaceId}`,
+      `${message}; the workspace was created: ${workspaceId}`,
       known ? error.retryAfterMs : undefined,
       known ? error.detail : undefined,
       { cause: error }

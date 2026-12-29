@@ -11,6 +11,7 @@ import {
   activateAndRevealWorktree
 } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
@@ -147,6 +148,58 @@ export function openWslHostWorkspace(
   }
   useAppStore.getState().leaveStartPage()
   return { requestId, ok: true }
+}
+
+/** A create may answer before its WSL row reaches this window. Waits on catalog changes only. */
+export function waitForWslHostWorkspace(
+  request: Extract<PluginViewRequest, { kind: 'wait-for-wsl-host-workspace' }>
+): Promise<PluginViewReply> {
+  const { requestId, workspaceId, wslHosts, timeoutMs } = request
+  const read = () => resolvePluginHostWorkspace(workspaceId, wslHosts)
+  const initial = read()
+  if (!('code' in initial)) {
+    return Promise.resolve({ requestId, ok: true })
+  }
+  if (initial.code !== 'workspace_not_found') {
+    return Promise.resolve(fail(requestId, initial.code, initial.message))
+  }
+  return new Promise((resolve) => {
+    let unsubscribe = () => {}
+    let settled = false
+    const finish = (reply: PluginViewReply) => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      unsubscribe()
+      resolve(reply)
+    }
+    const check = () => {
+      const workspace = read()
+      if (!('code' in workspace)) {
+        finish({ requestId, ok: true })
+      } else if (workspace.code !== 'workspace_not_found') {
+        finish(fail(requestId, workspace.code, workspace.message))
+      }
+    }
+    const timer = setTimeout(
+      () => finish(fail(requestId, initial.code, initial.message)),
+      timeoutMs
+    )
+    unsubscribe = subscribeAppStoreKeys(
+      [
+        'worktreesByRepo',
+        'folderWorkspaces',
+        'projectGroups',
+        'wslMovedProjects',
+        'runtimeEnvironments'
+      ],
+      check
+    )
+    // Close the gap between the initial read and installing the subscription.
+    check()
+  })
 }
 
 // Rule: the raw built-in handler, never a wrapper that runs a plugin's replacement first, or a

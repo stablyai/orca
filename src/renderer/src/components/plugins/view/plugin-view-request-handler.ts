@@ -49,7 +49,8 @@ import {
   openWslHostWorkspace,
   openWorkspaceFile,
   pluginEditorOpened,
-  runBuiltInAction
+  runBuiltInAction,
+  waitForWslHostWorkspace
 } from './plugin-view-host-actions'
 
 type Failure = Extract<PluginViewReply, { ok: false }>
@@ -266,6 +267,8 @@ export async function handlePluginViewRequest(
         return openFolderWorkspace(request)
       case 'open-wsl-host-workspace':
         return openWslHostWorkspace(request)
+      case 'wait-for-wsl-host-workspace':
+        return await waitForWslHostWorkspace(request)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

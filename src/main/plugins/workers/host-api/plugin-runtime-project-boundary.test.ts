@@ -5,6 +5,7 @@ import { executePluginHostCall } from './plugin-host-methods'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
 import { listPluginProjects } from './plugin-host-workspace-list'
+import { PluginHostCallError, pluginHostCallRevoked } from './plugin-host-call-scope'
 
 const identity = (name: string) => ({
   canonicalKey: `stored.invalid/${name}`,
@@ -42,6 +43,46 @@ function unusedServices(overrides: Partial<PluginHostServices>): PluginHostServi
     settings: { getAll: () => ({}), set: () => ({ ok: true }) },
     ...overrides
   }
+}
+
+function createdWslBoundary(
+  waitForWslHostWorkspace: NonNullable<PluginHostServices['renderer']>['waitForWslHostWorkspace']
+) {
+  const worktree = { id: 'project::/worktrees/kept', instanceId: 'kept-instance' }
+  const paired: PluginPairedRuntimeHosts = {
+    list: async () => [],
+    call: async () => ({ repos: [] }),
+    effect: async (_environmentId, method, _params, options) => {
+      options.beforeEffect()
+      if (method === 'repo.list') {
+        return { repos: [repo('project')] }
+      }
+      if (method === 'worktree.list') {
+        return { worktrees: [] }
+      }
+      if (method === 'worktree.create') {
+        return { worktree }
+      }
+      throw new Error(`unexpected ${method}`)
+    }
+  }
+  let opened = false
+  const services = unusedServices({
+    pairedRuntimes: paired,
+    wslHosts: {
+      list: async () => [{ environmentId: 'wsl:orca-lab', running: true }],
+      movedTo: async () => null,
+      call: async () => ({})
+    },
+    renderer: {
+      openFile: async () => {},
+      runAction: async () => {},
+      openFolderWorkspace: async () => {},
+      waitForWslHostWorkspace,
+      openWslHostWorkspace: async () => void (opened = true)
+    }
+  })
+  return { services, opened: () => opened }
 }
 
 it('isolates paired project failures and exposes only credential-free remote identities', async () => {
@@ -156,6 +197,7 @@ it('creates, lists and opens one WSL workspace by its canonical instance identit
     }
   }
   const opened: string[] = []
+  const waited: string[] = []
   const services = unusedServices({
     pairedRuntimes: paired,
     runtimeRpc: async (method) => {
@@ -190,6 +232,7 @@ it('creates, lists and opens one WSL workspace by its canonical instance identit
       openFile: async () => {},
       runAction: async () => {},
       openFolderWorkspace: async () => {},
+      waitForWslHostWorkspace: async (workspaceId) => void waited.push(workspaceId),
       openWslHostWorkspace: async (workspaceId) => void opened.push(workspaceId)
     }
   })
@@ -232,6 +275,7 @@ it('creates, lists and opens one WSL workspace by its canonical instance identit
     ok: true,
     value: { workspaceId: 'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1' }
   })
+  expect(waited).toEqual(['identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1'])
   expect(opened).toEqual(['identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1'])
 
   const listing = await executePluginHostCall({
@@ -303,6 +347,7 @@ it('creates, lists and opens one WSL workspace by its canonical instance identit
 it('returns a WSL agent workspace by instance without exposing its terminal handle', async () => {
   let launchParams: unknown
   const opened: string[] = []
+  const waited: string[] = []
   const paired: PluginPairedRuntimeHosts = {
     list: async () => [],
     call: async () => ({ repos: [] }),
@@ -349,6 +394,7 @@ it('returns a WSL agent workspace by instance without exposing its terminal hand
         openFile: async () => {},
         runAction: async () => {},
         openFolderWorkspace: async () => {},
+        waitForWslHostWorkspace: async (workspaceId) => void waited.push(workspaceId),
         openWslHostWorkspace: async (workspaceId) => void opened.push(workspaceId)
       }
     }),
@@ -366,7 +412,74 @@ it('returns a WSL agent workspace by instance without exposing its terminal hand
     presentation: 'focused'
   })
   expect(JSON.stringify(outcome)).not.toContain('local-collision')
+  expect(waited).toEqual(['identity:wt2:runtime%3Awsl%253Aorca-lab:agent-instance'])
   expect(opened).toEqual(['identity:wt2:runtime%3Awsl%253Aorca-lab:agent-instance'])
+})
+
+it('preserves the created WSL workspace id when listing it times out', async () => {
+  const boundary = createdWslBoundary(async (workspaceId) => {
+    throw new PluginHostCallError('action_failed', `This window does not list ${workspaceId}.`)
+  })
+
+  const outcome = await executePluginHostCall({
+    pluginId: 'acme.issues',
+    method: 'workspace.create',
+    params: {
+      projectId: 'project',
+      hostId: 'runtime:wsl%3Aorca-lab',
+      name: 'kept',
+      open: true
+    },
+    surface: 'worker',
+    grantedCapabilities: ['workspace:create'],
+    services: boundary.services,
+    audit: { record: async () => {} }
+  })
+
+  expect(outcome).toEqual({
+    ok: false,
+    code: 'action_failed',
+    error:
+      'This window does not list identity:wt2:runtime%3Awsl%253Aorca-lab:kept-instance; the workspace was created: identity:wt2:runtime%3Awsl%253Aorca-lab:kept-instance'
+  })
+  expect(boundary.opened()).toBe(false)
+})
+
+it('rechecks plugin approval after a created WSL workspace becomes listed', async () => {
+  let active = true
+  const boundary = createdWslBoundary(async () => {
+    active = false
+  })
+
+  const outcome = await executePluginHostCall({
+    pluginId: 'acme.issues',
+    method: 'workspace.create',
+    params: {
+      projectId: 'project',
+      hostId: 'runtime:wsl%3Aorca-lab',
+      name: 'kept',
+      open: true
+    },
+    surface: 'worker',
+    grantedCapabilities: ['workspace:create'],
+    services: boundary.services,
+    scope: {
+      assertActive: () => {
+        if (!active) {
+          throw pluginHostCallRevoked()
+        }
+      }
+    },
+    audit: { record: async () => {} }
+  })
+
+  expect(outcome).toEqual({
+    ok: false,
+    code: 'consent_required',
+    error:
+      'plugin is no longer enabled; the workspace was created: identity:wt2:runtime%3Awsl%253Aorca-lab:kept-instance'
+  })
+  expect(boundary.opened()).toBe(false)
 })
 
 it('reports an offline selected host as retryably unavailable', async () => {

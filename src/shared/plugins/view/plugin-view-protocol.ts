@@ -104,6 +104,13 @@ export type PluginViewRequestBody =
       workspaceId: string
       wslHosts: readonly PluginViewWslHost[] | null
     }
+  /** Waits until this window lists a just-created WSL workspace; it does not open it. */
+  | {
+      kind: 'wait-for-wsl-host-workspace'
+      workspaceId: string
+      wslHosts: readonly PluginViewWslHost[] | null
+      timeoutMs: number
+    }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null

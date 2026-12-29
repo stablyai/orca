@@ -32,6 +32,7 @@ import { pluginWorkspaceRuntimeHost } from './plugin-wsl-host-workspace-id'
 
 const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
+const CREATED_WSL_WORKSPACE_LIST_TIMEOUT_MS = 2_000
 
 // The parts of each runtime answer a host method reads; anything else is dropped.
 const folderUpdateAnswer = lazyZodSchema(() =>
@@ -87,11 +88,22 @@ async function runningWslHosts({ wslHosts }: PluginHostServices) {
 /** Shows a WSL workspace in the caller's desktop window, after rechecking its approval. */
 export async function openPluginWslHostWorkspace(
   ctx: PluginHostMethodContext,
-  workspaceId: string
+  workspaceId: string,
+  waitUntilListed = false
 ): Promise<void> {
   const wslHosts = await runningWslHosts(ctx.services)
   ctx.scope.assertActive()
-  await renderer(ctx.services).openWslHostWorkspace(workspaceId, wslHosts)
+  const actions = renderer(ctx.services)
+  if (waitUntilListed) {
+    await actions.waitForWslHostWorkspace(
+      workspaceId,
+      wslHosts,
+      CREATED_WSL_WORKSPACE_LIST_TIMEOUT_MS
+    )
+    // Approval may have been revoked while this window learned about the new workspace.
+    ctx.scope.assertActive()
+  }
+  await actions.openWslHostWorkspace(workspaceId, wslHosts)
 }
 
 /** The id of a WSL host's workspace, also for one from before its project moved there; else null. */
