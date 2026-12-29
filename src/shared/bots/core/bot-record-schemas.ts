@@ -378,6 +378,14 @@ export function botProjectIds(bot: Pick<Bot, 'projectId' | 'projectIds'>): strin
   )
 }
 
+/** Whether `projectId` is the first bound Project, the one host-MCP workspace selection uses. */
+export function isPrimaryBoundProject(
+  bot: Pick<Bot, 'projectId' | 'projectIds'>,
+  projectId: string
+): boolean {
+  return botProjectIds(bot)[0] === projectId
+}
+
 /** Create payload for bound Projects: legacy projectId for none or one, projectIds only for several. */
 export function botCreateProjectBindingParams(projectIds: readonly string[] | undefined): {
   projectId?: string

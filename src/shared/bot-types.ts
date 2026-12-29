@@ -36,6 +36,7 @@ export {
   BOT_MAX_BOUND_PROJECTS,
   botProjectIds,
   botCreateProjectBindingParams,
+  isPrimaryBoundProject,
   normalizeBotProjectIds,
   BotItemsStaleSchema,
   BOT_ITEMS_STALE_CHOICES,

@@ -8,7 +8,7 @@ import {
   SlidersHorizontal,
   Sparkles
 } from 'lucide-react'
-import { botProjectIds, type Bot } from '#shared/bot-types'
+import { botProjectIds, isPrimaryBoundProject, type Bot } from '#shared/bot-types'
 import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
@@ -127,7 +127,7 @@ export function BotProjectContextChip({
         </PopoverTrigger>
         <PopoverContent align="start" tone="panel" wheelScroll className="w-72">
           <div className="popover-scroll-content scrollbar-sleek max-h-(--radix-popover-content-available-height) overflow-y-auto">
-            {entries.map(({ project, summary }, index) => {
+            {entries.map(({ project, summary }) => {
               const shownMembers = summary.memberItems.slice(0, 4)
               const extraMembers = summary.memberItems.length - shownMembers.length
               const shownEnvKeys = summary.envKeys.slice(0, 5)
@@ -250,7 +250,7 @@ export function BotProjectContextChip({
                       </div>
                     ) : null}
 
-                    {index === 0 && bot.hostMcpServers ? (
+                    {isPrimaryBoundProject(bot, project.id) && bot.hostMcpServers ? (
                       <div className="flex items-center justify-between gap-2 text-2xs">
                         <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
                           <Plug className="size-3 shrink-0" />

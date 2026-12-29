@@ -25,6 +25,7 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useComposerHostedAddProject } from '@/components/new-workspace/project-selection/use-composer-hosted-add-project'
+import { addBotProjectSelection, toggleBotProjectSelection } from './bot-project-picker-selection'
 
 const HostedAddRepoDialog = lazyWithRetry(
   () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
@@ -127,16 +128,9 @@ export function useBotProjectSelection(
   const toggleProject = useCallback(
     (projectId: string): void => {
       setUserEdited(true)
-      setSelected((prev) => {
-        if (prev.includes(projectId)) {
-          return prev.filter((id) => id !== projectId)
-        }
-        if (!multiSupported) {
-          return [projectId]
-        }
-        const visibleCount = prev.filter((id) => availableIds.has(id)).length
-        return visibleCount >= BOT_MAX_BOUND_PROJECTS ? prev : [...prev, projectId]
-      })
+      setSelected((prev) =>
+        toggleBotProjectSelection(prev, projectId, availableIds, multiSupported)
+      )
     },
     [availableIds, multiSupported]
   )
@@ -151,16 +145,9 @@ export function useBotProjectSelection(
         return
       }
       setUserEdited(true)
-      setSelected((prev) => {
-        if (prev.includes(nextProjectId)) {
-          return prev
-        }
-        if (!multiSupported) {
-          return [nextProjectId]
-        }
-        const visibleCount = prev.filter((id) => availableIds.has(id)).length
-        return visibleCount >= BOT_MAX_BOUND_PROJECTS ? prev : [...prev, nextProjectId]
-      })
+      setSelected((prev) =>
+        addBotProjectSelection(prev, nextProjectId, availableIds, multiSupported)
+      )
     },
     [availableIds, multiSupported]
   )

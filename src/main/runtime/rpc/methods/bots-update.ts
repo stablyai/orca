@@ -70,10 +70,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.projectId !== undefined || u.projectIds !== undefined) {
     const refusal =
       'Only your owner changes which Projects your bot is bound to, from Orca or their terminal.'
-    await ownersRequestOnly(context, refusal, {
-      botToken: params.botToken,
-      shared: context.runtime.bots.list().find(({ id }) => id === params.botId) ?? null
-    })
+    // Never pass `shared`: only the owner, not a joined teammate asking in the bot's chat, may rebind it.
+    await ownersRequestOnly(context, refusal, { botToken: params.botToken })
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }

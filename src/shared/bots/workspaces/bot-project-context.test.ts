@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Project } from '../../project/project-types'
-import { botCreateProjectBindingParams, BotSchema } from '../core/bot-record-schemas'
+import {
+  botCreateProjectBindingParams,
+  BotSchema,
+  isPrimaryBoundProject
+} from '../core/bot-record-schemas'
 import { resolveBotProjectContext } from './bot-project-context'
 
 const sampleProject: Project = {
@@ -144,5 +148,11 @@ describe('Bot optional Project binding', () => {
     expect(botCreateProjectBindingParams(['proj_a', 'proj_b'])).toEqual({
       projectIds: ['proj_a', 'proj_b']
     })
+  })
+
+  it('keeps the primary Project on the first bound id even when it is missing', () => {
+    const bot = { projectId: 'missing', projectIds: ['missing', 'proj_b'] }
+    expect(isPrimaryBoundProject(bot, 'missing')).toBe(true)
+    expect(isPrimaryBoundProject(bot, 'proj_b')).toBe(false)
   })
 })

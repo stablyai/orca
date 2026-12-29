@@ -1,7 +1,27 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import type { RpcContext } from '../core'
+import type * as RpcChangeOriginModule from '../callers/rpc-change-origin'
 import { updateBot } from './bots-update'
+
+vi.mock('./bots/access/write-turn', () => ({
+  readBotWriteTurn: async () => ({
+    bot: { name: 'Scout' },
+    turn: {
+      typedByPerson: true,
+      askedBy: [{ kind: 'person', source: 'orca', userId: 'sam' }]
+    },
+    inConversation: false
+  })
+}))
+vi.mock('./bots/items/items-caller', () => ({ ownBotChat: () => ({}) }))
+vi.mock('../callers/rpc-change-origin', async (importOriginal) => ({
+  ...(await importOriginal<typeof RpcChangeOriginModule>()),
+  botUpdateChangeOriginOf: () => ({
+    by: { kind: 'bot', botId: 'bot-1', sessionId: 'session-1' }
+  })
+}))
 
 const REFUSAL = 'Only your owner changes which Projects your bot is bound to'
 
@@ -64,6 +84,32 @@ describe('bots.update Project binding authorization', () => {
       updateBot(
         { botId: 'bot-1', updates: { projectIds: ['proj-a', 'proj-b'] } },
         context({ caller: DESKTOP_RPC_CALLER, callerScope })
+      )
+    ).rejects.toThrow(REFUSAL)
+  })
+
+  it('refuses a project binding change asked by a joined teammate in the bot chat', async () => {
+    const bot = makeTestBot({
+      id: 'bot-1',
+      shares: [
+        {
+          kind: 'account',
+          shareId: 'share-sam',
+          accountId: 'sam',
+          email: 'sam@example.com',
+          addedAt: 1,
+          acceptedAt: 2
+        }
+      ]
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownersRequestOnly reads only bots.list.
+    const runtime = {
+      bots: { list: () => [bot], enabled: () => true }
+    } as unknown as RpcContext['runtime']
+    await expect(
+      updateBot(
+        { botId: 'bot-1', botToken: 'token-1', updates: { projectId: null } },
+        context({ caller: LOCAL_CLI_RPC_CALLER, runtime })
       )
     ).rejects.toThrow(REFUSAL)
   })
