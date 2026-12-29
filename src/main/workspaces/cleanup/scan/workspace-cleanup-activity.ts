@@ -127,20 +127,20 @@ async function getNewestLocalWorktreeActivityAt(
       failures.push(error)
     }
   }
+  let reflogAbsent = false
   const gitPath = path.join(worktreePath, '.git')
   const gitDirPath = await readLocalWorktreeGitDir(worktreePath, gitPath, readTextFile, noteFailure)
   // Exclude gitdir/log mtimes touched by maintenance and index rewritten by this scan's own git status.
   const gitDirProbes = gitDirPath
     ? [
         readMtime(path.join(gitDirPath, 'HEAD'), statPath, noteFailure),
-        // A checkout may never have had these three.
+        // A checkout may never have had these two.
         readMtime(path.join(gitDirPath, 'COMMIT_EDITMSG'), statPath, noteUnlessAbsent),
         readMtime(path.join(gitDirPath, 'ORIG_HEAD'), statPath, noteUnlessAbsent),
-        readNewestReflogEntryAt(
-          path.join(gitDirPath, 'logs', 'HEAD'),
-          readTextFile,
-          noteUnlessAbsent
-        )
+        readNewestReflogEntryAt(path.join(gitDirPath, 'logs', 'HEAD'), readTextFile, (error) => {
+          reflogAbsent = isPathAbsentError(error)
+          noteUnlessAbsent(error)
+        })
       ]
     : []
   const timestamps = await Promise.all([
@@ -149,27 +149,37 @@ async function getNewestLocalWorktreeActivityAt(
     ...gitDirProbes
   ])
   const at = Math.max(0, ...timestamps)
-  if (failures.length === 0 && gitDirPath) {
+  const sawFiles = failures.length === 0 && gitDirPath !== null
+  if (isFolder || (sawFiles && !reflogAbsent)) {
     return { at, unreadable: false }
   }
-  // A WSL share can falsely say "not found"; Git runs inside the distro, so it has the last word.
-  const gitActivityAt =
-    !isFolder && failures.length > 0 && failures.every(isPathAbsentError)
-      ? await readNewestReflogEntryThroughGit(worktreePath)
-      : 0
-  return { at: Math.max(at, gitActivityAt), unreadable: !isFolder && gitActivityAt === 0 }
+  if (!sawFiles && (failures.length === 0 || !failures.every(isPathAbsentError))) {
+    return { at, unreadable: true }
+  }
+  // "Not found" can be false on a WSL share, and a reftable repo has no such file: Git has the last word.
+  const gitActivityAt = await readNewestReflogEntryThroughGit(worktreePath)
+  return {
+    at: Math.max(at, gitActivityAt ?? 0),
+    unreadable: gitActivityAt === null || (gitActivityAt === 0 && !sawFiles)
+  }
 }
 
-/** 0 when Git cannot say, or keeps no entry. */
-async function readNewestReflogEntryThroughGit(worktreePath: string): Promise<number> {
+/** 0 when Git keeps no entry, null when it cannot say. */
+async function readNewestReflogEntryThroughGit(worktreePath: string): Promise<number | null> {
   try {
-    const { stdout } = await gitExecFileAsync(
-      ['log', '-g', '-1', '--date=unix', '--format=%gd', 'HEAD', '--'],
-      { cwd: worktreePath, admissionTier: 'background' }
+    // The explicit git dir keeps an enclosing repo from answering. A slow Git costs only this row.
+    const { stdout } = await withWorkspaceCleanupTimeout(
+      (signal) =>
+        gitExecFileAsync(
+          ['--git-dir=.git', 'log', '-g', '-1', '--date=unix', '--format=%gd', 'HEAD', '--'],
+          { cwd: worktreePath, admissionTier: 'background', signal }
+        ),
+      WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS / 2,
+      'Timed out reading the newest reflog entry.'
     )
     return Number(/@\{(\d+)\}/.exec(stdout)?.[1] ?? 0) * 1000
   } catch {
-    return 0
+    return null
   }
 }
 

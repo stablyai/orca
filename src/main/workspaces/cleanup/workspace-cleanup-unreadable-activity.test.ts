@@ -39,6 +39,7 @@ installRealWorkerThreadChildProcesses()
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   disposeCleanupScenarios()
 })
 
@@ -70,6 +71,12 @@ it('never deletes a workspace unattended when its last use could not be read', a
   expect(await runHourlyCleanup('idle/readable', null)).toEqual(removed)
   expect(await runHourlyCleanup('idle/pointer', GIT_POINTER, 'EIO')).toEqual(kept)
   expect(await runHourlyCleanup('idle/reflog', REFLOG, 'EMFILE')).toEqual(kept)
-  // A WSL share can falsely say "not found"; Git still dates the last use.
+  // A WSL share can falsely say "not found"; Git still dates the last use, old or recent.
   expect(await runHourlyCleanup('idle/not-found', GIT_POINTER, 'ENOENT')).toEqual(removed)
+  vi.stubEnv('GIT_COMMITTER_DATE', `${(NOW - 10 * 60 * 1000) / 1000} +0000`)
+  expect(await runHourlyCleanup('used/not-found', GIT_POINTER, 'ENOENT')).toEqual([
+    'kept',
+    'waiting',
+    true
+  ])
 })

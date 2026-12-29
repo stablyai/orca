@@ -293,7 +293,8 @@ async function scanLocalRepoWorkspaces(
           repo,
           worktreeWithActivity,
           scannedAt,
-          lockedByGit
+          lockedByGit,
+          activityUnreadable
         )
       })
       const botHolds = await getRepoBotHolds()

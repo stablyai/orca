@@ -178,8 +178,9 @@ export async function readActivityWithCompanions(
   // Git calls a prunable folder gone, and the Git evidence confirms or refuses that itself.
   let combined = { ...own, activityUnreadable: own.activityUnreadable && !worktree.prunable }
   for (const { member, repo: memberRepo } of companions) {
-    // Reading would boot a stopped distro; that checkout already holds the row.
+    // Reading would boot a stopped distro.
     if (await distroKeptStopped(member.checkoutPath)) {
+      combined.activityUnreadable = true
       continue
     }
     const { worktree: used, activityUnreadable } = await repoReads
