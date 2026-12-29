@@ -27,6 +27,7 @@ export function MobileNativeChatComposerField({
   imageCount: _imageCount,
   roomMentions: _roomMentions,
   draftScopeKey: _draftScopeKey,
+  longPressTarget: _longPressTarget,
   ...props
 }: MobileNativeChatComposerFieldProps) {
   const styles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)

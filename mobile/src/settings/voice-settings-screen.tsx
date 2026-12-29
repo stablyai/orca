@@ -11,6 +11,10 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../components/list/ListGroup'
+import {
+  setComposerLongPressDictation,
+  useComposerLongPressDictation
+} from '../dictation/composer-long-press-dictation-preference'
 import { VoiceModelList } from '../dictation/setup/VoiceModelList'
 import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller'
 import {
@@ -275,6 +279,11 @@ export default function VoiceSettingsScreen({
   const modes = dictationModes(t, offersAuto)
   const mode = setup ? (offersAuto ? dictationShortcutMode(setup) : setup.dictationMode) : undefined
   const dictationTitle = t('settings.voiceSettingsScreen.dictation', 'Dictation')
+  const longPressDictation = useComposerLongPressDictation()
+  const longPressDictationLabel = t(
+    'settings.voiceSettingsScreen.longPressDictation',
+    'Long-press message box to dictate'
+  )
 
   return (
     <SettingsScreen
@@ -413,6 +422,18 @@ export default function VoiceSettingsScreen({
           ) : null}
         </>
       )}
+      <SettingsSection>
+        <ListRow
+          title={longPressDictationLabel}
+          accessory={
+            <MobileSwitch
+              accessibilityLabel={longPressDictationLabel}
+              value={longPressDictation}
+              onValueChange={setComposerLongPressDictation}
+            />
+          }
+        />
+      </SettingsSection>
       <VoiceTranscribeOnSection />
     </SettingsScreen>
   )

@@ -14,6 +14,7 @@ import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComp
 import { useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
+import { useComposerLongPressDictation } from '../../../dictation/composer-long-press-dictation-preference'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
 import { MobileNativeChatComposerPromptSuggestionSurface } from './field/MobileNativeChatComposerPromptSuggestionSurface'
@@ -259,6 +260,19 @@ export function MobileNativeChatComposer({
     />
   ) : null
   const dictationFailed = useMobileNativeChatDictationFailed()
+  const longPressEnabled = useComposerLongPressDictation()
+  const canStartDictation =
+    longPressEnabled &&
+    // A focused field keeps the system's own long press: loupe, caret and paste.
+    !focused &&
+    value === '' &&
+    editable &&
+    !disabled &&
+    !offline &&
+    !micLive &&
+    !dictationFailed &&
+    !!onMicPress &&
+    (dictationMode !== 'hold' || (!!onMicPressIn && !!onMicPressOut))
   const draftUnsaved = useMobileNativeChatComposerDraftUnsaved(
     draftScopeKey,
     !editSession && !readOnly
@@ -332,6 +346,16 @@ export function MobileNativeChatComposer({
                 {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey, onWebPaste }}
                 promptSuggestion={composerPromptSuggestion}
                 onAcceptSuggestion={menu.acceptSuggestion}
+                longPress={{
+                  canStart: canStartDictation,
+                  dictationMode,
+                  onMicPress,
+                  onMicPressIn,
+                  onMicPressOut,
+                  draftScopeKey,
+                  sendSurfaceId,
+                  cancelRef
+                }}
                 roomMentions={roomMentions}
                 value={menu.display.text}
                 skillToken={menu.skillToken}

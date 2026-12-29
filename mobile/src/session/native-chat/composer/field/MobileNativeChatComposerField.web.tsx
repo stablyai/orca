@@ -347,8 +347,13 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       color: colors.textPrimary,
       caretColor: colors.textPrimary,
       opacity: dictationPreview ? '0' : '',
-      touchAction: props.onAcceptSuggestion !== undefined ? 'pan-y' : ''
+      touchAction: props.longPressTarget
+        ? 'none'
+        : props.onAcceptSuggestion !== undefined
+          ? 'pan-y'
+          : ''
     })
+    field.style.setProperty('-webkit-touch-callout', props.longPressTarget ? 'none' : '')
     field.style.setProperty('--mobile-skill-token', colors.skillToken)
     field.style.setProperty('--mobile-skill-surface', colors.skillTokenSurface)
     field.setAttribute('aria-label', props.accessibilityLabel ?? placeholder ?? '')
