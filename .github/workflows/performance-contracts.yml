@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check fixture MCP transport and measure process startup and idle memory
+run-name: Measure first real fixture captures before and after the MCP import change
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Fixture MCP on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Headless fixture timing on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,14 +17,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: head-first
-          - os: ubuntu-24.04
             order: parent-first
-          - os: macos-15
-            order: protocol-only
-          - os: windows-2022
-            order: protocol-only
-    timeout-minutes: 10
+          - os: ubuntu-24.04
+            order: head-first
+    timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -41,11 +37,12 @@ jobs:
 
           ref: 48c45c6b4c4db9904900d6dd5ea68e6f984c9b14
           fetch-depth: 2
-      - uses: actions/setup-node@v6
+      - uses: ./.github/actions/install-node-dependencies
         with:
+          cache-pnpm-store: 'false'
+          native-runtime: node
           node-version: '24'
-          package-manager-cache: false
-      - name: Verify both servers and measure the idle cost per session
+      - name: Time fresh MCP processes sharing one foreground headless fixture server
         shell: bash
         run: |
           set -euo pipefail
@@ -53,204 +50,140 @@ jobs:
           test "$(git rev-parse HEAD~1)" = efbf50e705455ce175ba50073c8b34adc3f61a62
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/protocol.mjs" <<'PROBE'
-          import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,renameSync,rmSync} from 'node:fs'
-          import {fileURLToPath,pathToFileURL} from 'node:url'
-          import {join,dirname} from 'node:path'
-          import {createServer} from 'node:http'
-          import assert from 'node:assert/strict'
-          import {spawn} from 'node:child_process'
-          import {once} from 'node:events'
+          cat > "$RUNDIR/first.mjs" <<'PROBE'
+          import {spawn,execFileSync} from 'node:child_process'
+          import {readFileSync,existsSync,writeFileSync,unlinkSync} from 'node:fs'
+          import {join} from 'node:path'
           import {createInterface} from 'node:readline'
-          import {execFileSync} from 'node:child_process'
-          const d=dirname(fileURLToPath(import.meta.url))
-          const root=mkdtempSync(join(d,'fixtures-'))
-          const scripts='config/scripts/component-fixtures'
-          const driver=scripts+'/fixtures-mcp-server.mjs'
-          const client=scripts+'/fixture-server-client.mjs'
-          const impl=join(root,driver)
-          const put=(f,s)=>{const dest=join(root,f);mkdirSync(dirname(dest),{recursive:true});writeFileSync(dest,s)}
-          const cases=[]
-          const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
-          const output=join(root,'seed.png')
-          let stamp
-          const server=createServer(async(req,res)=>{
-           let out
-           if(req.url==='/__fixtures/health')out={ok:true,pid:process.pid,codeStamp:stamp}
-           else if(req.url==='/__fixtures/shot'){
-            let raw=''
-            for await(const chunk of req)raw+=chunk
-            const {ids,theme,scale}=JSON.parse(raw)
-            cases.push([ids[0],theme,scale])
-            out=ids[0]==='broken'?{error:'seed failure'}:{results:[{id:ids[0],theme,path:output}]}
-           }else{res.writeHead(404);res.end('{}');return}
-           res.setHeader('Content-Type','application/json');res.end(JSON.stringify(out))
-          })
-          server.listen(0,'127.0.0.1')
-          await once(server,'listening')
-          async function exercise(which,lazy){
-           const child=spawn(process.execPath,[impl],{cwd:root,env:{...process.env,ORCA_BACKGROUND_LAUNCH:'1'},stdio:['pipe','pipe','pipe'],windowsHide:true})
-           const closed=once(child,'close')
-           let errs=''
-           child.stderr.setEncoding('utf8').on('data',s=>errs+=s)
-           const frames=createInterface({input:child.stdout})[Symbol.asyncIterator]()
-           const timeout=setTimeout(()=>child.kill(),15000)
+          import {once} from 'node:events'
+          import {setTimeout as delay} from 'node:timers/promises'
+          import {hash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          const folder='config/scripts/component-fixtures'
+          const entry=folder+'/fixtures-mcp-server.mjs'
+          const ref=folder+'/fixtures-mcp-reference.mjs'
+          const state='.cache/fixtures/server.json'
+          const options={stdio:['ignore','inherit','inherit'],env:{...process.env,ORCA_BACKGROUND_LAUNCH:'1'},windowsHide:true}
+          const fixture='sidebar/workspace-actions/deletion/DeleteWorktreeDirtyChangeHint:dirty'
+          const rounds=Number(process.argv[2]||4)
+          const median=a=>{const v=a.slice().sort((a,b)=>a-b);return (v[Math.floor((v.length-1)/2)]+v[Math.floor(v.length/2)])/2}
+          const samples=[]
+          const shots=new Set()
+          let dimensions=null
+          assert(!existsSync(state)&&!existsSync(ref))
+          writeFileSync(ref,execFileSync('git',['show','HEAD^:'+entry]),{flag:'wx'})
+          const service=spawn(process.execPath,['--expose-gc',folder+'/fixture-server.mjs'],options)
+          const closed=once(service,'close')
+          const closing=new AbortController()
+          let endpoint
+          async function stop(){
+           if(service.exitCode!==null||service.signalCode!==null)return
+           if(endpoint)await fetch(endpoint+'/__fixtures/stop',{method:'POST',body:'{}',signal:AbortSignal.timeout(3000)}).catch(()=>service.kill())
+           else service.kill()
+           const alive=setTimeout(()=>service.kill('SIGTERM'),15000)
+           try{await closed}finally{clearTimeout(alive)}
+          }
+          process.on('SIGTERM',()=>{closing.abort();service.kill()})
+          const waitForServer=async()=>{
+           for(let i=0;i<1400;i++){
+            if(closing.signal.aborted||service.exitCode!==null||service.signalCode!==null)throw Error('fixture service stopped')
+            if(existsSync(state)){
+             const record=JSON.parse(readFileSync(state,'utf8'))
+             assert.equal(record.pid,service.pid)
+             const ping=await fetch(record.url+'/__fixtures/health',{signal:AbortSignal.timeout(4000)})
+             const health=await ping.json()
+             assert.equal(health.pid,service.pid)
+             assert.equal(record.codeStamp,health.codeStamp)
+             assert(health.ok&&!health.stopping)
+             return record.url
+            }
+            await delay(100)
+           }
+           throw Error('service timeout')
+          }
+          async function capture(which,i){
+           assert.equal(JSON.parse(readFileSync(state,'utf8')).pid,service.pid)
+           const t=performance.now()
+           const child=spawn(process.execPath,[which==='before'?ref:entry],{...options,stdio:['pipe','pipe','inherit']})
+           const done=once(child,'close')
+           const timer=setTimeout(()=>child.kill(),96000)
+           const input=createInterface({input:child.stdout})[Symbol.asyncIterator]()
            let id=0
-           const next=async()=>{
-            const {value,done}=await frames.next()
-            if(done)throw Error('Unexpected EOF '+errs.slice(-400))
-            return JSON.parse(value)
-           }
-           const call=async(method,params={})=>{
+           async function call(method,params={}){
             child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:++id,method,params})+'\n')
-            const result=await next()
-            assert.equal(result.jsonrpc,'2.0');assert.equal(result.id,id)
-            return result
+            const line=await input.next()
+            if(line.done)throw Error('MCP exited before response')
+            const answer=JSON.parse(line.value)
+            assert.equal(answer.id,id)
+            assert(answer.result&&!answer.error)
+            return answer.result
            }
-           const tool=async(name,args={})=>(await call('tools/call',{name,arguments:args})).result
-           const shot=args=>tool('screenshot_fixture',args)
            try{
-            child.stdin.write('junk\n')
-            assert.equal((await next()).error.code,-32700)
-            assert.equal((await call('initialize',{protocolVersion:'2024-11-05'})).result.protocolVersion,'2024-11-05')
-            child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-            assert.deepEqual((await call('ping')).result,{})
-            assert.equal((await call('unknown')).error.code,-32601)
-            const declared=(await call('tools/list')).result.tools
-            assert.deepEqual(declared.map(x=>x.name),['list_fixtures','screenshot_fixture'])
-            assert.equal((await tool('unknown')).isError,true)
-            assert.equal((await shot({})).isError,true)
-            const fixtures=await tool('list_fixtures',{filter:'ready'})
-            assert.equal(fixtures.isError,false)
-            assert.match(fixtures.content[0].text,/Sample:ready\tsrc\/renderer\/src\/components\/Sample.fixture.tsx/)
-            assert.equal((await tool('list_fixtures',{filter:'missing'})).content[0].text,'No fixtures match.')
-            assert.deepEqual(cases,[])
-            if(lazy)renameSync(join(root,client+'.withheld'),join(root,client))
-            const paths=await import(pathToFileURL(join(root,scripts,'fixture-paths.mjs')))
-            stamp=paths.fixtureServerCodeStamp()
-            put('.cache/fixtures/server.json',JSON.stringify({url:'http://127.0.0.1:'+server.address().port,pid:process.pid}))
-            const start=performance.now()
-            const spec=await shot({id:'Sample:ready',theme:'light',scale:2})
-            console.log("First loopback shot",which,Math.round((performance.now()-start)*100)/100,"ms")
-            assert.equal(spec.isError,false)
-            assert.deepEqual(spec.content[1],{type:'image',data:png.toString('base64'),mimeType:'image/png'})
-            assert.equal((await shot({id:'broken'})).isError,true)
-            assert.deepEqual(cases,[['Sample:ready','light',2],['broken','dark',1]])
-            cases.length=0
+            await call('initialize',{protocolVersion:'2025-06-18'})
+            const tools=await call('tools/list')
+            assert.equal(tools.tools.length,2)
+            const listed=performance.now()
+            const images=[]
+            const elapsed=[]
+            for(let k=0;k<(i?2:1);k++){
+             const start=performance.now()
+             const response=await call('tools/call',{name:'screenshot_fixture',arguments:{id:fixture,theme:'dark',scale:1}})
+             elapsed.push(performance.now()-start)
+             assert.equal(response.isError,false,response.content[0]?.text?.slice(-700))
+             const image=response.content.find(c=>c.type==='image')
+             const bytes=Buffer.from(image.data,'base64')
+             assert.equal(bytes.toString('hex',0,8),'89504e470d0a1a0a')
+             dimensions=[bytes.readUInt32BE(16),bytes.readUInt32BE(20)]
+             images.push(hash('sha256',bytes))
+             assert.equal(JSON.parse(readFileSync(state,'utf8')).pid,service.pid)
+            }
+            if(i){
+             for(const digest of images)shots.add(digest)
+             const row={which,i,init:listed-t,first:elapsed[0],second:elapsed[1],overall:listed-t+elapsed[0]}
+             samples.push(row)
+             console.log('Capture',JSON.stringify(row))
+            }
             child.stdin.end()
-            const [code]=await closed
+            const [code]=await done
             assert.equal(code,0)
-            console.log('PASS',which,'initialization, notifications, requests, filtered listing, errors, screenshot transport and EOF')
-            return declared
            }finally{
-            clearTimeout(timeout)
+            clearTimeout(timer)
             if(child.exitCode===null&&child.signalCode===null)child.kill()
-            await closed
+            await done
            }
           }
           try{
-           for(const f of [client,scripts+'/fixture-source-list.mjs',scripts+'/fixture-paths.mjs',scripts+'/fixture-locks.mjs','config/scripts/development/launch/dev-rolldown-runtime-env.mjs'])put(f,readFileSync(f))
-           put('config/vite.fixtures.config.ts','')
-           put('src/renderer/src/components/Sample.fixture.tsx','export const ready = {}\n')
-           put('seed.png',png)
-           put(driver,execFileSync('git',['show',(process.argv[2]??'HEAD^')+':'+driver]))
-           const before=await exercise('parent',false)
-           put(driver,readFileSync(driver))
-           renameSync(join(root,client),join(root,client+'.withheld'))
-           const after=await exercise('candidate with screenshot client withheld until first real request',true)
-           assert.deepEqual(before,after)
-           console.log('PASS tool schemas match')
+           endpoint=await waitForServer()
+           await capture('before',0)
+           const pair=process.env.PAIR==='head-first'?['after','before']:['before','after']
+           for(let i=1;i<=rounds;i++)for(const which of i%2?pair:[...pair].reverse())await capture(which,i)
+           assert.equal(shots.size,1)
+           console.log('PASS',samples.length*2,'identical PNGs',dimensions.join('x'),'on the same headless browser')
+           for(const which of pair){
+            const rs=samples.filter(r=>r.which===which)
+            console.log('Median ms',which,...['init','first','second','overall'].map(k=>k+' '+median(rs.map(r=>r[k])).toFixed(2)))
+           }
           }finally{
-           server.closeAllConnections()
-           await new Promise(resolve=>server.close(resolve))
-           rmSync(root,{force:true,recursive:true})
+           try{await stop()}finally{unlinkSync(ref)}
           }
-          PROBE
-          cat > "$RUNDIR/active.py" <<'PROBE'
-          import json,os,sys,subprocess as sp,time,resource,statistics as st
-          from pathlib import Path
-          d=Path(__file__).resolve().parent
-          if len(sys.argv)>1:entries={k:d/f'{k}.mjs'for k in sys.argv[1:]}
-          else:entries={'server':Path('config/scripts/component-fixtures/fixtures-mcp-server.mjs')}
-          rows=[]
-          def measure(label,file,i):
-           start=resource.getrusage(resource.RUSAGE_CHILDREN)
-           t=time.monotonic()
-           with sp.Popen(['node',file],stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.PIPE)as p:
-            def call(name,params=None,id=1):
-             r=dict(id=id,jsonrpc='2.0',method=name,params=params or {})
-             p.stdin.write((json.dumps(r)+'\n').encode());p.stdin.flush()
-             v=p.stdout.readline()
-             if not v:raise AssertionError(p.stderr.read(500))
-             y=json.loads(v);assert y['id']==id and 'result'in y
-             return y['result']
-            init=call('initialize',{'protocolVersion':'2025-06-18'})
-            assert init['protocolVersion']=='2025-06-18'
-            a=time.monotonic()
-            assert len(call('tools/list',id=2)['tools'])==2
-            b=time.monotonic()
-            assert call('ping',id=3)=={}
-            time.sleep(.035)
-            proc=Path('/proc',str(p.pid));v=(proc/'smaps_rollup').read_text().splitlines()
-            pss=sum(int(l.split()[1]) for l in v if l.startswith(('Pss_Anon:','Pss_Shmem:','SwapPss:')))/1024
-            rss=sum(int(l.split()[1]) for l in v if l.startswith('Rss:'))/1024
-            p.stdin.close()
-            assert p.wait(timeout=8)==0
-            extra=p.stderr.read()
-           end=resource.getrusage(resource.RUSAGE_CHILDREN)
-           r=dict(label=label,i=i,ready=(a-t)*1000,listed=(b-t)*1000,cpu=(end.ru_utime+end.ru_stime-start.ru_utime-start.ru_stime)*1000,pss=pss,rss=rss,stderr=len(extra))
-           rows.append(r)
-          def report():
-           for k in entries:
-            a=[r for r in rows if r['label']==k and r['i']>0]
-            print(k,len(a),{n:round(st.median(r[n] for r in a),3)for n in ['ready','listed','cpu','pss','rss','stderr']})
-          if __name__=='__main__':
-           for i in range(5):
-            for k in list(entries)[::(-1 if i%2 else 1)]:measure(k,entries[k],i)
-           report()
-           (d/'active.json').write_text(json.dumps(rows))
-          PROBE
-          cat > "$RUNDIR/compare.py" <<'PROBE'
-          from active import entries,rows,report,measure,d
-          from pathlib import Path
-          import subprocess as sp,json,os,statistics as st
-          def git(*args):
-           return sp.check_output(['git',*args],timeout=25)
-          file=Path('config/scripts/component-fixtures/fixtures-mcp-server.mjs')
-          assert git('diff','--name-only','HEAD^','HEAD').decode().strip()==file.as_posix()
-          initial=file.read_bytes()
-          content={'before':git('show','HEAD^:'+file.as_posix()),'after':initial}
-          entries.clear()
-          entries.update({k:file for k in content})
-          order=list(entries)
-          if os.environ.get('PAIR')=='head-first':order.reverse()
-          try:
-           for i in range(9):
-            for k in order[::(-1 if i%2 else 1)]:
-             file.write_bytes(content[k])
-             measure(k,file,i)
-          finally:file.write_bytes(initial)
-          report()
-          assert not git('status','--porcelain')
-          out=['### Standalone fixture server startup and idle memory','','Eight pairs of fresh Node processes in alternating order after one excluded warmup per version. Each answered initialize, tools/list and ping before memory sampling. CPU includes shutdown on EOF.','','| Version | Ready ms | Tools listed ms | CPU ms | Anonymous + shared + swap MiB | RSS MiB |','|---|---:|---:|---:|---:|---:|']
-          for k in entries:
-           a=[r for r in rows if r['label']==k and r['i']>0]
-           out.append('| '+k+' | '+' | '.join(f'{st.median(r[n] for r in a):.3f}' for n in ['ready','listed','cpu','pss','rss'])+' |')
-          for r in rows:print('Sample',json.dumps(r))
-          print(*out,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
+          assert.equal(service.exitCode,0)
+          assert.equal(JSON.parse(readFileSync(state,'utf8')).pid,service.pid)
+          await assert.rejects(fetch(endpoint+'/__fixtures/health',{signal:AbortSignal.timeout(1500)}))
+          unlinkSync(state)
+          console.log('PASS fixture server stopped')
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          node "$RUNDIR/protocol.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$RUNNER_OS" = Linux ]];then
-           python3 -B -u "$RUNDIR/compare.py"
-          fi
+          timeout 240s pnpm run build:packages
+          timeout 210s pnpm exec playwright install --only-shell chromium
+          timeout --kill-after=30s 440s node "$RUNDIR/first.mjs" 4 | tee "$RUNDIR/shots.txt"
+          grep -E '^PASS |^Median ms ' "$RUNDIR/shots.txt" >>"$GITHUB_STEP_SUMMARY"
+          test -z "$(git status --porcelain)"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 380s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 980s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
