@@ -131,6 +131,13 @@ function projectPluginPanelRetention(
   return panel.whenHidden === 'keep' && panel.ui !== 'components' ? { retainWhenHidden: true } : {}
 }
 
+/** Sent only when an html panel asked for the keyboard when shown (`whenShown: "focus"`). */
+export function projectPluginPanelFocus(
+  panel: Pick<PluginPanelContribution, 'whenShown' | 'ui'>
+): Pick<PluginHostPanel, 'focusWhenShown'> {
+  return panel.whenShown === 'focus' && panel.ui !== 'components' ? { focusWhenShown: true } : {}
+}
+
 /** A name stays in `icon`; a path icon goes to `iconPath` so older clients never see an object. */
 export function projectPluginPanelIcon(
   icon: PluginPanelContribution['icon']
@@ -281,7 +288,8 @@ export async function buildPluginList(
           title: panel.title,
           ...projectPluginPanelIcon(panel.icon),
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
-          ...projectPluginPanelRetention(panel)
+          ...projectPluginPanelRetention(panel),
+          ...projectPluginPanelFocus(panel)
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,

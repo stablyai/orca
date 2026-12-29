@@ -14,6 +14,7 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { reconcileAppRailPreview } from '@/store/slices/ui/app-rail-preview-preferences'
 import { openSkillsAfterSettings } from '@/app-shell/window-ownership/open-skills-after-settings'
 import { appStoreActions } from '@/store/actions'
+import { toggleRightSidebarByUser } from '@/lib/plugins/panels/plugin-panel-focus-request'
 import { useAppStore } from '@/store/index'
 import { showWorkspaceListThen } from '@/components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '@/store/plugins/navigation/plugin-preview-request'
@@ -44,7 +45,9 @@ export function toggleRightSidebarFromShortcut(options?: {
   if (!canShowRightSidebarForView(store.activeView)) {
     return
   }
-  runBuiltInOrReplacement('sidebar.right.toggle', () => store.toggleRightSidebar())
+  runBuiltInOrReplacement('sidebar.right.toggle', (late) =>
+    late ? store.toggleRightSidebar() : toggleRightSidebarByUser()
+  )
 }
 
 export function toggleWorktreePaletteFromShortcut(options?: { openOnly?: boolean }): void {

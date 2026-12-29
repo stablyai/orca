@@ -11,6 +11,7 @@ import type { RightSidebarActivityItems } from './use-right-sidebar-activity-ite
 import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
+import { requestPluginPanelFocus } from '@/lib/plugins/panels/plugin-panel-focus-request'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
@@ -141,6 +142,7 @@ export function useRightSidebarTabRouting(
     }
     // A mouse switch leaves focus where it is (#46611); keyboard activation moves into Agents search.
     setRightSidebarTab(tab, { focusVaultSearch: fromKeyboard })
+    requestPluginPanelFocus(tab)
   }
 
   return { effectiveTab, selectActivityTab }

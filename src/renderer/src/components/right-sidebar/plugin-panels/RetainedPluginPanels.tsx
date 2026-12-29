@@ -13,6 +13,7 @@ import {
   moveFocusOutOfPluginFrames,
   refuseFocusWhile
 } from '../../plugins/frames/plugin-frame-focus'
+import { useSettlePluginPanelFocus } from '@/components/plugins/frames/use-plugin-panel-focus'
 import {
   evictHiddenPluginPanel,
   nextPluginPanelRetentionExpiry,
@@ -95,6 +96,8 @@ export function RetainedPluginPanels({
   now?: () => number
 }): React.JSX.Element | null {
   const panels = usePluginPanels()
+  const takesFocus = panels.some((panel) => panel.tabKey === shownTabKey && panel.focusWhenShown)
+  useSettlePluginPanelFocus(takesFocus ? shownTabKey : null)
   const retainable = useMemo(() => {
     const keys = new Set<string>(
       PLUGIN_PANEL_RETAIN_LIMIT > 0

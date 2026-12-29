@@ -7,6 +7,7 @@ import {
   pluginFieldDoc,
   PLUGIN_PANEL_PATH_ICON_SINCE,
   PLUGIN_PANEL_WHEN_HIDDEN_SINCE,
+  PLUGIN_PANEL_WHEN_SHOWN_SINCE,
   PLUGIN_PANEL_UI_SINCE,
   PLUGIN_SCHEMA_SINCE_V1,
   PLUGIN_SOURCE_MODULES_SINCE
@@ -105,6 +106,8 @@ export function canonicalPluginPanelIcon(name: string): PluginPanelIconName | nu
 export const PLUGIN_PANEL_UI_KINDS = ['html', 'components'] as const
 /** What happens to a panel page while it is hidden; an enum so a later mode is additive. */
 export const PLUGIN_PANEL_WHEN_HIDDEN = ['close', 'keep'] as const
+/** Where the keyboard goes when the user shows a panel; an enum so a later mode is additive. */
+export const PLUGIN_PANEL_WHEN_SHOWN = ['none', 'focus'] as const
 const COMPONENTS_PANEL_ENTRY = /\.(?:m?js|tsx?|mts|jsx)$/i
 
 /** A built-in icon name, or (format 2) one inline SVG path drawn in the theme color. */
@@ -160,6 +163,16 @@ export const pluginPanelContributionSchema = z
           'What happens to the panel page while it is hidden (another sidebar tab is picked, or the sidebar is closed). `close` (default) closes the page; it loads again when the panel is shown. `keep` keeps the page running, so it comes back without reloading, with its scroll position and inputs. Only `html` panels keep a page: a `components` panel ignores `keep`, with a warning. `keep` is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or its page crashes. A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`, `visibilitychange` or slowed timers to learn that the panel is hidden: a kept page may see none of them and keep running at full speed, so keep its background work light. A kept page holds its memory the whole time, so use `keep` only when a reload loses something people care about.',
           PLUGIN_PANEL_WHEN_HIDDEN_SINCE,
           ['keep']
+        )
+      ),
+    whenShown: z
+      .enum(PLUGIN_PANEL_WHEN_SHOWN)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'What happens to the keyboard when the user shows the panel: picks its tab, or opens the sidebar on it. `none` (default) leaves it where it was. `focus` gives it to the panel page, so the user can type at once; the page picks the field, with `autofocus` or its own `focus()` call. A page that is still loading gets it once it is ready, unless the user clicks, types or leaves the panel first. App start, reloads, plugin code and `orca plugin open` never move the keyboard this way. Desktop app only. Only `html` panels: a `components` panel ignores `focus`, with a warning.',
+          PLUGIN_PANEL_WHEN_SHOWN_SINCE,
+          ['focus']
         )
       )
   })

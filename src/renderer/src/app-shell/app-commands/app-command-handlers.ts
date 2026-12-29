@@ -1,5 +1,6 @@
 import * as rightSidebarVisibility from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
+import { toggleRightSidebarByUser } from '@/lib/plugins/panels/plugin-panel-focus-request'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -78,7 +79,7 @@ export function createAppCommandHandlers(
     activeView,
     creationLayoutActive: selectPendingCreationShown(useAppStore.getState())
   })
-  const claim = (actionId: KeybindingActionId, run: () => void): boolean => {
+  const claim = (actionId: KeybindingActionId, run: (late: boolean) => void): boolean => {
     input?.preventDefault()
     if (
       input &&
@@ -93,7 +94,7 @@ export function createAppCommandHandlers(
     }
     // A plugin command may replace the action; it falls back to `run`.
     if (builtInOnly) {
-      run()
+      run(false)
     } else {
       runBuiltInOrReplacement(actionId, run)
     }
@@ -270,7 +271,9 @@ export function createAppCommandHandlers(
       'sidebar.right.toggle',
       () =>
         rightSidebarVisibility.canShowRightSidebarForView(activeView)
-          ? claim('sidebar.right.toggle', () => actions.toggleRightSidebar())
+          ? claim('sidebar.right.toggle', (late) =>
+              late || builtInOnly ? actions.toggleRightSidebar() : toggleRightSidebarByUser()
+            )
           : false
     ],
     [

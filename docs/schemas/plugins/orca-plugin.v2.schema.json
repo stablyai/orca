@@ -648,6 +648,18 @@
             "close",
             "keep"
           ]
+        },
+        "whenShown": {
+          "description": "What happens to the keyboard when the user shows the panel: picks its tab, or opens the sidebar on it. `none` (default) leaves it where it was. `focus` gives it to the panel page, so the user can type at once; the page picks the field, with `autofocus` or its own `focus()` call. A page that is still loading gets it once it is ready, unless the user clicks, types or leaves the panel first. App start, reloads, plugin code and `orca plugin open` never move the keyboard this way. Desktop app only. Only `html` panels: a `components` panel ignores `focus`, with a warning.",
+          "x-orca-since": "1.4.328",
+          "examples": [
+            "focus"
+          ],
+          "type": "string",
+          "enum": [
+            "none",
+            "focus"
+          ]
         }
       },
       "required": [

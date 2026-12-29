@@ -38,7 +38,7 @@ export function usePluginFrameHost(options: {
   onGuestGone?: () => void
   /** False while a kept panel is hidden: no pings, and nothing it sends counts as a user press. */
   visible?: boolean
-}): { onFrameLoad: () => void } {
+}): { onFrameLoad: () => void; frameLoaded: boolean } {
   const {
     surface,
     frameRef,
@@ -172,5 +172,8 @@ export function usePluginFrameHost(options: {
     return () => watchdog.stop()
   }, [frameKey, loadedFrameKey, visible, watchdog])
 
-  return { onFrameLoad: () => setLoadedFrameKey(frameKey) }
+  return {
+    onFrameLoad: () => setLoadedFrameKey(frameKey),
+    frameLoaded: frameKey !== null && loadedFrameKey === frameKey
+  }
 }

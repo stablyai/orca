@@ -13,11 +13,10 @@ import { LazyBotNowProbe } from '../../components/bots/needs-you/LazyBotNowProbe
 import type { BotNowCounts } from '../../components/bots/needs-you/BotNowProbe'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
-import { appStoreActions } from '@/store/actions'
+import { toggleRightSidebarByUser } from '@/lib/plugins/panels/plugin-panel-focus-request'
 
 export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.Element {
   const t = useTranslate()
-  const toggleRightSidebar = appStoreActions.toggleRightSidebar
   const rightSidebarShortcutLabel = useShortcutLabel('sidebar.right.toggle')
   const open = useAppStoreKey('rightSidebarOpen')
   const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
@@ -42,7 +41,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
         <TooltipTrigger asChild>
           <button
             className="sidebar-toggle relative mr-2"
-            onClick={toggleRightSidebar}
+            onClick={toggleRightSidebarByUser}
             onPointerEnter={RightSidebar.preload}
             onFocus={RightSidebar.preload}
             {...keepPaneFocusPressProps}
