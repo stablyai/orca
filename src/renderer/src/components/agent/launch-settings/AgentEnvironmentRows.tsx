@@ -11,41 +11,6 @@ import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipbo
 
 type Draft = { previous: string | null; name: string; value: string }
 
-// Single-line inputs strip U+000A and U+000D, so a stored multiline value
-// cannot be shown or edited in the password field without silently dropping breaks.
-function strippedSingleLineInputValue(value: string): string {
-  return value.replace(/[\r\n]/g, '')
-}
-
-function cannotRoundTripSingleLineInput(value: string): boolean {
-  return /[\r\n]/.test(value)
-}
-
-function displayedEnvironmentValue(row: Draft, values?: Record<string, string>): string {
-  if (row.previous === null || !values) {
-    return row.value
-  }
-  const stored = values[row.previous]
-  if (stored !== undefined && cannotRoundTripSingleLineInput(stored) && row.value === stored) {
-    return ''
-  }
-  return row.value
-}
-
-function committedEnvironmentValue(draft: Draft, values?: Record<string, string>): string {
-  if (draft.previous === null || !values) {
-    return draft.value
-  }
-  const stored = values[draft.previous]
-  if (stored === undefined || !cannotRoundTripSingleLineInput(stored)) {
-    return draft.value
-  }
-  if (draft.value === '' || draft.value === strippedSingleLineInputValue(stored)) {
-    return stored
-  }
-  return draft.value
-}
-
 export function AgentEnvironmentRows({
   names,
   values,
@@ -101,18 +66,14 @@ export function AgentEnvironmentRows({
     if (!draft || error || busy) {
       return
     }
-    const value = committedEnvironmentValue(draft, values)
-    if (
-      draft.previous !== null &&
-      draft.name === draft.previous &&
-      values?.[draft.previous] === value
-    ) {
+    const { previous, name, value } = draft
+    if (previous !== null && name === previous && values?.[previous] === value) {
       setDraft(null)
       return
     }
     write(
       'save',
-      () => save(draft.previous, draft.name, value),
+      () => save(previous, name, value),
       () => setDraft(null)
     )
   }
@@ -143,6 +104,8 @@ export function AgentEnvironmentRows({
               value: previous === null ? '' : (values?.[previous] ?? '')
             }
         const locked = busy || (!!draft && !active)
+        // Keep the original value until onChange because password inputs strip line breaks.
+        const multilineValue = /[\r\n]/.test(row.value)
         return (
           <div
             key={previous === null ? 'new' : `saved-${previous}`}
@@ -186,14 +149,11 @@ export function AgentEnvironmentRows({
                   name: row.name || nameLabel
                 })}
                 placeholder={
-                  (!values && previous !== null) ||
-                  (previous !== null &&
-                    values !== undefined &&
-                    cannotRoundTripSingleLineInput(values[previous] ?? ''))
+                  (!values && previous !== null) || multilineValue
                     ? t('settings.agents.savedEnvironment', 'Saved value · enter to replace')
                     : valueLabel
                 }
-                value={displayedEnvironmentValue(row, values)}
+                value={multilineValue ? '' : row.value}
                 readOnly={locked}
                 autoComplete="off"
                 spellCheck={false}

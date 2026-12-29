@@ -21,31 +21,34 @@ function blurRow(element: HTMLElement): void {
   fireEvent.focusOut(rowOf(element), { relatedTarget: document.body })
 }
 
-it('does not overwrite a saved newline value with the stripped single-line form on blur or a no-op save', () => {
-  const save = vi.fn()
-  render(
-    <AgentEnvironmentRows
-      names={['TOKEN']}
-      values={{ TOKEN: NEWLINE_VALUE }}
-      save={save}
-      remove={vi.fn()}
-    />
-  )
-  const value = screen.getByLabelText('Value for TOKEN') as HTMLInputElement
-  expect(value.value).toBe('')
-  expect(value.placeholder).toBe('Saved value · enter to replace')
+it.each([STRIPPED_VALUE, ''])(
+  'preserves a saved newline value until explicitly replaced with %j',
+  (replacement) => {
+    const save = vi.fn()
+    render(
+      <AgentEnvironmentRows
+        names={['TOKEN']}
+        values={{ TOKEN: NEWLINE_VALUE }}
+        save={save}
+        remove={vi.fn()}
+      />
+    )
+    const value = screen.getByLabelText('Value for TOKEN') as HTMLInputElement
+    expect(value.value).toBe('')
+    expect(value.placeholder).toBe('Saved value · enter to replace')
 
-  blurRow(value)
-  expect(save).not.toHaveBeenCalled()
+    blurRow(value)
+    expect(save).not.toHaveBeenCalled()
 
-  fireEvent.change(value, { target: { value: STRIPPED_VALUE } })
-  blurRow(value)
-  expect(save).not.toHaveBeenCalled()
-
-  fireEvent.change(value, { target: { value: STRIPPED_VALUE } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(save).not.toHaveBeenCalled()
-})
+    fireEvent.change(value, { target: { value: STRIPPED_VALUE } })
+    if (replacement === '') {
+      fireEvent.change(value, { target: { value: '' } })
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalledWith('TOKEN', 'TOKEN', replacement)
+  }
+)
 
 it('saves an explicit replacement of a stored newline value', () => {
   const save = vi.fn()
