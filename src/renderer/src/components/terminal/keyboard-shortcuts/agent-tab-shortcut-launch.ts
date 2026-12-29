@@ -1,3 +1,5 @@
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import { botNewChatLaunch } from '../../bots/chats/use-bot-new-chat-launch'
 import { toast } from 'sonner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readBots, readBotHostListed } from '@/lib/bot-catalog-snapshot'
@@ -24,6 +26,19 @@ import {
   type AgentTabLaunchContext
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
+
+/** New Agent for a team Member: a side chat with the bot, or why there is none here. False for others. */
+export function startsMemberSideChat(workspaceId: string, agent: TuiAgent | null): boolean {
+  const reason = workspaceMemberReason(useAppStore.getState(), workspaceId)
+  const bot = reason && resolveWorkspaceAgent(readBots(), workspaceId)?.agent
+  const chosen = agent ?? (bot ? bot.agent : null)
+  if (bot && chosen && isBotAgent(chosen)) {
+    botNewChatLaunch(bot, workspaceId).startSideChat(chosen)
+  } else if (reason) {
+    toast.error(reason)
+  }
+  return reason !== null
+}
 
 /** The bot whose home `worktreeId` is. */
 export function botOfHome(worktreeId: string) {
@@ -74,6 +89,9 @@ export function launchAgentTabShortcut(
   },
   isTargetCurrent: () => boolean
 ): void {
+  if (startsMemberSideChat(worktreeId, agent)) {
+    return
+  }
   const context = captureAgentTabLaunchContext(worktreeId, groupId)
   if (agent) {
     launchAgentTab(worktreeId, agent, context)

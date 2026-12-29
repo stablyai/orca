@@ -2085,10 +2085,13 @@
       "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
       "retry": "再試行",
       "unlinkTitle": "{{service}} の {{name}} との連携を解除しますか？",
+      "unlinkNoteTeams": "共有されたボットはそこであなただと認識できなくなり、あなた自身のボットは Microsoft に再度サインインするまでそこで応答しなくなります。",
       "unlinkNoteWorkspace": "共有されたボットが、そのワークスペース内で本人を識別できなくなります。",
       "unlinkNote": "共有されたボットが、{{service}} 上で本人を識別できなくなります。",
       "slackOff": "Slack の連携はまだ利用できません。",
-      "unlinkTitleIn": "{{workspace}} の {{name}} との連携を解除しますか？"
+      "unlinkTitleIn": "{{workspace}} の {{name}} との連携を解除しますか？",
+      "linkedOn": "{{date}} に連携",
+      "unlinkTitleService": "{{service}} の連携を解除しますか？"
     },
     "deleteAccount": {
       "groupTitle": "Orca アカウント",
@@ -2428,22 +2431,6 @@
           "lan": "lan",
           "noRoute": "no route to host",
           "terminal": "ターミナル"
-        }
-      },
-      "animationOffload": {
-        "copy": "スピナーやパルスは、フレームごとにウィンドウ全体の処理を走らせることなく動き続けます。Agent の作業中に CPU とバッテリーの消費を抑えます。適用するには再起動してください。",
-        "killSwitched": "既知の問題のため、Orca がすべてのユーザー向けに一時停止しています。",
-        "paused": "グラフィックのクラッシュ後、このバージョンでは一時停止されています。オフにしてから再びオンにすると再試行できます。",
-        "active": "このセッションで有効です。",
-        "restartBanner": "変更を適用するには Orca を再起動してください。",
-        "restartNow": "今すぐ再起動",
-        "title": "ネイティブアニメーション",
-        "description": "スピナーやその他の読み込みアニメーションの CPU とバッテリー消費を抑えます。",
-        "kw": {
-          "spinner": "スピナー",
-          "animation": "アニメーション",
-          "battery": "バッテリー",
-          "cpu": "cpu"
         }
       },
       "unifiedSidebar": {
@@ -3507,6 +3494,7 @@
         "provisioningVm": "VMをプロビジョニング中…",
         "settingUpWorkspace": "ワークスペースをセットアップ中…",
         "preparingWorkspace": "ワークスペースを準備中…",
+        "creatingNewWorkspace": "新しいワークスペースを作成中",
         "creatingWorktree": "ワークツリーを作成中…",
         "fetchingBaseBranch": "ベースブランチを取得中…",
         "checkingVmEnvironment": "VM 環境を確認中…",
@@ -3836,7 +3824,8 @@
           "branch": "変更前: {{branch}}",
           "mr": "変更前: MR !{{number}}",
           "pr": "変更前: PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "セットアップスクリプトまたはその実行設定が別の場所で変更されました。確認してから、もう一度作成してください。"
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "ドロップされたファイルのアップロードに失敗しました。",
@@ -17512,8 +17501,7 @@
             "fileCount_other": "{{value0}} 個のファイル",
             "databaseCount_one": "{{value0}} 個のデータベース",
             "databaseCount_other": "{{value0}} 件のデータベース",
-            "scanning": "{{value0}}をスキャン中",
-            "checking": "{{value0}} を確認中",
+            "loadingSessions": "セッションを読み込み中: {{value0}}",
             "agentCheckedCount_other": "{{agent}}: 履歴候補 {{total}} 件中 {{settled}} 件を確認済み",
             "historyRefreshed": "履歴を更新しました",
             "agentCheckedCount_one": "{{agent}}：履歴候補 {{total}} 件中 {{settled}} 件を確認済み"
@@ -19711,8 +19699,6 @@
           "912e136cd9": "送信",
           "a743da52ff": "詳細を展開",
           "a41fb5376e": "詳細を折りたたむ",
-          "5ae84475cc": "閉じる",
-          "b06e13fcf7": "Agent を閉じる",
           "0272969e28": "この Agent に送信",
           "justNow": "たった今",
           "timeAgo": "{{duration}}前",
@@ -21933,7 +21919,6 @@
       "errors": {
         "hostChangedInFlight": "{{method}} の実行中にホストが変更されました。実行されたか確認するため更新してください。",
         "linearFilterUpdateRequired": "Linear Issue を絞り込むには、このリモートランタイムを更新する必要があります。",
-        "quickOpenUpdateRequired": "クイックオープン検索には新しいバージョンのペアリング済み Orca ホストが必要です。リモートホストを更新して再接続してください。",
         "remoteDownloadUpdateRequired": "リモートファイルのダウンロードには新しいバージョンの Orca サーバーが必要です。ヘッドレスサーバーを更新して再試行してください。"
       },
       "repoHooks": {
@@ -23203,7 +23188,6 @@
         "paused": "目標が一時停止中",
         "blocked": "目標がブロック中",
         "limited": "目標が制限に到達",
-        "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
         "checks_other": "チェック {{count}} 回",
         "last-check": "前回の目標チェック",
         "set": "目標",
@@ -24543,7 +24527,10 @@
         "updateHostToSwitchAgents": "切り替えるには {{host}} を新しいバージョンに更新する必要があります",
         "hostOff": "{{host}} ではまだ Agent を切り替えられません",
         "serverOff": "このサーバーではまだ Agent を切り替えられません",
-        "hostUnreachable": "{{host}} に接続できないため、現在は Agent を切り替えられません"
+        "hostUnreachable": "{{host}} に接続できないため、現在は Agent を切り替えられません",
+        "clearUnconfirmed": "保留中の Agent 切り替えがクリアされたことを Orca が確認できませんでした。チャットを確認してください。",
+        "clearFailed": "保留中の Agent 切り替えをクリアできませんでした。",
+        "saveFailed": "Agent の切り替えを保存できませんでした。もう一度お試しください。"
       },
       "attachment": {
         "preview": "添付ファイルをプレビュー"
@@ -25135,6 +25122,7 @@
         "bareGitHubReferencesSearchPreview": "プレビュー"
       },
       "voice": {
+        "setupFailed": "音声入力を設定できませんでした。",
         "dictationLanguage": {
           "unsupported": "{{model}} は{{language}}に対応していないため、言語を自動で判定します。",
           "auto": "自動検出",
@@ -25216,6 +25204,7 @@
             "parakeetV3": "高速。ヨーロッパの {{languages}} 言語。",
             "parakeetV2": "高速。英語専用で、英語では最も正確です。",
             "parakeetUnifiedEn": "英語のみ。話すそばから文字が表示されます。",
+            "qwen3Asr": "広東語やヒンディー語を含む {{languages}} 言語を自動的に検出します。",
             "whisperTiny": "最小のダウンロード。音声入力のお試しに。",
             "whisperTurbo": "最多の約 100 言語。GPU がないと低速です。",
             "senseVoice": "高速。中国語、日本語、韓国語向け。",
@@ -26230,6 +26219,12 @@
         "addedCount_one": "{{count}} 個のファイルを追加しました",
         "addedCount_other": "{{count}} 個のファイルを追加しました",
         "moreFailures": "…他 {{count}} 件"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "閉じる",
+        "closeAgent": "Agent を閉じる"
       }
     }
   },
@@ -28051,6 +28046,7 @@
       "sortResultsAriaLabel": "結果の並べ替え: {{value0}}",
       "remoteDisabled": "このコンピュータでは検索が無効になっています。そのコンピュータ上でトランスクリプトのインデックス作成を有効にして、セッションを検索します。",
       "titleOnly": "このコンピュータでは全文検索がオフのため、セッションのタイトルのみが照合されます。",
+      "listIncomplete": "セッション一覧を読み込み中のため、結果は不完全な場合があります。",
       "notReady": "検索インデックスはまだ準備ができていません。しばらくしてからもう一度お試しください。",
       "noService": "このコンピュータでは検索を利用できません。 Orca アップデートまたは検索サポートを備えたランタイムが必要な場合があります。",
       "failed": "このコンピュータを検索できませんでした。接続を確認して、再試行してください。",
@@ -28636,7 +28632,6 @@
       "notSignedIn": "{{agent}} の使用量が上限に達しました。切り替えるには他のアカウントで再度サインインしてください。",
       "couldNotCheck": "他の {{agent}} アカウントを確認できなかったため、このチャットは現在のアカウントのままです。",
       "historyCannotMove": "{{agent}} の使用量が上限に達しましたが、このチャットは別のアカウントで続行できません。別のアカウントを使うには新しいチャットを開始してください。",
-      "onwardMoved": "{{from}} はサインアウトしているため、{{to}} に切り替えました。",
       "onwardStopped": "{{from}} はサインアウトしており、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。",
       "staysOnProfile": "このチャットは {{from}} のままになります。新しいチャットは {{to}} を使用します。"
     },
@@ -28866,8 +28861,6 @@
       "title": "Claude Code を Orca のテーマに合わせますか？",
       "description": "このコンピュータ上の Claude Code がターミナルの配色を使用し、Orca の外も含めてテーマの変更に追従するようになります。これは設定で変更できます。",
       "accept": "テーマを合わせる",
-      "accepted": "Claude Code のテーマ同期がオンになりました",
-      "acceptedDescription": "このコンピュータ上の新しい Claude Code セッションは Orca のテーマを使用します。",
       "decline": "いいえ、結構です",
       "failed": "Claude Code のテーマ同期をオンにできませんでした",
       "failedDescription": "設定でオンにしてください。"
@@ -29892,6 +29885,8 @@
       "terminalEqualizePaneSizes": "ペインのサイズを均等にする",
       "terminalExpandPane": "ペインを展開 / 折りたたむ",
       "chatFind": "チャット内を検索",
+      "chatIncreaseEffort": "推論レベルを上げる",
+      "chatDecreaseEffort": "推論レベルを下げる",
       "terminalToggleNativeChat": "チャット UI とターミナルを切り替え",
       "terminalClosePane": "アクティブなペインを閉じる",
       "terminalCopySessionId": "セッション ID をコピー",
@@ -29988,11 +29983,6 @@
       "title": "Orca をセーフグラフィックモードで再起動しますか？",
       "message": "Orca のグラフィックプロセスが繰り返しクラッシュしています。",
       "detail": "セーフグラフィックモードでは、この Orca バージョンのハードウェアアクセラレーションと WebGL が無効になります。ターミナルや 3D コンテンツの描画が遅くなる場合があります。「このまま実行」を選ぶと、グラフィック設定は変更されません。"
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "再起動",
-      "title": "ネイティブアニメーションをオフにして Orca を再起動しますか？",
-      "detail": "ネイティブアニメーションは実験的な機能で、原因になっている可能性があります。Orca が更新されるか、設定で再びオンにするまで、次回の起動時からオフのままになります。"
     }
   },
   "profileState": {
@@ -30587,6 +30577,9 @@
     "contactBot": "ボット",
     "reasoning": "推論",
     "openInTerminal": "ターミナルで開く",
+    "commandNotRunnable": "コマンドを実行できません",
+    "otherAgents": "その他の Agent",
+    "terminalIgnoresModel": "{{agent}} はターミナルでは独自のモデルを使用します。選択したモデルはチャットに適用されます。",
     "bots": "ボット",
     "models": "モデル",
     "searchBotsAndModels": "ボットとモデルを検索",
@@ -30866,7 +30859,9 @@
       "autoMovedNoticeSkipped_other": "{{count}} 件のプロジェクトは、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
       "autoMovedNoticeSkippedNamed_one": "{{count}} 件のプロジェクト（{{names}}）は、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
       "autoMovedNoticeSkippedNamed_other": "{{count}} 件のプロジェクト（{{names}}）は、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} ほか {{others}} 件"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} ほか {{others}} 件",
+      "autoMovedNoticeChats_other": "開いているチャットは引き続きこのコンピュータにあります。サイドバーの「WSL ホストに移動済み」の下に表示されます。",
+      "showChats_other": "チャットを表示"
     },
     "bridgePrompt": {
       "label": "プロジェクトを {{distro}} ホストに移動",
@@ -34163,6 +34158,7 @@
       "hostNeedsUpdate": "{{bot}} がこれを行うには Orca の更新が必要です。",
       "errors": {
         "notFound": "この Webhook は削除されました。",
+        "goneOrNotShared": "この Webhook は削除されたか、あなたと共有されていません。",
         "unavailable": "Webhook は現在利用できません。",
         "signedOut": "Orca からサインアウトしているため一時停止中です。"
       },
@@ -35034,7 +35030,8 @@
         "settingUp": "セットアップ中",
         "reconnectAccount": "{{email}} を再接続",
         "chooseAccounts": "アカウントを選択…",
-        "accounts": "アカウント"
+        "accounts": "アカウント",
+        "whoNoteOwner": "{{name}} に質問できる人は誰でも、{{owner}} さんのメール、カレンダー、ファイルの閲覧や送信をボットに頼めます。"
       },
       "copied": "コピーしました。Google 管理者に送信してください。",
       "share": {
@@ -35270,7 +35267,7 @@
       "shareWithTeammates": "チームメイトと共有…",
       "addLabel": "メンバーを追加",
       "done": "完了",
-      "emailNotSent": "メールは未送信です",
+      "emailNotSent": "メールは送信されていません",
       "invite": "{{email}} を招待",
       "inviteActions": "{{name}} の招待操作",
       "invited": "招待済み",
@@ -36068,6 +36065,11 @@
         "ask": "{{owner}} さんに、Microsoft に一度サインインするよう頼んでください。それまで {{name}} は Teams で回答できません。",
         "unnamed": "このボットのオーナーが Microsoft に一度サインインする必要があります。それまで {{name}} は Teams で回答できません。"
       }
+    },
+    "member": {
+      "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
+      "adminOnly": "この操作は管理者のみが行えます。",
+      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
     }
   },
   "speechModelUpdate": {
@@ -36080,6 +36082,11 @@
       "installTooltip": "1 回のみのダウンロード · {{size}} MB",
       "downloading": "音声入力を準備中",
       "downloadingTooltip": "{{done}} / {{size}} MB",
+      "english": "英語",
+      "european": "ヨーロッパ 25 言語",
+      "cjk": "CJK + 英語",
+      "allLanguages": "約 100 言語すべて",
+      "advanced": "設定 → 音声 · クラウドと詳細設定",
       "ready": "音声入力の準備ができました。<kbd></kbd> を押してください",
       "readyNoShortcut": "音声入力の準備ができました。",
       "failed": "ダウンロードが停止しました。接続を確認してください。",

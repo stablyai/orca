@@ -20,7 +20,11 @@ import {
   asJsonRecord as asRecord,
   readNonEmptyString as readString
 } from '../../app-server/zcode-json-record'
-import { resolveZcodeCli, type ResolvedZcodeRuntime } from '../launch/zcode-runtime-resolution'
+import {
+  resolveZcodeCli,
+  type ResolvedZcodeRuntime,
+  zcodeRuntimeEntry
+} from '../launch/zcode-runtime-resolution'
 
 type ZcodePlanCredentials = {
   apiKey: string
@@ -75,10 +79,7 @@ async function readCatalog(path: string) {
 }
 
 async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
-  const entry =
-    runtime.bundlePath ??
-    runtime.prefixArgs.find((arg) => isAbsolute(arg) && /[/\\]zcode\.[cm]?js$/iu.test(arg)) ??
-    runtime.command
+  const entry = zcodeRuntimeEntry(runtime)
   if (!isAbsolute(entry)) {
     return null
   }

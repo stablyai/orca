@@ -1201,7 +1201,6 @@
       "clear": "目標を削除",
       "expand": "完全な目標を表示",
       "collapse": "完全な目標を非表示にする",
-      "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
       "pause": "一時停止",
       "resume": "再開",
       "checks_one": "チェック {{count}} 回",
@@ -2476,6 +2475,9 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "reasoning": "推論",
+      "thought": "考えました",
+      "thoughtForDuration": "{{duration}} 考えました",
       "botRuns": {
         "today": "今日",
         "yesterday": "昨日",
