@@ -239,7 +239,9 @@ export function BaseRefPicker({
                       : 'text-foreground'
                   }`}
                 >
-                  <span className="truncate">{labels.get(ref)}</span>
+                  <span className="truncate" title={labels.get(ref)}>
+                    {labels.get(ref)}
+                  </span>
                   {effectiveBaseRef === ref ? (
                     <span className="text-[10px] uppercase tracking-[0.18em]">
                       {t('auto.components.settings.BaseRefPicker.d166ff883d', 'Current')}

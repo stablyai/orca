@@ -28368,7 +28368,6 @@
     "pathInstructions": "从仓库中选择文件夹，或输入任意相对于仓库根目录的路径",
     "retryLoad": "重试加载预设",
     "fullCheckout": "完整检出",
-    "checkoutPreset": "检出预设",
     "search": "查找预设…",
     "noMatches": "没有匹配的预设",
     "allFiles": "仓库中的所有文件",
@@ -28389,7 +28388,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} 未切换到新账户",
-      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本"
+      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本",
+      "descriptionUnnamed": "它的输入框中可能还有未发送的文本"
     },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中应用账户选择",
@@ -28816,6 +28816,10 @@
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
+      "heldProgram": "{{program}} 正在 {{workspace}} 的终端中运行。未停止任何内容。",
+      "heldShell": "{{workspace}} 的终端中仍在运行其他程序或 Shell。未停止任何内容。",
+      "heldTitleMany": "{{count}} 个终端未重启",
+      "heldMany": "其中仍在运行其他程序或 Shell。未停止任何内容。",
       "cancel": "取消",
       "restarting": "正在重启…",
       "restartAllCount": "全部重启 ({{count}})",
@@ -29096,6 +29100,8 @@
       "createdBranchSkipped": "设置脚本未运行：此工作区分支中的 orca.yaml 设置命令与你批准的命令不同",
       "runFailed": "无法启动设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "checkFailed": "设置脚本未运行：Orca 无法检查 {{repo}} 的设置脚本",
+      "unreadable": "{{repo}} 的 orca.yaml 设置脚本未运行：文件有误或无法读取",
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "reviewAction": "审查设置脚本",
       "branchDiffersTitle": "此工作区的分支包含不同的设置命令",
@@ -30318,7 +30324,7 @@
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
       "clientTooOld": "此 Orca 客户端版本过旧，无法连接所选服务器。请更新本机上的 Orca。客户端协议版本为 {{clientProtocol}}，服务器要求的客户端协议版本为 {{requiredProtocol}}",
-      "serverTooOld": "所选 Orca 服务器版本过旧，无法与此客户端兼容。请更新服务器上的 Orca。服务器协议版本为 {{serverProtocol}}，客户端要求的服务器协议版本为 {{requiredProtocol}}"
+      "serverTooOld": "此应用需要 {{host}} 上有更新版本的 Orca。请在该电脑上打开 orca.dev/download，直接安装 Orca 覆盖旧版本。在此之前，该电脑上正在运行的内容会继续运行"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "配对码无效。需要 orca://pair?... URL 或原始配对数据",
@@ -30773,6 +30779,9 @@
       "processRunning": "停止该程序（例如开发服务器或编辑器），然后重新检查",
       "agentNotResumable": "在其终端中退出该智能体，然后重新检查",
       "unverifiable": "请稍候，然后重新检查。Orca 不会为了移动而停止任何内容",
+      "closeTerminal": "关闭此终端，然后重新检查",
+      "closeTerminals": "关闭这些终端，然后重新检查",
+      "endTerminalsNoTab": "在状态栏中打开资源管理器，结束这些项目中没有标签页的终端，然后重新检查",
       "wait": "等待其完成，然后重新检查",
       "scrollbackTooLarge": "清除这些终端中的输出，然后重新检查"
     },

@@ -638,6 +638,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın.",
+      "pairedServerWorkspaceCreate": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın veya sayfayı bu bilgisayarın ağında açmak için --on-this-device seçeneğini ekleyin.",
+      "wslHostNotRunning": "Bu çalışma alanının WSL ana makinesi çalışmıyor. Başlatmak için çalışma alanını Orca'da açın.",
+      "notOnThisDevice": "Bu çalışma alanı bu cihazda sekme açamıyor. Kendi tarayıcı ayarını kullanmak için --on-this-device seçeneğini atlayın.",
+      "noWorkspaceForWslFolder": "Orca, {{folder}} klasörünü içeren bir çalışma alanı göstermiyor. Bir tane belirtmek için --worktree seçeneğini kullanın.",
       "floatingWorkspaceDisabled": "Yüzen Çalışma Alanı bu masaüstünde devre dışı."
     },
     "newTab": {
@@ -28368,6 +28372,10 @@
       "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
       "keepOld": "Koru",
+      "heldProgram": "{{workspace}} içindeki terminalinde {{program}} çalışıyor. Hiçbir şey durdurulmadı.",
+      "heldShell": "{{workspace}} içindeki terminalinde başka bir program veya kabuk hâlâ çalışıyor. Hiçbir şey durdurulmadı.",
+      "heldTitleMany": "{{count}} terminal yeniden başlatılmadı",
+      "heldMany": "İçlerinde başka programlar veya kabuklar hâlâ çalışıyor. Hiçbir şey durdurulmadı.",
       "cancel": "İptal",
       "restarting": "Yeniden başlatılıyor…",
       "restartAllCount": "Tümünü yeniden başlat ({{count}})",
@@ -28632,7 +28640,6 @@
     "pathInstructions": "Repo içinden klasör seçin veya repo köküne göre bir yol yazın.",
     "retryLoad": "Ön ayarları yüklemeyi yeniden dene",
     "fullCheckout": "Tam checkout",
-    "checkoutPreset": "Checkout ön ayarı",
     "search": "Ön ayar bul…",
     "noMatches": "Eşleşen ön ayar yok.",
     "allFiles": "Tüm repo dosyaları",
@@ -29011,7 +29018,8 @@
     },
     "heldForUnsentText": {
       "title": "{{agent}} yeni hesaba taşınmadı",
-      "description": "{{workspace}} içindeki isteminde gönderilmemiş metin olabilir."
+      "description": "{{workspace}} içindeki isteminde gönderilmemiş metin olabilir.",
+      "descriptionUnnamed": "İsteminde gönderilmemiş metin olabilir."
     },
     "directory": {
       "active": "Etkin",
@@ -29150,6 +29158,8 @@
       "createdBranchSkipped": "Kurulum çalışmadı: bu çalışma alanının dalındaki orca.yaml kurulum komutları onayladıklarınızdan farklı.",
       "runFailed": "Kurulum başlatılamadı.",
       "changedAgain": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, siz inceledikten sonra yeniden değişti.",
+      "checkFailed": "Kurulum çalıştırılmadı: Orca, {{repo}} için kurulumu denetleyemedi.",
+      "unreadable": "{{repo}} için orca.yaml dosyasındaki kurulum çalıştırılmadı: dosya bozuk veya okunamıyor.",
       "hostUnsupported": "Onaylandı. Mevcut çalışma alanında kurulumu çalıştırmak için alanın bulunduğu bilgisayarda Orca’yı güncelleyin.",
       "reviewAction": "Kurulumu incele",
       "branchDiffersTitle": "Bu çalışma alanının branch'inde farklı kurulum komutları var",
@@ -30337,7 +30347,7 @@
     "compat": {
       "clientTooOld": "Bu Orca istemcisi seçilen sunucu için çok eski. Bu bilgisayardaki Orca'yı güncelleyin. İstemci protokolü: {{clientProtocol}}; sunucunun gerektirdiği istemci protokolü: {{requiredProtocol}}.",
       "compatible": "Çalışma zamanı istemcisi ve sunucusu uyumlu.",
-      "serverTooOld": "Seçilen Orca sunucusu bu istemci için çok eski. Sunucudaki Orca'yı güncelleyin. Sunucu protokolü: {{serverProtocol}}; istemcinin gerektirdiği sunucu protokolü: {{requiredProtocol}}."
+      "serverTooOld": "Bu uygulama için {{host}} üzerinde daha yeni bir Orca sürümü gerekiyor. O bilgisayarda orca.dev/download adresini açın ve Orca’yı eski sürümün üzerine kurun. O zamana kadar orada çalışan her şey çalışmaya devam eder."
     },
     "health": {
       "available": "Bağlandı",
@@ -30711,6 +30721,9 @@
       "processRunning": "Programı (örneğin bir geliştirme sunucusunu veya düzenleyiciyi) durdurun, ardından yeniden kontrol edin.",
       "agentNotResumable": "Ajandan kendi terminalinde çıkın, ardından yeniden kontrol edin.",
       "unverifiable": "Biraz bekleyin, ardından yeniden kontrol edin. Taşıma için hiçbir şey durdurulmaz.",
+      "closeTerminal": "Bu terminali kapatın, ardından yeniden kontrol edin.",
+      "closeTerminals": "Bu terminalleri kapatın, ardından yeniden kontrol edin.",
+      "endTerminalsNoTab": "Durum çubuğunda Kaynak Yöneticisi'ni açın, bu projelerin sekmesi olmayan terminallerini sonlandırın, ardından yeniden kontrol edin.",
       "wait": "Bitmesini bekleyin, ardından yeniden kontrol edin.",
       "scrollbackTooLarge": "O terminallerdeki çıktıyı temizleyin, ardından yeniden kontrol edin."
     },
