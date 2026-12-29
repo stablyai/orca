@@ -14,6 +14,7 @@ async function blockers(
     await collectWslMoveGateInputs(
       {
         listTerminals: () => [],
+        liveSessions: async () => [],
         inspect: async () => {
           throw new Error('no terminal to inspect')
         },
@@ -71,6 +72,7 @@ it.each<[string, string | null, string | null, WslGuestPaneForeground | null, st
         listTerminals: () => [
           { ptyId: 'p1', workspaceId: 'wt', paneKey: PANE, wslDistro, foregroundAgent: null }
         ],
+        liveSessions: async () => ['p1'],
         inspect: async () => ({
           foregroundProcess,
           hasChildProcesses: false,
@@ -87,4 +89,34 @@ it.each<[string, string | null, string | null, WslGuestPaneForeground | null, st
     )
   )
   expect(gate.verdict === 'blocked' ? gate.blockers.map(({ kind }) => kind) : []).toEqual(expected)
+})
+
+it.each<[string, readonly string[] | null, string[]]>([
+  ['holds only the listed terminal', ['p1'], []],
+  ['no longer holds the listed terminal', [], []],
+  ['holds one the list lacks', ['p1', 'p2'], ['pty:p2']],
+  ['does not answer', null, ['terminal-census']]
+])('a terminal service that %s', async (_name, live, unchecked) => {
+  const { panes } = await collectWslMoveGateInputs(
+    {
+      listTerminals: () => [
+        { ptyId: 'p1', workspaceId: 'wt', paneKey: PANE, wslDistro: null, foregroundAgent: null }
+      ],
+      liveSessions: async () => live,
+      inspect: async () => ({
+        foregroundProcess: 'powershell.exe',
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children'
+      }),
+      agentRows: () => [],
+      scrollbackBytes: async () => 0,
+      chats: async () => [],
+      automationRuns: () => [],
+      dispatches: async () => []
+    },
+    { workspaceIds: ['wt'], workspaceKeys: new Set(['wt']) }
+  )
+  expect(
+    panes.flatMap(({ foreground, paneKey }) => (foreground === 'unverifiable' ? paneKey : []))
+  ).toEqual(unchecked)
 })
