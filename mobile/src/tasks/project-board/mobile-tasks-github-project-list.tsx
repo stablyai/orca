@@ -88,8 +88,9 @@ export function renderMobileTasksGitHubProjectList(
     />
   ) : !activeGitHubProject ? (
     <View style={[styles.centered, { paddingBottom: bottomBarHeight }]}>
-      <Text style={styles.emptyText}>
-        {t('tasks.githubProjectList.chooseProject', 'Choose a GitHub project')}
+      <Text style={githubProjectError ? styles.detailError : styles.emptyText}>
+        {githubProjectError ||
+          t('tasks.githubProjectList.chooseProject', 'Choose a GitHub project')}
       </Text>
       <Pressable
         style={({ pressed }) => [
