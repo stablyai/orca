@@ -94,8 +94,12 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   )
   const clearInlineCommentTarget = useCallback(
     (posted: InlineCommentDraft) => {
-      const current = detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined
-      if (detailsOwner && current?.filePath === posted.filePath && current.line === posted.line) {
+      // While the sheet is open the target stays for the next comment on the same file.
+      if (!detailsOwner || inlineCommentDrafts.keyListenerCount(detailsOwner) > 0) {
+        return
+      }
+      const current = inlineCommentDrafts.get(detailsOwner)
+      if (current?.filePath === posted.filePath && current.line === posted.line) {
         inlineCommentDrafts.delete(detailsOwner)
       }
     },
