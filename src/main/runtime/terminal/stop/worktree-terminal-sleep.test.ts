@@ -5,6 +5,8 @@ import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-ru
 import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
 import { recordFreshLaunch } from '../launch/launch-evidence'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
+import { holdInFlightWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 
 const FIRST = 'repo-1::/workspace-a'
 const SECOND = 'repo-1::/workspace-b'
@@ -165,4 +167,47 @@ it("keeps a slept agent's settings through a window's late copy of the report it
   await deliver(sleptRow.receivedAt)
   expect(saved()).toMatchObject({ origin: 'live' })
   expect(saved()).not.toHaveProperty('launchConfig')
+})
+
+it('stops a workspace the lookup misses only for a move, and not while it is being created', async () => {
+  const { runtime, terminals } = await setupTerminals(1)
+  const ptyId = terminals[0]!.ptyId!
+  Object.assign(runtime.parts.catalog, {
+    resolveWorkspaceSelector: async () => {
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+    }
+  })
+  let running = true
+  let stops = true
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    listProcesses: async () =>
+      running ? [{ id: ptyId, worktreeId: WORKTREE_ID, cwd: '', title: '' }] : [],
+    stopAndWait: async () => {
+      if (stops) {
+        running = false
+        await runtime.parts.exits.onPtyExit(ptyId, 0)
+      }
+      return stops
+    }
+  })
+  const sleep = (savedIfUnlisted: boolean) =>
+    runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`, { savedIfUnlisted })
+
+  await expect(sleep(false)).rejects.toThrow(WORKSPACE_SELECTOR_NOT_FOUND)
+  const created = await holdInFlightWorktreeCreate('repo-1', '/workspace')
+  await expect(sleep(true)).rejects.toThrow(WORKSPACE_SELECTOR_NOT_FOUND)
+  created()
+  expect(running).toBe(true)
+
+  stops = false
+  await expect(sleep(true)).rejects.toThrow(WORKSPACE_SELECTOR_NOT_FOUND)
+  stops = true
+  await expect(sleep(true)).resolves.toMatchObject({
+    postStopVerified: true,
+    stoppedPtyIds: [ptyId]
+  })
+  expect(running).toBe(false)
 })
