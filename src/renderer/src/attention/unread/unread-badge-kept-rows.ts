@@ -46,6 +46,12 @@ export function createKeptUnreadRowCounter() {
   let lineage: UnreadBadgeLineage | null = null
   const shownByIdentity = new Map<string, boolean>()
   const keptByRepo = new Map<string, number>()
+  let total = 0
+
+  const forgetKept = (): void => {
+    keptByRepo.clear()
+    total = 0
+  }
 
   return ({
     previous,
@@ -63,10 +69,10 @@ export function createKeptUnreadRowCounter() {
     if (lineage && isLineageStale(previous, state, repoChanges)) {
       lineage = null
       shownByIdentity.clear()
-      keptByRepo.clear()
+      forgetKept()
     }
     if (hiddenUnreadByRepo.size === 0) {
-      keptByRepo.clear()
+      forgetKept()
       return 0
     }
     let staleRepoIds: Iterable<string>
@@ -91,11 +97,10 @@ export function createKeptUnreadRowCounter() {
     }
     for (const repoId of staleRepoIds) {
       const rows = hiddenUnreadByRepo.get(repoId) ?? NO_HIDDEN_UNREAD
-      keptByRepo.set(
-        repoId,
-        countUnreadRowsKeptByLineage(rows, lineage, scopeOf(), shownByIdentity)
-      )
+      const kept = countUnreadRowsKeptByLineage(rows, lineage, scopeOf(), shownByIdentity)
+      total += kept - (keptByRepo.get(repoId) ?? 0)
+      keptByRepo.set(repoId, kept)
     }
-    return [...keptByRepo.values()].reduce((sum, kept) => sum + kept, 0)
+    return total
   }
 }
