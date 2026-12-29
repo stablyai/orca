@@ -462,7 +462,7 @@
         "settingPath": "Ayarlar › Deneysel › Birleşik kenar çubuğu",
         "close": "Kapat",
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
-        "laterTitle": "İstediğiniz zaman deneyin"
+        "laterTitle": "İleti dizileri görünümünü istediğiniz zaman deneyin"
       }
     }
   },
@@ -17711,7 +17711,6 @@
               "loadFailedOnMachine": "{{machine}} üzerinden yüklenemedi: {{detail}}",
               "content": {
                 "755be805f6": "Yorum yok",
-                "751f7c6e5c": "Kaynak başına ilk 100 yorum gösteriliyor",
                 "94557d68e2": "Yorumlar",
                 "3fff651d32": "PR yorumu ekle",
                 "ea9fd5ed6a": "Konuşma başlat...",
@@ -17726,7 +17725,6 @@
                 "d3923d18fe": "Yoruma git",
                 "1abb17aac9": "Diğer",
                 "74c6885b8a": "Diğer yorum işlemleri",
-                "cbcc4ab3db": "İlk 100 kontrol gösteriliyor",
                 "0dca6bfab5": "Kontrol ayrıntılarını aç",
                 "991f50c7e4": "Yapılandırılmış kontrol yok",
                 "checksUnresolvedStripHint": "Bu kontroller geçti veya kaldı kararı olmadan tamamlandı.",
@@ -27183,6 +27181,9 @@
           "threads": "Düz ajan listesi",
           "workspaces": "Git worktree'ye göre gruplanmış ajanlar",
           "example": "Örnek",
+          "exampleRedirectTask": "Yönlendirme döngüsünü düzelt",
+          "exampleTestsTask": "Oturum açma testleri ekle",
+          "exampleThemeTask": "Tema renklerini güncelle",
           "done": "Bitti"
         }
       }
