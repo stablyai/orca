@@ -211,6 +211,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'printf \'%s\' "$(echo \'"\')"; echo "done"'
   ],
   [
+    'escaped backslash before a closing quote',
+    'linux',
+    ["printf '%s' 'first", "second' '\\\\'", 'ls'],
+    "printf '%s' 'first\nsecond' '\\\\'; ls"
+  ],
+  [
     'default text of a variable',
     'linux',
     ["printf '[%s]' \"${missing:-first", 'second}"', 'ls'],

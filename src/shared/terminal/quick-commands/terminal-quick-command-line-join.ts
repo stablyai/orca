@@ -85,7 +85,7 @@ function findOpenSyntax(
         if (char === "'") {
           open.pop()
           // Fish reads `\'` here as an escaped quote, so what follows may still be text.
-          if (inside === "'" && line[index - 1] === '\\') {
+          if (inside === "'" && ENDS_WITH_ESCAPE_RE.test(line.slice(0, index))) {
             recordedStarts = undefined
             onUnclearQuote?.()
           }
