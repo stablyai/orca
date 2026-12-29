@@ -5,6 +5,7 @@ import type {
   LinearSearchIssueSummary
 } from '../../../../shared/linear/agent-result-types'
 import { linearPriorityLabel } from '../../../../shared/linear/priority-label'
+import { COMMENT_AUTHOR_FIELDS, type RawCommentActors } from '../linear-comment-author'
 
 export type RawIssueResponse = {
   issue?: RawIssue | null
@@ -53,14 +54,13 @@ export type RawPageInfo = {
 export type RawCommentsResponse = {
   issue?: {
     comments?: {
-      nodes?: {
+      nodes?: (RawCommentActors & {
         id: string
         body?: string | null
         createdAt?: string | null
         updatedAt?: string | null
         parent?: { id?: string | null } | null
-        user?: RawUser | null
-      }[]
+      })[]
       pageInfo?: RawPageInfo
     } | null
   } | null
@@ -198,7 +198,7 @@ export const COMMENTS_QUERY = `
           createdAt
           updatedAt
           parent { id }
-          user { id displayName avatarUrl }
+          ${COMMENT_AUTHOR_FIELDS}
         }
         pageInfo { hasNextPage endCursor }
       }
