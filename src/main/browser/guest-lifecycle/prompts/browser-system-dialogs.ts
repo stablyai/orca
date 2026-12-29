@@ -4,7 +4,8 @@ import {
   BROWSER_AGENT_LEAD_QUERY_CHANNEL,
   BROWSER_PRINT_REFUSED_CHANNEL,
   BROWSER_PRINTS_HERE_CHANNEL,
-  BROWSER_SYSTEM_DIALOGS_PRELOAD_FILE
+  BROWSER_SYSTEM_DIALOGS_PRELOAD_FILE,
+  BROWSER_WINDOW_PROMPT_CHANNEL
 } from '#shared/browser/guest-lifecycle/browser-system-dialogs'
 import {
   STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
@@ -27,6 +28,7 @@ import {
   resolveBrowserRouteGuestPopupOpener
 } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import { browserManager } from '../manager/browser-manager'
+import { runBrowserWindowPrompt } from './browser-javascript-dialogs'
 import { cancelBrowserPasskeyRequests } from '../../webauthn/browser-passkey-requests'
 
 const PRELOAD_ID = 'orca-browser-system-dialogs'
@@ -78,6 +80,7 @@ export function listenForBrowserSystemDialogs(): void {
     const frame = event.senderFrame ?? null
     browserManager.control.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')
   })
+  ipcMain.on(BROWSER_WINDOW_PROMPT_CHANNEL, runBrowserWindowPrompt)
   browserManager.control.setAgentLeadListener((guestWebContentsId, led) => {
     // SSH route popups follow their opener's lead.
     const routePopups = listBrowserRouteGuestPopups().filter(

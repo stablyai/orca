@@ -2,6 +2,7 @@ import type {
   BrowserJavaScriptDialogAnswer,
   BrowserJavaScriptDialogPrompt
 } from '#shared/browser/prompts/browser-javascript-dialog'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   browserPagePromptOrigin,
   closeBrowserPagePrompts,
@@ -94,8 +95,15 @@ export function installBrowserJavaScriptDialogs(
   events.removeAllListeners('-run-dialog')
 
   const forget = (): void => {
-    if (openDialogs.delete(guestId)) {
-      closeBrowserPagePrompts(guest, 'javascript-dialog')
+    const open = openDialogs.get(guestId)
+    if (!open) {
+      return
+    }
+    openDialogs.delete(guestId)
+    closeBrowserPagePrompts(guest, 'javascript-dialog')
+    // Chromium has let go of its own dialogs, but a page in prompt() stays blocked until this reply.
+    if (open.dialog.type === 'prompt') {
+      open.callback(false, '')
     }
   }
 
@@ -137,5 +145,48 @@ export function installBrowserJavaScriptDialogs(
 
   events.on('-run-dialog', onRunDialog)
   events.on('-cancel-dialogs', forget)
+  // As Chromium does for its own dialogs, which don't include a prompt: a new page ends the question of the old one.
+  events.on('-ready-to-commit-navigation', ({ isMainFrame }: { isMainFrame: boolean }) => {
+    if (isMainFrame) {
+      forget()
+    }
+  })
   guest.once('destroyed', forget)
+}
+
+/** Where Chromium cuts the words of alert() and confirm(). */
+const DIALOG_TEXT_MAX = 10_240
+
+/**
+ * Whether the frame and all above it belong to the page's own site. Those share its thread, so none of
+ * them can go away while the page waits for an answer; one inside another site's frame could.
+ */
+function isOwnFrame(frame: Electron.WebFrameMain, pageOrigin: string): boolean {
+  return frame.origin === pageOrigin && (!frame.parent || isOwnFrame(frame.parent, pageOrigin))
+}
+
+/**
+ * The page's prompt() arrives over sync IPC, since Electron never opens one. It joins the page's
+ * alert and confirm; a page Orca doesn't own dialogs for keeps Electron's listener, which declines.
+ */
+export function runBrowserWindowPrompt(
+  event: Electron.IpcMainEvent,
+  message: unknown,
+  defaultText: unknown
+): void {
+  const { sender, senderFrame: frame } = event
+  // The page is blocked until it gets a reply, so every way out of the dialog has to call this.
+  const answer: RunDialogCallback = (accepted, text) => {
+    event.returnValue = accepted ? text : null
+  }
+  const info: RunDialogInfo = {
+    frame,
+    dialogType: 'prompt',
+    messageText: sliceAtCodeUnitLimit(String(message), DIALOG_TEXT_MAX),
+    defaultPromptText: sliceAtCodeUnitLimit(String(defaultText), DIALOG_TEXT_MAX)
+  }
+  const mayAsk = frame !== null && isOwnFrame(frame, sender.mainFrame.origin)
+  if (!mayAsk || !sender.emit('-run-dialog', info, answer)) {
+    answer(false, '')
+  }
 }
