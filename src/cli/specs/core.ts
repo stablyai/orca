@@ -99,6 +99,31 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     ],
     examples: ['orca worktree current', 'orca worktree current --json']
   },
+  {
+    path: ['worktree', 'checkpoint', 'get'],
+    summary: 'Read a workspace handoff and its current revision',
+    usage:
+      'orca worktree checkpoint get (--worktree <selector> | --series <id>) [--version <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'series', 'version']
+  },
+  {
+    path: ['worktree', 'checkpoint', 'set'],
+    summary: 'Append a workspace handoff or restore an earlier version',
+    usage:
+      'orca worktree checkpoint set --worktree <selector> --if-revision <headRevision> (--file <json> | --from-version <n>) [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'file', 'from-version', 'if-revision'],
+    notes: [
+      'Use get first, even for a new workspace. Supply a complete UTF-8 JSON card (64 KiB maximum).',
+      'History stays in the selected runtime profile after workspace removal.'
+    ]
+  },
+  {
+    path: ['worktree', 'checkpoint', 'history'],
+    summary: 'List versions or discover retained workspace histories',
+    usage:
+      'orca worktree checkpoint history (--worktree <selector> | --series <id> | --all) [--limit <1-100>] [--before <cursor>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'series', 'all', 'limit', 'before']
+  },
   WORKTREE_CREATE_COMMAND_SPEC,
   WORKTREE_SET_COMMAND_SPEC,
   {

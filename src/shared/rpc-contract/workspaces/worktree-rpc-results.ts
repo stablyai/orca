@@ -1,3 +1,4 @@
+import type { CheckpointRead, CheckpointHistory, CheckpointReceipt } from './worktree-checkpoint'
 import type { WorkspaceSleepOutcome } from '../../workspace/lifecycle/workspace-sleep'
 import type { WorkspaceStatusWarning } from '../../workspace/status/workspace-status-warning'
 import type {
@@ -96,6 +97,9 @@ export type WorktreeRpcResults = {
   'worktree.rm': RuntimeWorktreeRemoveResult
   'worktree.runApprovedSetup': RunApprovedWorktreeSetupResult
   'worktree.set': { worktree: WorktreeWithLineage; warnings?: WorkspaceStatusWarning[] }
+  'worktree.checkpoint.get': CheckpointRead
+  'worktree.checkpoint.set': CheckpointReceipt
+  'worktree.checkpoint.history': CheckpointHistory
   'worktree.show': { worktree: ShownWorktree; botOwned?: true }
   /** A host before v1.4.239 names only the workspace, as does any host that answers on acceptance. */
   'worktree.sleep': { worktreeId: string } & Partial<WorkspaceSleepOutcome>

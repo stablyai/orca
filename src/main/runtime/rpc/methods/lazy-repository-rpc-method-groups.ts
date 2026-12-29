@@ -32,6 +32,11 @@ export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
     ])
     return PAIRED_SERVER_ASKS_METHODS
   }),
+  group(
+    ['worktree.checkpoint.'],
+    async () =>
+      (await import('./workspaces/worktree-checkpoint-methods')).WORKTREE_CHECKPOINT_METHODS
+  ),
   group(['reference.'], async () => (await import('./reference/reference')).REFERENCE_METHODS),
   group(
     [],

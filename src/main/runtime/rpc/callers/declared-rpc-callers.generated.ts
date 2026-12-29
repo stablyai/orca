@@ -1503,6 +1503,9 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'worktree.autoName.dismiss': CALLERS_9,
   'worktree.autoName.retry': CALLERS_9,
   'worktree.autoName.wait': CALLERS_9,
+  'worktree.checkpoint.get': CALLERS_0,
+  'worktree.checkpoint.history': CALLERS_0,
+  'worktree.checkpoint.set': CALLERS_0,
   'worktree.create': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'activatesOnlyForCaller' }
