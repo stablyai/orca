@@ -254,7 +254,7 @@ describe('startup hydration baseline and host chat label oracle', () => {
     try {
       seedHydratedMainOwnedSessionBaselines(
         { [LOCAL_EXECUTION_HOST_ID]: hydratedSession },
-        () => true
+        store.getState()
       )
 
       // User updates a browser tab label in wtA before the write gate opens.

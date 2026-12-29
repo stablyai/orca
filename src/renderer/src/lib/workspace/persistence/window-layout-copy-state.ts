@@ -12,7 +12,8 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { PartitionSaveIndex } from './partition-save-index'
+import type { AppState } from '../../../store/types'
+import { PartitionSaveIndex, SEAM_WORKSPACE_KEYED_FIELDS } from './partition-save-index'
 import {
   patchUnifiedTabsWithHostDrawnChatLabels,
   type DrawnChatLabelPatch
@@ -35,15 +36,6 @@ export const unsettledViewHosts = new Set<ExecutionHostId>()
 export const emptiedViewHosts = new Set<ExecutionHostId>()
 // Hosts seeded from `session:get` before their first post-hydration save (absent workspaces must not clear main's views).
 export const seededInitialViewHosts = new Set<ExecutionHostId>()
-
-const WORKSPACE_LAYOUT_FIELDS = [
-  'tabsByWorktree',
-  'unifiedTabs',
-  'tabGroups',
-  'tabGroupLayouts',
-  'openFilesByWorktree',
-  'browserTabsByWorktree'
-] as const satisfies readonly (keyof WorkspaceSessionState)[]
 
 export function hasWindowLayoutCopy(hostId: ExecutionHostId): boolean {
   return windowLayoutCopies.has(hostId)
@@ -132,26 +124,34 @@ export function runWithSessionWriteHydrationBaseline(apply: () => void): void {
   }
 }
 
+type HydratedWindow = Pick<
+  AppState,
+  'tabsByWorktree' | 'unifiedTabsByWorktree' | 'browserTabsByWorktree' | 'openFiles'
+>
+
 /** The saved session without the layout of workspaces hydration left out: the window has no view of those to report. */
 function onlyHeldLayout(
   session: WorkspaceSessionState,
-  holdsWorkspace: (key: string) => boolean
+  window: HydratedWindow
 ): WorkspaceSessionState {
+  const withFiles = new Set(window.openFiles.map((file) => file.worktreeId))
+  const isHeld = (key: string): boolean =>
+    withFiles.has(key) ||
+    [window.tabsByWorktree, window.unifiedTabsByWorktree, window.browserTabsByWorktree].some(
+      (tabs) => (tabs[key]?.length ?? 0) > 0
+    )
   const held = { ...session }
-  for (const field of WORKSPACE_LAYOUT_FIELDS) {
+  for (const field of SEAM_WORKSPACE_KEYED_FIELDS) {
     const entries = Object.entries(session[field] ?? {})
-    Reflect.set(held, field, Object.fromEntries(entries.filter(([key]) => holdsWorkspace(key))))
+    Reflect.set(held, field, Object.fromEntries(entries.filter(([key]) => isHeld(key))))
   }
   return held
 }
 
-/**
- * Seed acknowledged entries, window layout copies, and the write-subscriber baseline after startup hydration.
- * `holdsWorkspace`: whether hydration drew the workspace in this window.
- */
+/** Seed acknowledged entries, window layout copies, and the write-subscriber baseline after startup hydration. */
 export function seedHydratedMainOwnedSessionBaselines(
   sessionsByHost: Partial<Record<ExecutionHostId, WorkspaceSessionState>> | undefined,
-  holdsWorkspace: (key: string) => boolean
+  window: HydratedWindow
 ): void {
   for (const [hostId, rawSession] of Object.entries(sessionsByHost ?? {})) {
     if (!rawSession) {
@@ -159,7 +159,7 @@ export function seedHydratedMainOwnedSessionBaselines(
     }
     const parsedHostId = parseExecutionHostId(hostId)?.id ?? LOCAL_EXECUTION_HOST_ID
     windowAcknowledgedSessionEntries.seed(parsedHostId, rawSession)
-    seedWindowLayoutCopy(parsedHostId, onlyHeldLayout(rawSession, holdsWorkspace))
+    seedWindowLayoutCopy(parsedHostId, onlyHeldLayout(rawSession, window))
   }
   runWithSessionWriteHydrationBaseline(() => {})
 }

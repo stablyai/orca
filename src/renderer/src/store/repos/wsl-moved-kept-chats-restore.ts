@@ -1,6 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { AppStoreGet } from '../types'
 import { withoutWslMovedLocalRows } from './wsl-moved-local-session-rows'
 import { movedProjectForKey } from './wsl-moved-projects'
@@ -29,8 +30,8 @@ function startupSessionHydrated(): Promise<void> {
       resolve()
       return
     }
-    const stop = useAppStore.subscribe((state) => {
-      if (state.startupSessionHydrated) {
+    const stop = subscribeAppStoreKeys(['startupSessionHydrated'], () => {
+      if (useAppStore.getState().startupSessionHydrated) {
         stop()
         resolve()
       }

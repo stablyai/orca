@@ -49,22 +49,10 @@ export function hydrateStartupSessionStores(
       actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
       seedHydratedMainOwnedSessionBaselines(
         sessionRead.hydratedMainOwnedSessionsByHost,
-        workspacesHeldNow()
+        useAppStore.getState()
       )
       layoutStreams.startHydratedWorkspaceLayoutStreams()
     })
   )
   useAppStore.setState({ startupSessionHydrated: true })
-}
-
-/** Whether the window holds any tab or file of a workspace, as of now. */
-function workspacesHeldNow(): (key: string) => boolean {
-  const { tabsByWorktree, unifiedTabsByWorktree, browserTabsByWorktree, openFiles } =
-    useAppStore.getState()
-  const withFiles = new Set(openFiles.map((file) => file.worktreeId))
-  return (key) =>
-    withFiles.has(key) ||
-    [tabsByWorktree, unifiedTabsByWorktree, browserTabsByWorktree].some(
-      (tabs) => (tabs[key]?.length ?? 0) > 0
-    )
 }

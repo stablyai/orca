@@ -429,14 +429,22 @@ describe('sparse window saves on a main-owned layout', () => {
     stored.unifiedTabs![leftOut]!.find((tab) => tab.contentType === 'editor')!.label = 'src/app.ts'
     stored.openFilesByWorktree![leftOut]![0]!.dirtyDraftContent = 'not saved yet'
     forgetWindowLayoutCopies()
-    seedHydratedMainOwnedSessionBaselines({ [host]: stored }, (ws) => ws !== leftOut)
-
-    // The window sends the tab fields without the workspace, but not yet its terminal rows.
     const slice: WorkspaceSessionPatch = {}
     for (const field of ['unifiedTabs', 'tabGroups', 'openFilesByWorktree'] as const) {
       const entries = Object.entries(stored[field]!).filter(([ws]) => ws !== leftOut)
       Reflect.set(slice, field, structuredClone(Object.fromEntries(entries)))
     }
+    seedHydratedMainOwnedSessionBaselines(
+      { [host]: stored },
+      {
+        tabsByWorktree: {},
+        unifiedTabsByWorktree: slice.unifiedTabs!,
+        browserTabsByWorktree: {},
+        openFiles: []
+      }
+    )
+
+    // The window sends the tab fields without the workspace, but not yet its terminal rows.
     const diff = windowAcknowledgedSessionEntries.diff(host, slice)
     const { patch, view } = entriesWithMainOwnedView(host, slice, diff.patch)
     const args = applyWorkspaceSessionEntriesPatch(stored, patch)
