@@ -140,11 +140,11 @@ describe("a person's Sleep that overlaps a finished worker's release", () => {
       stoppedPtyIds: [],
       records: []
     })
-  const sleepEnded = () =>
+  const sleepEnded = (slept = true) =>
     followWorkspaceSleep({
       worktreeId: WT,
       phase: 'ended',
-      slept: true,
+      slept,
       stoppedPtyIds: [],
       records: []
     })
@@ -166,15 +166,15 @@ describe("a person's Sleep that overlaps a finished worker's release", () => {
       releaseStarted()
     }
     for (const end of ends === 'release first'
-      ? [() => releaseEnded(false), sleepEnded]
-      : [sleepEnded, () => releaseEnded(false)]) {
+      ? [() => releaseEnded(false), () => sleepEnded()]
+      : [() => sleepEnded(), () => releaseEnded(false)]) {
       await end()
       expect(useAppStore.getState().activeWorktreeId).toBeNull()
     }
     expect(hasWorktreeSleepIntent(WT)).toBe(true)
   })
 
-  it('leaves no pane marked asleep by the replaced release', async () => {
+  function openLateTerminal(): string {
     const tab = makeTab('tab-late', 'pty-late', 0)
     const leafId = '11111111-1111-4111-8111-111111111111'
     useAppStore.setState({
@@ -185,7 +185,11 @@ describe("a person's Sleep that overlaps a finished worker's release", () => {
         [tab.id]: { root: { type: 'leaf', leafId }, activeLeafId: leafId, expandedLeafId: null }
       }
     })
-    const paneKey = makePaneKey(tab.id, leafId)
+    return makePaneKey(tab.id, leafId)
+  }
+
+  it('leaves no pane marked asleep by the replaced release', async () => {
+    const paneKey = openLateTerminal()
 
     followWorkspaceSleep({ ...release, phase: 'started' })
     expect(isPaneSleepingInView(paneKey)).toBe(true)
@@ -194,5 +198,27 @@ describe("a person's Sleep that overlaps a finished worker's release", () => {
     await sleepEnded()
 
     expect(isPaneSleepingInView(paneKey)).toBe(false)
+  })
+
+  it('leaves no pane marked asleep in a tab window when both sleeps fail', async () => {
+    vi.stubGlobal('window', { api: { ownership: { windowKey: 'win-tabs', windowKind: 'tab' } } })
+    const paneKey = openLateTerminal()
+
+    followWorkspaceSleep({ ...release, phase: 'started' })
+    followWorkspaceSleep({ worktreeId: WT, phase: 'started' })
+    expect(isPaneSleepingInView(paneKey)).toBe(true)
+    await releaseEnded(false)
+    await sleepEnded(false)
+
+    expect(isPaneSleepingInView(paneKey)).toBe(false)
+  })
+
+  it('keeps a stopped pane marked asleep over a second Sleep in a tab window', () => {
+    vi.stubGlobal('window', { api: { ownership: { windowKey: 'win-tabs', windowKind: 'tab' } } })
+    const paneKey = openLateTerminal()
+    followWorkspaceSleep({ worktreeId: WT, phase: 'started' })
+    useAppStore.setState({ ptyIdsByTabId: { 'tab-late': [] } })
+    followWorkspaceSleep({ worktreeId: WT, phase: 'started' })
+    expect(isPaneSleepingInView(paneKey)).toBe(true)
   })
 })

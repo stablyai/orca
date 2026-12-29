@@ -121,8 +121,8 @@ export function followWorkspaceSleep(
     const previous = followed.get(worktreeId)
     previous?.stopWatchingReopen()
     previous?.settle({ failed: true, stoppedPtyIds: [] })
-    if (!staysShown) {
-      previous?.paneKeysInView.forEach((paneKeys) => paneKeys.forEach(clearPaneSleepingInView))
+    if (previous?.byRelease) {
+      previous.paneKeysInView.forEach((paneKeys) => paneKeys.forEach(clearPaneSleepingInView))
     }
     const wasActive = !staysShown && isActive
     const selectionBeforeSleep = wasActive ? captureWorkspaceSelection(state) : null
