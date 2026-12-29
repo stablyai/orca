@@ -261,7 +261,7 @@ export function useFileExplorerInlineInput({
                 cancelScrollFocusFrame()
                 scrollRef.current?.focus()
               }
-              openFile(
+              await openFile(
                 {
                   filePath: fullPath,
                   relativePath: worktreePath ? fullPath.slice(worktreePath.length + 1) : name,
