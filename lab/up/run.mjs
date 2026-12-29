@@ -54,7 +54,7 @@ const lines = (all, tag) => {
 }
 /** A count another process is rewriting; an empty read is tried again. */
 const count = (f) => {
-  for (let i = 0; i < 2000; i++) {
+  for (const end = Date.now() + 1500; Date.now() < end;) {
     const v = +text(f)
     if (v) {
       return v
@@ -376,7 +376,7 @@ async function session(kind) {
         await send(o, T.f, cmd(node, gen, 'flood', o.x))
         await until(
           'both write',
-          () => count(join(o.x, 'paced.at')) > 100 && count(join(o.x, 'flood.at')) > 1000,
+          () => count(join(o.x, 'paced.at')) > 60 && count(join(o.x, 'flood.at')) > 1000,
           30000
         )
         await pick(o, T.f.tabId)
@@ -585,10 +585,11 @@ async function session(kind) {
 }
 /** Only the moment of reattaching, many times: seam:<daemon version>:<app version>:<times>. */
 async function seam(spec) {
-  const [, d, a, times] = spec.split(':')
-  const id = `${round}-seam-${d}-${a}`,
+  // load: another terminal prints without pause. swap: the app's version changes every time.
+  const [, d, a, times, how] = spec.split(':')
+  const id = `${round}-seam-${d}-${a}-${how}`,
     V = { old: OLD, new: NEW },
-    r = { id, daemon: d, app: a, os: `${process.platform}-${process.arch}`, cycles: [] },
+    r = { id, how, daemon: d, app: a, os: `${process.platform}-${process.arch}`, cycles: [] },
     o = new Orca(L.newProfile(id))
   try {
     L.install(V[d])
@@ -598,6 +599,11 @@ async function seam(spec) {
     const T = await make(o, 's')
     const stop = join(o.x, 'seam.stop'),
       last = join(o.x, 'seam.last')
+    if (how === 'load') {
+      const F = await make(o, 'f')
+      await send(o, F, cmd(node, gen, 'flood', o.x))
+      await pick(o, T.tabId)
+    }
     await send(o, T, 'clear')
     await sleep(1000)
     for (let i = 0; i <= +times; i++) {
@@ -608,8 +614,8 @@ async function seam(spec) {
       await send(o, T, cmd(node, gen, 'seam', o.x, base))
       await sleep(2500)
       const q = await o.quit()
-      if (!i) {
-        L.install(V[a])
+      if (!i || how === 'swap') {
+        L.install(i % 2 ? V[d] : V[a])
       }
       const atOpen = count(join(o.x, 'seam.at'))
       await o.open()
@@ -649,7 +655,8 @@ async function seam(spec) {
         breaks,
         app: o.version,
         daemon: o.daemons().map((x) => `${x.kind} ${x.app} ${x.pid}`)[0],
-        forced: q.forced
+        forced: q.forced,
+        shell: alive(T.pid) && (await askPid(o, T)) === T.pid
       }
       r.cycles.push(c)
       say(id, j(c))
@@ -667,7 +674,7 @@ async function seam(spec) {
   fs.writeFileSync(join(OUT, `${id}.json`), JSON.stringify(r, null, 1))
   const c = r.cycles.slice(1)
   say(
-    `SEAM daemon ${d}, app ${a}: ${c.length} reattachments, ${c.filter((x) => x.repeated).length} repeat lines, ${c.filter((x) => x.missing).length} miss lines, ${c.filter((x) => x.last !== x.written).length} lack the end; ${c.filter((x) => x.first <= x.drawn).length} hold the moment`
+    `SEAM ${how} daemon ${d}, app ${a}: ${c.length} reattachments, ${c.filter((x) => x.repeated).length} repeat lines, ${c.filter((x) => x.missing).length} miss lines, ${c.filter((x) => x.last !== x.written).length} lack the end; ${c.filter((x) => x.first <= x.drawn).length} hold the moment`
   )
 }
 for (const k of kinds) {

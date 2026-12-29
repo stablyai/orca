@@ -43,7 +43,7 @@ jobs:
             R=stablyai/orca; [ $v = $NEW ] && R=stablyai/orca-hourly; D=$L/dl/$v; mkdir -p $D
             case $RUNNER_OS in
               Windows) gh release download v$v -R $R -p orca-windows-setup.exe -D $D ;;
-              macOS) S=$([ $RUNNER_ARCH = ARM64 ] && echo -arm64 || true); gh release download v$v -R $R -p "Orca-$v$S-mac.zip" -O $D/app.zip ;;
+              macOS) S=$([ $RUNNER_ARCH = ARM64 ] && echo -arm64 || true); gh release download v$v -R $R -p "Orca-$v$S-mac.zip" -O $D/app.zip; ditto -x -k $D/app.zip $D ;;
               Linux) gh release download v$v -R $R -p "orca-ide_${v}_amd64.deb" -O $D/app.deb ;;
             esac
           done

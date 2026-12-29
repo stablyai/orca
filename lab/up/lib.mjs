@@ -101,7 +101,8 @@ export const install = (v) => {
     r = sh(join(LAB, 'dl', v, 'orca-windows-setup.exe'), ['/S'])
   } else if (MAC) {
     fs.rmSync(APP, { recursive: true, force: true })
-    r = sh('/usr/bin/ditto', ['-x', '-k', join(LAB, 'dl', v, 'app.zip'), '/Applications'])
+    // Unpacked beforehand, as the updater does; putting it in place is then quick.
+    r = sh('/bin/cp', ['-Rc', join(LAB, 'dl', v, 'Orca.app'), '/Applications/'])
   } else {
     r = sh('sudo', ['rsync', '-a', '--delete', `/pkg/${v}/`, '/opt/Orca/'])
   }

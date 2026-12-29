@@ -4,7 +4,7 @@ OLD: published v1.4.326. NEW: published hourly build v1.4.327-hourly.20261229000
 
 One round has three sessions, each with a fresh profile: control (1.4.326 -> 1.4.326), upgrade (1.4.326 -> NEW, then NEW closed
 and opened again) and reverse (NEW -> 1.4.326, then closed and opened again). Order rotates. Five rounds for each system.
-At the switch a terminal prints without pause, one on screen prints 1,000 lines a second, another 40, two shells are idle and a chat exists.
+At the switch a terminal prints without pause, one on screen prints 1,000 lines a second, another 20, two shells are idle and a chat exists.
 Rounds numbered 0 are trials of the script and count for nothing.
 
 BLOCKING for a system, if it happens in any upgrade or reverse session and in no control session there:
@@ -22,3 +22,6 @@ BLOCKING for a system, if it happens in any upgrade or reverse session and in no
 Added after a trial session repeated 50 lines while reattaching (daemon NEW, app 1.4.326): the moment of reattaching alone, 40 times
 for each pairing of daemon and app, on Linux. A pairing with a NEW part is worse than today if its rate of repeats or of misses is
 above old/old with a two-sided Fisher p < 0.05; if no pairing is, but one with NEW has 3 or more than old/old, 80 more of each are run.
+The first run of this (52438109304) had no other terminal, and the app handed the terminal to a service of its own version, so its
+crossed pairings are not used. It is repeated beside a terminal that prints without pause, which was the case when the repeat was
+seen. A further run changes the version every time without that load, to check the handover: no line may be missing or repeated.

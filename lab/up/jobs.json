@@ -1,9 +1,10 @@
 {
-  "note": "rates for the moment of reattaching, daemon and app of either version",
+  "note": "the moment of reattaching beside a terminal that prints without pause; and with the version changing every time",
   "jobs": [
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:old:40" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:new:40" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:old:40" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:new:40" }
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:old:40:load" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:new:40:load" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:old:40:load" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:new:40:load" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:new:40:swap" }
   ]
 }

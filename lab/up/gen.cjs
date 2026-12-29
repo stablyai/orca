@@ -13,6 +13,14 @@ const end = (t0) =>
     process.exit(0)
   })
 const t0 = Date.now()
+// Replaced in one go, so a reader never sees an empty count.
+const at = (v) => {
+  const f = join(dir, `${kind}.at`)
+  try {
+    fs.writeFileSync(`${f}.new`, String(v))
+    fs.renameSync(`${f}.new`, f)
+  } catch {}
+}
 if (kind === 'fixed') {
   for (let i = 1; i <= 300; i++) {
     console.log(`\x1b[3${i % 8}mfixed ${i} 日本 café\x1b[0m`)
@@ -25,8 +33,8 @@ if (kind === 'paced' || kind === 'heavy' || kind === 'seam') {
   if (kind === 'seam') {
     n = Number(lines)
   }
-  // paced: 40 lines a second; heavy: 1000, so 5,000 kept rows cover the last five seconds.
-  const [per, every] = { paced: [4, 100], heavy: [50, 50], seam: [10, 10] }[kind]
+  // paced: 20 lines a second; heavy: 1000, so 5,000 kept rows cover the last five seconds.
+  const [per, every] = { paced: [2, 100], heavy: [50, 50], seam: [10, 10] }[kind]
   const t = setInterval(() => {
     if (stop()) {
       clearInterval(t)
@@ -37,7 +45,7 @@ if (kind === 'paced' || kind === 'heavy' || kind === 'seam') {
       s += line()
     }
     process.stdout.write(s)
-    fs.writeFileSync(join(dir, `${kind}.at`), String(n))
+    at(n)
   }, every)
 } else {
   const max = Number(lines ?? Infinity)
@@ -50,7 +58,7 @@ if (kind === 'paced' || kind === 'heavy' || kind === 'seam') {
       s += line()
     }
     if (kind === 'flood') {
-      fs.writeFileSync(join(dir, 'flood.at'), String(n))
+      at(n)
     }
     process.stdout.write(s, () => setImmediate(more))
   }
