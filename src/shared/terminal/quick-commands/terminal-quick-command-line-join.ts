@@ -48,8 +48,9 @@ const BEFORE_ARRAY_RE =
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
 
-// `<<EOF`, `<<-'EOF'` or `<<\EOF`, but not `<<<`.
-const HERE_DOCUMENT_START_RE = /<<(?<!<<<)(?!<)(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\?([\w.-]+))/y
+// `<<EOF`, `<<-'EOF'` or `<<E\OF`, but not `<<<`.
+const HERE_DOCUMENT_START_RE =
+  /<<(?<!<<<)(?!<)(-?)[ \t]*((?:\\.|'[^']*'|"[^"]*"|[^\s\\'"`;&|<>()])+)/y
 
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 // A line break inside `${name:-text}` is text too.
@@ -69,10 +70,12 @@ function findOpenSyntax(
   const open: string[] = []
   let recordedStarts = commentStarts
   let hereDocumentEnd = -1
+  let continuesOnNextLine = false
   return lines.map((line, lineIndex) => {
-    if (lineIndex <= hereDocumentEnd) {
+    if (lineIndex <= hereDocumentEnd && !continuesOnNextLine) {
       return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
     }
+    continuesOnNextLine = false
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
     )
@@ -103,6 +106,7 @@ function findOpenSyntax(
         }
       } else if (char === '\\') {
         index += 1
+        continuesOnNextLine = index === line.length
       } else if (char === '"' || char === '`') {
         if (inside === char) {
           open.pop()
@@ -143,13 +147,14 @@ function findOpenSyntax(
       ) {
         open.push('[[')
         index += 1
-      } else if (char === '<' && !(inside === '(' && open.at(-2) === '(')) {
+      } else if (char === '<' && !open.includes('((')) {
         // Inside `((`, `<<` shifts a number. A second here-document starts below the first.
         const after = Math.max(lineIndex, hereDocumentEnd)
         hereDocumentEnd = findHereDocumentEnd(lines, after, line, index) ?? hereDocumentEnd
       } else if (char === '(') {
         // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
-        open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : '(')
+        const group = line[index - 1] === '(' ? '((' : '('
+        open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : group)
       } else if (char === ')' && inside !== 'case') {
         open.pop()
       }
@@ -167,9 +172,18 @@ function findHereDocumentEnd(
 ): number | undefined {
   HERE_DOCUMENT_START_RE.lastIndex = index
   const start = HERE_DOCUMENT_START_RE.exec(line)
-  const word = start?.[2] ?? start?.[3] ?? start?.[4]
+  if (!start) {
+    return undefined
+  }
+  const [, indented, word] = start
+  const closingLine = word.replace(/\\(.)|['"]/g, '$1')
+  const isQuoted = closingLine !== word
   const end = lines.findIndex(
-    (text, at) => at > after && (start?.[1] ? text.replace(/^\t+/, '') : text) === word
+    (text, at) =>
+      at > after &&
+      (indented ? text.replace(/^\t+/, '') : text) === closingLine &&
+      // Without quotes, a `\` before it makes this line part of the text.
+      (isQuoted || !ENDS_WITH_ESCAPE_RE.test(lines[at - 1]))
   )
   return end === -1 ? undefined : end
 }
@@ -183,9 +197,12 @@ export function readHereDocumentScript(
   hostPlatform: NodeJS.Platform | undefined,
   shellFamily?: AgentStartupShell
 ): string | null {
-  const isPosixHost = isPosixShell(hostPlatform, shellFamily)
-  return isPosixHost && findOpenSyntax(lines, undefined, true).includes('<<')
-    ? stripHashComments(lines, false, true).join('\n')
+  if (!isPosixShell(hostPlatform, shellFamily)) {
+    return null
+  }
+  const commentStarts: number[] = []
+  return findOpenSyntax(lines, commentStarts, true).includes('<<')
+    ? lines.map((line, index) => line.slice(0, commentStarts[index])).join('\n')
     : null
 }
 

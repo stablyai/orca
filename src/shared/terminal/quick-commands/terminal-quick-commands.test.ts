@@ -407,6 +407,19 @@ it('keeps the lines of a script with a here-document, and the text in it', () =>
   expect(run(false)).not.toContain('\n')
 })
 
+it.each([
+  ["cat <<E'OF'\n# one\nE\n# two\nEOF\nls"],
+  ["cat <<''\n# one\n\nls"],
+  ['cat <<A && \\\n  cat <<B\none\nA\n# two\nB\nls'],
+  ['cat <<EOF\none\\\nEOF\n# two\nEOF\nls'],
+  ['( (cat <<EOF\n# one\nEOF\n) )\nls']
+])('finds where the text of a here-document ends: %j', (command) => {
+  expect(
+    flattenTerminalQuickCommand({ id: 'id', label: 'Label', command, appendEnter: true }, 'darwin')
+      .command
+  ).toBe(command)
+})
+
 it('strips a trailing `#` comment only when the shell supports `#` comments', () => {
   const run = (hostPlatform: NodeJS.Platform | undefined, shellFamily?: AgentStartupShell) =>
     flattenTerminalQuickCommand(
