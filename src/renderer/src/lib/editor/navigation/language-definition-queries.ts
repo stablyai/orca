@@ -241,7 +241,7 @@ export const CSHARP_DEFINITIONS = `
   (interface_declaration name: (identifier) @name)
   (enum_declaration name: (identifier) @name)
   (record_declaration name: (identifier) @name)
-  (record_declaration (parameter_list (parameter name: (identifier) @outline_name)))
+  (record_declaration (parameter_list [(parameter name: (identifier) @outline_name) name: (identifier) @outline_name]))
   (delegate_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
   (local_function_statement name: (identifier) @outline_name)

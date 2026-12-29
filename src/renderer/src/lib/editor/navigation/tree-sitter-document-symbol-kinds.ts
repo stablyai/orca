@@ -3,8 +3,8 @@ import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 
 export function resolveDeclarationNode(captureNode: Node): Node {
   let current = captureNode.parent ?? captureNode
-  // TypeScript shorthand enum members (`enum E { A, B }`) hang their name directly off `enum_body`.
-  if (current.type === 'enum_body') {
+  // TypeScript shorthand enum members (`enum E { A, B }`) hang their name directly off `enum_body`, and C# `params` record components off `parameter_list`.
+  if (current.type === 'enum_body' || current.type === 'parameter_list') {
     return captureNode
   }
   // Walk up from destructuring patterns (`const { a } = obj`) to the enclosing `variable_declarator`.
@@ -122,6 +122,7 @@ export function isClassFieldDeclarator(decl: Node): boolean {
     decl.type === 'optional_parameter' ||
     decl.type === 'formal_parameter' ||
     decl.type === 'parameter' ||
+    (decl.type === 'identifier' && decl.parent?.type === 'parameter_list') ||
     (decl.type === 'variable_declarator' &&
       (decl.parent?.type === 'field_declaration' ||
         decl.parent?.type === 'spread_parameter' ||
