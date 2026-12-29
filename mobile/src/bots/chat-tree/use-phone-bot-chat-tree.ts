@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import * as z from 'zod'
 import {
   orderBotChats,
@@ -15,11 +15,34 @@ import {
   BotChatTreeReadSchema
 } from '../../../../src/shared/bots/chat-tree/bot-chat-tree-schema'
 import type { BotChatSearchAsk } from '../../../../src/shared/bots/chats/use-bot-chat-search'
-import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
+import { startUnrefTimeout } from '../../../../src/shared/timers/unref-timeout'
+import {
+  type HostMethodReply,
+  readHostMethodReply
+} from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
+
+const REPLY_POLL_MS = 3000
+const REPLY_POLL_MAX_MS = 12_000
+const REPLY_RETRY_MAX_MS = 30_000
+const BACKGROUND_REPLY_POLL_MS = 30_000
+
+function minimumReplyPollMs(chats: readonly BotChatTreeChat[]): number {
+  let minimum = 0
+  for (const chat of chats) {
+    if (chat.live !== 'replying') {
+      continue
+    }
+    if (!chat.waitsOnBackground) {
+      return REPLY_POLL_MS
+    }
+    minimum = BACKGROUND_REPLY_POLL_MS
+  }
+  return minimum
+}
 
 const botChatSearchRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -40,6 +63,18 @@ export const botChatTreeRead = bindDeferredRpcOperation(
     read: rpcResultVariant('bot-chat-tree', z.unknown().pipe(BotChatTreeReadSchema))
   })
 )
+
+async function readTree(
+  client: RpcClient,
+  botId: string
+): Promise<HostMethodReply<BotChatTreeRead>> {
+  try {
+    const reply = await botChatTreeRead.request(client, { botId })
+    return readHostMethodReply(reply, botChatTreeRead.interpret)
+  } catch {
+    return { kind: 'failed' }
+  }
+}
 
 export type PhoneBotChatTree = {
   currentReads: number | null
@@ -67,15 +102,15 @@ export function usePhoneBotChatTree({
   botId,
   showing,
   reads = 0,
-  watch
+  followReplies
 }: {
   client: RpcClient | null
   botId: string
   showing: boolean
   /** The route's read count: each botsChanged, reconnect or foreground read reads this too. */
   reads?: number
-  /** Pages without a route-wide read counter can follow the bot directly. */
-  watch?: (client: RpcClient, botId: string, read: () => Promise<void>) => () => void
+  /** Shared agents can read their chats but do not get bot change events. */
+  followReplies?: boolean
 }): PhoneBotChatTree {
   // `tree: undefined` until the host answers; null when its first read failed.
   const [read, setRead] = useState<{
@@ -106,11 +141,20 @@ export function usePhoneBotChatTree({
     setAttempt((count) => count + 1)
   }, [])
 
+  const onScreen = useEffectEvent(() => read)
+  const inFlight = useRef<{
+    client: RpcClient
+    botId: string
+    request: ReturnType<typeof readTree>
+  } | null>(null)
   useEffect(() => {
     if (!showing || !client) {
       return
     }
     let current = true
+    let nextRead: ReturnType<typeof startUnrefTimeout> | undefined
+    let delay = REPLY_POLL_MS
+    let minimumDelay: number | undefined
     // A failed read keeps what shows; a first one that fails says so.
     const settleFailed = () =>
       setRead((shown) =>
@@ -119,35 +163,57 @@ export function usePhoneBotChatTree({
           : { botId, tree: null, client, reads, attempt, failed: true }
       )
     const refresh = async () => {
-      try {
-        const reply = await botChatTreeRead.request(client, { botId })
-        const answer = readHostMethodReply(reply, botChatTreeRead.interpret)
-        if (!current) {
+      // A shared page can return while its last read is still on the wire.
+      const previous = inFlight.current
+      if (previous?.client === client && previous.botId === botId) {
+        await previous.request
+      }
+      if (!current) {
+        return
+      }
+      const request = readTree(client, botId)
+      if (followReplies !== undefined) {
+        inFlight.current = { client, botId, request }
+      }
+      const answer = await request
+      if (inFlight.current?.request === request) {
+        inFlight.current = null
+      }
+      if (!current) {
+        return
+      }
+      const shown = onScreen()
+      let tree = shown.botId === botId && shown.client === client ? shown.tree : undefined
+      if (answer.kind === 'answered') {
+        tree = answer.value
+        const next = { botId, tree, client, reads, attempt, failed: false }
+        if (shown.client === client && areStructurallyEqual(shown, next)) {
+          delay = Math.min(delay * 2, REPLY_POLL_MAX_MS)
+        } else {
+          setRead(next)
+          delay = REPLY_POLL_MS
+          minimumDelay = undefined
+        }
+      } else {
+        delay = Math.min(delay * 2, REPLY_RETRY_MAX_MS)
+      }
+      if (followReplies && answer.kind !== 'unavailable' && tree) {
+        minimumDelay ??= minimumReplyPollMs(tree.chats)
+        if (minimumDelay > 0) {
+          nextRead = startUnrefTimeout(refresh, Math.max(delay, minimumDelay))
           return
         }
-        if (answer.kind === 'answered') {
-          const next = { botId, tree: answer.value, client, reads, attempt, failed: false }
-          setRead((shown) =>
-            shown.client === client && areStructurallyEqual(shown, next) ? shown : next
-          )
-        } else {
-          settleFailed()
-        }
-      } catch {
-        if (current) {
-          settleFailed()
-        }
+      }
+      if (answer.kind !== 'answered') {
+        settleFailed()
       }
     }
-    const stop = watch?.(client, botId, refresh)
-    if (!watch) {
-      void refresh()
-    }
+    void refresh()
     return () => {
       current = false
-      stop?.()
+      nextRead?.cancel()
     }
-  }, [client, botId, showing, reads, attempt, watch])
+  }, [client, botId, showing, reads, attempt, followReplies])
 
   const tree = read.botId === botId ? read.tree : undefined
   const byChat = pages.botId === botId ? pages.byChat : null

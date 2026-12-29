@@ -7,6 +7,7 @@ import { SquarePen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAppActive } from '../../hooks/use-now'
 import { useRouteShown } from '../../navigation/route-shown'
+import { useLastConnectedAt } from '../../transport/connection/client-context-connection-metrics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { feedback, spacing } from '../../theme/mobile-theme'
@@ -26,7 +27,6 @@ import {
 import { MobileNativeChatDeliveryNotice } from '../../session/native-chat/transcript/notices/MobileNativeChatDeliveryNotice'
 import { sharedAgentChatHeld, sharedAgentChats } from './shared-agent-chat-held'
 import { useSharedAgentPage } from './use-shared-agent-page'
-import { watchSharedAgentChats } from './watch-shared-agent-chats'
 import type { BotChatSearchAsk } from '../../../../src/shared/bots/chats/use-bot-chat-search'
 
 export function sharedAgentChatHref(
@@ -50,12 +50,15 @@ export function MobileSharedAgentPage() {
   const agent = page.kind === 'agent' ? page : null
   const shown = useRouteShown()
   const active = useAppActive()
+  const showing = active && shown
+  const lastConnectedAt = useLastConnectedAt(showing && agent?.live ? params.hostId : undefined)
   const tree = usePhoneBotChatTree({
     client: agent?.client ?? null,
     botId: agent?.view.botId ?? '',
-    showing: active && shown,
+    showing,
+    reads: lastConnectedAt ?? 0,
     // While away the phone answers once from the host's last list.
-    watch: agent?.live ? watchSharedAgentChats : undefined
+    followReplies: agent?.live
   })
   const held = agent?.view.held
   const chats = useMemo(
