@@ -23,6 +23,7 @@ import {
   holdWslMoveWindowWritesForCommit,
   isWslMoveWindowWriteHeld,
   lockWslMoveWindowsForCommit,
+  setWslMoveWindowFlush,
   setWslMoveReloadableWindows,
   setWslMoveReloadLanding,
   settleWslMoveWindowWriteHoldForCommit,
@@ -152,11 +153,32 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   settleWslMoveWindowWriteHoldForCommit('m1', false)
+  setWslMoveWindowFlush()
   setWslMoveReloadableWindows(() => [])
   setWslMoveReloadLanding(() => {})
   resetWslMoveDesktopRewriteStoresForTests()
   await closeTestStores()
   rmSync(root, { recursive: true, force: true })
+})
+
+it('does not record a window rewrite until the desktop can reload stale pages after a crash', async () => {
+  const answer = Promise.withResolvers<void>()
+  const waiting = Promise.withResolvers<void>()
+  setWslMoveWindowFlush(async () => {
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    waiting.resolve()
+    await answer.promise
+  })
+  const running = pass()
+  await waiting.promise
+  expect(journal().rewrittenStores).toEqual([])
+  answer.reject(new Error('desktop disconnected'))
+  await running
+  expect(journal().rewrittenStores).toEqual(['local-automations'])
+  setWslMoveWindowFlush()
+  onFlush = async () => {}
+  await pass()
+  expect(journal().phase).toBe('client-rewritten')
 })
 
 it.each([

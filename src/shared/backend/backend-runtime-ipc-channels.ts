@@ -1,4 +1,8 @@
-import { WSL_HOST_HANDLER_CHANNELS, WSL_HOST_PUSH_CHANNELS } from './backend-wsl-ipc-channels'
+import {
+  WSL_MOVE_CALLS,
+  WSL_HOST_HANDLER_CHANNELS,
+  WSL_HOST_PUSH_CHANNELS
+} from './backend-wsl-ipc-channels'
 import { BACKEND_EMULATOR_INVOKES, BACKEND_EMULATOR_PUSHES } from './backend-emulator-ipc-channels'
 import { SPEECH_IPC_CHANNELS, SPEECH_PUSH_CHANNELS } from './backend-document-ipc'
 import { ORCA_UNINSTALL_IPC_CHANNELS } from '../uninstall/orca-uninstall-types'
@@ -114,6 +118,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_MOBILE_IPC_INVOKE_CHANNELS,
   ...BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
   ...WSL_HOST_HANDLER_CHANNELS,
+  ...WSL_MOVE_CALLS,
   ...BACKEND_SSH_IPC_INVOKE_CHANNELS,
   ...BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
@@ -157,6 +162,9 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS,
   ...WSL_HOST_PUSH_CHANNELS,
+  'wslMove:progress',
+  'wslMoveOrchestrator:status',
+  'wslMove:stayedWorkspaces',
   'runtimeEnvironments:wslAccountNotApplied',
   'wslHosts:awake',
   ...BACKEND_SSH_HOST_SEND_CHANNELS,

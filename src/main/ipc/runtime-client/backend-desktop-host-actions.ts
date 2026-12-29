@@ -1,3 +1,4 @@
+import { noteMoveMessage, handleMoveWindowAction } from './backend-wsl-move-windows'
 import { routeWslHostSend } from './backend-wsl-signals'
 export { forwardFocusAndWslSignalsToBackend } from './backend-wsl-signals'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -112,15 +113,20 @@ function refusedWindowRelaySend(
       : 'missing-sender'
   }
   const target = webContents.fromId(parsed.senderId)
-  return !target
-    ? 'missing-webcontents'
-    : target.isDestroyed()
-      ? 'destroyed-webcontents'
-      : windowOfSender(target)?.trust !== 'full'
-        ? 'non-full-window'
-        : sendToSenderWindow(target, parsed.channel, ...parsed.args)
-          ? null
-          : 'send-failed'
+  if (!target) {
+    return 'missing-webcontents'
+  }
+  if (target.isDestroyed()) {
+    return 'destroyed-webcontents'
+  }
+  if (windowOfSender(target)?.trust !== 'full') {
+    return 'non-full-window'
+  }
+  if (!sendToSenderWindow(target, parsed.channel, ...parsed.args)) {
+    return 'send-failed'
+  }
+  noteMoveMessage(target, parsed.channel, parsed.args[0])
+  return null
 }
 
 export function setDesktopWindowHostActionHandler(
@@ -251,6 +257,13 @@ export async function handleDesktopHostAction(
       })
     }
     return null
+  }
+  if (
+    parsed.op === 'markMovePagesOutdated' ||
+    parsed.op === 'wslMovePresence' ||
+    parsed.op === 'reloadForMove'
+  ) {
+    return handleMoveWindowAction(parsed)
   }
   if (parsed.op === 'wslMoveBrowser') {
     const { handleBackendWslMoveBrowser } = await import('./backend-wsl-move-browser')

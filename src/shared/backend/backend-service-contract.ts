@@ -120,6 +120,13 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
           state: z.enum(['open', 'serve-only', 'closed']),
           policy: z.enum(['allow', 'block', 'missing']).nullable(),
           movedProjects: z.enum(['keep', 'bring-back']),
+          autoMove: z
+            .object({
+              atLaunch: z.number().min(0).max(100),
+              confirmed: z.boolean(),
+              liveCap: z.number().min(0).max(100).nullable()
+            })
+            .optional(),
           bridgeOffline: z.boolean().optional()
         })
         .optional(),

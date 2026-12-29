@@ -35,6 +35,16 @@ export type WslMoveReloadableWindow = {
   onLoadedOrGone: (listener: () => void) => () => void
 }
 
+let flushBeforeReload: (() => Promise<void>) | undefined
+
+export function setWslMoveWindowFlush(flush?: () => Promise<void>): void {
+  flushBeforeReload = flush
+}
+
+export function flushWslMoveWindows(): Promise<void> | undefined {
+  return flushBeforeReload?.()
+}
+
 let held = false
 let reloadOwed = false
 // Reloads decided but not called yet: until then nobody else may unlock or lift the hold.

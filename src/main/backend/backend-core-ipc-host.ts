@@ -42,8 +42,12 @@ const SERIAL_HOST_SEND_CHANNELS = new Set<string>([
 const SENDER_CREATING_NOTIFY_CHANNELS = new Set<string>(['nativeChat:subscribe'])
 
 export type BackendSyntheticSenderRegistry = {
-  get(senderId: number): SyntheticSender
+  get(
+    senderId: number,
+    lifecycle?: Pick<SyntheticSender, 'isCrashed' | 'isLoadingMainFrame'>
+  ): SyntheticSender
   getExistingOrEphemeral(senderId: number): SyntheticSender
+  emit(senderId: number, event: string, ...args: unknown[]): void
   cleanup(senderId: number): void
   has(senderId: number): boolean
   count(): number
@@ -115,7 +119,10 @@ export function createBackendSyntheticSenderRegistry(options?: {
   }
 
   return {
-    get(senderId: number): SyntheticSender {
+    get(
+      senderId: number,
+      lifecycle?: Pick<SyntheticSender, 'isCrashed' | 'isLoadingMainFrame'>
+    ): SyntheticSender {
       const existing = entries.get(senderId)
       if (existing && !existing.destroyed) {
         return existing.sender
@@ -129,6 +136,7 @@ export function createBackendSyntheticSenderRegistry(options?: {
         serialDraining: false,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend IPC handlers only read sender.id, isDestroyed(), send(), and EventEmitter hooks.
         sender: {
+          ...lifecycle,
           id: senderId,
           isDestroyed: () => entry.destroyed,
           send: (channel: string, ...args: unknown[]) => {
@@ -158,6 +166,9 @@ export function createBackendSyntheticSenderRegistry(options?: {
     getExistingOrEphemeral(senderId: number): SyntheticSender {
       const existing = entries.get(senderId)
       return existing && !existing.destroyed ? existing.sender : createEphemeral(senderId)
+    },
+    emit: (id, event, ...args) => {
+      entries.get(id)?.emitter.emit(event, ...args)
     },
     cleanup,
     has(senderId: number): boolean {
@@ -352,9 +363,12 @@ export function createBackendCoreIpcHost(options?: {
         return
       }
       const sender =
-        params.senderId !== 0 && SENDER_CREATING_NOTIFY_CHANNELS.has(params.channel)
-          ? senders.get(params.senderId)
-          : senders.getExistingOrEphemeral(params.senderId)
+        params.channel === 'ui:wslMoveTypingLockResponse' ||
+        params.channel === 'ui:projectMovePauseResponse'
+          ? windowSenders.getExistingOrEphemeral(params.senderId)
+          : params.senderId !== 0 && SENDER_CREATING_NOTIFY_CHANNELS.has(params.channel)
+            ? senders.get(params.senderId)
+            : senders.getExistingOrEphemeral(params.senderId)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: notify listeners only read event.sender, which the synthetic event provides.
       const event = createEvent(sender) as unknown as Parameters<AgentStatusNotifyListener>[0]
       listeners.slice().forEach((listener) => listener(event, ...params.args))

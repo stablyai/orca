@@ -1,3 +1,4 @@
+import { noteWslMoveAutoMoveLive } from '../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import type { watchWslHostAgents } from '../ipc/wsl/wsl-host-agent-awake-wiring'
@@ -28,7 +29,10 @@ export function registerBackendWslHosts(
   let watcher: ReturnType<typeof watchWslHostAgents> | undefined
   let auto = false
   const active = new Set<string>()
-  registrar.on('wsl:desktopState', (_event, shown, watch, acceptsNewWork) => {
+  registrar.on('wsl:desktopState', (_event, shown, watch, acceptsNewWork, cap) => {
+    if (typeof cap === 'number' && cap >= 0 && cap <= 100) {
+      noteWslMoveAutoMoveLive(cap)
+    }
     if (acceptsNewWork === false) {
       noteWslHostsLivePolicyBlock()
     }

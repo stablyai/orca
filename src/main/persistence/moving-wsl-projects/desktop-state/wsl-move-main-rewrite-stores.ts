@@ -26,7 +26,10 @@ import {
   wslMoveSessionGlobalsPatch
 } from '../terminal-state/wsl-move-session-rewrite'
 import { rewriteWslMoveUiRouting } from './wsl-move-ui-routing-rewrite'
-import { holdWslMoveWindowWrites } from '../quiescence/wsl-move-window-write-hold'
+import {
+  flushWslMoveWindows,
+  holdWslMoveWindowWrites
+} from '../quiescence/wsl-move-window-write-hold'
 
 export type WslMoveMainRewriteProfile = Pick<
   Store,
@@ -40,7 +43,7 @@ export type WslMoveMainRewriteProfile = Pick<
  */
 export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProfile): void {
   // Resolves once this pass's writes are on disk, not merely scheduled.
-  const flush = (): Promise<void> => profile.flushPendingOrThrowAsync()
+  const flush = (): Promise<void> => flushWslMoveWindows() ?? profile.flushPendingOrThrowAsync()
   const windowState = (): WorkspaceSessionState => profile.getWorkspaceSession()
   registerWslMoveDesktopRewriteStore({
     id: 'ui-routing',
