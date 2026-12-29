@@ -301,7 +301,7 @@ export function createConnectorCloud({
         onTeamSharingSwitched(
           () => void Promise.all([purposes.refresh(), google.refresh()]).finally(listener)
         )
-        runtime.onClientEvent(
+        runtime.parts.events.clientEvents.on(
           (event) => {
             if (event.type === 'reposChanged' || event.type === 'automationsChanged') {
               listener()
