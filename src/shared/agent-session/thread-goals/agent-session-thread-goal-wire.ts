@@ -1,7 +1,20 @@
 // What a client sends to change a structured session's thread goal (`agentSession.threadGoal`).
 
-/** Longest objective a client may send; matches the provider's own limit. */
+/** Longest inline provider objective, measured in Unicode code points. */
 export const AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH = 4000
+
+export function isAgentSessionThreadGoalObjectiveTooLong(objective: string): boolean {
+  if (objective.length <= AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH) {
+    return false
+  }
+  let count = 0
+  for (const _ of objective) {
+    if (++count > AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH) {
+      return true
+    }
+  }
+  return false
+}
 
 /** set activates the replacement objective without opening a separate turn. */
 export type AgentSessionThreadGoalChange =

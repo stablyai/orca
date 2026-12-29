@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { BotLinkOpenTargetSchema } from '../../bots/links/bot-link-open-target'
-import { CompactInstructions } from './structured-agent-session-message-params'
+import { CompactInstructions, MAX_PROMPT_BYTES } from './structured-agent-session-message-params'
 import {
   Identifier,
   JournalCursor,
@@ -11,10 +11,10 @@ import {
   AGENT_SESSION_HISTORY_DIRECTIONS,
   AGENT_SESSION_HISTORY_MAX_LIMIT
 } from '../../agent-session/agent-session-wire'
-import { AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH } from '../../agent-session/thread-goals/agent-session-thread-goal-wire'
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTextSearchQueryTooLarge } from '../../text-search/text-match-ranges'
+import { isUtf8ByteLengthWithinLimit } from '../../text/utf8-byte-limits'
 import { OptionsParams, PickedAgent, StructuredAgent } from './structured-agent-session-core-params'
 
 export {
@@ -136,7 +136,10 @@ export const ThreadGoalParams = lazyZodSchema(() =>
             kind: z.literal('set'),
             objective: z
               .string()
-              .max(AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH)
+              .refine(
+                (value) => isUtf8ByteLengthWithinLimit(value, MAX_PROMPT_BYTES),
+                'Goal objective is too large'
+              )
               .refine((value) => value.trim().length > 0, 'Objective is empty')
           })
           .strict(),

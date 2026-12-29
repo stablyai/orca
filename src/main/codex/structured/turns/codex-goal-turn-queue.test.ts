@@ -1,7 +1,7 @@
 // Codex starts a goal's next turn within milliseconds, so a queued message that waited for an idle
 // chat could miss turn after turn. It joins the goal's own turns; a person's turn still ends first.
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -25,6 +25,15 @@ import {
   structuredAgentSessionSendBody
 } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { isStructuredAgentSessionGoalSetCommand } from '#shared/agent-session/view/structured-agent-session-composer'
+import { structuredAgentSessionGoalObjective } from '#shared/agent-session/view/structured-agent-session-goal-mode'
+import { ThreadGoalParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import {
+  agentSessionAttachmentStoreRoot,
+  parseAgentSessionAttachmentStorePath
+} from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
+import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 
 const THREAD = 'thread-goal'
@@ -82,6 +91,20 @@ function createFakeCodex() {
         if (method === 'turn/interrupt') {
           interrupts.push(params)
         }
+        if (method === 'thread/goal/set' && typeof sent.objective === 'string') {
+          const goal = {
+            threadId: THREAD,
+            objective: sent.objective,
+            status: 'active',
+            tokenBudget: null,
+            tokensUsed: 0,
+            timeUsedSeconds: 0,
+            createdAt: 1,
+            updatedAt: 1
+          }
+          emit('thread/goal/updated', { turnId: null, goal })
+          return { goal }
+        }
         return method.endsWith('/list') ? { data: [] } : {}
       },
       notify: () => {},
@@ -124,13 +147,14 @@ async function openGoalChat() {
     sharedServers: () => false,
     onDispatchSettledLate: (settlement) => host.mutations.settleLateDispatch(settlement)
   })
+  const journalDatabase = await openTestAgentSessionDatabase(root)
   const host: StructuredAgentSessionHost = new StructuredAgentSessionHost({
     agents: new StructuredAgentRegistry([{ definition: CODEX_STRUCTURED_AGENT, adapter }]),
     checkpointFolder: (_location, folder) => folder,
     logger: createStructuredAgentSessionLogger(),
     store,
     adapter,
-    journalDatabase: await openTestAgentSessionDatabase(root),
+    journalDatabase,
     now: () => now,
     claimKeyId: 'goal-test-key',
     probeOwner: createStructuredAgentSessionOwnerProbe('local', async () => ({
@@ -138,6 +162,7 @@ async function openGoalChat() {
     }))
   })
   cleanup = async () => {
+    setAgentSessionAttachmentStore(null)
     await host.close(SESSION, 'user-close')
     await closeTestAgentSessionDatabase(root)
     await rm(root, { recursive: true, force: true })
@@ -185,6 +210,25 @@ async function openGoalChat() {
     return clientOperationId
   }
   const { reads, queuedMessages } = host.collaboratorsForTests().sessions.get(SESSION)!.journal
+  const submitGoal = (text: string) => {
+    const change = { kind: 'set' as const, objective: structuredAgentSessionGoalObjective(text) }
+    return host.mutations.changeThreadGoal(
+      caller,
+      ThreadGoalParams.parse({
+        envelope: {
+          sessionId: SESSION,
+          clientOperationId: operationId(),
+          expectedRuntimeFence: store.getRecord(SESSION)!.lease.runtimeFence,
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.threadGoal',
+            sessionId: SESSION,
+            fields: { change }
+          })
+        },
+        change
+      })
+    )
+  }
   /** Once Codex has taken the send in, only its running turn can hold the queue. */
   const accepted = (id: string) =>
     vi.waitFor(async () =>
@@ -205,6 +249,11 @@ async function openGoalChat() {
     })
   return {
     codex,
+    root,
+    reads,
+    submitGoal,
+    attachmentClaims: (uploadId: string) =>
+      journalDatabase.readers.database({ kind: 'attachment-sessions', uploadId }),
     send,
     accepted,
     queueTwo,
@@ -216,6 +265,41 @@ async function openGoalChat() {
 
 const steer = (text: string, turnId: string) =>
   `${JSON.stringify([{ type: 'text', text }])} into ${turnId}`
+
+it('keeps Unicode goals inline and saves an oversized multiline goal in a claimed file', async () => {
+  const { root, reads, submitGoal, attachmentClaims, settle } = await openGoalChat()
+  const inline = '\u{1f680}'.repeat(4_000)
+  expect(await submitGoal(`/goal ${inline}`)).toMatchObject({ ok: true })
+  await settle()
+  expect((await reads.threadGoalSource()).goal?.objective === inline).toBe(true)
+
+  const objective = `${'Keep all of this text.\n'.repeat(220)}Last line.`
+  const command = `/goal ${objective}`
+  expect(isStructuredAgentSessionGoalSetCommand(command)).toBe(true)
+  // Failure to write the file must not replace the existing goal.
+  expect(await submitGoal(command)).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'journalWriteFailed' } }
+  })
+  expect((await reads.threadGoalSource()).goal?.objective === inline).toBe(true)
+
+  const attachmentRoot = agentSessionAttachmentStoreRoot(root)
+  setAgentSessionAttachmentStore(
+    new AgentSessionAttachmentStore(attachmentRoot, { hasSession: (id) => id === SESSION })
+  )
+  expect(await submitGoal(command)).toMatchObject({ ok: true })
+  await settle()
+  const reference = (await reads.threadGoalSource()).goal?.objective ?? ''
+  const path = /^Read the attached goal before continuing\. @(?:"([^"]+)"|(\S+))$/.exec(reference)
+  const saved = path?.[1] ?? path?.[2] ?? ''
+  const stored = parseAgentSessionAttachmentStorePath(attachmentRoot, saved)
+  expect(stored?.name).toBe('goal-objective.md')
+  expect(await readFile(saved, 'utf8')).toBe(objective)
+  expect(await attachmentClaims(stored!.uploadId)).toEqual({
+    kind: 'attachment-sessions',
+    sessionIds: [SESSION]
+  })
+})
 
 it('hands queued messages in order to the turns a goal opens, never to the turn a person opened', async () => {
   const { codex, send, accepted, queueTwo, settle } = await openGoalChat()
