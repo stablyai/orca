@@ -1,16 +1,139 @@
-import { useProjectBoardRepositories } from './use-project-board-repositories'
+import { useCallback, useEffect } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
+import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
+import { dropFailedGitHubRepoSlugEntries } from './github-project-repo-match'
+import { useMobileTasksProjectLoadingActions } from './use-mobile-tasks-project-loading-actions'
+import type { ProjectBoardRepositories } from './use-project-board-repositories'
+import { useProjectBoardChoices } from './use-project-board-choices'
 import { useProjectBoardRows } from './use-project-board-rows'
+import { useProjectBoardSettings } from './use-project-board-settings'
 import type { ProjectBoardState } from './use-project-board-state'
 
-/** The GitHub project board: which project and view is open, its table and rows, and its pickers. */
+/** What the board takes from the Tasks screen; nothing else of the screen reaches it. */
+export type ProjectBoardScreen = Pick<
+  TaskPaginationActionsModel,
+  | 'client'
+  | 'connState'
+  | 'githubMode'
+  | 'githubRepoSlugCache'
+  | 'hostedRepos'
+  | 'keepSettings'
+  | 'persistTaskResumeState'
+  | 'provider'
+  | 'refreshTasks'
+  | 'setGithubRepoSlugCache'
+  | 'taskStateHydrated'
+  | 'tasksSupported'
+  | 'taskUiReady'
+>
+
+/** Owns the GitHub project board: which project and view is open, its table, and its pickers. */
 export function useProjectBoard(
-  screen: Parameters<typeof useProjectBoardRepositories>[0] &
-    Parameters<typeof useProjectBoardRows>[0],
-  state: ProjectBoardState
+  screen: ProjectBoardScreen,
+  state: ProjectBoardState,
+  repositories: ProjectBoardRepositories
 ) {
-  const repositories = useProjectBoardRepositories(screen, state)
   const rows = useProjectBoardRows(screen, state, repositories)
-  return { ...state, ...repositories, ...rows }
+  const choices = useProjectBoardChoices({ ...state, ...repositories, ...rows })
+  const settings = useProjectBoardSettings(screen, state, rows.githubProjectFieldVisibilityScope)
+  const loading = useMobileTasksProjectLoadingActions({
+    ...screen,
+    ...state,
+    ...repositories,
+    ...rows,
+    ...settings
+  })
+  const { githubMode, provider, refreshTasks, setGithubRepoSlugCache, taskUiReady } = screen
+  const {
+    appliedGithubProjectSearch,
+    githubProjectSearch,
+    githubProjectTable,
+    setAppliedGithubProjectSearch,
+    setGithubProjectError,
+    showGitHubProjectPicker
+  } = state
+  const { activeGitHubProject } = repositories
+  const { activeGitHubProjectViewId } = rows
+  const { loadGitHubProjects, loadGitHubProjectTable, selectGitHubProject } = loading
+  const refreshGitHubProject = useCallback(() => {
+    setGithubRepoSlugCache(dropFailedGitHubRepoSlugEntries)
+    refreshTasks()
+    void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
+  }, [appliedGithubProjectSearch, loadGitHubProjectTable, refreshTasks])
+
+  useEffect(() => {
+    if (!taskUiReady || provider !== 'github' || githubMode !== 'project') {
+      return
+    }
+    if (activeGitHubProject && activeGitHubProjectViewId) {
+      void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
+    } else if (activeGitHubProject) {
+      void selectGitHubProject(activeGitHubProject, { reload: true })
+    } else {
+      void loadGitHubProjects().catch((err) => {
+        setGithubProjectError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
+        )
+      })
+    }
+  }, [
+    activeGitHubProject,
+    activeGitHubProjectViewId,
+    appliedGithubProjectSearch,
+    githubMode,
+    loadGitHubProjectTable,
+    loadGitHubProjects,
+    provider,
+    selectGitHubProject,
+    taskUiReady
+  ])
+
+  useEffect(() => {
+    if (!taskUiReady || !showGitHubProjectPicker) {
+      return
+    }
+    void loadGitHubProjects().catch((err) => {
+      setGithubProjectError(
+        err instanceof Error
+          ? err.message
+          : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
+      )
+    })
+  }, [loadGitHubProjects, showGitHubProjectPicker, taskUiReady])
+
+  const applyGitHubProjectSearch = useCallback(() => {
+    const viewFilter = githubProjectTable?.selectedView.filter ?? ''
+    const next = githubProjectSearch
+    setAppliedGithubProjectSearch(next === viewFilter ? undefined : next)
+  }, [githubProjectSearch, githubProjectTable?.selectedView.filter])
+  return {
+    ...state,
+    ...repositories,
+    ...rows,
+    ...choices,
+    ...settings,
+    ...loading,
+    refreshGitHubProject,
+    applyGitHubProjectSearch
+  }
 }
 
-export type ProjectBoard = ReturnType<typeof useProjectBoard>
+/** Not for the sheets: what only loading, hydration and the owner itself write. */
+type NotForSheets =
+  | 'closeBoardPickers'
+  | 'githubProjectFieldVisibilityScope'
+  | 'githubProjectHiddenFieldIdsByView'
+  | 'collapsedGitHubProjectGroups'
+  | 'loadGitHubProjectTable'
+  | 'loadGitHubProjectViews'
+  | 'setGithubProjectHiddenFieldIdsByView'
+  | 'setGithubProjectLoading'
+  | 'setGithubProjectPartialFailures'
+  | 'setGithubProjectPasteBusy'
+  | 'setGithubProjects'
+  | 'setGithubProjectSettings'
+  | 'setGithubProjectViews'
+
+export type ProjectBoard = Omit<ReturnType<typeof useProjectBoard>, NotForSheets>
