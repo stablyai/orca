@@ -9,7 +9,7 @@ import { callerMailTaker, mailTakerKey } from '../../../../orchestration/db/mess
 import { awaitingQuestions } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { botRequestSenderName } from '../../../../../bots/requests/bot-request-view'
 import { botRequestRecord } from './bot-request-record'
-import { clipAtWord } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
 import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/orchestration-party'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import {

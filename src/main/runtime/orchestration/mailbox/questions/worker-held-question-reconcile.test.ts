@@ -281,8 +281,10 @@ it('names a finished worker’s own open question on its report, only to the cha
     subject: 'Reviewed',
     type: 'worker_done'
   })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a worker report's follow-up reads only the database.
+  const runtime = {} as never
   const shownTo = (sessionId: typeof TAKER) =>
-    replyFollowUp({} as never, db, report, {
+    replyFollowUp(runtime, db, report, {
       party: {
         address: `orca_session_id:${sessionId}`,
         terminalHandle: null,
