@@ -136,13 +136,10 @@ async function scanForPath(
       task ??= block
       passedTask ||= block !== null
     }
-    // A row names the call that launched it, so another call that prints a path is never taken. A
-    // command moved to the background after it started has no row; its oldest mention launched it.
+    // Only the launch the row names counts: any other call can print another chat's path.
     const path =
       finishedPath(task, taskId) ??
-      (task?.parentToolUseId === undefined
-        ? [...launches.values()].at(-1)
-        : launches.get(task.parentToolUseId))
+      (task?.parentToolUseId === undefined ? undefined : launches.get(task.parentToolUseId))
     if (path !== undefined) {
       return path
     }

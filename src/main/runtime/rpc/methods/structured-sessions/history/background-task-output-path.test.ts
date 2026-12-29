@@ -77,13 +77,11 @@ describe('backgroundTaskOutputPath', () => {
     expect(await backgroundTaskOutputPath(source, 'chat-8', 'b1')).toBe('/s2/tasks/b1.output')
   })
 
-  it('finds a command that timed out into the background, which has no task row', async () => {
-    const printed = 'Output is being written to: //host/share/\nbuilding\n'
-    const moved =
-      'Command did not complete within its 120s timeout and was moved to the background (ID: b1). Output is being written to: C:\\Temp\\claude\\s\\tasks\\b1.output. You will be notified when it completes.'
-    expect(await backgroundTaskOutputPath(journal(call(printed + moved)), 'chat-2', 'b1')).toBe(
-      'C:\\Temp\\claude\\s\\tasks\\b1.output'
-    )
+  it('takes no printed path for a task whose launch this chat does not name', async () => {
+    const printed = call(launched('/tmp/other/tasks/b1.output'))
+    expect(await backgroundTaskOutputPath(journal(printed), 'chat-2', 'b1')).toBeNull()
+    const source = journal(printed, row({ state: 'working' }))
+    expect(await backgroundTaskOutputPath(source, 'chat-9', 'b1')).toBeNull()
   })
 
   it("prefers a finished task's own path", async () => {
@@ -106,7 +104,10 @@ describe('backgroundTaskOutputPath', () => {
     const other = journal(row({ state: 'done', outputFile: '/home/someone/.ssh/id_rsa' }))
     expect(await backgroundTaskOutputPath(other, 'chat-5', 'b1')).toBeNull()
     for (const path of ['//host/share/tasks/b1.output', '/\\host/share/tasks/b1.output']) {
-      const remote = journal(call(launched(path)))
+      const remote = journal(
+        call(launched(path)),
+        row({ state: 'working', parentToolUseId: 'toolu_1' })
+      )
       expect(await backgroundTaskOutputPath(remote, `chat-6 ${path}`, 'b1')).toBeNull()
     }
   })
