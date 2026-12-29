@@ -10,7 +10,7 @@ import {
   releasePendingTccPromptNotice
 } from '../macos-permissions/macos-tcc-prompt-notice'
 import { registerRepoHandlers } from '../ipc/repos'
-import { setRepoRemoteClientNotifier } from '../ipc/repos/repos-changed-notification'
+import { setRepoRemoteClientNotifier } from '../runtime/events/repos-changed-notification'
 import { setWorktreeCatalogRemoteClientNotifier } from '../workspaces/catalog/watched-worktree-catalog-notification'
 import { registerWorktreeHandlers } from '../ipc/desktop-worktrees'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
@@ -111,7 +111,7 @@ export async function attachMainWindowServices(
   startLazyFolderRepoGitUpgradeWatch(store, mainWindow)
   registerWorkspaceCleanupHandlers(
     store,
-    () => runtime.getExistingOrchestrationDb(),
+    () => runtime.parts.orchestration.getExistingOrchestrationDb(),
     runtime,
     ipcMain
   )
@@ -213,7 +213,8 @@ export async function attachMainWindowServices(
   registerTccPromptNoticeHandlers(mainWindow)
   scheduleMainWindowAutoUpdaterSetup(mainWindow, nativeSettings, {
     ...options,
-    hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
+    hasWorkingAgents: () =>
+      hasWorkingUpdateAgents(runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [])
   })
   registerRuntimeWindowLifecycle(mainWindow, runtime)
 

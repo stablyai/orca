@@ -169,6 +169,9 @@ export function telemetryEventSampleRate(
   ) {
     return 0.01
   }
+  if (name === 'mac_daemon_start') {
+    return props.outcome === 'launchd' && props.runtime === 'node' ? 0.1 : 1
+  }
   if (name === 'daemon_audit_eligibility') {
     return 0.001
   }

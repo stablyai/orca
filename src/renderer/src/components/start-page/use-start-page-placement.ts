@@ -29,6 +29,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import type { StartPageQuickTab } from '@/lib/workspace/creation/start-page-composer-props'
 import type { Worktree } from '#shared/worktree/types'
 
 const NO_WORKSPACES: readonly Worktree[] = []
@@ -81,7 +82,12 @@ async function openThread(
   onClose: (outcome: ComposerSubmitOutcome) => void,
   options: NonNullable<Parameters<typeof startThread>[2]>
 ): Promise<void> {
-  const sends = Boolean(options.launch?.prompt || options.terminalCommand)
+  const sends = Boolean(
+    options.launch?.prompt ||
+    options.launch?.promptAttachments?.length ||
+    options.agent === null ||
+    options.terminalCommand
+  )
   const sent: { arrived: boolean | Promise<boolean> } = { arrived: false }
   const putAway = (): void => onClose(sends ? 'sending' : 'created')
   const launch: typeof options = {
@@ -122,7 +128,7 @@ async function openThread(
     intent?.stop()
   }
   // Out of sight, the page cannot show that what it sent did not get through.
-  if (sends && !isInFront() && !isCancelled()) {
+  if (sends && !options.quickTab && !isInFront() && !isCancelled()) {
     onClose((await sent.arrived) ? 'created' : 'unsent')
   }
 }
@@ -283,11 +289,25 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     offered: offered && workspaces.length > 0,
     workspaces,
     workspace,
+    readLastUsed: () => lastUsedWorkspace(useAppStore.getState(), workspaces, hostId),
     places,
     sourceWorktreeId: (workspace ?? projectWorkspaces.find((row) => row.isMainWorktree))?.id,
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),
     startsThread: projectless || workspace !== null,
     start,
+    openQuickTab: (tab: StartPageQuickTab) => {
+      if (starting) {
+        return
+      }
+      // A projectless tab consumes nothing from the form. Park it once navigation succeeds.
+      void whileStarting(setStarting, () =>
+        openThread(null, isCancelled, isInFront, onClose, {
+          agent: null,
+          quickTab: tab,
+          launch: { launchSource: 'new_workspace_composer' }
+        })
+      )
+    },
     starting,
     startDisabled: starting || (!projectless && cardProps.selectedRepoRequiresConnection)
   }

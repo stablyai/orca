@@ -136,7 +136,7 @@ function createHistoryWriter(profile: string) {
         await flush()
       } catch (error) {
         const latest = pending.get(row.key)
-        if (choices.get(row.key) !== row || (latest && latest.turn !== row.turn)) {
+        if (choices.get(row.key) !== row || (latest && latest.completionAt !== row.completionAt)) {
           return
         }
         if (latest) {

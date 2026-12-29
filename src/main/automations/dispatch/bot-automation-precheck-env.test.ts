@@ -43,11 +43,19 @@ function precheckSession(
         db.botConversationActsFor.recordBotConversationActsFor('named-chat', { actsFor })
       }
       const sources = {
-        getOrchestrationDb: () => db,
-        getExistingOrchestrationDb: () => db,
-        listAutomationRuns: () => [],
-        showAutomation: () => {
-          throw new Error('gone')
+        parts: {
+          orchestration: {
+            getOrchestrationDb: () => db,
+            getExistingOrchestrationDb: () => db
+          },
+          commands: {
+            automations: {
+              listRuns: () => [],
+              show: () => {
+                throw new Error('gone')
+              }
+            }
+          }
         }
       }
       return recordedAutomationHome(sources, owner, of)

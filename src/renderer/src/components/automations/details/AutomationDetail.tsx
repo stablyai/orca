@@ -36,6 +36,8 @@ import type { AutomationHostRecoveryAction } from '../hosts/automation-host-stat
 
 type AutomationDetailProps = {
   automation: Automation | null
+  /** The paused bot stopping it. */
+  pausedBot?: string
   runs: AutomationRun[]
   projectName: string
   workspaceName: string
@@ -126,6 +128,7 @@ function DetailNotice({ children }: { children: React.ReactNode }): React.JSX.El
 
 export function AutomationDetail({
   automation,
+  pausedBot,
   runs,
   projectName,
   workspaceName,
@@ -181,7 +184,8 @@ export function AutomationDetail({
   const latestRunSkipReason = latestRun ? automationRunSkipReason(latestRun, agentLabel) : null
 
   const whenLabel = automationCadenceLabel(automation, t, intlLocale)
-  const statusLabel = !automation.enabled
+  const on = automation.enabled && !pausedBot
+  const statusLabel = !on
     ? t('auto.components.automations.enablement.paused', 'Paused')
     : needsMigration
       ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
@@ -320,8 +324,8 @@ export function AutomationDetail({
             <AutomationsPageTitle back={back} title={automation.name}>
               {automation.name}
             </AutomationsPageTitle>
-            <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
-              {automation.enabled && !needsMigration ? (
+            <Badge variant={on ? 'secondary' : 'outline'} className="shrink-0">
+              {on && !needsMigration ? (
                 <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
               ) : null}
               {statusLabel}
@@ -417,6 +421,7 @@ export function AutomationDetail({
         runsUnavailable={Boolean(runsNotice)}
         latestRun={latestRun}
         now={now}
+        pausedBot={pausedBot}
         onOpenRun={onOpenRun}
       />
 
