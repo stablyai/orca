@@ -38,6 +38,8 @@ export async function serveAppAct(
     /** Not one of the account's, which stays listed. */
     isRemovable: (hostId: string) => boolean
     renewComputer: (hostId: string) => Promise<boolean>
+    /** Drawn behind the page in view, so the tab it opened with is not the one the user is on. */
+    isWaiting: () => boolean
     keepLaunchPicture: () => void
     backFromEdgeOnly: (on: boolean) => void
     filled: () => void
@@ -121,6 +123,9 @@ export async function serveAppAct(
       )
       return { done: true }
     case 'home-tab':
+      if (app.isWaiting()) {
+        return { done: false }
+      }
       recordHomeTab(act.tab)
       return { done: true }
     case 'open-update': {
