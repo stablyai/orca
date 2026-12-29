@@ -103,19 +103,23 @@ export function resolveBotMcpWorkspaceKey(
 
 /** Home folder keys (`folder:<id>`) of bots whose host MCP servers are inherited from a bound project repo. */
 export function listProjectBoundBotHomeKeys(runtime: {
-  bots?: {
-    enabled: () => boolean
-    list: () => readonly Pick<Bot, 'projectId' | 'folderWorkspaceId'>[]
+  parts: {
+    bots: {
+      records: {
+        enabled: () => boolean
+        list: () => readonly Pick<Bot, 'projectId' | 'folderWorkspaceId'>[]
+      }
+    }
+    catalog: Pick<WorkspaceLookupsPart, 'listRepos'>
   }
-  parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
   listProjects?: () => readonly Project[]
   listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
 }): string[] {
-  if (!runtime.bots?.enabled()) {
+  if (!runtime.parts.bots.records.enabled()) {
     return []
   }
   const keys: string[] = []
-  for (const bot of runtime.bots.list()) {
+  for (const bot of runtime.parts.bots.records.list()) {
     const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
     if (resolveBotMcpWorkspaceKey(bot, runtime) !== homeKey) {
       keys.push(homeKey)

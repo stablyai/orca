@@ -39,7 +39,9 @@ function coordinatorWorkspaceId(
   if (orcaSessionId !== null) {
     return records?.getRecord(orcaSessionId)?.location.workspaceId
   }
-  return terminalHandle === null ? null : runtime.getTerminalWorktreeIdForHandle(terminalHandle)
+  return terminalHandle === null
+    ? null
+    : runtime.parts.records.getTerminalWorktreeIdForHandle(terminalHandle)
 }
 
 function workspaceFields(
@@ -51,7 +53,7 @@ function workspaceFields(
     return worktree
   }
   const folderId = folderIdOfSelector(workspaceId)
-  const store = runtime.peekStore()
+  const store = runtime.parts.host.peekStore()
   if (folderId === undefined || !store) {
     return {}
   }
