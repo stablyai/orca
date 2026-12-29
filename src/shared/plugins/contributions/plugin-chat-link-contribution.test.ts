@@ -52,4 +52,29 @@ describe('pluginChatLinkPatternProblem', () => {
       expect(pluginChatLinkPatternProblem(hostile), hostile.slice(0, 40)).not.toBeNull()
     }
   })
+
+  it('counts the match length in UTF-16 units, as the matcher does', () => {
+    for (const safe of [
+      '😀{32}',
+      '[A-Z]{64}',
+      '[RDP]\\d{1,5}',
+      '[\\w.-]{64}',
+      '[^a]{32}',
+      '\\u{41}{64}'
+    ]) {
+      expect(pluginChatLinkPatternProblem(safe), safe).toBeNull()
+    }
+    for (const tooLong of [
+      '(?:😀{50}|😀{31})',
+      '\\uD83D\\uDE00{33}',
+      '\\u{1F600}{33}',
+      '.{33}',
+      '[^a]{33}',
+      '[😀]{33}',
+      '\\D{33}',
+      '\\p{L}{33}'
+    ]) {
+      expect(pluginChatLinkPatternProblem(tooLong), tooLong).not.toBeNull()
+    }
+  })
 })
