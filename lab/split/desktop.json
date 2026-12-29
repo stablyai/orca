@@ -1,8 +1,74 @@
 {
-  "apps": 52450183185,
+  "apps": {
+    "main": 52450183185,
+    "split": 52462247303,
+    "plain": 52471823180,
+    "both": 52462247303
+  },
   "jobs": [
-    { "name": "session-1", "plan": "session", "order": ["main", "split"] },
-    { "name": "session-2", "plan": "session", "order": ["split", "main"] },
-    { "name": "install", "plan": "install", "order": ["main", "split", "split", "main"] }
+    {
+      "name": "session-1",
+      "plan": "session",
+      "order": ["main", "split", "both", "plain"]
+    },
+    {
+      "name": "session-2",
+      "plan": "session",
+      "order": ["split", "plain", "main", "both"]
+    },
+    {
+      "name": "session-3",
+      "plan": "session",
+      "order": ["plain", "both", "split", "main"]
+    },
+    {
+      "name": "session-4",
+      "plan": "session",
+      "order": ["both", "main", "plain", "split"]
+    },
+    {
+      "name": "install-1",
+      "plan": "install",
+      "order": [
+        "main",
+        "split",
+        "both",
+        "plain",
+        "split",
+        "plain",
+        "main",
+        "both",
+        "plain",
+        "both",
+        "split",
+        "main",
+        "both",
+        "main",
+        "plain",
+        "split"
+      ]
+    },
+    {
+      "name": "install-2",
+      "plan": "install",
+      "order": [
+        "split",
+        "plain",
+        "main",
+        "both",
+        "main",
+        "split",
+        "both",
+        "plain",
+        "both",
+        "main",
+        "plain",
+        "split",
+        "plain",
+        "both",
+        "split",
+        "main"
+      ]
+    }
   ]
 }

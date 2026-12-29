@@ -25,3 +25,15 @@ Run 52446838930 was stopped before any of its numbers were read. Its split loade
 Run 52450279415 measured nothing: a folder added to this directory broke the setup step in all 8 jobs. It is repeated with only that step fixed.
 
 A first session of a real desktop over SSH (run 52452949658) loaded the features, shared and chat files as soon as it connected. The scripted client here does not, so for `split` and `both` the states from `client` to `rested` show less memory than a real desktop would.
+
+## Second sizing: with and without the bundler option
+
+Sizing run 52455387955 used the first grouping. Now, all from the same main:
+
+- `split`: grouped by what a connected desktop uses, late files checked when they load, with rolldown's `onDemandWrapping`
+- `plain`: the same without that option
+- `both`: `split` plus #88510
+
+40 start-only rounds instead of 20, because the question is a difference of about 50 ms at start. Beside it, real desktop sessions over SSH: 4 jobs, each app once per job in 4 balanced orders; and first installs, each app 8 times in 2 jobs.
+
+Questions, written before the numbers: Are the costs at start and at first use gone against main, and is that also so without the option? Does `both` save anything clear over `split` with a desktop connected? "Clear" means the same sign in all 4 session jobs and a mean above the spread between them.

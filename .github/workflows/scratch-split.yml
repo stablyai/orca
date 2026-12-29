@@ -25,7 +25,7 @@ jobs:
     needs: list
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 2
       matrix:
         n: ${{ fromJSON(needs.list.outputs.n) }}
         family: [serve-node, ssh-node]
