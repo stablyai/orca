@@ -34,6 +34,7 @@ import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
 import { restartToFinishMove } from './restart-to-finish-move'
 import { parseWslDriveUncConversionRequest } from './wsl-drive-unc-conversion-request'
+import { noteDriveConversionResult } from './wsl-drive-conversion-refused-hold'
 
 export function registerWslDriveUncConversionHandlers(
   store: Store,
@@ -57,7 +58,7 @@ export function registerWslDriveUncConversionHandlers(
       const { activeProfileId } = getOrcaProfileListState()
       const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
       let restarting = false
-      return startWslDriveUncConversion(
+      const result = await startWslDriveUncConversion(
         {
           userDataPath,
           profileId: activeProfileId,
@@ -83,6 +84,8 @@ export function registerWslDriveUncConversionHandlers(
           pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(request.distro))
         }
       })
+      noteDriveConversionResult(request, result, store)
+      return result
     }
   )
   // The rest follow the journal, whatever the gate or platform: those paths have already changed.

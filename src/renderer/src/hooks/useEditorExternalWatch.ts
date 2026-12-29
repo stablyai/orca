@@ -39,6 +39,7 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { VisibleFileWatches } from '../components/editor/external-changes/watching/editor-visible-file-watches'
 import { parentDirForWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { followEditorPathMovesOfOtherWindows } from '@/lib/editor/file-operations/editor-path-move-in-other-windows'
 
 /** Consumers on the raw IPC bus never see a catch-up this window makes up itself. */
 function announceLocalCatchUp(payload: FsChangedPayload): void {
@@ -330,6 +331,7 @@ export function useEditorExternalWatch(): void {
 /** Headless host so the watch chunk loads only once a watch target can exist. */
 export function EditorExternalWatch(): null {
   useEditorExternalWatch()
+  useEffect(() => followEditorPathMovesOfOtherWindows(verifyLatchedEditorMoveDestinations), [])
   return null
 }
 

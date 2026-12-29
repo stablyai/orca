@@ -75,6 +75,41 @@ it.each(['after', 'before'] as const)(
   }
 )
 
+it('continues a worker that started a helper with its unread answer, and hands the Run only helper mail', async () => {
+  const { db, activeRunId, dispatchId, answer, finish } = await askingWorker()
+  try {
+    const { dispatch: helper } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'terminal', handle: 'term_worker', paneKey: workerPaneKey },
+      maxDepth: 5,
+      taskSpec: 'Review the plan',
+      taskRunId: activeRunId,
+      startOptions: {}
+    })
+    expect(helper.creator_dispatch_id).toBe(dispatchId)
+    db.messages.insertMessage({
+      from: 'term_helper',
+      to: `dispatch:${dispatchId}`,
+      subject: 'Helper status',
+      body: 'Halfway there.',
+      runId: activeRunId,
+      senderDispatchId: helper.id
+    })
+    await answer()
+    await finish()
+
+    await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
+    const followUp = getFollowUpDispatch(db, dispatchId)
+    expect(db.inbox.getAllMessages(`dispatch:${followUp?.id}`).map(({ body }) => body)).toEqual([
+      ANSWER
+    ])
+    const runMail = db.inbox.getAllMessages(`run:${activeRunId}`).map(({ body }) => body)
+    expect(runMail).toContain('Halfway there.')
+    expect(runMail).not.toContain(ANSWER)
+  } finally {
+    db.close()
+  }
+})
+
 it.each(['working', 'reported', 'stopping', 'failed'] as const)(
   'takes a different second reply only while its worker can still read it: %s',
   async (state) => {
@@ -94,7 +129,7 @@ it.each(['working', 'reported', 'stopping', 'failed'] as const)(
       } else if (state === 'failed') {
         await finish('failed')
       } else if (state === 'stopping') {
-        db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+        db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId())
       }
       if (state === 'failed' || state === 'stopping') {
         await expect(answer(LATER)).rejects.toMatchObject({ code: 'answer_conflict' })
@@ -340,7 +375,7 @@ it.each([
           body: 'Clean up the branch.'
         })
         lastDispatchId = getFollowUpDispatch(db, dispatchId)?.id ?? ''
-        db.workerStops.beginWorkerStop(lastDispatchId, runtime.getRuntimeId())
+        db.workerStops.beginWorkerStop(lastDispatchId, runtime.parts.host.getRuntimeId())
         db.workerStops.settleWorkerStop(lastDispatchId)
       } else if (change === 'retried') {
         retryTask()

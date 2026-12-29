@@ -15,6 +15,7 @@ export function useAddRepoHostScopedReset({
   resetLocalFolderFlow,
   resetServerPathFlow,
   resetCloneFlow,
+  abortLocalClone,
   resetCreateDefaultState,
   resetCreateState,
   resetRemoteState,
@@ -26,9 +27,10 @@ export function useAddRepoHostScopedReset({
   setStep: (step: AddRepoDialogStep) => void
   setIsAdding: (isAdding: boolean) => void
   setAddProjectBusyLabel: (label: null) => void
-  resetLocalFolderFlow: Reset
+  resetLocalFolderFlow: (hostChosen: boolean) => void
   resetServerPathFlow: Reset
   resetCloneFlow: Reset
+  abortLocalClone: Reset
   resetCreateDefaultState: Reset
   resetCreateState: Reset
   resetRemoteState: Reset
@@ -41,7 +43,7 @@ export function useAddRepoHostScopedReset({
       if (!change?.settled) {
         setIsAdding(false)
         setAddProjectBusyLabel(null)
-        resetLocalFolderFlow()
+        resetLocalFolderFlow(change !== undefined)
       }
       if (!change?.keepsHost) {
         resetServerPathFlow()
@@ -65,12 +67,18 @@ export function useAddRepoHostScopedReset({
 
   const resetState = useCallback(() => {
     // Closing/backing out must abort an active clone instead of leaving it running on disk.
-    void window.api.repos.cloneAbort()
+    abortLocalClone()
     setStep('add')
     resetHostScopedState()
     resetNestedImportFlow()
     resetNestedRepoReviewState()
-  }, [resetHostScopedState, resetNestedImportFlow, resetNestedRepoReviewState, setStep])
+  }, [
+    abortLocalClone,
+    resetHostScopedState,
+    resetNestedImportFlow,
+    resetNestedRepoReviewState,
+    setStep
+  ])
 
   useAddRepoHostChangeReset({
     isOpen,

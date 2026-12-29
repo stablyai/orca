@@ -79,7 +79,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCaller,
         orchestrationCompatibilityEvidence
       } = context
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
@@ -156,7 +156,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         return botRoute.receipt
       }
       const askingWorker = nestedQuestionSender(params, routing.dispatch, senderPaneKey)
-      to = askingWorker ? dispatchReportMailbox(db, askingWorker) : botRoute.to
+      const resolveMailbox = () =>
+        askingWorker ? dispatchReportMailbox(db, askingWorker) : botRoute.to
+      to = resolveMailbox()
       params = botRoute.body === undefined ? params : { ...params, body: botRoute.body }
 
       const sendWarnings: SendRecipientWarning[] = []
@@ -170,8 +172,8 @@ export const ORCHESTRATION_SEND_METHODS = [
       )
       const sentSessionRequest = capture && (await capture)
       // The parent can finish while the sender's journal destination is being captured.
-      if (capture && askingWorker) {
-        to = dispatchReportMailbox(db, askingWorker)
+      if (capture) {
+        to = resolveMailbox()
       }
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({

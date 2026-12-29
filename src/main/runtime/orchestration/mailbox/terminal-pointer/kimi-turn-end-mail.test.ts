@@ -104,7 +104,7 @@ async function kimiWorker(statusReport = '\x1b]7501;state=working:app=kimi\x1b\\
     row = kimiHookRow(eventName)
     listeners.forEach((listener) => listener({ before, after: row }))
   }
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   await print(statusReport)
   hook('UserPromptSubmit')
   await print(`\x1b]133;A\x07Asked the coordinator.\r\n\x1b]133;B\x07${composer()}`)
@@ -117,7 +117,7 @@ async function kimiWorker(statusReport = '\x1b]7501;state=working:app=kimi\x1b\\
     foreground,
     send: () => {
       const { id } = insertDirectRunMessage(db, run.id, 'Reply to your ask')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       return id
     },
     type: () =>
