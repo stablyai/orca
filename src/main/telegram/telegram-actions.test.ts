@@ -451,16 +451,34 @@ describe('orca telegram actions via connector.act', () => {
     expect(sendCalls()).toHaveLength(3)
   })
 
-  it('leads every older ref of a group to the group once it has a new id', async () => {
+  it('leads an older ref of a group to its new id, and one of a message nowhere', async () => {
     const [now, old] = [-1009009, `telegram:${SCOUT}:${GROUP}`]
     fake.setGroup(SCOUT_TOKEN, now, 'Launch', [Number(SCOUT)])
     await host.stateStore.migrateChat(SCOUT, GROUP, now)
-    for (const target of [old, `${old}:77`, `telegram:${SCOUT}:${now}`]) {
+    for (const target of [old, String(GROUP), `telegram:${SCOUT}:${now}`]) {
       expect(await act('post', target, { text: 'hi' })).toMatchObject({ result: { ok: true } })
     }
-    // Message 77 of before is another one there.
     expect(sendCalls()).toMatchObject([{ chat_id: now }, { chat_id: now }, { chat_id: now }])
-    expect(JSON.stringify(sendCalls())).not.toContain('reply_parameters')
+    // Message 77 of before is another one there.
+    await host.router.routeUpdate(host.getCredential(SCOUT)!, {
+      update_id: 77,
+      message: {
+        message_id: 77,
+        chat: { id: now, type: 'supergroup', title: 'Launch' },
+        from: { id: OWNER, is_bot: false, first_name: 'Maya' },
+        date: 1_700_000_000,
+        document: { file_id: 'other', file_unique_id: 'AgAD_77', file_name: 'other.txt' }
+      }
+    })
+    for (const [verb, args] of [
+      ['post', { text: 'hi' }],
+      ['read', { download: 'AgAD_77' }]
+    ] as const) {
+      expect(await act(verb, `${old}:77`, args)).toMatchObject({
+        result: { ok: false, refusal: 'not_found' }
+      })
+    }
+    expect(sendCalls()).toHaveLength(3)
     expect(await act('find', 'launch')).toMatchObject({
       result: { result: { matches: [{ ref: `telegram:${SCOUT}:${now}` }] } }
     })

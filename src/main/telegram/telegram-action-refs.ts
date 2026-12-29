@@ -24,15 +24,7 @@ import type { TelegramHostService } from './telegram-host-service'
 export type ParsedTelegramRef =
   | { kind: 'workspace'; telegramBotId: string }
   | { kind: 'chat'; telegramBotId: string; chatId: number }
-  | {
-      kind: 'message'
-      telegramBotId: string
-      chatId: number
-      threadId?: number
-      messageId: number
-      /** From before its group got a new id: no message there has this number. */
-      isLeft?: true
-    }
+  | { kind: 'message'; telegramBotId: string; chatId: number; threadId?: number; messageId: number }
 
 export type PostableTelegramRef = Exclude<ParsedTelegramRef, { kind: 'workspace' }>
 
@@ -79,20 +71,26 @@ export function parseTelegramRef(raw: string): ParsedTelegramRef | null {
   return null
 }
 
-/** The one way in for a ref that a person, an assistant or a rule has: an older one leads to the
- *  same group under the id it has now. */
+/** Its group has a new id, where the numbers of messages begin again. */
+type LeftTelegramMessage = { kind: 'left'; telegramBotId: string }
+
+/** The one way in for a ref that a person, an assistant or a rule has: an older one of a group leads
+ *  to the same group under the id it has now, an older one of a message nowhere. */
 export function readTelegramRef(
   { stateStore }: Pick<TelegramHostService, 'stateStore'>,
   raw: string
-): ParsedTelegramRef | null {
+): ParsedTelegramRef | LeftTelegramMessage | null {
   const ref = parseTelegramRef(raw)
   if (!ref || ref.kind === 'workspace') {
     return ref
   }
   const chatId = stateStore.chatIdNow(ref.telegramBotId, ref.chatId)
-  return chatId === ref.chatId
-    ? ref
-    : { ...ref, chatId, ...(ref.kind === 'message' ? { isLeft: true as const } : {}) }
+  if (chatId === ref.chatId) {
+    return ref
+  }
+  return ref.kind === 'chat'
+    ? { ...ref, chatId }
+    : { kind: 'left', telegramBotId: ref.telegramBotId }
 }
 
 export const formatTelegramWorkspaceRef = (botId: string) => `telegram:${botId}:workspace`
@@ -146,6 +144,9 @@ export function isTelegramWakingTarget(
 export const telegramGroupLeft = (who: string) =>
   `This bot is no longer in ${who}. Ask someone to add it back to the group. Nothing sent.`
 
+export const TELEGRAM_REPLY_GONE =
+  'The message you tried to reply to no longer exists in Telegram. Nothing sent.'
+
 const CLIENT_ERRORS: readonly [RegExp, string, (who: string) => string][] = [
   [
     /chat not found|can'?t initiate conversation|bot was blocked|user is deactivated/i,
@@ -155,7 +156,7 @@ const CLIENT_ERRORS: readonly [RegExp, string, (who: string) => string][] = [
   [
     /message to be replied not found|reply message not found|replied message not found/i,
     'not_found',
-    () => 'The message you tried to reply to no longer exists in Telegram. Nothing sent.'
+    () => TELEGRAM_REPLY_GONE
   ],
   [
     /bot was kicked|bot is not a member|group chat was deleted/i,

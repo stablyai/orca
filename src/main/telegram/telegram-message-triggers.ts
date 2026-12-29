@@ -296,7 +296,7 @@ export async function telegramTriggerRef(
   const ref = readTelegramRef(host, written)
   const link = links.find(({ id }) => id === ref?.telegramBotId)
   const noGroup = `in= takes a group of one of this bot's Telegram connections, by its name or ref (telegram:<bot>:<chat>), not "${written}".`
-  if (!link || !ref || ref.kind === 'message') {
+  if (!link || !ref || ref.kind === 'message' || ref.kind === 'left') {
     throw new Error(noGroup)
   }
   if (ref.kind === 'workspace') {
@@ -336,7 +336,7 @@ export async function telegramHearingNote(
   const statuses = await Promise.all(
     places.map(async (place) => {
       const ref = host && readTelegramRef(host, place)
-      return ref && ref.kind !== 'workspace'
+      return ref?.kind === 'chat' || ref?.kind === 'message'
         ? await link.client.getChatMember(ref.chatId, Number(link.id), signal).then(
             ({ status }) => status,
             () => undefined

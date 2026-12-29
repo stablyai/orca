@@ -168,8 +168,9 @@ export class TelegramStateStore {
       (a, b) => b.lastSeenAt - a.lastSeenAt
     )
 
-  async recordGroupChat(telegramBotId: string, chatId: number): Promise<void> {
+  async recordGroupChat(telegramBotId: string, heardIn: number): Promise<void> {
     await this.load()
+    const chatId = this.chatIdNow(telegramBotId, heardIn)
     const bot = this.ensureBot(telegramBotId)
     if (!bot.knownGroupChatIds.includes(chatId)) {
       bot.knownGroupChatIds = [chatId, ...bot.knownGroupChatIds].slice(0, MAX_GROUPS_PER_BOT)
@@ -240,14 +241,12 @@ export class TelegramStateStore {
     telegramBotId: string,
     oldChatId: number,
     newChatId: number
-  ): Promise<{ oldConversationId: string; newConversationId: string }[]> {
+  ): Promise<{ oldConversationId: string; newConversationId: string }[] | null> {
     await this.load()
-    const bot = this.state.bots[telegramBotId]
-    if (!bot) {
-      return []
-    }
-    const migrated = migrateBotThreads(bot, oldChatId, newChatId)
+    const migrated = migrateBotThreads(this.ensureBot(telegramBotId), oldChatId, newChatId)
     this.schedulePersist()
+    // Before Telegram hears that it was handled, as it does not say it again.
+    await this.flush()
     return migrated
   }
 

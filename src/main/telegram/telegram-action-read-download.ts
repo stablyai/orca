@@ -37,6 +37,9 @@ export async function handleTelegramRead(
     )
   }
   const dest = rawRef ? readTelegramRef(host, rawRef) : null
+  if (dest?.kind === 'left') {
+    return refuse('not_found', GONE)
+  }
   if (!dest || dest.kind !== 'message') {
     return refuse('invalid_args', 'Pass a Telegram message ref from earlier context to --download.')
   }

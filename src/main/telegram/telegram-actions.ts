@@ -18,6 +18,7 @@ import { telegramConnectorOn } from './telegram-switch'
 import {
   formatTelegramChatRef,
   formatTelegramWorkspaceRef,
+  TELEGRAM_REPLY_GONE,
   mapTelegramActionError,
   parseTelegramRef,
   readTelegramRef,
@@ -270,15 +271,19 @@ function resolveTarget(
         `${shown} isn't a Telegram chat or message ref. Use a ref from \`orca telegram find\` or \`post\`. Nothing sent.`
       )
     }
+    if (parsed.kind === 'left') {
+      return fail('not_found', TELEGRAM_REPLY_GONE)
+    }
     entry = entries.find((e) => e.botId === parsed.telegramBotId && e.chatId === parsed.chatId)
-    dest =
-      parsed.kind === 'message' && parsed.isLeft
-        ? { kind: 'chat', telegramBotId: parsed.telegramBotId, chatId: parsed.chatId }
-        : parsed
+    dest = parsed
   } else {
     const numeric = /^-?[1-9]\d{0,15}$/.test(trimmed)
-    const exact = matchDestinations(entries, trimmed).filter(
-      (m) => m.exact && (!numeric || String(m.entry.chatId) === trimmed)
+    const idNow = ({ botId }: Dest) => host.stateStore.chatIdNow(botId, Number(trimmed))
+    // A bare id of before leads to the group as well.
+    const known = numeric ? entries.find((e) => idNow(e) === e.chatId) : undefined
+    const typed = known ? String(known.chatId) : trimmed
+    const exact = matchDestinations(entries, typed).filter(
+      (m) => m.exact && (!numeric || String(m.entry.chatId) === typed)
     )
     if (exact.length > 1) {
       const list = exact

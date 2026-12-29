@@ -46,3 +46,15 @@ export function withGroupIdsNow<T extends Pick<Bot, 'members'>>(
   )
   return { ...bot, members }
 }
+
+/** What was saved, without what `noteMovedGroup` would never have written. */
+export function readMovedGroups(raw: unknown, isId: (id: string) => boolean): MovedGroups {
+  const moved: MovedGroups = []
+  for (const pair of Array.isArray(raw) ? raw : []) {
+    const [id, first]: unknown[] = Array.isArray(pair) ? pair : []
+    if (typeof id === 'string' && typeof first === 'string' && isId(id) && isId(first)) {
+      noteMovedGroup(moved, groupIdNow(moved, first), id)
+    }
+  }
+  return moved
+}
