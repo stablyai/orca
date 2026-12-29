@@ -71,8 +71,8 @@ export function scanMode2031Sequences(previousTail: string, data: string): Mode2
     tail,
     tailMayResolveToMode2031: tailCouldStillBeMode2031(tail)
   }
-  // Colored output is full of escapes that cannot match; these literals are cheap to rule out.
-  if (!input.includes('2031') && !input.includes('\x1bc') && !input.includes('!p')) {
+  // Colored output is full of escapes that cannot match, and every match needs one of these.
+  if (!input.includes('?') && !input.includes('\x1bc') && !input.includes('!p')) {
     return result
   }
   // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
