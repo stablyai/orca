@@ -1,6 +1,9 @@
 // Nothing tells Orca that a stopped distro was started from outside: its own move keeps checking.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { stateOf } from './wsl-move-orchestrator.test-support'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
+import { WSL_MOVE_TURN_LIMIT_MS } from './wsl-move-one-at-a-time'
+import { WSL_MOVE_USER_ASK_LAPSE_MS } from './wsl-move-orchestrator-retake'
+import { blocker, fakePorts, moved, ready, stateOf } from './wsl-move-orchestrator.test-support'
 import { stage2Harness, type Stage2Harness } from './wsl-move-orchestrator-stage2.test-support'
 
 const FIVE_MINUTES = 5 * 60_000
@@ -59,4 +62,153 @@ it('moves at once when the user sets the failed host up by hand', async () => {
   stage2.hostReady = true
   await stage2.orchestrator().trigger('Ubuntu', 'connect')
   expect(stage2.ports.start).toHaveBeenCalledTimes(1)
+})
+
+describe('the check of every distro', () => {
+  let running: string[] | null
+  let turnedOn: boolean
+  const ports = fakePorts()
+  let orchestrator: WslMoveOrchestrator
+  const started = () => vi.mocked(ports.start).mock.calls.map(([distro]) => distro)
+  beforeEach(() => {
+    running = ['Ubuntu', 'Debian']
+    turnedOn = true
+    Object.assign(
+      ports,
+      fakePorts({
+        listKnownDistros: async () => ['Ubuntu', 'Debian', 'Fedora', 'NoProjects'],
+        autoMoveEnabled: () => turnedOn,
+        isHostReady: () => false,
+        hasUnmovedProject: (distro) => distro !== 'NoProjects',
+        prepareHost: vi.fn(async (distro: string) =>
+          !running ? 'unverifiable' : running.includes(distro) ? 'ready' : 'not-running'
+        )
+      })
+    )
+    orchestrator = new WslMoveOrchestrator(ports)
+  })
+  afterEach(async () => {
+    await orchestrator.whenIdle()
+    orchestrator.dispose()
+  })
+
+  it('moves the running ones, and a stopped one once it is started from outside', async () => {
+    await orchestrator.checkEveryDistro()
+    expect(started()).toEqual(['Ubuntu', 'Debian'])
+    running = ['Fedora']
+    await ports.advance(FIVE_MINUTES)
+    expect(started()).toEqual(['Ubuntu', 'Debian', 'Fedora'])
+  })
+
+  it('checks again when the first answer could not tell what runs', async () => {
+    running = null
+    await orchestrator.checkEveryDistro()
+    expect(started()).toEqual([])
+    running = ['Ubuntu']
+    await ports.advance(FIVE_MINUTES)
+    expect(started()).toEqual(['Ubuntu'])
+  })
+
+  it('comes back when the installed distros could not be listed', async () => {
+    const list = vi.spyOn(ports, 'listKnownDistros').mockResolvedValueOnce(null)
+    await orchestrator.checkEveryDistro()
+    expect(started()).toEqual([])
+    await ports.advance(FIVE_MINUTES)
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(started()).toEqual(['Ubuntu', 'Debian'])
+  })
+
+  it('reads the stored choices again when they could not be read at launch', async () => {
+    orchestrator.dispose()
+    const readable = ports.load
+    ports.load = () => ({ kind: 'unreadable' })
+    orchestrator = new WslMoveOrchestrator(ports)
+    await orchestrator.checkEveryDistro()
+    expect(started()).toEqual([])
+    ports.load = readable
+    await ports.advance(FIVE_MINUTES)
+    expect(started()).toEqual(['Ubuntu', 'Debian'])
+  })
+
+  it('checks again when moves were off while a distro waited its turn', async () => {
+    let finishUbuntu = (): void => {}
+    vi.mocked(ports.start).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishUbuntu = resolve))
+      return moved
+    })
+    const checked = orchestrator.checkEveryDistro()
+    await ports.advance(0)
+    turnedOn = false
+    finishUbuntu()
+    await checked
+    expect(started()).toEqual(['Ubuntu'])
+    turnedOn = true
+    await orchestrator.checkEveryDistro()
+    expect(started()).toContain('Debian')
+  })
+
+  it('lets the next distro go when a move never ends', async () => {
+    let finishUbuntu = (): void => {}
+    vi.mocked(ports.start).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishUbuntu = resolve))
+      return moved
+    })
+    const checked = orchestrator.checkEveryDistro()
+    await ports.advance(0)
+    await ports.advance(WSL_MOVE_TURN_LIMIT_MS - 1)
+    expect(started()).toEqual(['Ubuntu'])
+    await ports.advance(1)
+    expect(started()).toEqual(['Ubuntu', 'Debian'])
+    finishUbuntu()
+    await checked
+  })
+
+  it('never moves two at once, and a waiting one lets the user go first', async () => {
+    let finishUbuntu = (): void => {}
+    vi.mocked(ports.start).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishUbuntu = resolve))
+      return moved
+    })
+    const checked = orchestrator.checkEveryDistro()
+    await ports.advance(0)
+    expect(started()).toEqual(['Ubuntu'])
+
+    await orchestrator.userAction('Debian', 'retry')
+    await ports.advance(0)
+    expect(started()).toEqual(['Ubuntu', 'Debian'])
+    finishUbuntu()
+    await checked
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'done' })
+  })
+
+  it('waits for a move the user asked for that resumes by itself', async () => {
+    vi.mocked(ports.preview).mockResolvedValueOnce(ready('Debian', [blocker]))
+    await orchestrator.userAction('Debian', 'retry')
+    await orchestrator.whenIdle()
+    expect(stateOf(orchestrator, 'Debian')).toMatchObject({ kind: 'deferred' })
+
+    let finishDebian = (): void => {}
+    vi.mocked(ports.start).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishDebian = resolve))
+      return moved
+    })
+    void orchestrator.trigger('Debian', 'connect')
+    await ports.advance(0)
+    expect(started()).toEqual(['Debian'])
+    const checked = orchestrator.trigger('Ubuntu', 'launch-check')
+    await ports.advance(0)
+    expect(started()).toEqual(['Debian'])
+    finishDebian()
+    await checked
+    expect(started()).toEqual(['Debian', 'Ubuntu'])
+  })
+
+  it('never waits for itself when what the user asked for lapsed', async () => {
+    ports.isHostReady = () => true
+    vi.mocked(ports.preview).mockResolvedValueOnce(ready('Debian', [blocker]))
+    await orchestrator.userAction('Debian', 'retry')
+    await orchestrator.whenIdle()
+    await ports.advance(WSL_MOVE_USER_ASK_LAPSE_MS)
+    expect(started()).toEqual(['Debian'])
+  })
 })

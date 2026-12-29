@@ -9,6 +9,7 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { isSafeWslHostPosixPath } from './git-checkpoint-file-identity'
+import { listUnopenedFolders } from './git-checkpoint-unread-files'
 
 // Ref names cannot contain spaces but can contain parentheses, e.g. `(heads/fix(ui))`.
 const SUBMODULE_DESCRIBE_SUFFIX = / \([^ ]+\)$/
@@ -195,6 +196,50 @@ export async function listCheckpointGitlinkPaths(
   return gitlinks
 }
 
+/** Where the checkpoint's `.gitmodules` puts its submodules, or null when that cannot be read. */
+export async function listCheckpointSubmodulePaths(
+  target: CheckpointGitTarget,
+  commitOid: string
+): Promise<Set<string> | null> {
+  const run = (args: string[]) => runCheckpointGit(target, args, { allowNonZeroExit: true })
+  const [prefix, file, config] = await Promise.all([
+    run(['rev-parse', '--show-prefix']),
+    run(['ls-tree', '-z', '--full-tree', commitOid, '--', '.gitmodules']),
+    run([
+      'config',
+      '--blob',
+      `${commitOid}:.gitmodules`,
+      '-z',
+      '--get-regexp',
+      '^submodule\\..*\\.path$'
+    ])
+  ])
+  if (prefix.exitCode !== 0 || file.exitCode !== 0) {
+    return null
+  }
+  const paths = new Set<string>()
+  if (!file.stdout) {
+    return paths
+  }
+  // Exit 1 is either no submodule with a path or a file Git cannot parse; only the latter prints why.
+  if (config.exitCode !== 0 && (config.exitCode !== 1 || config.stderr.trim())) {
+    return null
+  }
+  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
+  const isPosix = Boolean(wslDistro && target.cwd.startsWith('/'))
+  const baseRoot = isPosix ? path.posix.resolve(target.cwd) : path.resolve(target.cwd)
+  const cwdFromTop = `/${prefix.stdout.replace(/\r?\n$/, '')}`
+  for (const record of config.stdout.split('\0')) {
+    const valueStart = record.indexOf('\n') + 1
+    if (valueStart === 0) {
+      continue
+    }
+    const fromCwd = path.posix.relative(cwdFromTop, `/${record.slice(valueStart)}`)
+    paths.add(isPosix ? path.posix.resolve(baseRoot, fromCwd) : path.resolve(baseRoot, fromCwd))
+  }
+  return paths
+}
+
 export type DiffFileEntry = {
   relFromTop: string
   expectedBlobOid: string | undefined
@@ -262,5 +307,6 @@ export async function listFilesChangedSinceCheckpoint(input: {
       diffRaw.stderr.trim() || 'Could not inspect the workspace for checkpoint restore.'
     )
   }
+  await listUnopenedFolders({ target, env, gitArgs: worktreeGitArgs, stderr: diffRaw.stderr })
   return parseDiffFilesRaw(diffRaw.stdout)
 }

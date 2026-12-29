@@ -170,7 +170,7 @@ async function createPairedApprovalRig() {
   })
 
   cleanups.push(async () => {
-    localRuntime.stopOrchestrationFederationRelay()
+    localRuntime.parts.orchestration.stopOrchestrationFederationRelay()
     await remoteServer.stop().catch(() => {})
     localDb.close()
     remoteDb.close()
@@ -225,8 +225,8 @@ async function createPairedApprovalRig() {
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: CHAT_SESSION_ID
   })
-  const server = await localRuntime.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
-  const link = openRemoteRunLink(localDb, localRun.id, server)
+  const env = await localRuntime.parts.orchestration.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
+  const link = openRemoteRunLink(localDb, localRun.id, env)
   const peerRun = remoteDb.peerRuns.admitPeerRun({
     peerFingerprint: peers.homePeerFingerprint,
     peerRun: {

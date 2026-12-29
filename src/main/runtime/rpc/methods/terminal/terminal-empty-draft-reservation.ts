@@ -12,7 +12,7 @@ type ReplyRuntime = {
     options: { screen: true; limit: number }
   ) => Promise<{ draft?: string; source?: string }>
   terminalRunFacts: Pick<
-    OrcaRuntimeService['terminalRunFacts'],
+    OrcaRuntimeService['parts']['records']['terminalRunFacts'],
     'readInputRevision' | 'hasUnobservedInput'
   >
 }

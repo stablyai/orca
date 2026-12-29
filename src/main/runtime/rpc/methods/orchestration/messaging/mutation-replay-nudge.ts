@@ -59,7 +59,7 @@ export function replayMutationNudge(
     if (replayNudge.environmentId !== undefined) {
       runtime.parts.mail.ensureOrchestrationPeerMailRelay(replayNudge.environmentId)
     } else {
-      runtime.ensureOrchestrationFederationRelay(replayNudge.runId)
+      runtime.parts.orchestration.ensureOrchestrationFederationRelay(replayNudge.runId)
     }
     return
   }

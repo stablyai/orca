@@ -50,6 +50,8 @@ export type RuntimeStatusStoreState = RuntimeStatusSlice &
       | 'retainRuntimeTerminalQuickCommands'
       | 'retainEnvironmentSshState'
       | 'clearRuntimeDetectedAgents'
+      | 'clearLocalDetectedAgents'
+      | 'ensureNativeDetectedAgents'
       | 'markEnvironmentSshStateStale'
       | 'purgeStaleRuntimeHostState'
       | 'forgetAgentCliUpdateHosts'
