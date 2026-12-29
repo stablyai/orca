@@ -38203,8 +38203,7 @@
     "orcaFail": "Ошибка обновления Orca",
     "prep": "Подготовка…",
     "ready": "Orca готова",
-    "readyTitle": "Orca v{{v}} готова",
-    "restart": "Перезапустить"
+    "readyTitle": "Orca v{{v}} готова"
   },
   "agentOptions": {
     "modelDescription": {
