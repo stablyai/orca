@@ -24,7 +24,8 @@ import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlOrcaStopCut } from '../journal-sql-status-cuts'
 import {
   readJournalSqlRequestStatus,
-  readJournalSqlTurnFailure
+  readJournalSqlTurnFailure,
+  type JournalRequestStatus
 } from './journal-sql-status-requests'
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
 import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
@@ -112,21 +113,17 @@ export function readJournalSqlStatusState(
       ? selects({ kind: 'turns', floor })[Symbol.iterator]().next().value?.item
       : undefined
   const timestampItems = status === 'attention' ? pending : latestTurn ? [latestTurn] : []
-  const computedStatusStartedAt = structuredAgentSessionStatusStartedAt(
-    status,
-    timestampItems,
-    submissions,
-    currentFence,
-    request
-  )
+  const quietStartedAt =
+    turnOutcome === 'success' ? quietFallbackStartedAt(state, requests) : undefined
   const statusStartedAt =
-    status === 'idle' &&
-    request?.kind === 'turn' &&
-    turnOutcome === 'success' &&
-    requests.quietAnswer === true &&
-    requests.withoutAssistantMessage !== true
-      ? (quietFallbackStartedAt(state, requests.fallbackAssistantRow) ?? computedStatusStartedAt)
-      : computedStatusStartedAt
+    quietStartedAt ??
+    structuredAgentSessionStatusStartedAt(
+      status,
+      timestampItems,
+      submissions,
+      currentFence,
+      request
+    )
   const personSentAt = readJournalDomainPersonSentAt(
     state.scope,
     state.queueRevision,
@@ -178,18 +175,19 @@ export function readJournalSqlStatusState(
   }
 }
 
+/** A quiet answer keeps its older preview's date, so a reply already read stays read. */
 function quietFallbackStartedAt(
   state: JournalSqlStatusContext,
-  fallbackAssistantRow: ReturnType<typeof readJournalSqlRequestStatus>['fallbackAssistantRow']
+  {
+    fallbackAssistantRow,
+    withoutAssistantMessage
+  }: Pick<JournalRequestStatus, 'fallbackAssistantRow' | 'withoutAssistantMessage'>
 ): number | undefined {
-  if (!fallbackAssistantRow) {
+  if (!fallbackAssistantRow || withoutAssistantMessage) {
     return undefined
   }
-  const scope = fallbackAssistantRow.item.turnScope
-  if (scope?.kind !== 'turn') {
-    return fallbackAssistantRow.item.observedAt
-  }
-  const turnItem = state.displayed(scope.turnItemId)
+  const { turnScope, observedAt } = fallbackAssistantRow.item
+  const turnItem = turnScope?.kind === 'turn' ? state.displayed(turnScope.turnItemId) : null
   const turn = readAgentJournalTurn(turnItem?.body)
-  return turnItem && turn ? turnEndedAt(turnItem, turn) : fallbackAssistantRow.item.observedAt
+  return turnItem && turn ? turnEndedAt(turnItem, turn) : observedAt
 }
