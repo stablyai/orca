@@ -128,10 +128,12 @@ it('keeps the account if loading saved chats fails before removal', async () => 
   writeFileSync(join(root, 'agent-session-domain.db'), '')
   const service = new ManagedDataAccountService(storage)
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockRejectedValue(
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockRejectedValue(
     new Error('Chat store failed to open')
   )
-  vi.spyOn(runtime, 'removeDataAccount').mockImplementation(() => service.remove('opencode', id))
+  vi.spyOn(runtime.parts.host.accounts, 'removeData').mockImplementation(() =>
+    service.remove('opencode', id)
+  )
   const remove = eraseRpcMethods(DATA_ACCOUNT_METHODS).find(
     (m) => m.name === 'accounts.removeData'
   )!

@@ -77,6 +77,7 @@ export const prSheetStylesSheet = themedStyleSheet((colors) => ({
   // Groups span the sheet like every other sheet's; text lines up with the rows' 16 pt inset.
   body: { paddingBottom: spacing.lg, gap: spacing.md },
   note: { ...type.footnote, color: colors.textSecondary, paddingHorizontal: spacing.lg },
+  noteHidden: { opacity: 0 },
   error: { ...type.footnote, color: colors.statusRed, paddingHorizontal: spacing.lg },
   state: { ...type.meta, color: colors.textSecondary },
   approved: { color: colors.statusGreen },

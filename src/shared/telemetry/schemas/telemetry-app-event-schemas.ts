@@ -36,6 +36,50 @@ export const nthRepoAddedSchema = lazyZodSchema(() => z.number().int().nonnegati
 
 export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'azure', 'unsigned']))
 
+const LINUX_PACKAGE_TYPES = ['appimage', 'deb', 'rpm', 'unusable'] as const
+export type LinuxPackageTypeTelemetry = (typeof LINUX_PACKAGE_TYPES)[number]
+const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
+
+export const LINUX_DIRECT_DISTRO_IDS = [
+  'ubuntu',
+  'debian',
+  'fedora',
+  'arch',
+  'omarchy',
+  'cachyos',
+  'endeavouros',
+  'manjaro',
+  'linuxmint',
+  'pop',
+  'zorin',
+  'elementary',
+  'kali',
+  'nixos',
+  'opensuse-tumbleweed',
+  'opensuse-leap',
+  'rhel',
+  'centos',
+  'rocky',
+  'almalinux',
+  'nobara',
+  'bazzite',
+  'amzn',
+  'gentoo',
+  'void',
+  'alpine'
+] as const
+const LINUX_DISTRO_IDS = [
+  ...LINUX_DIRECT_DISTRO_IDS,
+  'other_debian',
+  'other_rhel',
+  'other_suse',
+  'other_arch',
+  'unlisted',
+  'unreadable'
+] as const
+export type LinuxDistroId = (typeof LINUX_DISTRO_IDS)[number]
+const linuxDistroIdSchema = lazyZodSchema(() => z.enum(LINUX_DISTRO_IDS))
+
 const activityBarPositionSchema = lazyZodSchema(() => z.enum(['top', 'side']))
 
 export const activityBarPositionChangedSchema = lazyZodSchema(() =>
@@ -53,6 +97,10 @@ export const usageMachineSwitchOutcomeSchema = lazyZodSchema(() =>
   z.object({ outcome: z.enum(USAGE_MACHINE_SWITCH_OUTCOMES) }).strict()
 )
 
+const unifiedSidebarModeSchema = lazyZodSchema(() =>
+  z.enum(['off', 'preview', 'workspaces', 'threads'])
+)
+
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({
@@ -63,6 +111,10 @@ export const appOpenedSchema = lazyZodSchema(() =>
       opencode_saved_accounts: z.enum(['0', '1', '2+', 'unreadable']).optional(),
       automatic_account_switching: z.boolean().optional(),
       signing_provider: signingProviderSchema.optional(),
+      linux_package_type: linuxPackageTypeSchema.optional(),
+      linux_distro_id: linuxDistroIdSchema.optional(),
+      linux_repo_configured: z.boolean().optional(),
+      unified_sidebar_mode: unifiedSidebarModeSchema.optional(),
       // App rail adoption at launch, whichever way a profile turned it on.
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
@@ -117,6 +169,11 @@ export const appEventSchemas = {
       })
       .strict()
   ),
+  unified_sidebar_changed: lazyZodSchema(() =>
+    z.object({ previous_mode: unifiedSidebarModeSchema, mode: unifiedSidebarModeSchema }).strict()
+  ),
+  new_agent_loader_changed: lazyZodSchema(() => z.object({ enabled: z.boolean() }).strict()),
+  unified_sidebar_threads_viewed: lazyZodSchema(() => z.object({}).strict()),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const

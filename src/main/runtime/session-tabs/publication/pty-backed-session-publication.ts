@@ -44,7 +44,7 @@ export class PtyBackedSessionPublication {
       selectIfNoActiveTab?: boolean
       startupCwd?: string
       viewMode?: 'terminal' | 'chat'
-      split?: { splitFromLeafId: string; direction: 'horizontal' | 'vertical' }
+      split?: { splitFromLeafId: string; direction: 'horizontal' | 'vertical'; equalize?: boolean }
       notify?: boolean
     }
   ): void {

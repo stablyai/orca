@@ -85,7 +85,8 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   )
   // Agent Sleep asks before capturing anything; the kill itself still enforces it.
   getPtyIpc().handle('pty:sleepAdmitted', (_event, args: { id: string; paneKey: string }) => {
-    const terminalHandle = deps.runtime?.getTerminalHandleForPaneKey(args.paneKey) ?? null
+    const terminalHandle =
+      deps.runtime?.parts.records.getTerminalHandleForPaneKey(args.paneKey) ?? null
     try {
       deps.runtime?.parts.resume.assertAgentSleepAdmitted(args.id)
       return { admitted: true, terminalHandle }
@@ -143,7 +144,7 @@ async function stopRendererOwnedPtyAs(
     throw new Error('Invalid PTY provider id')
   }
   const settleStop = intentionalStop
-    ? deps.runtime?.intentionalPtyStops?.mark(
+    ? deps.runtime?.parts.records.intentionalPtyStops.mark(
         args.id,
         intentionalStop,
         ptyIncarnationById.get(args.id) ?? null
@@ -151,14 +152,17 @@ async function stopRendererOwnedPtyAs(
     : undefined
   let stopped = false
   try {
-    deps.runtime?.markPtyStopRequested?.(args.id, intentionalStop ? undefined : 'operator')
+    deps.runtime?.parts.ptyHost.markPtyStopRequested(
+      args.id,
+      intentionalStop ? undefined : 'operator'
+    )
     await stopRendererOwnedPtyProcess(deps, args, validateOwner)
     stopped = true
   } finally {
     settleStop?.(stopped)
     if (!stopped) {
       // The failed shutdown left the process running.
-      deps.runtime?.clearPtyStopRequest?.(args.id)
+      deps.runtime?.parts.ptyHost.clearPtyStopRequest(args.id)
     }
   }
 }
@@ -252,7 +256,7 @@ async function stopFencedRendererPty(
       (result.outcome === 'ended' || result.outcome === 'already_exited') &&
       ptyIncarnationById.get(args.id) === args.expectedIncarnationId
     ) {
-      deps.runtime?.markPtyStopRequested?.(args.id, 'operator')
+      deps.runtime?.parts.ptyHost.markPtyStopRequested(args.id, 'operator')
       finishPtyShutdown(
         args.id,
         null,

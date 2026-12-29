@@ -1,10 +1,19 @@
 import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import { type ProgramStatusFacet, programStatusFacetsEqual } from '#shared/program-status/facet'
+import { isTurnScopedProgramStatusKind } from '#shared/program-status/protocol'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
+import { isClaudeApprovalHookRetired } from './claude-approval-hook-state'
 import { isOpenCodeHookRow } from './hook-precedence'
 
 // Bound retained facets across long sessions; evict the least recently changed first.
 const MAX_PROGRAM_STATUS_FACETS = 1024
+
+/** One question or approval a program reports open; a later one, even with the same text, is another object. */
+export type ProgramDialog = {
+  readonly report: ProgramStatusFacet
+  /** A hook showed it is over before the program did. */
+  ended?: true
+}
 
 type StoredProgramStatus = {
   facet: ProgramStatusFacet
@@ -18,6 +27,19 @@ type StoredProgramStatus = {
   inputSinceWorking?: boolean
   /** The agent the latest ordered state came from. */
   agentType?: string
+  /** Set while the facet reports a dialog open. */
+  dialog?: ProgramDialog
+}
+
+/** Two reports in a row that differ only in progress are about one dialog. */
+function sameDialog(a: ProgramStatusFacet, b: ProgramStatusFacet): boolean {
+  return a.state === b.state && a.kind === b.kind && a.message === b.message
+}
+
+function dialogOf(facet: ProgramStatusFacet): ProgramDialog | undefined {
+  return facet.state === 'blocked' && isTurnScopedProgramStatusKind(facet.kind)
+    ? { report: facet }
+    : undefined
 }
 
 /** Runtime-only facets are stitched at publication; noteState requires the chunk's facet first. */
@@ -33,7 +55,11 @@ export class ProgramStatusFacetStore {
       return false
     }
     this.byPaneKey.delete(paneKey)
-    this.byPaneKey.set(paneKey, { ...previous, facet })
+    this.byPaneKey.set(paneKey, {
+      ...previous,
+      facet,
+      dialog: previous && sameDialog(previous.facet, facet) ? previous.dialog : dialogOf(facet)
+    })
     if (this.byPaneKey.size > MAX_PROGRAM_STATUS_FACETS) {
       const oldest = this.byPaneKey.keys().next().value
       if (oldest !== undefined) {
@@ -45,6 +71,12 @@ export class ProgramStatusFacetStore {
 
   get(paneKey: string): ProgramStatusFacet | undefined {
     return this.byPaneKey.get(paneKey)?.facet
+  }
+
+  /** The dialog Claude reports open while no hook of Orca's does, until a hook ends it: only another report opens one again. */
+  openDialog(paneKey: string): ProgramDialog | undefined {
+    const dialog = this.byPaneKey.get(paneKey)?.dialog
+    return dialog?.ended || !isClaudeApprovalHookRetired() ? undefined : dialog
   }
 
   reportsWorking(paneKey: string, agentType: string): boolean {
@@ -69,6 +101,10 @@ export class ProgramStatusFacetStore {
       stored.inputSinceWorking = false
     }
     stored.working = state === 'working'
+    if (state !== 'waiting') {
+      // A chunk that also reopens the same dialog left the facet as it was.
+      stored.dialog = dialogOf(stored.facet)
+    }
     return stored.workingSince
   }
 

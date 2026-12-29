@@ -1,6 +1,7 @@
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { unifiedSidebarMode } from './unified-sidebar-mode'
 import { isHealthSampled } from './event-sampling'
 import { pendingAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookProfile, agentHookState, agentHookSurface } from './agent-hook-telemetry'
@@ -23,6 +24,7 @@ export function appOpenedSettingProps(settings: GlobalSettings) {
     bun_aot_runtime_enabled: resolveDesktopBunAotRuntimePath() !== null,
     opencode_saved_accounts: savedOpenCodeAccounts(),
     automatic_account_switching: settings.automaticAccountSwitching === true,
+    unified_sidebar_mode: unifiedSidebarMode(settings),
     app_rail_enabled: appRail,
     activity_center_enabled: appRail && settings.experimentalActivityCenter === true,
     app_rail_auto_hide: appRail && settings.appRailAutoHide === true,

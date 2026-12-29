@@ -21,7 +21,7 @@ function versionedModelId(id: string): VersionedModelId | null {
     : null
 }
 
-function compareVersions(left: readonly number[], right: readonly number[]): number {
+export function compareVersions(left: readonly number[], right: readonly number[]): number {
   for (let index = 0; index < Math.max(left.length, right.length); index++) {
     const difference = (left[index] ?? 0) - (right[index] ?? 0)
     if (difference !== 0) {
@@ -74,6 +74,24 @@ function supersededCodexModels(models: readonly ListedModel[]): (model: ListedMo
 const familyFirst = (id: string) =>
   id.replace(/^claude-(\d+(?:-\d+)?)-([a-z]+)(?=-\d{8}|\[|$)/, 'claude-$2-$1')
 
+/** A Claude id's family and version, either word order; its date and window are ignored. */
+export function claudeModelVersion(id: string): { family: string; version: number[] } | null {
+  const match = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(familyFirst(id))
+  return match ? { family: match[1], version: [Number(match[2]), Number(match[3] ?? 0)] } : null
+}
+
+const releaseWords = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/^claude /, '')
+    .split(/[ -]+/)
+    .toSorted()
+    .join(' ')
+
+/** Whether a shown name says this release (`opus 5.6`) and nothing else, in any word order. */
+export const namesRelease = (name: string, release: string): boolean =>
+  releaseWords(name) === releaseWords(release)
+
 // Hidden only when the row names the versioned model it runs and is that family's short name
 // (opus → claude-opus-5-5). Other covered names (opusplan) and rows a saved list or older host
 // lists without that proof (opus beside claude-opus-5-5) only fold.
@@ -87,11 +105,10 @@ function classifyClaudeModels(models: readonly ListedModel[]): (model: ListedMod
     }
     const resolved = row.resolvedModel || row.id
     const direct = row.id === resolved || row.id === `${resolved}[1m]`
-    const id = familyFirst(row.id)
-    const release = /^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id)
-    const family = direct && release && claudeVersionedFamily(id)
+    const release = direct ? claudeModelVersion(row.id) : null
+    const family = release && claudeVersionedFamily(familyFirst(row.id))
     if (family) {
-      const version = [Number(release[1]), Number(release[2] ?? 0)]
+      const { version } = release
       versions.set(row.id, { family, version })
       const newest = newestInFamily.get(family)
       if (!newest || compareVersions(version, newest) > 0) {

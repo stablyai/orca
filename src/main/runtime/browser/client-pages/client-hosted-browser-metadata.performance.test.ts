@@ -28,7 +28,7 @@ class DashboardRuntime extends OrcaRuntimeService {
   )
 
   rows() {
-    return this.mobileSessionTabsByWorktree.get('dashboards')?.tabs
+    return this.parts.tabs.mobileSessionTabsByWorktree.get('dashboards')?.tabs
   }
 
   queueStatus() {
