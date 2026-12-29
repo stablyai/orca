@@ -87,7 +87,7 @@ export function RepositoryMarkdownListingSection({
       setError(
         t(
           'settings.repositoryMarkdownListing.tooMany',
-          'At most {{max}} paths and {{chars}} characters in all.',
+          'At most {{max}} paths and {{chars}} characters in all; some characters, such as quotes, count extra.',
           { max: MAX_EXCLUDE_PATH_PREFIXES, chars: MAX_EXCLUDE_PATH_PREFIX_CHARS }
         )
       )

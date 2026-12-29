@@ -125,6 +125,8 @@ export function normalizeExcludePathPrefixes(value: unknown): string[] {
       continue
     }
     // The WSL route single-quotes each argument (an apostrophe becomes four characters) and Windows escapes a double quote.
+    // 4 for an apostrophe is conservative: the budget already allows four characters per counted one, and quoting costs
+    // eight per apostrophe over both glob arguments, so 2 would hold the same bound.
     chars += prefix.length + 3 * (prefix.split("'").length - 1) + (prefix.split('"').length - 1)
     if (chars > MAX_EXCLUDE_PATH_PREFIX_CHARS) {
       break

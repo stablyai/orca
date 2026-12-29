@@ -2632,7 +2632,7 @@
       "paths": "Excluded paths (one per line)",
       "pathsHelp": "Paths relative to the project root, one per line, such as vendor or docs/archive. A leading slash is dropped, as in an ignore file. Wildcards are not expanded. Markdown files at or under these paths leave link completion and wiki link lookup, so wiki links into them stop resolving. A path that matches nothing changes nothing.",
       "unusablePaths": "These paths cannot be used: {{paths}}",
-      "tooMany": "At most {{max}} paths and {{chars}} characters in all.",
+      "tooMany": "At most {{max}} paths and {{chars}} characters in all; some characters, such as quotes, count extra.",
       "saveFailed": "Could not save excluded paths.",
       "saving": "Saving…",
       "save": "Save excluded paths"
