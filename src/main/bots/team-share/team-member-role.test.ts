@@ -203,6 +203,17 @@ describe('a team Member', () => {
       result: { content: 'inside' }
     })
     expect(await read(`${folder}/link/note.txt`)).toMatchObject({ ok: false })
+    const home = { worktree: `id:${r.home}` }
+    const all = await mate.call('files.listAll', { ...home, followSymlinks: true })
+    expect(JSON.stringify(all)).toContain(`${folder}/note.txt`)
+    expect(JSON.stringify(all)).not.toContain('link/note.txt')
+    const found = await mate.call('files.search', { ...home, query: 'side' })
+    expect(JSON.stringify(found)).toContain('inside')
+    expect(JSON.stringify(found)).not.toContain('outside')
+    const relativePaths = [`${folder}/note.txt`, `${folder}/link/note.txt`, '../']
+    expect(await mate.call('files.pathsExist', { ...home, relativePaths })).toMatchObject({
+      result: [{ exists: true }, { exists: false }, { exists: false }]
+    })
     expect(await read('../note.txt')).toMatchObject({ ok: false })
   })
 
@@ -276,17 +287,21 @@ it('marks no method for Members that writes files, git or settings, or drives a 
   )
   expect(
     marked.filter((name) =>
-      /^(git|terminal|browser|emulator|webhooks|network|orchestration|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|list|problems|connections|eventsStatus))/.test(
+      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!workerDock(Read|Subscribe|Result)$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|list|problems|connections|eventsStatus))/.test(
         name
       )
     )
   ).toEqual([])
   expect(marked.filter((name) => name.startsWith('files.')).sort()).toEqual([
     'files.list',
+    'files.listAll',
+    'files.listMarkdownDocuments',
+    'files.pathsExist',
     'files.read',
     'files.readChunk',
     'files.readDir',
     'files.readPreview',
+    'files.search',
     'files.searchPaths',
     'files.stat',
     'files.unwatch',
