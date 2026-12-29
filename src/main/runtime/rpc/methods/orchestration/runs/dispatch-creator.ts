@@ -20,7 +20,7 @@ export function startingDispatchCreator(
   const creator = resolveDispatchCreator(runtime, callerHandle, callerSession)
   return {
     ...creator,
-    starter: dispatchStarterOf(runtime, runtime.bots.list(), creator, callerScope)
+    starter: dispatchStarterOf(runtime, runtime.parts.bots.records.list(), creator, callerScope)
   }
 }
 

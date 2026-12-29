@@ -52,12 +52,14 @@ async function fixture(hello: () => string[] = () => ['actions', 'post.card']) {
   const sends: unknown[] = []
   const runtime = {
     parts: {
+      bots: {
+        records: { enabled: () => true, list: () => [{ id: 'bot', folderWorkspaceId: 'bot-home' }] }
+      },
       host: {
         getRuntimeId: () => 'runtime'
       },
       browser: noClientBrowserPages
     },
-    bots: { enabled: () => true, list: () => [{ id: 'bot', folderWorkspaceId: 'bot-home' }] },
     lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
     getExternalConversationSeam: () => undefined,
     getConnectorCloud: () => ({

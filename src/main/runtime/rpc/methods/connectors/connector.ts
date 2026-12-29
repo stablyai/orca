@@ -82,7 +82,9 @@ export const CONNECTOR_METHODS = [
       // A bot posts only into the conversation its chat is bound to, as that bot.
       const botRefusal = botReplyRefusal(
         target,
-        context.runtime.bots.enabled() ? context.runtime.bots.list() : []
+        context.runtime.parts.bots.records.enabled()
+          ? context.runtime.parts.bots.records.list()
+          : []
       )
       if (botRefusal) {
         throw new Error(botRefusal)
@@ -149,11 +151,11 @@ export const CONNECTOR_METHODS = [
         params.pagesAsFiles &&
         conversation.source === 'slack' &&
         'sessionId' in params &&
-        context.runtime.bots.enabled() &&
+        context.runtime.parts.bots.records.enabled() &&
         (['actions', 'files.direct', 'reply.files'] satisfies ConnectorCloudFeature[]).every(
           (feature) => features?.has(feature)
         ) &&
-        botOfSession(context.runtime.bots, params.sessionId) &&
+        botOfSession(context.runtime.parts.bots.records, params.sessionId) &&
         splitSlackHtmlReply(text) !== null
       ) {
         throw new Error(CONNECTOR_REPLY_HTML_PAGE_AS_FILE)
@@ -219,7 +221,9 @@ export const CONNECTOR_METHODS = [
       context
     ): Promise<RpcResultByMethod['connector.wakeReplyPlace']> => {
       const { runtime } = context
-      const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+      const bot = runtime.parts.bots.records.enabled()
+        ? botOfSession(runtime.parts.bots.records, sessionId)
+        : null
       // Only the chat itself names where its own turn started.
       if (!bot || sessionCallerOf(context.orchestrationCaller)?.sessionId !== sessionId) {
         return { place: null }
