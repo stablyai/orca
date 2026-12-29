@@ -35901,6 +35901,26 @@
         "entries": "Er antwortet nicht mehr. Zwei Einträge sind übrig, die nur ein Admin von {{company}} löschen kann.",
         "entriesUnnamed": "Er antwortet nicht mehr. Zwei Einträge sind übrig, die nur ein Admin deiner Firma löschen kann.",
         "message": "Der Assistent {{name}} wird in Microsoft Teams nicht mehr verwendet.\nBitte lösche ihn im Teams Admin Center unter „Apps verwalten“ und seine Identität in Microsoft Entra: {{link}}"
+      },
+      "itsMe": {
+        "title": "Verbinde dein Microsoft-Konto",
+        "why": "damit deine Assistenten dich in Teams erkennen",
+        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
+        "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
+        "goBack": "Geh zurück zu Teams und frag noch einmal.",
+        "done": "Dein Microsoft-Konto ist verbunden"
+      },
+      "update": {
+        "button": "In Teams aktualisieren",
+        "old": "In Teams steht noch der alte Name oder das alte Bild von {{name}}.",
+        "title": "{{name}} in Teams aktualisieren",
+        "how": "Teams zeigt noch den alten Namen und das alte Bild. Dein Teams-Admin aktualisiert sie mit dieser Datei.",
+        "message": "Bitte aktualisiere den Assistenten {{name}} im Teams Admin Center: Öffne ihn unter „Apps verwalten“, wähle „Datei hochladen“ und dann die angehängte Datei.",
+        "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr."
+      },
+      "unreadable": {
+        "team": "{{name}} kann frühere Nachrichten in {{team}} nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen.",
+        "unnamed": "{{name}} kann frühere Nachrichten in einem Team nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen."
       }
     }
   },

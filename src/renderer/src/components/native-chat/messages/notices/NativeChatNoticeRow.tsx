@@ -231,15 +231,11 @@ export function NativeChatNoticeRow({
   }
   if (look.kind === 'auto-review-denied') {
     return (
-      <NativeChatAutoReviewDenialRow
-        denial={look.denial}
-        agent={agentName ?? look.agent}
-        itemId={messageId}
-      />
+      <NativeChatAutoReviewDenialRow denial={look.denial} agent={look.agent} itemId={messageId} />
     )
   }
   if (look.kind === 'settled-permission' || look.kind === 'codex-notice') {
-    const agent = agentName ?? look.agent
+    const { agent } = look
     const summary =
       look.kind === 'codex-notice'
         ? look.label === 'configuration'
