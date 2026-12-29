@@ -12,6 +12,9 @@ export const closeBlock = (words: string): string =>
 
 /** The most words from the start of `text` that fit `max` once `shape` has put their fences on. */
 export function fitPromptWords(text: string, max: number, shape = closeBlock, unit = UTF8): string {
+  if (unit.size(shape(text)) <= max) {
+    return shape(text)
+  }
   // A fence stands twice, so a byte less of the words can save three.
   for (let room = max, over = 0; room > 0; room -= Math.ceil(over / 3)) {
     const shown = shape(unit.start(text, room).trimEnd())

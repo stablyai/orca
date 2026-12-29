@@ -111,7 +111,7 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
       const unsubscribeData = runtime.parts.output.subscribeToTerminalData(ptyId, (data, meta) =>
         subscription.append(data, meta)
       )
-      let previewSize = runtime.getTerminalSize(ptyId)
+      let previewSize = runtime.parts.ptyHost.getTerminalSize(ptyId)
       // Grid changes invalidate parsing at the old width; reconnect from a new authoritative snapshot.
       const unsubscribeResize = runtime.parts.views.subscribeToTerminalResize(ptyId, (event) => {
         if (previewSize?.cols === event.cols && previewSize.rows === event.rows) {
@@ -250,7 +250,7 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
         }
         return null
       }
-      return runtime.getTerminalSize(ptyId)
+      return runtime.parts.ptyHost.getTerminalSize(ptyId)
     }
   )
 

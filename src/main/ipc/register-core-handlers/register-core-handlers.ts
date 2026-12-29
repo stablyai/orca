@@ -1,6 +1,6 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
-import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
@@ -48,6 +48,7 @@ import { registerLazyWorkspacePortHandlers } from '../ports/lazy-workspace-ports
 import { registerLazyAutomationHandlers } from '../lazy-automations-handlers'
 import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
+import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
 import { registerUIHandlers } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
@@ -180,7 +181,19 @@ export async function registerCoreHandlers(
         onPluginsInitialized: lifecycleOptions.onPluginsInitialized
       })
     }
-    registerTelemetryHandlers(store)
+    registerTelemetryHandlers(store, {
+      registrar: ipcMain,
+      isTrustedRenderer: isTrustedBrowserRenderer,
+      isSenderWindowVisible: (sender) => {
+        const win = BrowserWindow.fromWebContents(sender)
+        return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized())
+      },
+      loadHasInstalledBrowserExtensions: async () => {
+        const { getBrowserExtensionInstallStore } =
+          await import('../../browser/extensions/installation/browser-extension-install-store')
+        return () => getBrowserExtensionInstallStore().list().length > 0
+      }
+    })
     const orcaAccount = lifecycleOptions.orcaAccount
     if (!orcaAccount) {
       throw new Error('Orca account service must be initialized before core handlers')
@@ -229,13 +242,13 @@ export async function registerCoreHandlers(
     )
     registerLazyWorkspacePortHandlers(store, ipcMain)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
-      runtime.beforeEditorSave(path)
+      runtime.parts.workspaces.beforeEditorSave(path)
     )
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
     const hostsReady = registerRuntimeHostHandlers(
       store,
-      () => runtime.getConnectorCloud()?.knownAccount() ?? null,
+      () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null,
       lifecycleOptions.hostInitialization,
       (environmentId) =>
         runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(environmentId)
@@ -273,7 +286,7 @@ export async function registerCoreHandlers(
       const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
         await import('../../runtime/agent-session/installation/structured-agent-session-host-refusal')
       return ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-        runtime.ensureStructuredAgentSessionHost()
+        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       )
     }
     registerLazyAiVaultHandlers({
@@ -295,7 +308,7 @@ export async function registerCoreHandlers(
           import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
         ])
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.ensureStructuredAgentSessionHost()
+          runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         )
         return getAgentSessionAttachmentStore()
       }

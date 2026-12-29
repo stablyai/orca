@@ -1,5 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import {
@@ -13,6 +13,7 @@ import {
   RUNTIME_ENV_ALLOWLIST
 } from '../../../ai-vault/scan-service/session-scanner-service-env'
 import { isBunCompiledHostProcess } from '../../../worker-threads/worker-thread-spawn'
+import { wslTranscriptFsProcessFailureError } from '../wsl-transcript-fs-error'
 import { WSL_TRANSCRIPT_FS_STRUCTURED_IPC_ENV } from './wsl-transcript-fs-process-protocol'
 import { markStructuredJsonWslTranscriptFsChild } from './wsl-transcript-fs-process-slot'
 
@@ -58,32 +59,58 @@ export function resolveWslTranscriptFsAotLaunch(
   }
 }
 
-export function resolveWslTranscriptFsProcessEntryPath(
-  moduleDir: string,
-  resourcesPath: string | undefined = process.resourcesPath,
-  pathExists: (path: string) => boolean = existsSync
-): string {
+let nodeEntry: string | null | undefined
+let resolvingEntry: Promise<void> | undefined
+
+async function resolveNodeEntry(): Promise<void> {
   // Probe out/main and chunks; scanner Node children lack resourcesPath and need unpacked __dirname paths.
-  const toUnpackedDir = (dir: string): string =>
-    dir.replace(/([\\/])app\.asar(?=([\\/]|$))/, '$1app.asar.unpacked')
-  for (const baseDir of [moduleDir, join(moduleDir, '..')].map(toUnpackedDir)) {
-    const candidate = join(baseDir, PROCESS_ENTRY_FILENAME)
-    if (pathExists(candidate)) {
-      return candidate
+  const candidates = [__dirname, join(__dirname, '..')].map((dir) =>
+    join(
+      dir.replace(/([\\/])app\.asar(?=([\\/]|$))/, '$1app.asar.unpacked'),
+      PROCESS_ENTRY_FILENAME
+    )
+  )
+  if (process.resourcesPath) {
+    candidates.push(
+      join(process.resourcesPath, 'app.asar.unpacked', 'out', 'main', PROCESS_ENTRY_FILENAME)
+    )
+  }
+  for (const path of candidates) {
+    try {
+      await access(path)
+      nodeEntry = path
+      return
+    } catch {
+      continue
     }
   }
-  if (resourcesPath) {
-    const packaged = join(resourcesPath, 'app.asar.unpacked', 'out', 'main', PROCESS_ENTRY_FILENAME)
-    if (pathExists(packaged)) {
-      return packaged
-    }
+  if (resolveDesktopBunAotRuntimePath()) {
+    nodeEntry = null
+    return
   }
-  // Fail closed beside this bundle. Never fork from process.cwd(): a cloned repo could plant out/main/<entry>.js.
-  return join(toUnpackedDir(moduleDir), PROCESS_ENTRY_FILENAME)
+  throw wslTranscriptFsProcessFailureError(
+    new Error(`WSL transcript filesystem process entry not found: ${candidates[0]}`)
+  )
 }
 
-export function forkWslTranscriptFsProcess(): ChildProcess {
-  const aotLaunch = resolveWslTranscriptFsAotLaunch()
+export function prepareWslTranscriptFsProcess(): Promise<void> | undefined {
+  // A queued request can need Node if the desktop runtime is removed before its slot opens.
+  if (
+    nodeEntry ||
+    isBunCompiledHostProcess() ||
+    (nodeEntry === null && resolveDesktopBunAotRuntimePath())
+  ) {
+    return
+  }
+  resolvingEntry ??= resolveNodeEntry().finally(() => {
+    resolvingEntry = undefined
+  })
+  return resolvingEntry
+}
+
+export function forkWslTranscriptFsProcess(preferNode = false): ChildProcess {
+  // Mapped drives need the desktop's native realpath, even when it also has a Bun runtime.
+  const aotLaunch = preferNode && nodeEntry ? null : resolveWslTranscriptFsAotLaunch()
   if (aotLaunch) {
     const child = spawnProcess({
       program: aotLaunch.program,
@@ -98,11 +125,10 @@ export function forkWslTranscriptFsProcess(): ChildProcess {
     }
     return child
   }
-  const entryPath = resolveWslTranscriptFsProcessEntryPath(__dirname)
-  if (!existsSync(entryPath)) {
-    throw new Error(`WSL transcript filesystem process entry not found: ${entryPath}`)
+  if (!nodeEntry) {
+    throw new Error('WSL transcript filesystem process entry is not ready')
   }
-  return fork(entryPath, [], {
+  return fork(nodeEntry, [], {
     env: wslTranscriptFsProcessForkEnv(),
     execArgv: [],
     serialization: 'advanced',

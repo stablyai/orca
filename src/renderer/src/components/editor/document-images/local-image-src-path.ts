@@ -3,10 +3,13 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { getRemoteFileArgs } from '@/runtime/files/runtime-file-routing'
 import type { WorktreeFileChangeEventDetail } from '@/runtime/files/watching/worktree-file-change-event'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForComparison
+} from '#shared/file-access/cross-platform-path'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import { filesystemPathToFileUri } from '../../../../../shared/file-links/file-uri-path'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { resolveImageAbsolutePath } from '../markdown/link-routing/markdown-preview-links'
 import {
   isBrowserAttachmentFileToken,
@@ -111,6 +114,17 @@ export function getLocalImageCacheKey(
     rootPath ?? '',
     absolutePath
   ].join('\0')
+}
+
+/** The file an image names, and its repository copy when the source is root-relative. */
+export function localImageCacheKeyMatchesPath(
+  key: string,
+  matchesPath: (normalizedPath: string) => boolean
+): boolean {
+  return key
+    .split('\0')
+    .slice(-2)
+    .some((path) => path !== '' && matchesPath(normalizeRuntimePathForComparison(path)))
 }
 
 /** Hosts can share a path. A runtime's changes name no SSH connection, so there its environment decides. */
