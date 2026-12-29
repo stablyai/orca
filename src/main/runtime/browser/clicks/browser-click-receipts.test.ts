@@ -202,7 +202,9 @@ it('answers unknown after Orca restarts mid-click, and never repeats the click',
   expect((await lookUp()).result).toMatchObject({
     outcome: 'unknown',
     recorded: true,
-    running: false
+    running: false,
+    urlBefore: 'https://shop.example/cart',
+    urlAfter: null
   })
   expect((await click()).error.code).toBe('browser_click_outcome_unknown')
   expect(helperClicks).toHaveLength(1)

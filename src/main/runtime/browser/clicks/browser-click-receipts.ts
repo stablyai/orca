@@ -119,7 +119,10 @@ export class BrowserClickReceipts {
         return undefined
       }
     }
-    const delivery = new ClickDelivery(() => save('delivered'))
+    // Sent is still "unknown", but a crash or failure from here on keeps the address.
+    const delivery = new ClickDelivery((phase) =>
+      save(phase === 'delivered' ? 'delivered' : 'unknown')
+    )
     let result: unknown
     try {
       result = await runWithClickDelivery(delivery, () => perform(click))

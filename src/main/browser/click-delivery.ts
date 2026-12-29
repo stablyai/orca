@@ -9,7 +9,7 @@ export class ClickDelivery {
   /** Null when the page was gone afterwards; undefined when this route does not report it. */
   urlAfter: string | null | undefined
 
-  constructor(private readonly onDelivered: () => void) {}
+  constructor(private readonly onProgress: (phase: 'sent' | 'delivered') => void) {}
 
   /** This route calls `send` before any input, so until then the click has provably not happened. */
   queue(): void {
@@ -26,11 +26,12 @@ export class ClickDelivery {
     }
     this.phase = 'sent'
     this.urlBefore = url
+    this.onProgress('sent')
   }
 
   confirm(): void {
     this.phase = 'delivered'
-    this.onDelivered()
+    this.onProgress('delivered')
   }
 
   get delivered(): boolean {
