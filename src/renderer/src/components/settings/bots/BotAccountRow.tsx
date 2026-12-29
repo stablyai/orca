@@ -13,7 +13,6 @@ import {
   BOT_ACCOUNTS_UNREADABLE,
   type BotAccountProviderChoice
 } from '#shared/bots/settings/bot-accounts'
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { Bot } from '#shared/bot-types'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 
@@ -25,7 +24,7 @@ function useBotAccountProviders({ hostId }: Bot): readonly BotAccountProviderCho
   const [providers, setProviders] = useState<readonly BotAccountProviderChoice[]>([])
   useEffect(() => {
     let live = true
-    callBotRpc<RpcResultByMethod['bots.accounts.list']>({ hostId }, 'bots.accounts.list').then(
+    callBotRpc({ hostId }, 'bots.accounts.list').then(
       (answer) => live && setProviders(answer.providers),
       () => live && setProviders([])
     )

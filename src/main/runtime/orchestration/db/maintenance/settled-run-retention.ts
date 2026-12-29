@@ -2,6 +2,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { potentiallyLiveRemoteAttachmentSql } from '../federation/remote-attachment-liveness'
 import { readRemovedWorkWatermark } from '../reset/removed-orchestration-work-read'
+import { formerlyOwnedResourceIdSql } from '../worker-terminal/worker-terminal-prior-owner-index'
 
 export const RETENTION_AGE = '-24 hours'
 export const BOT_REQUEST_RETENTION_AGE = '-30 days'
@@ -72,6 +73,8 @@ export const RETIRED_RUN_SHELL_SQL = `
   AND NOT EXISTS (
     SELECT 1 FROM question_threads q
     JOIN worker_terminal_resources res ON res.owner_dispatch_id = q.dispatch_id
+      -- A new task moves the worker to another Dispatch; its question stays with the old one.
+      OR res.id = ${formerlyOwnedResourceIdSql('q.dispatch_id')}
     WHERE q.status = 'pending'
       -- Orca never releases a chat it did not create, so age ends that hold.
       AND (${UNRELEASED_WORKER_SQL} OR (res.ownership_state = 'external'

@@ -15,6 +15,8 @@ import { deliverLarkTopicTurn } from '../lark/lark-topic-turn'
 import type { TelegramRoutedMessage } from '../telegram/telegram-addressing'
 import { buildTelegramStartInput } from '../telegram/telegram-media'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { dispatchDelivery } from '../connector-cloud/connector-deliveries'
+import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
 import { ConnectorPromptCards } from './connector-prompt-cards'
 import { asLocalBridge } from './external-conversation-watch-audiences'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
@@ -418,6 +420,7 @@ function createRig(options?: {
       ]
       notifyPane()
     },
+    refresh: notifyPane,
     clearChat: () => {
       clearFloor = items.at(-1)?.sequence ?? 0
       notifyPane()
@@ -634,5 +637,81 @@ describe('non-blocking async question state rule', () => {
     expect(await typed).toEqual({ outcome: 'accepted' })
     expect(await button).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
     expect(r.sentTexts).toEqual(['Ask me a color', 'Actually go with Blue'])
+  })
+
+  // As the cloud sends each message; a tag without words looks like this in each place.
+  const TAG = '(mentioned you with no message)'
+  const sent = (
+    source: 'slack' | 'discord' | 'teams',
+    kind: 'public_channel' | 'channel' | 'direct_message',
+    text: string,
+    flags: object
+  ) => ({
+    kind: 'send',
+    deliveryId: 'send-1',
+    seq: 2,
+    conversation: { source, externalId: THREAD.externalId },
+    text,
+    asker: { userId: 'U0DEMO', role: 'owner', place: { kind, id: 'C0DEMO' }, text, context: [] },
+    ...flags,
+    askedAt: 1_000,
+    expiresAt: 60_000
+  })
+  type Rig = ReturnType<typeof createRig>
+  const deliver = (raw: ReturnType<typeof sent>) => (r: Rig) =>
+    dispatchDelivery(r.seam, r.host, { runTrigger: async () => false }, raw, () => 60_000)?.done
+
+  it.each<[string, 'slack' | 'discord' | 'teams', (r: Rig) => unknown]>([
+    [
+      'a tag alone in a Slack thread',
+      'slack',
+      deliver(sent('slack', 'public_channel', TAG, { mentioned: true }))
+    ],
+    [
+      'a tag alone in Slack direct',
+      'slack',
+      deliver(sent('slack', 'direct_message', TAG, { bareMention: true }))
+    ],
+    [
+      'a tag alone in Discord',
+      'discord',
+      deliver(sent('discord', 'channel', '(empty)', { mentioned: true }))
+    ],
+    [
+      'a tag alone in a Teams thread',
+      'teams',
+      deliver(sent('teams', 'channel', TAG, { mentioned: true }))
+    ],
+    [
+      'a tag alone in Teams direct',
+      'teams',
+      deliver(sent('teams', 'direct_message', TAG, { bareMention: true }))
+    ],
+    [
+      'words the cloud took for no answer',
+      'discord',
+      deliver(sent('discord', 'channel', 'Blue', { mentioned: true }))
+    ],
+    ['Skip', 'slack', (r) => r.skip('ask-1')],
+    ['/clear', 'slack', (r) => r.clearChat()],
+    ['any message in Orca', 'slack', (r) => r.deliverHumanMessage('Blue')]
+  ])('tells the cloud that %s closed the question', async (_, source, close) => {
+    const conversation = { ...THREAD, source }
+    const r = (active = createRig({ conversation }))
+    await r.startTurn()
+    r.ask('ask-1', [{ title: 'Which color?', options: ['Red', 'Blue'] }])
+    await r.flush()
+
+    await close(r)
+    r.refresh()
+    await r.flush()
+
+    const told = r.events.findLast((e) => e.kind === 'prompt')
+    const sentTo = (...features: string[]) => told && toConnectorEvent(told, new Set(features))
+    // What the released app sends, and all a cloud that doesn't list the word is sent.
+    const older = sentTo('prompts.audience')
+    expect(older).toMatchObject({ answered: true })
+    expect(older).not.toHaveProperty('closed')
+    expect(sentTo('prompts.closed')).toStrictEqual({ ...older, closed: true })
   })
 })

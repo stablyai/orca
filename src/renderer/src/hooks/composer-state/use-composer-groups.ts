@@ -79,6 +79,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   )
   const asyncComposerState = useComposerAsyncState({
     composerTargetStore,
+    initialTargetState,
     runtimeTargetSelection,
     sourceContextState
   })
@@ -97,8 +98,9 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   const { selectedProjectGroup } = initialTargetState
   // Both can ask a server, so they stay before the retired names, presets and agents.
   const groupSetup = useProjectGroupSetup(
-    preparingWorkspace && runtimeTargetSelection.isProjectGroupTarget ? selectedProjectGroup : null,
-    selectedProjectGroup?.id === initialProjectGroupId ? initialChoices?.setupDecision : undefined
+    runtimeTargetSelection.isProjectGroupTarget ? selectedProjectGroup : null,
+    selectedProjectGroup?.id === initialProjectGroupId ? initialChoices?.setupDecision : undefined,
+    preparingWorkspace
   )
   const setupSupport = useFolderSetupSupport(runtimeTargetSelection.selectedRepo)
   const derivedComposerState = useDerivedComposerState({
@@ -277,6 +279,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState,
     setupAgentStartupPolicy,
+    setupScript,
     sparseCheckout,
     multipleCreateReset,
     quickSubmitPreparation

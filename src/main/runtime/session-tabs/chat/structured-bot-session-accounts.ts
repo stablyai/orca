@@ -16,7 +16,7 @@ export function structuredBotSessionAccounts(
     orchestration.getExistingOrchestrationDb()?.dispatches.getDispatchContextById(id)
   return new BotSessionAccounts({
     accounts,
-    bots: () => bots.bots.list(),
+    bots: () => bots.records.list(),
     groupSeatBotId: (sessionId) => loadedBotGroupMemberBotId(host.key, sessionId),
     chatRoot: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
     workspaceOfSession: (sessionId) =>

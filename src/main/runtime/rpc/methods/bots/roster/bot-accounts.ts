@@ -24,7 +24,9 @@ export async function botAccountsForOwner(
   context: RpcContext
 ): Promise<((botId: string) => BotRosterEntry['accounts']) | null> {
   const { runtime } = context
-  const chosen = new Map(runtime.bots.list().map(({ id, accounts }) => [id, accounts]))
+  const chosen = new Map(
+    runtime.parts.bots.records.list().map(({ id, accounts }) => [id, accounts])
+  )
   if (![...chosen.values()].some(Boolean)) {
     return null
   }
