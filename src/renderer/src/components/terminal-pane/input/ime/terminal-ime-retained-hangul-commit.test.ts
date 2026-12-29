@@ -96,13 +96,52 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
   }
 
   // The keydown is claimed, but its commit lands before xterm's finalizer has sent the syllable.
-  async function finalizerDeliversClaimedJamo() {
+  async function xtermDeliversClaimedJamo() {
     composeSyllable()
     composition(pane.textarea, 'compositionend', '전')
     keydown(pane.textarea, 'ㅎ', 'KeyG', 71)
     plainCommit(pane.textarea, 'ㅎ')
     await nextEventLoop()
   }
+
+  it.each([
+    ['동', 'ㅎ', 'KeyG', 71, 'ㅐ', 'KeyO'],
+    ['천', 'ㅊ', 'KeyC', 67, 'ㅓ', 'KeyJ'],
+    ['동', 'ㅇ', 'KeyD', 68, 'ㅣ', 'KeyL']
+  ] as const)(
+    'keeps the plain jamo in %s%s when the vowel beats the finalizer',
+    async (syllable, initial, code, keyCode, vowel, vowelCode) => {
+      const { textarea, emitted } = pane
+      composition(textarea, 'compositionstart')
+      compositionText(textarea, 0, syllable)
+      composition(textarea, 'compositionend', syllable)
+      keydown(textarea, initial, code, keyCode)
+      plainCommit(textarea, initial)
+      // The IME owns this key. Both insertText events precede the pending finalizer.
+      keydown(textarea, 'Process', vowelCode, 229)
+      plainCommit(textarea, vowel)
+      await nextEventLoop()
+
+      expect(emitted.join('')).toBe(syllable + initial + vowel)
+    }
+  )
+
+  it('replaces the jamo once when 2-Set rebuilds it immediately', async () => {
+    const { textarea, emitted } = pane
+    composition(textarea, 'compositionstart')
+    compositionText(textarea, 0, '동')
+    composition(textarea, 'compositionend', '동')
+    keydown(textarea, 'ㅎ', 'KeyG', 71)
+    plainCommit(textarea, 'ㅎ')
+    keydown(textarea, 'ㅐ', 'KeyO', 229)
+    textarea.setSelectionRange(1, 2)
+    composition(textarea, 'compositionstart')
+    compositionText(textarea, 1, '해')
+    composition(textarea, 'compositionend', '해')
+    await nextEventLoop()
+
+    expect(emitted.join('')).toBe('동ㅎ\x7f해')
+  })
 
   async function rebuildJamo() {
     keydown(pane.textarea, 'ㅏ', 'KeyK', 229)
@@ -115,7 +154,7 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
 
   it.each([
     ['typed during a composition', xtermDeliversJamoTypedDuringComposition],
-    ['swallowed until the finalizer ran', finalizerDeliversClaimedJamo]
+    ['claimed before the finalizer ran', xtermDeliversClaimedJamo]
   ])('erases a jamo xterm delivered: %s', async (_order, deliverJamo) => {
     await deliverJamo()
     await rebuildJamo()

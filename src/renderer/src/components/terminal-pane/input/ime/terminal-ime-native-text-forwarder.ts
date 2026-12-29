@@ -6,6 +6,7 @@ import {
   type ImeReleaseKeyEvent
 } from './terminal-ime-kitty-commit-encoding'
 import { getLayoutCharacterForCode } from '../../../../lib/keyboard-layout/layout-base-character'
+import { isHangulJamoKeyText } from './hangul-jamo-key'
 import { installTerminalImeRetainedHangulCommit } from './terminal-ime-retained-hangul-commit'
 import { installTerminalImeCompositionTransaction } from './terminal-ime-composition-transaction'
 
@@ -273,7 +274,12 @@ export function installTerminalImeNativeTextForwarder(args: {
     if (compositionTransaction.isPending() && event.inputType === 'insertText' && pendingCommit) {
       settleCommit(pendingCommit, null)
       pendingCommit = null
-      event.stopImmediatePropagation()
+      // On macOS a plain jamo can follow the syllable before its finalizer runs.
+      // Let xterm reconcile it now: a subsequent IME input can flush only the
+      // syllable, skipping the intervening jamo (#88540).
+      if (!(args.subscribeToTerminalData && event.data && isHangulJamoKeyText(event.data))) {
+        event.stopImmediatePropagation()
+      }
       return
     }
     const commit = pendingCommit
