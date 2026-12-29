@@ -45,7 +45,6 @@ export function useOwnerMessageFileLinkContext(
   )
   return useAppStoreFields(
     [
-      'tabsByWorktree',
       'unifiedTabsByWorktree',
       'structuredSessionLaunchDirectoryByTabId',
       ...FILE_LINK_CONTEXT_INPUT_KEYS
