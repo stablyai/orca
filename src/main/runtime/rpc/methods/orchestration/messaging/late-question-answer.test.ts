@@ -11,7 +11,7 @@ import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/rem
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
 import { workerAskNotices } from './worker-ask-notices'
 import { ORCHESTRATION_ASK_METHODS } from './ask-methods'
-import { AskParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { AskParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { questionAnswerWaitHandle } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -662,6 +662,22 @@ it('continues the worker when its ask is cancelled just as the answer wakes it',
 
     expect(await asked).toMatchObject({ messageId: questionId(), answer: null, cancelled: true })
     expect((await settledMail()).unread).toEqual([ANSWER])
+  } finally {
+    db.close()
+  }
+})
+
+it('tells the coordinator when the late answer’s worker is one Orca did not start', async () => {
+  const { db, activeRunId, dispatchId, ask, answer } = await finishedWorkerAsking()
+  try {
+    db.db.prepare('DELETE FROM worker_dispatches WHERE dispatch_id = ?').run(dispatchId)
+    await ask(20)
+    await answer()
+    await vi.waitFor(() =>
+      expect(
+        db.inbox.getUnreadMessages(`run:${activeRunId}`).map(({ subject }) => subject)
+      ).toContain('Mail did not reach the finished worker')
+    )
   } finally {
     db.close()
   }

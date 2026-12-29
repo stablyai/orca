@@ -158,6 +158,11 @@ async function continueUnreadMail(
   const startedId = outcome?.kind === 'started' ? outcome.receipt.dispatchId : undefined
   const followUpId = outcome?.kind === 'steer' ? outcome.dispatchId : startedId
   if (typeof followUpId !== 'string') {
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+    if (dispatch && !plan && !['pending', 'dispatched'].includes(dispatch.status)) {
+      const reason = 'Orca did not start it, so message its chat or terminal directly'
+      noticeUnreadMailNotContinued(runtime, db, dispatchId, reason)
+    }
     return
   }
   if (outcome?.kind === 'started' && custodyOf(db, followUpId) === 'failed') {
