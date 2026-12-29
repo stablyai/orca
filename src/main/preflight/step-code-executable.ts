@@ -1,5 +1,5 @@
 import { constants, type Stats } from 'node:fs'
-import { open, realpath, stat } from 'node:fs/promises'
+import { access, open, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { parseSafeAgentInvocation } from '#shared/agent-launch/startup/agent-executable-args'
@@ -89,14 +89,20 @@ async function isStepCode(file: string): Promise<boolean> {
 async function resolveWslStep(
   target: WslPreflightTarget,
   program: string,
-  expandHome: boolean
+  expandHome: boolean,
+  env?: NodeJS.ProcessEnv
 ): Promise<string | null> {
   const lookup = buildPosixCommandPathLookupScript(
     { kind: 'shell-variable', name: 'program' },
     { skipWindowsMountDirs: true }
   )
+  const home =
+    expandHome && env?.WSLENV?.split(':').some((key) => /^HOME(?:\/[^w]*)?$/.test(key)) && env.HOME
+  if (home && !path.posix.isAbsolute(home)) {
+    return null
+  }
   const requested = expandHome
-    ? `"$HOME"/${quotePosixShell(program.slice(2))}`
+    ? `${home ? quotePosixShell(home) : '"$HOME"'}/${quotePosixShell(program.slice(2))}`
     : quotePosixShell(program)
   const contains = (marker: string) => `command -p grep -aFq ${quotePosixShell(marker)} -- "$file"`
   const script = [
@@ -151,14 +157,15 @@ export async function resolveStepCodeCommand(
     if (!cwd || !paths.isAbsolute(cwd) || invocation.unsafeSetupDir) {
       return null
     }
-    program = paths.resolve(cwd, ...invocation.setupDirs, program)
+    // Leave link/../step intact until the filesystem has followed the symlink.
+    program = paths.resolve(cwd, ...invocation.setupDirs) + paths.sep + program
   }
   try {
     let file: string | null
     if (wsl) {
       file = await runAsWslLaunchUserAct(
         { isWsl: true, passiveRestore: !target.allowWslStart, distro: wsl.distro },
-        () => resolveWslStep(wsl, program, expandHome)
+        () => resolveWslStep(wsl, program, expandHome, target.env)
       )
     } else {
       const env = overlayEnvironmentVariables(
@@ -173,8 +180,12 @@ export async function resolveStepCodeCommand(
         env.PATH = withoutWindowsDriveMountDirs(env.PATH, await readGuestWindowsDriveMountsAsync())
       }
       const home = process.platform === 'win32' ? homedir() : env.HOME || homedir()
-      const executable = expandHome ? path.join(home, program.slice(2)) : program
-      const resolved = await resolveCommandOnLocalPath(executable, { env })
+      const executable = expandHome ? home + program.slice(1) : program
+      const direct = process.platform !== 'win32' && path.isAbsolute(executable)
+      if (direct) {
+        await access(executable, constants.X_OK)
+      }
+      const resolved = direct ? executable : await resolveCommandOnLocalPath(executable, { env })
       file = resolved && (await realpath(resolved))
       if (file && !(await isStepCode(file))) {
         return null
