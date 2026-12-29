@@ -36,7 +36,7 @@ async function send(x, to = x.to) {
 }
 /** Starts the distro the way a terminal does, and says when and how often the messages arrive. */
 async function arrives(t, tokens, x) {
-  q.hold(D); const noFocus = await until(() => tokens.every((k) => got(k) > 0), 20000); if (noFocus === null) log('focus ' + J(await focus())); const ms = noFocus ?? (await until(() => tokens.every((k) => got(k) > 0), 120000)); await sleep(45000); const n = tokens.map(got); await q.shot(t.replace(/\W+/g, '-'))
+  q.hold(D); const noFocus = await until(() => tokens.every((k) => got(k) > 0), 100000); if (noFocus === null) log('focus ' + J(await focus())); const ms = noFocus ?? (await until(() => tokens.every((k) => got(k) > 0), 120000)); await sleep(45000); const n = tokens.map(got); await q.shot(t.replace(/\W+/g, '-'))
   verdict(t, n.every((c) => c === 1), { arrivals: n, afterMs: ms, beforeFocus: noFocus !== null })
 }
 const names = (receipt) => new RegExp(D).test(receipt) && /not running/.test(receipt)
@@ -55,7 +55,8 @@ async function card4(name) {
   if (done === null) { verdict('case 4: set-up', null, 'the question was not answered'); return [x, null] } return [x, m]
 }
 const C = {
-  'cases 1 and 2': async () => { const x = await setup('a'); await restart(x); await quiet('case 1', x.t0); const m = await send(x); await held('case 1: mail to an idle chat in a stopped distro', x, m); verdict("case 1: the sender's answer names the distro", names(m.receipt), m.receipt.slice(0, 600)); await arrives('case 2: the distro is started from a terminal', [m.token], x) },
+  'cases 1 and 2': async () => { const x = await setup('a'); await restart(x); await quiet('case 1', x.t0); const m = await send(x); await held('case 1: mail to an idle chat in a stopped distro, three repeats of the list', x, m, 110000); verdict("case 1: the sender's answer names the distro", names(m.receipt), m.receipt.slice(0, 600)); await arrives('case 2: the distro is started from a terminal', [m.token], x) },
+  'case 2 with focus': async () => { const x = await setup('k'); await restart(x); const m = await send(x); if (!(await held('case 2 with focus: mail waits', x, m, 20000))) await stop(); q.hold(D); const t = Date.now(); log('focus ' + J(await focus())); const ms = await until(() => got(m.token) > 0, 90000); await sleep(45000); verdict('case 2 with focus: the distro is started, then Orca gets focus: arrives once', got(m.token) === 1, { arrivals: got(m.token), afterFocusMs: ms }) },
   'case 3': async () => { const x = await setup('b'); log('agents before the stop ' + q.sh('tasklist', ['/FI', 'IMAGENAME eq claude.exe', '/NH']).replace(/\s+/g, ' ')); await stop(); const alive = q.sh('tasklist', ['/FI', 'IMAGENAME eq claude.exe', '/NH']).split('claude.exe').length - 1; log('agents after the stop ' + alive); await quiet('case 3'); const m = await send(x); await held(`case 3: mail to a chat whose agent still runs on Windows (${alive} agents)`, x, m); await arrives('case 3: then the distro is started', [m.token], x) },
   'case 4': async () => {
     const [x, m] = await card4('c'); if (!m) return; const ok = await held('case 4: the card waits after the turn, the distro stopped', x, m, 45000); if (!ok) await stop()

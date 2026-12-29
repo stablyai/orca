@@ -1,2 +1,2 @@
-import { run } from '../../hold-online.mjs'
-await run('wake')
+import { run } from '../../start-wake.mjs'
+await run()
