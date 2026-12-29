@@ -31,8 +31,8 @@ const PLAIN_WORD = /^[\p{L}\p{N}]+$/u
 // GFM trims no part of a url that ends in one of these characters.
 const PLAIN_URL =
   /^(\*{0,3}|~{1,2})((?:https?:\/\/|www\.)[a-z\d](?:[a-z\d.-]*(?:[/:?#][^\s<\]]*)?[a-z\d/=#%+-])?)(\*{0,3}|~{1,2})$/i
-// Each parse sets up a whole parser (~0.1 ms), so a tree of cut bold or struck urls stays within a frame.
-const MAX_CUT_PARSES = { bold: 32, strike: 32 }
+// Each parse sets up a whole parser (~0.1 ms), so a tree of cut urls stays within a frame.
+const MAX_CUT_PARSES = { bold: 32, strike: 32, unpositioned: 32 }
 // One piece can hold thousands of `~~`, so its length needs a limit too.
 const MAX_STRIKE_CUT_CHARS = 1024
 
@@ -150,7 +150,7 @@ function emphasizedUrlPieces(node: MarkdownNode, source: string, endsAtStrike: b
   const url = inner?.type === 'strong' || inner?.type === 'delete' ? onlyChild(inner) : inner
   const literal = url ? autolinkLiteralText(url) : null
   const start = node.position?.start.offset
-  if (!literal || start === undefined) {
+  if (!literal || literal.start === Infinity || start === undefined) {
     return []
   }
   const run = source.slice(start, literal.start)
@@ -331,7 +331,7 @@ export function remarkAutolinkLiteralProseBoundary(
   const splitAutolinkLiterals = (
     node: MarkdownNode,
     source: string,
-    remaining: { bold: number; strike: number; strikeChars: number },
+    remaining: typeof MAX_CUT_PARSES & { strikeChars: number },
     endsAtStrike = true
   ): void => {
     if (!node.children) {
@@ -365,13 +365,17 @@ export function remarkAutolinkLiteralProseBoundary(
       }
       // A link found in the finished text has only `www.` urls left to parse; its text no longer shows what was escaped.
       const isParsed = literal?.start === Infinity
-      const split = pieces.flatMap(
-        (piece, index) =>
-          plain[index] ??
-          (isParsed && index > 0 && !/www\./i.test(piece)
-            ? { type: 'text', value: piece }
-            : parseInline(isParsed && index > 0 ? escapeAroundWwwUrls(piece) : piece))
-      )
+      const split = pieces.flatMap((piece, index) => {
+        const known = plain[index]
+        if (known || !isParsed) {
+          return known ?? parseInline(piece)
+        }
+        if (remaining.unpositioned === 0 || (index > 0 && !/www\./i.test(piece))) {
+          return { type: 'text', value: piece }
+        }
+        remaining.unpositioned--
+        return parseInline(index > 0 ? escapeAroundWwwUrls(piece) : piece)
+      })
       if (literal) {
         emphasizeCutUrl(children, split, pieces[0], source, literal.start, strikesSingleTilde)
       }
