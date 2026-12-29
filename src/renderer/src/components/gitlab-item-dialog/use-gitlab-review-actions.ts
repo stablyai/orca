@@ -29,6 +29,7 @@ export function useGitLabReviewActions(
 ) {
   const {
     claimDetailsOwner,
+    clearInlineCommentTarget,
     details,
     inlineCommentBody,
     inlineCommentFilePath,
@@ -188,7 +189,7 @@ export function useGitLabReviewActions(
     }
     const oldLine = getGitLabContextLineOldNumber(file.diff, line)
     const ownsResult = claimDetailsOwner()
-    await sendInlineComment(async () => {
+    const sent = await sendInlineComment(async () => {
       const result = await gitLabApiFor(repoSelector).addMRInlineComment({
         ...repoSelector,
         iid: item.number,
@@ -225,9 +226,14 @@ export function useGitLabReviewActions(
       if (mountedRef.current) {
         showGitLabMutationError(error)
       }
+      return false
     })
+    if (sent) {
+      clearInlineCommentTarget({ filePath: inlineCommentFilePath, line: inlineCommentLine })
+    }
   }, [
     claimDetailsOwner,
+    clearInlineCommentTarget,
     details,
     inlineCommentBody,
     inlineCommentFilePath,
