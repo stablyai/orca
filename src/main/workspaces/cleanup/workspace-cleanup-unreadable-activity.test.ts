@@ -9,19 +9,29 @@ import {
   runCleanupScenario
 } from './workspace-cleanup-removal-scenario.test-fixture'
 
-const disk = vi.hoisted(() => ({ gitPointerFails: false }))
+const disk = vi.hoisted((): { failing: RegExp | null; code: string } => ({
+  failing: null,
+  code: ''
+}))
 
-// Only the activity scan's own read fails; Git and the other safety checks still see the checkout.
+// Only the activity scan's own reads fail; Git and the other safety checks still see the checkout.
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>()
-  const readFile = async (...args: Parameters<typeof real.readFile>) => {
+  const failIfPlanted = (path: unknown): void => {
     const fromActivityScan = new Error('caller').stack?.includes('workspace-cleanup-activity')
-    if (disk.gitPointerFails && fromActivityScan && /[\\/]wt[\\/]\.git$/.test(String(args[0]))) {
-      throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' })
+    if (fromActivityScan && disk.failing?.test(String(path))) {
+      throw Object.assign(new Error(`${disk.code}: planted`), { code: disk.code })
     }
+  }
+  const readFile = async (...args: Parameters<typeof real.readFile>) => {
+    failIfPlanted(args[0])
     return real.readFile(...args)
   }
-  const mocked = { ...real, readFile }
+  const open = async (...args: Parameters<typeof real.open>) => {
+    failIfPlanted(args[0])
+    return real.open(...args)
+  }
+  const mocked = { ...real, readFile, open }
   return { ...mocked, default: mocked }
 })
 
@@ -34,9 +44,12 @@ afterEach(() => {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-async function runHourlyCleanup(branch: string, gitPointerFails: boolean) {
+const GIT_POINTER = /[\\/]wt[\\/]\.git$/
+const REFLOG = /[\\/]worktrees[\\/]wt[\\/]logs[\\/]HEAD$/
+
+async function runHourlyCleanup(branch: string, failing: RegExp | null, code = '') {
   vi.spyOn(Date, 'now').mockReturnValue(NOW)
-  disk.gitPointerFails = gitPointerFails
+  Object.assign(disk, { failing, code })
   const { outcome, worktreePath } = await runCleanupScenario({
     branch,
     pr: null,
@@ -48,16 +61,15 @@ async function runHourlyCleanup(branch: string, gitPointerFails: boolean) {
       inactive: { enabled: true, afterDays: 30, action: 'delete' }
     }
   })
-  return { outcome, checkoutExists: existsSync(worktreePath) }
+  return [outcome.outcome, outcome.keepCause, existsSync(worktreePath)]
 }
 
 it('never deletes a workspace unattended when its last use could not be read', async () => {
-  expect(await runHourlyCleanup('idle/readable', false)).toMatchObject({
-    outcome: { outcome: 'removed', reason: 'inactive' },
-    checkoutExists: false
-  })
-  expect(await runHourlyCleanup('idle/unreadable', true)).toMatchObject({
-    outcome: { outcome: 'kept', keepCause: 'git-unknown' },
-    checkoutExists: true
-  })
+  const removed = ['removed', undefined, false]
+  const kept = ['kept', 'git-unknown', true]
+  expect(await runHourlyCleanup('idle/readable', null)).toEqual(removed)
+  expect(await runHourlyCleanup('idle/pointer', GIT_POINTER, 'EIO')).toEqual(kept)
+  expect(await runHourlyCleanup('idle/reflog', REFLOG, 'EMFILE')).toEqual(kept)
+  // A WSL share can falsely say "not found"; Git still dates the last use.
+  expect(await runHourlyCleanup('idle/not-found', GIT_POINTER, 'ENOENT')).toEqual(removed)
 })
