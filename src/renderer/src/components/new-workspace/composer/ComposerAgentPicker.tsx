@@ -144,7 +144,9 @@ export function ComposerAgentPicker({
     void
   >((agent, picked, entry, surface) => {
     const draft =
-      inline === 'chip' && picked && entry ? withShownTerminalEffort(entry, picked) : picked
+      inline === 'chip' && picked && entry && !(agentCopy && agent === quickAgent)
+        ? withShownTerminalEffort(entry, picked)
+        : picked
     onQuickAgentChange(
       agent,
       quickWorkspacePickSurface(

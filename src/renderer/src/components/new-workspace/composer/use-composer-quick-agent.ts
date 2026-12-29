@@ -158,6 +158,10 @@ export function useComposerQuickAgent(
       return undefined
     }
     const { agent, agentCopy, surface, draft, launch } = quickAgentPick
+    // A recipe or pending project can have a copy pick before it has a host.
+    if (agentCopy && !original?.hostId && original?.projectId === projectId && !target) {
+      return { agent, agentCopy, target: original }
+    }
     if (!target || (!pickIsForTarget && !pickIsForHost)) {
       return { agent }
     }
@@ -175,7 +179,7 @@ export function useComposerQuickAgent(
       draft: pickIsForTarget ? draft : pickerDraftForOtherProject(draft),
       launch: pickIsForTarget ? inputs : pickerInputsForOtherProject(inputs)
     }
-  }, [quickAgentPick, target, pickIsForTarget, pickIsForHost])
+  }, [quickAgentPick, target, pickIsForTarget, pickIsForHost, original, projectId])
   const activePick = scopedPick?.agent === quickAgent ? scopedPick : undefined
   const quickAgentSurface = activePick?.surface
   const agentCopy = activePick?.agentCopy ?? null
@@ -205,11 +209,18 @@ export function useComposerQuickAgent(
           copy
         )
       setSelection({
-        pick: { agent, agentCopy: copy, surface, target, draft, launch },
+        pick: {
+          agent,
+          agentCopy: copy,
+          surface,
+          target: target ?? (copy ? { projectId } : undefined),
+          draft,
+          launch
+        },
         saved: false
       })
     },
-    [target, agentCopy, quickAgent]
+    [target, agentCopy, quickAgent, projectId]
   )
 
   return {
@@ -251,7 +262,13 @@ export function useComposerQuickAgent(
           copy
         )
       setSelection({
-        pick: { agent: quickAgent, agentCopy: copy, target, draft, launch },
+        pick: {
+          agent: quickAgent,
+          agentCopy: copy,
+          target: target ?? { projectId },
+          draft,
+          launch
+        },
         saved: false
       })
     },

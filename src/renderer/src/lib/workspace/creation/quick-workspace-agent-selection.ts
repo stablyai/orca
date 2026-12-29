@@ -94,11 +94,11 @@ export function quickWorkspacePickerInputs(
       ? { ...draft, arguments: entry.arguments ?? null }
       : draft
   return {
-    launchInputs: agentPickerFreshLaunchInputs(
-      draft,
-      { surface: draft.surface, executionHostId },
-      entry
-    ),
+    // A chat copy supplies its own defaults. The picker entry belongs to the base agent.
+    launchInputs:
+      copyId && draft.surface === 'chat'
+        ? agentPickerLaunchInputs(draft, entry)
+        : agentPickerFreshLaunchInputs(draft, { surface: draft.surface, executionHostId }, entry),
     legacyLaunchInputs: agentPickerLaunchInputs(legacyDraft, entry)
   }
 }

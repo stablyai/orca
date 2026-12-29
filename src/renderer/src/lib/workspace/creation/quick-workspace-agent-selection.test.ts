@@ -23,6 +23,23 @@ const claude: AgentPickerEntry = {
 const unedited: AgentPickerDraft = { agent: 'claude', surface: 'terminal', choices: {} }
 
 describe('quickWorkspaceCopyPickerInputs', () => {
+  it("keeps the base agent's saved effort out of a copy's chat launch payload", () => {
+    const entry = { ...claude, structured: { model: 'opus', options: { effort: 'high' } } }
+    const draft: AgentPickerDraft = { agent: 'claude', surface: 'chat', choices: { model: 'opus' } }
+    const copy = quickWorkspaceCopyPickerInputs(draft, entry, 'local', 'claude.work')
+    expect(copy.launchInputs?.chatSessionOptions).toEqual({
+      model: 'opus',
+      agentCopy: 'claude.work'
+    })
+    const explicit = quickWorkspaceCopyPickerInputs(
+      { ...draft, choices: { model: 'opus', options: { effort: 'low' } } },
+      entry,
+      'local',
+      'claude.work'
+    )
+    expect(explicit.launchInputs?.chatSessionOptions?.effort).toBe('low')
+  })
+
   it('sends the copy for the WSL host check without starting a terminal for a deferred chat', () => {
     const { launchInputs } = quickWorkspaceCopyPickerInputs(
       unedited,
