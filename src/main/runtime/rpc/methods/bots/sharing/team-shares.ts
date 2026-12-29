@@ -128,8 +128,8 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesRemove,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
-      const team = context.runtime.parts.bots.records.shareRoles.teamOf(botId)
-      if (team && isTeamShareId(shareId)) {
+      const { shareRoles } = context.runtime.parts.bots.records
+      if (isTeamShareId(shareId) && (shareRoles.teamOf(botId) || !shareRoles.readable())) {
         throw new InvalidArgumentError('They have this bot because everyone on the team has it.')
       }
       const bot = await endBotShare(context.runtime, botId, shareId)
@@ -147,12 +147,12 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesEveryone,
-    // `on` turns it on, for `team`, or off; `refresh` reads the team first. everyone: null with no team.
+    // `on` turns it on or off for `team`; `refresh` reads the team first. everyone: null with no team.
     handler: async ({ botId, on, team, refresh }, context) => {
       sharerOnly(context)
       const { botTeamEveryone } = context.runtime.parts.bots
-      if (on === false || (on && team)) {
-        await botTeamEveryone?.set(botId, on && team ? team : null)
+      if (on !== undefined && team) {
+        await botTeamEveryone?.set(botId, team, on)
       }
       return { everyone: (await botTeamEveryone?.view(botId, refresh === true)) ?? null }
     }

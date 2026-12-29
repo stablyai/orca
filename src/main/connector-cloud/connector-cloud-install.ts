@@ -90,7 +90,7 @@ export function createConnectorCloud({
   const environment = getAppEnvironment()
   // With the people of a bot's team who have not answered yet: the cloud offers it to them.
   const sharedBots = () =>
-    withTeamOffers(store.getBots(), (id) => runtime.parts.bots.records.shareRoles.teamOf(id))
+    withTeamOffers(store.getBots(), (id) => runtime.parts.bots.records.shareRoles.offeringTeam(id))
   const purposes = new ConnectorBotPurposes({ bots: sharedBots })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.parts.bots.onBotsWritten(() => void purposes.refresh())

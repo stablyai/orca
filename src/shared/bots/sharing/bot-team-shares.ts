@@ -3,7 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BOT_AGENTS } from '../core/bot-agents'
-import { BotShareViewerRoleFields } from './bot-share-role'
+import { BotShareViewerRoleFields, isTeamShareId } from './bot-share-role'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
 export const BOT_MAX_SHARES = 50
@@ -185,8 +185,16 @@ export function withBotShareResolved(
   if (!share || share.email !== normalizeShareEmail(resolved.email)) {
     return null
   }
-  if (shares.some((entry) => entry.kind === 'account' && entry.accountId === resolved.accountId)) {
-    return shares.filter((entry) => entry.shareId !== share.shareId)
+  const theirs = shares.find(
+    (entry) => entry.kind === 'account' && entry.accountId === resolved.accountId
+  )
+  if (theirs?.kind === 'account') {
+    const others = shares.filter((entry) => entry !== share)
+    // Theirs through the team so far, under another address: by hand it outlasts the team.
+    const { declinedAt: _declined, ...kept } = theirs
+    return isTeamShareId(theirs.shareId)
+      ? others.map((entry) => (entry === theirs ? { ...kept, shareId: share.shareId } : entry))
+      : others
   }
   const account: BotAccountShare = {
     kind: 'account',

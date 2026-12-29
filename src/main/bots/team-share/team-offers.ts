@@ -18,8 +18,8 @@ export function teamShareId(team: Pick<BotTeam, 'key'>, accountId: string): stri
 
 /** For somebody who declined and is asked again: never the id they declined. */
 export function renewedTeamShareId(team: BotTeam | undefined, accountId: string): string {
-  if (!team) {
-    throw new Error('This bot is not shared with the team any more.')
+  if (!team?.people.some((person) => person.accountId === accountId)) {
+    throw new Error('This bot is not shared with them through the team any more.')
   }
   return `${teamShareId(team, accountId)}-${randomUUID()}`
 }

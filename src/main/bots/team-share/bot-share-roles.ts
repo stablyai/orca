@@ -52,6 +52,7 @@ export class BotShareRoles {
   private unreadable = false
   private writing: Promise<void> = Promise.resolve()
   private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
+  private pausedSeen = ''
   private signIns: { person: Person; end: () => unknown }[] = []
 
   constructor(
@@ -60,6 +61,8 @@ export class BotShareRoles {
       file: () => string
       bots: () => SharedBots
       now?: () => number
+      /** Who is signed in here; null for nobody, when nothing is shared at all. */
+      account?: () => string | null
       /** After people or roles changed: the shared bots read differently. */
       changed: () => void
     }
@@ -110,14 +113,23 @@ export class BotShareRoles {
     return !this.unreadable
   }
 
-  /** The people who have the bot through the team alone wait for its next good read. */
+  /** The team the bot is offered to now: nobody new gets it while its people wait. */
+  offeringTeam(botId: string): BotTeam | undefined {
+    return this.isPaused(botId) ? undefined : this.teamOf(botId)
+  }
+
+  /** The people who have the bot through the team alone wait for its next good read, and for its owner
+   *  to be the one signed in here. */
   isPaused(botId: string): boolean {
     const team = this.teamOf(botId)
     const now = this.deps.now?.() ?? Date.now()
+    const account = this.deps.account?.()
     // Either way: a read from the future is as unsure as an old one.
     return (
       team !== undefined &&
-      (team.notOnItSince !== undefined || Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
+      ((account && account !== team.ownerId) ||
+        team.notOnItSince !== undefined ||
+        Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
     )
   }
 
@@ -142,8 +154,13 @@ export class BotShareRoles {
     await write
   }
 
-  /** Time alone pauses people: this closes what they still have open. */
+  /** Time, or another sign-in, pauses people by itself: this closes what they still have open. */
   endPaused(): void {
+    const paused = [...this.teams().keys()].filter((botId) => this.isPaused(botId)).join()
+    if (paused !== this.pausedSeen) {
+      this.pausedSeen = paused
+      this.deps.changed()
+    }
     const people = [...this.teams().keys()].flatMap((botId) => this.peopleOf(botId))
     this.endWhatTheyHaveOpen(people.filter((person) => this.accessOf(person) === 'paused'))
   }
