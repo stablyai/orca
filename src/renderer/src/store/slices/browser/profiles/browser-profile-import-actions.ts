@@ -130,6 +130,11 @@ export function createBrowserProfileImportActions(
         let detectedBrowsersHost: BrowserSlice['detectedBrowsersHost'] = null
         if (runtimeEnvironmentId) {
           const hostLabel = selectExecutionHostDisplayLabel(get(), hostId)
+          // This desktop hosts none of a server's pages before their first tab. Claim them as that tab would, or an import fills the server's own jar.
+          await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
+            selector: runtimeEnvironmentId,
+            preference: 'auto'
+          })
           // Import reads the page-hosting machine’s browsers: client-hosted means desktop, not headless remote.
           const clientHostBrowsers = await window.api.browser.sessionDetectBrowsersForClientHost({
             environmentId: runtimeEnvironmentId
