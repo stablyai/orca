@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { addressesOther, isBotAddressed, stripMention } from './telegram-addressing'
+import {
+  addressesOther,
+  isBotAddressed,
+  stripMention,
+  telegramDmOfTopic
+} from './telegram-addressing'
 
 const message = (text?: string) => ({
   message_id: 1,
@@ -78,4 +83,12 @@ describe('addressesOther', () => {
     }
     expect(addressesOther(msg, '100001001', 'scout_bot')).toBe(true)
   })
+})
+
+// Decides which chat a waiting post goes to: a group's posts must never reach one of its topics.
+it('names the private chat of a topic, and never a group', () => {
+  expect(telegramDmOfTopic('telegram:1001:42:topic:7')).toBe('telegram:1001:42:dm')
+  expect(telegramDmOfTopic('telegram:1001:-10042:topic:7')).toBeNull()
+  expect(telegramDmOfTopic('telegram:1001:-10042:chain:7:9')).toBeNull()
+  expect(telegramDmOfTopic('telegram:1001:42:dm')).toBeNull()
 })

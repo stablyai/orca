@@ -11,7 +11,12 @@ import {
   type LocalActionContext,
   type LocalChatActionRuntime
 } from '../local-connectors/chat-actions'
-import { parseTelegramConversationExternalId } from './telegram-addressing'
+import { noteConnectorPost } from '../external-conversations/connector-post-note'
+import {
+  isPrivateTelegramChatId,
+  parseTelegramConversationExternalId,
+  telegramConversationExternalId
+} from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
@@ -271,15 +276,29 @@ export async function sendTelegramActionPost(
       disableWebPagePreview: true
     })
     const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
-    if (dest.kind === 'message') {
-      const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
-      if (chain) {
-        await stateStore
-          .addMessageToThread(dest.telegramBotId, chain.conversationId, sent.message_id)
-          .catch(() => undefined)
-      }
+    const { telegramBotId, chatId } = dest
+    const chain =
+      dest.kind === 'message'
+        ? stateStore.findThreadByReply(telegramBotId, chatId, dest.messageId)
+        : null
+    if (chain) {
+      await stateStore
+        .addMessageToThread(telegramBotId, chain.conversationId, sent.message_id)
+        .catch(() => undefined)
     }
-    const ref = formatTelegramMessageRef(dest.telegramBotId, dest.chatId, sent.message_id, threadId)
+    const ref = formatTelegramMessageRef(telegramBotId, chatId, sent.message_id, threadId)
+    const kind = threadId === undefined ? 'dm' : 'topic'
+    // A group's posts belong to the reply chain or topic they went to, never to the whole group.
+    const externalId = isPrivateTelegramChatId(chatId)
+      ? telegramConversationExternalId({ telegramBotId, chatId, kind, threadId })
+      : (chain ?? stateStore.findThreadByTopic(telegramBotId, chatId, threadId ?? 0))
+          ?.conversationId
+    if (externalId) {
+      await noteConnectorPost(
+        { source: 'telegram', externalId },
+        { id: ref, text: rawText, from: context.sessionId }
+      )
+    }
     return { ok: true, result: { target: { ref, label: entry.label } } }
   } catch (error) {
     return mapTelegramActionError(error, entry.label)

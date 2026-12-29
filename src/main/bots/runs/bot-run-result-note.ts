@@ -32,7 +32,7 @@ import {
 } from '#shared/bots/hosts/host-orca-sign-in'
 import type { BotRunUnavailable } from './bot-run-turn-watch'
 import type { ConversationKey } from '../../external-conversations/external-conversation-types'
-import { localReplyAccount } from '../../external-conversations/local-connector-replies'
+import { localReplyAccount } from '../../external-conversations/local-reply-account'
 import { enqueueLocalConversationPost } from '../../local-connectors/post-to-owner'
 
 export const BOT_RUN_RESULT_COPY = {

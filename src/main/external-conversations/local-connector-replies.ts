@@ -13,10 +13,10 @@ import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
+import { isConnectorSource } from '#shared/bot-deep-link'
 import { connectorPostAttempts } from './connector-post-attempts'
-import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
-import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
-import { larkReplyAccount, parseLarkConversationExternalId } from '../lark/lark-message-text'
+import { noteConnectorPost } from './connector-post-note'
+import { localReplyAccount } from './local-reply-account'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
@@ -98,29 +98,8 @@ export function localTurnReplyDeliveryId(
 
 type ConversationKey = { source: string; externalId: string }
 
-// Each local connector's outbox account for a conversation, loaded with this module so a reply never
-// waits on its connector's lazy start.
-const LOCAL_REPLY_ACCOUNTS: Record<string, (externalId: string) => string | null> = {
-  telegram: (id) => {
-    const target = parseTelegramConversationExternalId(id)
-    return target ? telegramReplyAccount(target.telegramBotId) : null
-  },
-  lark: (id) => {
-    const parsed = parseLarkConversationExternalId(id)
-    return parsed ? larkReplyAccount(parsed.appId) : null
-  },
-  // A binding's conversation id is its outbox account.
-  imessage: (id) => (id.startsWith('imessage:') ? id : null)
-}
-
 // Replies being written, by pane and reply id.
 const queueing = new Map<string, Promise<void>>()
-
-export function localReplyAccount(key: ConversationKey): string | null {
-  return Object.hasOwn(LOCAL_REPLY_ACCOUNTS, key.source)
-    ? LOCAL_REPLY_ACCOUNTS[key.source](key.externalId)
-    : null
-}
 
 /** `orca bot reply` in a local connector's chat: a report row its own drainer posts, once per reply id. */
 export async function queueLocalReply(
@@ -239,6 +218,16 @@ export function localReplyText(
   return redactPostText(sentence)
 }
 
+/** Notes a proactive post the app took in its conversation's chat; every other row is that chat's own. */
+export async function noteOutboxPost(row: JournalConnectorReplyRow): Promise<void> {
+  const { deliveryId: id, sessionId: from, fill } = row
+  const { source, externalId } = row.conversation
+  const isPost = id.startsWith(LOCAL_POST_DELIVERY_PREFIX) && !isLocalLeaveLineDeliveryId(id)
+  if (isPost && fill?.prose && isConnectorSource(source)) {
+    await noteConnectorPost({ source, externalId }, { id, text: fill.prose, from })
+  }
+}
+
 export async function drainLocalReplies(
   journal: ConnectorReplyJournal,
   account: string,
@@ -262,6 +251,7 @@ export async function drainLocalReplies(
       if (await deliver(group[0], ids)) {
         await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
         afterSent?.(group[0], ids)
+        await noteOutboxPost(group[0])
       }
     } catch (error) {
       if (!onFailure) {

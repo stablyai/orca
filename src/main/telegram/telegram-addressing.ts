@@ -171,6 +171,14 @@ export function parseTelegramConversationExternalId(id: string): TelegramConvers
         : null
 }
 
+/** The private chat a topic is part of, as the conversation outside its topics. */
+export function telegramDmOfTopic(id: string): string | null {
+  const topic = parseTelegramConversationExternalId(id)
+  return topic?.kind === 'topic' && isPrivateTelegramChatId(topic.chatId)
+    ? telegramConversationExternalId({ ...topic, kind: 'dm' })
+    : null
+}
+
 export function displayNameOf(u?: { first_name: string; last_name?: string; username?: string }) {
   const full = u ? [u.first_name, u.last_name].filter(Boolean).join(' ').trim() : ''
   return full || (u?.username ? `@${u.username}` : 'Someone')

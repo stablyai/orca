@@ -18,6 +18,7 @@ import {
   automationResultNoteClientMessageId,
   automationResultsPreamble,
   automationResultNoteOf,
+  sentPostsPreamble,
   type AutomationResultNote
 } from '../../../shared/bots/automations/bot-automation-result-note'
 import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
@@ -89,13 +90,17 @@ export async function markAutomationResultsRead(
 
 /** What the agent is told of `notes`; nothing when there are none. */
 export function automationResultsRideAlong(notes: readonly AutomationResultNote[]): string[] {
-  return notes.length === 0
-    ? []
-    : [
-        automationResultsPreamble(notes, (at) =>
-          new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-        )
-      ]
+  const time = (at: number) =>
+    new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  // A post can wait days for its answer.
+  const day = (at: number) =>
+    new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+  const posts = notes.filter((note) => note.outcome === 'sentHere')
+  const results = notes.filter((note) => note.outcome !== 'sentHere')
+  return [
+    ...(results.length > 0 ? [automationResultsPreamble(results, time)] : []),
+    ...(posts.length > 0 ? [sentPostsPreamble(posts, day)] : [])
+  ]
 }
 
 /** A words-only send with `parts` ahead of its words, each on its own paragraph. */

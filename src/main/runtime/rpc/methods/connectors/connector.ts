@@ -37,10 +37,8 @@ import { botSessionAgent } from '../../../../bots/turns/bot-preamble'
 import { botBackgroundCompletionStartsTurn } from '../../../../bots/runs/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../../../../bots/chats/bot-chat-session'
-import {
-  localReplyAccount,
-  queueLocalReply
-} from '../../../../external-conversations/local-connector-replies'
+import { queueLocalReply } from '../../../../external-conversations/local-connector-replies'
+import { localReplyAccount } from '../../../../external-conversations/local-reply-account'
 import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
 import { postToOwner } from '../../../../local-connectors/post-to-owner'
 import { sendLocalFiles } from '../../../../local-connectors/outbound-files'

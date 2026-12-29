@@ -2,6 +2,7 @@
 // label and status. The desktop and the phone draw the same row from these.
 import type { AutomationEventSource } from '../automation-event-triggers'
 import type { AutomationOnce, WaitEnding } from '../automation-once'
+import type { AutomationResultNote } from '../bots/automations/bot-automation-result-note'
 import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AutomationRunMessage } from './automation-run-message'
 import type { AutomationRunWording, SayAutomationRun } from './automation-run-row-words'
@@ -41,6 +42,17 @@ export function automationRowMark(
     return SOURCE_MARKS[source]
   }
   return automation.once ? 'deadline' : 'schedule'
+}
+
+/** A result note's mark where its automation isn't known; a post sent here has its app's. */
+export function automationResultMark(
+  note: Pick<AutomationResultNote, 'automationId' | 'outcome' | 'trigger'>
+): AutomationRowMark {
+  const app = note.automationId
+  if (note.outcome === 'sentHere' && (app === 'slack' || app === 'telegram' || app === 'lark')) {
+    return app
+  }
+  return note.trigger === 'schedule' ? 'schedule' : 'event'
 }
 
 /** A run's mark: its automation's, read from the event when an older host saved no rules. */

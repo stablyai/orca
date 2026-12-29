@@ -11,7 +11,8 @@ import {
 import {
   isLocalDirectDeliveryId,
   localOwnedTurnReplyProse,
-  localReplyText
+  localReplyText,
+  noteOutboxPost
 } from '../external-conversations/local-connector-replies'
 import {
   parseTelegramConversationExternalId,
@@ -280,6 +281,7 @@ async function drainAnswer(
     await ack()
     clearAcks()
     notifyLocalLeaveLineTaken('telegram', externalId, fill.turnStartedAt)
+    await noteOutboxPost(first)
     return 'done'
   } catch (error) {
     console.warn('[telegram-bridge] reply delivery failed', error)

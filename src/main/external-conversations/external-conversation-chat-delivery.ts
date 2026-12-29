@@ -22,6 +22,7 @@ import {
   type ConversationChatHost,
   type ConversationSwitchRecord
 } from './external-conversation-chat'
+import { noteWaitingPosts } from './connector-post-note'
 import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
@@ -261,7 +262,9 @@ export class ChatDeliveries {
     }
     const place = chat.slackPlace ? null : opaqueSlackPlaceFromRef(key, delivery.asker?.messageRef)
     const target = place ? { ...chat, slackPlace: place } : chat
-    const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, target), {
+    const host = (await chats?.ensure()) ?? null
+    await noteWaitingPosts(key, chat)
+    const outcome = await deliverToChat(host, chatLink(key, target), {
       ...delivery,
       ...(target.botSwitch ? { resolveSwitch: target.botSwitch.resolve } : {}),
       admitted

@@ -13,6 +13,9 @@ export type DiscardableReplyJournal = ConnectorReplyJournal & {
 
 const activeBindings = new Map<string, { bindingId: string; owner: object }>()
 
+/** The outbox key of an account's posts that wait for a chat (connector-post-note); never sent. */
+export const waitingPostsAccount = (account: string): string => `waiting:${account}`
+
 export const localReplyJournal = (): DiscardableReplyJournal | null =>
   getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
 
@@ -91,6 +94,7 @@ export async function discardLocalReplies(
   }
   try {
     await journal.discardAccount(account)
+    await journal.discardAccount(waitingPostsAccount(account))
   } catch (error: unknown) {
     console.warn(
       '[local-connector] failed to discard pending replies on disconnect',

@@ -31,6 +31,8 @@ import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
+import { isRecord } from '#shared/validation/record'
+import { noteSlackPost } from '../../../../external-conversations/connector-post-note'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
 import {
   observeSlackAction,
@@ -228,6 +230,10 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   }
   const scoped = scopeCloudResponse(source, answer.value)
   if (verb === 'post' && !scheduled && scoped.ok) {
+    const { target: sent, queued } = scoped.result
+    if (!queued && args.text && isRecord(sent) && typeof sent.ref === 'string') {
+      await noteSlackPost(bot.id, sent.ref, { text: args.text, from: sessionId })
+    }
     // Before the bot's next command, so a reply right after it knows the answer is already posted.
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>
       console.warn('[bots] could not note a post for a bot request', error)

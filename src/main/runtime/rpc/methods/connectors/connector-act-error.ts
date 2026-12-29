@@ -9,7 +9,7 @@ import {
   type OrcaSignInServer
 } from '#shared/bots/hosts/host-orca-sign-in'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
-import { localReplyAccount } from '../../../../external-conversations/local-connector-replies'
+import { localReplyAccount } from '../../../../external-conversations/local-reply-account'
 
 /** A refusal whose code the CLI reads and whose message a bot can act on. */
 export class ConnectorActError extends Error {
