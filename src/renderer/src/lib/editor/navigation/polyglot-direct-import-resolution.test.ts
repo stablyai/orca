@@ -110,21 +110,16 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
         "int m = 0xAB'CD; /*",
         '#include "net/ignored-after-hex-sep.hpp"',
         '*/',
+        "int f() { return'\"'; } /*",
+        '#include "net/ignored-after-keyword.hpp"',
+        '*/',
         '#include "net/real.hpp"'
       ].join('\n'),
       'src/app.cpp',
       'decodeFrame'
     )
     expect(rawStringAndMultiChar?.candidates).toContain('include/net/real.hpp')
-    expect(
-      rawStringAndMultiChar?.candidates.some(
-        (c) =>
-          c.includes('ignored-raw') ||
-          c.includes('ignored-after-multichar') ||
-          c.includes('ignored-after-digit-sep') ||
-          c.includes('ignored-after-hex-sep')
-      )
-    ).toBe(false)
+    expect(rawStringAndMultiChar?.candidates.some((c) => c.includes('ignored'))).toBe(false)
   })
 
   it('resolves Java static imports of nested class members and doubly-nested wildcard imports without ripgrep', async () => {

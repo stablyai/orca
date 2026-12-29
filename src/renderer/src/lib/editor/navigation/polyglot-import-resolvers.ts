@@ -20,16 +20,15 @@ const PY_ABS_IMPORT = /^[^\S\r\n]*import\s+([^\n#]{1,512})/gm
 const JAVA_IMPORT =
   /^[^\S\r\n]*import\s+(static\s+)?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\.\*)?)\s*;/gm
 const CPP_LOCAL_INCLUDE = /^[^\S\r\n]*#\s*include\s*"([^"\n]{1,512})"/gm
-// Match strings, raw strings, and character literals first so comment markers inside them never swallow later `#include` lines.
-// Blank raw-string contents (preserving newlines) so embedded `#include` text is ignored; keep ordinary quoted strings intact for include targets.
+// Literals match before comments so comment markers inside them never hide a later `#include`; the lookbehind skips digit separators.
 const CPP_NON_CODE =
-  /(?<raw>\b(?:u8|u|U|L)?R"(?<delim>[^\s()\\]{0,16})\([\s\S]*?(?:\)\k<delim>"|$))|"(?:\\[\s\S]|[^"\\\n])*"?|(?:\b(?:u8|u|U|L)|(?<!\w))'(?:\\[\s\S]|[^'\\\n])+'|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
+  /\b(?:u8|[uUL])?R"([^\s()\\]{0,16})\([\s\S]*?(?:\)\1"|$)|"(?:\\[\s\S]|[^"\\\n])*"?|(?<!\b\d[\w.']{0,24})'(?:\\(?:\w{1,9}|[\s\S])|[^'\\\n]){1,4}'|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
+const CPP_COMMENT_OR_RAW_STRING = /^(?:\/|(?:u8|[uUL])?R")/
 
-function blankCppComments(sourceText: string): string {
-  return sourceText.replace(CPP_NON_CODE, (match, ...args) => {
-    const groups = args.at(-1) as { raw?: string } | undefined
-    return match.startsWith('/') || groups?.raw !== undefined ? match.replace(/[^\n]/g, ' ') : match
-  })
+function blankCppCommentsAndRawStrings(sourceText: string): string {
+  return sourceText.replace(CPP_NON_CODE, (match) =>
+    CPP_COMMENT_OR_RAW_STRING.test(match) ? match.replace(/[^\n]+/g, ' ') : match
+  )
 }
 
 const CPP_SOURCE_EXTS = new Set(['.c', '.cc', '.cpp', '.cxx'])
@@ -306,7 +305,7 @@ export function findCppLocalSymbolCandidates(
   }
 
   // 1. Explicit local `#include "..."` headers first so they are never truncated by speculative companions.
-  const cleanText = blankCppComments(sourceText)
+  const cleanText = blankCppCommentsAndRawStrings(sourceText)
   let includeCount = 0
   for (const match of cleanText.matchAll(CPP_LOCAL_INCLUDE)) {
     if (includeCount >= MAX_CPP_INCLUDES) {
