@@ -29,7 +29,7 @@ import {
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useComposerHostedAddProject } from '../new-workspace/project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'

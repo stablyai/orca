@@ -60,16 +60,16 @@ export const createRefreshSweepActions = (
     const ownerRepo = getWorktreeGitHubIssueRepository(worktree)
     const prKey = candidate.cacheKey
     const issueKey = worktree.linkedIssue
-      ? issueCacheKey(
-          repo.path,
-          repo.id,
-          worktree.linkedIssue,
-          ownerSettings,
-          repo.connectionId,
-          repo.executionHostId,
-          true,
+      ? issueCacheKey({
+          repoPath: repo.path,
+          repoId: repo.id,
+          issueNumber: worktree.linkedIssue,
+          settings: ownerSettings,
+          connectionId: repo.connectionId,
+          executionHostId: repo.executionHostId,
+          hasRepoOwner: true,
           ownerRepo
-        )
+        })
       : ''
 
     set((s) => {

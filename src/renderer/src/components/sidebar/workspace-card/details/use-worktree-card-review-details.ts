@@ -60,16 +60,16 @@ export function useWorktreeCardReviewDetails({
   const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(worktree, repo, null)
   const issueCacheKey =
     repo && worktree.linkedIssue
-      ? getIssueCacheKey(
-          repo.path,
-          repo.id,
-          worktree.linkedIssue,
-          null,
-          repo.connectionId,
-          repo.executionHostId,
-          true,
-          getWorktreeGitHubIssueRepository(worktree)
-        )
+      ? getIssueCacheKey({
+          repoPath: repo.path,
+          repoId: repo.id,
+          issueNumber: worktree.linkedIssue,
+          settings: null,
+          connectionId: repo.connectionId,
+          executionHostId: repo.executionHostId,
+          hasRepoOwner: true,
+          ownerRepo: getWorktreeGitHubIssueRepository(worktree)
+        })
       : ''
   // Saved workspace bindings keep equal Linear identifiers separate.
   const nextLinearSourceContext = worktree.linkedLinearIssue

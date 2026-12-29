@@ -6,10 +6,10 @@ import { isTestOnlySourcePath } from '../../static-analysis/process-boundaries/t
 export const ENFORCED_FROM = '2026-12-26T00:00:00Z'
 
 /** False, so findings only warn, for older pull requests, local runs and any unreadable event. */
-export function isGrowthEnforced(eventPath = process.env.GITHUB_EVENT_PATH) {
+export function isGrowthEnforced(from = ENFORCED_FROM, eventPath = process.env.GITHUB_EVENT_PATH) {
   try {
     const event = JSON.parse(readFileSync(eventPath, 'utf8'))
-    return Date.parse(event.pull_request.created_at) >= Date.parse(ENFORCED_FROM)
+    return Date.parse(event.pull_request.created_at) >= Date.parse(from)
   } catch {
     return false
   }

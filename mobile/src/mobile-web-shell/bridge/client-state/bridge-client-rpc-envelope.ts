@@ -33,7 +33,7 @@ export function readBridgeRpcEnvelope(
   return parsed.data
 }
 
-// An envelope-only options bag omits options on the wire, preserving the shell’s replayed request arity.
+// Options that hold nothing for the app to apply are left off the wire.
 export function readBridgeRequestFrameOptions(
   requestOptions: SendRequestOptions | undefined,
   hasGrant: HasGrant
