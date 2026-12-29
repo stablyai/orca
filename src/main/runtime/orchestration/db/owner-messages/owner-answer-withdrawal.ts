@@ -6,6 +6,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { offerMailAfterCommit } from '../messages/helper-mailbox-hand-back'
 import { isEquivalentPaneKey } from '../pane-key-match'
+import { readAnsweredAskers, type AnsweredAsker } from './answered-askers-read'
 
 export function questionAnswerMailId(questionId: string): string {
   return `msg_question_answer_${questionId}_${randomUUID()}`
@@ -13,34 +14,10 @@ export function questionAnswerMailId(questionId: string): string {
 
 export type EndedLaunch = { launchTokenHash: string } | { processIncarnation: string }
 
-export type AnsweredAsker = {
-  id: string
-  state: string
-  read: number
-  mail_id: string
-  pane_key: string | null
-  orca_session_id: string | null
-  asker_incarnation: string | null
-  asker_launch_hash: string | null
-  asker_process: string | null
-  asker_host: string | null
-}
+export type { AnsweredAsker }
 
-const ASKER_COLUMNS = `q.id AS id, q.state AS state, q.answer_read_at IS NOT NULL AS read,
-    q.answer_mail_id AS mail_id, q.pane_key AS pane_key, q.orca_session_id AS orca_session_id,
-    q.asker_incarnation AS asker_incarnation, q.asker_launch_hash AS asker_launch_hash,
-    q.asker_process AS asker_process, q.asker_host AS asker_host`
-
-function askersWhere(db: OrchestrationDb, where: string, ...args: string[]): AnsweredAsker[] {
-  const rows = db.db
-    .prepare(
-      `SELECT ${ASKER_COLUMNS} FROM owner_messages q
-       WHERE q.kind = 'question' AND q.answer_mail_id IS NOT NULL AND ${where}`
-    )
-    .all(...args)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ASKER_COLUMNS names every field of AnsweredAsker.
-  return rows as AnsweredAsker[]
-}
+const askersWhere = (db: OrchestrationDb, where: string, ...args: string[]): AnsweredAsker[] =>
+  readAnsweredAskers(db, where, ...args)
 
 export function readUnreadAnswerAskers(db: OrchestrationDb): AnsweredAsker[] {
   return askersWhere(db, 'q.answer_read_at IS NULL')

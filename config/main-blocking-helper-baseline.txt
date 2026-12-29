@@ -1093,7 +1093,7 @@
 4 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
 24 src/main/runtime/orchestration/db/orchestration-db.ts # sets aside a corrupt database file once at open, installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
 2 src/main/runtime/orchestration/db/owner-messages/owner-answer-reveal.ts # owner answer shown to its asker: one indexed lookup per answer mail a check or chat card shows
-11 src/main/runtime/orchestration/db/owner-messages/owner-answer-withdrawal.ts # owner answer and its withdrawal: indexed writes per owner click, launch end, Run handover or terminal listing; never on a timer
+5 src/main/runtime/orchestration/db/owner-messages/owner-answer-withdrawal.ts # owner answer and its withdrawal: indexed writes per owner click, launch end, Run handover or terminal listing; never on a timer
 1 src/main/runtime/orchestration/db/owner-messages/owner-question-answers.ts # owner answer and its withdrawal: indexed writes per owner click, launch end or Run handover; never on a timer
 1 src/main/runtime/orchestration/db/owner-messages/owner-question-columns.ts # one-shot schema upgrade when the database opens
 1 src/main/runtime/orchestration/db/peer-runs/peer-worker-reports.ts
@@ -1257,7 +1257,7 @@
 3 src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery.ts
 2 src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-eligibility.ts
 1 src/main/runtime/orchestration/mailbox/terminal-pointer/pointer-terminal-access.ts
-5 src/main/runtime/orchestration/owner-answers/asker-process-liveness.ts # unread answers of process askers: one indexed read after a finished command, a terminal listing or an owner read (at most every 10 s), a write only when an asker ended; never on a timer
+4 src/main/runtime/orchestration/owner-answers/asker-process-liveness.ts # takes back answers of process askers that ended: the unread-answer read runs on the orchestration reader thread; main writes only when an asker ended or its terminal exited; started by a finished command, a terminal listing or an owner read (at most every 10 s), never on a timer
 2 src/main/runtime/orchestration/owner-answers/owner-answer-askers.ts # answers of askers that ended: indexed reads after a terminal listing; never on a timer
 1 src/main/runtime/orchestration/restored-worker-mail-startup.ts
 4 src/main/runtime/orchestration/runtime-orchestration-part.ts # answers of askers that ended: indexed reads after a terminal listing; never on a timer
