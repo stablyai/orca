@@ -29,7 +29,7 @@ import {
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useComposerHostedAddProject } from '../new-workspace/project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
@@ -121,7 +121,10 @@ function useComposerLaunch(
       ((requestedProject || openedInWorkspace) && cardProps.projectOptions.length > 0),
     startsWorkspace: asksForNewWorkspace(modalData),
     resumed: modalData.resumed,
-    defaultToChat: isGenericStartPage(modalData) && composer.projectChips?.ranked.length === 0,
+    // A bare request for a new workspace needs no project either; one without gets its own folder.
+    defaultToChat:
+      isGenericStartPage({ ...modalData, startsWorkspace: undefined }) &&
+      composer.projectChips?.ranked.length === 0,
     startInChat: isGenericStartPage(modalData) && modalData.startInChat === true
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)

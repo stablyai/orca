@@ -147,6 +147,25 @@ export const currentWindowWorkspaceClaims = (
 ): readonly WorkspaceWindowClaim[] =>
   isSecondarySidebarWindow() ? workspaceClaimsForWindowKey(currentWindowKey(), snapshot) : []
 
+/** Tab windows have no section bar. A bot window gains one when it also owns a workspace. */
+export function windowSupportsWorkspaceHeader(snapshot = currentSnapshot): boolean {
+  if (!isSecondarySidebarWindow()) {
+    return !isTabWindow()
+  }
+  return (
+    currentWindowWorkspaceClaims(snapshot).length > 0 ||
+    (!isBotWindow() && currentWindowBotClaims(snapshot).length === 0)
+  )
+}
+
+export function useWindowSupportsWorkspaceHeader(): boolean {
+  return useSyncExternalStore(
+    subscribeWindowOwnershipSnapshot,
+    windowSupportsWorkspaceHeader,
+    windowSupportsWorkspaceHeader
+  )
+}
+
 /** Whether this window renders the bottom status bar: main, project, or any sidebar window holding bots. */
 export const useWindowSupportsStatusBar = (): boolean => {
   const snapshot = useWindowOwnershipSnapshot()
