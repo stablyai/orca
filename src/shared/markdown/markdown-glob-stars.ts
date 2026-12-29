@@ -15,6 +15,13 @@ export function replaceQuotedGlobs(text: string, hold: (glob: string) => string)
     if (at === lastGlobEnd) {
       return whole
     }
+    // With spaces, two apostrophes or prose with *emphasis* can look like one quoted path.
+    if (
+      path.includes(' ') &&
+      (/[\p{L}\p{N}]/u.test(text[at - 1] ?? '') || /(?:^| )[*_]+[^\s*_/.]/.test(path))
+    ) {
+      return whole
+    }
     // In **".ts"**/**".tsx"** the middle quotes belong to different labels.
     if (at > 0 && /^(?:[*_].*[*_]$|\*{1,2}\.)/.test(path) && !/[\s,=+[]/.test(text[at - 1])) {
       const open = text.lastIndexOf(quote, at - 1)
