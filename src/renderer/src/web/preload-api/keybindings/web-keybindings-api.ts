@@ -227,6 +227,7 @@ export function writeWebKeybindingAction(
   } else {
     candidateOverrides[actionId] = normalizedBindings
   }
+  const settings = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
   const blockingConflict = findKeybindingConflicts(
     platform,
     resolveKeybindingOverrides(
@@ -238,7 +239,7 @@ export function writeWebKeybindingAction(
     {
       includeMainProcessInterception: true,
       includeWorkspaceCapture: true,
-      ignoredActionIds: WEB_INACTIVE_ACTION_IDS
+      ignoredActionIds: readConflictIgnoredActionIds(settings)
     }
   ).find((conflict) =>
     keybindingConflictBlocksSave(
@@ -246,7 +247,7 @@ export function writeWebKeybindingAction(
       actionId,
       platform,
       currentSnapshot.overrides,
-      getUnavailableKeybindingActionIds(readJson(SETTINGS_STORAGE_KEY, {}))
+      getUnavailableKeybindingActionIds(settings)
     )
   )
   if (blockingConflict) {
