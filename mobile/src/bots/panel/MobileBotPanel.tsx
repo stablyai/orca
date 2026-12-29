@@ -11,6 +11,7 @@ import {
   botItemStaleDays,
   type BotItemFilter
 } from '../../../../src/shared/bots/bot-item-groups'
+import { needsYouFollowStatus } from '../../../../src/shared/bots/items/bot-item-walk'
 import { usePhonePanelNeedsYouAsks } from '../items/phone-needs-you-asks'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
@@ -142,7 +143,20 @@ export function MobileBotPanel(props: {
     showing: listShown,
     reads: props.routeBot.itemReads
   })
-  const walk = usePhoneBotItemWalk({ items, pager, showToast, opened: props.open })
+  const staleDays = botItemStaleDays(bot.itemsStale)
+  const listedItems = [...(items.read?.items ?? []), ...items.items]
+  const needsYouUids = listedItems.flatMap((item) =>
+    needsYouFollowStatus(item, staleDays, Date.now()) === 'needs_you' ? [item.uid] : []
+  )
+  const walk = usePhoneBotItemWalk({
+    items,
+    pager,
+    showToast,
+    opened: props.open,
+    needsYouUids
+  })
+  const listedRef = useRef(listedItems)
+  listedRef.current = listedItems
   const selectedItems = [...(items.read?.items ?? []), ...items.items].filter((item) =>
     selected.has(item.uid)
   )
@@ -151,7 +165,6 @@ export function MobileBotPanel(props: {
     setSelected(new Set())
     setFilter(next)
   }
-  const staleDays = botItemStaleDays(bot.itemsStale)
   const tree = usePhoneBotChatTree({
     client: props.client,
     botId: bot.id,
@@ -397,6 +410,12 @@ export function MobileBotPanel(props: {
         onOpenWorker={openWorker}
         onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
+        onAnswerAccepted={(uid, commentId) => {
+          const byUid = new Map(listedRef.current.map((item) => [item.uid, item]))
+          walk.advanceAfterAcceptedAnswer(uid, commentId, (id) =>
+            needsYouFollowStatus(byUid.get(id), staleDays, Date.now())
+          )
+        }}
       />
     ) : null
 

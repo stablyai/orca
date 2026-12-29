@@ -285,6 +285,7 @@ export function useMobileBotItemAskSlot({
         progressLabel={(count, total) =>
           t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', { count, total })
         }
+        advanceSingleSelect
         dictation={
           mic?.onMicPress && askScopePrefix
             ? { mic, scopePrefix: askScopePrefix, activeQuestionKey, disabled: !online }

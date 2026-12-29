@@ -4,7 +4,12 @@ import type { ExecutionHostId } from '../../../src/shared/execution-host/executi
 import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
-import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
+import {
+  BOT_ITEM_GROUP_IDS,
+  botItemStaleDays,
+  type BotItemGroupId
+} from '../../../src/shared/bots/bot-item-groups'
+import { needsYouFollowStatus } from '../../../src/shared/bots/items/bot-item-walk'
 import type { BotItem } from '../../../src/shared/bots/items/bot-items'
 import { botItemWalkOf } from '../../../src/shared/bots/items/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
@@ -96,11 +101,14 @@ export function MobileBotGroupItems({
   const now = useNow(60_000, visible)
   const moves = useBotItemMoves({ client, hostName, showToast })
   // Through the rows as shown: a member's Closed pages aren't read past what the list has.
+  const listedRef = useRef<readonly BotItem[]>([])
+  const needsYouRef = useRef<readonly string[]>([])
   const walk = usePhoneBotItemWalk({
     items: { loadMoreClosed: null, closedEnded: true },
     pager,
     showToast,
-    opened: visible
+    opened: visible,
+    needsYouUids: () => needsYouRef.current
   })
 
   const read = useMobileBotGroupItems({
@@ -134,6 +142,8 @@ export function MobileBotGroupItems({
     [groups, unansweredNeedsYou]
   )
   const needsYouShown = visibleGroups.needs_you.length + asks.length
+  listedRef.current = BOT_ITEM_GROUP_IDS.flatMap((id) => visibleGroups[id])
+  needsYouRef.current = visibleGroups.needs_you.map((item) => item.uid)
 
   const open = useMobileBotGroupItemOpeners({
     client,
@@ -373,6 +383,14 @@ export function MobileBotGroupItems({
           )
         }
         onCommentBoxHeight={setBoxHeight}
+        onAnswerAccepted={(uid, commentId) => {
+          const byUid = new Map(listedRef.current.map((item) => [item.uid, item]))
+          walk.advanceAfterAcceptedAnswer(uid, commentId, (id) => {
+            const item = byUid.get(id)
+            const owner = item ? ownerOf.get(item.uid) : undefined
+            return needsYouFollowStatus(item, botItemStaleDays(owner?.itemsStale), Date.now())
+          })
+        }}
       />
     ) : null
 

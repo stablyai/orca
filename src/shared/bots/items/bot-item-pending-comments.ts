@@ -31,6 +31,22 @@ export type {
   BotItemPendingIntent
 }
 
+/** An answer the host accepted. A refusal, a comment that may have arrived, or a plain comment
+ *  must not move to the next item (#91085). */
+export function acceptedItemAnswer(
+  entry: Pick<
+    BotItemPendingComment,
+    'failed' | 'mayHaveArrived' | 'plain' | 'questionId' | 'origin'
+  >
+): boolean {
+  return (
+    !entry.failed &&
+    entry.mayHaveArrived !== true &&
+    entry.plain !== true &&
+    (entry.questionId != null || entry.origin != null)
+  )
+}
+
 /** The sent comments the read shows now, in send order. By the host's event id, or by the request id
  *  the host stored with it; on an older host, a refused one whose call ended after the host stored it
  *  (a timeout) by the owner's next comment after it with the same text and image count, never one

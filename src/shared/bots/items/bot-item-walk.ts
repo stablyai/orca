@@ -2,7 +2,7 @@
 // when it opened. In Closed, items not paged in yet count toward the total and are read as the walk
 // reaches them; items arriving later (new, or moved since) show in the list after Back.
 import type { BotItem } from './bot-items'
-import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from '../bot-item-groups'
+import { BOT_ITEM_GROUP_IDS, botItemGroupOf, type BotItemGroups } from '../bot-item-groups'
 
 export type BotItemWalk = {
   /** Known members in list order: the loaded ones, then Closed ones as their pages arrive. */
@@ -36,6 +36,38 @@ export function botItemWalkOf(
 export function botItemWalkIndex(walk: BotItemWalk, uid: string): number | null {
   const index = walk.uids.indexOf(uid)
   return index === -1 ? null : index
+}
+
+/** Whether a loaded item still needs an answer. Missing rows stay unknown so they are not skipped. */
+export type NeedsYouFollowStatus = 'needs_you' | 'other' | 'unknown'
+
+export function needsYouFollowStatus(
+  item: BotItem | undefined,
+  staleDays: number | null,
+  now: number
+): NeedsYouFollowStatus {
+  if (!item) {
+    return 'unknown'
+  }
+  return botItemGroupOf(item, staleDays, now) === 'needs_you' ? 'needs_you' : 'other'
+}
+
+/** The next item to open after the host accepted an answer. A failed send stays put. Items that
+ *  still need an answer, and rows not loaded yet, are not skipped; rows known not to need one are. */
+export function nextItemAfterAcceptedAnswer(
+  submitted: boolean,
+  following: readonly { uid: string; status: NeedsYouFollowStatus }[]
+): string | null {
+  if (!submitted) {
+    return null
+  }
+  for (const item of following) {
+    if (item.status === 'other') {
+      continue
+    }
+    return item.uid
+  }
+  return null
 }
 
 /** The step from `uid`, or null at either end (there is no wrap-around). */

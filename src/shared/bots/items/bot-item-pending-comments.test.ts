@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotItemEvent } from './bot-items'
 import {
+  acceptedItemAnswer,
   BotItemCommentMayHaveArrived,
   createBotItemPendingCommentsHook,
   type BotItemPendingCommentDelivery,
@@ -273,4 +274,41 @@ it('keeps a comment retryable and posts those behind it one at a time when its f
   } finally {
     logged.mockRestore()
   }
+})
+
+// A refused answer must not be reported as delivered, or the phone would leave the item and drop
+// the draft. #91085.
+it('reports an accepted answer and not a refused one', async () => {
+  const key = 'accepted-answer'
+  const delivered: string[] = []
+  let refuse = true
+  const sender = delivery(key, {
+    post: async () => {
+      if (refuse) {
+        throw new Error('refused')
+      }
+      return { eventId: 'e9' }
+    },
+    delivered: (entry) => {
+      if (acceptedItemAnswer(entry)) {
+        delivered.push(entry.event.id)
+      }
+    }
+  })
+  const pending = () => readPendingComments(key, [], sender)
+  pending().send('Yes', [], 'e2', 'ask-1')
+  await setImmediate()
+  const refused = firstPending(pending())
+  expect(refused.failed).toBe(true)
+  expect(acceptedItemAnswer(refused)).toBe(false)
+  expect(delivered).toEqual([])
+
+  refuse = false
+  pending().retry(refused.event.id)
+  await setImmediate()
+  expect(delivered).toEqual([refused.event.id])
+  expect(acceptedItemAnswer({ ...refused, failed: false, questionId: 'ask-1' })).toBe(true)
+  expect(acceptedItemAnswer({ ...refused, failed: false, plain: true, questionId: 'ask-1' })).toBe(
+    false
+  )
 })

@@ -86,7 +86,8 @@ export function MobileBotItemPage({
   onOpenFile,
   onCommentBoxHeight,
   stepper,
-  showToast
+  showToast,
+  onAnswerAccepted
 }: {
   client: RpcClient | null
   /** The paired and execution host the item lives on; two hosts can hold the same bot and item ids. */
@@ -103,6 +104,8 @@ export function MobileBotItemPage({
   /** Up and down through the list the item opened from; null when it opened from elsewhere. */
   stepper: PhoneBotItemStepper | null
   showToast: (message: string) => void
+  /** The host accepted this item's answer. Absent: stay on the item. */
+  onAnswerAccepted?: (uid: string, commentId: string) => void
   reads: number
   online: boolean
   hostName: string
@@ -135,7 +138,8 @@ export function MobileBotItemPage({
     hostName,
     showToast,
     draftKey: botItemCommentDraftKey(hostId, uid),
-    shareViewer: bot.shareViewer
+    shareViewer: bot.shareViewer,
+    onAnswerAccepted: onAnswerAccepted ? (commentId) => onAnswerAccepted(uid, commentId) : undefined
   })
   // From the comment box or the answer card: shown at once, then sent to the host.
   const jump = useBotItemActivityFollow({
