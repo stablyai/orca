@@ -285,7 +285,7 @@ it('carries Claude history to a copy and back without losing intervening turns',
   const id = '5cb2acdc-b8f7-42d0-a39f-296b59100b52'
   const handle = claudeProviderHandle(id, 'leaf')
   const bucket = join('projects', encodeClaudeProjectPaths(cwd)[0])
-  const file = (dir: string) => join(dir, bucket, id + '.jsonl')
+  const file = (dir: string) => join(dir, bucket, `${id}.jsonl`)
   mkdirSync(join(configDir, bucket), { recursive: true })
   writeFileSync(file(configDir), 'first\n')
   const record = {
@@ -319,11 +319,17 @@ it('carries Claude history to a copy and back without losing intervening turns',
   expect(back.launch.options.resume).toBe(id)
   expect(readFileSync(file(configDir), 'utf8')).toBe('first\nsecond\n')
   expect(readFileSync(file(home), 'utf8')).toBe('first\nsecond\n')
+  writeFileSync(file(home), 'independent history\n')
+  await expect(launch(home)).rejects.toMatchObject({
+    reason: 'launchPreparationFailed',
+    message: expect.stringContaining('different conversation history')
+  })
+  expect(readFileSync(file(home), 'utf8')).toBe('independent history\n')
   const blocked = join(root, 'blocked')
   writeFileSync(blocked, 'file')
   await expect(launch(blocked)).rejects.toMatchObject({
     reason: 'launchPreparationFailed',
-    message: expect.stringContaining('Claude')
+    message: expect.stringContaining('Could not copy Claude chat history.')
   })
 })
 
@@ -333,7 +339,7 @@ it('forks from the last Claude transcript into the agent copy folder', async () 
   const sessionId = '5cb2acdc-b8f7-42d0-a39f-296b59100b52'
   const source = join(configDir, 'projects', 'workspace')
   mkdirSync(source, { recursive: true })
-  writeFileSync(join(source, sessionId + '.jsonl'), 'latest')
+  writeFileSync(join(source, `${sessionId}.jsonl`), 'latest')
   const accountHome = { variable: 'CLAUDE_CONFIG_DIR', path: configDir }
   const input = {
     record: {

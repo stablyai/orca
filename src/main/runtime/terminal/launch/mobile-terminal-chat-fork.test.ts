@@ -12,7 +12,10 @@ it('keeps the chat copy on a phone terminal fork and refuses a disabled or missi
   }
   const launch = (agentCopies: (typeof copy & { disabled?: true })[]) =>
     buildMobileTerminalChatFork({
-      runtime: { platform: process.platform, pty: {} },
+      runtime: {
+        platform: process.platform,
+        pty: { shellOverride: undefined, terminalWindowsWslDistro: null }
+      },
       prepared: {
         useRealCodexHome: false,
         cliForkSource: {
