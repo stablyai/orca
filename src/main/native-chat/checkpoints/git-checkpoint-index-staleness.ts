@@ -3,6 +3,7 @@ import path from 'node:path'
 import {
   buildCheckpointEnv,
   CHECKPOINT_INDEX_CONFIG,
+  NO_UNTRACKED_CACHE,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
@@ -145,6 +146,7 @@ export async function isCaptureIndexUnchanged(input: {
       input.target,
       [
         ...gitArgs,
+        ...NO_UNTRACKED_CACHE,
         'status',
         '--porcelain=v2',
         '--branch',

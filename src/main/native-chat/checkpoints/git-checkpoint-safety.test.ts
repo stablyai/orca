@@ -652,6 +652,27 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('feature-draft\n')
   })
 
+  it("keeps the untracked cache in a dirty submodule's index", async () => {
+    isolateProcessGitConfig()
+    const source = await createTempRepo()
+    await writeFile(path.join(source, 'lib.txt'), 'v1\n', 'utf8')
+    await git(source, ['add', '.'])
+    await git(source, ['commit', '-m', 'init'])
+    const repo = await createTempRepo()
+    await git(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sub'])
+    await git(repo, ['commit', '-m', 'add submodule'])
+    const sub = path.join(repo, 'sub')
+    await git(sub, ['update-index', '--untracked-cache'])
+    await writeFile(path.join(sub, 'lib.txt'), 'edited\n', 'utf8')
+    await git(sub, ['status'])
+    const indexPath = path.join(repo, '.git', 'modules', 'sub', 'index')
+    expect((await readFile(indexPath)).includes('UNTR')).toBe(true)
+
+    const ref = 'refs/orca/checkpoints/s1/submodule-index'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+    expect((await readFile(indexPath)).includes('UNTR')).toBe(true)
+  })
+
   it('captures a submodule checked out on a branch with parentheses in its name', async () => {
     isolateProcessGitConfig()
     const source = await createTempRepo()
