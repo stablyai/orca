@@ -139,7 +139,15 @@
   --chat-lane-gutter: calc(var(--spacing) * 3);
 }
 
+/* Resolve container units before scrollbar gutters narrow the inner query container. */
+@property --chat-scroll-column-width {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 100%;
+}
+
 [data-native-chat-scroll] {
+  --chat-scroll-column-width: var(--chat-content-max-width);
   container: native-chat-scroll / inline-size;
   --native-chat-scroll-outer: 100cqi;
 }
@@ -151,6 +159,7 @@
 
 /* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
 .native-chat-transcript-inset {
+  --chat-content-max-width: var(--chat-scroll-column-width);
   --native-chat-end-room: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
   padding-bottom: var(--native-chat-end-room);
   --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);

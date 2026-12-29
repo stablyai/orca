@@ -12,7 +12,7 @@ export type NativeChatAppearanceSettings = {
   /** Body prose line-height multiplier, 1.2–2.2; absent = 1.5 (20px at 13px). */
   lineHeight?: number
   /** Transcript and composer width; absent = comfortable (46rem). */
-  width?: 'comfortable' | 'wide' | 'full'
+  width?: 'comfortable' | 'wide' | 'adaptive' | 'full'
   /** Chat contrast, 50–150; absent = 100. */
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
@@ -164,7 +164,10 @@ export function normalizeNativeChatAppearanceSettings(
   const matchTerminalInterface =
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
   const width =
-    'width' in value && (value.width === 'wide' || value.width === 'full') ? value.width : undefined
+    'width' in value &&
+    (value.width === 'wide' || value.width === 'adaptive' || value.width === 'full')
+      ? value.width
+      : undefined
   const normalized: NativeChatAppearanceSettings = {
     ...Object.fromEntries(
       Object.entries(value).filter(([key]) => !APPEARANCE_SETTING_KEYS.has(key))

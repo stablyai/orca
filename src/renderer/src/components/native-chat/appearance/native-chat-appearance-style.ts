@@ -248,7 +248,16 @@ export function nativeChatAppearanceStyle(
   const uiFontSize = matching
     ? Math.max(12, Math.min(20, fontSize))
     : nativeChatUiFontSize(fontSize)
-  const maxWidthPx = width === 'wide' ? 960 : width === 'full' ? Number.POSITIVE_INFINITY : 736
+  // Reserve the 9-unit rail plus a 12px scrollbar per side, tapering below the rail breakpoint.
+  const contentMaxWidth = {
+    comfortable: '46rem',
+    wide: '60rem',
+    adaptive:
+      'max(50cqi + 136px, min(100cqi - max(96px, 18 * var(--spacing) + 24px), 80cqi + 64px))',
+    full: '100%'
+  }[width]
+  const maxWidthPx =
+    width === 'wide' ? 960 : width === 'comfortable' ? 736 : Number.POSITIVE_INFINITY
   const measuredWidth = nativeChatColumnWidthBucket(measuredColumnWidthPx)
   const columnWidthPx = Math.min(measuredWidth ?? (width === 'wide' ? 960 : 736), maxWidthPx)
   const proseLineHeightPx =
@@ -266,7 +275,7 @@ export function nativeChatAppearanceStyle(
     '--chat-line-height': `${lineHeightPx}px`,
     '--chat-prose-line-height': `${proseLineHeightPx}px`,
     '--chat-code-font-size': `${codeFontSize}px`,
-    '--chat-content-max-width': width === 'full' ? '100%' : width === 'wide' ? '60rem' : '46rem',
+    '--chat-content-max-width': contentMaxWidth,
     '--chat-estimated-line-height':
       ((22 * fontSize) / DEFAULT_NATIVE_CHAT_FONT_SIZE) * (proseLineHeightPx / lineHeightPx),
     '--chat-estimated-chars-per-line': Math.max(

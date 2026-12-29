@@ -295,6 +295,7 @@
         "resetDescription": "上記の既定値に戻します。",
         "comfortable": "標準",
         "wide": "広い",
+        "adaptive": "自動調整",
         "full": "全幅",
         "pixels": "px",
         "reset": "リセット",
