@@ -104,6 +104,8 @@ export type WslMoveDriverDeps = {
   /** Read from the registry now: is it still the distro the earlier moves and the saved host name? */
   checkDistro: (distro: string) => Promise<WslMovedDistroVerdict>
   exportManifest: WslMoveManifestExporter
+  /** Bytes of the last prompt and answer a pane's agent reported, which Sleep saves on its record. */
+  agentTextBytes?: (paneKey: string) => number
   /** The saved rows that can name more than one project. */
   crossProjectRows: () => WslMoveCrossProjectRows
   /** What drive letters map to; absent off Windows, where no drive is mapped. */

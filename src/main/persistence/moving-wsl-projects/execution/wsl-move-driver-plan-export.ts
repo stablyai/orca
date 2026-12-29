@@ -49,8 +49,8 @@ export function isWslMoveScopeChanged(error: unknown): boolean {
 export function manifestTooLargeRefusal(error: unknown): WslMoveRefusal | null {
   return error instanceof WslMoveManifestTooLargeError
     ? refusal('wsl_move_manifest_too_large', {
-        message: error.userMessage,
-        largestPart: error.largestPart
+        largestPart: error.largestPart,
+        tooLarge: error.size
       })
     : null
 }
@@ -129,14 +129,20 @@ function isWholeMoveFailure(error: unknown): boolean {
 }
 
 /** Checked before the pause: no terminal is put to sleep only to find the move too large. */
-function assertFitsOncePaused({ manifest }: WslMoveManifestExport): void {
-  assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest))
+function assertFitsOncePaused(
+  { manifest }: WslMoveManifestExport,
+  agentTextBytes: WslMoveDriverDeps['agentTextBytes']
+): void {
+  assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest, agentTextBytes))
 }
 
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export async function exportPlannedWslMove(
-  deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'crossProjectRows' | 'readCatalog'>,
+  deps: Pick<
+    WslMoveDriverDeps,
+    'exportManifest' | 'crossProjectRows' | 'readCatalog' | 'agentTextBytes'
+  >,
   args: {
     plan: WslMovePlan
     driveWorkspaces: WslMoveDriveWorkspaces
@@ -170,7 +176,7 @@ export async function exportPlannedWslMove(
   try {
     const whole = check(args.plan)
     if ('exported' in whole) {
-      assertFitsOncePaused(whole.exported)
+      assertFitsOncePaused(whole.exported, deps.agentTextBytes)
       return { plan: args.plan, exported: whole.exported }
     }
     const picked = Boolean(request.repoIds || request.folderWorkspaceIds)
@@ -199,7 +205,7 @@ export async function exportPlannedWslMove(
       // Blocked since the preview: the user is shown it staying before anything moves.
       return refusal('wsl_move_scope_changed')
     }
-    assertFitsOncePaused(exported)
+    assertFitsOncePaused(exported, deps.agentTextBytes)
     return { plan, exported }
   } catch (error) {
     if (error instanceof WholeWslMoveBlockedError) {

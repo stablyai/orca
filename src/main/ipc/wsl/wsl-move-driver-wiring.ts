@@ -211,6 +211,14 @@ export function createWslMoveDriverDeps(
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
     checkDistro: (distro) => checkWslMoveDistroNow(userDataPath, distro),
     exportManifest: (request) => exportWslMoveManifest(store, request),
+    agentTextBytes: (paneKey) =>
+      agentHookServer
+        .getStatusSnapshotForPane(paneKey)
+        .reduce(
+          (bytes, { prompt, lastAssistantMessage }) =>
+            bytes + Buffer.byteLength(JSON.stringify([prompt, lastAssistantMessage]), 'utf8'),
+          0
+        ),
     crossProjectRows: () => ({
       automations: store.listAutomations(),
       runs: store.listAutomationRuns(),

@@ -4569,6 +4569,10 @@
       "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
       "showChats_one": "Show chat",
       "showChats_other": "Show chats"
+    },
+    "refusal": {
+      "tooLargeProjects_one": "The saved state of this project is too large to move in one step ({{size}}, limit {{limit}}).",
+      "tooLargeProjects_other": "The saved state of these {{count}} projects is too large to move in one step ({{size}}, limit {{limit}})."
     }
   }
 }

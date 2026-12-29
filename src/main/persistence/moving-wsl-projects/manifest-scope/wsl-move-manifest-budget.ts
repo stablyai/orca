@@ -9,10 +9,12 @@ import type {
   OrcadMigrationManifest
 } from '#shared/orcad-migration/orcad-migration-manifest'
 import { isPaneSleepRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
-import type { WslMoveManifestPart } from '#shared/wsl-move/wsl-move-driver-types'
+import type {
+  WslMoveManifestPart,
+  WslMoveTooLargeSize
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { ORCAD_MIGRATION_MANIFEST_TOO_LARGE } from '../../../managed-server/migration/catalog/orcad-migration-payload-capacity'
 import { ORCAD_MIGRATION_REQUEST_PARAMS_BUDGET_BYTES } from '../../../managed-server/migration/catalog/orcad-migration-request-budget'
-import { formatFileSize } from '#shared/text/format-bytes'
 
 // Headroom for a host whose request limit is a little lower than this build's.
 const WSL_MOVE_MANIFEST_MARGIN_BYTES = 16 * 1024
@@ -20,18 +22,18 @@ const WSL_MOVE_MANIFEST_MARGIN_BYTES = 16 * 1024
 export const WSL_MOVE_MANIFEST_REQUEST_BUDGET_BYTES =
   ORCAD_MIGRATION_REQUEST_PARAMS_BUDGET_BYTES - WSL_MOVE_MANIFEST_MARGIN_BYTES
 
-// The pause saves the last prompt (up to 200 characters) and sleep fields on each agent's record.
+// The sleep fields the pause saves on each agent's record.
 const PAUSE_GROWTH_PER_AGENT_BYTES = 1024
 // A few agents that have no record yet, and the window's own last save.
 const PAUSE_GROWTH_BASE_BYTES = 8 * 1024
 
-/** Too much saved state for one move; the message starts with the refusal's code. */
+/** Too much saved state for one move. The window words it, in the user's language. */
 export class WslMoveManifestTooLargeError extends Error {
   constructor(
-    readonly userMessage: string,
-    readonly largestPart: WslMoveManifestPart
+    readonly largestPart: WslMoveManifestPart,
+    readonly size: WslMoveTooLargeSize
   ) {
-    super(`wsl_move_manifest_too_large:${userMessage}`)
+    super(`wsl_move_manifest_too_large:${largestPart} ${size.bytes}/${size.limitBytes}`)
     this.name = 'WslMoveManifestTooLargeError'
   }
 }
@@ -40,12 +42,22 @@ export function wslMoveManifestRequestBytes(manifest: OrcadMigrationManifest): n
   return Buffer.byteLength(JSON.stringify({ manifest }), 'utf8')
 }
 
-/** What the pause can add to a manifest exported before it. */
-export function wslMovePauseGrowthBytes(manifest: OrcadMigrationManifest): number {
+/**
+ * What the pause can add to a manifest exported before it. A finished agent's record holds no text
+ * until Sleep saves its last prompt and answer, so `agentTextBytes` says how much its pane has.
+ */
+export function wslMovePauseGrowthBytes(
+  manifest: OrcadMigrationManifest,
+  agentTextBytes: (paneKey: string) => number = () => 0
+): number {
   const records =
     manifest.payload.dormantState?.workspaceSession?.sleepingAgentSessionsByPaneKey ?? {}
-  const awake = Object.values(records).filter((record) => !isPaneSleepRecord(record)).length
-  return PAUSE_GROWTH_BASE_BYTES + awake * PAUSE_GROWTH_PER_AGENT_BYTES
+  return Object.entries(records)
+    .filter(([, record]) => !isPaneSleepRecord(record))
+    .reduce(
+      (bytes, [paneKey]) => bytes + PAUSE_GROWTH_PER_AGENT_BYTES + agentTextBytes(paneKey),
+      PAUSE_GROWTH_BASE_BYTES
+    )
 }
 
 /** Throws the user-facing refusal before a move is recorded, so nothing is fenced. */
@@ -71,35 +83,19 @@ export function parsedWithinWslMoveLimit<T>(
   }
 }
 
-export function wslMoveRunHistoryTooLarge(bytes: number, maxBytes: number): Error {
-  return new WslMoveManifestTooLargeError(
-    `The automation run history of these projects is too large to move in one step ` +
-      `(${formatFileSize(bytes, 'up')}, limit ${formatFileSize(maxBytes, 'down')}). ${NEXT_STEP.run_history}`,
-    'run_history'
-  )
-}
-
-const NEXT_STEP: Record<WslMoveManifestPart, string> = {
-  run_history:
-    'Move fewer projects at a time, or delete automations you no longer need: their run history goes with them.',
-  workspace_details:
-    'Most of it is workspace details, such as notes and review comments. Move fewer projects at a time, or delete workspaces you no longer need first.',
-  tabs: 'Move fewer projects at a time, or close unused tabs and clear old terminal history first.',
-  other: 'Move fewer projects at a time.'
+export function wslMoveRunHistoryTooLarge(bytes: number, limitBytes: number): Error {
+  return new WslMoveManifestTooLargeError('run_history', { bytes, limitBytes })
 }
 
 function manifestTooLarge(
   payload: OrcadMigrationCatalogPayload,
   bytes: number
 ): WslMoveManifestTooLargeError {
-  const projects = payload.repositories.length + payload.folderWorkspaces.length
-  const part = largestPart(payload)
-  return new WslMoveManifestTooLargeError(
-    `The saved state of ${projects === 1 ? 'this project' : `these ${projects} projects`} ` +
-      `is too large to move in one step (${formatFileSize(bytes, 'up')}, limit ${formatFileSize(WSL_MOVE_MANIFEST_REQUEST_BUDGET_BYTES, 'down')}). ` +
-      `${part === 'run_history' ? 'Most of it is automation run history. ' : ''}${NEXT_STEP[part]}`,
-    part
-  )
+  return new WslMoveManifestTooLargeError(largestPart(payload), {
+    bytes,
+    limitBytes: WSL_MOVE_MANIFEST_REQUEST_BUDGET_BYTES,
+    projects: payload.repositories.length + payload.folderWorkspaces.length
+  })
 }
 
 function largestPart(payload: OrcadMigrationCatalogPayload): WslMoveManifestPart {
