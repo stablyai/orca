@@ -1,0 +1,91 @@
+// LAB ONLY. bench <serve> | mem <idle|seq|logs|marks>
+import { connect } from 'node:net'
+import { createHash } from 'node:crypto'
+import { HeadlessEmulator } from './src/main/daemon/emulation/headless-emulator'
+import { COLS, count, fill, KINDS, ROWS, size, text } from './work'
+const [mode, kind] = process.argv.slice(-2)
+const g = globalThis as any
+const make = () => new HeadlessEmulator({ cols: COLS, rows: ROWS, scrollback: 5000 })
+const feed = (t: HeadlessEmulator, parts: string[]) => { for (const p of parts) if (!t.writeSync(p)) throw new Error('no sync write') }
+const used = () => { for (let i = 0; i < 4; i++) g.Bun ? g.Bun.gc(true) : g.gc(); const m = process.memoryUsage(); return [m.rss, m.heapUsed + m.external] }
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+async function memory() {
+  const all: HeadlessEmulator[] = [], n = count(kind, 200), data = kind === 'idle' ? [] : fill(kind === 'read' ? 'logs' : kind)
+  const one = async () => { const t = make(); all.push(t); feed(t, data); if (kind === 'read') t.getSnapshot(); await wait(0) }
+  await one(); await one()
+  const a = used()
+  for (let i = 0; i < n; i++) await one()
+  await wait(200)
+  const b = used()
+  console.log(JSON.stringify({ rss: (b[0] - a[0]) / 1048576, heap: (b[1] - a[1]) / 1048576, count: all.length - 2 }))
+}
+let sink: any
+const gcs: any[] = []
+if (process.env.GCT) new (require('node:perf_hooks').PerformanceObserver)((l: any) => gcs.push(...l.getEntries())).observe({ entryTypes: ['gc'] })
+function setup() {
+  const data = Object.fromEntries(KINDS.map((k) => [k, text(k, size(k))]))
+  const terms = Object.fromEntries(KINDS.map((k) => { const t = make(); feed(t, fill(k)); return [k, t] }))
+  const ansi: Record<string, string> = {}
+  const ops: Record<string, () => void> = {}, many: Record<string, number> = { seq: 6, logs: 2, marks: 1, wide: 1, tui: 40, linkrow: 1 }
+  for (const k of KINDS) {
+    ops[`parse ${k}`] = () => { feed(terms[k], data[k]); feed(terms[k], data[k]) }
+    ops[`snapshot ${k}`] = () => { for (let i = 0; i < many[k]; i++) ansi[k] = terms[k].getSnapshot().snapshotAnsi }
+    ops[`restore ${k}`] = () => { for (let i = 0; i < Math.min(many[k], 20); i++) { const t = make(); feed(t, [ansi[k]]); t.dispose() } }
+  }
+  ops['resize logs'] = () => { terms.logs.resize(30, ROWS); terms.logs.resize(COLS, ROWS) }
+  ops.open = () => { for (let i = 0; i < +(process.env.OPENS ?? 100); i++) make().dispose(); for (let i = 0; i < +(process.env.BALLAST ?? 0) * 100; i++) sink = new Array(1310).fill(i) }
+  for (const k of KINDS) ansi[k] = terms[k].getSnapshot().snapshotAnsi
+  const only = process.env.OPS?.split(',')
+  return { ops: Object.fromEntries(Object.entries(ops).filter(([k]) => !only || only.includes(k))), ansi, terms }
+}
+void (async () => {
+  if (mode === 'mem') await memory()
+  else if (mode === 'idle30') {
+    const v8 = require('node:v8'), fs = require('node:fs')
+    const at = () => { const h = v8.getHeapStatistics(), a = +fs.readFileSync('/proc/self/smaps_rollup', 'utf8').match(/Pss_Anon:\s+(\d+)/)[1] / 1024, sp = Object.fromEntries(v8.getHeapSpaceStatistics().map((x: any) => [x.space_name, [x.space_used_size / 1048576, x.space_size / 1048576]])); return { anon: a, used: h.used_heap_size / 1048576, total: h.total_heap_size / 1048576, ext: h.external_memory / 1048576, malloc: h.malloced_memory / 1048576, sp } }
+    const o: any = {}, keep = [make(), make()]
+    g.gc?.(); o.boot = at()
+    if (kind === 'warm') { const d = [text('seq', 4_000_000), text('tui', 2_000_000), text('logs', 1_000_000)]; for (let i = 0; i < 6; i++) for (const x of d) for (const c of x) { feed(keep[0], [c]); await new Promise((r) => setImmediate(r)) } for (let i = 0; i < 50; i++) feed(keep[1], ['x']) }
+    o.warm = at()
+    for (let i = 0; i < 30; i++) { keep.push(make()); feed(keep.at(-1)!, ["\x1b]0;~\x07@@P> "]); await wait(20) }
+    await wait(12000); o.idle = at()
+    v8.setFlagsFromString('--expose-gc'); const gc = require('node:vm').runInNewContext('gc'); for (let i = 0; i < 4; i++) gc()
+    await wait(300); o.after = at()
+    console.log(JSON.stringify(o))
+  }
+  else if (mode === 'alloc') {
+    const { ops } = setup(), o: any = {}
+    const mal = () => { const m = process.memoryUsage(); return [m.heapUsed, m.arrayBuffers] }
+    const W = +(process.env.PASSES ?? 30)
+    for (let r = 0; r < W; r++) for (const [n, f] of Object.entries(ops)) {
+      g.gc({ type: 'minor' }); if (n === 'parse seq') g.gc()
+      await new Promise((r) => setImmediate(r)); gcs.length = 0
+      const a = mal(), c0 = process.cpuUsage(), t0 = performance.now(); f(); const t1 = performance.now(), c = process.cpuUsage(c0), b = mal()
+      await new Promise((r) => setImmediate(r)); const hit = gcs.filter((x) => x.startTime >= t0 && x.startTime <= t1).length
+      if (r >= W / 2) (o[n] ??= []).push([b[0] - a[0], b[1] - a[1], (c.user + c.system) / 1000, hit])
+    }
+    console.log(JSON.stringify(o))
+  }
+  else {
+    const { ops, ansi, terms } = setup()
+    await new Promise<void>((done) => {
+      const s = connect(+process.env.BENCH_PORT!, '127.0.0.1')
+      s.on('data', async (d) => {
+        const out: Record<string, any[]> = {}, win: [string, number, number][] = []; gcs.length = 0
+        for (const [name, run] of Object.entries(ops)) {
+          if (process.env.CLEAN) { if (name === 'parse seq') g.gc(); g.gc({ type: 'minor' }); await new Promise((r) => setImmediate(r)) }
+          const c0 = process.cpuUsage(), t0 = performance.now()
+          run()
+          const c = process.cpuUsage(c0)
+          out[name] = [(c.user + c.system) / 1000, performance.now() - t0]; win.push([name, t0, performance.now()])
+          await new Promise((r) => setImmediate(r))
+        }
+        if (process.env.GCT) { await wait(5); for (const g of gcs) { const w = win.find((w) => g.startTime >= w[1] && g.startTime <= w[2]); if (w) (out[w[0]][2] ??= []).push([g.detail.kind, +g.duration.toFixed(1)]) } }
+        const hash = d[0] !== 104 ? '' : createHash('sha256').update(KINDS.map((k) => ansi[k] + terms[k].getSnapshot().snapshotAnsi).join('|')).digest('hex').slice(0, 16)
+        s.write(JSON.stringify({ out, hash }) + '\n')
+      })
+      s.on('close', () => done()); s.on('error', () => done())
+    })
+  }
+  process.exit(0)
+})().catch((e) => { console.error(e); process.exit(2) })
