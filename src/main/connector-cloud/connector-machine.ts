@@ -33,6 +33,8 @@ export type ConnectorMachine = {
   previewBots?: () => (account: string | null) => ConnectorBot[]
   /** A bounded wait, never rejecting, for what `bots` reads asynchronously: the first hello is whole. */
   beforeFirstHello?: () => Promise<void>
+  /** Awaited before each hello: a share list still being written is not said yet. */
+  sharesSaved?: () => Promise<void>
   triggers: () => ConnectorTrigger[]
   /** Hands a matched event to its bot automation; false once the automation no longer takes it. */
   runTrigger: (delivery: TriggerDelivery) => Promise<boolean>
