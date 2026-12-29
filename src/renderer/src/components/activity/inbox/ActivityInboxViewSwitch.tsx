@@ -24,7 +24,7 @@ export function ActivityInboxViewSwitch({
       <ToggleGroup
         type="single"
         variant="segmented-pill"
-        aria-label={t('activityInbox.view', 'Show')}
+        aria-label={t('activityInbox.view', 'View')}
         value={view}
         onValueChange={(value) => {
           const next = ACTIVITY_INBOX_VIEW_VALUES.find((candidate) => candidate === value)

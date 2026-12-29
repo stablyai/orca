@@ -37242,7 +37242,7 @@
     "viewAll": "Tout",
     "viewMessages": "Messages",
     "viewNotifications": "Notifications",
-    "view": "Afficher"
+    "view": "Vue"
   },
   "queueBatch": {
     "changed": "La file d’attente a changé. Vérifiez les derniers messages, puis réessayez.",

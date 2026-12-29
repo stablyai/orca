@@ -20,6 +20,7 @@ export function ActivityInboxPickControl({
   pickedCount,
   pickableCount,
   readCount,
+  readPresets,
   onPickAll,
   onPickPreset
 }: {
@@ -27,6 +28,7 @@ export function ActivityInboxPickControl({
   pickedCount: number
   pickableCount: number
   readCount: number
+  readPresets: boolean
   onPickAll: () => void
   onPickPreset: (preset: ActivityInboxPickPreset) => void
 }): React.JSX.Element {
@@ -70,17 +72,21 @@ export function ActivityInboxPickControl({
             disabled={pickedCount === 0}
             onSelect={() => onPickPreset('none')}
           />
-          <DropdownMenuSeparator />
-          <PresetItem
-            label={t('activityInbox.pickRead', 'Read')}
-            count={readCount}
-            onSelect={() => onPickPreset('read')}
-          />
-          <PresetItem
-            label={t('activityInbox.pickUnread', 'Unread')}
-            count={pickableCount - readCount}
-            onSelect={() => onPickPreset('unread')}
-          />
+          {readPresets ? (
+            <>
+              <DropdownMenuSeparator />
+              <PresetItem
+                label={t('activityInbox.pickRead', 'Read')}
+                count={readCount}
+                onSelect={() => onPickPreset('read')}
+              />
+              <PresetItem
+                label={t('activityInbox.pickUnread', 'Unread')}
+                count={pickableCount - readCount}
+                onSelect={() => onPickPreset('unread')}
+              />
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
     </ButtonGroup>

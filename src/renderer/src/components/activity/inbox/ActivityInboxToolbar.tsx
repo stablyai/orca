@@ -45,7 +45,7 @@ export function ActivityInboxToolbar({
   pickedHasUnread: boolean
   pickedHasClearable: boolean
   unreadsOnly: boolean
-  onUnreadsOnlyChange: (on: boolean) => void
+  onUnreadsOnlyChange?: (on: boolean) => void
   statusFilter?: ActivityInboxStatusFilter
   onStatusFilterChange?: (filter: ActivityInboxStatusFilter) => void
   sourceFilter?: ActivitySourceFilter
@@ -78,7 +78,10 @@ export function ActivityInboxToolbar({
     }
     refocusRef.current = false
     const select = selectRef.current
-    ;(select && !select.disabled ? select : unreadsRef.current)?.focus()
+    ;(select && !select.disabled
+      ? select
+      : (unreadsRef.current ?? searchToggleRef.current)
+    )?.focus()
   })
 
   const statusLabels: Record<ActivityInboxStatusFilter, string> = {
@@ -115,6 +118,7 @@ export function ActivityInboxToolbar({
           pickedCount={pickedCount}
           pickableCount={pickableCount}
           readCount={readCount}
+          readPresets={onUnreadsOnlyChange !== undefined}
           onPickAll={onPickAll}
           onPickPreset={onPickPreset}
         />
@@ -129,33 +133,35 @@ export function ActivityInboxToolbar({
           />
         ) : (
           <>
-            <Tooltip>
-              {/* Why a span: a trigger passed as the Toggle would overwrite its data-state="on" pressed styling. */}
-              <TooltipTrigger asChild>
-                <span className={cn('inline-flex', statusLabelShown ? 'shrink-0' : 'min-w-0')}>
-                  <Toggle
-                    ref={unreadsRef}
-                    variant="chip-filter"
-                    size="toolbar-compact"
-                    className="shrink"
-                    pressed={unreadsOnly}
-                    onPressedChange={onUnreadsOnlyChange}
-                  >
-                    <MessageSquareDot className="size-3" />
-                    <span
-                      className={
-                        statusLabelShown ? 'sr-only' : 'min-w-0 truncate @max-[232px]:sr-only'
-                      }
+            {onUnreadsOnlyChange ? (
+              <Tooltip>
+                {/* Why a span: a trigger passed as the Toggle would overwrite its data-state="on" pressed styling. */}
+                <TooltipTrigger asChild>
+                  <span className={cn('inline-flex', statusLabelShown ? 'shrink-0' : 'min-w-0')}>
+                    <Toggle
+                      ref={unreadsRef}
+                      variant="chip-filter"
+                      size="toolbar-compact"
+                      className="shrink"
+                      pressed={unreadsOnly}
+                      onPressedChange={onUnreadsOnlyChange}
                     >
-                      {unreadsLabel}
-                    </span>
-                  </Toggle>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {unreadsLabel}
-              </TooltipContent>
-            </Tooltip>
+                      <MessageSquareDot className="size-3" />
+                      <span
+                        className={
+                          statusLabelShown ? 'sr-only' : 'min-w-0 truncate @max-[232px]:sr-only'
+                        }
+                      >
+                        {unreadsLabel}
+                      </span>
+                    </Toggle>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {unreadsLabel}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
 
             {onStatusFilterChange ? (
               <ActivityInboxStatusFilterMenu

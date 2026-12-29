@@ -211,7 +211,6 @@ export default function ActivityInbox({
     })
   }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
-  const unreadsOnly = readFilter === 'unread'
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
@@ -223,6 +222,7 @@ export default function ActivityInbox({
     messagesOmitted,
     messagesPending
   } = useActivityInboxView()
+  const unreadsOnly = readFilter === 'unread' && !messagesOnly
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -233,9 +233,9 @@ export default function ActivityInbox({
   const clearFilters = useCallback(() => {
     if (!messagesOnly) {
       setStatusFilter('all')
+      setUnreadsOnly(false)
     }
     setSearchQuery('')
-    setUnreadsOnly(false)
   }, [messagesOnly, setStatusFilter, setUnreadsOnly])
   const filteredEntries = useMemo(
     () =>
@@ -327,19 +327,20 @@ export default function ActivityInbox({
     onClear: actions.clearByKey,
     onPick: actions.pickByKey,
     onDropPicks: actions.dropPicks,
-    onMarkAllRead: actions.markAllRead
+    onMarkAllRead: messagesOnly ? undefined : actions.markAllRead
   })
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
   const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
   const listPending = (itemsPending && !messagesOnly) || messagesPending
   const hasRows = entries.some((entry) => matchesActivityInboxView(entry, view))
-  const headerActions = actionsTarget
-    ? createPortal(
-        <ActivityInboxMarkAllRead disabled={!hasUnread} onMarkAllRead={actions.markAllRead} />,
-        actionsTarget
-      )
-    : null
+  const headerActions =
+    actionsTarget && !messagesOnly
+      ? createPortal(
+          <ActivityInboxMarkAllRead disabled={!hasUnread} onMarkAllRead={actions.markAllRead} />,
+          actionsTarget
+        )
+      : null
 
   const handlePopoverOpenChange = useLatestHandler(
     (key: string, open: boolean, restoreFocus = false) => {
@@ -433,7 +434,7 @@ export default function ActivityInbox({
           pickedHasUnread={pickedEntries.some((entry) => hasReadState(entry) && !entry.read)}
           pickedHasClearable={actions.hasClearable(pickedEntries)}
           unreadsOnly={unreadsOnly}
-          onUnreadsOnlyChange={setUnreadsOnly}
+          onUnreadsOnlyChange={messagesOnly ? undefined : setUnreadsOnly}
           statusFilter={statusFilter}
           onStatusFilterChange={messagesOnly ? undefined : setStatusFilter}
           sourceFilter={sourceFilter}

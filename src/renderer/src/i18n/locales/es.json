@@ -37242,7 +37242,7 @@
     "viewAll": "Todo",
     "viewMessages": "Mensajes",
     "viewNotifications": "Notificaciones",
-    "view": "Mostrar"
+    "view": "Vista"
   },
   "queueBatch": {
     "changed": "La cola cambió. Revisa los mensajes más recientes y vuelve a intentarlo.",

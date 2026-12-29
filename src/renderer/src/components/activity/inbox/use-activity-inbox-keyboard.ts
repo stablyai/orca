@@ -95,7 +95,7 @@ export function useActivityInboxKeyboard({
   onPick: (key: string, range: boolean) => void
   /** Returns whether there were picks to drop, so Esc stays free otherwise. */
   onDropPicks: () => boolean
-  onMarkAllRead: () => void
+  onMarkAllRead?: () => void
 }): {
   focusedKey: string | null
   restoreAfterDismiss: (key: string) => void
@@ -204,7 +204,7 @@ export function useActivityInboxKeyboard({
       }
       const key = target.closest(`[${ROW_ATTRIBUTE}]`)?.getAttribute(ROW_ATTRIBUTE) ?? null
       if (event.key === 'Escape') {
-        if (event.shiftKey) {
+        if (event.shiftKey && onMarkAllRead) {
           event.preventDefault()
           onMarkAllRead()
           // Under Unreads the focused row can leave with the rest: keep focus in Activity.
