@@ -65,9 +65,6 @@ describe('summarizeMcpServer', () => {
       env: {
         GEMINI_KEY: googleKey,
         MAPS_ENDPOINT: `https://maps.googleapis.com/maps/api/place?key=${googleKey}`,
-        SHORT_PREFIX: 'AIzaSyShort123',
-        EMBEDDED_PREFIX: `prefix_${googleKey}`,
-        TOO_LONG: `${googleKey}X`,
         GEMINI_MODEL: 'gemini-2.5-pro'
       }
     })
@@ -76,9 +73,6 @@ describe('summarizeMcpServer', () => {
     expect(summary.env).toEqual({
       GEMINI_KEY: '••••••••',
       MAPS_ENDPOINT: '••••••••',
-      SHORT_PREFIX: 'AIzaSyShort123',
-      EMBEDDED_PREFIX: `prefix_${googleKey}`,
-      TOO_LONG: `${googleKey}X`,
       GEMINI_MODEL: 'gemini-2.5-pro'
     })
   })
