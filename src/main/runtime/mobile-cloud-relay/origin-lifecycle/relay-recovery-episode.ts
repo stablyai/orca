@@ -51,9 +51,13 @@ export class RelayRecoveryEpisode {
   }
 
   nextAttemptEnd(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) {
+      return Promise.resolve()
+    }
     return new Promise((resolve) => {
       const done = (): void => {
         this.attemptWaiters.delete(done)
+        signal?.removeEventListener('abort', done)
         resolve()
       }
       this.attemptWaiters.add(done)
