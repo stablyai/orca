@@ -237,9 +237,13 @@ export async function buildOrcadEntry(outfile) {
     writeFileSync(file, source)
     const nonAscii = findNonAsciiSource(source)
     if (nonAscii) {
+      const char = String.fromCodePoint(source.codePointAt(nonAscii.offset))
+      const modules = Object.entries(result.metafile.outputs[filename].inputs)
+        .filter(([, { code }]) => code?.includes(char))
+        .map(([id]) => id)
       throw new Error(
-        `${filename} has a non-ASCII character at offset ${nonAscii.offset}: ` +
-          `...${nonAscii.excerpt}... Write it as a \\uXXXX escape.`
+        `${filename} has a non-ASCII character at offset ${nonAscii.offset}, from one of ${modules}: ` +
+          `...${nonAscii.excerpt}... Write it as a \\uXXXX escape in the source regex or String.raw template.`
       )
     }
     if (ORCAD_BUILD_MODE === 'production') {

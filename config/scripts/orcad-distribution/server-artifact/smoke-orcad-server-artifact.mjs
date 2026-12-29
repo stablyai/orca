@@ -15,7 +15,8 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  statSync
+  statSync,
+  writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join, resolve } from 'node:path'
@@ -35,6 +36,8 @@ if (
   fail(`--browser needs the full path of a browser program, not ${JSON.stringify(browser ?? '')}`)
 }
 const BROWSER_START_LIMIT_MS = 60_000
+// Longer than the server's first background work after it is ready.
+const QUIET_SERVER_MS = 10_000
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')
@@ -76,10 +79,11 @@ try {
   }
 
   const started = Date.now()
+  const loads = recordServerFileLoads()
   const serve = run(
     [orca, 'serve', '--recipe-json', '--project-root', projectRoot, '--port', '0'],
     serverProfile,
-    { timeout: 120_000 }
+    { timeout: 120_000, env: loads.env }
   )
   assert(serve.status === 0, `serve --recipe-json exited ${serve.status}:\n${serve.stderr}`)
   const recipe = JSON.parse(serve.stdout.trim().split('\n').at(-1))
@@ -93,6 +97,18 @@ try {
     `recipe JSON names another project root: ${serve.stdout}`
   )
   console.log(`PASS serve --recipe-json printed a pairing code in ${Date.now() - started} ms`)
+
+  if (existsSync(join(install, 'orcad', 'orcad-server-start.js'))) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, QUIET_SERVER_MS)
+    const loaded = loads.read()
+    assert(loaded.includes('orcad-server-start.js'), `the server's file loads were not recorded`)
+    const late = loaded.filter((file) => !/^orcad-server(-start|-module-runtime)?\.js$/.test(file))
+    assert(
+      late.length === 0,
+      `a server without clients loaded ${late}; add the import that did to orcad-server-start-modules.json`
+    )
+    console.log('PASS a server without clients loads only its start files')
+  }
 
   const status = run([orca, '--pairing-code', pairingCode, 'status', '--json'], clientProfile, {
     timeout: 60_000
@@ -190,12 +206,17 @@ function verifyChecksum() {
 }
 
 // stderr goes to a file: the detached server keeps it open, and a pipe would hold spawnSync until timeout.
-function run(command, profile, { timeout = 30_000 } = {}) {
+function run(command, profile, { timeout = 30_000, env: extraEnv = {} } = {}) {
   const [program, ...args] = command
   const log = join(work, `${basename(profile)}.stderr.log`)
   const fd = openSync(log, 'a')
   try {
-    const env = { ...process.env, ORCA_USER_DATA_PATH: profile, ORCA_BACKGROUND_LAUNCH: '1' }
+    const env = {
+      ...process.env,
+      ORCA_USER_DATA_PATH: profile,
+      ORCA_BACKGROUND_LAUNCH: '1',
+      ...extraEnv
+    }
     delete env.ORCA_TERMINAL_HOST_BIN
     delete env.ORCA_USE_RUST_PTY_HOST
     if (browser) {
@@ -211,6 +232,30 @@ function run(command, profile, { timeout = 30_000 } = {}) {
     return { ...result, stderr: readFileSync(log, 'utf8').slice(-4000) }
   } finally {
     closeSync(fd)
+  }
+}
+
+/** Lists the server code files that a Node server loads, from a script that Node runs first. */
+function recordServerFileLoads() {
+  const list = join(work, 'server-file-loads')
+  const recorder = join(work, 'record-server-file-loads.cjs')
+  writeFileSync(
+    recorder,
+    `const { basename } = require('node:path')
+const { appendFileSync } = require('node:fs')
+const { prototype } = require('node:module')
+const compile = prototype._compile
+prototype._compile = function (source, filename) {
+  if (/^orcad-server.*\\.js$/.test(basename(filename))) {
+    appendFileSync(${JSON.stringify(list)}, basename(filename) + '\\n')
+  }
+  return compile.apply(this, arguments)
+}
+`
+  )
+  return {
+    env: { NODE_OPTIONS: `--require ${JSON.stringify(recorder)}` },
+    read: () => (existsSync(list) ? readFileSync(list, 'utf8').split('\n').filter(Boolean) : [])
   }
 }
 
