@@ -29051,6 +29051,7 @@
       "runFailed": "無法執行設定指令碼。",
       "changedAgain": "設定指令碼未執行：你審查後，此工作區的 orca.yaml 又有變更。",
       "checkFailed": "設定指令碼未執行：Orca 無法檢查 {{repo}} 的設定指令碼。",
+      "unreadable": "{{repo}} 的 orca.yaml 設定指令碼未執行：檔案有誤或無法讀取。",
       "hostUnsupported": "已核准。請更新工作區主機上的 Orca，才能為既有工作區執行設定指令碼。",
       "reviewAction": "審查設定指令碼",
       "branchDiffersTitle": "此工作區分支的設定命令不同",

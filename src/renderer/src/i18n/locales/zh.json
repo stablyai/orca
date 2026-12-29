@@ -29008,6 +29008,7 @@
       "runFailed": "无法启动设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
       "checkFailed": "设置脚本未运行：Orca 无法检查 {{repo}} 的设置脚本",
+      "unreadable": "{{repo}} 的 orca.yaml 设置脚本未运行：文件有误或无法读取",
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "reviewAction": "审查设置脚本",
       "branchDiffersTitle": "此工作区的分支包含不同的设置命令",
