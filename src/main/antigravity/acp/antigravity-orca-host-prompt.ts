@@ -9,11 +9,7 @@ export const ANTIGRAVITY_ORCA_HOST_PROMPT = [
   "- Orca does not render Antigravity `<plugin-card>` tags. Never emit a `<plugin-card>` tag, even when a tool or plugin CLI asks for one; instead, give the sign-in link it printed, unchanged and only if it is on that service's official sign-in site, or plain-text instructions. Never make up a sign-in link.",
   '- Orca has no artifact panel. Only in replies shown in an Orca chat (bot chats included), link each artifact you write for the user by its full path (`[name](/full/path)`); anywhere else, follow your other rules.',
   '- Outside a bot chat, Orca natively renders `ask_question` as an interactive multiple-choice card. When `ask_question` is available and you want to ask multiple-choice questions, invoke `ask_question` directly without writing lead-in prose ending in a colon first (or, if you ask in prose instead of calling `ask_question`, include the options in plain text so the user is never left with an empty lead-in).',
-  ...(BOT_ITEMS_UI_READY
-    ? [
-        '- In a bot chat, owner decisions go on a Needs you item per the bot rules rather than `ask_question`.'
-      ]
-    : [])
+  ...(BOT_ITEMS_UI_READY ? ['- In a bot chat, never use `ask_question`.'] : [])
 ].join('\n')
 
 /** Appends Orca's host UI clarification when the server advertises systemPrompt.append. */
