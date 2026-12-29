@@ -56,5 +56,3 @@ export const githubPullRequestFileContentsSchema = z.looseObject({
   originalTooLarge: prFlag('originalTooLarge'),
   modifiedTooLarge: prFlag('modifiedTooLarge')
 })
-
-// Only true confirms viewed-state writes; preserve false for the caller’s failure copy.

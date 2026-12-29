@@ -283,8 +283,6 @@ export function useMobileTasksGithubReplyMergeActions<
       const refreshList = captureTaskListRefresh()
       clearErrors(item)
       const result = claimItemResult(item)
-      const failedCopy = () =>
-        translate('tasks.itemActions.updateLinearIssueFailed', 'Failed to update Linear issue')
       try {
         const reply = await linearIssueUpdate.request(client, {
           id: item.source.id,
@@ -293,7 +291,7 @@ export function useMobileTasksGithubReplyMergeActions<
         })
         const updated = linearIssueUpdate.interpret(reply)
         if (updated.ok === false) {
-          throw new Error(updated.error ?? failedCopy())
+          throw new Error(updated.error)
         }
         const nextState = {
           name: state.name,
@@ -312,10 +310,10 @@ export function useMobileTasksGithubReplyMergeActions<
           if (!current || current.provider !== 'linear' || current.source.id !== item.source.id) {
             return current
           }
-          return createLinearTask({
-            ...current.source,
-            state: nextState
-          }) as Extract<TaskItem, { provider: 'linear' }>
+          return {
+            ...createLinearTask({ ...current.source, state: nextState }),
+            statusBeforeEdit: item.updatedAt ? item.status : undefined
+          }
         })
         refreshList(undefined, 'linear')
       } catch (err) {
@@ -323,7 +321,15 @@ export function useMobileTasksGithubReplyMergeActions<
           return
         }
         triggerError()
-        setError(err instanceof Error ? err.message : failedCopy(), item)
+        setError(
+          err instanceof Error && err.message
+            ? err.message
+            : translate(
+                'tasks.itemActions.updateLinearIssueFailed',
+                'Failed to update Linear issue'
+              ),
+          item
+        )
       } finally {
         finish()
       }
