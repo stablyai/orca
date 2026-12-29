@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
@@ -75,5 +75,34 @@ describe('AcpTextTasks.generate', () => {
     ]
   ])('returns only the title from %j', async (chunks, title) => {
     expect(await generateName(chunks)).toBe(title)
+  })
+
+  it('keeps the error text out of the log when a prompt suggestion fails', async () => {
+    const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-acp-text-task-'))
+    folders.push(dataDirectory)
+    const warn = vi.fn()
+    const tasks = new AcpTextTasks({
+      spec: { ...KILO_LAUNCH_SPEC, agent: 'antigravity' },
+      dataDirectory,
+      textTaskLaunch: {
+        dataDirectory,
+        resolveEnvironment: async () => ({}),
+        resolveCommand: () => 'agent'
+      },
+      connect: () => {
+        throw new Error('rejected: my private words')
+      },
+      logger: { warn, error: vi.fn() }
+    })
+    const suggestion = await tasks.generate({
+      agent: 'antigravity',
+      accountHome: { variable: 'XDG_DATA_HOME', path: dataDirectory },
+      prompt: 'my private words',
+      purpose: 'prompt-suggestion'
+    })
+    expect(suggestion).toBeNull()
+    expect(warn.mock.calls).toEqual([
+      ['Warm ACP prompt suggestion failed', { scope: 'acp-warm-sidecar', agent: 'antigravity' }]
+    ])
   })
 })

@@ -48,7 +48,26 @@ age as specs change. Full CI runs on the existing runner classes are required to
 measure elapsed-time and occupancy improvements, including discovery overhead.
 No retries, assertions, coverage exclusions, runner classes or shard counts changed.
 
-## Current unit refresh, December 27, 2026
+## Current unit refresh, December 28, 2026
+
+The December 27 baseline used a 374 ms estimate for 90 new files. The Linux
+repository publishing test alone averaged 56,339 ms. Three complete first
+attempts with 3,961 files each provided the new weights. All three used
+Node 24.24.0, Bun 1.5.0 and the shared transform cache on hosted Linux ARM.
+The publishing test measurements precede the change to defer imports in its
+command-line fixtures.
+
+Both held-out runs reproduced their original assignments. Reassigning their
+3,961 files with the new weights placed each file exactly once. These are
+projected worker-seconds on the busiest shard, using the held-out file timings.
+Four workers run in parallel, so these totals measure load rather than elapsed time.
+
+| Held-out run | Shards | Previous | Refreshed |
+| ------------ | -----: | -------: | --------: |
+| 52380332331  |     40 |      332 |       273 |
+| 52367724391  |     32 |      375 |       319 |
+
+## Historical unit refresh, December 27, 2026
 
 The previous baseline assigned its 327 ms fallback to 705 of 3,871 files.
 Those files averaged a combined 1,732 worker-seconds per run, well above

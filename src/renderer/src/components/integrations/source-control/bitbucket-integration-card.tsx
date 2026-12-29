@@ -9,7 +9,6 @@ import type {
 } from '../../../../../shared/bitbucket/bitbucket-credentials'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
@@ -310,98 +309,96 @@ function BitbucketHostIntegrationCard({
         ) : null
       }
     >
-      <Collapse open={status !== 'checking' && !unreachableNote}>
-        <div className="pt-4">
-          <IntegrationCardDetails className="mt-0">
-            <UnsealedCredentialNotice
-              protection={connection?.credentialProtection ?? null}
-              credentialName={t(
-                'auto.components.settings.bitbucket.integration.card.credentialName',
-                'Your Bitbucket credential'
+      {status !== 'checking' && !unreachableNote ? (
+        <IntegrationCardDetails>
+          <UnsealedCredentialNotice
+            protection={connection?.credentialProtection ?? null}
+            credentialName={t(
+              'auto.components.settings.bitbucket.integration.card.credentialName',
+              'Your Bitbucket credential'
+            )}
+          />
+          {target && !hostScope ? (
+            <ProviderHostScopeControl
+              labelPrefix={t(
+                'auto.components.settings.bitbucket.integration.card.account_scope_prefix',
+                'Account scope'
               )}
+              scope={accountScope}
+              className={accountScopeRowClass}
             />
-            {target && !hostScope ? (
-              <ProviderHostScopeControl
-                labelPrefix={t(
-                  'auto.components.settings.bitbucket.integration.card.account_scope_prefix',
-                  'Account scope'
-                )}
-                scope={accountScope}
-                className={accountScopeRowClass}
-              />
-            ) : null}
-            {connected ? (
-              <div className={subordinateRowClass}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {account ??
-                      t(
-                        'auto.components.settings.bitbucket.integration.card.accountUnknown',
-                        'Bitbucket Cloud'
-                      )}
+          ) : null}
+          {connected ? (
+            <div className={subordinateRowClass}>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground">
+                  {account ??
+                    t(
+                      'auto.components.settings.bitbucket.integration.card.accountUnknown',
+                      'Bitbucket Cloud'
+                    )}
+                </p>
+                {credentialSummary ? (
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <span className="truncate">{credentialSummary}</span>
+                    {envManaged ? <BitbucketEnvHelp /> : null}
                   </p>
-                  {credentialSummary ? (
-                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <span className="truncate">{credentialSummary}</span>
-                      {envManaged ? <BitbucketEnvHelp /> : null}
-                    </p>
-                  ) : null}
-                </div>
-                {storedCredential && canManage ? (
-                  <button
-                    onClick={() => void handleDisconnect()}
-                    disabled={disconnecting}
-                    aria-label={t(
-                      'auto.components.settings.bitbucket.integration.card.disconnect',
-                      'Disconnect Bitbucket'
-                    )}
-                    className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive"
-                  >
-                    {disconnecting ? (
-                      <LoaderCircle className="size-3.5 animate-spin" />
-                    ) : (
-                      <Unlink className="size-3.5" />
-                    )}
-                  </button>
                 ) : null}
               </div>
-            ) : null}
-            {disconnectError ? <p className="text-xs text-destructive">{disconnectError}</p> : null}
-            {connectionLoadFailed && !writeBlockedNote ? (
-              <p role="alert" className="text-xs text-destructive">
-                {connectionLoadError}
-              </p>
-            ) : null}
-            {writeBlockedNote ? (
-              <p className="text-xs text-muted-foreground">{writeBlockedNote}</p>
-            ) : null}
-            {credentialStatusKnown && !writeBlockedNote ? (
-              <BitbucketCardNote status={status} storedCredential={storedCredential} />
-            ) : null}
-            <div className="flex items-center gap-2">
-              {!connected ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => window.api.shell.openUrl(API_TOKEN_DOCS_URL)}
-                >
-                  <ExternalLink className="size-3.5 mr-1.5" />
-                  {t(
-                    'auto.components.settings.token.source.control.integration.cards.1a9475dace',
-                    'Learn more'
+              {storedCredential && canManage ? (
+                <button
+                  onClick={() => void handleDisconnect()}
+                  disabled={disconnecting}
+                  aria-label={t(
+                    'auto.components.settings.bitbucket.integration.card.disconnect',
+                    'Disconnect Bitbucket'
                   )}
-                </Button>
+                  className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive"
+                >
+                  {disconnecting ? (
+                    <LoaderCircle className="size-3.5 animate-spin" />
+                  ) : (
+                    <Unlink className="size-3.5" />
+                  )}
+                </button>
               ) : null}
-              <Button variant="ghost" size="sm" onClick={reloadCardState} disabled={rechecking}>
+            </div>
+          ) : null}
+          {disconnectError ? <p className="text-xs text-destructive">{disconnectError}</p> : null}
+          {connectionLoadFailed && !writeBlockedNote ? (
+            <p role="alert" className="text-xs text-destructive">
+              {connectionLoadError}
+            </p>
+          ) : null}
+          {writeBlockedNote ? (
+            <p className="text-xs text-muted-foreground">{writeBlockedNote}</p>
+          ) : null}
+          {credentialStatusKnown && !writeBlockedNote ? (
+            <BitbucketCardNote status={status} storedCredential={storedCredential} />
+          ) : null}
+          <div className="flex items-center gap-2">
+            {!connected ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.api.shell.openUrl(API_TOKEN_DOCS_URL)}
+              >
+                <ExternalLink className="size-3.5 mr-1.5" />
                 {t(
-                  'auto.components.settings.token.source.control.integration.cards.793a06e899',
-                  'Re-check'
+                  'auto.components.settings.token.source.control.integration.cards.1a9475dace',
+                  'Learn more'
                 )}
               </Button>
-            </div>
-          </IntegrationCardDetails>
-        </div>
-      </Collapse>
+            ) : null}
+            <Button variant="ghost" size="sm" onClick={reloadCardState} disabled={rechecking}>
+              {t(
+                'auto.components.settings.token.source.control.integration.cards.793a06e899',
+                'Re-check'
+              )}
+            </Button>
+          </div>
+        </IntegrationCardDetails>
+      ) : null}
 
       {target && canManage ? (
         <BitbucketCredentialsDialog

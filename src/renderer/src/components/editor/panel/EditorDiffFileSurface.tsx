@@ -1,4 +1,3 @@
-import { Collapse } from '@/components/ui/collapse'
 import { DiffTooLargeNotice } from '../diff/large-files/DiffTooLargeNotice'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -119,16 +118,15 @@ export function EditorDiffFileSurface({
     editBuffer === undefined &&
     diffContent.modifiedContent.length === 0
   )
-  const externalChangeBanner = (
-    <Collapse open={activeFile.externalMutation === 'changed'}>
+  const externalChangeBanner =
+    activeFile.externalMutation === 'changed' ? (
       <ExternalFileChangeBanner
         file={activeFile}
         currentContent={modifiedDiffContent}
         reloadContent={reloadContent}
         readOnly={!isEditable}
       />
-    </Collapse>
-  )
+    ) : null
 
   if (
     isMarkdown &&
@@ -196,8 +194,11 @@ export function EditorDiffFileSurface({
       onSave={isEditable ? (isMarkdown ? markdownDocuments.mdSave : onSave) : undefined}
     />
   )
+  if (activeFile.externalMutation !== 'changed') {
+    return diffViewer
+  }
   return (
-    // Keep a stable flex-column wrapper (h-full prevents zero-height collapse) so async banners never remount DiffViewer.
+    // The parent is not flex; h-full prevents zero-height collapse.
     <div className="flex h-full min-h-0 flex-col">
       {externalChangeBanner}
       <div className="flex min-h-0 flex-1 flex-col">{diffViewer}</div>
