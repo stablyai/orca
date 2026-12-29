@@ -53,7 +53,7 @@ it.skipIf(!isWindows)(
     try {
       const bin = join(root, 'node_modules', '@openai', 'codex', 'bin')
       await mkdir(bin, { recursive: true })
-      const account = join(root, 'my logins', 'a1', 'home')
+      const account = join(root, 'my [logins]', 'a1', 'home')
       await mkdir(account, { recursive: true })
       await writeFile(join(account, '.orca-managed-home-linked'), 'a1')
       await writeFile(join(root, 'codex.ps1'), "throw 'unexpected PowerShell shim'")

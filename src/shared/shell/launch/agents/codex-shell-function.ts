@@ -153,11 +153,11 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
         $remoteClip = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and -not (Test-Path Env:SSH_CONNECTION) -and -not (Test-Path Env:SSH_TTY)
         $cfg = @()
         if ($isolate) {
-            foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and -not $v.Contains("'")) { $cfg += '-c', "${identitySetArg('$k', '$v')}" } }
+            foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and !$v.Contains("'")) { $cfg += '-c', "${identitySetArg('$k', '$v')}" } }
             if ($remoteClip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $cfg += '-c', "${CLEAR_SSH_MARKER_ARG}" }
-            if (Test-Path "$env:ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}*") { $cfg += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
+            if (gci -LiteralPath "$env:ORCA_CODEX_HOME/" -Filter ${ACCOUNT_HOME_MARKER}* -Force -ea 0) { $cfg += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
         }
-        $argv = @(__OrcaEscapeNativeArgs $exe ($cfg + @($args)))
+        $argv = @(__OrcaEscapeNativeArgs $exe ($cfg + $args))
         if ($remoteClip) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
         $kitty = $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and -not (Test-Path Env:KITTY_WINDOW_ID)
         if ($kitty) { $env:KITTY_WINDOW_ID = '${CODEX_KITTY_WINDOW_ID}' }
