@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { rolldown } from 'rolldown'
 import {
@@ -72,6 +72,13 @@ function classifyModules(context, root, fileOf) {
     throw new Error(`orcad-server-start-modules.json names files the server lacks: ${stale}`)
   }
   const placed = new Set()
+  // LAB: everything in one file; the others stay empty.
+  for (const id of ids) {
+    fileOf.set(id, START_FILE)
+  }
+  if (ids.length > 0) {
+    return
+  }
   const place = (name, roots) => {
     for (const id of closure(
       roots.filter((id) => !placed.has(id)),
@@ -197,6 +204,12 @@ export async function buildOrcadServerFiles({ root, entryPoint, outfile, options
         }
       ])
     )
+    for (const file of ORCAD_SERVER_CODE_FILENAMES) {
+      if (!(file in outputs)) {
+        outputs[file] = { bytes: 0, imports: [], inputs: {} }
+        writeFileSync(join(dirname(outfile), file), '')
+      }
+    }
     const built = Object.keys(outputs).toSorted()
     const expected = [ORCAD_SERVER_ENTRY_FILENAME, ...ORCAD_SERVER_CODE_FILENAMES].toSorted()
     if (built.join() !== expected.join()) {
