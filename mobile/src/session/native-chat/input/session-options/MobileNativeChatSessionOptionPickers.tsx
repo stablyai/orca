@@ -129,7 +129,7 @@ function PickersBody(
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const say = mobileNativeChatSessionOptionSay(t)
-  const { hostName, toast } = useContext(MobileNativeChatNoticeContext)
+  const { hostName } = useContext(MobileNativeChatNoticeContext)
   const open = presentation?.page != null
   const wasOpen = useRef(false)
   useEffect(() => {
@@ -277,7 +277,6 @@ function PickersBody(
           onDrawerOpen(SESSION_OPTIONS_HOME)
           Keyboard.dismiss()
         }}
-        onLongPress={toast ? () => toast(primary, 4000) : undefined}
       />
       <BottomDrawer
         visible={sheetVisible}

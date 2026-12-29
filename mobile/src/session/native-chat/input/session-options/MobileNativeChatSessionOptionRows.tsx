@@ -57,8 +57,7 @@ export function ModelPill({
   leadingElement,
   accessibleName,
   disabled,
-  onPress,
-  onLongPress
+  onPress
 }: {
   primary: string
   warning: boolean
@@ -70,8 +69,6 @@ export function ModelPill({
   accessibleName: string
   disabled: boolean
   onPress: () => void
-  /** Reveals the full label when the pill cuts a long model name. */
-  onLongPress?: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -84,8 +81,6 @@ export function ModelPill({
       accessibilityState={{ disabled }}
       style={({ pressed }) => [styles.pill, pressed && !disabled && styles.pressed]}
       onPress={onPress}
-      onLongPress={disabled ? undefined : onLongPress}
-      delayLongPress={onLongPress ? 400 : undefined}
       disabled={disabled}
       hitSlop={6}
     >
@@ -118,18 +113,10 @@ export function ModelPill({
 }
 
 /** A trailing value in a colour of its own, as Full access reads in amber. */
-function TintedValue({
-  value,
-  color,
-  lines = 1
-}: {
-  value: string
-  color: string
-  lines?: number
-}): React.JSX.Element {
+function TintedValue({ value, color }: { value: string; color: string }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   return (
-    <Text style={[styles.value, { color }]} numberOfLines={lines}>
+    <Text style={[styles.value, { color }]} numberOfLines={1}>
       {value}
     </Text>
   )
@@ -158,9 +145,7 @@ export function SessionOptionSummaryRow({
   disabled: boolean
   onPress?: () => void
 }): React.JSX.Element {
-  const tinted = valueColor ? (
-    <TintedValue value={value} color={valueColor} lines={valueLines} />
-  ) : undefined
+  const tinted = valueColor ? <TintedValue value={value} color={valueColor} /> : undefined
   const row = (
     <ListRow
       title={label}
