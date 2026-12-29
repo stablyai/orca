@@ -2430,6 +2430,22 @@
           "terminal": "终端"
         }
       },
+      "animationOffload": {
+        "copy": "加载图标和脉冲动画会继续播放，无需为每一帧唤醒整个窗口。这样可在智能体工作时降低 CPU 占用和耗电量。重启后生效。",
+        "killSwitched": "由于已知问题，Orca 已为所有用户暂停此功能。",
+        "paused": "因图形进程反复崩溃，已在此版本中自动暂停。关闭后重新开启即可重试。",
+        "active": "已在当前会话中生效。",
+        "restartBanner": "重启 Orca 以应用更改。",
+        "restartNow": "立即重启",
+        "title": "原生动画",
+        "description": "降低加载图标和其他加载动画的 CPU 占用和耗电量。",
+        "kw": {
+          "spinner": "转圈",
+          "animation": "动画",
+          "battery": "电池",
+          "cpu": "CPU"
+        }
+      },
       "unifiedSidebar": {
         "title": "统一侧边栏",
         "description": "对话和工作区共用一个侧边栏列表，“新建”会打开起始页而不是创建对话框。替代“对话”分组。对话历史保留在此电脑上。",
@@ -24961,10 +24977,8 @@
         "equalizeSplitsDescription": "拆分或关闭窗格时，同一行或同一列的窗格会均分空间。",
         "balance": "均衡",
         "equalizeSplitsFailed": "无法关闭“均分终端窗格”功能。",
-        "equalizeSplitsNotice": "终端窗格现在会均分空间。",
-        "equalizeSplitsNoticeBody": "当你拆分或关闭窗格时，Orca 会重新平衡整行或整列。",
-        "equalizeSplitsDiagram": "以前一个窗格占一半空间，两个窗格各占四分之一。现在每个窗格各占三分之一。",
-        "settingsLink": "设置 › 终端",
+        "equalizeSplitsNotice": "窗格现在均分空间",
+        "equalizeSplitsNoticeBody": "拆分或关闭窗格后，其余窗格会自动调整。",
         "turnOff": "关闭均分",
         "copyTrimsGutterDescription": "仅移除所有选中行共有的行首空格。",
         "copyOnSelectDescription": "自动复制终端和聊天中选中的文本。",
@@ -28692,7 +28706,6 @@
       "noWsl": "此主机上无法使用 WSL。",
       "order": "当 Claude、Codex 或 Antigravity 有两个或更多已保存的账户时，可拖动以设置优先级。仍可手动切换到已暂停的账户。",
       "pending": "请先完成或取消当前登录。",
-      "reapply": "重新应用账户",
       "refresh": "刷新 Claude 和 Codex 用量",
       "restart": "符合条件的会话将在新账户上重启，正在进行的工作将被中断。",
       "restartAgy": "忙碌的会话将停止当前工作并重启。没有已保存聊天的会话将开始新聊天。",
@@ -30087,6 +30100,11 @@
       "title": "以安全图形模式重新启动 Orca？",
       "message": "Orca 的图形进程反复崩溃",
       "detail": "安全图形模式会为此 Orca 版本停用硬件加速和 WebGL。终端和 3D 内容的渲染可能会变慢。选择“继续运行”不会更改图形设置"
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "重启",
+      "title": "关闭原生动画并重新启动 Orca？",
+      "detail": "原生动画是实验性功能，可能是导致崩溃的原因。从下次启动起，原生动画会保持关闭，直到 Orca 更新或你在“设置”中重新开启。"
     }
   },
   "profileState": {
@@ -36234,6 +36252,7 @@
     "retry": "重试",
     "request": "请求添加语言",
     "byPublisher": "由 {{publisher}} 发布",
+    "orcaOfficial": "Orca 官方",
     "deviceTag": "设备语言",
     "get": "获取",
     "didNotLoad": "未能加载",

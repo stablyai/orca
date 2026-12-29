@@ -27460,10 +27460,8 @@
         "equalizeSplitsDescription": "Compartilha o espaço igualmente em uma linha ou coluna ao dividir ou fechar um painel.",
         "balance": "equilibrar",
         "equalizeSplitsFailed": "Não foi possível desativar a equalização das divisões de terminal.",
-        "equalizeSplitsNotice": "As divisões de terminal agora compartilham o espaço igualmente.",
-        "equalizeSplitsNoticeBody": "O Orca reequilibra toda a linha ou coluna quando você divide ou fecha um painel.",
-        "equalizeSplitsDiagram": "Um painel ocupava metade do espaço e dois ocupavam um quarto cada. Agora cada painel recebe um terço.",
-        "settingsLink": "Configurações › Terminal",
+        "equalizeSplitsNotice": "Os painéis agora têm o mesmo tamanho",
+        "equalizeSplitsNoticeBody": "Divida ou feche um e o restante se ajusta.",
         "turnOff": "Desativar",
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
@@ -29494,7 +29492,6 @@
       "noWsl": "O WSL não está disponível neste host.",
       "order": "Arraste para definir a prioridade quando Claude, Codex ou Antigravity tiver duas ou mais contas salvas. Você ainda pode trocar para contas pausadas manualmente.",
       "pending": "Conclua ou cancele o login atual primeiro.",
-      "reapply": "Reaplicar conta",
       "refresh": "Atualizar uso do Claude e do Codex",
       "restart": "As sessões elegíveis são reiniciadas na nova conta, interrompendo qualquer trabalho em andamento.",
       "restartAgy": "Sessões ocupadas interrompem o trabalho e reiniciam. Sessões sem um chat salvo iniciam um novo.",
@@ -36847,6 +36844,7 @@
     }
   },
   "languages": {
+    "orcaOfficial": "Oficial do Orca",
     "search": "Pesquisar idiomas",
     "searchPlaceholder": "Pesquisar idiomas",
     "pluginsDisabled": "As traduções da comunidade precisam que os plugins estejam ativados.",

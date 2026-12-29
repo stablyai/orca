@@ -19,6 +19,7 @@ const CLI_DOMAINS = new Set([
   'agent',
   'agentHooks',
   'agentSession',
+  'agentTeams',
   'artifacts',
   'automation',
   'bots',
@@ -34,6 +35,9 @@ const CLI_DOMAINS = new Set([
   'google',
   'jira',
   'linear',
+  'managedServer',
+  'mcpServers',
+  'orcaAccount',
   'orchestration',
   'pairing',
   'plugins',
@@ -41,15 +45,18 @@ const CLI_DOMAINS = new Set([
   'project',
   'projectGroup',
   'projectHostSetup',
+  'reference',
   'repo',
   'runtime',
   'session',
   'settings',
+  'skills',
   'speech',
   'ssh',
   'status',
   'terminal',
   'terminalDaemon',
+  'webhooks',
   'window',
   'workspaceCleanup',
   'workspacePorts',
@@ -58,12 +65,12 @@ const CLI_DOMAINS = new Set([
 const CLI_UNMAPPED_METHODS = new Set([
   // Its `result` is a loose object, so a row could not name the fields the CLI reads.
   'connector.act',
+  // An older host omits the owner of a skill source.
+  'skills.discover',
   // Its row type requires fields that hosts before v1.4.96 omit.
   'worktree.ps'
 ])
 const WEB_UNMAPPED_METHODS = new Set([
-  // Orca Web reads `{ files }`, but every host answers paths; the map's type would not compile.
-  'files.listAll',
   // `jira.${method}`, whose reply `jiraCall` takes from the map by the same type parameter.
   'jira.',
   // An older host omits the owner of a skill source, which the preload API requires.
