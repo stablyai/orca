@@ -149,9 +149,7 @@ export class ChatAppInbox {
       state.take(account.id, chat.id, message.id, null, now())
       return
     }
-    if (!isGroup) {
-      state.isWith(account.id, chat.id, sender.id)
-    }
+    state.isWith(account.id, chat.id, sender.id)
     if (account.owner === null) {
       if (!isGroup && (await claim())) {
         const { externalId } = this.conversationOf(account.id, message, isGroup)

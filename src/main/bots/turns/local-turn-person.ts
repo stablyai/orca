@@ -1,9 +1,8 @@
 // Whom a turn is for, for an action that a connector on this computer carries out.
 import type { LocalTurnPerson } from '../../local-connectors/chat-actions'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readBotTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
 import { turnActsForOwner, type BotActingTurn } from '../access/bot-request-asker'
-import { sameSession } from './bot-turn-for'
+import { runningTurnOf, sameSession } from './bot-turn-for'
 
 /** The owner, also for their automations and the reports of their workers; the one person who may
  *  only ask; else somebody unknown, who gets the least. */
@@ -32,8 +31,7 @@ export async function whomLocalActionIsFor(
     return { kind: 'unknown' }
   }
   try {
-    const { turn } = await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
-    return personOfTurn(turn)
+    return personOfTurn(await runningTurnOf(runtime, sessionId))
   } catch (error) {
     console.warn('[bots] could not read whom an action is for', error)
     return { kind: 'unknown' }
