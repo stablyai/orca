@@ -23364,7 +23364,7 @@
         "modelUnavailableUpdate": "{{agent}} 無法使用 {{detail}}。請將 {{agent}} 更新到 {{minimumVersion}} 或更新版本，以便重新啟動後繼續使用；或選擇其他模型並重新傳送。",
         "modelNotSelected": "{{agent}} 沒有選擇模型。請檢查模型選擇和 {{agent}} 登入狀態，然後重新傳送。",
         "providerUnavailable": "{{agent}} 因服務忙碌而無法回覆。請選擇其他模型，或稍候片刻後重新傳送。",
-        "providerSafetyStopped": "{{agent}} 在安全檢查後停止了此次回覆。請換個方式描述你的訊息。如果此問題持續發生，請傳送 /clear 或開始新的聊天。",
+        "providerSafetyStopped": "{{agent}} 在安全檢查後停止了此次回覆。請換個方式描述你的訊息。如果此問題持續發生，請傳送 /clear；若在群組中，請開始新討論串。",
         "providerResponseFailed": "{{agent}} 未能完成此回覆。開啟詳細資料以取得更多資訊。",
         "providerResponseFailedQuoted": "{{agent}} 未能完成此回覆：{{detail}}。",
         "selectedModel": "所選模型",

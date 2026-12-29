@@ -22182,7 +22182,7 @@
         "providerExitedAnswer": "{{agent}}이(가) 중지되어 답변이 전송되지 않았습니다. 계속하려면 메시지를 보내세요.",
         "claudeEffortInvalid": "Claude 추론 수준이 올바르지 않습니다. low, medium, high, xhigh, max 중에서 선택한 뒤 다시 보내세요.",
         "providerUnavailable": "서비스가 혼잡하여 {{agent}}이(가) 응답하지 못했습니다. 다른 모델을 선택하거나 잠시 기다린 후 다시 보내세요.",
-        "providerSafetyStopped": "{{agent}}이(가) 안전 검사 후 이 응답을 중단했습니다. 메시지를 다르게 표현해 보세요. 문제가 계속되면 /clear를 보내거나 새 채팅을 시작하세요.",
+        "providerSafetyStopped": "{{agent}}이(가) 안전 검사 후 이 응답을 중단했습니다. 메시지를 다르게 표현해 보세요. 문제가 계속되면 /clear를 보내세요. 그룹에서는 새 스레드를 시작하세요.",
         "providerResponseFailed": "{{agent}}이(가) 이 응답을 완료하지 못했습니다. 자세한 내용을 열어 확인하세요.",
         "providerResponseFailedQuoted": "{{agent}}이(가) 이 응답을 완료하지 못했습니다: {{detail}}.",
         "modelUnavailable": "{{agent}}이(가) {{detail}}을(를) 사용하지 못했습니다. 다른 모델을 선택하고 다시 보내세요.",

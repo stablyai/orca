@@ -4621,7 +4621,7 @@
       "providerExitedRow": "{{agent}} s'est arrêté pendant que cette réponse était en cours. Vous pouvez continuer dans cette conversation.",
       "providerRateLimited": "{{agent}} est limité en débit et réessaie.",
       "providerUnavailable": "{{agent}} n’a pas pu répondre car le service est occupé. Choisissez un autre modèle ou patientez un peu, puis renvoyez le message.",
-      "providerSafetyStopped": "{{agent}} a arrêté cette réponse après un contrôle de sécurité. Reformulez votre message. Si cela se reproduit, envoyez /clear ou démarrez un nouveau chat.",
+      "providerSafetyStopped": "{{agent}} a arrêté cette réponse après un contrôle de sécurité. Reformulez votre message. Si cela se reproduit, envoyez /clear ou, dans un groupe, démarrez un nouveau fil.",
       "providerResponseFailed": "{{agent}} n’a pas pu terminer cette réponse. Ouvrez les détails pour en savoir plus.",
       "providerResponseFailedQuoted": "{{agent}} n’a pas pu terminer cette réponse : {{detail}}.",
       "selectedModel": "le modèle sélectionné",

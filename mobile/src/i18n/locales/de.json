@@ -4504,7 +4504,7 @@
       "providerExitedRow": "{{agent}} wurde während dieser Antwort gestoppt. Die Unterhaltung kann fortgesetzt werden.",
       "providerRateLimited": "{{agent}} hat das Ratenlimit erreicht und versucht es erneut.",
       "providerUnavailable": "{{agent}} konnte nicht antworten, weil der Dienst ausgelastet ist. Wähle ein anderes Modell oder warte kurz und sende erneut.",
-      "providerSafetyStopped": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Formuliere deine Nachricht um. Wenn es wiederholt auftritt, sende /clear oder starte einen neuen Chat.",
+      "providerSafetyStopped": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Formuliere deine Nachricht um. Wenn es wiederholt auftritt, sende /clear oder starte in einer Gruppe einen neuen Thread.",
       "providerResponseFailed": "{{agent}} konnte diese Antwort nicht abschließen. Öffne die Details für weitere Informationen.",
       "providerResponseFailedQuoted": "{{agent}} konnte diese Antwort nicht abschließen: {{detail}}.",
       "selectedModel": "das ausgewählte Modell",

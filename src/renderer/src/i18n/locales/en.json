@@ -23387,7 +23387,7 @@
         "modelUnavailableUpdate": "{{agent}} couldn't use {{detail}}. Update {{agent}} to {{minimumVersion}} or later to keep it after a restart, or pick another model and send again.",
         "modelNotSelected": "{{agent}} has no model selected. Check your model selection and {{agent}} sign-in, then send again.",
         "providerUnavailable": "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
-        "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear or start a new chat.",
+        "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear or, in a group, start a new thread.",
         "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
         "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
         "selectedModel": "the selected model",

@@ -137,7 +137,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   providerUnavailable:
     "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
   providerSafetyStopped:
-    '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear or start a new chat.',
+    '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear or, in a group, start a new thread.',
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",

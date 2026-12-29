@@ -22415,7 +22415,7 @@
         "providerExitedAnswer": "{{agent}} se detuvo, así que tu respuesta no se envió. Envía un mensaje para continuar.",
         "claudeEffortInvalid": "El esfuerzo de Claude no es válido; elige low, medium, high, xhigh o max y vuelve a enviar.",
         "providerUnavailable": "{{agent}} no pudo responder porque el servicio está ocupado. Elige otro modelo o espera un poco y vuelve a enviar el mensaje.",
-        "providerSafetyStopped": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, envía /clear o inicia un chat nuevo.",
+        "providerSafetyStopped": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, envía /clear o, en un grupo, inicia un hilo nuevo.",
         "providerResponseFailed": "{{agent}} no pudo terminar esta respuesta. Abre los detalles para obtener más información.",
         "providerResponseFailedQuoted": "{{agent}} no pudo terminar esta respuesta: {{detail}}.",
         "modelUnavailable": "{{agent}} no pudo usar {{detail}}. Elige otro modelo y vuelve a enviar el mensaje.",
