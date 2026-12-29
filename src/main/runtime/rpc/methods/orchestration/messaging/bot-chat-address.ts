@@ -98,7 +98,7 @@ async function chatUnlessClosed(
     return chat
   }
   const name = parseBotAddress(to)
-  const bot = name === null ? undefined : botOfAddress(runtime.bots.list(), name)
+  const bot = name === null ? undefined : botOfAddress(runtime.parts.bots.records.list(), name)
   if (!bot) {
     return chat
   }
@@ -181,7 +181,7 @@ function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, ite
       `${flag} names one of a bot's ${flag === '--chat' ? 'chats' : 'items'}, so send it with --to bot:<name>.`
     )
   }
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   return botOfAddress(bots, name) ?? refuse(botNotFound(name, bots))
 }
 
@@ -194,7 +194,7 @@ export async function botChatAddress(
   const bot = addressedBot(runtime, to, '--chat')
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const sessionId = chatSessionId(chat)
-  if (!sessionId || botOfSession(runtime.bots, sessionId)?.id !== bot.id) {
+  if (!sessionId || botOfSession(runtime.parts.bots.records, sessionId)?.id !== bot.id) {
     return refuse({
       code: 'bot_chat_not_found',
       message: `${bot.name} has no chat ${chat}, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`

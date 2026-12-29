@@ -1,6 +1,6 @@
 // A create's tab, for the person its creator named before the chat existed.
 import type { NewChatTabPerson, TabPerson } from '../../../../../bots/team-share/teammate-rules'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { ChatTabsPart } from '../../../../session-tabs/chat/chat-tabs-part'
 import {
@@ -32,8 +32,9 @@ export function withCreateTabPerson(
   return { ...prepared, tab, attachParams }
 }
 
-type AttachPersonRuntime = Pick<OrcaRuntimeService, 'bots'> & {
+type AttachPersonRuntime = {
   parts: {
+    bots: Pick<RuntimeBotsPart, 'records'>
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     chats: Pick<ChatTabsPart, 'teammateChatList'>
   }

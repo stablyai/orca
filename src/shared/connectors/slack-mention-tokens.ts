@@ -1,5 +1,5 @@
 import type { ConnectorMessageAsker } from '../connector-message-asker'
-import { slackTokenSegment, type SlackPeople } from './slack-message-markup'
+import { adjacentSlackText, slackTokenSegment, type SlackPeople } from './slack-message-markup'
 
 /** A parsed markdown node, as much of mdast as this reads. */
 type MarkdownNode = { type: string; value?: string; url?: string; children?: MarkdownNode[] }
@@ -130,22 +130,16 @@ function plainText(node: MarkdownNode): string {
 function joinEmailMentions(children: MarkdownNode[]): MarkdownNode[] {
   const joined: MarkdownNode[] = []
   for (let i = 0; i < children.length; i++) {
-    const before = joined.at(-1)
     const link = children[i]!
-    const after = children[i + 1]
-    if (
-      link.type === 'link' &&
-      link.url?.startsWith('mailto:') &&
-      before?.type === 'text' &&
-      OPEN_MENTION.test(before.value ?? '') &&
-      after?.type === 'text' &&
-      after.value?.startsWith('>')
-    ) {
-      joined[joined.length - 1] = {
-        type: 'text',
-        value: `${before.value}${plainText(link)}${after.value}`
-      }
-      i++
+    if (link.type !== 'link' || !link.url?.startsWith('mailto:')) {
+      joined.push(link)
+      continue
+    }
+    const before = adjacentSlackText(joined.at(-1), -1)
+    const after = adjacentSlackText(children[i + 1], 0)
+    if (before && OPEN_MENTION.test(before.value ?? '') && after?.value?.startsWith('>')) {
+      before.value = `${before.value}${plainText(link)}>`
+      after.value = after.value.slice(1)
       continue
     }
     joined.push(link)
