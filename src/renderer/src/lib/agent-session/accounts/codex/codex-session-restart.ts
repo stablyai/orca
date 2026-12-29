@@ -233,12 +233,18 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
 
 // Same-email accounts need the same workspace or ID distinction as the switcher.
 export function resolveCodexRestartPromptAccountLabel(
-  accounts: CodexRestartPromptAccounts,
-  accountId: string | null | undefined
+  knownAccounts: CodexRestartPromptAccounts,
+  accountId: string | null | undefined,
+  /** Read later, for an account added meanwhile. */
+  laterAccounts: CodexRestartPromptAccounts = []
 ): string {
   if (accountId == null) {
     return translate('auto.lib.codex.session.restart.4bd4a3a9c7', 'System default')
   }
+  const accounts = [
+    ...knownAccounts,
+    ...laterAccounts.filter((later) => !knownAccounts.some((known) => known.id === later.id))
+  ]
   const account = accounts.find((entry) => entry.id === accountId)
   if (!account) {
     return translate('auto.lib.codex.session.restart.9f0b1c2d3e', 'Codex account')

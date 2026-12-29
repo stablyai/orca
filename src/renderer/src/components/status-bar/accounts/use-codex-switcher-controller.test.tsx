@@ -20,7 +20,8 @@ afterEach(() => {
 it('asks after a conflict between WSL distro spellings ends, and claims no account it does not know', async () => {
   const account = (id: string, wslDistro: string) => ({
     id,
-    email: `${id}@example.test`,
+    email: 'same@example.test',
+    workspaceLabel: `Team ${id}`,
     managedHomePath: `/home/${id}`,
     managedHomeRuntime: 'wsl' as const,
     wslDistro,
@@ -101,8 +102,11 @@ it('asks after a conflict between WSL distro spellings ends, and claims no accou
   const target = { runtime: 'wsl' as const, wslDistro: 'UBUNTU' }
   await act(() => result.current.handleSelectAccount(null, target))
   expect(useAppStore.getState().codexRestartNoticeByPtyId).toMatchObject({
-    recorded: { previousAccountLabel: 'a@example.test', nextAccountLabel: 'System default' },
-    late: { previousAccountLabel: 'c@example.test', nextAccountLabel: 'System default' }
+    recorded: {
+      previousAccountLabel: 'same@example.test (Team a)',
+      nextAccountLabel: 'System default'
+    },
+    late: { previousAccountLabel: 'same@example.test (Team c)', nextAccountLabel: 'System default' }
   })
 
   await act(() => result.current.handleSelectAccount('b', target))

@@ -81,8 +81,9 @@ export async function signInCodexAccount(
         nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
         resolvePreviousAccountLabel: (launchAccountId) =>
           resolveCodexRestartPromptAccountLabel(
-            [...accountState.accounts, ...next.accounts],
-            launchAccountId
+            accountState.accounts,
+            launchAccountId,
+            next.accounts
           ),
         previousAccountId: previousActiveAccountId ?? null,
         nextAccountId: nextActiveAccountId ?? null,
