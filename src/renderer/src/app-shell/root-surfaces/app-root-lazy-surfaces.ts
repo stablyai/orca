@@ -55,6 +55,9 @@ export const DiagramViewerModal = lazy(
 export const ProjectAddedDialog = lazy(
   () => import('../../components/sidebar/project-admission/completion/ProjectAddedDialog')
 )
+export const MoveTabToWorkspaceDialog = lazy(
+  () => import('../../components/tab-workspace-move/MoveTabToWorkspaceDialog')
+)
 export const NodeDistMirrorDialog = lazy(
   () => import('../../components/ssh-host-recovery/NodeDistMirrorDialog')
 )
