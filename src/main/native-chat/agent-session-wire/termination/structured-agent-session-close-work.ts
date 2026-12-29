@@ -77,7 +77,7 @@ export async function admitClosingStructuredAgentSession(
           state = newer ? 'busy' : 'idle'
         }
       } catch (error) {
-        deps.logger.warn('reading person sends before automatic chat close failed', {
+        deps.logger.warn('reading work before automatic chat close failed', {
           scope: 'automatic-chat-close',
           sessionId,
           error
