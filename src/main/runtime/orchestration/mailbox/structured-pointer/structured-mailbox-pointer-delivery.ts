@@ -21,7 +21,7 @@ import { ownerAdjustedOwed, selectOwnedMail } from '../../structured-mail-owner-
 import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'
 import { StructuredMailStartRetry } from '../structured-mail/structured-mail-start-retry'
 import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
-import { forgetMailDistroHold } from '../delivery-hold/stopped-distro-mail-hold'
+import { recheckMailDistroHold } from '../delivery-hold/stopped-distro-mail-hold'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
 
@@ -155,7 +155,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     this.parking.forget(sessionId)
     this.settledState.forgetSession(sessionId)
     this.startRetry.forgetSession(sessionId)
-    forgetMailDistroHold(sessionId)
+    recheckMailDistroHold(sessionId)
     // Settlement can end the Dispatch a card still waits for: this session's mailboxes, by its index.
     try {
       this.withdrawStale(this.sends()?.getStructuredMailSendMailboxesForSession(sessionId) ?? [])

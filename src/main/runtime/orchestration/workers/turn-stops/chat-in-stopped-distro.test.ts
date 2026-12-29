@@ -27,6 +27,8 @@ import {
 // One chat per case: what waits for a distro outlives the case that left it.
 const RUNNING = testOrcaSessionId('6a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 const RESTING = testOrcaSessionId('7a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
+const UNANSWERED = testOrcaSessionId('9a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
+const OUTSIDE = testOrcaSessionId('5a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 const CUT = testOrcaSessionId('8a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 
 const list = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
@@ -40,6 +42,7 @@ let db: OrchestrationDb | undefined
 let rig: QueuedMessageTestRig | undefined
 
 afterEach(async () => {
+  vi.useRealTimers()
   Object.defineProperty(process, 'platform', { value: platform })
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
@@ -72,6 +75,34 @@ async function chatIn(distro: string, sessionId: typeof RUNNING) {
   return current
 }
 
+function mailTo(sessionId: typeof RUNNING) {
+  const mailbox = `orca_session_id:${sessionId}`
+  const database = new OrchestrationDb(':memory:')
+  db = database
+  const delivery = new OrchestrationStructuredMailboxPointerDelivery({
+    getDb: () => database,
+    getMessageWaiters: () => undefined,
+    resolveStructuredTarget: () => ({ sessionId, dispatchId: null }),
+    getCliCommand: () => 'orca',
+    senderSnapshot: () => ({ name: 'Other', agent: null }),
+    host: createStructuredMailboxPointerHost()
+  })
+  return {
+    database,
+    delivery,
+    pass: () =>
+      new Promise<void>((resolve) => delivery.deliverForHandle(mailbox, undefined, resolve)),
+    mail: () =>
+      database.messages.insertMessage({
+        from: 'term_other',
+        to: mailbox,
+        subject: 'Handoff',
+        body: 'Please continue',
+        type: 'handoff'
+      })
+  }
+}
+
 it.each([
   { agent: 'running', sessionId: RUNNING },
   { agent: 'resting', sessionId: RESTING }
@@ -89,31 +120,14 @@ it.each([
       )
     }
     const starts = current.starts.mock.calls.length
-    const database = new OrchestrationDb(':memory:')
-    db = database
-    const delivery = new OrchestrationStructuredMailboxPointerDelivery({
-      getDb: () => database,
-      getMessageWaiters: () => undefined,
-      resolveStructuredTarget: () => ({ sessionId, dispatchId: null }),
-      getCliCommand: () => 'orca',
-      senderSnapshot: () => ({ name: 'Other', agent: null }),
-      host: createStructuredMailboxPointerHost()
-    })
-    const pass = () =>
-      new Promise<void>((resolve) => delivery.deliverForHandle(mailbox, undefined, resolve))
+    const { database, pass, mail } = mailTo(sessionId)
     Object.defineProperty(process, 'platform', { value: 'win32' })
 
     if (agent === 'running') {
       // No answer about the distro counts as stopped.
       list.mockRejectedValueOnce(new Error('wsl.exe did not answer'))
     }
-    database.messages.insertMessage({
-      from: 'term_other',
-      to: mailbox,
-      subject: 'Handoff',
-      body: 'Please continue',
-      type: 'handoff'
-    })
+    mail()
     await pass()
     await nowRunning([])
     await pass()
@@ -136,6 +150,36 @@ it.each([
     expect(current.dispatch).toHaveBeenCalledTimes(1)
   }
 )
+
+it.each([
+  { found: 'after one failed list', sessionId: UNANSWERED },
+  { found: 'started outside Orca', sessionId: OUTSIDE }
+])('looks again by itself for a distro $found', async ({ found, sessionId }) => {
+  const distro = found.replaceAll(' ', '-')
+  const current = await chatIn(distro, sessionId)
+  const { delivery, pass, mail } = mailTo(sessionId)
+  await nowRunning([])
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  // Past the lease, so that the mail asks for a list of its own.
+  vi.advanceTimersByTime(20_000)
+  if (found === 'after one failed list') {
+    list.mockRejectedValueOnce(new Error('wsl.exe did not answer'))
+  }
+  mail()
+  await pass()
+  // Another mailbox of the chat settling must not end the wait.
+  delivery.forgetSession(sessionId)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(current.dispatch).not.toHaveBeenCalled()
+
+  list.mockResolvedValue([distro])
+  await vi.advanceTimersByTimeAsync(30_000)
+  await vi.waitFor(async () => {
+    await vi.advanceTimersByTimeAsync(10)
+    expect(current.dispatch).toHaveBeenCalledTimes(1)
+  }, 5_000)
+})
 
 it('leaves a chat the restart cut to a click while its distro is stopped', async () => {
   const current = await chatIn('cut-by-restart', CUT)
