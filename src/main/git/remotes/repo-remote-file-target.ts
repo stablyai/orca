@@ -50,15 +50,19 @@ export async function getRemoteFileTarget(
       refs: new Map()
     }
     const sha = (await git.run(['rev-parse', '--verify', `${commit ?? 'HEAD'}^{commit}`])).trim()
-    const branch = (await git.run(['symbolic-ref', '--quiet', 'HEAD'])).trim()
+    // For commits, only a tie between two non-origin remotes needs the branch's upstream.
+    const needBranch = !commit || [...urls.keys()].filter((name) => name !== 'origin').length > 1
+    const branch = needBranch ? (await git.run(['symbolic-ref', '--quiet', 'HEAD'])).trim() : ''
     const remoteHeads = [...urls.keys()].map((remote) => `refs/remotes/${remote}/HEAD`)
-    await readExactRefs(git, clone.refs, [
-      branch,
-      ...remoteHeads,
-      ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)
-    ])
+    await readExactRefs(
+      git,
+      clone.refs,
+      commit ? [branch] : [branch, ...remoteHeads, ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)]
+    )
     const upstream = await readUpstream(git, clone.refs, branch)
-    const preference = [...new Set([upstream.remote, 'origin', ...urls.keys()])]
+    // Keep origin for shared commits. File links follow the checked-out branch.
+    const preferred = commit ? ['origin', upstream.remote] : [upstream.remote, 'origin']
+    const preference = [...new Set([...preferred, ...urls.keys()])]
     const onlyRemote = urls.size === 1 ? [...urls.keys()][0] : ''
     const unpublishedTarget = () =>
       commit
@@ -66,11 +70,13 @@ export async function getRemoteFileTarget(
         : branchTarget(clone, upstream, preference, onlyRemote)
 
     fallback = unpublishedTarget()
-    await readExactRefs(git, clone.refs, [
-      upstream.trackingRef,
-      ...remoteHeads.map((ref) => clone.refs.get(ref)?.symref ?? '')
-    ])
-    fallback = unpublishedTarget()
+    if (!commit) {
+      await readExactRefs(git, clone.refs, [
+        upstream.trackingRef,
+        ...remoteHeads.map((ref) => clone.refs.get(ref)?.symref ?? '')
+      ])
+      fallback = unpublishedTarget()
+    }
 
     const published = new Set<string>()
     for (const ref of await readTrackingRefsContaining(git, clone.fetchSpecs, sha)) {

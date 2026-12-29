@@ -15,6 +15,7 @@ import {
 } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
+import { listCachedRemoteNames } from './remote-name-listing'
 import { readRemoteUrl } from './remote-url-read-cache'
 import { resolveFileRepository } from '../source-control/file-repository'
 import { gitReportedPath } from '../source-control/git-pathspec'
@@ -192,7 +193,11 @@ export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise
     originUrl === null
       ? null
       : (parseHostedRemote(originUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, originUrl)))
-  // A repo can keep its web host under any other remote name.
-  const remote = origin ?? (await getRemoteFileTarget(repoPath, {}, sha))?.remote ?? null
+  // A fork's origin can lag the remote that actually published this commit.
+  const remotes = origin ? await listCachedRemoteNames(repoPath) : null
+  const remote =
+    remotes?.length === 1
+      ? origin
+      : ((await getRemoteFileTarget(repoPath, {}, sha))?.remote ?? origin)
   return buildHostedRemoteCommitUrl(remote, sha)
 }
