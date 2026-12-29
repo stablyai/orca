@@ -113,6 +113,13 @@ export function wslMoveLargestPartProps(
     : {}
 }
 
+/** Which saved state an `export_incomplete` move could not take; nothing for any other refusal. */
+export function wslMoveExportReasonProps(refusal: WslMoveRefusal): Pick<Props, 'export_reason'> {
+  return refusal.code === 'wsl_move_export_incomplete'
+    ? { export_reason: refusal.exportReason ?? 'other' }
+    : {}
+}
+
 /** Why Orca could not prepare a move, from the refusal's code; `none` when it carries none. */
 export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reason'] {
   return refusal.errorCode ? wslMoveResetReason(refusal.errorCode, refusal.errorCode) : 'none'
@@ -157,6 +164,7 @@ export function wslMoveOutcomeProps(
         ...wslMovePauseReasonProps(result),
         ...wslMoveHostFailureProps(result),
         ...wslMoveLargestPartProps(result),
+        ...wslMoveExportReasonProps(result),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }

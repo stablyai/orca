@@ -8,6 +8,7 @@ import type { SidebarThread } from '../thread-record'
 import { OpenThreadMenuItems } from './OpenThreadMenuItems'
 import { RowHoverControls } from './RowHoverControls'
 import { useThreadRunning } from './use-thread-running'
+import { placeholderTabId } from './thread-archive-rule'
 import { threadCornerMark, type ThreadMark } from './thread-mark'
 import { useThreadRowFacts } from './thread-row-facts'
 import { threadRowPlaces } from './thread-row-places'
@@ -80,7 +81,7 @@ export function UnifiedThreadRow({
       thread: archived ? state.present(listed) : currentThread(state, listed),
       projection: state.projection,
       pane: state.threadPanes.get(listed.paneKey),
-      unbound: record?.tabOnly && !record.boundPane,
+      unbound: !!placeholderTabId(listed.paneKey) || (record?.tabOnly && !record.boundPane),
       snoozedUntil: record?.snoozedUntil,
       woke: record?.wokeAt !== undefined
     }
@@ -191,7 +192,6 @@ export function UnifiedThreadRow({
             actions={actions}
             archived={archived}
             doneDisabled={closing ? 'closing' : busy ? 'running' : undefined}
-            removable={isThread}
             snooze={snoozeMenuState(thread, snoozed, snoozable)}
             onOpenChange={setContextOpen}
             openThreadItems={

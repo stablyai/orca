@@ -1,6 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Modal } from 'react-native'
-import { BottomDrawerModalHostContext } from './bottom-drawer-modal-host-scope'
+import {
+  BottomDrawerModalHostContext,
+  InsideBottomDrawerContext,
+  useBottomDrawerModalHost,
+  useBottomDrawerModalHostBackClaim
+} from './bottom-drawer-modal-host-scope'
 
 type Props = {
   /** Omit to show the host while any drawer inside is requested, shown or closing. */
@@ -37,6 +42,12 @@ export function BottomDrawerModalHost({ visible, onRequestClose, children }: Pro
     () => ({ shown, hold: selfShowing ? hold : null, claimBack }),
     [shown, selfShowing, hold, claimBack]
   )
+  const requestClose = onRequestClose ?? (() => backClaims.current.at(-1)?.())
+  // A host inside another shares its Modal: iOS can't swap one for the next in the same beat.
+  const outer = useBottomDrawerModalHost()
+  const insideDrawer = useContext(InsideBottomDrawerContext)
+  const insideHost = !selfShowing && !insideDrawer && outer?.shown === true
+  useBottomDrawerModalHostBackClaim(insideHost && shown ? requestClose : null)
   const content = (
     <BottomDrawerModalHostContext.Provider value={scope}>
       {children}
@@ -47,13 +58,16 @@ export function BottomDrawerModalHost({ visible, onRequestClose, children }: Pro
     // Keep hidden self-showing drawers mounted so requests can raise host; remount inside Modal is safe before they show content.
     return selfShowing ? content : null
   }
+  if (insideHost) {
+    return content
+  }
   return (
     <Modal
       visible
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={onRequestClose ?? (() => backClaims.current.at(-1)?.())}
+      onRequestClose={requestClose}
     >
       {content}
     </Modal>
