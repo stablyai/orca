@@ -49,8 +49,8 @@ export async function listedBotsFacts(runtime: OrcaRuntimeService, legacy: boole
     // The agents showing a paired server's prompt, so each row says so without reading its chats.
     ...(db ? { pairedServerAskBotIds: listPairedServerPromptBotIds(db) } : {}),
     ...(await listedNeedsYouFacts(runtime, { legacy })),
-    waits: listBotWaits(runtime.listAutomationsForScope().automations, (ids) =>
-      runtime.listAutomationRunsByAutomation(ids)
+    waits: listBotWaits(runtime.parts.commands.automations.listForScope().automations, (ids) =>
+      runtime.parts.commands.automations.listRunsByAutomation(ids)
     )
   }
 }

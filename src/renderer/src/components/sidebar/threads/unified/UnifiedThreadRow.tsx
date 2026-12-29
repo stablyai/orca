@@ -49,31 +49,28 @@ export function UnifiedThreadRow({
   const selectRow = useShallow((state: UnifiedThreads) => ({
     thread: archived ? state.present(listed) : currentThread(state, listed),
     projection: state.projection,
-    recorded: state.threadPanes.has(listed.paneKey),
-    hasRecord: state.records.get(listed.paneKey) !== undefined,
-    pendingClose: Boolean(state.records.get(listed.paneKey)?.pendingClose)
+    pane: state.threadPanes.get(listed.paneKey)
   }))
   const paneKey = listed.paneKey
   const subscribe = useCallback(
     (notify: () => void) => subscribeThreadRow(paneKey, notify),
     [paneKey]
   )
-  const { thread, projection, recorded, hasRecord, pendingClose } = useAppViewExternalStore(
-    subscribe,
-    () => selectRow(useUnifiedThreads.getState())
+  const { thread, projection, pane } = useAppViewExternalStore(subscribe, () =>
+    selectRow(useUnifiedThreads.getState())
   )
   const running = useThreadRunning(
-    recorded && !archived && !pendingClose && !thread.waitingWorkers ? projection : null,
-    thread.paneKey
+    pane === 'open' && !archived ? projection : null,
+    paneKey,
+    thread.worktree.id
   )
   // It opens through its tab's own host, wherever it is listed.
   const shown = useMemo(() => inWorkspaceOf(thread, listed), [thread, listed])
   const facts = useThreadRowFacts(shown, archived, namesHomeHosts)
-  const isThread = archived || recorded || thread.saved !== undefined
-  // An agent that never reported a status can be deleted, but not marked done.
-  const removable = isThread || hasRecord
-  const canChangeDone =
-    isThread && !pendingClose && (archived || (!running && !thread.waitingWorkers))
+  const isThread = archived || pane !== undefined || thread.saved !== undefined
+  const hasMenu = isThread || !!thread.waitingWorkers
+  const closing = pane === 'closing' || !!thread.saved?.pendingClose
+  const busy = !archived && (running || pane === 'waiting' || !!thread.waitingWorkers)
   // Busy, or read with nothing new: only what is news or wants an answer stands out.
   const settled =
     !facts.mark ||
@@ -127,9 +124,10 @@ export function UnifiedThreadRow({
           marks={<ThreadRowMarks thread={shown} view={view} />}
           corner={
             <span className="flex h-5 min-w-0 items-center">
-              {canChangeDone ? (
+              {hasMenu && !closing ? (
                 <RowDoneButton
                   archived={archived}
+                  running={busy}
                   onArchive={() =>
                     archived ? actions.restore(thread.paneKey) : actions.archive(thread.paneKey)
                   }
@@ -149,13 +147,13 @@ export function UnifiedThreadRow({
     <ThreadHoverCard thread={shown} facts={facts} suppressed={menuOpen}>
       {/* Around the menu, so a right-click in the card does not open the row's. */}
       <div data-thread-hover-trigger="" className="group/thread-hover">
-        {removable || thread.waitingWorkers ? (
+        {hasMenu ? (
           <UnifiedThreadMenu
             thread={thread}
             actions={actions}
             archived={archived}
-            canChangeDone={canChangeDone}
-            removable={removable}
+            doneDisabled={closing ? 'closing' : busy ? 'running' : undefined}
+            removable={isThread}
             onOpenChange={setMenuOpen}
             openThreadItems={
               thread.saved
