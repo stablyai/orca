@@ -11,6 +11,7 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   // Profile listing and the pending bot link check run on every restored window.
   '/src/main/orca-profiles/profile-ui-scope.ts',
   '/src/main/bots/access/bot-team-policy.ts',
+  '/src/main/runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile.ts',
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-process-i18n-menu.ts',
   '/src/main/core-desktop/desktop-core-startup-failure.ts',
@@ -91,6 +92,9 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
 ] as const
 
 export const BACKEND_AFTER_PAINT_ROOT_SUFFIXES = [
+  // The backend browser bridge loads its host control separately once team policy is known.
+  '/src/main/startup/backend-browser-bridge.ts',
+  '/src/main/backend-desktop/backend-hosted-bridge.ts',
   // Updater setup runs after first paint, even when no check is due.
   '/src/main/updater/updater-service.ts',
   '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
