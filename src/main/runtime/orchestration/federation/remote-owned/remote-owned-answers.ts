@@ -8,7 +8,7 @@ import {
   RemoteRuntimeClientError,
   type RemoteRuntimePairingStage
 } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
-import { isRemoteServerUnreachable } from './remote-server-unreachable'
+import { isIdleStopRefusal, isRemoteServerUnreachable } from './remote-server-unreachable'
 import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'
 import { serverAnswered } from './remote-owed-actions'
@@ -26,7 +26,7 @@ const WorktreeEffect = lazyZodSchema(() =>
 /** A server's receipt for a worker start: the Dispatch it started, for which Task and Run. */
 export const StartedOnServer = lazyZodSchema(() =>
   z.object({
-    dispatchId: z.string().min(1),
+    dispatchId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/),
     taskId: z.string().min(1).optional(),
     run: z.object({ id: z.string().min(1) }).optional(),
     agent: z.string().nullable().optional(),
@@ -110,6 +110,7 @@ const BEFORE_AUTHENTICATED: ReadonlySet<RemoteRuntimePairingStage> = new Set([
 export function failedBeforeSending(error: unknown): boolean {
   return (
     error instanceof UnsentRequestError ||
+    isIdleStopRefusal(error) ||
     (error instanceof RemoteRuntimeClientError &&
       error.pairingStage !== undefined &&
       BEFORE_AUTHENTICATED.has(error.pairingStage))

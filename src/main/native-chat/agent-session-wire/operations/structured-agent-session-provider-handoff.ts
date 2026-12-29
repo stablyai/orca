@@ -186,13 +186,15 @@ export async function resolveSwitchModelDisplayLabel(
   agent: StructuredAgentId,
   modelId: string | undefined,
   sessionId?: string,
-  workspacePath?: string | null
+  workspacePath?: string | null,
+  models?: Awaited<ReturnType<typeof savedAgentSessionCatalogModels>>
 ): Promise<string | undefined> {
   type R = { id: string; label?: string; isDefault?: boolean; resolvedModel?: string | null }
   const pick = (r?: readonly R[]) =>
     (modelId ? listedModelDescribing(r ?? [], undefined, modelId) : r?.find((m) => m.isDefault))
       ?.label
-  const live = await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false)
+  const live =
+    models ?? (await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false))
   const seed = getAgentSessionOptionLaunchCatalog(agent)?.models
   const raw = pick(live) ?? pick(seed) ?? (modelId ? unlistedModelLabel(agent, modelId) : undefined)
   return raw ? raw.slice(0, 512) : undefined

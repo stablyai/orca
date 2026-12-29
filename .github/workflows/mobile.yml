@@ -10,9 +10,9 @@ on:
       - converted_to_draft
     paths:
       - 'mobile/**'
-      # Route shared edits to mobile’s imports/RPC recordings/typecheck; root lockfile changes affect those modules’ root-resolved packages.
+      # Route shared edits to mobile’s imports/typecheck; root lockfile changes affect those modules’ root-resolved packages.
       - 'src/shared/**'
-      # Mobile's Node RPC recording tools import this package.
+      # Mobile's Node scripts import this package.
       - 'src/packages/process-host/**'
       - 'pnpm-lock.yaml'
       # Mobile launch contracts exercise the real host dispatcher and durable receipt store.
@@ -354,7 +354,6 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
-      # Run bridged recording corpus unconditionally: reject growing/unclassified divergence and changed verdicts among 103 C1 goldens. Share worker time instead of a separate skippable env-gated step.
       - name: Detect mobile test inputs
         id: test-scope
         shell: bash
@@ -394,12 +393,6 @@ jobs:
 
       # The Ruby checks below read the completed fastlane install.
       - wait: ruby-tools
-
-      # Decode hash-addressed golden behavior changes for review, including after failed tests; advisory only.
-      - name: Summarize RPC recording changes
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: pnpm run rpc:diff HEAD^1 --summary "$GITHUB_STEP_SUMMARY"
 
       # Load/list Fastfile lanes without Apple credentials/network to catch syntax/require/constants before release; ios-distribute failed six days without this guard.
       - name: Smoke-check the Fastfile
@@ -482,7 +475,6 @@ jobs:
         background: true
         run: node scripts/check-tests-typecheck-ratchet.mjs
 
-      # Run all golden consumers, including mutant/page-bridge suites; failures name the recording and rpc:record command.
       - name: Find installed Bun
         id: installed-bun
         shell: bash

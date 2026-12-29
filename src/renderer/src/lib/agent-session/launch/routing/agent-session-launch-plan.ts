@@ -43,6 +43,7 @@ export type AgentLaunchSurface = 'chat' | 'terminal'
 export type AgentSessionLaunchRequest = AgentLaunchRouteArgs & {
   requestId: string
   requestedSurface?: AgentLaunchSurface
+  promptAttachments?: StructuredAgentLaunchOptions['promptAttachments']
   selectedExecutionHostId?: ExecutionHostId
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
@@ -304,6 +305,7 @@ export function planAgentSessionLaunch(
     ...(executionHostId ? { executionHostId } : {}),
     ...(request.workspace.worktreeId ? { worktreeId: request.workspace.worktreeId } : {}),
     ...(request.prompt !== undefined ? { prompt: request.prompt } : {}),
+    ...(request.promptAttachments?.length ? { promptAttachments: request.promptAttachments } : {}),
     ...(request.promptDelivery ? { promptDelivery: request.promptDelivery } : {}),
     ...(request.resumeFrom ? { resumeFrom: request.resumeFrom } : {}),
     ...(request.forkFrom ? { forkFrom: request.forkFrom } : {}),

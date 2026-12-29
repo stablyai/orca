@@ -25,6 +25,9 @@ const SLOW_DAEMON_HELPERS = ['macos-daemon', 'terminal-daemon']
 // terminals can be lost again and again.
 const RETIRED_DAEMON_HELPER = /-daemon-v[23]$/
 
+// 1.4.325 reads it on every Mac and lacks a ready Node copy to fall back to, so it is for opted-in people only.
+const OPTED_IN_ONLY_HELPER = 'macos-daemon-v4'
+
 function namedHelpers(raw) {
   try {
     return Object.keys(JSON.parse(raw)?.helpers ?? {})
@@ -87,6 +90,11 @@ export function validateBunAotPolicyChange({ channel, baseRaw, candidateRaw }) {
         `${relPath} must keep ${helper} killed: the apps that read it have the slow Bun daemon. Give a fixed build a new helper name.`
       )
     }
+  }
+  if (isStagedHelpers && candidateParsed.policy.helpers[OPTED_IN_ONLY_HELPER]?.rolloutPercent > 0) {
+    throw new Error(
+      `${relPath} must keep ${OPTED_IN_ONLY_HELPER} at 0. Ramp macos-daemon-v5 (Apple silicon) or macos-daemon-v5-x64 (Intel).`
+    )
   }
   if (!isStagedHelpers && !channel.startsWith('v2/')) {
     if (candidateParsed.policy.platforms?.['darwin-pre-14.6'] !== undefined) {
