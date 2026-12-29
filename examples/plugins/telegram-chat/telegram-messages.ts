@@ -79,6 +79,9 @@ function quoteOf(message: Message): Quote | undefined {
   if (!answered || String(answered.message_id) === threadOf(message)) {
     return undefined
   }
+  if (answered.chat && answered.chat.id !== message.chat.id) {
+    return { sender: answered.from && toPerson(answered.from), text: quote?.text }
+  }
   return {
     id: String(answered.message_id),
     sender: answered.from && toPerson(answered.from),

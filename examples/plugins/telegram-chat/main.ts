@@ -1,4 +1,14 @@
-import type { Button, Chat, MessageAt, Outgoing, Result, Sent } from 'orca/chat'
+import { randomBytes } from 'node:crypto'
+import type {
+  Button,
+  Chat,
+  ChatResult,
+  MessageAt,
+  Outgoing,
+  Person,
+  Sent,
+  SignInStep
+} from 'orca/chat'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { ApiError, neverSent, TelegramApi } from './telegram-api'
 import type { Message, Update, User } from './telegram-api'
@@ -11,12 +21,35 @@ const MOST_FILE_BYTES = 50 * 1024 * 1024
 const MOST_IN_NOTE = 200
 /** The parts of an album come one by one. */
 const ALBUM_MS = 600
+/** A link to sign in with. */
+const LINK_MS = 10 * 60_000
 /** "typing" fades after 5 seconds. */
 const TYPING_MS = 4_500
 const PICTURE = /\.(?:png|jpe?g|webp)$/i
 
 export default function activate(orca: OrcaWorkerApi) {
   orca.chat.register('telegram', {
+    async signIn({ fields, before, show, ask, signal }) {
+      const api = new TelegramApi(fields.token!)
+      try {
+        const me = await api.call<User>('getMe', {}, { signal })
+        const { url } = await api.call<{ url: string }>('getWebhookInfo', {}, { signal })
+        if (url) {
+          show({ text: 'Another program uses this bot. Take it over?' })
+          await ask([])
+          await api.call('deleteWebhook', {}, { signal })
+        }
+        // Orca knows the owner already, and may be reading the messages right now.
+        return { login: fields, owner: before ? undefined : await whoOpens(api, me, show, signal) }
+      } catch (error) {
+        throw isSignedOut(error)
+          ? new Error('Telegram does not know this token.')
+          : isTaken(error)
+            ? new Error('Another program reads the messages of this bot.')
+            : error
+      }
+    },
+
     async connect({ login, chat, signal }) {
       const api = new TelegramApi(login.token!)
       const me = await api.call<User>('getMe', {}, { signal }).catch(async (error: unknown) => {
@@ -95,8 +128,52 @@ export default function activate(orca: OrcaWorkerApi) {
 const QUIET_LINKS = { link_preview_options: { is_disabled: true } }
 
 const isSignedOut = (error: unknown): boolean => error instanceof ApiError && error.code === 401
+const isTaken = (error: unknown): boolean => error instanceof ApiError && error.code === 409
 const signedOut = (chat: Chat): Promise<void> =>
   chat.status({ state: 'signed-out', text: 'Telegram does not know this token.' })
+
+/** Whoever comes to the bot with the link that only this window shows. */
+async function whoOpens(
+  api: TelegramApi,
+  me: User,
+  show: (step: SignInStep) => void,
+  signal: AbortSignal
+): Promise<Person> {
+  let offset = 0
+  for (;;) {
+    const word = randomBytes(12).toString('hex')
+    const link = `https://t.me/${me.username}?start=${word}`
+    const until = Date.now() + LINK_MS
+    show({
+      qr: link,
+      link,
+      text: 'Scan with your phone, or open Telegram. Then press Start.',
+      until
+    })
+    while (Date.now() < until) {
+      const updates = await api.call<Update[]>(
+        'getUpdates',
+        { offset, timeout: 25, allowed_updates: ['message'] },
+        { signal }
+      )
+      for (const { update_id: id, message } of updates) {
+        offset = id + 1
+        if (
+          message?.text !== `/start ${word}` ||
+          message.chat.type !== 'private' ||
+          !message.from
+        ) {
+          continue
+        }
+        // Else `connect` would get it once more.
+        await api.call('getUpdates', { offset, timeout: 0 }, { signal })
+        const text = 'You are connected. Write to me here.'
+        await api.call('sendMessage', { chat_id: message.chat.id, text }, { signal })
+        return toPerson(message.from)
+      }
+    }
+  }
+}
 
 const keyboard = (buttons: Button[] = []) => ({
   inline_keyboard: buttons.map(({ id, label, style }) => [
@@ -162,7 +239,7 @@ async function sendFile(
 }
 
 /** What became of a call, in the words of Orca. */
-async function answer<T>(chat: Chat, call: () => Promise<T>): Promise<Result<T>> {
+async function answer<T>(chat: Chat, call: () => Promise<T>): Promise<ChatResult<T>> {
   try {
     return { ...(await call()), kind: 'done' }
   } catch (error) {
@@ -238,12 +315,12 @@ class Reader {
         if (this.over.aborted) {
           return
         }
-        const isTaken = error instanceof ApiError && error.code === 409
+        const taken = isTaken(error)
         await (isSignedOut(error)
           ? signedOut(this.chat)
           : this.chat.status({
-              state: isTaken ? 'blocked' : 'disconnected',
-              text: isTaken ? 'Another program reads the messages of this bot.' : undefined
+              state: taken ? 'blocked' : 'disconnected',
+              text: taken ? 'Another program reads the messages of this bot.' : undefined
             }))
         return
       }
