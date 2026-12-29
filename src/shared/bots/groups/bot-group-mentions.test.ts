@@ -28,6 +28,7 @@ it.each([
   ['https://x.org/search?q=ping+@Alice', false],
   [String.raw`@Bob check {"message":"Say \"@everyone hello\" now"}`, false],
   [String.raw`{"message":"Say \"@Alice hello\""} @Alice check`, true],
+  [String.raw`He said "C:\dir\" @Alice please "now"`, true],
   ['https://x.org/?reviewers=@Bob,@everyone', false],
   ['https://x.org/?q=+@everyone then @Alice', true],
   ['www.example.org?to=@everyone', false],

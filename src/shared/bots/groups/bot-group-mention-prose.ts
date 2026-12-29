@@ -16,9 +16,10 @@ const UNADDRESSED_PROSE =
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
-// In pasted JSON, an escaped quote does not end the string. Never restart at each escaped
-// quote of an unfinished string. The plain quote rule still covers pairs like \"hello\".
-const ESCAPED_STRING = /(?<!\\)"(?:[^"\\\n]|\\[^\n])*"/u
+// In pasted JSON, escaped quotes come in pairs inside one string; a lone one ends a Windows folder
+// (`"C:\dir\"`), which the plain quote rule covers. Never restart at an unfinished string's escapes.
+const ESCAPED_STRING =
+  /(?<!\\)"(?:(?:[^"\\\n]|\\[^"\n])*\\"(?:[^"\\\n]|\\[^"\n])*\\")*(?:[^"\\\n]|\\[^"\n])*"/u
 // A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
 // closing quote or backtick.
 const withFileReferences = (unaddressed: RegExp) =>
