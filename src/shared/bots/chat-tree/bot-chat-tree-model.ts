@@ -60,6 +60,8 @@ export type BotChatTreeDispatch = {
   title?: string
   /** The paired server that runs it as its own; this host keeps no worker record for it. */
   serverEnvironmentId?: string
+  /** Last reported activity for a paired server's open worker. */
+  serverState?: 'running' | 'asking-bot' | 'unreachable'
   /** The paired host running a federated dispatch whose worker record lives here. */
   hostEnvironmentId?: string
   /** The agent that server named for it. */
@@ -218,7 +220,11 @@ export function botChatTreeDispatchWorker(
       key,
       // Its Task's title, when the worker record could not be read.
       title: dispatch.title ? clipActivityTitle(dispatch.title) : '',
-      state: dispatch.settled ? (dispatch.failed ? 'failed' : 'done') : 'running',
+      state: dispatch.settled
+        ? dispatch.failed
+          ? 'failed'
+          : 'done'
+        : (dispatch.serverState ?? 'unreachable'),
       startedAt: dispatch.startedAt ?? dispatch.at,
       ...(dispatch.settled ? { settledAt: dispatch.at } : {}),
       ...(dispatch.settled && dispatch.undated ? { settledUndated: true as const } : {}),

@@ -50,6 +50,8 @@
     "../src/cli/runtime/connection/types.ts",
     "../src/cli/runtime/connection/runtime-access-denied.ts",
     "../src/cli/runtime/connection/runtime-pid-liveness.ts",
+    "../src/cli/orchestration/identity/orchestration-compatibility-envelope.ts",
+    "../src/cli/runtime/connection/runtime-request-envelope.ts",
     // The eval stand-in bot-eval-stand-in-contract.test.ts holds to the real runtime, and its imports.
     "../src/cli/bot-automation-eval/bot-automation-eval-host.ts",
     "../src/cli/bot-automation-eval/bot-automation-eval-owner-tools.ts",

@@ -34597,7 +34597,11 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      "emptyHint": "New chats, automation runs, and their workers will appear here.",
+      "workersRunning_one": "{{count}} worker running",
+      "workersRunning_other": "{{count}} workers running",
+      "workersWaiting_one": "{{count}} worker waiting",
+      "workersWaiting_other": "{{count}} workers waiting"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",

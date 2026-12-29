@@ -3,7 +3,11 @@
 import type * as React from 'react'
 import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
 import type { BotChatSearchResult } from './bot-chat-search'
-import { botChatSearchHits, type BotChatSearchState } from '../chat-tree/bot-chat-tree-view'
+import {
+  botChatSearchHits,
+  type BotChatSearchHit,
+  type BotChatSearchState
+} from '../chat-tree/bot-chat-tree-view'
 
 /** Typing pauses this long before the host is asked. */
 export const BOT_CHAT_SEARCH_DEBOUNCE_MS = 175
@@ -71,13 +75,43 @@ export function createBotChatSearchHook({
         return { hits: [], more: 0, pending, failed: !pending, retry }
       }
       // The last answer stays up while the next is asked, so rows don't blank between keys.
+      const live = new Map(chats.map((chat) => [chat.chatId, chat]))
+      const hits = answer
+        ? botChatSearchHits(
+            answer.result,
+            chats.find((chat) => chat.origin === 'home' && !chat.closed) ?? null
+          )
+        : []
       return {
-        hits: answer
-          ? botChatSearchHits(
-              answer.result,
-              chats.find((chat) => chat.origin === 'home' && !chat.closed) ?? null
-            )
-          : [],
+        hits: hits.flatMap<BotChatSearchHit>(({ chat: hit, matches }) => {
+          const chat = live.get(hit.chatId)
+          if (!chat) {
+            return []
+          }
+          if (!matches) {
+            return [{ chat, matches }]
+          }
+          const running = chat.running.filter((worker) => matches.has(worker.key))
+          const finished = chat.finished.filter((worker) => matches.has(worker.key))
+          // Search can include older finished workers beyond the live tree's page.
+          const known = new Set([...running, ...finished].map((worker) => worker.key))
+          finished.push(
+            ...hit.finished.filter((worker) => matches.has(worker.key) && !known.has(worker.key))
+          )
+          return [
+            {
+              chat: {
+                ...chat,
+                running,
+                runningTotal: running.length,
+                finished,
+                finishedTotal: finished.length,
+                failedTotal: finished.filter((worker) => worker.state === 'failed').length
+              },
+              matches
+            }
+          ]
+        }),
         more: answer?.result.more ?? 0,
         pending,
         failed: false,

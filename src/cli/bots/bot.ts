@@ -1,4 +1,5 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { readOrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
@@ -59,6 +60,10 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots(client, 'bots.chats', {
       excludeWorkers: true,
+      // A paired host cannot verify the caller's local terminal.
+      ...(json && !(client.isRemote && readOrchestrationCompatibilityEvidence(process.env))
+        ? { includeActiveWorkers: true }
+        : {}),
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(flags.has('all') ? { all: true } : {})

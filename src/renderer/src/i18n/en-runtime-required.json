@@ -1846,7 +1846,11 @@
       "moreRuns_one": "{{count}} more run",
       "moreRuns_other": "{{count}} more runs",
       "showMoreWorkers_one": "Show {{count}} more worker",
-      "showMoreWorkers_other": "Show {{count}} more workers"
+      "showMoreWorkers_other": "Show {{count}} more workers",
+      "workersRunning_one": "{{count}} worker running",
+      "workersRunning_other": "{{count}} workers running",
+      "workersWaiting_one": "{{count}} worker waiting",
+      "workersWaiting_other": "{{count}} workers waiting"
     },
     "connectors": {
       "needYou_one": "{{count}} needs you",

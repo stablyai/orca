@@ -1,6 +1,7 @@
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
-import { Fragment } from 'react'
-import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import { Fragment, useId } from 'react'
+import { activeBotChatWorkerState } from '#shared/bots/chats/bot-chat-row'
+import { workerDockWorkerCount } from '@/components/native-chat/tools/tasks/dock/worker-dock-labels'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -15,11 +16,10 @@ import {
   botChatTreeWorkerIsWorking,
   chatFoldCounts,
   chatFoldSummary,
-  chatRunningCount,
   chatWaitingCount,
   isConnectorChatOrigin,
   type BotChatTreeChat
-} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+} from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   CHATS_TAB_FIRST_WORKERS,
   botChatPlace,
@@ -29,7 +29,7 @@ import { shownRowCount } from '../../../../../shared/list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../shared/connectors/external-conversation-link'
 import { BotChatStatusSlot, useBotChatLabel } from '../chats/BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
-import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
+import { BotChatTreeWorkerRow, WorkerStateIcon } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openWorkspaceChatRow } from '../chats/bot-session-open'
 
@@ -132,10 +132,10 @@ function BotChatPreview({
   )
 }
 
-const META = 'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums'
+const META =
+  'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums @max-[17rem]:gap-1'
 
-/** The preview line's end while workers wait or run: "N needs you" with its dot and "N running"
- *  with its spinner (their glyphs alone when narrow), and how many stopped on a usage limit. */
+/** The preview line's end, independent of whether the chat itself is replying. */
 function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | null {
   const t = useTranslate()
   const waiting = chatWaitingCount(chat)
@@ -146,16 +146,37 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
       worker.state !== 'needs-you' && worker.worktreeId && byWorkspace.has(worker.worktreeId)
   )
   const stopped = stoppedWorkers.map((worker) => byWorkspace.get(worker.worktreeId!)!)
-  const running =
-    chatRunningCount(chat) -
-    stoppedWorkers.filter(
-      (worker) => botChatTreeWorkerIsWorking(worker) && chat.running.includes(worker)
-    ).length
-  if (waiting + running + stopped.length > 0) {
+  let running = 0
+  let pending = 0
+  // Older hosts can omit some rows. Keep their count and other work distinct from linked workers.
+  let other = chat.runningTotal - chat.running.length
+  for (const worker of chat.running) {
+    if (worker.worktreeId && byWorkspace.has(worker.worktreeId)) {
+      continue
+    }
+    const state = activeBotChatWorkerState(worker)
+    if (state === 'running') {
+      running++
+    } else if (state === 'asking-bot' || state === 'waiting-on-background') {
+      pending++
+    } else if (botChatTreeWorkerIsWorking(worker)) {
+      other++
+    }
+  }
+  const count = running || pending
+  if (waiting + count + other + stopped.length > 0) {
     const waitingLabel = t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting })
-    const runningLabel = t('bots.chats.runningCount', '{{count}} running', { count: running })
+    const workerLabel = running
+      ? t('bots.chats.workersRunning', '{{count}} workers running', {
+          count,
+          defaultValue_one: '{{count}} worker running'
+        })
+      : t('bots.chats.workersWaiting', '{{count}} workers waiting', {
+          count,
+          defaultValue_one: '{{count}} worker waiting'
+        })
     return (
-      <span className="flex shrink-0 items-center gap-2">
+      <span className="flex shrink-0 items-center gap-2 @max-[17rem]:gap-1.5">
         {stopped.length > 0 ? (
           <span className={cn(META, 'text-status-warning-text')}>
             <UsageLimitStopMark stop={stopped[0]!} />
@@ -178,14 +199,23 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
             </span>
           </span>
         ) : null}
-        {running > 0 ? (
+        {other > 0 ? (
           <span className={META}>
-            <StatusIndicator status="working" showTooltip={false} aria-label={runningLabel} />
-            <span aria-hidden className="@max-[21rem]:hidden">
-              {runningLabel}
+            <WorkerStateIcon state="running" />
+            <span className={count ? 'sr-only' : '@max-[21rem]:sr-only'}>
+              {t('bots.chats.runningCount', '{{count}} running', { count: other })}
             </span>
-            <span aria-hidden className="hidden @max-[21rem]:inline">
-              {running}
+            <span aria-hidden className={count ? undefined : 'hidden @max-[21rem]:inline'}>
+              {other}
+            </span>
+          </span>
+        ) : null}
+        {count > 0 ? (
+          <span className={cn(META, 'text-foreground')}>
+            <WorkerStateIcon state={running ? 'running' : 'asking-bot'} />
+            <span className="@max-[17rem]:sr-only">{workerLabel}</span>
+            <span aria-hidden className="hidden @max-[17rem]:inline">
+              {other && (waiting || stopped.length) ? count : workerDockWorkerCount(t, count)}
             </span>
           </span>
         ) : null}
@@ -241,6 +271,7 @@ export function BotChatTreeGroup({
   const title = chat.title || t('bots.chats.untitled', 'New chat')
   const chatName = [source, title].filter(Boolean).join(' · ')
   const label = useBotChatLabel(chat, title)
+  const workId = useId()
   const toggleFold = (): void => {
     if (!open && read) {
       loadMore(chat.chatId)
@@ -273,6 +304,7 @@ export function BotChatTreeGroup({
             aria-label={[label, chat.unread ? t('bots.chats.unread', 'Unread') : null]
               .filter(Boolean)
               .join(' · ')}
+            aria-describedby={workId}
             className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             onClick={pressRow}
             // A held key repeats its click; it must not open the chat again and again.
@@ -327,7 +359,9 @@ export function BotChatTreeGroup({
               <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
                 <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} status={status} />
               </span>
-              <ChatRowWork chat={chat} />
+              <span id={workId} className="contents">
+                <ChatRowWork chat={chat} />
+              </span>
             </span>
           </span>
         </div>
