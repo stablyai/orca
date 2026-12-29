@@ -159,6 +159,9 @@ export class FakePlugin {
       },
       download: async () => ({ kind: 'unknown' }),
       history: async (...asked) => this.onHistory(...asked),
+      openDirect: async () => ({ kind: 'unknown' }),
+      find: async () => ({ kind: 'unknown' }),
+      canSee: async () => ({ kind: 'unknown' }),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()

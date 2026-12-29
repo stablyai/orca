@@ -26,6 +26,9 @@ import {
 } from './chat-app-line'
 import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-plugin-slot'
 
+/** Whoever types a name waits for it. */
+const SEARCH_MS = 5_000
+
 export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botExists'> & {
   inbox: Pick<
     ChatAppInbox,
@@ -223,9 +226,24 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     this.deps.outbox.repliesFilled()
   }
 
-  /** Who wrote to the bot in an account of its record. */
-  async people(botId: string, id: string): Promise<ChatIncoming['sender'][]> {
-    return this.listed(botId, id) ? this.deps.inbox.people(id) : []
+  /** Who wrote to the bot in an account of its record, and whom its app knows by that text. */
+  async people(botId: string, id: string, text: string): Promise<ChatIncoming['sender'][]> {
+    const row = this.listed(botId, id)
+    if (!row) {
+      return []
+    }
+    const wanted = text.trim().toLowerCase()
+    const met = (await this.deps.inbox.people(id)).filter((person) =>
+      [person.name, person.handle, person.id].some((part) => part?.toLowerCase().includes(wanted))
+    )
+    const app = this.connection(row.account)
+    const said =
+      wanted && app?.can.includes('find')
+        ? await app.find(text.trim(), AbortSignal.timeout(SEARCH_MS))
+        : null
+    const found = said?.kind === 'done' ? (said.people ?? []) : []
+    const known = new Set(met.map((person) => person.id))
+    return [...met, ...found.filter((person) => !known.has(person.id))]
   }
 
   /** The account's open connection, or null while there is none. */

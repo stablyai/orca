@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react'
 import type { botPluginCalls } from '@/lib/bot-connector-host-calls'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 
 const POLL_MS = 1_000
 
@@ -40,11 +41,11 @@ export function usePluginSignIn(
         isBusy = false
       }
     }
-    const timer = setInterval(() => void read(), POLL_MS)
+    const stop = installWindowVisibilityInterval({ intervalMs: POLL_MS, run: read })
     line.current = { readNow: () => void read() }
     void read()
     return () => {
-      clearInterval(timer)
+      stop()
       void calls.stopSignIn({ botId, signIn })
     }
   }, [botId, calls, signIn])

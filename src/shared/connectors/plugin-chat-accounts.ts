@@ -44,6 +44,16 @@ export function parsePluginConversation(externalId: string): {
   }
 }
 
+/** How an assistant names a place: the id of a conversation there, and of a group itself. */
+export const pluginPlaceRef = (externalId: string): string => `plugin:${externalId}`
+export const pluginGroupRef = (account: string, chat: string): string =>
+  pluginPlaceRef(`${account}:${pluginIdPart(chat)}:group`)
+export const pluginWorkspaceRef = (account: string): string => `plugin:${account}:workspace`
+
+// "plugin:" also starts ordinary titles, so only what names an account counts.
+export const isPluginRef = (text: string): boolean =>
+  /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/\s]*\/[^:/\s]+:/.test(text)
+
 export const pluginAccountOfConversation = (externalId: string): string => externalId.split(':')[0]!
 
 export const isPluginGroupConversation = (externalId: string): boolean =>

@@ -80,6 +80,9 @@ function startOrca(max = 4_000, shows: Partial<ChatConnected['limits']['text']> 
     busy: async () => ({ kind: 'unknown' }),
     download: async () => ({ kind: 'unknown' }),
     history: async () => ({ kind: 'unknown' }),
+    openDirect: async () => ({ kind: 'unknown' }),
+    find: async () => ({ kind: 'unknown' }),
+    canSee: async () => ({ kind: 'unknown' }),
     gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {

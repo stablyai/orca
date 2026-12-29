@@ -305,6 +305,37 @@ declare module 'orca/chat' {
     until?: number // when it runs out, in milliseconds since 1970; then show a new one
   }
 
+  // The bot writes first: to the owner, to people on Who can ask, and to groups that the owner is in
+  // or that are on Who can ask. Orca keeps to this, whatever `find` brings.
+
+  export interface Limits {
+    writesFirst?: true // `send` works without a question; such a post has no `replyTo`
+  }
+  export interface Connection {
+    // The chat of two with somebody, also when it is there already. Leave it out if the bot can only
+    // write to people who wrote first; Orca knows their chats. Answer `never` with a reason for one
+    // that cannot be opened.
+    openDirect?(person: string, signal: AbortSignal): Promise<Result<{ chat: string }>>
+  }
+
+  // Find people and groups, and see who is in them. Each has 5 to 10 seconds.
+
+  export interface Connection {
+    // At most 50 of each, the best ones first, only groups that the bot is in, and the same ids as in
+    // messages. Leave it out if the app cannot search: Orca knows whom it has seen.
+    find?(text: string, signal: AbortSignal): Promise<Result<{ people: Person[]; chats: Place[] }>>
+    // Whether the person is in the group now. `never` if the bot is not in it any more. Without it
+    // Orca goes by who wrote there; without a clear answer it posts nothing.
+    canSee?(
+      person: string,
+      chat: string,
+      signal: AbortSignal
+    ): Promise<ChatResult<{ sees: boolean }>>
+  }
+  export interface Person {
+    handle?: string // such as @maya, to tell two Mayas apart
+  }
+
   // Orca does not call the parts below yet.
 
   // Forms: several questions at once.
@@ -358,30 +389,6 @@ declare module 'orca/chat' {
   export interface Chat {
     changed?(change: { edited: Incoming } | { deleted: MessageAt }): Promise<void>
   }
-
-  // The bot writes first.
-
-  export interface Limits {
-    writesFirst?: true
-  }
-
-  export interface Connection {
-    openDirect?(person: string, signal: AbortSignal): Promise<Result<{ chat: string }>>
-  }
-
-  // Find people and chats, and see who is in them.
-
-  export interface Connection {
-    find?(text: string, signal: AbortSignal): Promise<Result<{ people: Person[]; chats: Place[] }>>
-    canSee?(
-      person: string,
-      chat: string,
-      signal: AbortSignal
-    ): Promise<ChatResult<{ sees: boolean }>>
-  }
-  export interface Person {
-    handle?: string
-  } // such as @maya, to tell two Mayas apart
 
   // A login that renews itself.
 
