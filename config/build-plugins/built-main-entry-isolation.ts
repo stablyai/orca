@@ -238,13 +238,18 @@ function possibleRequests(code: string): string[] | null {
   const requests: string[] = []
   for (const match of code.matchAll(REQUEST_START)) {
     const start = match.index + match[0].length
-    const end = code.indexOf(code[start - 1]!, start)
+    const quote = code[start - 1]!
+    const end = code.indexOf(quote, start)
     if (end === -1) {
       return null
     }
     const request = code.slice(start, end)
     if (request.includes('\\') || /^(?:node:)?electron/.test(request)) {
       return null
+    }
+    // Match literal(): skip computed paths but keep scanning for calls inside the substitutions.
+    if (quote === '`' && request.includes('${')) {
+      continue
     }
     requests.push(request)
   }
