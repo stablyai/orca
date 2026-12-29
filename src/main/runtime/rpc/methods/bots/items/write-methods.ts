@@ -271,7 +271,7 @@ const LINK = defineMethod({
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id
         ? {}
-        : startersOf(db, requested, context.runtime.bots.list())
+        : startersOf(db, requested, context.runtime.parts.bots.records.list())
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
     assertBotItemAttach(item, writer.actor, requested, (id) => startedBy[id] ?? null)
     // A step of a follow-up chain the item already links is that worker again: no second link.

@@ -19,7 +19,7 @@ export function installComposioUpkeep(
     const { instanceOf } = await import('./bots-composio')
     const { bots, events } = instanceOf(runtime)
     await bots.drainCleanup()
-    await events.reconcile(runtime.bots.list().map((bot) => bot.id))
+    await events.reconcile(runtime.parts.bots.records.list().map((bot) => bot.id))
   })
   upkeep.start()
   return upkeep
@@ -45,7 +45,9 @@ async function postReconnectCard(
     ])
   const { bots, setup } = instanceOf(runtime)
   const user = await bots.withKey((api) => composioUserOfAccount(api, accountId))
-  const bot = runtime.bots.list().find((entry) => composioUserOfBot(entry.id) === user)
+  const bot = runtime.parts.bots.records
+    .list()
+    .find((entry) => composioUserOfBot(entry.id) === user)
   if (bot) {
     // Its card goes to the setup's Home, read from its file before this asks.
     await composioSetupHomes().load()

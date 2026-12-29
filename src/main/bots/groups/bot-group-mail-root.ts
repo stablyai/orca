@@ -122,7 +122,7 @@ function sentByOwnOtherChat(
   if (!sessionId || isBotGroupMemberSession(sessionId)) {
     return false
   }
-  const bot = botOfSession(groups.runtime.bots, sessionId)
+  const bot = botOfSession(groups.runtime.parts.bots.records, sessionId)
   return bot?.id === member.botId && botHomeOfChat(groups.runtime, bot, sessionId) === 'owner'
 }
 

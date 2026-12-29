@@ -329,7 +329,7 @@ export async function startBotSession(
 
 export function runtimeBotChats(runtime: OrcaRuntimeService) {
   return botChatSessions({
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     host: () => requireStructuredHost(runtime),
     moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
     createChat: async (bot, sessionId, of) => {

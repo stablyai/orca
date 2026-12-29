@@ -252,7 +252,7 @@ export async function readBotActivity(
 
 export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivityHost {
   return {
-    bots: () => runtime.bots.list(),
+    bots: () => runtime.parts.bots.records.list(),
     externalConversations: (folderWorkspaceId) =>
       runtime.listFolderWorkspaces().find((folder) => folder.id === folderWorkspaceId)
         ?.externalConversations ?? [],
