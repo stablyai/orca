@@ -3,6 +3,7 @@ import { adoptSavedWorkspaceDiffComments } from '@/store/slices/diff-comments/sa
 import { applyLocalWorktreeMetadataSet } from './worktree-metadata-set-events'
 import { applyWorktreeHeadIdentities } from '@/store/slices/worktrees/listing/worktree-head-identity-apply'
 import type { WorktreeChangeRefreshQueue } from './worktree-change-refresh-queue'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { adoptFromEndpoint } from '@/store/host-catalog/endpoint-catalog-adoption'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -75,7 +76,7 @@ export function registerProjectCatalogIpcBridge(
 
   unsubs.push(
     window.api.sparsePresets.onChanged(({ repoId }) => {
-      void useAppStore.getState().refreshLocalSparsePresets(repoId)
+      void appStoreActions.refreshLocalSparsePresets(repoId)
     })
   )
 
