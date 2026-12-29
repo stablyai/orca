@@ -6,13 +6,13 @@ import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 // Entry baselines allow one item per line; count baselines use <count> <path> [# note]. Both ignore blank/# lines.
 
 function listFiles(root, args) {
-  return execFileSync('git', ['ls-files', '-z', ...args], {
+  const output = execFileSync('git', ['ls-files', '-z', ...args], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024
   })
-    .split('\0')
-    .filter(Boolean)
+  // A conflicted file is listed once per side; `--deduplicate` needs Git 2.31.
+  return [...new Set(output.split('\0').filter(Boolean))]
 }
 
 /** Tracked files under `pathspecs`, so build output and untracked scratch are never scanned. */
@@ -22,8 +22,7 @@ export function listTrackedFiles(root, pathspecs) {
 
 /** Tracked files and new ones not staged yet, without ignored ones. */
 export function listWorkingTreeFiles(root, pathspecs) {
-  const untrackedToo = ['--cached', '--others', '--exclude-standard', '--deduplicate', '--']
-  return listFiles(root, [...untrackedToo, ...pathspecs])
+  return listFiles(root, ['--cached', '--others', '--exclude-standard', '--', ...pathspecs])
 }
 
 /** Only the new files. Git lists a nested repository as its folder, which cannot be staged. */
