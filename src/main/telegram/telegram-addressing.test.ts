@@ -40,6 +40,11 @@ describe('stripMention', () => {
     expect(stripMention('@scout_bot see https://e.com/?q=@scout_bot', 'scout_bot')).toBe(
       'see https://e.com/?q=@scout_bot'
     )
+    expect(
+      stripMention('@scout_bot', 'scout_bot', [
+        { type: 'text_link', offset: 0, length: 10, url: 'https://e.com' }
+      ])
+    ).toBe('@scout_bot')
   })
 })
 

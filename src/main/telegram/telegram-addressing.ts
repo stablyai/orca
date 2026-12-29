@@ -248,11 +248,15 @@ export function findStrippableMentions(
     `(?<![a-z0-9_/])@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
     'gi'
   )
-  const code = entities.filter(({ type }) => type === 'code' || type === 'pre')
+  const excluded = entities.filter(
+    ({ type }) => type === 'code' || type === 'pre' || type === 'text_link' || type === 'url'
+  )
   return Array.from(text.matchAll(mentionRe), ({ 0: mention, index }) => ({
     at: index,
     end: index + mention.length
-  })).filter(({ at }) => !code.some(({ offset, length }) => at >= offset && at < offset + length))
+  })).filter(
+    ({ at, end }) => !excluded.some(({ offset, length }) => at < offset + length && end > offset)
+  )
 }
 
 export function stripMention(
