@@ -1,5 +1,9 @@
 import type { editor } from 'monaco-editor'
 import { StatusBar, VimMode } from 'monaco-vim'
+import { defineVimDisplayLineMotions } from './vim-display-line-motions'
+
+// The Vim keymap is shared by every editor, so once per load is enough.
+defineVimDisplayLineMotions()
 
 export function attachVim(
   editor: editor.IStandaloneCodeEditor,
