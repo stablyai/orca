@@ -10,7 +10,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as routing from '../../command-runner/host-routing/wsl-drive-checkout-git-routing'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { getStatus } from '../../source-control/status/status-read'
 import { BranchSwitchRefusedError, switchBranchGuarded } from './branch-switch'
@@ -32,8 +33,7 @@ function switchToFeat(duringAgentCheck = () => {}) {
     {},
     {
       getStatus: () => getStatus(repo, { includeLineStats: false }),
-      checkout: (branch, creation, leaveSubmodules) =>
-        checkoutBranch(repo, branch, { leaveSubmodules }, creation),
+      checkout: (branch, creation, guards) => checkoutBranch(repo, branch, guards, creation),
       getAgentBlocker: async () => {
         duringAgentCheck()
         return null
@@ -63,6 +63,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   rmSync(repo, { recursive: true, force: true })
 })
 
@@ -91,10 +92,25 @@ it('names a tracked edit Git refuses to replace and keeps it on the original bra
   expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toBe('working\n')
 })
 
+it('blocks dirty edits after delayed write sampling chooses minimal stat', async () => {
+  writeFileSync(join(repo, 'notes'), 'mine')
+  let minimal = false
+  vi.spyOn(routing, 'pendingWslDriveCheckoutGitRouting').mockImplementation(async (args) => {
+    if (args.includes('checkout')) {
+      await Promise.resolve()
+      minimal = true
+    }
+  })
+  vi.spyOn(routing, 'runsMinimalStat').mockImplementation(() => minimal)
+  await expect(switchToFeat()).rejects.toThrow(BranchSwitchRefusedError)
+  expect(git('branch', '--show-current')).toBe('main')
+  expect(readFileSync(join(repo, 'notes'), 'utf8')).toBe('mine')
+})
+
 // Git for Windows can lack both the inode and change time needed to detect this replacement.
-it.skipIf(process.platform === 'win32')(
-  'keeps a same-size local edit hidden by minimal stat checks when switching branches',
-  async () => {
+it.skipIf(process.platform === 'win32').each(['clean', 'dirty'] as const)(
+  'keeps a same-size local edit hidden by minimal stat checks on a %s switch',
+  async (status) => {
     const file = join(repo, 'config.txt')
     const past = new Date('2020-01-01T00:00:00Z')
     writeFileSync(file, 'base\n')
@@ -108,7 +124,17 @@ it.skipIf(process.platform === 'win32')(
     git('config', 'core.checkStat', 'minimal')
     git('config', 'core.trustctime', 'false')
 
-    await expect(switchToFeat()).rejects.toThrow()
+    let minimal = false
+    if (status === 'dirty') {
+      // An unrelated edit admits a dirty switch. Simulate the WSL sample changing afterwards.
+      writeFileSync(join(repo, 'notes'), 'draft')
+      vi.spyOn(routing, 'runsMinimalStat').mockImplementation(() => minimal)
+    }
+    await expect(
+      switchToFeat(() => {
+        minimal = true
+      })
+    ).rejects.toThrow(BranchSwitchRefusedError)
     expect(git('branch', '--show-current')).toBe('main')
     expect(readFileSync(file, 'utf8')).toBe('mine\n')
   }

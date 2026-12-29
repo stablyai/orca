@@ -85,11 +85,8 @@ export function WorkspaceBranchPicker({
   )
   const changedCount = useMemo(
     () =>
-      statusKnown &&
-      !statusReadError &&
-      conflictOperation === 'unknown' &&
-      entries.some(blocksBranchSwitch)
-        ? new Set(entries.map((entry) => entry.path)).size
+      statusKnown && !statusReadError && conflictOperation === 'unknown'
+        ? new Set(entries.filter(blocksBranchSwitch).map((entry) => entry.path)).size
         : 0,
     [statusKnown, statusReadError, conflictOperation, entries]
   )

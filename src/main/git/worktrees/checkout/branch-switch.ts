@@ -13,7 +13,7 @@ import {
 import type { GitStatusResult } from '../../../../shared/git/status/git-status-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isGitWorktreeMutationInFlight } from '../../command-runner/git-worktree-mutation-state'
-import { runsMinimalStat } from '../../command-runner/host-routing/wsl-drive-checkout-git-routing'
+import { checkoutUsesMinimalStat, type CheckoutGuards } from './checkout'
 import { literalPathspec } from '../../source-control/git-pathspec'
 import { readOperationInProgress } from '../../source-control/mutations/git-conflict-operation'
 import {
@@ -73,7 +73,7 @@ export type BranchSwitchDeps = {
   checkout: (
     branch: string,
     creation?: BranchSwitchCreation,
-    leaveSubmodules?: boolean
+    guards?: CheckoutGuards
   ) => Promise<{ skippedPaths: string[] }>
   /** A user-facing reason when an agent is working in this checkout, else null. */
   getAgentBlocker: () => Promise<string | null>
@@ -106,10 +106,12 @@ export async function withCheckoutLock<T>(worktreePath: string, run: () => Promi
   }
 }
 
-function changedFilesReason(status: GitStatusResult): string {
-  const count = status.statusLength ?? status.entries.length
-  const first = status.entries[0]
-  const submodule = status.entries.find((entry) => entry.submodule)
+function changedFilesReason(
+  entries: GitStatusResult['entries'],
+  count = new Set(entries.map((entry) => entry.path)).size
+): string {
+  const first = entries[0]
+  const submodule = entries.find((entry) => entry.submodule)
   if (submodule) {
     return changedSubmoduleReason(submodule.path)
   }
@@ -220,7 +222,7 @@ async function readRefusal(
   refusal: string | null
   previousBranch: string | null
   alreadyOnTarget: boolean
-  leaveSubmodules?: boolean
+  guards?: CheckoutGuards
 }> {
   const status = await deps.getStatus()
   if (status.readError !== undefined) {
@@ -238,8 +240,10 @@ async function readRefusal(
   ) {
     return { refusal: null, previousBranch: null, alreadyOnTarget: true }
   }
+  const guards: CheckoutGuards = {}
   const refuse = (refusal: string | null) => ({
     refusal,
+    guards,
     previousBranch: current ?? null,
     alreadyOnTarget: false
   })
@@ -277,15 +281,19 @@ async function readRefusal(
   }
   let untrackedOnly: string[] = []
   if (!creating) {
-    // Let the non-forcing checkout reject overwrites, except where Git can miss a watched edit.
-    if (
-      status.didHitLimit ||
-      status.entries.some(blocksBranchSwitch) ||
-      (status.entries.length > 0 &&
-        (commitTarget ||
-          runsMinimalStat(['checkout', '--no-overwrite-ignore'], worktreePath, options)))
-    ) {
-      return refuse(changedFilesReason(status))
+    if (status.didHitLimit || (commitTarget && status.entries.length > 0)) {
+      return refuse(changedFilesReason(status.entries, status.statusLength))
+    }
+    if (status.entries.length > 0) {
+      const blockers = status.entries.filter(blocksBranchSwitch)
+      if (blockers.length > 0) {
+        return refuse(changedFilesReason(blockers))
+      }
+      if (await checkoutUsesMinimalStat(worktreePath, options)) {
+        return refuse(changedFilesReason(status.entries))
+      }
+      // A refreshed WSL sample must not weaken the check after we admit a dirty switch.
+      guards.requireDefaultStat = true
     }
     const hidden = await readHiddenSubmoduleEdits(worktreePath, options)
     if (hidden.trackedEdit) {
@@ -299,7 +307,8 @@ async function readRefusal(
   }
   // Last, because a fetch can move the target while the checks above run.
   const atRisk = await firstSubmoduleAtRisk(worktreePath, untrackedOnly, targetRevision, options)
-  return { ...refuse(atRisk && changedSubmoduleReason(atRisk)), leaveSubmodules: true }
+  guards.leaveSubmodules = true
+  return refuse(atRisk && changedSubmoduleReason(atRisk))
 }
 
 /** Switch or create a branch in place, refusing when the checkout is not safe to switch. */
@@ -323,7 +332,7 @@ export async function switchBranchGuarded(
           : await resolveBranchSwitchTarget(worktreePath, target, options)
     const { branch } = resolved
     const creating = typeof target !== 'string' && 'kind' in target && target.kind === 'new'
-    const { refusal, previousBranch, alreadyOnTarget, leaveSubmodules } = await readRefusal(
+    const { refusal, previousBranch, alreadyOnTarget, guards } = await readRefusal(
       worktreePath,
       branch,
       creating,
@@ -344,7 +353,7 @@ export async function switchBranchGuarded(
     }
     let skippedPaths: string[]
     try {
-      ;({ skippedPaths } = await deps.checkout(branch, resolved.creation, leaveSubmodules))
+      ;({ skippedPaths } = await deps.checkout(branch, resolved.creation, guards))
     } catch (error) {
       // Git can exit non-zero after HEAD already moved (a file it could not replace, a failing
       // post-checkout hook); that switch landed and must be recorded.

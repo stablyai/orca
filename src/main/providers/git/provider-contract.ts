@@ -1,3 +1,4 @@
+import type { CheckoutGuards } from '../../git/worktrees/checkout/checkout'
 import type {
   GitCommitAction,
   GitCommitActionResult
@@ -113,7 +114,7 @@ export type IGitProvider = {
     branch: string,
     creation?: BranchSwitchCreation,
     detached?: boolean,
-    leaveSubmodules?: boolean
+    guards?: CheckoutGuards
   ): Promise<{ skippedPaths: string[] }>
   listLocalBranches(worktreePath: string): Promise<RuntimeGitLocalBranches>
   getBranchCompare(
