@@ -38,6 +38,9 @@ export function useMobileDictationInterruptions({
         void capture.end()
       } else if (status.current === 'starting') {
         void abandon(dictationSessionErrorMessage('interrupted'))
+      } else if (status.current === 'processing' && audioPhase.current === 'sending') {
+        // Reported while Stop is still collecting the last audio, so the end may be missing.
+        cutShort.current = true
       }
     }
     const sub = capture.onInterruption(interrupted)

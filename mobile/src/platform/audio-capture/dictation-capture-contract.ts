@@ -12,11 +12,14 @@ export type DictationCaptureOpen =
 
 export type DictationCaptureSubscription = { readonly remove: () => void }
 
+// tailLost: the stop's last audio never arrived (a refused stop), so the words may miss their end.
+export type DictationCaptureEnd = { readonly tailLost: boolean }
+
 export type DictationCapture = {
   readonly open: () => Promise<DictationCaptureOpen>
   readonly begin: () => boolean
   // End only after delivering the stop reply’s final ring audio; native events already delivered theirs. Never reject from exit cleanup.
-  readonly end: () => Promise<void>
+  readonly end: () => Promise<DictationCaptureEnd>
   readonly release: () => void
   readonly onChunk: (
     handler: (chunk: DictationCaptureChunk) => void
