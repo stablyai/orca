@@ -27209,6 +27209,9 @@
           "threads": "Flattened agent list",
           "workspaces": "Agents grouped by git worktree",
           "example": "Example",
+          "exampleRedirectTask": "Fix the redirect loop",
+          "exampleTestsTask": "Add login tests",
+          "exampleThemeTask": "Update the theme colors",
           "done": "Done"
         }
       }

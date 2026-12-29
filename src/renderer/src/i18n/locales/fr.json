@@ -27139,6 +27139,9 @@
           "threads": "Liste d'agents à plat",
           "workspaces": "Agents regroupés par worktree git",
           "example": "Exemple",
+          "exampleRedirectTask": "Corriger la boucle de redirection",
+          "exampleTestsTask": "Ajouter des tests de connexion",
+          "exampleThemeTask": "Mettre à jour les couleurs du thème",
           "done": "Terminé"
         }
       }

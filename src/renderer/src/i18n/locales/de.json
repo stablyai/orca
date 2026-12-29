@@ -462,7 +462,7 @@
         "settingPath": "Einstellungen › Experimentell › Einheitliche Seitenleiste",
         "close": "Schließen",
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut.",
-        "laterTitle": "Jederzeit ausprobieren"
+        "laterTitle": "Threads-Ansicht jederzeit testen"
       }
     }
   },
@@ -27209,6 +27209,9 @@
           "threads": "Flache Agentenliste",
           "workspaces": "Agenten nach Git-Worktree gruppiert",
           "example": "Beispiel",
+          "exampleRedirectTask": "Umleitungsschleife beheben",
+          "exampleTestsTask": "Login-Tests hinzufügen",
+          "exampleThemeTask": "Designfarben aktualisieren",
           "done": "Fertig"
         }
       }
