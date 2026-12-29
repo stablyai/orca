@@ -2,6 +2,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
@@ -9,6 +10,7 @@ import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/w
 import type { OtherWindowTabOverview } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { runWorktreeDelete } from './delete-worktree-flow'
 import { deleteFolderWorkspaceUnlessUnsaved } from './folder-workspace-delete'
+import { deleteThreadWorkspaces, threadDeleteTargets } from './thread-workspace-delete'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 
 const ID = 'web::/work/web-feature'
@@ -103,4 +105,45 @@ it('keeps a folder workspace whose text is unsaved, or cannot be checked, in ano
   listTabs = async () => [{ ...TAB, workspaceKey, isDirty: false }]
   expect(await deleteNotes()).toBe(true)
   expect(removed).toEqual(['notes'])
+})
+
+it('refuses a thread moved to another window after the delete dialog opened', async () => {
+  const id = '12345678-1234-4123-8123-123456789abc'
+  const workspaceKey = `folder:${id}`
+  const hostId = 'ssh:dev'
+  const folder = makeFolderWorkspace({
+    id,
+    projectGroupId: 'thread-home-dev',
+    folderPath: `/work/threads/${id}`,
+    executionHostId: hostId,
+    connectionId: 'dev'
+  })
+  vi.stubGlobal('api', { ownership: { listOtherWindowTabs: async () => [] } })
+  const valid: boolean[] = []
+  useAppStore.setState({
+    folderWorkspaces: [folder],
+    deleteFolderWorkspace: async (_, options) => {
+      const allowed = options?.threadDelete?.stillValid()
+      if (allowed === undefined) {
+        throw new Error('Missing thread delete guard')
+      }
+      valid.push(allowed)
+      return allowed
+    }
+  })
+  const localTwin = { [workspaceIdentityOf('local', workspaceKey)]: 'win-2' }
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: localTwin }, { hydrated: true })
+  const targets = threadDeleteTargets([{ id: workspaceKey, hostId, path: folder.folderPath }])
+  await deleteThreadWorkspaces(targets)
+  expect(valid).toEqual([true])
+
+  setWindowOwnershipSnapshot(
+    {
+      claims: [],
+      ownerByWorkspace: { ...localTwin, [workspaceIdentityOf(hostId, workspaceKey)]: 'win-2' }
+    },
+    { hydrated: true }
+  )
+  await deleteThreadWorkspaces(targets)
+  expect(valid).toEqual([true, false])
 })

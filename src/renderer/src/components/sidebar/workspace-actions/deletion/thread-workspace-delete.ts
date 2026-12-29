@@ -9,6 +9,10 @@ import {
 } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { getWorktreeDeleteStateKey } from '@/store/slices/worktrees/teardown/worktree-delete-state'
 import {
+  currentWindowKey,
+  ownerWindowKeyOfWorkspace
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
   findFolderWorkspaceOwner,
   getExecutionHostIdForFolderWorkspace
 } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
@@ -81,6 +85,7 @@ export function threadDeleteTargets(
           const current = route()
           return (
             resolved.kind !== 'selected' ||
+            ownerWindowKeyOfWorkspace(id, executionHostId) !== currentWindowKey() ||
             !current ||
             !pairing?.isCurrent() ||
             profile !== useAppStore.getState().activeOrcaProfileId ||
