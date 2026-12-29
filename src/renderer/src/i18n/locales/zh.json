@@ -1701,7 +1701,12 @@
       "signInFailedDetail": "浏览器仍然打开了控制台，请在其中登录后继续"
     },
     "mobile": {
-      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网"
+      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网",
+      "viewsBanner": {
+        "title": "移动端即将推出“对话”",
+        "body": "工作区和 Bots 现已可在移动端使用。“对话”将随下次应用更新推出",
+        "eta": "预计 {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "你的团队已关闭“计算机控制”"
@@ -16519,7 +16524,6 @@
             "panel": {
               "content": {
                 "755be805f6": "暂无评论",
-                "751f7c6e5c": "显示每个来源的前 100 条评论",
                 "94557d68e2": "评论",
                 "3fff651d32": "添加 PR 评论",
                 "ea9fd5ed6a": "开始对话...",
@@ -16534,7 +16538,6 @@
                 "d3923d18fe": "前往评论",
                 "1abb17aac9": "更多",
                 "74c6885b8a": "更多评论动作",
-                "cbcc4ab3db": "显示前 100 项检查",
                 "0dca6bfab5": "打开检查详细信息",
                 "991f50c7e4": "尚未报告任何 CI 检查",
                 "e15a8b77ef": "此检查没有可用的内联详细信息",
@@ -26018,6 +26021,9 @@
           "threads": "扁平的智能体列表",
           "workspaces": "按 git worktree 分组的智能体",
           "example": "示例",
+          "exampleRedirectTask": "修复重定向循环",
+          "exampleTestsTask": "添加登录测试",
+          "exampleThemeTask": "更新主题颜色",
           "done": "完成"
         }
       }
@@ -26514,6 +26520,10 @@
     },
     "request": {
       "pairedServerWorkspace": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页",
+      "pairedServerWorkspaceCreate": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页，或加上 --on-this-device，改用此电脑的网络打开页面",
+      "wslHostNotRunning": "此工作区的 WSL 主机未运行。请在 Orca 中打开此工作区以启动该主机",
+      "notOnThisDevice": "此工作区无法在此设备上打开标签页。请去掉 --on-this-device，以使用此工作区自己的浏览器设置",
+      "noWorkspaceForWslFolder": "Orca 列出的工作区都不包含 {{folder}}。请加上 --worktree 指定一个工作区",
       "floatingWorkspaceDisabled": "此桌面端已停用浮动工作区。"
     },
     "managedProfile": {
@@ -27393,7 +27403,7 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试",
-        "laterTitle": "随时可以试一试"
+        "laterTitle": "随时可以试用对话视图"
       }
     }
   },
@@ -37433,6 +37443,9 @@
     "unsaved": "请先保存此文件，再将其移到其他窗口。",
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
-    "otherHost": "标签页只能在同一主机上的工作区之间移动。"
+    "otherHost": "标签页只能在同一主机上的工作区之间移动。",
+    "menuItem": "移至工作区…",
+    "title": "将标签页移至工作区",
+    "description": "选择同一主机上的工作区。"
   }
 }

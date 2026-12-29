@@ -81,7 +81,11 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
         <Text style={styles.commentAuthor}>{commentAuthor(comment, t)}</Text>
         <TaskCommentAge at={comment.createdAt ?? ''} />
       </Text>
-      <MobileMarkdown content={comment.body} autoLoadRemoteImages />
+      <MobileMarkdown
+        content={comment.body}
+        autoLoadRemoteImages
+        imageUrls={comment.bodyImageUrls}
+      />
       {renderCommentReactions(styles, comment)}
       {SHOW_MOBILE_COMMENT_THREAD_TOOLS &&
       actionItem?.provider === 'github' &&

@@ -95,6 +95,8 @@ export type ConnectorRowsInput = {
   webhooksRow: ReactNode
   rereadComposio: () => void
   hostName: string
+  /** The host said that its Orca account doesn't have Microsoft Teams. */
+  teamsOff: boolean
   online: boolean
   setPage: (page: ConnectorPage) => void
   /** Settings' save, which Add back uses; null while it can't save. */
@@ -295,6 +297,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
       case 'discord':
       case 'telegram':
       case 'lark':
+      case 'teams':
         rows.push(
           <ListRow
             key={entry.key}
@@ -302,14 +305,17 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
             title={title}
             subtitle={manageOn}
             subtitleLines={1}
-            navigates
-            onPress={() => setPage({ kind: 'people', key: entry.key })}
+            {...(entry.kind === 'teams' && input.teamsOff
+              ? {}
+              : {
+                  navigates: true,
+                  onPress: () => setPage({ kind: 'people', key: entry.key })
+                })}
           />
         )
         break
-      case 'teams':
       case 'imessage':
-        // No page of its own: only the owner asks in iMessage, and the host keeps Teams' calls from a phone.
+        // No page of its own: only the owner asks in iMessage.
         rows.push(
           <ListRow
             key={entry.key}
