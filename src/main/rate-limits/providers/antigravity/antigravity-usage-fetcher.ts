@@ -17,6 +17,7 @@ import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-lim
 import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
+  ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
   ANTIGRAVITY_VERSION_ARGS,
   ANTIGRAVITY_VERSION_TIMEOUT_MS,
@@ -44,6 +45,7 @@ import {
   prepareHostAntigravityRunner,
   type HostAntigravityRunner
 } from './antigravity-usage-host-program'
+import { antigravityUsageHomeArgs } from './antigravity-usage-home'
 import { prepareWslAntigravityRunner } from './antigravity-usage-wsl-program'
 import {
   parseAntigravityUsageStdout,
@@ -233,7 +235,14 @@ async function readAntigravityUsage(
     if (hostBlocked) {
       return hostBlocked
     }
-    run = hostRunner.run
+    run = async (args, timeoutMs) => {
+      // `-p /usage` stays as is: it can open a sign-in.
+      const homeArgs =
+        args === ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
+          ? await antigravityUsageHomeArgs(hostRunner.homePath, hostRunner.platform)
+          : []
+      return hostRunner.run([...homeArgs, ...args], timeoutMs)
+    }
     verifyVersion = hostRunner.verifyVersion
   }
   if (options.signal?.aborted) {
