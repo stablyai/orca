@@ -62,7 +62,7 @@ export function resolveRunMailboxAudienceReader(args: {
   const mailboxHandle = `run:${args.runId}`
   const generationKey = `${sessionId}:${args.consumerGeneration}`
   const provenanceCache: StructuredMailProvenanceCache = new Map()
-  const senderSnapshot = args.runtime.orchestrationSenderNames.snapshotReader()
+  const senderSnapshot = args.runtime.parts.mail.orchestrationSenderNames.snapshotReader()
   const wantConversation = audience === 'conversation'
   const getCache = (): RunMailboxAudienceCache =>
     getRunMailboxAudienceCache(args.db, mailboxHandle, generationKey)

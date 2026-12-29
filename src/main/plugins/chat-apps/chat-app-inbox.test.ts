@@ -129,6 +129,8 @@ async function startOrca() {
   const { chatAppStatePath } = await import('./chat-app-state-store')
   const { ExternalConversationSeam } =
     await import('../../external-conversations/external-conversation-seam')
+  const { quietSeamDeps } =
+    await import('../../external-conversations/external-conversation-seam-deps.test-fixture')
   const { DeliveryReceipts } =
     await import('../../external-conversations/external-conversation-delivery-receipts')
   bindChatAppPlugins(world.plugin.service)
@@ -173,22 +175,21 @@ async function startOrca() {
       workLinks: async () => []
     }
   }
-  const seam = new ExternalConversationSeam({
-    store: {
-      getWorktreeMeta: () => undefined,
-      setWorktreeMeta: () => {},
-      getRepos: () => [],
-      getAllWorktreeMeta: () => ({}),
-      getFolderWorkspaces: () => [folder],
-      getFolderWorkspace: () => folder,
-      updateFolderWorkspace: (_id, patch) => void (folder = { ...folder, ...patch })
-    },
-    receipts: new DeliveryReceipts(() => db),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    chatHost: () => chat
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store: {
+        getWorktreeMeta: () => undefined,
+        setWorktreeMeta: () => {},
+        getRepos: () => [],
+        getAllWorktreeMeta: () => ({}),
+        getFolderWorkspaces: () => [folder],
+        getFolderWorkspace: () => folder,
+        updateFolderWorkspace: (_id, patch) => void (folder = { ...folder, ...patch })
+      },
+      receipts: new DeliveryReceipts(() => db),
+      chatHost: () => chat
+    })
+  )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the inbox reads.
   const journal = {
     readOwed: async () => owed,

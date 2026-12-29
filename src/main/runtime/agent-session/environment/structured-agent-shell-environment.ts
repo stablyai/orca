@@ -1,3 +1,9 @@
+import { resolveProfileLoadingShell } from '../../../shell-environment/hydrate-shell-path'
+import {
+  PendingCatalogEnvironment,
+  PROCESS_CATALOG_STAMP,
+  type CatalogEnvironmentStatus
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   createWindowsAppPathSnapshot,
@@ -5,6 +11,7 @@ import {
   readWindowsDiscoveryPath
 } from '../../../pty/environment/windows-app-path'
 import {
+  captureLoginShellEnvironment,
   loginShellEnvironmentRevision,
   resolveLoginShellEnvironment
 } from '../../../shell-environment/login-shell-environment'
@@ -111,14 +118,29 @@ const IGNORED_CATALOG_SHELL_VARIABLES = new Set([
   'STARSHIP_SESSION_KEY'
 ])
 
+// Catalog snapshots can only compare a settled environment with previous launches.
+type ShellEnvironmentRead = boolean | CatalogEnvironmentStatus
+
 /** Serve cached shell env immediately and refresh after TTL; Windows retains a loaded profile, retrying failures, and overlays saved installer PATH on reads. */
-export async function hostShellEnvironment(cachedOnly = false): Promise<NodeJS.ProcessEnv> {
+export async function hostShellEnvironment(
+  read: ShellEnvironmentRead = false
+): Promise<NodeJS.ProcessEnv> {
+  const cachedOnly = typeof read === 'boolean' ? read : read.cachedOnly
   const windows = process.platform === 'win32'
-  const env = await resolveLoginShellEnvironment({
+  const capture = await captureLoginShellEnvironment({
     cachedOnly,
     refreshAfterMs: SHELL_ENVIRONMENT_TTL_MS,
     keepCaptured: windows
   })
+  if (typeof read !== 'boolean') {
+    read.stampPrefix =
+      capture.status === 'fallback' && resolveProfileLoadingShell() ? PROCESS_CATALOG_STAMP : ''
+    // The field is present even before the first capture has started.
+    if (read.stampPrefix && cachedOnly && 'firstRun' in capture) {
+      throw new PendingCatalogEnvironment(capture.firstRun?.then(() => undefined))
+    }
+  }
+  const { env } = capture
   if (!windows) {
     return env
   }
@@ -238,9 +260,12 @@ export function createStructuredAgentEnvironmentResolvers(
   sources: StructuredAgentEnvironmentSources
 ): {
   /** The shared base every agent's child env starts from, before its own overlay. */
-  resolveBaseEnvironment: (cachedOnly?: boolean) => Promise<Record<string, string>>
+  resolveBaseEnvironment: (read?: ShellEnvironmentRead) => Promise<Record<string, string>>
   /** The base with the user's overlay for `agent` laid over it. */
-  resolveAgentEnvironment: (agent: string, cachedOnly?: boolean) => Promise<Record<string, string>>
+  resolveAgentEnvironment: (
+    agent: string,
+    read?: ShellEnvironmentRead
+  ) => Promise<Record<string, string>>
   refreshAfterMissingProgram: (askedAt: number) => Promise<void>
   bindCatalogSources: (agents: readonly string[]) => () => void
 } {
@@ -250,9 +275,9 @@ export function createStructuredAgentEnvironmentResolvers(
   if (!injected && sources.prewarm !== false) {
     void hostShellEnvironment().catch(() => {})
   }
-  const resolveBase = async (cachedOnly = false): Promise<Record<string, string>> =>
+  const resolveBase = async (read: ShellEnvironmentRead = false): Promise<Record<string, string>> =>
     structuredAgentBaseEnvironment({
-      shellEnv: await shellEnvironment(cachedOnly),
+      shellEnv: await shellEnvironment(read),
       policy: sources.resolveShellEnvironmentPolicy?.() ?? nativeChatShellEnvironmentPolicy(null),
       processEnv: sources.processEnvironment
     })
@@ -299,8 +324,8 @@ export function createStructuredAgentEnvironmentResolvers(
       }
     },
     resolveBaseEnvironment: resolveBase,
-    resolveAgentEnvironment: async (agent, cachedOnly) => {
-      const base = await resolveBase(cachedOnly)
+    resolveAgentEnvironment: async (agent, read) => {
+      const base = await resolveBase(read)
       const overlay = sources.resolveAgentLaunchEnv?.(agent)
       const overlaid = overlayEnvironmentVariables(base, overlay, process.platform)
       const overridesPath =

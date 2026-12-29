@@ -9,6 +9,7 @@ import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { NativeChatQuestionAnswerDraftKey } from './native-chat-question-answer-draft'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 
@@ -57,6 +58,8 @@ export type NativeChatQuestionCardProps = {
   draft?: NativeChatQuestionCardDraft
   /** The prompt's identity in its chat, so a half-made answer survives the chat view being released. */
   memoryKey?: string
+  /** Where the chat's saved drafts also keep that answer, so it survives a window reload. */
+  savedAnswer?: NativeChatQuestionAnswerDraftKey
   /** A card drawn flush on top (the dock's usage-limit card); the card squares its top corners under it. */
   joinedAbove?: React.ReactNode
   attachments?: NativeChatQuestionAttachments
