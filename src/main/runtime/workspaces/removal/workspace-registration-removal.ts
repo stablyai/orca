@@ -1,6 +1,6 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
@@ -42,18 +42,18 @@ import type { RuntimeWorkspaces } from '../runtime-workspaces-contract'
 import type { WorkspaceRemoval } from './workspace-removal-contract'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
 
-export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
-  Pick<OrcaRuntimeService, 'getLocalProvider' | 'onPtyStopped'> & {
-    parts: {
-      catalog: Pick<
-        WorkspaceLookups,
-        'invalidateResolvedWorktreeCache' | 'invalidateWorktreeScanCacheForRepo'
-      >
-      commands: Pick<RuntimeCommands, 'acquireFileWatcherRemoval'>
-      events: Pick<RuntimeEvents, 'notifyWorktreesChanged'>
-      workspaces: Pick<RuntimeWorkspaces, 'clearOptimisticReconcileToken'>
-    }
+export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime & {
+  parts: {
+    host: Pick<RuntimeHostPart, 'getLocalProvider' | 'onPtyStopped'>
+    catalog: Pick<
+      WorkspaceLookups,
+      'invalidateResolvedWorktreeCache' | 'invalidateWorktreeScanCacheForRepo'
+    >
+    commands: Pick<RuntimeCommands, 'acquireFileWatcherRemoval'>
+    events: Pick<RuntimeEvents, 'notifyWorktreesChanged'>
+    workspaces: Pick<RuntimeWorkspaces, 'clearOptimisticReconcileToken'>
   }
+}
 
 /** What the runtime still keeps for a workspace whose checkout is gone or was never Git's. */
 export type WorkspaceRemovalRecords = Pick<
@@ -71,6 +71,7 @@ export async function removeOrphanOrFolderWorktree({
   repo,
   force = false,
   allowUnverifiedPtyStop = false,
+  keepCompanionChanges,
   archive,
   beforeCallerStop
 }: {
@@ -83,6 +84,7 @@ export async function removeOrphanOrFolderWorktree({
   repo?: Repo
   force?: boolean
   allowUnverifiedPtyStop?: boolean
+  keepCompanionChanges?: boolean
   /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
   archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
@@ -98,7 +100,7 @@ export async function removeOrphanOrFolderWorktree({
     }
     const forgotten = `Project ${removalTarget.repoId} is no longer tracked, so ${removalTarget.path} was forgotten without deleting the directory or its Git worktree registration.`
     await beforeCallerStop?.({ warning: forgotten })
-    const ptyProvider = runtime.getLocalProvider()
+    const ptyProvider = runtime.parts.host.getLocalProvider()
     const externalOrphanHost = orphanHost?.kind === 'ssh' || orphanHost?.kind === 'runtime'
     if (ptyProvider) {
       await killAllProcessesForWorktree(removalTarget.id, {
@@ -109,7 +111,7 @@ export async function removeOrphanOrFolderWorktree({
           ? { resolvedRuntimeEnvironmentId: orphanHost.environmentId }
           : {}),
         localProvider: ptyProvider,
-        onPtyStopped: runtime.onPtyStopped ?? undefined,
+        onPtyStopped: runtime.parts.host.onPtyStopped ?? undefined,
         // PTY sweeps miss structured chats; close them best-effort before forgetting the workspace.
         closeStructuredSessions: teardownStops('worktree-removal', 'structured-chat'),
         ...(externalOrphanHost
@@ -166,14 +168,18 @@ export async function removeOrphanOrFolderWorktree({
     // A Task Folder rooted in an offline distro is read below even when forced.
     assertWslBridgePathOnline(existingMeta.taskFolderRoot)
   }
-  if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
-    await assertCompanionMembersCleanForRemoval({
-      members: existingMeta.taskFolderMembers,
-      anchorCheckoutPath: '',
-      discardSubmoduleWork: allowUnverifiedPtyStop,
-      force
-    })
+  const assertCompanionsClean = async (): Promise<void> => {
+    if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
+      await assertCompanionMembersCleanForRemoval({
+        members: existingMeta.taskFolderMembers,
+        anchorCheckoutPath: '',
+        discardSubmoduleWork: allowUnverifiedPtyStop,
+        force,
+        checkForcedChanges: keepCompanionChanges
+      })
+    }
   }
+  await assertCompanionsClean()
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
     store,
@@ -183,6 +189,8 @@ export async function removeOrphanOrFolderWorktree({
     ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
     runArchive: archive.runHooks,
     allowFailure: archive.allowFailedArchiveHook,
+    // The archive script could have written since the check above; nothing is stopped yet.
+    ...(keepCompanionChanges ? { afterArchive: assertCompanionsClean } : {}),
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
   // Without --run-hooks, look at the folder only to warn, and never start its stopped WSL distro for that.
@@ -214,8 +222,8 @@ export async function removeOrphanOrFolderWorktree({
     await teardownFolderWorkspacePtys(
       {
         runtime,
-        getLocalProvider: () => runtime.getLocalProvider(),
-        onPtyStopped: runtime.onPtyStopped
+        getLocalProvider: () => runtime.parts.host.getLocalProvider(),
+        onPtyStopped: runtime.parts.host.onPtyStopped
       },
       removalTarget.id,
       folderConnectionId
@@ -227,6 +235,7 @@ export async function removeOrphanOrFolderWorktree({
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
         discardSubmoduleWork: allowUnverifiedPtyStop,
+        keepCompanionChanges,
         force,
         deleteBranch: existingMeta.preserveBranchOnDelete !== true,
         onRemainingMembers: (taskFolderMembers) => {

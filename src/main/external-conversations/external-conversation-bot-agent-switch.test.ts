@@ -209,8 +209,10 @@ async function createHarness(
       setHome: async () => bot
     },
     botWork: { pullRequests: async () => [] },
-    requireStore: () => ({ getSettings: () => ({}) }),
     parts: {
+      host: {
+        requireStore: () => ({ getSettings: () => ({}) })
+      },
       orchestration: { getOrchestrationDb: () => db },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} }
     }

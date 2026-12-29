@@ -401,7 +401,7 @@
     },
     "stream": {
       "updateApp": "Tarayıcı sekmelerini burada görüntülemek için Orca uygulamasını güncelleyin.",
-      "hostCannotStream": "Bu cihaz tarayıcı sekmelerini buraya aktaramıyor.",
+      "hostCannotStream": "Bu sunucu tarayıcı sekmelerini buraya aktaramıyor.",
       "checking": "Masaüstü tarayıcı aktarım desteği denetleniyor.",
       "pageUnavailable": "Tarayıcı sayfası henüz kullanılamıyor.",
       "timedOut": "Tarayıcı aktarımı zaman aşımına uğradı.",
@@ -683,7 +683,7 @@
       "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google hesabını doğrula",
       "googleVerificationHelp": "Google doğrulama yardımı",
-      "harnessSwitched": "{{from}} → {{to}} geçildi",
+      "harnessSwitched": "Geçiş yapıldı: {{from}} → {{to}}",
       "changedFromCli": "Komut satırından değiştirildi · {{when}}",
       "changedInChat": "Bu sohbette değiştirildi · {{when}}",
       "changedAt": "Değiştirildi · {{when}}",
@@ -1154,12 +1154,13 @@
       "unavailableFolderUnverified": "Orca bu sürücünün nereye götürdüğünü kontrol edemedi. Yeniden deneyin. Bu durum sürekli olursa Orca'yı yeniden başlatın veya güncelleyin.",
       "unavailableFolderChanged": "Orca bu sürücü harfinin hâlâ anlık görüntünün alındığı klasöre gittiğini doğrulayamıyor.",
       "unavailableExpired": "Bu mesajın dosya anlık görüntüsü artık kullanılamıyor.",
-      "confirmationBase": "Bu mesajı ve sonrasındaki her şeyi silin. Mesaj, düzenleyip yeniden gönderebilmeniz için yazma alanına geri döner.",
+      "confirmationBase": "Bu mesaj ve sonrasındaki her şey silinir. Mesaj, düzenleyip yeniden gönderebilmeniz için yazma alanına geri döner.",
       "confirmWithFiles": "Sohbeti ve dosyaları geri al",
       "restoreFilesLabel": "Çalışma alanı dosyalarını da geri al",
       "restoreFilesDescription": "Bu turdan bu yana hem ajan tarafından hem de elle yapılan dosya düzenlemelerini geri alır.",
       "checkingSnapshot": "Dosya anlık görüntüsü kontrol ediliyor…",
       "filesRestoreFailedAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyaları geri yüklenemedi. Diskteki dosya değişiklikleri korundu.",
+      "filesKeptAfterRewind": "Orca, bu mesajdan önce var olup olmadıklarını belirleyemediği için bazı dosyalar korundu.",
       "filesPartlyRestored": "Sohbet geri alındı, ancak {{folder}} içindeki dosyalar yalnızca kısmen geri yüklenmiş olabilir. Önceki dosyalarınızın yedeği {{backupDir}} konumunda tutuldu.",
       "filesRestorePartialAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyalarının geri yüklenmesi ve geri alma işlemi düzgün tamamlanmadı. Önceki dosyalarınızın yedeği diskte korundu."
     },
@@ -1680,9 +1681,9 @@
       "meta_other": "Son {{count}} toparlama başarısız oldu"
     },
     "lookAroundOff": {
-      "turnedOff_one": "Etrafı inceleme kapatıldı: son {{count}} inceleme tamamlanamadı. Ayarlar bölümünden yeniden açın.",
-      "turnedOff_other": "Etrafı inceleme kapatıldı: son {{count}} inceleme tamamlanamadı. Ayarlar bölümünden yeniden açın.",
-      "title": "Etrafı inceleme kapalı",
+      "turnedOff_one": "“Etrafa göz at” kapatıldı: son {{count}} inceleme tamamlanamadı. Ayarlar bölümünden yeniden açın.",
+      "turnedOff_other": "“Etrafa göz at” kapatıldı: son {{count}} inceleme tamamlanamadı. Ayarlar bölümünden yeniden açın.",
+      "title": "“Etrafa göz at” kapalı",
       "meta_one": "Son inceleme başarısız oldu",
       "meta_other": "Son {{count}} inceleme başarısız oldu"
     },
@@ -1698,7 +1699,7 @@
       "openOnComputer": "Bu dosya türü telefonda önizlenemiyor. {{name}} dosyasını bilgisayarınızda açın.",
       "hostUpdateFeature": "Ek önizlemeleri için daha yeni bir sürüm gerekiyor.",
       "loading": "Ek yükleniyor…",
-      "markdownTruncated": "{{total}} öğeden ilk {{loaded}} tanesi gösteriliyor. Kalanını görmek için Kaynak sekmesine dokunun.",
+      "markdownTruncated": "İlk {{loaded}} gösteriliyor (toplam {{total}}). Kalanını görmek için Kaynak sekmesine dokunun.",
       "changed": "Ek yüklenirken değişti."
     },
     "agentSession": {
@@ -2537,7 +2538,7 @@
       "dismissDeliveryNotice": "Kapat",
       "typedBy": {
         "anotherComputer": "başka bir bilgisayar",
-        "fromVia": "{{name}} tarafından {{computer}} üzerinden",
+        "fromVia": "{{name}} · {{computer}} üzerinden",
         "fromViaPhone": "{{name}} tarafından {{phone}} cihazında yazıldı, {{computer}} üzerinden gönderildi"
       },
       "fork": {
@@ -3070,7 +3071,7 @@
       "lost_one": "{{count}} dosya yüklenmedi: telefon onu bıraktı. Yeniden seçin.",
       "lost_other": "{{count}} dosya yüklenmedi: telefon onları bıraktı. Yeniden seçin.",
       "nameTaken": "Ad kullanımda · Seçmek için dokunun",
-      "workspaceRoot": "çalışma alanının kökü",
+      "workspaceRoot": "çalışma alanı kökü",
       "lost": "{{count}} dosya yüklenmedi: telefon onları bıraktı. Yeniden seçin.",
       "uploaded": "{{count}} dosya {{folder}} klasörüne yüklendi",
       "clashTitleSeveral": "{{count}} dosya {{folder}} içinde zaten var",
@@ -3125,10 +3126,10 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Dosyalara dön",
-      "discard": "Vazgeç",
+      "discard": "At",
       "discardMessage": "Kaydedilmemiş düzenlemeler kaybolacak.",
       "discardMessageSaving": "Devam eden kaydetme işlemi tamamlanmayabilir. Kaydedilmemiş düzenlemeler kaybolacak.",
-      "discardTitle": "Değişiklikler geri alınsın mı?",
+      "discardTitle": "Değişiklikler atılsın mı?",
       "fileTitle": "Dosya",
       "loadFailed": "Önizleme yüklenemedi",
       "loading": "Önizleme yükleniyor…",
@@ -3183,7 +3184,7 @@
     "unsavedEditsOffer": {
       "changedSince": "Düzenlemelerinizden ({{time}}) sonra masaüstünde değişti",
       "copyMyEdits": "Düzenlemelerimi kopyala",
-      "discard": "Vazgeç",
+      "discard": "At",
       "restore": "Geri yükle",
       "unsavedFrom": "Kaydedilmemiş düzenlemeler ({{time}})"
     },
@@ -4145,7 +4146,7 @@
       "dismissKeyboard": "Klavyeyi gizle",
       "sendKey": "{{label}} gönder",
       "typeCharacter": "{{character}} yaz",
-      "interrupt": "Terminali kesintiye uğrat",
+      "interrupt": "Terminaldeki işlemi durdur",
       "keysModeLabel": "Tuş modu: yazılanlar doğrudan terminale gider. Mesaj moduna geç",
       "messageModeLabel": "Mesaj modu: yazın, ardından gönderin. Tuş moduna geç",
       "moreKeys": "Diğer tuşlar ve işlemler",
@@ -4275,18 +4276,18 @@
       "agentCommandFailed": "Ayarlar → Ajanlar bölümündeki {{agent}} Komut ayarı {{agent}} uygulamasını başlatmadı: {{detail}}. Değiştirin veya sıfırlayın.",
       "antigravityAccountTypeUnsupported": "Antigravity seçilen hesap türünü desteklemiyor. Antigravity'yi güncelleyin veya Ayarlar bölümünde hesap türünü değiştirin.",
       "antigravityCloudProjectMissing": "Google Agent Platform için bir Google Cloud projesi gerekir. `gcloud config set project <id>` komutunu çalıştırın veya Ayarlar bölümünde bir proje girin.",
-      "antigravityApiKeyUnreadable": "Antigravity için kaydedilen Gemini API anahtarı bu bilgisayarda okunamıyor. Ayarlar → Hesaplar → Antigravity bölümünde anahtarı yeniden kaydedin.",
-      "antigravityApiKeyMissing": "Antigravity için kaydedilmiş bir Gemini API anahtarı yok ve GEMINI_API_KEY ayarlanmamış. Ayarlar → Hesaplar → Antigravity bölümünde bir anahtar ekleyin.",
+      "antigravityApiKeyUnreadable": "Antigravity için kaydedilen Gemini API anahtarı bu bilgisayarda okunamıyor. Ayarlar → AI Sağlayıcı Hesapları → Antigravity bölümünde anahtarı yeniden kaydedin.",
+      "antigravityApiKeyMissing": "Antigravity için kaydedilmiş bir Gemini API anahtarı yok ve GEMINI_API_KEY ayarlanmamış. Ayarlar → AI Sağlayıcı Hesapları → Antigravity bölümünde bir anahtar ekleyin.",
       "agentCommandNotSignedIn": "Bu sohbetin çalıştığı bilgisayarda `{{loginCommand}}` komutuyla {{agent}} oturumu açın.",
       "agentNotSignedIn": "{{agent}} oturumu açın.",
       "agentStarting": "Ajan hâlâ başlatılıyor.",
       "agentStillWorking": "Ajan hâlâ çalışıyor.",
       "answerUnconfirmed": "Yanıtınız kaydedildi ancak ajan bunu doğrulamadı.",
-      "antigravityNotSignedIn": "Antigravity oturumu açık değil. Ayarlar → Hesaplar → Antigravity bölümünden oturum açın. Ardından mesajınızı yeniden gönderin.",
-      "argumentsMissingValue": "Kayıtlı Argümanlar içinde {{option}} için bir değer gerekli.",
-      "argumentsMultipleValues": "Kayıtlı Argümanlar içinde {{option}} için birden fazla değer var.",
-      "argumentsPositionalPrompt": "Kayıtlı Argümanlar bir istem içeriyor.",
-      "argumentsUnsupportedOption": "Kayıtlı Argümanlar desteklenmeyen bir seçenek içeriyor ({{option}}).",
+      "antigravityNotSignedIn": "Antigravity oturumu açık değil. Ayarlar → AI Sağlayıcı Hesapları → Antigravity bölümünden oturum açın. Ardından mesajınızı yeniden gönderin.",
+      "argumentsMissingValue": "Kayıtlı bağımsız değişkenler içinde {{option}} için bir değer gerekli.",
+      "argumentsMultipleValues": "Kayıtlı bağımsız değişkenler içinde {{option}} için birden fazla değer var.",
+      "argumentsPositionalPrompt": "Kayıtlı bağımsız değişkenler bir istem içeriyor.",
+      "argumentsUnsupportedOption": "Kayıtlı bağımsız değişkenler desteklenmeyen bir seçenek içeriyor ({{option}}).",
       "attachmentAtMost": "{{agent}} tek mesajda en fazla {{limit}} görsel kabul ettiği için bu mesaj gönderilmedi.",
       "attachmentEmpty": "Bu mesajdaki bir görsel boş olduğu için mesaj gönderilmedi.",
       "attachmentInvalid": "Bu mesajdaki bir ek ajana gönderilemiyor.",
@@ -4337,7 +4338,7 @@
       "couldNotStart": "{{agent}} başlatılamadı.",
       "couldNotStop": "{{agent}} durdurulamadı.",
       "couldNotStopTheAgent": "Ajan durdurulamadı.",
-      "editSavedArguments": "Bunları Ayarlar > Ajanlar > Argümanlar bölümünden düzenleyin.",
+      "editSavedArguments": "Bunları Ayarlar > Ajanlar > Bağımsız değişkenler bölümünden düzenleyin.",
       "emptyMessage": "Bu mesaj boş olduğu için gönderilmedi.",
       "fullAccessAsRoot": "{{agent}}, root olarak çalışırken Tam erişim iznini kullanmaz. Bu sohbeti çalıştıran bilgisayarda Ayarlar → Ajanlar bölümünden {{agent}} için başka bir izin seçin, ardından yeni bir sohbet başlatın.",
       "botToolsNeedStatusHooks": "{{agent}} botları ajan durumu hook'larına ihtiyaç duyar: bir botun araçları bunlar sayesinde bot olarak çalışır. Ayarlar → Ajanlar bölümünden {{agent}} için açın, ardından yeni bir sohbet başlatın.",
@@ -4373,7 +4374,7 @@
       "providerSafetyStopped": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. İsteğinizi gözden geçirip yeniden gönderin.",
       "providerResponseFailed": "{{agent}} bu yanıtı tamamlayamadı. Daha fazla bilgi için ayrıntıları açın.",
       "providerResponseFailedQuoted": "{{agent}} bu yanıtı tamamlayamadı: {{detail}}.",
-      "selectedModel": "seçilen modeli",
+      "selectedModel": "seçilen",
       "providerRejected": "{{agent}} bu mesajı kabul etmedi.",
       "providerRejectedQuoted": "{{agent}} bu mesajı kabul etmedi: {{detail}}.",
       "providerRetryLastError": "Son hata: {{detail}}.",
@@ -4477,7 +4478,7 @@
     "markdownReader": {
       "changedOnDesktop": "Masaüstünde değişti",
       "copyLoaded": "Yükleneni kopyala",
-      "discard": "Vazgeç",
+      "discard": "At",
       "previewTruncated": "Önizleme kısaltıldı.",
       "readOnly": "Salt okunur",
       "loading": "Belge yükleniyor…"
@@ -4550,7 +4551,7 @@
       "you": "Siz",
       "sendAgainHint": "Bu mesajı yeniden gönder",
       "steerHint": "Modeli kesintiye uğratmadan gönder",
-      "interrupt": "Kes ve gönder",
+      "interrupt": "Durdur ve gönder",
       "interruptHint": "Ajanın mevcut turunu durdur ve bu mesajı şimdi gönder",
       "sendNow": "Şimdi gönder",
       "switchesTo": "{{agent}} ajanına geçer"
@@ -4644,7 +4645,7 @@
       "terminal": "Terminal",
       "terminalWithShell": "Terminal: {{shell}}",
       "shellPowerShell": "PowerShell",
-      "shellCmd": "CMD Prompt",
+      "shellCmd": "Komut İstemi",
       "shellGitBash": "Git Bash",
       "shellWsl": "WSL",
       "terminalName": "Terminal adı",
@@ -4736,7 +4737,7 @@
       "invalidUrl": "Geçerli bir URL girin",
       "noteCreateFailed": "Markdown notu oluşturulamadı",
       "untitledNoteCreateFailed": "Başlıksız Markdown notu oluşturulamadı",
-      "browserStreamingUnavailable": "Bu cihaz tarayıcı sekmelerini aktaramıyor"
+      "browserStreamingUnavailable": "Bu sunucu tarayıcı sekmelerini aktaramıyor"
     },
     "useDiffComments": {
       "copyNotesFailed": "Notlar kopyalanamadı",
@@ -4976,7 +4977,7 @@
       "deleteKeyHint": "Bu tuşu silmek için uzun basın",
       "addCustomKey": "Özel tuş ekle",
       "title": "Diğer tuşlar",
-      "interrupt": "Kes",
+      "interrupt": "Durdur",
       "endOfInput": "Girdi sonu",
       "clearScreen": "Ekranı temizle",
       "suspend": "Askıya al",
@@ -4997,12 +4998,12 @@
       "worktreeDeleted": "Çalışma ağacı silindi.",
       "projectRemoved": "Proje Orca’dan kaldırıldı.",
       "folderWorkspaceRemoved": "Klasör çalışma alanı kaldırıldı.",
-      "goneGeneric": "Ajanın sohbeti artık bu cihazda olmadığı için burada yeniden açılamıyor.",
-      "unknownGeneric": "Ajanın sohbeti bu cihazda bulunamadı. Bilgisayara yeniden bağlanıp tekrar deneyin.",
+      "goneGeneric": "Ajanın sohbeti artık bu sunucuda olmadığı için burada yeniden açılamıyor.",
+      "unknownGeneric": "Ajanın sohbeti bu sunucuda bulunamadı. Sohbetin bağlı olduğu bilgisayara yeniden bağlanıp tekrar deneyin.",
       "unsupportedGeneric": "Ajanın sohbetini yeniden açmak için Orca’yı güncelleyin.",
       "unreachableGeneric": "Ajanın sohbeti henüz kullanılamıyor. Birazdan tekrar deneyin.",
-      "gone": "{{agent}} ajanının sohbeti artık bu cihazda olmadığı için burada yeniden açılamıyor.",
-      "unknown": "{{agent}} ajanının sohbeti bu cihazda bulunamadı. Bilgisayarına yeniden bağlanıp tekrar deneyin.",
+      "gone": "{{agent}} ajanının sohbeti artık bu sunucuda olmadığı için burada yeniden açılamıyor.",
+      "unknown": "{{agent}} ajanının sohbeti bu sunucuda bulunamadı. Sohbetin bağlı olduğu bilgisayara yeniden bağlanıp tekrar deneyin.",
       "unsupported": "{{agent}} ajanının sohbetini yeniden açmak için Orca’yı güncelleyin.",
       "unreachable": "{{agent}} ajanının sohbeti henüz kullanılamıyor. Birazdan tekrar deneyin.",
       "paneUnavailable": "Ajanın bölmesi artık kullanılamıyor."
@@ -5033,7 +5034,7 @@
       "closeTab": "Sekmeyi Kapat"
     },
     "tabRows": {
-      "asks": "Sorular",
+      "asks": "Soruyor",
       "allowTool": "{{tool}} aracına izin verilsin mi?"
     },
     "orcaCommands": {
@@ -5078,7 +5079,7 @@
     },
     "smartKeys": {
       "always": "Her zaman",
-      "answer": "Yanıt",
+      "answer": "Yanıtla",
       "background": "Arka Plan",
       "cancel": "İptal",
       "confirm": "Onayla",
@@ -5126,7 +5127,7 @@
       "history": "Geçmiş",
       "modifierHint": "Kilitlemek için iki kez dokunun. Kısayollar için basılı tutun.",
       "showKeyboard": "Klavyeyi göster",
-      "interrupt": "Kes",
+      "interrupt": "Durdur",
       "clearScreen": "Ekranı temizle",
       "searchHistory": "Geçmişte ara",
       "endInput": "Girişi bitir",
@@ -6658,7 +6659,8 @@
       "closeIssueTitle": "Sorunu Kapat",
       "closeIssueConfirm": "Sorun #{{number}} kapatılsın mı?",
       "reopenIssueTitle": "Sorunu Yeniden Aç",
-      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?"
+      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?",
+      "detailsNotLoaded": "Ayrıntılar henüz yüklenmedi."
     },
     "repositories": {
       "count_one": "{{count}} depo",
@@ -6879,6 +6881,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} duraklatıldı",
     "mobile": {
       "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bilgisayarınızda bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce onu bilgisayarınızda dönüştürün: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bilgisayarınızda bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
@@ -7580,6 +7583,7 @@
       "controlBriefIfAddedOnHost": "Eklediğiniz herkes {{computer}} üzerinde sizin adınıza işlem yapabilir.",
       "yourComputer": "bilgisayarınız",
       "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
+      "reachTeams": "Microsoft Teams’te {{name}} olarak gönder",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
       "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
       "titleManyGroups": "{{count}} gruba {{name}} botuna erişim izni verilsin mi?",
@@ -9086,7 +9090,8 @@
         "later": "Bugün ilerleyen saatlerde",
         "monday": "Pazartesi",
         "week": "Bir hafta sonra",
-        "inHours": "{{count}} saat sonra"
+        "inHours_one": "{{count}} saat sonra",
+        "inHours_other": "{{count}} saat sonra"
       },
       "readFailedTitle": "Öğeler yüklenemedi",
       "ask": {
@@ -9595,6 +9600,7 @@
       "kindGithub": "GitHub konuşma dizisi",
       "kindAutomation": "Otomasyon çalıştırması",
       "kindSide": "Yan sohbet",
+      "personHome": "Home ({{name}})",
       "replyingState": "Yanıtlıyor",
       "showMoreWorkers_one": "{{count}} çalışan daha göster",
       "showMoreWorkers_other": "{{count}} çalışan daha göster",
@@ -9671,7 +9677,7 @@
       "toolNameTakenByCodexStdio": "Codex’te {{name}} adlı bir araç zaten var. Bu botun {{name}} aracını yeniden adlandırın.",
       "toolNotUpdated": "Araç güncellenmedi.",
       "toolSignInAddressIncomplete": "Oturum açma sayfasının sonlandığı adresin tamamını yapıştırın.",
-      "toolSignInAddressWrong": "Bu oturum açmanın sona erdiği adres bu değil. Bağlan ile yeniden başlatın, oturum açın ve tarayıcınızın gösterdiği adresi yapıştırın.",
+      "toolSignInAddressWrong": "Bu adres, bu oturum açma işlemiyle eşleşmiyor. Oturum açtıktan sonra tarayıcınızın gösterdiği son adresi yapıştırın veya oturum açma işlemini yeniden başlatın.",
       "toolSignInEnded": "Oturum açma zaten sona ermiş veya zaman aşımına uğramıştı. Bağlan ile yeniden başlatın.",
       "toolNotFound": "Bu botta {{name}} adlı bir araç yok.",
       "toolNeedsNoSignIn": "{{name}} kayıtlı değerlerini kullanır ve oturum açması gerekmez.",
@@ -10078,12 +10084,12 @@
       "dismiss": "Kapat",
       "dismissTitle": "{{title}} öğesini kapat",
       "openSource": "{{source}} bağlantısını aç",
-      "empty": "Son taramada öneri bulunmadı.",
-      "notYet": "{{name}} henüz tarama yapmadı. Taramayı şimdi Ayarlar’dan başlatabilirsiniz. Bot ayrıca günde birkaç kez kendiliğinden tarama yapar.",
+      "empty": "Son göz atmada öneri bulunmadı.",
+      "notYet": "{{name}} henüz etrafa göz atmadı. Ayarlar bölümünde “Şimdi göz at” seçeneğini kullanabilirsiniz. Bot kendiliğinden de günde birkaç kez göz atar.",
       "startFailed": "Bu öneri artık listede yok.",
-      "lookNowRunning": "Tarama zaten sürüyor.",
-      "lookNowPaused": "Taramayı başlatmak için botu etkinleştirin.",
-      "lookNowFailed": "Tarama başlatılamadı. Yeniden deneyin.",
+      "lookNowRunning": "Zaten etrafa göz atıyor.",
+      "lookNowPaused": "Etrafa göz atması için botu etkinleştirin.",
+      "lookNowFailed": "Göz atma başlatılamadı. Yeniden deneyin.",
       "newInUpNext": "Öneriler bölümünde {{count}} yeni öneri"
     },
     "new": {

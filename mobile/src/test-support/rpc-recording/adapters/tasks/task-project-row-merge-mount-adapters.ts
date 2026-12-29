@@ -259,7 +259,11 @@ export function taskProjectRowMergeMountAdapters(
             12
           ),
         merge: () =>
-          actions().mergeProjectGitHubPullRequest(mountFixture(PR_ROW), mountFixture('squash')),
+          actions().mergeProjectGitHubPullRequest(
+            mountFixture(PR_ROW),
+            mountFixture('squash'),
+            'head-sha'
+          ),
         // Drive item open/close too; the same hook selects its method by item type.
         'issue-state': () => actions().toggleGitHubStatus(mountFixture(GITHUB_ISSUE_ITEM)),
         'pr-state': () => actions().toggleGitHubStatus(mountFixture(GITHUB_PR_ITEM))
