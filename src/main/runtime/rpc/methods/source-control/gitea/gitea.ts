@@ -17,7 +17,7 @@ export const GITEA_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GiteaListPRs,
     handler: async (params, { runtime }) =>
-      runtime.listGiteaRepoPRs(
+      runtime.parts.commands.reviews.gitea.listGiteaRepoPRs(
         params.repo,
         params.state,
         params.page,
@@ -33,7 +33,11 @@ export const GITEA_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GiteaPRDetails,
     handler: async (params, { runtime }) =>
-      runtime.getGiteaRepoPRDetails(params.repo, params.number, params.wakeWslDistro === true)
+      runtime.parts.commands.reviews.gitea.getGiteaRepoPRDetails(
+        params.repo,
+        params.number,
+        params.wakeWslDistro === true
+      )
   }),
   defineMethod({
     name: 'gitea.prChecks',
@@ -42,7 +46,7 @@ export const GITEA_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GiteaPRChecks,
     handler: async (params, { runtime }) =>
-      runtime.getGiteaRepoPRChecks(
+      runtime.parts.commands.reviews.gitea.getGiteaRepoPRChecks(
         params.repo,
         params.number,
         params.headSha ?? null,
@@ -56,7 +60,7 @@ export const GITEA_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GiteaPRFiles,
     handler: async (params, { runtime }) =>
-      runtime.getGiteaRepoPRFiles(
+      runtime.parts.commands.reviews.gitea.getGiteaRepoPRFiles(
         params.repo,
         params.number,
         params.headSha ?? null,
@@ -70,7 +74,7 @@ export const GITEA_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GiteaPRDiff,
     handler: async (params, { runtime }) =>
-      runtime.getGiteaRepoPRDiff(
+      runtime.parts.commands.reviews.gitea.getGiteaRepoPRDiff(
         params.repo,
         {
           number: params.number,
@@ -88,7 +92,7 @@ export const GITEA_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GiteaMergePR,
     handler: async (params, { runtime }) =>
-      runtime.mergeGiteaRepoPR(
+      runtime.parts.commands.reviews.gitea.mergeGiteaRepoPR(
         params.repo,
         params.number,
         params.method ?? null,

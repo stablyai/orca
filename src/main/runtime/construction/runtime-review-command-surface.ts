@@ -4,11 +4,9 @@ import type { RuntimeGitHubReviewMutationCommands } from '../integrations/github
 import type { RuntimeGitHubReviewQueryCommands } from '../integrations/github/runtime-github-review-query-commands'
 import type { RuntimeGitLabMutationCommands } from '../integrations/gitlab/runtime-gitlab-mutation-commands'
 import type { RuntimeGitLabQueryCommands } from '../integrations/gitlab/runtime-gitlab-query-commands'
-import type { RuntimeGiteaCommands } from '../integrations/gitea/runtime-gitea-commands'
 
 type GitLabQueryName = Exclude<keyof RuntimeGitLabQueryCommands, 'constructor'>
 type GitLabMutationName = Exclude<keyof RuntimeGitLabMutationCommands, 'constructor'>
-type GiteaCommandName = Exclude<keyof RuntimeGiteaCommands, 'constructor'>
 type GitHubProjectName = Exclude<keyof RuntimeGitHubProjectCommands, 'constructor'>
 type GitHubReviewQueryName =
   | 'getRepoIssue'
@@ -41,7 +39,6 @@ type GitHubIssueCommentName =
 
 export type RuntimeReviewCommandSurface = {} & Pick<RuntimeGitLabQueryCommands, GitLabQueryName> &
   Pick<RuntimeGitLabMutationCommands, GitLabMutationName> &
-  Pick<RuntimeGiteaCommands, GiteaCommandName> &
   Pick<RuntimeGitHubReviewQueryCommands, GitHubReviewQueryName> &
   Pick<RuntimeGitHubReviewMutationCommands, GitHubReviewMutationName> &
   Pick<RuntimeGitHubIssueCommentCommands, GitHubIssueCommentName> &
@@ -50,7 +47,6 @@ export type RuntimeReviewCommandSurface = {} & Pick<RuntimeGitLabQueryCommands, 
 type RuntimeReviewCommandOwners = {
   gitLabQueries: Pick<RuntimeGitLabQueryCommands, GitLabQueryName>
   gitLabMutations: Pick<RuntimeGitLabMutationCommands, GitLabMutationName>
-  gitea: Pick<RuntimeGiteaCommands, GiteaCommandName>
   gitHubReviewQueries: Pick<RuntimeGitHubReviewQueryCommands, GitHubReviewQueryName>
   gitHubReviewMutations: Pick<RuntimeGitHubReviewMutationCommands, GitHubReviewMutationName>
   gitHubIssueComments: Pick<RuntimeGitHubIssueCommentCommands, GitHubIssueCommentName>
@@ -63,18 +59,11 @@ export function installRuntimeReviewCommandSurface(
 ): void {
   const glq = owners.gitLabQueries
   const glm = owners.gitLabMutations
-  const gitea = owners.gitea
   const ghq = owners.gitHubReviewQueries
   const ghm = owners.gitHubReviewMutations
   const comments = owners.gitHubIssueComments
   const projects = owners.gitHubProjects
   Object.assign(target, {
-    listGiteaRepoPRs: gitea.listGiteaRepoPRs.bind(gitea),
-    getGiteaRepoPRDetails: gitea.getGiteaRepoPRDetails.bind(gitea),
-    getGiteaRepoPRChecks: gitea.getGiteaRepoPRChecks.bind(gitea),
-    getGiteaRepoPRFiles: gitea.getGiteaRepoPRFiles.bind(gitea),
-    getGiteaRepoPRDiff: gitea.getGiteaRepoPRDiff.bind(gitea),
-    mergeGiteaRepoPR: gitea.mergeGiteaRepoPR.bind(gitea),
     listGitLabRepoWorkItems: glq.listGitLabRepoWorkItems.bind(glq),
     listGitLabRepoMRs: glq.listGitLabRepoMRs.bind(glq),
     listGitLabRepoIssues: glq.listGitLabRepoIssues.bind(glq),
