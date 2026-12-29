@@ -129,7 +129,7 @@ function codexResponseItem(
     return {
       id,
       role: 'tool',
-      blocks: [codexToolResult(payload.output, extractString(payload.call_id))],
+      blocks: [codexToolResult(payload)],
       timestamp,
       source: 'transcript'
     }
@@ -280,9 +280,20 @@ function codexCallInput(payload: Record<string, unknown>): unknown {
   return payload.input ?? payload.action ?? null
 }
 
-function codexToolResult(output: unknown, callId: string | null): NativeChatBlock {
+// Only the direct command's header carries its status. The same words in stdout are just output.
+const FAILED_COMMAND =
+  /^Chunk ID: [\da-f]+\nWall time: \d+(?:\.\d+)? seconds\nProcess exited with code -?[1-9]\d*\n(?:Original token count: \d+\n)?Output:\n/
+
+function codexToolResult(payload: Record<string, unknown>): NativeChatBlock {
+  const { output } = payload
+  const callId = extractString(payload.call_id)
   const record = asRecord(output)
-  const isError = record?.success === false || record?.is_error === true
+  const isError =
+    record?.success === false ||
+    record?.is_error === true ||
+    (payload.type === 'function_call_output' &&
+      typeof output === 'string' &&
+      FAILED_COMMAND.test(output))
   return {
     type: 'tool-result',
     output: toolResultOutput(record?.content ?? record?.output ?? output),

@@ -109,6 +109,24 @@ describe('Codex legacy prompts with attached images', () => {
   )
 })
 
+it('reads a direct Codex command exit from the result header, never from stdout', () => {
+  const header = (code: number) =>
+    `Chunk ID: a3126f\nWall time: 0.0000 seconds\nProcess exited with code ${code}\nOriginal token count: 3\nOutput:\n`
+  const result = (output: string) =>
+    decodeCodexTranscriptLine(
+      responseItem({ type: 'function_call_output', call_id: 'cmd', output }),
+      'id'
+    )?.blocks[0]
+  const failure = `${header(7)}FAILED-7\n`
+  expect(result(failure)).toEqual({
+    type: 'tool-result',
+    callId: 'cmd',
+    output: failure,
+    isError: true
+  })
+  expect(result(header(0) + failure)).not.toHaveProperty('isError')
+})
+
 describe('Codex tools run from a script', () => {
   const lines = readFileSync(
     new URL('../../codex/__fixtures__/codex-rollout-a-0.162.1.jsonl', import.meta.url),
