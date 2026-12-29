@@ -47,12 +47,14 @@ import type { FileExplorerRowProps } from './FileExplorerRow'
 import {
   shouldShowCollapseFolderAction,
   shouldShowCopyFileAction,
+  shouldShowCopyRemoteUrlAction,
   shouldShowFindInFolderAction,
   shouldShowOpenInTerminalAction,
   shouldShowRemoteDownloadAction,
   shouldShowViewFileAction
 } from './file-explorer-row-action-visibility'
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
+import { FileExplorerRemoteUrlItem } from './FileExplorerRemoteUrlItem'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
 import { appStoreActions } from '@/store/actions'
 
@@ -80,7 +82,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'onRequestDelete'
   | 'onCollapseFolderSubtree'
   | 'onFindInFolder'
->
+> & { closeMenu: (() => void) | null; onMenuClosed?: () => void }
 
 export function FileExplorerRowContextMenu(
   props: FileExplorerRowContextMenuProps
@@ -89,7 +91,11 @@ export function FileExplorerRowContextMenu(
     <ContextMenuContent
       className="min-w-64"
       onPointerUpCapture={preventSecondaryMenuSelection}
-      onCloseAutoFocus={(e) => e.preventDefault()}
+      onCloseAutoFocus={(e) => {
+        e.preventDefault()
+        // Search can restore focus only after the closing portal releases it.
+        props.onMenuClosed?.()
+      }}
     >
       <FileExplorerRowActions {...props} />
     </ContextMenuContent>
@@ -98,6 +104,7 @@ export function FileExplorerRowContextMenu(
 
 // Search rows keep the menu shell mounted. Only a mounted portal needs actions and shortcuts.
 function FileExplorerRowActions({
+  closeMenu,
   node,
   isExpanded,
   deleteShortcutLabel,
@@ -213,6 +220,14 @@ function FileExplorerRowActions({
           <ContextMenuShortcut>{copyRelativePathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
+      {closeMenu && activeWorktreeId && shouldShowCopyRemoteUrlAction(node, selectionSize) && (
+        <FileExplorerRemoteUrlItem
+          key={JSON.stringify([activeWorktreeId, node.path])}
+          node={node}
+          worktreeId={activeWorktreeId}
+          closeMenu={closeMenu}
+        />
+      )}
       {!node.isDirectory && (
         <ContextMenuItem disabled={writesBlocked} onSelect={() => onDuplicate(node)}>
           <Files />
