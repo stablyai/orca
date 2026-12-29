@@ -1,16 +1,10 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import { tokenizeCustomCommandTemplate } from '../../../../../shared/source-control/ai/generation/commit-message-prompt'
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../../../shared/shell/launch/shell-argument-quoting'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
+import type { Translate } from '@/i18n/use-translate'
 
-// Reject oversized pasted overrides before tokenization.
-export const AGENT_DEFAULT_ENV_DRAFT_MAX_BYTES = 8 * 1024
+const AGENT_DEFAULT_ENV_DRAFT_MAX_BYTES = 8 * 1024
 
-export type AgentDefaultEnvDraftInvalidReason = 'too-large' | 'unclosed-quote'
-
-export type AgentDefaultEnvDraftParseResult = {
-  env: Record<string, string>
-  invalidReason: AgentDefaultEnvDraftInvalidReason | null
-}
+export type EnvironmentDraft = { previous: string | null; name: string; value: string }
 
 export function stringifyAgentDefaultEnvDraft(env: Record<string, string>): string {
   return Object.entries(env)
@@ -26,23 +20,42 @@ function quoteAgentDefaultEnvDraftWord(word: string): string {
   return word && !/[\s'"]/.test(word) ? word : quotePosixShellDoubleQuotedApostrophe(word)
 }
 
-export function parseAgentDefaultEnvDraft(value: string): AgentDefaultEnvDraftParseResult {
-  if (isClipboardTextByteLengthOverLimit(value, AGENT_DEFAULT_ENV_DRAFT_MAX_BYTES)) {
-    return { env: {}, invalidReason: 'too-large' }
+export function applyEnvironmentDraft(
+  values: Record<string, string>,
+  { previous, name, value }: EnvironmentDraft
+): Record<string, string> {
+  const next = { ...values }
+  if (previous !== null) {
+    delete next[previous]
   }
-  // Preserve unquoted Windows path separators as literal backslashes.
-  const tokenized = tokenizeCustomCommandTemplate(value, 'literal')
-  if (!tokenized.ok) {
-    return { env: {}, invalidReason: 'unclosed-quote' }
-  }
+  return { ...next, [name]: value }
+}
 
-  const env: Record<string, string> = {}
-  for (const pair of tokenized.tokens) {
-    const separatorIndex = pair.indexOf('=')
-    if (separatorIndex <= 0) {
-      continue
+export function environmentDraftError(
+  t: Translate,
+  draft: EnvironmentDraft,
+  names: readonly string[],
+  values?: Record<string, string>
+): string {
+  if (draft.name !== draft.previous) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(draft.name)) {
+      return t(
+        'settings.agents.invalidVariableName',
+        'Use letters, digits and underscores. Start with a letter or underscore.'
+      )
     }
-    env[pair.slice(0, separatorIndex)] = pair.slice(separatorIndex + 1)
+    if (names.includes(draft.name)) {
+      return t('settings.agents.duplicateVariableName', 'This name is already in use.')
+    }
   }
-  return { env, invalidReason: null }
+  if (values) {
+    const text = stringifyAgentDefaultEnvDraft(applyEnvironmentDraft(values, draft))
+    if (isClipboardTextByteLengthOverLimit(text, AGENT_DEFAULT_ENV_DRAFT_MAX_BYTES)) {
+      return t(
+        'auto.components.settings.AgentsPane.3f1bdf3cb4',
+        'Environment variables are too large to save safely.'
+      )
+    }
+  }
+  return ''
 }

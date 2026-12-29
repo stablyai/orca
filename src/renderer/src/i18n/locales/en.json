@@ -1783,7 +1783,6 @@
       "savedEnvironment": "Saved value · enter to replace",
       "newEnvironment": "Value",
       "removeEnvironment": "Remove",
-      "environmentUnclosedQuote": "Close the quote to save the environment.",
       "updateHost": "Update this server to edit its agent launch settings.",
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
       "saveFailed": "Couldn’t save agent settings. Check the host connection and try again.",
@@ -1875,7 +1874,11 @@
       "search": {
         "duration": "duration"
       },
-      "runtimeWhere": "Choose where Orca looks for agents and starts them."
+      "runtimeWhere": "Choose where Orca looks for agents and starts them.",
+      "duplicateVariableName": "This name is already in use.",
+      "invalidVariableName": "Use letters, digits and underscores. Start with a letter or underscore.",
+      "addVariable": "Add variable",
+      "variableNameLabel": "Name"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -10920,9 +10923,8 @@
           "13647f9f80": "Re-read your shell PATH and re-detect installed agents",
           "cfb3f35775": "Arguments",
           "6f99bf5dd0": "No default arguments",
-          "8fbe1f37c1": "Environment",
-          "2d133152fa": "No default environment",
-          "3f1bdf3cb4": "Environment text is too large to parse safely.",
+          "8fbe1f37c1": "Environment variables",
+          "3f1bdf3cb4": "Environment variables are too large to save safely.",
           "codexSessionSource": "Import Codex conversations from",
           "codexSessionSourceInfo": "About importing Codex conversations",
           "codexSessionSourceTooltip": "While history is shared across accounts, Orca copies this Codex home's conversations into ~/.codex so /resume lists them. Turns added in this folder after a conversation is copied don't reach the copy.",
