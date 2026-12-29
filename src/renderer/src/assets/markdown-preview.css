@@ -568,9 +568,13 @@
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
+.markdown-dark .markdown-body pre code,
+.markdown-light .markdown-body pre code {
+  background: none;
+}
+
 .markdown-body pre code {
   padding: 0;
-  background: none;
   border: none;
   font-size: inherit;
   border-radius: 0;
