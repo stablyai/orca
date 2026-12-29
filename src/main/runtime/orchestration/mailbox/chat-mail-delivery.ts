@@ -34,9 +34,9 @@ export function createChatMailDelivery(
     getCliCommand: chatOrcaCli,
     replyFollowUp: chatReplyFollowUp(host.service),
     reportItem: botItemOfReport(bots.botItems),
-    itemOwner: botItemOwnerOfMail(() => bots.bots.list()),
+    itemOwner: botItemOwnerOfMail(() => bots.records.list()),
     statusRule: (sessionId) =>
-      botChatWorkChoiceTexts(bots.bots, sessionId, () => orchestration.openedDb).questions
+      botChatWorkChoiceTexts(bots.records, sessionId, () => orchestration.openedDb).questions
         .agentStatus,
     conversationPlace: (sessionId, from) =>
       host.store ? chatMailPlace(host.store, sessionId, from) : null,

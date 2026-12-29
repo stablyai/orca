@@ -110,16 +110,3 @@ export function nativeChatReasoningHeadline(
     )
   }
 }
-
-/** English copy for clients without a translation catalog; desktop translates the same three. */
-const NATIVE_CHAT_REASONING_COPY = {
-  reasoning: 'Reasoning',
-  thought: 'Thought',
-  thoughtFor: (duration: string) => `Thought for ${duration}`
-} as const
-
-export function nativeChatReasoningHeadlineText(headline: NativeChatReasoningHeadline): string {
-  return headline.kind === 'thoughtFor'
-    ? NATIVE_CHAT_REASONING_COPY.thoughtFor(headline.duration)
-    : NATIVE_CHAT_REASONING_COPY[headline.kind]
-}

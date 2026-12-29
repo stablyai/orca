@@ -149,7 +149,7 @@ export function createSetActiveWorktree(
           activeWorkspaceKey: null,
           activeWorkspaceExecutionHostId: null,
           // Why: clearing/activating a worktree must dismiss the background-creation panel so the user isn't stranded on it.
-          activePendingCreationId: null
+          activePendingCreationId: options?.keepPendingCreation ? s.activePendingCreationId : null
         }
       }
 

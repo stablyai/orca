@@ -73,25 +73,31 @@ function slackThread({
   const bytes: Buffer[] = []
   const posts: ConnectorActionArgs[] = []
   const runtime = {
-    getRuntimeId: () => 'test-runtime',
-    parts: { browser: noClientBrowserPages },
-    bots: { enabled: () => true, list: () => [bot] },
-    getExternalConversationSeam: () => ({
-      replyTarget: () => ({
-        key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
-        bot: { kind: 'bot', botId: bot.id },
-        worktreeId,
-        turnId: 2
-      })
-    }),
-    getConnectorCloud: () => ({
-      cloudFeatures: () => new Set(['actions', 'files.direct', 'reply.files']),
-      reply: async (body: ConnectorReplyBody) => {
-        inline.push(body)
-        formatted.push(slackReplyBody(body))
-        return { ok: true, value: { status: 'posted' } }
-      }
-    })
+    parts: {
+      bots: {
+        getExternalConversationSeam: () => ({
+          replyTarget: () => ({
+            key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
+            bot: { kind: 'bot', botId: bot.id },
+            worktreeId,
+            turnId: 2
+          })
+        }),
+        getConnectorCloud: () => ({
+          cloudFeatures: () => new Set(['actions', 'files.direct', 'reply.files']),
+          reply: async (body: ConnectorReplyBody) => {
+            inline.push(body)
+            formatted.push(slackReplyBody(body))
+            return { ok: true, value: { status: 'posted' } }
+          }
+        }),
+        records: { enabled: () => true, list: () => [bot] }
+      },
+      host: {
+        getRuntimeId: () => 'test-runtime'
+      },
+      browser: noClientBrowserPages
+    }
   }
   const rpc = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply dispatcher reads only these runtime seams.

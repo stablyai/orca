@@ -29,7 +29,7 @@ export async function peerMailSendingAskers(
   }
   const acting = await readActingSender(
     runtime,
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     sessionCallerOf(orchestrationCaller)?.sessionId,
     {
       sender: orchestrationCallerIdentity(runtime, {

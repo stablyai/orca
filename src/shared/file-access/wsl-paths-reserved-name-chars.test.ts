@@ -5,7 +5,8 @@ import {
   toLinuxPath,
   toWindowsWslDrivePath,
   toWindowsWslPath,
-  toWindowsWslUncPath
+  toWindowsWslUncPath,
+  windowsDrivePathToLinux
 } from './wsl-paths'
 
 // What `ls` on \\wsl.localhost and on a drvfs folder shows for these Linux names (checked on WSL 2).
@@ -26,6 +27,7 @@ describe('Linux names with characters a Windows path cannot hold', () => {
     const windowsPath = toWindowsWslDrivePath('/mnt/c/work/a\\b c:d')
     expect(windowsPath).toBe('C:\\work\\a\uF05Cb c\uF03Ad')
     expect(toLinuxPath(windowsPath!)).toBe('/mnt/c/work/a\\b c:d')
+    expect(windowsDrivePathToLinux(windowsPath!, '/')).toBe('/c/work/a\\b c:d')
   })
 
   it('keeps paths outside a drvfs mount in the WSL namespace', () => {
