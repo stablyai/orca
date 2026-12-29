@@ -3,6 +3,7 @@ import type { ExtraProps } from 'react-markdown'
 import { useLocalImageSrc } from '../../document-images/useLocalImageSrc'
 import type { MarkdownCarouselImageContext } from '../../document-images/markdown-image-carousel-export'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
+import { markdownImageThemeOnly } from './markdown-theme-only-image'
 
 export type MarkdownPreviewImageContextValue = {
   imageContext: MarkdownCarouselImageContext
@@ -30,6 +31,7 @@ export function MarkdownPreviewImage({
   )
   return (
     <img
+      data-theme-only={markdownImageThemeOnly(src)}
       {...props}
       src={resolvedSrc}
       alt={alt ?? ''}
