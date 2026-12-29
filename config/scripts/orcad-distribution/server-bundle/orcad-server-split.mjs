@@ -152,6 +152,7 @@ export async function buildOrcadServerFiles({ root, entryPoint, outfile, options
     cwd: root,
     input: { 'orcad-server': join(root, entryPoint) },
     platform: 'node',
+    experimental: { onDemandWrapping: true },
     external: options.external,
     // Wrappers in parentheses make V8 compile every module at once.
     optimization: { pifeForModuleWrappers: false },

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { fstatSync, openSync, readFileSync, readSync } from 'node:fs'
 import Module from 'node:module'
 import { join } from 'node:path'
 import { ORCAD_SERVER_LATE_FILENAMES } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -28,19 +28,15 @@ function readAll(descriptor: number): Buffer {
 const matches = (source: Buffer, sha256: string): boolean =>
   createHash('sha256').update(source).digest('hex') === sha256
 
-/** True when every file has the bytes of this build; files that load later then stay open for `require`. */
+/** True when the files that load now have this build's bytes; the others stay open and are checked when they load. */
 export function holdOrcadServerFiles(directory: string, hashes: OrcadServerFileHashes): boolean {
   const held = new Map<string, { descriptor: number; sha256: string }>()
   for (const [filename, sha256] of Object.entries(hashes)) {
     const path = join(directory, filename)
-    const descriptor = openSync(path, 'r')
-    if (!matches(readAll(descriptor), sha256)) {
-      return false
-    }
     if ((ORCAD_SERVER_LATE_FILENAMES as readonly string[]).includes(filename)) {
-      held.set(path, { descriptor, sha256 })
-    } else {
-      closeSync(descriptor)
+      held.set(path, { descriptor: openSync(path, 'r'), sha256 })
+    } else if (!matches(readFileSync(path), sha256)) {
+      return false
     }
   }
   loadHeldFiles(directory, held)
