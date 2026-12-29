@@ -95,7 +95,7 @@ function listTextModels(
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>,
   sourceOverride?: SourceControlAiSettings
 ): Promise<ReadonlySet<string>> {
-  return discoverRuntimeCommitMessageModels(context, agent)
+  return discoverRuntimeCommitMessageModels(context, agent, { forTextGeneration: true })
     .then(async (result) => {
       const settings = useAppStore.getState().settings
       if (!result.success || !result.models.length || (!sourceOverride && !settings)) {
