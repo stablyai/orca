@@ -49,6 +49,7 @@ export type SessionWriteSubscriberDeps = Omit<
   onReady?: (controls: {
     flushNow: () => Promise<void>
     flushNowOrThrow: () => Promise<void>
+    resendUnkept: () => Promise<void>
     resumeAfterHold: () => void
     runHydration: (apply: () => void) => void
     runUnifiedTabBaselineUpdate: (apply: () => void) => void
@@ -281,6 +282,7 @@ export function createSessionWriteSubscriber({
   onReady?.({
     flushNow: runner.flushNow,
     flushNowOrThrow: runner.flushNowOrThrow,
+    resendUnkept: runner.resendUnkept,
     resumeAfterHold: runner.resumeAfterHold,
     runHydration,
     runUnifiedTabBaselineUpdate

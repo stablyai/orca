@@ -1,11 +1,11 @@
 // Shared drain runtime types, bounded state helpers, confirmation readback, and startup unlink reconciliation.
-import type { Bot } from '../../../shared/bot-types'
-import { formatBotItemNumber } from '../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { formatBotItemNumber } from '#shared/bots/items/bot-items'
 import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
-} from '../../../shared/connector-item-ask-contract'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
+} from '#shared/connector-item-ask-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'

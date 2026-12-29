@@ -1,4 +1,5 @@
 // @protected-copy: drawn inside the approval card's SecuritySurface.
+import { useContext } from 'react'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,6 +7,7 @@ import { isPlanApprovalSubject } from '../../../../../shared/agent-session/reque
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
+import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatUrlTarget } from './NativeChatUrlRequest'
 
@@ -21,6 +23,7 @@ export function NativeChatApprovalContext({
   neededPath,
   newerSubject,
   quiet,
+  roomy,
   joined,
   stacked,
   contentId,
@@ -33,6 +36,8 @@ export function NativeChatApprovalContext({
   /** The subject comes from a newer Orca, so only the card's cancel answers it. */
   newerSubject: boolean
   quiet: boolean
+  /** Has the space to set its parts apart. */
+  roomy: boolean
   joined: boolean
   stacked: boolean
   contentId: string
@@ -40,6 +45,7 @@ export function NativeChatApprovalContext({
   /** The request itself. */
   children: React.ReactNode
 }): React.JSX.Element {
+  const inSheet = useContext(NativeChatInSubagentSheet)
   const t = useTranslate()
   return (
     <div
@@ -47,27 +53,33 @@ export function NativeChatApprovalContext({
       id={contentId}
       data-native-chat-approval-content="true"
       tabIndex={0}
-      // The dock fit must leave two lines of the request in view (or all of it, if shorter).
-      data-native-chat-dock-floor-lines={stacked ? undefined : 2}
+      // Lines of the request the dock fit keeps in view (or all of it, if shorter): with a
+      // description above a padded command, fewer than five would hide the command being approved.
+      data-native-chat-dock-floor-lines={stacked ? undefined : roomy ? 5 : 2}
       className={cn(
         'min-h-0 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
         // Joined: the dock's frame scrolls, so the content never nests a scroller.
-        joined ? 'shrink-0' : 'max-h-72 shrink overflow-auto scrollbar-sleek',
-        // Quiet: under the title, as a folded row's lines sit under its own.
-        quiet ? 'space-y-1.5 pl-5 text-chat-foreground-faint' : 'space-y-2 text-muted-foreground'
+        joined
+          ? 'shrink-0'
+          : cn(
+              'shrink overflow-auto scrollbar-sleek scrollbar-sleek-persistent',
+              inSheet
+                ? // The sheet's prompt slot is half the pane: what the title and answers leave of it.
+                  roomy
+                  ? 'max-h-[clamp(calc(var(--spacing)*30),calc(50cqh-var(--spacing)*50),calc(var(--spacing)*96))]'
+                  : 'max-h-[clamp(calc(var(--spacing)*30),calc(50cqh-var(--spacing)*32),calc(var(--spacing)*72))]'
+                : roomy
+                  ? 'max-h-96'
+                  : 'max-h-72'
+            ),
+        roomy ? 'space-y-3' : 'space-y-2',
+        roomy ? 'has-[>p:first-child]:-mt-2.5' : 'has-[>p:first-child]:-mt-1',
+        quiet ? 'text-chat-foreground-faint' : 'text-muted-foreground'
       )}
     >
       {countdown ? <p className="tabular-nums">{countdown}</p> : null}
       {approval.description ? (
         <p className="whitespace-pre-wrap break-words">{approval.description}</p>
-      ) : null}
-      {approval.decisionReason ? (
-        <p className="whitespace-pre-wrap break-words">
-          <span className={cn('font-medium', quiet ? 'text-chat-foreground' : 'text-foreground')}>
-            {t('components.native-chat.approval.reason', 'Reason')}:{' '}
-          </span>
-          {approval.decisionReason}
-        </p>
       ) : null}
       {neededPath ? (
         <p className="break-words">
@@ -78,6 +90,14 @@ export function NativeChatApprovalContext({
         </p>
       ) : null}
       {children}
+      {approval.decisionReason ? (
+        <p className={cn('whitespace-pre-wrap break-words', roomy && 'text-xs')}>
+          <span className={cn('font-medium', quiet ? 'text-chat-foreground' : 'text-foreground')}>
+            {t('components.native-chat.approval.reason', 'Reason')}:{' '}
+          </span>
+          {approval.decisionReason}
+        </p>
+      ) : null}
       {newerSubject ? (
         <p data-native-chat-approval-needs-newer-orca="true" className="break-words">
           {t(
@@ -95,6 +115,7 @@ export function NativeChatApprovalRequest({
   approval,
   url,
   quietDetail,
+  roomy,
   quietDetailRef,
   quietOtherArgumentsRef,
   scrollContainerRef
@@ -103,6 +124,8 @@ export function NativeChatApprovalRequest({
   /** The page a sign-in request opens. */
   url: string | null
   quietDetail: ApprovalQuietDetail
+  /** Draws the detail in its own block. */
+  roomy: boolean
   quietDetailRef: ElementRef
   quietOtherArgumentsRef: ElementRef
   scrollContainerRef: ElementRef
@@ -129,7 +152,7 @@ export function NativeChatApprovalRequest({
   ) : url !== null ? (
     <NativeChatUrlTarget url={url} />
   ) : quietDetail.text !== null ? (
-    <>
+    <div className={cn('space-y-1', roomy && 'rounded-lg bg-foreground/5 px-3 py-2.5')}>
       <div
         ref={quietDetailRef}
         data-native-chat-approval-detail="true"
@@ -152,7 +175,7 @@ export function NativeChatApprovalRequest({
           {quietDetail.otherArguments}
         </div>
       ) : null}
-    </>
+    </div>
   ) : approval.detail ? (
     <NativeChatApprovalDetail detail={approval.detail} scrollContainerRef={scrollContainerRef} />
   ) : null

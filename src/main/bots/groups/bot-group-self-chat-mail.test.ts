@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-schema'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { startsBotGroupRequest } from '#shared/bots/groups/bot-group-schema'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { reserveGroupMailTurn } from './bot-group-peer-requests'
@@ -43,11 +43,17 @@ function open() {
     ]
   }
   const runtime = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    listAutomationRuns: () => [],
-    bots,
-    notifyBotGroupsChanged: () => {}
+    parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: bots
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      }
+    },
+    listAutomationRuns: () => []
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room reads only the runtime ports above.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)

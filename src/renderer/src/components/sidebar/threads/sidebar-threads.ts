@@ -25,6 +25,41 @@ import { createThreadOwnerChangeCheck } from './start-thread'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 
+export function workerThread(
+  thread: SidebarThread,
+  orchestration: ActivityThreadSnapshot['storeData']['runtimeAgentOrchestrationByPaneKey']
+) {
+  return Boolean(
+    orchestration[thread.paneKey] ||
+    thread.paneEntry?.orchestration ||
+    thread.currentAgentEntry?.orchestration ||
+    thread.latestEvent?.entry.orchestration ||
+    thread.events.some((event) => event.entry.orchestration)
+  )
+}
+
+export function visibleThread(
+  thread: SidebarThread,
+  store: ActivityThreadSnapshot['storeData'],
+  isBotWorkspace: (workspace: Worktree) => boolean
+) {
+  return (
+    !thread.worktree.isArchived &&
+    !thread.worktree.botOwner &&
+    !thread.worktree.orchestrationProvenance &&
+    !isBotWorkspace(thread.worktree) &&
+    !workerThread(thread, store.runtimeAgentOrchestrationByPaneKey)
+  )
+}
+
+export function representedThread(thread: SidebarThread, owners: ReadonlyMap<string, string>) {
+  return (
+    chatPaneKeySessionId(thread.paneKey) ||
+    thread.currentAgentState ||
+    owners.get(thread.tab.id) === thread.worktree.id
+  )
+}
+
 // Activity starts at the first status event. Keep new chats and launched CLIs reachable before then.
 export function sidebarThreads(
   { allThreads, storeData }: ActivityThreadSnapshot,
@@ -33,12 +68,7 @@ export function sidebarThreads(
   isBotWorkspace: (workspace: Worktree) => boolean
 ) {
   const owners = getTerminalTabOwners(storeData.tabsByWorktree)
-  const threads: SidebarThread[] = allThreads.filter(
-    (thread) =>
-      chatPaneKeySessionId(thread.paneKey) ||
-      thread.currentAgentState ||
-      owners.get(thread.tab.id) === thread.worktree.id
-  )
+  const threads: SidebarThread[] = allThreads.filter((thread) => representedThread(thread, owners))
   const represented = new Set(threads.map((thread) => thread.tab.id))
   const keys = new Set(threads.map((thread) => thread.paneKey))
   function add(
@@ -157,18 +187,7 @@ export function sidebarThreads(
   }
   // Filter after merging so a hidden agent cannot reappear as its tab's startup row.
   return threads
-    .filter(
-      (thread) =>
-        !thread.worktree.isArchived &&
-        !thread.worktree.botOwner &&
-        !thread.worktree.orchestrationProvenance &&
-        !isBotWorkspace(thread.worktree) &&
-        !orchestration[thread.paneKey] &&
-        !thread.paneEntry?.orchestration &&
-        !thread.currentAgentEntry?.orchestration &&
-        !thread.latestEvent?.entry.orchestration &&
-        !thread.events.some((event) => event.entry.orchestration)
-    )
+    .filter((thread) => visibleThread(thread, storeData, isBotWorkspace))
     .sort((a, b) => b.latestTimestamp - a.latestTimestamp)
 }
 

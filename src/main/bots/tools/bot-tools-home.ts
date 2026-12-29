@@ -1,4 +1,4 @@
-import type { BotAgent } from '../../../shared/bot-types'
+import type { BotAgent } from '#shared/bot-types'
 
 export type BotToolsFolder = {
   /** The relay grant's owner: the bot, or the host list's reserved owner. */

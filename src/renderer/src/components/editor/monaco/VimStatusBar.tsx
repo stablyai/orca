@@ -1,7 +1,7 @@
 import { useContext, useImperativeHandle, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getModelText } from '../model-lifetime/buffer-text/monaco-model-file-text'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import { EditableMonacoContext } from './editable-monaco-context'
 
 const loadVim = () => import('./attach-vim')

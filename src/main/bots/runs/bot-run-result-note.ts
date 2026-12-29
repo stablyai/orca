@@ -1,35 +1,35 @@
 // An automation run's result as a note in its bot's Chat: the person sees it, the bot reads it later.
 
-import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { AutomationBotTarget } from '../../../shared/automations/automation-definition'
-import { hasAutomationSchedule } from '../../../shared/automation-event-triggers'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import {
   automationResultNoteBody,
   automationResultNoteClientMessageId,
   makeAutomationResultNote,
   type AutomationResultNote
-} from '../../../shared/bots/automations/bot-automation-result-note'
+} from '#shared/bots/automations/bot-automation-result-note'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { requireStructuredHost, type runtimeBotChats } from '../chats/bot-chat-session'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotRunResult } from './bot-run-results'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
-import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   cloudConversation,
   type ConnectorTurnFor
-} from '../../../shared/connectors/connector-cloud-contract'
-import { ANSWERED_TOGETHER_NOTICE } from '../../../shared/automations/history/automation-run-answered-together'
+} from '#shared/connectors/connector-cloud-contract'
+import { ANSWERED_TOGETHER_NOTICE } from '#shared/automations/history/automation-run-answered-together'
 import {
   hostNotSignedIn,
   serverSignInSteps,
   type OrcaSignInServer
-} from '../../../shared/bots/hosts/host-orca-sign-in'
+} from '#shared/bots/hosts/host-orca-sign-in'
 import type { BotRunUnavailable } from './bot-run-turn-watch'
 import type { ConversationKey } from '../../external-conversations/external-conversation-types'
 import { localReplyAccount } from '../../external-conversations/local-connector-replies'
@@ -157,7 +157,7 @@ export function runtimeReplyInThread(
     }
     const cloud = cloudConversation(conversation)
     return cloud
-      ? (runtime
+      ? (runtime.parts.bots
           .getConnectorCloud()
           ?.reply({ replyId, conversation: cloud, turnId: Date.now(), text, turnFor }) ?? null)
       : null

@@ -1,6 +1,6 @@
 /** Drop hidden renderer delivery after model ingestion; reveal restores a snapshot, while sidecar interest keeps raw bytes flowing. */
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { HIDDEN_OUTPUT_ACTIVITY_NOTICE_INTERVAL_MS } from '../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { HIDDEN_OUTPUT_ACTIVITY_NOTICE_INTERVAL_MS } from '#shared/terminal/replay/pty-model-restore-marker'
 import { _resetPtyEscapeBoundaryForTest, clearPtyEscapeBoundary } from './pty-escape-boundary'
 import {
   appendHiddenPtyTail,

@@ -27,11 +27,15 @@ import { readThreadMute } from '../../../../external-conversations/external-conv
 import type { ConversationKey } from '../../../../external-conversations/external-conversation-types'
 import { defineMethod } from '../../core'
 import { ConnectorActError } from './connector-act'
-import { leaveThreadCloudFeature } from '../../../../../shared/connector-cloud-features'
+import {
+  isLeaveThreadCloudSource,
+  leaveThreadCloudFeature
+} from '../../../../../shared/connector-cloud-features'
 import {
   LEAVE_THREAD_REFUSALS,
   LEAVE_THREAD_UNCONFIRMED
 } from '../../../../../shared/connectors/connector-leave-thread-copy'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const {
   not_a_thread: NOT_A_THREAD,
@@ -46,9 +50,11 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
   share: 'not-shared',
   callers: { phone: 'refused', teammate: 'refused' },
   params: ConnectorLeaveThread,
-  handler: async ({ sessionId }, context) => {
+  handler: async ({ sessionId }, context): Promise<RpcResultByMethod['connector.leaveThread']> => {
     const { runtime } = context
-    const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+    const bot = runtime.parts.bots.records.enabled()
+      ? botOfSession(runtime.parts.bots.records, sessionId)
+      : null
     // Only the chat itself, as Orca verified the caller: never one chat leaving for another.
     const caller = sessionCallerOf(context.orchestrationCaller)?.sessionId
     if (!bot || caller === undefined || !sameSession(caller, sessionId)) {
@@ -57,19 +63,19 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
         "This isn't a bot's chat: only a bot can leave a thread it follows."
       )
     }
-    if (runtime.lookAround.botOfTidyUp(sessionId)) {
+    if (runtime.parts.bots.lookAround.botOfTidyUp(sessionId)) {
       throw new ConnectorActError('look_around_reads_only', REPLY_ONLY_REFUSAL)
     }
-    if (runtime.lookAround.botOfLook(sessionId)) {
+    if (runtime.parts.bots.lookAround.botOfLook(sessionId)) {
       throw new ConnectorActError('look_around_reads_only', LOOK_AROUND_REFUSAL)
     }
-    const seam = runtime.getExternalConversationSeam()
+    const seam = runtime.parts.bots.getExternalConversationSeam()
     const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
     const key = target?.key
     if (!seam || !key) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)
     }
-    const store = runtime.requireStore()
+    const store = runtime.parts.host.requireStore()
     const thread = readThreadMute(store, key)
     const slackPlace =
       key.source === 'slack'
@@ -82,14 +88,19 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
         : key.source === 'discord'
           ? parseDiscordGuildThread(key) !== null
           : key.source === 'lark'
-            ? isKnownLarkGroupThread(key, runtime.larkHost?.stateStore)
-            : key.source === 'telegram' && isTelegramGroupThread(key)
+            ? isKnownLarkGroupThread(key, runtime.parts.bots.larkHost?.stateStore)
+            : key.source === 'teams'
+              ? typeof thread === 'object' && thread?.teamsChannel === true
+              : key.source === 'telegram' && isTelegramGroupThread(key)
     if (!allowedThread || !thread || thread === 'not_bot' || thread.botId !== bot.id) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)
     }
     if (
-      (key.source === 'slack' || key.source === 'discord') &&
-      !runtime.getConnectorCloud()?.cloudFeatures()?.has(leaveThreadCloudFeature(key.source))
+      isLeaveThreadCloudSource(key.source) &&
+      !runtime.parts.bots
+        .getConnectorCloud()
+        ?.cloudFeatures()
+        ?.has(leaveThreadCloudFeature(key.source))
     ) {
       throw new ConnectorActError('leave_unavailable', LEAVE_THREAD_REFUSALS.leave_unavailable)
     }
@@ -191,7 +202,7 @@ function leaveFrom(
       }
       await save.saving
       if (key.source === 'slack') {
-        void runtime.botItems?.slackDrain?.onUnlinked(key)
+        void runtime.parts.bots.botItems?.slackDrain?.onUnlinked(key)
       }
     } catch (error) {
       console.warn('[connectors] could not save that a bot left its thread', error)

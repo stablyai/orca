@@ -2,15 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
-import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type * as fallbackCooldowns from '../../../shared/settings/account-fallback-cooldowns'
-import { automaticAccountSwitchAttemptSchema } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type * as fallbackCooldowns from '#shared/settings/account-fallback-cooldowns'
+import { automaticAccountSwitchAttemptSchema } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { makeCodexAccounts, makeReading } from './automatic-switch.test-fixture'
 import { resolveNextHostAccount } from './next-account-resolution'
 
 // Renewal is switched off, so the report has to notice a stale mark by itself.
-vi.mock('../../../shared/settings/account-fallback-cooldowns', async (original) => ({
+vi.mock('#shared/settings/account-fallback-cooldowns', async (original) => ({
   ...(await original<typeof fallbackCooldowns>()),
   effectiveProviderCooldowns: (s: { accountCooldowns?: { codex?: object } }) =>
     s.accountCooldowns?.codex

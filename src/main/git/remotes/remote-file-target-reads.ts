@@ -57,7 +57,8 @@ export async function readHostedRemotes(
   git: DeadlineGit,
   repoPath: string,
   options: LocalGitExecOptions,
-  urls: ReadonlyMap<string, string>
+  urls: ReadonlyMap<string, string>,
+  authBatch: GitHubHostAuthBatch
 ): Promise<Map<string, HostedRemote>> {
   const hostedRemotes = new Map<string, HostedRemote>()
   for (const [remote, url] of urls) {
@@ -66,9 +67,8 @@ export async function readHostedRemotes(
       hostedRemotes.set(remote, hosted)
     }
   }
-  // Public forges never pay for the gh sign-in probe.
+  // With a public forge, defer gh until an unresolved remote could win.
   if (hostedRemotes.size === 0) {
-    const authBatch: GitHubHostAuthBatch = new Map()
     for (const [remote, url] of urls) {
       git.checkpoint()
       const enterprise = await git.waitFor(

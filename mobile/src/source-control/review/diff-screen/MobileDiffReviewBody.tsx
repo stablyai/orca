@@ -7,6 +7,7 @@ import {
   MobileOfflineState,
   MobileStateView
 } from '../../../components/feedback/MobileStateView'
+import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { MobileDiffReviewLines, type LineRange } from './MobileDiffReviewLines'
@@ -105,15 +106,17 @@ export function MobileDiffReviewBody({
     )
   }
   if (filteredCount === 0) {
+    const readError = filter === 'branch' ? undefined : mobileStatusReadError(screenState.status)
     const branchError =
       filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
-    if (branchError) {
+    const loadError = readError || branchError
+    if (loadError) {
       return offline ? (
         <MobileOfflineState onReconnect={onRetry} />
       ) : (
         <MobileLoadErrorState
           title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
-          error={branchError}
+          error={loadError}
           onRetry={onRetry}
         />
       )

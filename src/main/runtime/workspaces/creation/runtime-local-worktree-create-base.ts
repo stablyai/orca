@@ -8,6 +8,7 @@ import {
 import type { VerifiedWorktreeBase } from '../../../git/worktrees/worktree-operation-options'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { resolveRemoteOnlyBase } from '../../repositories/remote-tracking-base-resolution'
+import { missingRemoteTrackingBaseError } from '../../repositories/runtime-remote-tracking-base-fetch'
 import type {
   RemoteFetchResult,
   RemoteTrackingBase
@@ -137,11 +138,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
         baseFallback: { requestedRef: remoteTrackingBase.base, localRef: remoteTrackingBase.branch }
       }
     }
-    throw new Error(
-      !refresh.ok
-        ? `Could not refresh base ref "${baseBranch}" from "${remoteTrackingBase.remote}". Check your network and try again.`
-        : `Base ref "${baseBranch}" was not found after fetching.`
-    )
+    throw missingRemoteTrackingBaseError(refresh, baseBranch, remoteTrackingBase.remote)
   }
   if (!trackingRefPresentAfterRefresh) {
     throw new Error(`Base ref "${baseBranch}" was not found after fetching.`)
@@ -154,7 +151,7 @@ export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
   repoPath: string
   base: RuntimeLocalWorktreeCreateBase
   remoteTrackingBase: RemoteTrackingBase
-  refreshOk: boolean
+  refresh: RemoteFetchResult
   allowLocalBaseFallback?: boolean
   localWorktreeGitOptions: LocalGitExecOptions
 }): Promise<boolean> {
@@ -162,7 +159,7 @@ export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
     repoPath,
     base,
     remoteTrackingBase,
-    refreshOk,
+    refresh,
     allowLocalBaseFallback,
     localWorktreeGitOptions
   } = args
@@ -200,9 +197,5 @@ export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
       return true
     }
   }
-  throw new Error(
-    !refreshOk
-      ? `Could not refresh base ref "${base.baseBranch}" from "${remoteTrackingBase.remote}". Check your network and try again.`
-      : `Base ref "${base.baseBranch}" was not found after fetching.`
-  )
+  throw missingRemoteTrackingBaseError(refresh, base.baseBranch, remoteTrackingBase.remote)
 }

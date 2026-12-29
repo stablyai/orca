@@ -4,11 +4,11 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { wslMoveDriveLettersInUse } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
 import { readGuestWorktrees } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-guest-worktrees'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { workspaceIdsNamedByPartition } from '../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { workspaceIdsNamedByPartition } from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
 import { windowsGitWorktreeVerdict } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-windows-git-worktrees'
-import type { WslMappedDrive } from '../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   classifyWslMappedDrive,
   readWslMappedDriveShareNow,

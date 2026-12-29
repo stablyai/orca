@@ -48,6 +48,10 @@ export function foldComparableGitLabHost(host: string): string {
   return normalizeGitLabRemoteHost(foldWwwHostAlias(host))
 }
 
+export function foldComparableBitbucketHost(host: string): string {
+  return normalizeBitbucketRemoteHost(foldWwwHostAlias(host))
+}
+
 /** Dotless hosts are unresolved OpenSSH Host aliases; remote -v cannot expand ~/.ssh/config, so mismatches remain unknown. */
 export function isUnresolvedSshHostAlias(host: string): boolean {
   return !normalizeRemoteHost(host).includes('.')

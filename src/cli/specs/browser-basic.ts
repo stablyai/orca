@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
 import { withBrowserPageTarget } from './browser-page-target'
 import { BROWSER_IDENTITY_SPECS } from './browser-identity'
 import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser/automation/browser-wait-timeout'
@@ -115,7 +116,12 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['eval']],
     summary: 'Evaluate JavaScript in the browser page context',
     usage: 'orca browser eval --expression <js> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'expression', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'expression', 'worktree'],
+    notes: [
+      `On desktop, --json keeps result.result as text and adds result.value for serializable values up to ${TOOL_OUTPUT_MAX_CHARS} characters.`,
+      'When value is absent, parse result.result only when result.resultEncoding is "json". Older desktops and non-JSON values such as undefined have no encoding.',
+      'Headless servers return native values such as false and 42 in result.result.'
+    ]
   },
   {
     path: ['browser', 'wait'],
@@ -238,14 +244,14 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['tab', 'show']],
     summary: 'Show one browser tab by page id',
     usage: 'orca browser tab show --page <id> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
     path: ['browser', 'tab', 'annotations'],
     retiredPaths: [['tab', 'annotations']],
     summary: "Show the notes the user left on a browser tab and hasn't sent yet",
     usage: 'orca browser tab annotations [--page <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
     path: ['browser', 'tab', 'current'],
@@ -260,7 +266,7 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     summary: 'Switch the active browser tab',
     usage:
       'orca browser tab switch (--index <n> | --page <id>) [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'index', 'page', 'worktree', 'focus']
+    allowedFlags: [...GLOBAL_FLAGS, 'index', 'worktree', 'focus']
   },
   {
     path: ['browser', 'tab', 'create'],

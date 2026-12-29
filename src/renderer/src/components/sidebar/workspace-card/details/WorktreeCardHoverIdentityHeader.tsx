@@ -25,11 +25,8 @@ export function WorktreeCardHoverIdentityHeader({
 }: WorktreeCardHoverIdentityHeaderProps): React.JSX.Element | null {
   const branchIdentity = branchName ? (
     <div
-      className={cn(
-        // The hover panel must reveal full branch names, so wrap instead of truncating.
-        'break-words font-mono text-[11px] leading-snug text-muted-foreground',
-        identityOrder === 'workspace-first' && 'mt-1'
-      )}
+      // The hover panel must reveal full branch names, so wrap instead of truncating.
+      className="break-words font-mono text-[11px] leading-snug text-muted-foreground not-first:mt-1"
     >
       {branchName}
     </div>

@@ -29,7 +29,10 @@ export function handleTerminalWorkspaceEditorShortcut({
     const target = event.target as HTMLElement | null
     const inEditor =
       target?.closest('.monaco-editor, [contenteditable]') !== null ||
-      target?.closest('textarea:not(.xterm-helper-textarea), input') !== null
+      // Find and filter fields of an editor have no save of their own.
+      target?.closest(
+        'textarea:not(.xterm-helper-textarea), input:not(.rich-markdown-search-input, .markdown-preview-search-input, [data-csv-editor] input)'
+      ) !== null
     if (!inEditor) {
       const state = useAppStore.getState()
       const requestedFileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)

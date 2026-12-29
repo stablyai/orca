@@ -1,6 +1,7 @@
 import {
   isSshReconnectOwnedTerminalError,
   shouldOfferDaemonRestart,
+  isUnansweringDaemonError,
   isExplainedTerminalError,
   isRemoteTerminalClosedError,
   isPaneOwnerRecoveryError,
@@ -70,7 +71,10 @@ export function TerminalErrorToast({
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.
   const showClientEnvironment = paneOnClient && !hostState
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
-  const showDaemonRestart = !hostState && onRestartDaemon && shouldOfferDaemonRestart(error)
+  const showDaemonRestart =
+    !hostState &&
+    onRestartDaemon &&
+    (shouldOfferDaemonRestart(error) || (paneOnClient && isUnansweringDaemonError(error)))
   // Restart cannot recover a session after its owning daemon exits.
   const showIssueLink =
     !hostState &&
@@ -236,7 +240,7 @@ export function TerminalErrorToast({
                   'auto.components.terminal.pane.TerminalErrorToast.retryRunningElsewhere',
                   'This agent session is already running in another tab.'
                 )
-              : isPaneOwnerUnaskedDaemonError(error)
+              : retryResult === 'held' && isPaneOwnerUnaskedDaemonError(error)
                 ? t(
                     'auto.components.terminal.pane.TerminalErrorToast.retryStillHeld',
                     'Still held. Quit and reopen Orca.'

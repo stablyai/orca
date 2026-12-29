@@ -1,19 +1,13 @@
 // Request access asks for this host's bots, answered on the host as the desktop's Orca account, for any paired client.
-import type { Bot } from '../../../shared/bot-types'
-import {
-  botTakesAccessRequest,
-  grantAccessRequest
-} from '../../../shared/bots/access/bot-access-request'
+import type { Bot } from '#shared/bot-types'
+import { botTakesAccessRequest, grantAccessRequest } from '#shared/bots/access/bot-access-request'
 import type {
   BotAccessDecision,
   BotAccessRedeemOutcome,
   ConnectorAccessRequest
-} from '../../../shared/connector-bot-access-contract'
-import {
-  BOT_SLACK_DESKTOP_ERRORS,
-  type BotSlackResult
-} from '../../../shared/connector-bot-slack-contract'
-import type { BotUpdateParams } from '../../../shared/rpc-contract/bots-params'
+} from '#shared/connector-bot-access-contract'
+import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { withBotsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 
@@ -26,18 +20,22 @@ export type BotAccessHostDeps = {
 
 /** The runtime the desktop window and paired clients share. */
 export type BotAccessRuntime = {
-  bots: {
-    list: () => readonly Bot[]
-    update: (botId: string, edit: (bot: Bot) => BotUpdateParams['updates']) => Promise<Bot>
+  parts: {
+    bots: {
+      records: {
+        list: () => readonly Bot[]
+        update: (botId: string, edit: (bot: Bot) => BotUpdateParams['updates']) => Promise<Bot>
+      }
+      getConnectorCloud: () => Pick<ConnectorCloud, 'call'> | null
+    }
   }
-  getConnectorCloud: () => Pick<ConnectorCloud, 'call'> | null
 }
 
 export function botAccessHost(runtime: BotAccessRuntime): BotAccessHostDeps {
   return {
-    bots: () => runtime.bots.list(),
-    cloud: () => runtime.getConnectorCloud(),
-    updateBot: (botId, edit) => runtime.bots.update(botId, edit)
+    bots: () => runtime.parts.bots.records.list(),
+    cloud: () => runtime.parts.bots.getConnectorCloud(),
+    updateBot: (botId, edit) => runtime.parts.bots.records.update(botId, edit)
   }
 }
 

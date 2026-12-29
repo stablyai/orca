@@ -1,8 +1,8 @@
 // Guards #69242 (STA-28505): switching a bot's agent updates following automations in one batched write, flush, and publish.
 import { describe, expect, it } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   updateAutomation,
   updateAutomations
@@ -103,7 +103,7 @@ function createRuntimeHarness(initialBots: Bot[], initialAutomations: Automation
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeNotifier subset for automation publish counting.
-  runtime.setNotifier(notifier as never)
+  runtime.parts.window.setNotifier(notifier as never)
 
   return {
     runtime,
@@ -163,7 +163,7 @@ describe('bot automation agent sync', () => {
       [...following, explicitSetup, otherBotAuto, projectAuto]
     )
 
-    await harness.runtime.bots.update(scout.id, { agent: 'codex' })
+    await harness.runtime.parts.bots.records.update(scout.id, { agent: 'codex' })
     await harness.firstPublish
     await Promise.resolve()
 

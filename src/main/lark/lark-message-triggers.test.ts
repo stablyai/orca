@@ -198,6 +198,7 @@ describe('Feishu/Lark messages that start automations', () => {
       automation('elsewhere', { in: [`lark:${APP_SCOUT}:oc_other`] }),
       automation('from-sam', { from: [person('ou_member_sam')] }),
       automation('not-lin', { exceptFrom: [person('ou_teammate_lin')] }),
+      automation('not-lin-in-pip', { exceptFrom: [person('ou_lin_pip', APP_PIP)] }),
       automation('any')
     ])
     await say('the DEPLOY failed')
@@ -271,7 +272,13 @@ it('saves no rule that could never start: one on replies, or on people of anothe
   const { service, bots } = await setUp([])
   const bot = bots[0]!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host is read.
-  const runtime = { larkHost: service } as unknown as Parameters<typeof larkTriggerRef>[0]
+  const runtime = {
+    parts: {
+      bots: {
+        larkHost: service
+      }
+    }
+  } as unknown as Parameters<typeof larkTriggerRef>[0]
   await expect(larkTriggerRef(runtime, bot, 'person', `${GROUP}:omt_1`)).rejects.toThrow(
     'take people'
   )

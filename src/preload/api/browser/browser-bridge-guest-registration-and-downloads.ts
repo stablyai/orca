@@ -3,6 +3,7 @@ import { browserGuestDiscardApi } from './browser-bridge-guest-discard'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
 import { ipcRenderer } from 'electron'
+import { trackClipboardWrite } from '../clipboard-write-revision'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type {
@@ -113,7 +114,7 @@ export const browserGuestRegistrationAndDownloadsApi = {
   copyImageAt: (args: {
     browserPageId: string
     point: { x: number; y: number }
-  }): Promise<boolean> => ipcRenderer.invoke('browser:copyImageAt', args),
+  }): Promise<boolean> => trackClipboardWrite(ipcRenderer.invoke('browser:copyImageAt', args)),
   insertDictationText: (args: { browserPageId: string; text: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:insertDictationText', args),
   setViewportOverride: (args: {

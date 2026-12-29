@@ -1,6 +1,6 @@
 // Everyone in one Feishu/Lark chat, people and bots, by the open_id this app sees: cached per chat.
-import { BoundedMap } from '../../shared/collections/bounded-map'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   asLarkRecord,
   asLarkString,

@@ -1,4 +1,4 @@
-import type { DirectSshAuthority } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { DirectSshAuthority } from '#shared/remote-runtime/ssh/ssh-types'
 import { getSshTargetRegistryStore } from '../targets/ssh-target-registry'
 import { clearSshHostServerStatus } from '../host-server/ssh-host-server-status'
 import { isSshConnectionSolelyOwnedBy } from '../connection/ssh-connection-attribution'
@@ -11,11 +11,11 @@ import {
 import { connectionManager, persistedStore, portForwardManager } from './ssh-application-context'
 import { broadcastSshTargetRemoved } from './ssh-renderer-broadcast'
 import { sshDesktopHost } from './ssh-desktop-host'
-import { clearHostSettingOverride } from '../../../shared/execution-host/host-setting-overrides'
-import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { clearHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { runTargetLifecycle } from '../targets/ssh-target-lifecycle-queue'
 import { forgetPortForwardRestoreState } from '../port-forwarding/ssh-managed-port-forward-restore'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   forgetLegacyRelayTarget,
   stopLegacyRelayBridge

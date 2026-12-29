@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 
 const timestamp = lazyZodSchema(() => z.number().int().positive().max(Number.MAX_SAFE_INTEGER))

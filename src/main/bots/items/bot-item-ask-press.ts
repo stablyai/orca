@@ -1,16 +1,16 @@
 // Deterministic admission for legacy Slack item-card choice presses and shared actor attribution.
 import { createHash } from 'node:crypto'
-import { slackMembersOf, type Bot } from '../../../shared/bot-types'
+import { slackMembersOf, type Bot } from '#shared/bot-types'
 import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '#shared/bots/chats/bot-home-of'
 import { botItemQuestionShape, botItemQuickReplyText } from '#shared/bots/items/bot-item-ask'
-import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
+import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import {
   cloudConversation,
   type ConnectorAsker,
   type ConnectorChoiceRef,
   type ConnectorCloudFeature
-} from '../../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { slackActionArgs } from '../../connector-cloud/connector-slack-text'
 import type { Delivery } from '../../external-conversations/external-conversation-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -294,7 +294,7 @@ async function admitBotItemAskPress(
 
 export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskPressDeps {
   const origin = originRt.runtimeBotItemQuestionOrigin(runtime)
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   return {
     linkOfChat: origin.linkOfChat,
     act: origin.act,
@@ -306,12 +306,12 @@ export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskP
     itemSlackOrigin: (uid) => store.itemSlackOrigin(uid),
     ownerCommentByRequest: (uid, requestId) => store.ownerCommentByRequest(uid, requestId),
     ownerComment: (...args) => store.ownerComment(...args),
-    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
-    hostAccountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
+    bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
+    hostAccountId: () => runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: fmt.resolveBotItemRuntimeHostId,
-    changed: (items) => runtime.botItems.changed(items),
+    changed: (items) => runtime.parts.bots.botItems.changed(items),
     sendOwedMail: () => {
-      void runtime.botItems
+      void runtime.parts.bots.botItems
         .sendOwedMail()
         .catch((error: unknown) => console.warn('[bots] items: mailing a comment failed', error))
     }

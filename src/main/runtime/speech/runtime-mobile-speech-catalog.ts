@@ -1,3 +1,4 @@
+import type { OpenAiSpeechKeyStatus } from '#shared/rpc-contract/speech/speech-rpc-results'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 import { stopAfterSilenceSeconds } from '../../../shared/speech/dictation/dictation-silence-stop'
 import type {
@@ -35,12 +36,6 @@ import {
   hasOpenAiSpeechApiKey
 } from '../../speech/openai-api-key-store'
 import { saveVerifiedOpenAiSpeechApiKey } from '../../speech/openai-api-key-verification'
-import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
-
-export type OpenAiSpeechKeyStatus = {
-  configured: boolean
-  protection: SecretAtRestProtection | null
-}
 
 // The catalog default keeps the tag while it hears the language; otherwise the tag goes to one that does.
 function recommendedSpeechModelId(

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
   CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
-} from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+} from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { readClaudeFolderLoginAsync } from './claude-account-folder'
 
 const { spawnProcess, resolveClaudeCommand, readExitCode } = vi.hoisted(() => ({

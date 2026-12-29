@@ -6,7 +6,7 @@
 import { ITerminal } from 'browser/Types';
 import { CellColorResolver } from './CellColorResolver';
 import { acquireTextureAtlas, removeTerminalFromCache, retireTerminalAtlas } from './CharAtlasCache';
-import { CursorBlinkStateManager } from './CursorBlinkStateManager';
+import { CursorBlinkStateManager } from 'browser/renderer/shared/CursorBlinkStateManager';
 import { observeDevicePixelDimensions } from './DevicePixelObserver';
 import { IRenderDimensions, IRenderer, IRequestRedrawEvent } from 'browser/renderer/shared/Types';
 import { ICharSizeService, ICharacterJoinerService, ICoreBrowserService, IThemeService } from 'browser/services/Services';
@@ -34,7 +34,7 @@ const enum Constants {
 
 export class WebglRenderer extends Disposable implements IRenderer {
   private _renderLayers: IRenderLayer[];
-  private _cursorBlinkStateManager: MutableDisposable<CursorBlinkStateManager> = this._register(new MutableDisposable());
+  private _cursorBlinkStateManager: CursorBlinkStateManager;
   private _textBlinkStateManager: TextBlinkStateManager;
   private _charAtlasDisposable = this._register(new MutableDisposable());
   private _charAtlas: ITextureAtlas | undefined;
@@ -111,7 +111,13 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this.dimensions = createRenderDimensions();
     this._devicePixelRatio = this._coreBrowserService.dpr;
     this._updateDimensions();
-    this._updateCursorBlink();
+    this._cursorBlinkStateManager = this._register(new CursorBlinkStateManager(
+      () => this._requestRedrawCursor(),
+      600,
+      this._coreBrowserService,
+      this._coreService,
+      this._terminal.element!
+    ));
     this._register(_optionsService.onOptionChange(() => this._handleOptionsChanged()));
     this._textBlinkStateManager = this._register(new TextBlinkStateManager(
       () => this._requestRedrawViewport(),
@@ -156,8 +162,6 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this._register(this._coreBrowserService.onWindowChange(w => {
       this._observerDisposable.value = observeDevicePixelDimensions(this._canvas, w, (w, h) => this._setCanvasDevicePixelDimensions(w, h));
     }));
-
-    this._register(addDisposableListener(this._coreBrowserService.mainDocument, 'mousedown', () => this._cursorBlinkStateManager.value?.restartBlinkAnimation()));
 
     this._core.screenElement!.appendChild(this._canvas);
 
@@ -248,7 +252,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
     for (const l of this._renderLayers) {
       l.handleBlur(this._terminal);
     }
-    this._cursorBlinkStateManager.value?.pause();
+    this._cursorBlinkStateManager.setFocused(false);
     // Request a redraw for active/inactive selection background
     this._requestRedrawViewport();
   }
@@ -257,12 +261,13 @@ export class WebglRenderer extends Disposable implements IRenderer {
     for (const l of this._renderLayers) {
       l.handleFocus(this._terminal);
     }
-    this._cursorBlinkStateManager.value?.resume();
+    this._cursorBlinkStateManager.setFocused(true);
     // Request a redraw for active/inactive selection background
     this._requestRedrawViewport();
   }
 
   public handleViewportVisibilityChange(isVisible: boolean): void {
+    this._cursorBlinkStateManager.setViewportVisible(isVisible);
     this._textBlinkStateManager.setViewportVisible(isVisible);
   }
 
@@ -278,13 +283,13 @@ export class WebglRenderer extends Disposable implements IRenderer {
     for (const l of this._renderLayers) {
       l.handleCursorMove(this._terminal);
     }
-    this._cursorBlinkStateManager.value?.restartBlinkAnimation();
+    this._cursorBlinkStateManager.restartBlinkAnimation();
   }
 
   private _handleOptionsChanged(): void {
     this._updateDimensions();
     this._refreshCharAtlas();
-    this._updateCursorBlink();
+    this._requestRedrawCursor();
   }
 
   /**
@@ -361,8 +366,8 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this._resetBlinkingRowState();
     this._textBlinkStateManager.setNeedsBlinkInViewport(false);
 
-    this._cursorBlinkStateManager.value?.restartBlinkAnimation();
-    this._updateCursorBlink();
+    this._cursorBlinkStateManager.setBlinking(false);
+    this._requestRedrawCursor();
   }
 
   public renderRows(start: number, end: number): void {
@@ -430,22 +435,9 @@ export class WebglRenderer extends Disposable implements IRenderer {
     }
     this._rectangleRenderer.value.renderBackgrounds(hasBottomImageLayer);
     this._glyphRenderer.value.render(this._model);
-    if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
+    if (this._cursorBlinkStateManager.isCursorVisible) {
       this._rectangleRenderer.value.renderCursor();
     }
-  }
-
-  private _updateCursorBlink(): void {
-    if (this._coreService.decPrivateModes.cursorBlink ?? this._terminal.options.cursorBlink) {
-      this._cursorBlinkStateManager.value = new CursorBlinkStateManager(() => {
-        this._requestRedrawCursor();
-      }, this._coreBrowserService);
-    } else {
-      this._cursorBlinkStateManager.clear();
-    }
-    // Request a refresh from the terminal as management of rendering is being
-    // moved back to the terminal
-    this._requestRedrawCursor();
   }
 
   private _updateModel(start: number, end: number): void {
@@ -479,10 +471,12 @@ export class WebglRenderer extends Disposable implements IRenderer {
     // in case cursor.x == cols adjust visual cursor to cols - 1
     const cursorX = Math.min(this._terminal.buffer.active.cursorX, terminal.cols - 1);
     let lastCursorX = -1;
-    const isCursorVisible =
-      this._coreService.isCursorInitialized &&
-      !this._coreService.isCursorHidden &&
-      (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible);
+    const showCursor = this._coreService.isCursorInitialized && !this._coreService.isCursorHidden;
+    this._cursorBlinkStateManager.setBlinking(
+      showCursor && viewportRelativeCursorY >= 0 && viewportRelativeCursorY < terminal.rows &&
+      (this._coreService.decPrivateModes.cursorBlink ?? this._optionsService.rawOptions.cursorBlink)
+    );
+    const isCursorVisible = showCursor && this._cursorBlinkStateManager.isCursorVisible;
     this._model.cursor = undefined;
     let firstChangedRow = end + 1;
     let lastChangedRow = -1;
@@ -785,8 +779,11 @@ export class WebglRenderer extends Disposable implements IRenderer {
   }
 
   private _requestRedrawCursor(): void {
-    const cursorY = this._terminal.buffer.active.cursorY;
-    this._onRequestRedraw.fire({ start: cursorY, end: cursorY });
+    const buffer = this._terminal.buffer.active;
+    const cursorY = buffer.baseY + buffer.cursorY - buffer.viewportY;
+    if (cursorY >= 0 && cursorY < this._terminal.rows) {
+      this._onRequestRedraw.fire({ start: cursorY, end: cursorY });
+    }
   }
 }
 

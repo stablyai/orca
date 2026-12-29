@@ -20,6 +20,8 @@ import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { AgentWorkersPart } from '../../runtime/orchestration/workers/agent-workers-part'
+import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-input-part'
+import type { TerminalQueriesPart } from '../../runtime/terminal/query/terminal-queries-part'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
 import {
   pluginWorkspaceTerminal,
@@ -38,11 +40,18 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'resolveActiveWorktreeContext'
+  | 'listAgentStatuses'
+  | 'listAgentTaskTitles'
+  | 'callRuntime'
+  | 'resolveActiveWorktreeContext'
+  | 'listTerminals'
+  | 'sendTerminal'
 > & {
-  requireStore(): { getSettings(): { notifications?: NotificationSettings } }
   parts: {
+    host: { requireStore(): { getSettings(): { notifications?: NotificationSettings } } }
     crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
+    input: Pick<TerminalInputPart, 'sendTerminal'>
+    queries: Pick<TerminalQueriesPart, 'listTerminals'>
     workers: Pick<AgentWorkersPart, 'resolveActiveWorktreeContext'>
   }
 }
@@ -92,11 +101,11 @@ export function pluginRuntimeDelegate(
   return {
     ...(callRuntime ? { callRuntime } : {}),
     resolveActiveWorktreeContext: () => runtime.parts.workers.resolveActiveWorktreeContext(),
-    listTerminals: (...args) => runtime.listTerminals(...args),
-    sendTerminal: (...args) => runtime.sendTerminal(...args),
+    listTerminals: (...args) => runtime.parts.queries.listTerminals(...args),
+    sendTerminal: (...args) => runtime.parts.input.sendTerminal(...args),
     // Under the notifications switch, as an owner notice is: off reaches neither the desktop nor phones.
     dispatchPluginNotification: async (input) =>
-      runtime.requireStore().getSettings().notifications?.enabled === false
+      runtime.parts.host.requireStore().getSettings().notifications?.enabled === false
         ? { delivered: false }
         : runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,
@@ -137,7 +146,7 @@ export function bindPluginRuntime(
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
   service.setRuntimeDelegate(delegate)
-  installPluginHookRunner(service, runtime)
+  installPluginHookRunner(service, runtime.parts.records)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
   registerCleanup?.(stopOpenedTerminalPruning)
   const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(service, runtime)

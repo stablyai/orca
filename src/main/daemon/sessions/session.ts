@@ -320,8 +320,23 @@ export class Session extends SessionProcessInspection {
     handleSessionSubprocessExit(this.teardownContext(), code, cause)
   }
 
-  exportHandoverRecord = (): Promise<HandoverSessionRecord | null> =>
-    exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output)
+  exportHandoverRecord = (): Promise<HandoverSessionRecord | null> => {
+    // A checkpoint omits unclassified bytes and queued launches. Leave them with the live owner.
+    if (
+      this.shellReady.hasQueuedInput ||
+      this.shellReady.hasHeldOutput ||
+      this.startupIngress.hasHeldOutput ||
+      this.recoveryBarrier.hasHeldOutput
+    ) {
+      return Promise.resolve(null)
+    }
+    return exportSessionHandoverRecord(
+      this,
+      this.subprocess.rustPtyMeta,
+      this._disposed,
+      this.output
+    )
+  }
 
   detachForHandover = (): void => {
     this.focusReport.finishGain()

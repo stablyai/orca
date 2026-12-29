@@ -7,9 +7,28 @@ export const LANE_STALLED_MS = 45_000
 export const LATE_MS = 10_000
 
 export type SendResult = (PushProviderOutcome | { status: 'covered' }) & { receipt?: Receipt }
-export type LaneCounter = 'sent' | 'dead' | 'error' | 'retry' | 'late' | 'expired' | 'stalled'
+export type LaneCounter =
+  | 'sent'
+  | 'covered'
+  | 'dead'
+  | 'error'
+  | 'retry'
+  | 'late'
+  | 'expired'
+  | 'dismissed'
+  | 'stalled'
+  // Sent without its text, or for a dismissal not at all: a restart took what it needs.
+  | 'general'
+  | 'dismissal_lost'
 
-type Lane = { turn: number; activeAt: number; sending: string | null; wake: (() => void) | null }
+type Lane = {
+  turn: number
+  activeAt: number
+  // When its last send ended, and so when it could take the next alert.
+  freeAt: number
+  sending: string | null
+  wake: (() => void) | null
+}
 
 type PhoneLanesOptions = {
   state: ShardState
@@ -61,7 +80,13 @@ export class PhoneLanes {
   private startOne(registrationId: string): void {
     const lane = this.lanes.get(registrationId)
     if (!lane) {
-      const started: Lane = { turn: 1, activeAt: this.now(), sending: null, wake: null }
+      const started: Lane = {
+        turn: 1,
+        activeAt: this.now(),
+        freeAt: 0,
+        sending: null,
+        wake: null
+      }
       this.lanes.set(registrationId, started)
       this.options.hold(this.run(registrationId, started))
     } else {
@@ -83,10 +108,17 @@ export class PhoneLanes {
       }
       const now = this.now()
       lane.activeAt = now
-      if (alert.expiresAt <= now || state.isDismissed(alert.host, alert.notification)) {
-        if (alert.expiresAt <= now) {
-          count('expired')
-        }
+      const over =
+        alert.expiresAt <= now
+          ? 'expired'
+          : state.isDismissed(alert)
+            ? 'dismissed'
+            : // The phone finds what to remove by an ID that is never saved.
+              alert.general && alert.notification.kind === 'dismiss'
+              ? 'dismissal_lost'
+              : null
+      if (over) {
+        count(over)
         record({ t: 'done', id: alert.id })
         continue
       }
@@ -107,7 +139,8 @@ export class PhoneLanes {
     if (lane.turn !== turn) {
       return
     }
-    if (alert.attempts === 0 && this.now() - alert.dueAt > LATE_MS) {
+    // As the gateway counts it: a phone's own queue is not lateness, or one busy host raises the alarm.
+    if (alert.attempts === 0 && this.now() - Math.max(alert.dueAt, lane.freeAt) > LATE_MS) {
       count('late')
     }
     const attempts = alert.attempts + 1
@@ -121,8 +154,10 @@ export class PhoneLanes {
       return
     }
     lane.sending = null
-    if (result.status !== 'covered') {
-      count(result.status)
+    lane.freeAt = this.now()
+    count(result.status)
+    if (result.status === 'sent' && alert.general) {
+      count('general')
     }
     if (result.status === 'error' && result.retryable) {
       const backoff = Math.min(30_000, 1000 * 2 ** Math.min(attempts, 5))
