@@ -45,6 +45,10 @@ export async function paintDaemonSnapshot(
   const daemonSnapshotReplay = hasSplitDaemonAltFrame
     ? snapshotPrefixAnsi + snapshotFrameAnsi
     : snapshot
+  const paintsContent = restoredSnapshotPaintsPrintableContent({ data: daemonSnapshotReplay })
+  // A blank image backs no position, so output it is followed by must keep its own numbering.
+  const earlyOutput = paintsContent ? result.earlyOutput : undefined
+  const { snapshotSeq, snapshotKittyKeyboardFlags } = earlyOutput ?? result
   session.rememberReattachPayloadAgentSignal(daemonSnapshotReplay)
   // Replay at capture geometry to preserve wraps; suppress layout-only resize forwarding so it cannot SIGWINCH the host TUI (#7279).
   const snapshotDimensions = resolvePositiveTerminalDimensions(
@@ -57,8 +61,8 @@ export async function paintDaemonSnapshot(
   session.writeReplayData(`${CLEAR_SCREEN_AND_SCROLLBACK}${RESET_MOUSE_TRACKING}`)
   // Why: re-arm the kitty keyboard mirror from the snapshot preamble so Option chords keep their encoding after a window reload.
   session.applySnapshotKittyKeyboardModes(daemonSnapshotReplay, {
-    kittyKeyboardFlags: result.snapshotKittyKeyboardFlags,
-    snapshotSeq: result.snapshotSeq
+    kittyKeyboardFlags: snapshotKittyKeyboardFlags,
+    snapshotSeq
   })
   // Drop clipped foreign-width live frames for SIGWINCH repaint; dead owners retain history without showing a frozen frame as live.
   const daemonAltFrameSkippable =
@@ -96,15 +100,14 @@ export async function paintDaemonSnapshot(
     // Why last: re-arm the dangling mid-escape after the reset (whose ESC would abort it) so the live continuation completes it (#7329).
     writeEscapeTail(result.pendingEscapeTailAnsi)
   }
+  session.earlyOutput = earlyOutput
+    ? { ...earlyOutput, streamGeneration: ctx.attemptGeneration }
+    : null
   // The initial attach backlog can contain bytes already painted by this snapshot.
-  session.restoredSnapshot.set(
-    ctx.ptyId,
-    { seq: result.snapshotSeq },
-    restoredSnapshotPaintsPrintableContent({ data: daemonSnapshotReplay })
-  )
-  session.rendererSequence.record({ seq: result.snapshotSeq })
-  if (typeof result.snapshotSeq === 'number') {
-    session.streamPosition.anchor(ctx.ptyId, result.snapshotSeq, result.pendingEscapeTailAnsi ?? '')
+  session.restoredSnapshot.set(ctx.ptyId, { seq: snapshotSeq }, paintsContent)
+  session.rendererSequence.record({ seq: snapshotSeq })
+  if (typeof snapshotSeq === 'number') {
+    session.streamPosition.anchor(ctx.ptyId, snapshotSeq, result.pendingEscapeTailAnsi ?? '')
   }
   session.sendFocusedReattachFocusInAfterReplay(ctx.ptyId, ctx.attemptGeneration)
   if (result.coldRestore) {

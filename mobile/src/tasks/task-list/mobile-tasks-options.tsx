@@ -76,18 +76,6 @@ export function taskWorkspaceSuggestedName(item: ActionableTaskItem): string {
   return taskWorkspaceSeedName(item) || taskWorkspaceFallback(item)
 }
 
-// Keep provider reaction content unchanged; this legacy emoji map does not match GitHub tokens or GitLab’s absent content.
-export const COMMENT_REACTION_EMOJI: Record<string, string> = {
-  thumbs_up: '+1',
-  thumbs_down: '-1',
-  laugh: 'laugh',
-  confused: 'confused',
-  heart: 'heart',
-  hooray: 'hooray',
-  rocket: 'rocket',
-  eyes: 'eyes'
-}
-
 export function linearGroupOptions(t: Translate): PickerOption<LinearGroupBy>[] {
   return [
     { value: 'none', label: t('tasks.options.noGrouping', 'No grouping') },
