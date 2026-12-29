@@ -66,15 +66,22 @@ export function splitPane(
   }
   const leafId = command.newLeafId ?? context.mintLeafId()
   const root = insertPaneSplit(tab.panes.root!, command, leafId)
-  const terminal = command.launchAgentCopy
-    ? {
-        ...tab.terminal,
-        launchAgentCopiesByLeafId: {
-          ...tab.terminal.launchAgentCopiesByLeafId,
-          [leafId]: command.launchAgentCopy
+  // A tab saved before copies had panes names its copy only on the tab, which speaks for a sole pane.
+  const { launchAgentCopy, launchAgentCopiesByLeafId } = tab.terminal
+  const copies =
+    !launchAgentCopiesByLeafId && launchAgentCopy && tab.panes.root?.type === 'leaf'
+      ? { [command.leafId]: launchAgentCopy }
+      : launchAgentCopiesByLeafId
+  const terminal =
+    copies || command.launchAgentCopy
+      ? {
+          ...tab.terminal,
+          launchAgentCopiesByLeafId: {
+            ...copies,
+            ...(command.launchAgentCopy ? { [leafId]: command.launchAgentCopy } : {})
+          }
         }
-      }
-    : tab.terminal
+      : tab.terminal
   const next = updateTab(model, command.workspace, {
     ...tab,
     terminal,

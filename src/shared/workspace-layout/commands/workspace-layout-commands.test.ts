@@ -359,6 +359,32 @@ describe('clearLaunchAgent in a split tab', () => {
   })
 })
 
+it.each([undefined, 'codex.gateway', 'claude.gateway'])(
+  'keeps the copy of a tab saved without pane copies when a split (%s) opens and closes',
+  (second) => {
+    const ctx = testContext()
+    const launch = { launchAgent: 'codex' as const, launchAgentCopy: 'codex.gateway' }
+    const { model, results } = build(ctx, [
+      { type: 'createTerminalTab', workspace: WS, creation: launch }
+    ])
+    const { tabId, leafId } = results[0]! as { tabId: string; leafId: string }
+    delete terminalTab(model, tabId).terminal.launchAgentCopiesByLeafId
+    const on = { workspace: WS, tabId }
+    const copy = second ? { launchAgentCopy: second } : {}
+    const split = build(
+      ctx,
+      [{ type: 'splitPane', ...on, leafId, direction: 'vertical', ...copy }],
+      model
+    )
+    const sibling = split.results[0]!.leafId!
+    const terminal = terminalTab(split.model, tabId).terminal
+    expect(terminalPaneLaunch(terminal, leafId, false)).toEqual(launch)
+    expect(terminalPaneLaunch(terminal, sibling, false)).toMatchObject(copy)
+    const closed = build(ctx, [{ type: 'closePane', ...on, leafId: sibling }], split.model).model
+    expect(terminalPaneLaunch(terminalTab(closed, tabId).terminal, leafId, true)).toEqual(launch)
+  }
+)
+
 describe('closeTabs', () => {
   it('refuses an editor tab with an unsaved draft unless forced, and closes the rest in one apply', () => {
     const { model, editor, tabA, ctx } = setup()
