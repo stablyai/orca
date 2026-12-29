@@ -4,8 +4,8 @@ import {
   UNVERIFIED_PROCESS_EXIT_CODE,
   type TerminalExitCause
 } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { isSystemSessionEnding } from '../../../crash-reporting/process-exits/expected-teardown-state'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
+import { isSystemSessionEnding } from '../../../host/system-session-ending'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { DaemonPtyCheckpointScheduler } from '../checkpointing/daemon-pty-checkpoint-scheduler'
@@ -48,7 +48,7 @@ function isCleanExit({ code, cause }: Omit<DaemonPtyRouterExitEvent, 'id'>): boo
 
 /**
  * DBG_TERMINATE_PROCESS: Windows ends console programs with it at shutdown, restart and sign-out,
- * seconds before it tells Orca. Ctrl+C, a closed console, taskkill and wsl.exe give other codes.
+ * seconds before it tells Orca. Ctrl+C gives 0xC000013A.
  */
 const WINDOWS_SESSION_END_EXIT_CODE = 0x40010004
 
