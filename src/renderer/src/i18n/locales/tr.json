@@ -3587,7 +3587,7 @@
         }
       },
       "animationOffload": {
-        "copy": "Yükleme göstergeleri ve nabızlar her kare için tüm pencereyi uyandırmadan hareket etmeye devam eder. Ajanlar çalışırken bu daha az CPU ve pil kullanır. Uygulamak için yeniden başlatın.",
+        "copy": "Yükleme göstergeleri ve yanıp sönen göstergeler her kare için tüm pencereyi uyandırmadan hareket etmeye devam eder. Ajanlar çalışırken bu daha az CPU ve pil kullanır. Uygulamak için yeniden başlatın.",
         "killSwitched": "Bilinen bir sorun nedeniyle Orca tarafından tüm kullanıcılar için duraklatıldı.",
         "paused": "Grafik çökmelerinden sonra bu sürüm için duraklatıldı. Yeniden denemek için kapatıp tekrar açın.",
         "active": "Bu oturumda etkin.",
@@ -30105,8 +30105,8 @@
     },
     "restartWithoutAnimationOffload": {
       "restartButton": "Yeniden başlat",
-      "title": "Orca'yı yerel animasyonlar olmadan yeniden başlatılsın mı?",
-      "detail": "Yerel animasyonlar deneyseldir ve sorunun nedeni olabilir. Orca güncellenene veya Ayarlar'dan yeniden açana kadar bir sonraki başlatmadan itibaren kapalı kalırlar."
+      "title": "Orca yerel animasyonlar olmadan yeniden başlatılsın mı?",
+      "detail": "Yerel animasyonlar deneyseldir ve sorunun nedeni olabilir. Orca güncellenene veya siz Ayarlar bölümünden yeniden açana kadar bir sonraki başlatmadan itibaren kapalı kalırlar."
     }
   },
   "localBuild": {
