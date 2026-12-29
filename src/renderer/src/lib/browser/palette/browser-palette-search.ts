@@ -129,10 +129,14 @@ export function buildSearchableBrowserPageDocument(args: {
   worktree: Worktree
   repoName: string
 }): PaletteDocument {
+  const texts = browserPaletteSecondaryTexts(args.page)
+  // A document path repeats the workspace folder, so it only proves location.
+  const provesLocationOnly = Boolean(args.page.docLocation?.filePath)
   return buildPaletteTabDocument({
     id: args.page.id,
     title: args.page.title || browserPalettePageLocation(args.page),
-    secondaryTexts: browserPaletteSecondaryTexts(args.page),
+    secondaryTexts: provesLocationOnly ? [] : texts,
+    containerSecondaryTexts: provesLocationOnly ? texts : [],
     worktreeName: resolveWorktreeDisplayName(args.worktree),
     branch: resolveWorktreeBranchLabel(args.worktree),
     repoName: args.repoName,
