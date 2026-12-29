@@ -14,6 +14,8 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/issue-mutation-types'
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 
 // Bound cached details for instant reopen; refresh stale entries on open.
 export const WORK_ITEM_DETAILS_CACHE_MAX = 50
@@ -172,14 +174,30 @@ export function patchCachedPRFileViewedState(
   return previousState
 }
 
-export function patchCachedPRChecks(cacheKey: string, checks: PRCheckDetail[]): void {
+export function patchCachedPRChecks(
+  cacheKey: string,
+  checks: PRCheckDetail[],
+  refreshedOwner?: GitHubWorkItem
+): void {
   const prev = workItemDetailsCache.get(cacheKey)
   if (!prev?.details) {
     return
   }
+  const { item } = prev.details
+  // Why: the owner's summary can cover more checks than the rows, but only describes its own head.
+  const ownerSummary =
+    refreshedOwner?.headSha === item.headSha ? refreshedOwner?.checksSummary : undefined
+  const refreshedItem = {
+    ...item,
+    checksSummary: ownerSummary ?? summarizeProviderChecks(checks)
+  }
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
-    details: { ...prev.details, checks },
+    details: {
+      ...prev.details,
+      checks,
+      item: refreshedOwner ? projectPRCheckOwner(refreshedOwner, refreshedItem) : refreshedItem
+    },
     fetchedAt: Date.now(),
     error: undefined,
     errorCode: undefined

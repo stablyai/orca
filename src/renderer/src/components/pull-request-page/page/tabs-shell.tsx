@@ -189,9 +189,9 @@ export function PullRequestPageTabs({
             participants={details?.participants ?? []}
             projectOrigin={projectOrigin}
             onMutated={invalidateCurrentDetailsCache}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
             onBodyUpdated={(nextBody, representation) => {
@@ -226,9 +226,9 @@ export function PullRequestPageTabs({
             fixRequested={fixChecksRequested && tab === 'checks'}
             onFixRequestHandled={onFixChecksRequestHandled}
             onFixingChange={onFixingChecksChange}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
           />
