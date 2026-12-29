@@ -37,6 +37,7 @@ export type ComposerStateInput = {
   initialProjectGroupId?: string
   initialName?: string
   initialNote?: string
+  initialNoteIsAuto?: boolean
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
   initialGitHubWorkItem?: GitHubWorkItem | null
   initialTaskSourceContext?: TaskSourceContext | null
@@ -78,6 +79,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialEphemeralVmRecipeId,
     initialName = '',
     initialNote = '',
+    initialNoteIsAuto,
     initialLinkedWorkItem = null,
     initialGitHubWorkItem = null,
     initialTaskSourceContext = null,
@@ -194,6 +196,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialEphemeralVmRecipeId,
     initialName,
     initialNote,
+    initialNoteIsAuto,
     initialLinkedWorkItem,
     initialGitHubWorkItem,
     initialTaskSourceContext,

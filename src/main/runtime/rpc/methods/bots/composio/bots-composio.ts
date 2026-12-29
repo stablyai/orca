@@ -58,9 +58,10 @@ export function instanceOf(runtime: OrcaRuntimeService) {
     const bots: ComposioBots = new ComposioBots({
       keys: { read: readComposioKey, save: saveComposioKey, clear: clearComposioKey },
       cliOf: async (botId) => botToolsHome(runtime, botOf(runtime, botId)),
-      botIds: () => runtime.bots.list().map((bot) => bot.id),
-      botExists: (botId) => runtime.bots.list().some((bot) => bot.id === botId),
-      nameOf: (botId) => runtime.bots.list().find((bot) => bot.id === botId)?.name ?? botId,
+      botIds: () => runtime.parts.bots.records.list().map((bot) => bot.id),
+      botExists: (botId) => runtime.parts.bots.records.list().some((bot) => bot.id === botId),
+      nameOf: (botId) =>
+        runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.name ?? botId,
       onChange: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
       onProjectRekeyed: (from, to) => events.rekeyed(from, to),
       onConnectEnded: (botId, app, connection, card, by) => {
@@ -113,7 +114,7 @@ export function composioBotsOf(runtime: OrcaRuntimeService): ComposioBots {
 }
 
 function botOf(runtime: OrcaRuntimeService, botId: string) {
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw new InvalidArgumentError('bot_not_found')
   }
@@ -121,7 +122,7 @@ function botOf(runtime: OrcaRuntimeService, botId: string) {
 }
 
 export function composio(context: RpcContext, botId?: string): ComposioBots {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   if (botId) {
     botOf(context.runtime, botId)
   }
@@ -134,7 +135,7 @@ export function setupBot(
   context: RpcContext
 ) {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const bot = botOfCaller(runtime, params.callerSessionId, context.pairedDeviceId)
   if (bot) {
     if (params.callerSessionId && runtime.lookAround.botOfLook(params.callerSessionId)) {
@@ -199,7 +200,7 @@ export const BOT_COMPOSIO_METHODS = [
       await events.exclusive(async () => {
         if (params?.alsoEvents) {
           // While the key still works.
-          await events.turnOffNow(context.runtime.bots.list().map((bot) => bot.id))
+          await events.turnOffNow(context.runtime.parts.bots.records.list().map((bot) => bot.id))
         }
         await bots.removeKey()
       })

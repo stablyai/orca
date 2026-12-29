@@ -19,7 +19,9 @@ function contextFor(caller: RpcContext['caller'], initial: Bot = BOT) {
     ...initial,
     ...edit(initial)
   }))
-  const runtime = { bots: { assertEnabled: () => {}, list: () => [initial], update } }
+  const runtime = {
+    parts: { bots: { records: { assertEnabled: () => {}, list: () => [initial], update } } }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only runtime.bots and caller.
   return { update, context: { runtime, caller } as unknown as RpcContext }
 }
@@ -62,13 +64,17 @@ describe('bots.tools.setHostMcpServers', () => {
     const staleBot = liveBot
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botToolsHome and setHostMcpServers read only runtime.bots.
     const runtime = {
-      bots: {
-        assertEnabled: () => {},
-        list: () => [liveBot],
-        update: vi.fn(async (_id: string, edit: (bot: Bot) => Partial<Bot>) => {
-          liveBot = { ...liveBot, ...edit(liveBot) }
-          return liveBot
-        })
+      parts: {
+        bots: {
+          records: {
+            assertEnabled: () => {},
+            list: () => [liveBot],
+            update: vi.fn(async (_id: string, edit: (bot: Bot) => Partial<Bot>) => {
+              liveBot = { ...liveBot, ...edit(liveBot) }
+              return liveBot
+            })
+          }
+        }
       }
     } as unknown as OrcaRuntimeService
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only runtime.bots and caller.
