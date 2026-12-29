@@ -15,6 +15,30 @@ import { migrationFiles } from './migration-files'
 import { readBundle } from './migration-bundle'
 import { serializedMigration, saveTransfer, writingChat, type Transfer } from './migration-state'
 
+async function migrationPeer(
+  hosts: OrcaRuntimeService['parts']['orchestration'],
+  destination: string,
+  source: string
+) {
+  const server = await hosts.resolveOrchestrationWorkerServer(destination)
+  if (server.sharedHost) {
+    throw new Error('Choose a paired desktop server.')
+  }
+  const options = { expectedEnvironmentPairingRevision: server.pairingRevision }
+  const { target, attachmentVersion } = await hosts.callOrchestrationWorkerServer(
+    server.environmentId,
+    'bots.migration.peer',
+    { source },
+    10000,
+    undefined,
+    options
+  )
+  if (target === source) {
+    throw new Error('Cannot move to the same host.')
+  }
+  return { server, options, target, attachmentVersion }
+}
+
 export async function migrate(
   runtime: OrcaRuntimeService,
   request: MigrationRequest,
@@ -33,22 +57,11 @@ export async function migrate(
   if (!bot || bot.shareViewer) {
     throw new Error('Choose a bot you own.')
   }
-  const server = await hosts.resolveOrchestrationWorkerServer(request.to)
-  if (server.sharedHost) {
-    throw new Error('Choose a paired desktop server.')
-  }
-  const options = { expectedEnvironmentPairingRevision: server.pairingRevision }
-  const { target, attachmentVersion } = await hosts.callOrchestrationWorkerServer(
-    server.environmentId,
-    'bots.migration.peer',
-    { source },
-    10000,
-    undefined,
-    options
+  const { server, options, target, attachmentVersion } = await migrationPeer(
+    hosts,
+    request.to,
+    source
   )
-  if (target === source) {
-    throw new Error('Cannot move to the same host.')
-  }
   const whole = Boolean(request.bot)
   const subject = JSON.stringify([bot.id, whole, chat ?? null, !!request.includeChats])
   const peer = JSON.stringify([server.peerFingerprint, target])

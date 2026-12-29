@@ -169,7 +169,7 @@ export function useMoveWorkspaceChats() {
             'History and supported attachments move. Source chats become read-only. Code and running processes stay here.'
           ),
           details: (
-            <div className="max-h-48 overflow-auto whitespace-pre-wrap text-sm">
+            <div className="max-h-48 scrollbar-sleek overflow-auto whitespace-pre-wrap text-sm">
               {labels.join('\n')}
             </div>
           ),
