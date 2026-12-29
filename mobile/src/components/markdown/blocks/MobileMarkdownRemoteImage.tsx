@@ -95,7 +95,7 @@ export function MobileMarkdownRemoteImage({
     }
     writeCachedRemoteImageSize(uri, loadedSize)
     setResolved((prev) => {
-      const current = prev?.uri === uri ? prev.size : cachedSize
+      const current = prev?.uri === uri ? prev.size : null
       if (
         current &&
         current !== 'failed' &&
