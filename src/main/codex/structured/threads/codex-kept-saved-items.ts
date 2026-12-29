@@ -103,7 +103,7 @@ export function savedCodexItemsCheck(
   }
 }
 
-/** An interrupted reply or plan is saved as ended without its last words. */
+/** An interrupted reply, plan or tool is saved as ended without its real end. */
 function savedWhole(saved: AgentJournalItemBody, body: AgentJournalItemBody): boolean {
   if (saved.kind === 'message' && body.kind === 'message') {
     return isDeepStrictEqual(saved.blocks, body.blocks)
@@ -111,5 +111,8 @@ function savedWhole(saved: AgentJournalItemBody, body: AgentJournalItemBody): bo
   if (saved.kind === 'status' && body.kind === 'status' && body.presentation === 'plan-document') {
     return saved.text === body.text
   }
-  return !(saved.kind === 'tool-call' && saved.state === 'running')
+  if (saved.kind === 'tool-call') {
+    return body.kind === 'tool-call' && saved.state === body.state && saved.endedAs === undefined
+  }
+  return true
 }

@@ -63,7 +63,9 @@ async function streamRunningTurn(
   partial: string,
   completes = false,
   /** The turn that also ran `cmd-1` to its end. */
-  commandTurnId?: string
+  commandTurnId?: string,
+  /** `cmd-1` was still running when the session ended. */
+  commandCut = false
 ) {
   const body: AgentJournalMessageItem = {
     kind: 'message',
@@ -111,6 +113,10 @@ async function streamRunningTurn(
   }
   if (commandTurnId) {
     send('item/completed', { turnId: commandTurnId, item: COMMAND })
+  }
+  if (commandCut) {
+    send('item/started', { turnId, item: { ...COMMAND, status: 'inProgress' } })
+    translator.handle({ type: 'ended', sessionId: SESSION, reason: 'exited' })
   }
   translator.flush()
   await c.deferred.drained()
@@ -356,6 +362,14 @@ it.each([
     'Missing saved item',
     'turn-earlier'
   ],
+  [
+    'a command was saved as interrupted before it finished unseen',
+    true,
+    [COMMAND],
+    'Missing saved item',
+    undefined,
+    true
+  ],
   ['a reply was saved as ended without its last words', 'answ', [], 'Missing saved item'],
   [
     'a helper with a saved card',
@@ -371,7 +385,7 @@ it.each([
   ]
 ])(
   'reattaches an oversized running turn on a shared server only without losing items: %s',
-  async (_name, replySaved, unseen, failure, commandTurnId?: string) => {
+  async (_name, replySaved, unseen, failure, commandTurnId?: string, commandCut?: boolean) => {
     const clock = { now: STARTED_AT * 1000 + 125 }
     const c = await chat(clock)
     const { prompt, reply } = await streamRunningTurn(
@@ -379,7 +393,8 @@ it.each([
       clock,
       typeof replySaved === 'string' ? replySaved : 'answer',
       replySaved !== false,
-      commandTurnId
+      commandTurnId,
+      commandCut
     )
     const items = [prompt, { ...reply, text: replySaved ? 'answer' : 'answer 0' }, ...unseen]
     const header = { id: 'turn-0', status: 'inProgress', startedAt: STARTED_AT }
