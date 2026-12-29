@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
+import type { ClaudeAccountRecipe } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { getManagedAccountDisplayName } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -38,6 +39,25 @@ async function folderLogin(dir: string | undefined) {
   return readClaudeFolderLoginAsync(await claudeStateFileAsync(dir))
 }
 
+function usageAccountSource(
+  router: NonNullable<ReturnType<typeof getClaudeProfileRouter>>,
+  env: NodeJS.ProcessEnv,
+  runningAccount: ClaudeAccountRecipe | undefined
+) {
+  const id = runningAccount
+    ? runningAccount.route === 'managed' && runningAccount.accountId
+    : router.selectedProfile()?.accountId
+  const preparation =
+    id || runningAccount
+      ? router.accountUsagePreparation(id || HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)
+      : router.preparation()
+  const configDir =
+    runningAccount?.route === 'system'
+      ? runningAccount.home
+      : claudeLaunchDestinationHome(preparation, env, preparation.configDir)
+  return { id, preparation, configDir }
+}
+
 export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   host,
   record,
@@ -68,18 +88,8 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     }
   }
   const running = await claudeRunningAccountElsewhere({ host, record })
-  const runningAccount = running?.account
-  const id = runningAccount
-    ? runningAccount.route === 'managed' && runningAccount.accountId
-    : router.selectedProfile()?.accountId
-  const preparation =
-    id || runningAccount
-      ? router.accountUsagePreparation(id || HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)
-      : router.preparation()
-  const configDir =
-    runningAccount?.route === 'system'
-      ? runningAccount.home
-      : claudeLaunchDestinationHome(preparation, env, preparation.configDir)
+  const restarted = () => running !== undefined && !running.stillRuns()
+  const { id, preparation, configDir } = usageAccountSource(router, env, running?.account)
   const custom =
     normalizeRuntimePathForLocalPlatform(configDir, process.platform) !==
     normalizeRuntimePathForLocalPlatform(preparation.configDir, process.platform)
@@ -97,6 +107,9 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     { inheritedEnv: withoutInheritedClaudeConfigDir(process.env) }
   )
   if (await claudeUsesNonSubscriptionAuth(configDir, childEnv)) {
+    if (restarted()) {
+      return { status: 'failed' }
+    }
     return {
       status: 'ok',
       account: { kind: 'billing', method: 'apiKey' },
@@ -138,6 +151,9 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     }
   }
   if (settings.claudeOAuthUsageEnabled === false) {
+    if (restarted()) {
+      return { status: 'failed' }
+    }
     return { status: 'ok', account, rateLimits: known ?? claudeOAuthUsageDisabledResult() }
   }
   const limits = await fetchActiveClaudeRateLimits({
@@ -152,7 +168,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
       return { status: 'failed' }
     }
   }
-  if (running && !running.stillRuns()) {
+  if (restarted()) {
     return { status: 'failed' }
   }
   const failure = limits.usageMetadata?.failureKind
