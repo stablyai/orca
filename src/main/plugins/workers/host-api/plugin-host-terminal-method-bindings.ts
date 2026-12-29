@@ -34,6 +34,9 @@ const terminalListAnswer = lazyZodSchema(() =>
 const terminalFocusAnswer = lazyZodSchema(() =>
   z.object({ focus: z.object({ navigated: z.boolean().optional() }) })
 )
+const terminalSetPaneTitleAnswer = lazyZodSchema(() =>
+  z.object({ paneTitle: z.object({ title: z.string().nullable() }) })
+)
 
 export const TERMINAL_CLOSE_REFUSAL =
   'terminal.close closes only terminals of the focused workspace or ones this plugin opened'
@@ -100,5 +103,12 @@ export const PLUGIN_TERMINAL_ACTION_HANDLERS = {
     forgetPluginOpenedTerminal(ctx.pluginId, terminalId)
     // Why no exit report: a local close answers before Orca knows whether the process stopped.
     return { closed: true as const }
-  })
+  }),
+  'terminal.setPaneTitle': bind(
+    api['terminal.setPaneTitle'],
+    async ({ terminalId, title }, ctx) => {
+      const answer = await effect(ctx, 'terminal.setPaneTitle', { terminal: terminalId, title })
+      return { title: terminalSetPaneTitleAnswer.parse(answer).paneTitle.title }
+    }
+  )
 } satisfies Record<string, BoundPluginHostMethod>

@@ -5,7 +5,10 @@ import type {
   RuntimeTerminalSetPaneTitle
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import type {
+  RuntimeLayoutApplyRun,
+  WindowLayoutCommand
+} from '../../terminal/layout/runtime-layout-apply'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -37,7 +40,11 @@ export type MainLayoutRenamesHost = {
   liveLeafOfHandle(handle: string): Pick<MainOwnedPane, 'worktreeId' | 'tabId' | 'leafId'>
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   touchPtyTabs(ptyId: string): void
-  applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
+  /** `admit` runs as the write commits; a false answer refuses it. */
+  applyLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: Pick<RuntimeLayoutApplyRun, 'admit'>
+  ): Promise<LayoutApplyReply>
   getSession(worktreeId: string): WorkspaceSessionState | null | undefined
   homeSessionId(worktreeId: string): ReturnType<typeof botHomeSessionId>
   ensureChatHost(): Promise<void>
@@ -72,8 +79,26 @@ export class MainLayoutRenames {
     return panes.length > 0 ? panes : null
   }
 
-  private async applyMainRename(command: WindowLayoutCommand): Promise<void> {
-    const reply = await this.host.applyLayoutCommand(command)
+  /** `assertActive` runs again as the write commits: a caller that lost its approval while
+   *  queued behind earlier writes is refused with its own error and nothing changes. */
+  private async applyMainRename(
+    command: WindowLayoutCommand,
+    assertActive?: () => void
+  ): Promise<void> {
+    let refusal: unknown = null
+    const admit = () => {
+      try {
+        assertActive?.()
+        return true
+      } catch (error) {
+        refusal = error
+        return false
+      }
+    }
+    const reply = await this.host.applyLayoutCommand(command, assertActive ? { admit } : undefined)
+    if (refusal !== null) {
+      throw refusal
+    }
     if (!reply.ok) {
       // A pane a concurrent close took is a stale handle, as today's rename of it is.
       throw new Error(
@@ -124,20 +149,24 @@ export class MainLayoutRenames {
   /** `terminal.setPaneTitle` of a pane main owns: names that pane in main's layout. */
   async setPaneTitle(
     handle: string,
-    title: string | null
+    title: string | null,
+    assertActive?: () => void
   ): Promise<RuntimeTerminalSetPaneTitle | null> {
     const pane = this.mainOwnedPaneOfHandle(handle)
     if (!pane) {
       return null
     }
     const normalizedTitle = title?.trim() || null
-    await this.applyMainRename({
-      type: 'renamePane',
-      workspace: pane.worktreeId,
-      tabId: pane.tabId,
-      leafId: pane.leafId,
-      title: normalizedTitle
-    })
+    await this.applyMainRename(
+      {
+        type: 'renamePane',
+        workspace: pane.worktreeId,
+        tabId: pane.tabId,
+        leafId: pane.leafId,
+        title: normalizedTitle
+      },
+      assertActive
+    )
     return { handle, tabId: pane.tabId, leafId: pane.leafId, title: normalizedTitle }
   }
 

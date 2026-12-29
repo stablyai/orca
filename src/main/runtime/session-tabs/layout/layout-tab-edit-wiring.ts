@@ -47,7 +47,7 @@ export function createLayoutTabEdits(
     liveLeafOfHandle: (handle) => records.getLiveLeafForHandle(handle).leaf,
     getPty: (ptyId) => records.ptysById.get(ptyId),
     touchPtyTabs: (ptyId) => tabs.touchMobileSessionSnapshotsForPty(ptyId),
-    applyLayoutCommand,
+    applyLayoutCommand: (command, run) => layout.applyLayoutCommand(command, run),
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
     homeSessionId: (worktreeId) => botHomeSessionId(host.store, worktreeId),
     ensureChatHost: () => chatHost().ensureStructuredAgentSessionHost()

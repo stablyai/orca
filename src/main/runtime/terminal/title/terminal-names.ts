@@ -99,10 +99,15 @@ export class TerminalNames {
     })
   }
 
-  /** Names one pane of a split; the tab's own name is untouched. */
-  async setPaneTitle(handle: string, title: string | null): Promise<RuntimeTerminalSetPaneTitle> {
+  /** Names one pane of a split; the tab's own name is untouched. `assertActive` (a plugin's
+   *  approval) is rechecked right before the name is written. */
+  async setPaneTitle(
+    handle: string,
+    title: string | null,
+    assertActive?: () => void
+  ): Promise<RuntimeTerminalSetPaneTitle> {
     // A pane main owns is named in main's layout, with or without a window.
-    const mainTitle = await this.layoutRenames.setPaneTitle(handle, title)
+    const mainTitle = await this.layoutRenames.setPaneTitle(handle, title, assertActive)
     if (mainTitle) {
       return mainTitle
     }
@@ -111,6 +116,7 @@ export class TerminalNames {
       throw new Error('Pane titles require a running Orca desktop with set-pane-title support')
     }
     const normalizedTitle = title?.trim() || null
+    assertActive?.()
     if (!this.notifier.setPaneTitle(leaf.tabId, leaf.leafId, normalizedTitle, leaf.worktreeId)) {
       throw new Error('runtime_unavailable')
     }
