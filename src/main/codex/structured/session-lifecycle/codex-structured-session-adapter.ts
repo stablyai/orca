@@ -43,7 +43,7 @@ import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
 import * as cliFreshness from '../launch/codex-launched-cli-freshness'
-import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
+import { isCodexHistoricalReplay, isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -182,7 +182,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       // After the journal and the parent's republished row, never ahead of either.
       session.backgroundTasks.publishChildWork()
       runCodexBackgroundWorkProbes(this.sessions, event.sessionId, session, this.deps)
-      this.predictions.observe(session, event)
+      // The previous app may have sampled this reply before acknowledging its relay record.
+      if (event.method !== 'turn/completed' || !isCodexHistoricalReplay(session)) {
+        this.predictions.observe(session, event)
+      }
     }
     requestEndWait.settleCodexRequestEndWaiters(session)
     this.deps.onEvent?.(event)
