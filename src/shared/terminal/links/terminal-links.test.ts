@@ -13,6 +13,10 @@ describe('terminal path helpers', () => {
     expect(readingsAt(text, text.indexOf('&'))).toEqual([
       { pathText: '/work/R&D/start.cjs', line: 2, column: 9 }
     ])
+    const literal = '    at run (/work/R&D/a?b.cjs:2:9)'
+    expect(readingsAt(literal, literal.indexOf('?'))).toEqual([
+      { pathText: '/work/R&D/a?b.cjs', line: 2, column: 9 }
+    ])
   })
 
   it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {

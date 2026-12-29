@@ -218,7 +218,7 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
   for (const pattern of patterns) {
     for (const match of lineText.matchAll(pattern)) {
       const text = match[1] ?? match[2]
-      if (!isQuotedPathGuess(text)) {
+      if (pattern !== NODE_STACK_FRAME_REGEX && !isQuotedPathGuess(text)) {
         continue
       }
       const endIndex = (match.index ?? 0) + match[0].length - 1
