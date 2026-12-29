@@ -30,14 +30,16 @@ function makeContext(options?: { features?: string[] | null; cloudStatus?: strin
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.act reads only these runtime members.
   return {
     runtime: {
-      lookAround: {
-        botOfTidyUp: () => (tidyUp ? 'bot-1' : null),
-        botOfLook: () => (lookAround ? 'bot-1' : null)
-      },
-      getConnectorCloud: () => cloud,
-      getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
       parts: {
-        bots: { records: { enabled: () => true } },
+        bots: {
+          lookAround: {
+            botOfTidyUp: () => (tidyUp ? 'bot-1' : null),
+            botOfLook: () => (lookAround ? 'bot-1' : null)
+          },
+          getConnectorCloud: () => cloud,
+          getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
+          records: { enabled: () => true }
+        },
         orchestration: {
           getOrchestrationDb: () => ({ botRequests: { getBotRequest: () => undefined } })
         }
@@ -68,15 +70,21 @@ describe('connector.act scoped routing', () => {
     const HOME_CHAT = '11111111-1111-4111-8111-111111111111'
     const LOOK_SESSION = '22222222-2222-4222-8222-222222222222'
     const TIDY_SESSION = '33333333-3333-4333-8333-333333333333'
+    const { parts } = makeContext({ features: ['actions'] }).runtime
     const makeVerifiedContext = (callerSessionId: string) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.act reads only these runtime and caller fields.
       ({
         ...makeContext({ features: ['actions'] }),
         runtime: {
-          ...makeContext({ features: ['actions'] }).runtime,
-          lookAround: {
-            botOfLook: (id: string) => (id === LOOK_SESSION ? 'bot-1' : null),
-            botOfTidyUp: (id: string) => (id === TIDY_SESSION ? 'bot-1' : null)
+          parts: {
+            ...parts,
+            bots: {
+              ...parts.bots,
+              lookAround: {
+                botOfLook: (id: string) => (id === LOOK_SESSION ? 'bot-1' : null),
+                botOfTidyUp: (id: string) => (id === TIDY_SESSION ? 'bot-1' : null)
+              }
+            }
           }
         },
         orchestrationCaller: {

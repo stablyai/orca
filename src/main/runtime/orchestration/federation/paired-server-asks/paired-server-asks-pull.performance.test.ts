@@ -31,6 +31,9 @@ function makeRig(count: number) {
   const stmt = { get: () => undefined, all: () => [], run: () => undefined }
   const runtime = {
     parts: {
+      bots: {
+        notifyBotsChanged: () => undefined
+      },
       host: {
         getRuntimeId: () => 'rt-local',
         readMachineName: () => 'Local Mac'
@@ -54,8 +57,7 @@ function makeRig(count: number) {
           )
         }
       }
-    },
-    notifyBotsChanged: () => undefined
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies only methods pairedServerAsks calls
   const ctx = { runtime } as unknown as RpcContext

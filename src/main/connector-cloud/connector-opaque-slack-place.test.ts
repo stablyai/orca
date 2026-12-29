@@ -87,21 +87,23 @@ const leave = (store: ReturnType<typeof createStore>, key: ConnectorConversation
   const ctx = {
     orchestrationCaller: { sessionId: 'session-bot1' },
     runtime: {
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
       parts: {
-        bots: { records: { enabled: () => true } },
+        bots: {
+          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+          getConnectorCloud: () => ({ cloudFeatures: () => new Set(['sends.mentioned']) }),
+          getExternalConversationSeam: () => ({
+            replyTarget: () => target,
+            queued: async (_k: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
+              await work(new AbortController().signal)
+              return undefined
+            }
+          }),
+          records: { enabled: () => true }
+        },
         host: {
           requireStore: () => store
         }
-      },
-      getConnectorCloud: () => ({ cloudFeatures: () => new Set(['sends.mentioned']) }),
-      getExternalConversationSeam: () => ({
-        replyTarget: () => target,
-        queued: async (_k: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
-          await work(new AbortController().signal)
-          return undefined
-        }
-      })
+      }
     }
   } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]
   return CONNECTOR_LEAVE_THREAD_METHOD.handler({ sessionId: 'session-bot1' }, ctx)

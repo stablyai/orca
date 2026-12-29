@@ -33,12 +33,9 @@ export type BotItemWriter = {
   actsForAccounts: readonly string[] | null
 }
 
-type CallerRuntime = Pick<
-  OrcaRuntimeService,
-  'lookAround' | 'botItems' | 'listAutomationRuns' | 'showAutomation'
-> & {
+type CallerRuntime = Pick<OrcaRuntimeService, 'listAutomationRuns' | 'showAutomation'> & {
   parts: {
-    bots: Pick<RuntimeBotsPart, 'records'>
+    bots: Pick<RuntimeBotsPart, 'records' | 'lookAround' | 'botItems'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
       'getOrchestrationDb' | 'getExistingOrchestrationDb'
@@ -74,7 +71,7 @@ export function attendedChatOf(
     return null
   }
   const record = readAgentSessionRecordStore()?.getRecord(sessionId) ?? { sessionId }
-  return isBotBackgroundRun(context.runtime.lookAround, record) ? null : sessionId
+  return isBotBackgroundRun(context.runtime.parts.bots.lookAround, record) ? null : sessionId
 }
 
 const ONLY_BOT_CHATS =
@@ -123,9 +120,9 @@ export function itemsWriter(
   const store = readAgentSessionRecordStore()
   const record = store?.getRecord(sessionId) ?? null
   const background =
-    runtime.lookAround.botOfLook(sessionId) !== null ||
-    runtime.lookAround.botOfTidyUp(sessionId) !== null ||
-    (record !== null && isBotBackgroundRun(runtime.lookAround, record))
+    runtime.parts.bots.lookAround.botOfLook(sessionId) !== null ||
+    runtime.parts.bots.lookAround.botOfTidyUp(sessionId) !== null ||
+    (record !== null && isBotBackgroundRun(runtime.parts.bots.lookAround, record))
   if (background) {
     throw new BotItemError('invalid_argument', BACKGROUND_READ_ONLY)
   }
@@ -146,7 +143,12 @@ export function itemsWriter(
     actsForAccounts: botItemPeopleOfChat(runtime, chatId),
     // Read only by writes that make an item or ask on one: it lists the bot's thread chats and runs.
     get source() {
-      return runtime.botItems.chatSource(bot, chatId, root, record?.conversationName ?? null)
+      return runtime.parts.bots.botItems.chatSource(
+        bot,
+        chatId,
+        root,
+        record?.conversationName ?? null
+      )
     }
   }
 }

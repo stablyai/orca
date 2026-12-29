@@ -21,7 +21,7 @@ export const BOT_ACCESS_METHODS = [
     // From the host's store, so every window's and phone's re-read on botsChanged costs no cloud call.
     handler: async (_params, { runtime }) =>
       runtime.parts.bots.records.enabled()
-        ? (runtime.botAccessWatch?.list() ?? listHostAccessRequests(accessHost(runtime)))
+        ? (runtime.parts.bots.botAccessWatch?.list() ?? listHostAccessRequests(accessHost(runtime)))
         : { ok: true as const, value: [] }
   }),
   defineMethod({
@@ -41,7 +41,7 @@ export const BOT_ACCESS_METHODS = [
       )
       // The answered request leaves every window's and phone's list now, not on the next tick.
       if (result.ok || result.error === BOT_ACCESS_HOST_ERRORS.notWaiting) {
-        void runtime.botAccessWatch?.answered(params.requestId)
+        void runtime.parts.bots.botAccessWatch?.answered(params.requestId)
       }
       return result
     }
