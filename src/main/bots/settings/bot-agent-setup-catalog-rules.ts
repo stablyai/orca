@@ -149,6 +149,12 @@ function optionRefusal(
     return undefined
   }
   if (target.kind === 'static') {
+    if (key === 'ultracode' && agent === 'claude') {
+      // Only a live listing advertises ultracode; Claude ignores it on models without it.
+      return value === 'true' || value === 'false'
+        ? undefined
+        : `Model "${target.label}" on ${agent} does not support ${key} "${value}". Supported values: true, false.`
+    }
     const opt = target.offered.find((entry) => entry.id === key)
     if (!opt) {
       return `Model "${target.label}" on ${agent} does not support option "${key}".`
