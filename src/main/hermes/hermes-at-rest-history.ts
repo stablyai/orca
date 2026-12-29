@@ -27,6 +27,7 @@ import { admitTranscriptPath } from '../native-chat/transcript-discovery/transcr
 
 const RECONCILE_TIMEOUT_MS = 10_000
 const CACHE_MAX_ENTRIES = 256
+const OVERLAP_PAGE = 256
 const MISSING_COOLDOWN_MS = 30_000
 
 type CacheEntry = {
@@ -219,31 +220,27 @@ export async function reconcileHermesAtRestHistory(
         return null
       }
       const { messages, aliasIdsByMessageId } = transcript
-      const candidateKeysPerMessage = messages.map((message) => {
-        const primary = agentJournalItemKey(hermesLegacyIdentity(providerSessionId, message.id))
-        const aliases = aliasIdsByMessageId[message.id]
-        if (!aliases?.length) {
-          return [primary]
-        }
-        return [
-          primary,
-          ...aliases.map((aliasId) =>
-            agentJournalItemKey(hermesLegacyIdentity(providerSessionId, aliasId))
-          )
-        ]
-      })
-      const saved = new Set<string>()
-      for (const keyBatch of journalKeyBatches([...new Set(candidateKeysPerMessage.flat())])) {
-        for (const key of await history.reads.savedItemIds(keyBatch)) {
-          saved.add(key)
-        }
-        check()
-      }
+      // Newest first: a refresh usually overlaps within the first page.
       let lastSavedIndex = -1
-      for (let i = candidateKeysPerMessage.length - 1; i >= 0; i--) {
-        if (candidateKeysPerMessage[i]!.some((key) => saved.has(key))) {
-          lastSavedIndex = i
-          break
+      for (let end = messages.length; end > 0 && lastSavedIndex === -1; end -= OVERLAP_PAGE) {
+        const start = Math.max(0, end - OVERLAP_PAGE)
+        const candidateKeys = messages
+          .slice(start, end)
+          .map(({ id }) =>
+            [id, ...(aliasIdsByMessageId[id] ?? [])].map((rowId) =>
+              agentJournalItemKey(hermesLegacyIdentity(providerSessionId, rowId))
+            )
+          )
+        const saved = new Set<string>()
+        for (const keyBatch of journalKeyBatches(candidateKeys.flat())) {
+          for (const key of await history.reads.savedItemIds(keyBatch)) {
+            saved.add(key)
+          }
+          check()
+        }
+        const found = candidateKeys.findLastIndex((keys) => keys.some((key) => saved.has(key)))
+        if (found !== -1) {
+          lastSavedIndex = start + found
         }
       }
       // Fail closed if the journal holds rows with no proven overlap in state.db.
