@@ -357,21 +357,22 @@ it('after a failed scan, only the restored project window can write to its survi
     host.direct.onAdmit(main, () => true)
     host.desktopTerminal.onRuntimePtyAttached('pty-second', 'shell-2', provider)
     host.desktopTerminal.onRuntimePtyAttached('pty-replaced', 'shell-new', provider)
-    ownership.freezeForQuit()
     ownership.settleOwners()
-    ownership.resumeAfterQuitAborted()
 
     await expect(writeFrom(main, 'pty-second', 'before-rows')).resolves.toBe(false)
     await ownership.reconcileMembershipNow()
     expect(ptyOwnership.has('pty-second')).toBe(false)
     host.direct.onAdmit(second, () => true)
     await expect(writeFrom(second, 'pty-second', 'before-rows')).resolves.toBe(false)
+    ownership.freezeForQuit()
     rowsLoaded = true
     await ownership.reconcileMembershipNow()
     expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))).toBe(
       secondWindowKey
     )
 
+    await expect(writeFrom(second, 'pty-second', 'during-quit')).resolves.toBe(false)
+    ownership.resumeAfterQuitAborted()
     await expect(writeFrom(main, 'pty-second', 'still-main')).resolves.toBe(false)
     await expect(writeFrom(second, 'pty-second', 'from-second')).resolves.toBe(true)
     await expect(writeFrom(second, 'pty-replaced', 'wrong-shell')).resolves.toBe(false)

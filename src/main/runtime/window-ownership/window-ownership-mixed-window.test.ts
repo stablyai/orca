@@ -47,6 +47,25 @@ function makeMixedHarness() {
 }
 
 describe('mixed sidebar windows', () => {
+  it('keeps an unlisted child in its saved window across workspace migrations', async () => {
+    const { service } = createWindowOwnershipTestHarness({ rows: [] })
+    const offline = { ...wsClaim(WS_3), hostId: 'runtime:offline' } as const
+    await service.beginRestore(Promise.resolve([restoreRecord('saved', offline)]), {
+      [workspaceIdentityOf(HOST, WS_1)]: 'saved'
+    })
+
+    for (const [from, to] of [
+      [WS_1, WS_2],
+      [WS_2, WS_3],
+      [WS_3, WS_1]
+    ] as const) {
+      service.migrateLocalWorktreeIds([[from, to]])
+      await service.reconcileMembershipNow()
+      expect(service.ownerOf(workspaceIdentityOf(HOST, from))).toBe(MAIN_WINDOW_KEY)
+      expect(service.ownerOf(workspaceIdentityOf(HOST, to))).toBe('saved')
+    }
+  })
+
   it('releases a restored child listed after its parent moves back while another host is offline', async () => {
     const parent = makeRow(WS_1, REPO_A)
     const child = makeRow(WS_2, REPO_A)
