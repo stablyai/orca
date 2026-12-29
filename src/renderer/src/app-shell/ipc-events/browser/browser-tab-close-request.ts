@@ -19,6 +19,7 @@ export type BrowserTabCloseRequest = {
   tabId: string | null
   worktreeId?: string
   allowClientHosted?: boolean
+  closeBatchId?: string
 }
 
 function pairedServerWorkspaceError(): string {
@@ -42,7 +43,13 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
       })
     }
     const closeWithReply = (worktreeId: string, workspaceId: string, pageId?: string): void =>
-      closeBrowserTabWithReply({ requestId: data.requestId, worktreeId, workspaceId, pageId })
+      closeBrowserTabWithReply({
+        requestId: data.requestId,
+        worktreeId,
+        workspaceId,
+        pageId,
+        ...(data.closeBatchId ? { closeBatchId: data.closeBatchId } : {})
+      })
     const tabToClose =
       explicitTargetId ??
       (data.worktreeId

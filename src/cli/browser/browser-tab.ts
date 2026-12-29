@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-reference'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
@@ -149,6 +151,46 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, (v) => `Created tab ${v.browserPageId}`)
   },
   'tab close': async ({ flags, client, cwd, json }) => {
+    const pages = getPresentStringFlag(flags, 'pages')
+    if (pages !== undefined) {
+      const ids = pages.split(',').map((id) => normalizeBrowserPageReference(id.trim()))
+      if (
+        flags.has('index') ||
+        flags.has('page') ||
+        ids.length < 2 ||
+        ids.length > 200 ||
+        ids.some((id) => !id.trim()) ||
+        new Set(ids).size !== ids.length
+      ) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'Use --pages with 2 to 200 distinct page IDs, without --page or --index.'
+        )
+      }
+      const { worktree } = await getBrowserCommandTarget(
+        new Map(flags).set('page', ids[0]),
+        cwd,
+        client
+      )
+      // Each page still goes through its own access checks. Older hosts simply prompt separately.
+      const closeBatchId = randomUUID()
+      const replies = await Promise.allSettled(
+        ids.map((page) => client.call('browser.tabClose', { page, worktree, closeBatchId }))
+      )
+      const results = replies.map((reply, index) => ({
+        page: ids[index],
+        closed: reply.status === 'fulfilled' && reply.value.result.closed !== false,
+        ...(reply.status === 'rejected'
+          ? { error: reply.reason instanceof Error ? reply.reason.message : 'Close failed' }
+          : {})
+      }))
+      const closed = results.filter((result) => result.closed).length
+      console.log(json ? JSON.stringify({ results }) : `Closed ${closed} of ${ids.length} pages`)
+      if (closed !== ids.length) {
+        process.exitCode = 1
+      }
+      return
+    }
     const index = getPresentNonNegativeIntegerFlag(flags, 'index')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.tabClose', {

@@ -7253,6 +7253,7 @@
             "6c190f295a": "Close pinned tab?",
             "0b38ee2f86": "Cancel",
             "c337c9d75c": "Close",
+            "discard_batch": "Discard notes and close {{count}} pages?",
             "unsent_notes_title": "Discard unsent notes?",
             "unsent_notes_discard": "Discard"
           },

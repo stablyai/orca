@@ -6020,6 +6020,7 @@
             "6c190f295a": "关闭固定的标签页？",
             "0b38ee2f86": "取消",
             "c337c9d75c": "关闭",
+            "discard_batch": "放弃注释并关闭 {{count}} 个页面？",
             "unsent_notes_title": "放弃未发送的注释？",
             "unsent_notes_discard": "放弃"
           },

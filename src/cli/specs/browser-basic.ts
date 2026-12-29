@@ -295,8 +295,12 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['tab', 'close']],
     destructive: true,
     summary: 'Close a browser tab',
-    usage: 'orca browser tab close [--index <n>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'index', 'worktree']
+    usage:
+      'orca browser tab close [--index <n> | --pages <id,id,...>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'index', 'pages', 'worktree'],
+    notes: [
+      'Pass --pages with 2 to 200 distinct browserPageIds instead of --page or --index. Each page closes independently. Pending unsent-note prompts from this batch share a decision within a workspace. Pinned tabs still ask separately.'
+    ]
   },
   {
     path: ['browser', 'exec'],

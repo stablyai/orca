@@ -7,6 +7,7 @@ export type PinnedTabCloseConfirmRequest = {
   tabLabel: string
   /** Set when the prompt warns about unsent browser notes instead of a pin. */
   unsentNotes?: true
+  batch?: { id: string; worktreeId: string; count: number }
   onConfirm: () => void
   onCancel?: () => void
 }
@@ -44,7 +45,38 @@ export const createPinnedTabCloseConfirmSlice: StateCreator<
     pinnedTabCloseConfirm: null,
 
     requestPinnedTabCloseConfirm: (request) => {
-      if (get().pinnedTabCloseConfirm) {
+      const active = get().pinnedTabCloseConfirm
+      if (active) {
+        if (request.batch && request.unsentNotes) {
+          const batch = request.batch
+          const matches = (other: PinnedTabCloseConfirmRequest): boolean =>
+            other.unsentNotes === true &&
+            other.batch?.id === batch.id &&
+            other.batch.worktreeId === batch.worktreeId &&
+            other.batch.count < 200
+          const merge = (previous: PinnedTabCloseConfirmRequest): PinnedTabCloseConfirmRequest => ({
+            tabLabel: [previous.tabLabel, request.tabLabel].filter(Boolean).join(' · '),
+            unsentNotes: true,
+            batch: { ...batch, count: (previous.batch?.count ?? 1) + 1 },
+            onConfirm: () => {
+              previous.onConfirm()
+              request.onConfirm()
+            },
+            onCancel: () => {
+              previous.onCancel?.()
+              request.onCancel?.()
+            }
+          })
+          if (matches(active)) {
+            set({ pinnedTabCloseConfirm: merge(active) })
+            return
+          }
+          const index = queuedRequests.findIndex(matches)
+          if (index !== -1) {
+            queuedRequests[index] = merge(queuedRequests[index])
+            return
+          }
+        }
         // Queue simultaneous autonomous exits or replaced prompts strand earlier close cleanup/buffered exit state.
         queuedRequests.push(request)
         return

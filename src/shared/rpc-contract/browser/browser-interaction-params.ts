@@ -107,6 +107,7 @@ export const TabCurrent = lazyZodSchema(() => z.object({ worktree: OptionalStrin
 
 export const TabClose = lazyZodSchema(() =>
   z.object({
+    closeBatchId: z.uuid().optional(),
     index: z
       .unknown()
       .transform((v) => (typeof v === 'number' ? v : undefined))

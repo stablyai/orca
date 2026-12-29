@@ -9,7 +9,12 @@ export async function closeBrowserTabInRenderer(
   windowId: number,
   tabId: string | null,
   worktreeId: string | undefined,
-  options?: { allowClientHosted?: boolean; skipReadinessWait?: boolean; timeoutMs?: number }
+  options?: {
+    closeBatchId?: string
+    allowClientHosted?: boolean
+    skipReadinessWait?: boolean
+    timeoutMs?: number
+  }
 ): Promise<void> {
   const assertNotRevoked = captureRemoteCliBrowserRevocation()
   const desktop = getRuntimeDesktopSurface()
@@ -43,6 +48,7 @@ export async function closeBrowserTabInRenderer(
     payload: {
       tabId,
       worktreeId,
+      ...(options?.closeBatchId ? { closeBatchId: options.closeBatchId } : {}),
       ...(options?.allowClientHosted ? { allowClientHosted: true } : {})
     },
     timeoutMs: remainingTimeoutMs,
