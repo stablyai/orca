@@ -150,7 +150,13 @@ export class BotTeamEveryone {
 
   /** Whether the share is one this person of the team would get by answering. */
   offers({ botId, shareId, accountId }: SharePerson): boolean {
-    return this.offerOf(this.deps.records.list().find((bot) => bot.id === botId), shareId, accountId) !== undefined
+    return (
+      this.offerOf(
+        this.deps.records.list().find((bot) => bot.id === botId),
+        shareId,
+        accountId
+      ) !== undefined
+    )
   }
 
   /** The person answers: from now on the share is theirs, as one made by hand is. */

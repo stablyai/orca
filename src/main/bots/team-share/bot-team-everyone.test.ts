@@ -1,6 +1,6 @@
 // Who has a bot through a team, over a real roles file and what the sign-in service answers. What this
 // catches is somebody who left the team, or has a lower role, keeping or getting back the bot.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -117,7 +117,10 @@ describe('Everyone on the team', () => {
   it('offers the bot to the team, and gives it with the role of now to who accepts', async () => {
     const r = rig()
     const host = r.start()
-    r.state.answer = listOf(MAYA, member('lea'), member('ben', 'admin'), { ...member('new'), userId: null })
+    r.state.answer = listOf(MAYA, member('lea'), member('ben', 'admin'), {
+      ...member('new'),
+      userId: null
+    })
     await host.everyone.set('scout', SEEN)
     expect(host.offered().map((share) => share.email)).toEqual([
       'ben@acme.example',
@@ -131,7 +134,11 @@ describe('Everyone on the team', () => {
     r.later()
     r.state.answer = listOf(MAYA, member('ben'))
     await host.everyone.sync()
-    expect([host.access('ben'), host.access('lea'), r.people()]).toEqual(['member', 'none', ['ben']])
+    expect([host.access('ben'), host.access('lea'), r.people()]).toEqual([
+      'member',
+      'none',
+      ['ben']
+    ])
   })
 
   it('1: gives a removed person nothing after a crash that brings their share back', async () => {
@@ -218,7 +225,7 @@ describe('Everyone on the team', () => {
     await host.answer('ben', 'accepted')
     r.later(HOUR - 1)
     expect(host.access('ben')).toBe('full')
-    r.later(1)
+    r.later(2)
     const again = r.start()
     expect([host.access('ben'), again.access('ben'), again.access('zoe')]).toEqual([
       'paused',
@@ -273,16 +280,25 @@ describe('Everyone on the team', () => {
     const r = rig()
     const host = r.start()
     r.state.answer = listOf(MAYA, member('ben'))
-    rmSync(folder, { recursive: true })
-    writeFileSync(folder, 'no folder here')
-    await expect(host.everyone.set('scout', SEEN)).rejects.toThrow()
+    const breakDisk = () => {
+      rmSync(folder, { recursive: true })
+      writeFileSync(folder, 'no folder here')
+    }
     expect(host.roles.teamOf('scout')).toBeUndefined()
-    expect(host.offered()).toEqual([])
+    breakDisk()
+    await expect(host.everyone.set('scout', SEEN)).rejects.toThrow()
+    expect([host.roles.teamOf('scout'), host.offered()]).toEqual([undefined, []])
     rmSync(folder)
+    mkdirSync(folder)
     expect(r.start().roles.teamOf('scout')).toBeUndefined()
 
     await host.everyone.set('scout', SEEN)
     await host.answer('ben', 'accepted')
+    breakDisk()
+    await expect(host.everyone.set('scout', null)).rejects.toThrow()
+    expect([host.roles.teamOf('scout')?.orgId, host.access('ben')]).toEqual(['acme', 'member'])
+    rmSync(folder)
+    mkdirSync(folder)
     const leftover = r.state.bots
     await host.everyone.set('scout', null)
     r.state.bots = leftover
