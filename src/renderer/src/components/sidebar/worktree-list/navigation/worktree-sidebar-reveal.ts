@@ -51,10 +51,11 @@ export function getRevealTargetBounds(
   ) {
     return bounds
   }
-  // A folder split into threads has no card of its own; its current thread stands for it.
+  // A folder split into threads or tabs has no card of its own; its current one stands for it.
   const thread =
     element.querySelector('[data-shared-home-thread][data-worktree-card-active]') ??
-    element.querySelector('[data-shared-home-thread][data-option-press-target]')
+    element.querySelector('[data-shared-home-thread][data-option-press-target]') ??
+    element.querySelector('[data-front-tab-card] [data-worktree-card-surface]')
   if (thread) {
     return getElementScrollBounds(container, thread)
   }
