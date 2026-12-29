@@ -142,8 +142,7 @@ export function StartPage({
             box: task.box,
             hasTask: task.hasTask,
             worktreeId: undefined,
-            // Only a paired server takes an update.
-            hostId: page?.hostUpdate ? 'runtime:fixture-box' : 'local',
+            hostId: 'local',
             holdsFiles: true,
             onUploadingChange: noop
           },

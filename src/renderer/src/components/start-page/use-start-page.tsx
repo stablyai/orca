@@ -29,7 +29,6 @@ import { startPageTaskTitle } from './start-page-title'
 import { StartPagePlacementChip } from './StartPagePlacementChip'
 import { useMemberBranches } from './use-member-branches'
 import type { NoProjectChoice } from './use-no-project-choice'
-import type { StartPageHostUpdate } from '@/lib/workspace/creation/start-page-host-update'
 import { useStartPageContacts } from './use-start-page-contacts'
 import { useStartPageDraftReport } from './use-start-page-draft-report'
 import { type StartPagePlacementArgs, useStartPagePlacement } from './use-start-page-placement'
@@ -51,7 +50,6 @@ type StartPageArgs = {
   composer: Pick<UseComposerStateResult, 'cardProps' | 'prompt' | 'snapshotSource' | 'readFilled'>
   taskBox: StartPageTaskSource | undefined
   noProject: NoProjectChoice
-  hostUpdate: StartPageHostUpdate | null
   agent: TuiAgent | null
   readAgentPick: () => ComposerAgentPick | undefined
   choice: AgentLaunchChoice | undefined
@@ -276,8 +274,7 @@ export function useStartPage(args: StartPageArgs) {
     composer: { cardProps, prompt },
     taskBox,
     agent,
-    noProject,
-    hostUpdate
+    noProject
   } = args
   const {
     box,
@@ -317,8 +314,6 @@ export function useStartPage(args: StartPageArgs) {
         starting: placement.starting || contacts.starting,
         uploading,
         modelPill: chat.modelPill,
-        hostUpdate,
-        readWorkspaceChoices: () => JSON.stringify(args.composer.snapshotSource),
         prompt: {
           value: prompt.value,
           onChange: (text, images, submitted) => {

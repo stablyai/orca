@@ -48,3 +48,24 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
       'case "$2" in */?*) ;; *) return 1 ;; esac; [ "${2##*/}" != "$orcad_pns" ] && orcad_path_is_local "$1" && orcad_pns_ended "${2##*/}" "$1"; };'
   ]
 }
+
+/**
+ * `orcad_lk_sock_dead`: the guard's half of `orcadLockHolderSocketIsDead`, for a same-boot lock on a
+ * local disk from another PID namespace (a killed container). REFUSED means the published socket file
+ * is there with no listener; one kernel answers for it from any namespace, even for a paused holder.
+ * The record must be the holder's own: containers repeat PIDs, so it must not predate the lock.
+ */
+export function posixDeadHolderSocketShellFunction(host: RemoteHostPlatform): string[] {
+  if (host.os === 'darwin') {
+    return []
+  }
+  return [
+    'orcad_jnum() { sed -n \'s/.*"\'"$1"\'"[[:space:]]*:[[:space:]]*\\([1-9][0-9]*\\).*/\\1/p\' "$2" 2>/dev/null | head -n 1; }; ' +
+      'orcad_lk_sock_dead() { [ "${orcad_leg_probe:-$orcad_ns_probe}" = REFUSED ] || return 1; ' +
+      'orcad_hs_pid=$(orcad_jnum pid "$orcad_inst_lock"); [ -n "$orcad_hs_pid" ] && [ "$orcad_hs_pid" = "$(orcad_jnum pid "$orcad_meta_file")" ] || return 1; ' +
+      'orcad_hs_at=$(orcad_jstr acquiredAt "$orcad_inst_lock"); orcad_hs_ms=$(orcad_jnum startedAt "$orcad_meta_file"); ' +
+      'case "$orcad_hs_at:$orcad_hs_ms" in ????-??-??T??:??:??.*Z:?????????????) ;; *) return 1 ;; esac; ' +
+      'orcad_hs_iso=$(date -u -d "@${orcad_hs_ms%???}" +%Y-%m-%dT%H:%M:%S 2>/dev/null) && [ -n "$orcad_hs_iso" ] && ' +
+      'expr "$orcad_hs_iso" ">=" "${orcad_hs_at%.*}" >/dev/null; };'
+  ]
+}

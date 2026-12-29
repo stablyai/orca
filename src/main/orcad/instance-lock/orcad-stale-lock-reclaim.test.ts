@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCAD_LOCK_FILE_NAME } from './orcad-instance-lock'
 import { readOrcadInstanceLockRecord } from './orcad-instance-lock-record'
 import type { OrcadLockRecord } from './orcad-instance-lock-record'
+import { endedContainerLockNonce } from './orcad-lock-holder-socket'
 import {
   reclaimStaleOrcadInstanceLock,
   type OrcadStaleLockReclaimHooks
@@ -255,6 +256,16 @@ describe.skipIf(process.platform !== 'linux')('reclaim tool on a replaced contai
       expect(existsSync(join(root, ORCAD_LOCK_FILE_NAME))).toBe(false)
     }
   )
+
+  it('lets a normal start take the lock only once the holder socket is dead', async () => {
+    const restarted = () => ({ bootId: 'boot-1', linuxPidNs: '[222]' })
+    const root = containerRoot()
+    expect(await endedContainerLockNonce(root, restarted)).toBeNull()
+    leaveSocketOfKilledProcess(root)
+    expect(await endedContainerLockNonce(root, restarted)).toBe('stale-holder')
+    const otherKernel = () => ({ bootId: 'boot-2', linuxPidNs: '[222]' })
+    expect(await endedContainerLockNonce(root, otherKernel)).toBeNull()
+  })
 
   it.each([
     [

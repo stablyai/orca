@@ -1,9 +1,14 @@
 // A same-boot holder in another PID namespace (a container) is invisible in /proc, but shares this kernel.
 import { lstat, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { OrcadLockRecord } from './orcad-instance-lock-record'
+import { ORCAD_LOCK_FILE_NAME } from './orcad-instance-lock'
+import { readOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
+import {
+  currentOrcadPeerMachine,
+  isSameBootForeignLinuxPidNamespace
+} from './orcad-lock-holder-locality'
 import { filesystemTypeIsLocalDisk } from './orcad-data-root-locality'
-import type { OrcadEndpointProbe } from './orcad-endpoint-probe'
+import { probeOrcadEndpoint, type OrcadEndpointProbe } from './orcad-endpoint-probe'
 import { readRuntimeMetadataAsync } from '../../runtime/rpc/server/runtime-metadata'
 import { RUNTIME_SOCKET_NAME_REGEX } from '../../runtime/rpc/server/runtime-rpc-socket-metadata'
 
@@ -47,4 +52,17 @@ export async function orcadLockHolderSocketIsDead(
   } catch {
     return false
   }
+}
+
+/** Nonce of a lock a killed container left on this boot, for a start to reclaim; null when unproven. */
+export async function endedContainerLockNonce(
+  dataRoot: string,
+  self = currentOrcadPeerMachine
+): Promise<string | null> {
+  const holder = readOrcadInstanceLockRecord(join(dataRoot, ORCAD_LOCK_FILE_NAME))
+  return holder &&
+    isSameBootForeignLinuxPidNamespace(holder, self()) &&
+    (await orcadLockHolderSocketIsDead(dataRoot, holder, probeOrcadEndpoint))
+    ? holder.nonce
+    : null
 }

@@ -55,10 +55,14 @@ type Scenario = {
   vanishes?: string
   /** `stat -c %d /` answers this instead of the lock's own device. */
   rootDevice?: string
+  /** The data-root probe's answer, and the runtime record it read the socket from. */
+  probe?: string
+  metadata?: Record<string, unknown>
 }
 
-// Why shims: the fake /proc cannot change mid-check, and BSD stat spells `-c %d` as `-f %d`.
+// Why shims: the fake /proc cannot change mid-check, and BSD stat and date spell `-c %d` and `-d @s` as `-f %d` and `-r s`.
 const SHELL_SHIMS =
+  'date() { if [ "$2" = -d ] && ! command date -u -d @0 >/dev/null 2>&1; then command date -u -r "${3#@}" "$4"; else command date "$@"; fi; }; ' +
   'ls() { [ -n "$VANISH" ] && rm -rf "$VANISH"; command ls "$@"; }; ' +
   'stat() { [ "$2" = %d ] || { command stat "$@"; return; }; orcad_t=$3; ' +
   'if [ -n "$OFF_ROOT_FILE" ] && [ "$orcad_t" = "$OFF_ROOT_FILE" ]; then echo 999999; return 0; fi; ' +
@@ -104,6 +108,10 @@ function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): nu
   }
   const lockPath = join(root, 'orcad.lock')
   writeFileSync(lockPath, JSON.stringify({ pid: 4242, ...scenario.lock }))
+  const metadataPath = join(root, 'orca-runtime.json')
+  if (scenario.metadata) {
+    writeFileSync(metadataPath, JSON.stringify(scenario.metadata, null, 2))
+  }
   // The launch-mutex owner file, apart from orcad.lock so its own device is the one judged.
   const ownerPath = join(root, 'owner.tag.4242')
   writeFileSync(ownerPath, '')
@@ -127,6 +135,7 @@ function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): nu
   const definitions = [
     pick('orcad_jstr() {'),
     pick('orcad_pns_ended() {'),
+    pick('orcad_lk_sock_dead() {'),
     pick('orcad_inst_lock_dead() {'),
     pick('orcad_pid_state() {')
   ]
@@ -139,6 +148,7 @@ function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): nu
     : 'orcad_inst_lock_dead'
   const script =
     `orcad_inst_lock=${JSON.stringify(lockPath)}; orcad_lmid=machine-a; orcad_bt=; orcad_lnode=$(uname -n); ` +
+    `orcad_meta_file=${JSON.stringify(metadataPath)}; orcad_ns_probe=${scenario.probe ?? 'UNKNOWN'}; ` +
     `orcad_pns='${scenario.pns ?? '[222]'}'; ${SHELL_SHIMS}${definitions} ${judge}`
   const env = {
     PATH: process.env.PATH,
@@ -219,6 +229,43 @@ describeOnPosix.each(SHELLS)(
     ]
     it.each(unverifiable)('stays unverifiable %s', (_why, change) => {
       expect(lockDead({ ...restartedDistro, ...change }, shell)).toBe(1)
+    })
+
+    describe('left by a container that was killed and started again', () => {
+      const acquiredAt = '2026-01-01T00:00:10.250Z'
+      const replaced: Scenario = {
+        wsl: false,
+        processes: { '1': { ns: '[222]' } },
+        lock: { bootId: 'boot-a', linuxPidNs: '[111]', acquiredAt },
+        probe: 'REFUSED',
+        metadata: { runtimeId: 'r', pid: 4242, startedAt: Date.parse(acquiredAt) + 900 }
+      }
+
+      it('is dead once the socket its holder published has no listener', () => {
+        expect(lockDead(replaced, shell)).toBe(0)
+      })
+
+      const mayBeLive: [string, Partial<Scenario>][] = [
+        // Two containers sharing the home: the live one's socket answers, or a paused one's times out.
+        ['its socket answers', { probe: 'BUSY' }],
+        ['its socket could not be checked', { probe: 'UNKNOWN' }],
+        ['its socket is not visible here', { probe: 'MISSING_SOCK' }],
+        ['it has not published its socket yet', { probe: 'BAD_META', metadata: undefined }],
+        [
+          'the dead socket is from an earlier run with the same PID',
+          { metadata: { pid: 4242, startedAt: Date.parse(acquiredAt) - 5_000 } }
+        ],
+        [
+          'the dead socket is another process’s',
+          { metadata: { pid: 7, startedAt: Date.parse(acquiredAt) + 900 } }
+        ],
+        ['the lock does not say when it was taken', { lock: { ...replaced.lock, acquiredAt: '' } }],
+        ['the lock is from another machine', { lock: { ...replaced.lock, machineIdentity: 'b' } }],
+        ['the lock names no boot', { lock: { linuxPidNs: '[111]', acquiredAt } }]
+      ]
+      it.each(mayBeLive)('stays held when %s', (_why, change) => {
+        expect(lockDead({ ...replaced, ...change }, shell)).toBe(1)
+      })
     })
 
     describe('launch-mutex owner left by a guard in a restarted instance', () => {

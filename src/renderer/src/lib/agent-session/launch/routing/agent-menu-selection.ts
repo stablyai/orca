@@ -32,8 +32,6 @@ export function resolveAgentMenuSelection(input: {
   ready: boolean
   choice?: AgentLaunchChoice
   cli: boolean
-  /** The pick or its default asks for a chat, whatever the host can open. */
-  wantsChat?: boolean
   /** Only the chosen terminal's host is still connecting; the choices themselves are known. */
   terminalWaiting?: boolean
 } {
@@ -54,7 +52,6 @@ export function resolveAgentMenuSelection(input: {
   return {
     ready: input.inventoryReady && !pending && !(input.cliMissing && route === 'terminal-tui'),
     cli: !pending && !input.plain && route === 'terminal-tui',
-    wantsChat,
     choice: {
       agent,
       route,
