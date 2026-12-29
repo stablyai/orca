@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
-import { bulkUnstageFiles, unstageFile } from './staging'
+import { bulkStageFiles, bulkUnstageFiles, stageFile, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
 
@@ -183,6 +183,53 @@ describe('staging and discard preserve index authority', () => {
           'A  race-staged.txt\n'
         )
       }
+    }
+  )
+
+  it('stages the rest of a bulk selection when an untracked file vanished after listing', async () => {
+    await writeFile(path.join(repo, 'edited.txt'), 'old\n')
+    await writeFile(path.join(repo, 'deleted.txt'), 'old\n')
+    await mkdir(path.join(repo, 'removed'))
+    await writeFile(path.join(repo, 'removed/deleted.txt'), 'old\n')
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'edited.txt'), 'new\n')
+    await rm(path.join(repo, 'deleted.txt'))
+    await rm(path.join(repo, 'removed'), { recursive: true })
+
+    await bulkStageFiles(repo, [
+      'edited.txt',
+      'vanished.txt',
+      'deleted.txt',
+      'removed',
+      'gone/too.txt'
+    ])
+
+    expect(await git(['status', '--porcelain'])).toBe(
+      'D  deleted.txt\nM  edited.txt\nD  removed/deleted.txt\n'
+    )
+  })
+
+  it.skipIf(process.platform === 'win32').each(modes)(
+    'stages files whose folder became a symlink on bulk=$bulk without touching the moved copies',
+    async (mode) => {
+      await mkdir(path.join(repo, 'skills/deep'), { recursive: true })
+      await writeFile(path.join(repo, 'skills/a.md'), 'a\n')
+      await writeFile(path.join(repo, 'skills/deep/b.md'), 'b\n')
+      await writeFile(path.join(repo, 'edited.txt'), 'old\n')
+      gitCommit(repo, 'initial')
+      await writeFile(path.join(repo, 'edited.txt'), 'new\n')
+      await rename(path.join(repo, 'skills'), path.join(repo, 'shared'))
+      await symlink(path.join(repo, 'shared'), path.join(repo, 'skills'))
+
+      await (mode.bulk
+        ? bulkStageFiles(repo, ['edited.txt', 'skills/a.md', 'skills/deep/b.md'])
+        : stageFile(repo, 'skills/a.md'))
+
+      expect(await git(['diff', '--cached', '--name-status'])).toBe(
+        mode.bulk ? 'M\tedited.txt\nD\tskills/a.md\nD\tskills/deep/b.md\n' : 'D\tskills/a.md\n'
+      )
+      expect(await readFile(path.join(repo, 'shared/a.md'), 'utf8')).toBe('a\n')
+      expect(await readFile(path.join(repo, 'shared/deep/b.md'), 'utf8')).toBe('b\n')
     }
   )
 

@@ -31,7 +31,7 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
   }
   /** The host window closed and the runtime fell back to serving without one. */
   closeHostWindow() {
-    this.graphLifecycle.headlessFallback.restore()
+    this.parts.graph.graphLifecycle.headlessFallback.restore()
   }
   writesMainRowsOf(worktreeId: string) {
     return this.parts.tabs.mainWritesSessionRows(worktreeId)
@@ -102,8 +102,7 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         }
         return change.value
       },
-      getSettings: () => ({}),
-      flushOrThrow: () => undefined
+      getSettings: () => ({})
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a default-tab create reaches.
@@ -127,14 +126,14 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
       id: `pty-${++spawned}`
     })
   )
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null
   })
   const renameTerminal = vi.fn<RuntimeNotifier['renameTerminal']>()
-  runtime.setNotifier({
+  runtime.parts.window.setNotifier({
     worktreesChanged: vi.fn(),
     reposChanged: vi.fn(),
     activateWorktree: vi.fn(),
@@ -179,11 +178,11 @@ export async function setupTerminals(
       return { id, path, connectionId: null, repo: REPO, folderWorkspace: null }
     })
   })
-  const terminals: Awaited<ReturnType<typeof runtime.createTerminal>>[] = []
+  const terminals: Awaited<ReturnType<typeof runtime.parts.launches.createTerminal>>[] = []
   const worktreeOfTab = new Map<string, string>()
   for (const id of worktreeIds) {
     for (let index = 0; index < count; index += 1) {
-      const terminal = await runtime.createTerminal(`id:${id}`, {})
+      const terminal = await runtime.parts.launches.createTerminal(`id:${id}`, {})
       terminals.push(terminal)
       worktreeOfTab.set(terminal.tabId!, id)
     }
@@ -197,7 +196,7 @@ export async function setupTerminals(
   }
   // The desktop window shows each of `tabIds` in its worktree (the user clicked it).
   const showInWindow = async (...tabIds: string[]) => {
-    runtime.attachWindow(1)
+    runtime.parts.graph.attachWindow(1)
     const views = tabIds.map((tabId) => {
       const id = worktreeOfTab.get(tabId)!
       const group = groupOf(id)
@@ -211,7 +210,7 @@ export async function setupTerminals(
         }
       ]
     })
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
       viewByWorkspace: Object.fromEntries(views)
@@ -220,7 +219,7 @@ export async function setupTerminals(
   // The active tab of `worktreeId` becomes a file, not a terminal.
   const openEditor = async (worktreeId: string): Promise<string> => {
     const tabId = `editor-${worktreeId}`
-    const reply = await runtime.applyLayoutCommand({
+    const reply = await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: worktreeId,
       tabId,

@@ -2,9 +2,9 @@ import {
   ORCA_PROFILE_INDEX_SCHEMA_VERSION,
   type OrcaProfileIndex,
   type OrcaProfileSummary
-} from '../../shared/orca-profiles/orca-profiles'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+} from '#shared/orca-profiles/orca-profiles'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function isProfileSummary(value: unknown): value is OrcaProfileSummary {
   if (!isPlainRecord(value)) {

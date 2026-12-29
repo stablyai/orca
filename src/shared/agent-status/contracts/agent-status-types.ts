@@ -18,7 +18,7 @@ import {
   normalizeInteractivePromptField,
   normalizeOptionalField,
   normalizeOptionalMultilineField,
-  normalizePromptField,
+  normalizeStatusPromptField,
   normalizeTurnCompletedAtField,
   normalizeBackgroundCommandsField
 } from './agent-status-field-normalization'
@@ -46,10 +46,19 @@ export type AgentStatusOrchestrationContext = {
   displayName?: string
   parentTerminalHandle?: string
   parentPaneKey?: string
+  /** Sidebar nesting only. A past assignment does not route notifications to a coordinator. */
+  restoredParentPaneKey?: string
   coordinatorHandle?: string
   orchestrationRunId?: string
   /** Durable orchestration categories combined with the current push-fed status observation. */
   attention?: OrchestrationFleetAttention
+}
+
+/** A past assignment kept only to nest its row; the chat no longer reports to a coordinator. */
+export function isRestoredLineage(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'restoredParentPaneKey'>
+): boolean {
+  return orchestration.restoredParentPaneKey !== undefined
 }
 
 /** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */
@@ -84,6 +93,23 @@ export type AgentStatusEntry = {
   stateObservedAt?: number
   /** Host-stamped lead turn opening; older hosts/writers without turn clocks fall back to stateStartedAt. */
   turnStartedAt?: number
+  /** When a person last sent a message, which may join a running turn. Zero means no personal sends. */
+  personSentAt?: number
+  /** Paired clients receive only the digest of an unstamped interaction key. */
+  promptInteractionDigest?: string
+  /** A tool update can omit the working turn's prompt without starting another turn. */
+  workingPromptDigest?: string
+  /** The host can see a submission while the client still owns the displayed terminal state. */
+  mirroredSubmission?: {
+    sentAt?: number
+    promptId?: string
+    promptAt?: number
+    promptInteractionId?: string
+  }
+  /** Outstanding structured chat questions and approvals, including async questions. */
+  pendingPromptIds?: readonly string[]
+  /** The interrupted turn's key or the host's fault timestamp, even while a question is pending. */
+  turnFaultId?: string | number
   /** The host's turn-end stamp; see `AgentStatusIpcPayload.turnEndedAt`. */
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
@@ -115,6 +141,7 @@ export type AgentStatusEntry = {
   toolInput?: string
   /** Keep full AskUserQuestion JSON for cards, not toolInput previews; clear when the agent moves on. */
   interactivePrompt?: string
+  interactivePromptObservation?: AgentStatusRowFacets['observation']
   /** Most recent assistant message preview, when the hook carried one. */
   lastAssistantMessage?: string
   /** Dashboard may show tool output, but native-chat streaming must not present tool stdout as assistant prose. */
@@ -128,6 +155,8 @@ export type AgentStatusEntry = {
   sessionBoundary?: boolean
   /** See AgentStatusPayload. */
   hasEarlierTurns?: true
+  /** See AgentStatusPayload. */
+  permissionSettled?: true
   /** Dispatch hierarchy belongs to panes, not worktrees: workers can share the coordinator's worktree. */
   orchestration?: AgentStatusOrchestrationContext
   /** Live in-process subagents/teammates of this pane's session. Absent when
@@ -202,6 +231,13 @@ export type AgentStatusPayload = {
   mainAgent?: AgentMainAgentStatus
   /** The execution host awaits a launched Claude task’s wake-up or its finishing turn. */
   claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
+  /** Whether the agent's input box holds unsent text, as the agent itself reports it (Pi); absent when
+   *  unreported. Host-local: mail delivery reads it; it is not published to paired clients. */
+  composerDraft?: boolean
+  /** The permission request this `working` run followed ended itself. Absent when another agent's
+   *  event moved the row while the request may still wait, and from older hosts. A relay sets it on every
+   *  `working` row with no request open; the receiving host keeps it only after a wait. */
+  permissionSettled?: true
 }
 
 /** Parsing always supplies prompt (empty if omitted); optional tool/assistant fields distinguish no update from explicit clearing. */
@@ -236,7 +272,8 @@ export function pickParsedAgentStatusPayload(
     ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
     ...(row.claudeTaskWakeupPending !== undefined
       ? { claudeTaskWakeupPending: row.claudeTaskWakeupPending }
-      : {})
+      : {}),
+    ...(row.permissionSettled ? { permissionSettled: row.permissionSettled } : {})
   }
 }
 
@@ -323,6 +360,7 @@ export function normalizeMainAgentStatusField(value: unknown): AgentMainAgentSta
     ...(state === 'done' && isAgentTurnOutcome(obj.outcome) ? { outcome: obj.outcome } : {}),
     ...(failure ? { failure } : {}),
     ...(state === 'working' && obj.stopping === true ? { stopping: true as const } : {}),
+    ...(state === 'done' && obj.shellEndWatched === true ? { shellEndWatched: true as const } : {}),
     stateStartedAt: obj.stateStartedAt
   }
 }
@@ -344,7 +382,7 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
   return {
     state: state as AgentStatusState,
     workingMode: state === 'working' && obj.workingMode === 'monitoring' ? 'monitoring' : undefined,
-    prompt: normalizePromptField(obj.prompt),
+    prompt: normalizeStatusPromptField(obj.prompt),
     // Why: normalize like the other single-line fields so embedded newlines (e.g. `agentType: "claude\nrogue"`) can't break single-line UI and equality checks.
     agentType: normalizeOptionalField(obj.agentType, AGENT_TYPE_MAX_LENGTH),
     model: normalizeOptionalField(obj.model, AGENT_MODEL_MAX_LENGTH),
@@ -379,6 +417,10 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     (obj.claudeTaskWakeupPending === 'notification' ||
       obj.claudeTaskWakeupPending === 'finishing-turn')
       ? { claudeTaskWakeupPending: obj.claudeTaskWakeupPending }
+      : {}),
+    ...(typeof obj.composerDraft === 'boolean' ? { composerDraft: obj.composerDraft } : {}),
+    ...(obj.permissionSettled === true && state === 'working'
+      ? { permissionSettled: true as const }
       : {})
   }
 }

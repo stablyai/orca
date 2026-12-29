@@ -62,6 +62,7 @@ export function MobileSessionSurface({
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
+  const { rememberItemChat } = controller.fileActions.itemReturn
   const latestChatTabScope: BotChatTabScope = {
     client: controller.connection.client,
     routeBot,
@@ -75,9 +76,16 @@ export function MobileSessionSurface({
   useEffect(() => {
     chatTabScopeRef.current = latestChatTabScope
   })
-  const openChat = useCallback((chat: { chatId: string; home?: true }) => {
-    openBotChatTab({ chatId: chat.chatId, home: chat.home === true }, chatTabScopeRef.current)
-  }, [])
+  const openChat = useCallback(
+    (chat: { chatId: string; home?: true }) => {
+      openBotChatTab(
+        { chatId: chat.chatId, home: chat.home === true },
+        chatTabScopeRef.current,
+        (opened) => rememberItemChat(opened, null)
+      )
+    },
+    [rememberItemChat]
+  )
   // From the wide layout up the sidebar docks as a column; a phone, sideways too, slides the session aside.
   const sidebar = useMobileSessionSidebar(layout.isWideLayout)
   const summaries = useMobileSessionTabSummaryChannel()
@@ -93,6 +101,8 @@ export function MobileSessionSurface({
     controller.presentation.presentedConnState !== 'connected' ||
     controller.presentation.connectionEscalated ||
     controller.presentation.showConnectionRetry
+  // The header beside a docked sidebar names the outage already.
+  const besideOutage = connectionIssue && sidebarDocked
   const openItem = useMemo(
     () =>
       itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid, fromChat: true }) : null,
@@ -126,8 +136,12 @@ export function MobileSessionSurface({
             controller={controller}
             sidebar={sidebar}
             summaries={summaries}
-            place={controller.presentation.terminalSummary}
-            connectionIssue={connectionIssue}
+            place={
+              besideOutage
+                ? (controller.presentation.place ?? '')
+                : controller.presentation.terminalSummary
+            }
+            connectionIssue={connectionIssue && !besideOutage}
           />
         }
       >

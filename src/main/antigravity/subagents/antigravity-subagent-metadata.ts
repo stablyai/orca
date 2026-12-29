@@ -2,7 +2,7 @@
 
 import { open, readdir, stat } from 'node:fs/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   antigravitySubagentMetadataPath,
   antigravitySubagentsDirPath,
@@ -17,7 +17,7 @@ import {
   isStatCleanUnchanged,
   type CachedFileStat
 } from '../transcripts/antigravity-racy-stat'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const MAX_SUBAGENT_META_BYTES = 16 * 1024
 

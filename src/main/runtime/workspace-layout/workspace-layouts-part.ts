@@ -31,7 +31,12 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
   )
 
   constructor(private readonly deps: WorkspaceLayoutsDeps) {
-    this.commandWrites = new LayoutCommandWrites(deps, this.answerLayoutWrite)
+    this.commandWrites = new LayoutCommandWrites(deps, this.answerLayoutWrite, {
+      tabOf: (key, tabId) =>
+        this.savedPartitionOf(key)?.layout.workspaces[key]?.tabs.find((tab) => tab.id === tabId),
+      activeGroupOf: (key) =>
+        this.savedPartitionOf(key)?.desktopView?.activeGroupIdByWorktree?.[key]
+    })
     this.splitWorkspaces = new RuntimeSplitWorkspaces({
       ownership: deps.window.windowOwnership,
       sessionHostOf: (key) => deps.sessions.findSessionHostId(key),
@@ -107,9 +112,8 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
   readonly getRemoteLayoutSnapshots = (
     environmentIds?: ReadonlySet<string>
   ): Record<string, RemoteLayoutSnapshot> =>
-    this.deps.host.store?.parts?.remoteLayoutSnapshots?.getRemoteLayoutSnapshots?.(
-      environmentIds
-    ) ?? {}
+    this.deps.host.store?.parts.remoteLayoutSnapshots?.getRemoteLayoutSnapshots?.(environmentIds) ??
+    {}
 
   markPaneLiveTitlesDirty(ref: string): void {
     this.deps.records.terminalIdentity.handleTouches.touchInstallPty(ref)
@@ -132,16 +136,21 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
     this.windowReadiness.noteClosed(windowKey)
   }
 
+  private savedPartitionOf(key: string) {
+    const hostId = this.deps.sessions.findSessionHostId(key)
+    return hostId ? this.workspaceLayoutStream.readPartition(hostId) : null
+  }
+
   private applySplitWorkspaceCommand(
     command: WindowLayoutCommand,
     run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'durable'>
   ): Promise<LayoutApplyReply> {
-    const { host, records, ptyHost, restoredPanes } = this.deps
+    const { mainSurfaces, records, ptyHost, restoredPanes } = this.deps
     return this.applyLayoutCommand(
       command,
       withClosedTabPtyCleanup(
         {
-          owner: host.service,
+          mainSurfaces,
           ptysById: records.ptysById,
           ptyController: ptyHost.ptyController,
           getLeavesForPty: (ptyId) => records.getLeavesForPty(ptyId),

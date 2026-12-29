@@ -1,9 +1,9 @@
 // What the Store's terminal-membership rebase changed beyond the session it was given, for writers that report their workspaces.
 
-import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
-import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 export function collectLeafIds(node: TerminalPaneLayoutNode | null, ids: Set<string>): void {
   if (!node) {

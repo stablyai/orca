@@ -152,16 +152,52 @@ export function transformWithPlainSlackMentions(
     mentions.push(slackTokenSegment(raw, body).text)
     return `${tag}${mentions.length - 1}\uE001`
   })
-  return transform(masked).replace(
-    new RegExp(`${tag}(\\d+)\uE001`, 'g'),
-    (_, id: string) => mentions[Number(id)] ?? ''
-  )
+  return unmaskMentions(transform(masked), tag, mentions)
+}
+
+function unmaskMentions(text: string, tag: string, mentions: readonly string[]): string {
+  const tagLen = tag.length
+  let index = text.indexOf(tag)
+  if (index === -1) {
+    return text
+  }
+  let out = ''
+  let cursor = 0
+  while (index !== -1) {
+    let end = index + tagLen
+    while (end < text.length) {
+      const code = text.charCodeAt(end)
+      if (code < 48 || code > 57) {
+        break
+      }
+      end += 1
+    }
+    if (end > index + tagLen && end < text.length && text.charCodeAt(end) === 0xe001) {
+      const id = Number(text.slice(index + tagLen, end))
+      out += text.slice(cursor, index)
+      out += mentions[id] ?? ''
+      cursor = end + 1
+      index = text.indexOf(tag, cursor)
+    } else {
+      index = text.indexOf(tag, index + 1)
+    }
+  }
+  return out + text.slice(cursor)
 }
 
 /** A mention in the drawn form: a link to this marker, which the chat draws as a mention. */
 export const SLACK_MENTION_HREF = 'orca-mention:'
-// The asker's own text never forms the marker: a zero-width joiner breaks it, in the drawn form only.
-const TYPED_MARKER = /orca-mention:/gi
+// Each character of `orca-mention:` as typed, or as the escape or character reference markdown decodes to it.
+const TYPED_MARKER =
+  /(?:\\?o|&#0*111;|&#x0*6f;)(?:\\?r|&#0*114;|&#x0*72;)(?:\\?c|&#0*99;|&#x0*63;)(?:\\?a|&#0*97;|&#x0*61;)(?:\\?-|&#0*45;|&#x0*2d;)(?:\\?m|&#0*109;|&#x0*6d;)(?:\\?e|&#0*101;|&#x0*65;)(?:\\?n|&#0*110;|&#x0*6e;)(?:\\?t|&#0*116;|&#x0*74;)(?:\\?i|&#0*105;|&#x0*69;)(?:\\?o|&#0*111;|&#x0*6f;)(?:\\?n|&#0*110;|&#x0*6e;)(\\?:|&#0*58;|&#x0*3a;|&colon;)/gi
+
+/** The asker's own text never forms the marker: a zero-width joiner breaks it, in the drawn form only. */
+function breakTypedMarker(typed: string): string {
+  return typed.replace(
+    TYPED_MARKER,
+    (marker, colon: string) => `${marker.slice(0, -colon.length)}\u200d${colon}`
+  )
+}
 
 const LANGUAGE_LINE = /^[\w+#.-]*[ \t]*\n/
 const LAST_LINE_BLANK = /\n[ \t]*$/
@@ -255,12 +291,44 @@ export function showSlackCodeEscapes(node: MarkdownNode): void {
   node.children?.forEach(showSlackCodeEscapes)
 }
 
+const LETTER_AT_END = /[\p{Lu}\p{Ll}\p{N}]$/u
+const LETTER_AT_START = /^[\p{Lu}\p{Ll}\p{N}]/u
+
+/** File detection can wrap a text run with its links for Find. Its edges remain neighbours. */
+export function adjacentSlackText(
+  node: MarkdownNode | undefined,
+  edge: 0 | -1
+): MarkdownNode | undefined {
+  const adjacent = node?.type === 'nativeChatFileText' ? node.children?.at(edge) : node
+  return adjacent?.type === 'text' ? adjacent : undefined
+}
+
+/** Draws Slack's `*bold*`, which Markdown parses as emphasis, as bold; never in a word (`2*3*4`). */
+export function showSlackBold(
+  node: MarkdownNode,
+  isStarred: (emphasis: MarkdownNode) => boolean
+): void {
+  node.children?.forEach((child, index, siblings) => {
+    if (
+      child.type === 'emphasis' &&
+      // `***both***`, typed as Markdown, is bold already.
+      child.children?.[0]?.type !== 'strong' &&
+      isStarred(child) &&
+      !LETTER_AT_END.test(adjacentSlackText(siblings[index - 1], -1)?.value ?? '') &&
+      !LETTER_AT_START.test(adjacentSlackText(siblings[index + 1], 0)?.value ?? '')
+    ) {
+      child.type = 'strong'
+    }
+    showSlackBold(child, isStarred)
+  })
+}
+
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
  *  links as `text (url)`; `markdown` is what the chat draws, its mentions as `SLACK_MENTION_HREF`
- *  links, every label escaped, glued code fences on their own lines, and code left to
- *  `showSlackCodeEscapes`. Null when both would equal the message. */
+ *  links, every label escaped, glued code fences on their own lines, and code and bold left to
+ *  `showSlackCodeEscapes` and `showSlackBold`. Null when the message has no markup to show. */
 export function slackMarkupShownText(text: string): { text: string; markdown: string } | null {
-  if (!/[<&]|```/.test(text)) {
+  if (!/[<&*]|```/.test(text)) {
     return null
   }
   const segments = slackMarkupSegments(text)
@@ -273,15 +341,25 @@ export function slackMarkupShownText(text: string): { text: string; markdown: st
           : segment.text
     )
     .join('')
-  const drawn = segments.map((segment) =>
-    segment.kind === 'text'
-      ? segment.text.replace(TYPED_MARKER, 'orca-mention\u200d:')
-      : segment.kind === 'link'
+  const drawn: string[] = []
+  // Text and unlinked labels join into one run, so a marker split across them is found too.
+  let typed = ''
+  for (const segment of segments) {
+    if (segment.kind === 'text' || segment.kind === 'plain') {
+      typed += segment.kind === 'text' ? segment.text : escapeMarkdown(segment.text)
+      continue
+    }
+    drawn.push(
+      breakTypedMarker(typed),
+      segment.kind === 'link'
         ? linkMarkdown(segment.url, segment.text)
-        : segment.kind === 'mention'
-          ? `[${escapeMarkdown(segment.text)}](<${SLACK_MENTION_HREF}>)`
-          : escapeMarkdown(segment.text)
-  )
+        : `[${escapeMarkdown(segment.text)}](<${SLACK_MENTION_HREF}>)`
+    )
+    typed = ''
+  }
+  drawn.push(breakTypedMarker(typed))
   const markdown = fencesOnOwnLines(drawn.join(''))
-  return readable === text && markdown === text ? null : { text: readable, markdown }
+  return readable === text && markdown === text && !text.includes('*')
+    ? null
+    : { text: readable, markdown }
 }

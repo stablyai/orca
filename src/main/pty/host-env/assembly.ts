@@ -4,10 +4,11 @@ import {
   detectExplicitPiAgentKindFromCommand,
   isPiCompatibleAgentType
 } from '../../../shared/agent-launch/catalog/pi-agent-kind'
-import { applyTerminalGitCredentialPromptGuard } from '../../../shared/shell/launch/terminal-git-credential-guard'
+import { applyTerminalGitCredentialPromptGuard } from '#shared/git/commands/terminal-git-credential-guard'
 import { ensureOpenCodeStartupPromptForLaunch } from '../../opencode/startup-prompts/opencode-startup-prompt-installer'
 import { mimoCodeHookService } from '../../mimo/hook-service'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { ensureMuseManagedHooksForConfigHome } from '../../agent-hooks/installation/managed-agent-hook-registry'
 import { getLoadedWslHookRelayManager } from '../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { wslInteropHealthMonitor } from '../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar-extension-service'
@@ -26,7 +27,8 @@ import { buildLaunchProxyEnv } from '../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
-import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
+import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-path-resolution'
+import { codexHomePathsEqual, stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
   clearPiAgentShadowEnv,
   exposePiManagedExtensionEnv,
@@ -42,6 +44,29 @@ import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
+function ensureMuseManagedHooksForPty(
+  museConfigHome: string | undefined,
+  opts: Pick<
+    BuildPtyHostEnvOptions & PtyHookSelection,
+    'isWsl' | 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'allowLocalHook'
+  >
+): void {
+  if (
+    opts.isWsl ||
+    !museConfigHome ||
+    !opts.agentStatusHooksEnabled ||
+    !isTuiAgentEnabled('muse', opts.disabledTuiAgents) ||
+    opts.allowLocalHook?.('muse') === false
+  ) {
+    return
+  }
+  try {
+    ensureMuseManagedHooksForConfigHome(museConfigHome)
+  } catch (error) {
+    console.warn('[muse] Failed to install managed hooks for Muse account:', error)
+  }
+}
+
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(
   id: string,
@@ -54,7 +79,11 @@ export function buildPtyHostEnv(
   const { allowLocalHook, disabledTuiAgents } = opts
   const openCode = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, allowLocalHook)
   const command = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
-  applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: command })
+  const { museConfigHome } = applyManagedDataAccountEnvironment(baseEnv, {
+    ...opts,
+    launchCommand: command
+  })
+  ensureMuseManagedHooksForPty(museConfigHome, opts)
   const claudeAllowed = allowLocalHook?.('claude') !== false || opts.awaitingHookDecision
   const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
   claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
@@ -246,6 +275,7 @@ export function buildPtyHostEnv(
   }
 
   // Keep managed Codex home selection PTY-scoped across dev/prod instances.
+  delete baseEnv.ORCA_CODEX_FILE_AUTH
   if (opts.skipCodexHomeEnv) {
     delete baseEnv.CODEX_HOME
     delete baseEnv.ORCA_CODEX_HOME
@@ -254,6 +284,9 @@ export function buildPtyHostEnv(
     baseEnv.CODEX_HOME = opts.selectedCodexHomePath
     // Startup files may re-export CODEX_HOME; wrappers restore this pane's selected runtime home.
     baseEnv.ORCA_CODEX_HOME = opts.selectedCodexHomePath
+    // Classify the pin before shell profiles can change HOME. WSL does this in the guest.
+    const systemHome = codexHomePathsEqual(opts.selectedCodexHomePath, getSystemCodexHomePath())
+    baseEnv.ORCA_CODEX_FILE_AUTH = systemHome ? '0' : '1'
     const preflightCommand = resolveCodexShellLaunchPreflightCommand({
       hooksEnabled:
         opts.agentStatusHooksEnabled &&

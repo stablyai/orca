@@ -225,6 +225,12 @@ export function createProviderAccountServices(
     // Clear quota data from the old GLM Coding Plan site before the next poll.
     if ('zcodePlanSite' in updates) {
       rateLimits.invalidateZcodeCredentialState()
+      void import('../../native-chat/agent-model-catalog/agent-model-catalog-store')
+        .then(({ agentModelCatalogStore }) => {
+          agentModelCatalogStore.expireAgent('zcode')
+          agentModelCatalogStore.clearAgentUnavailable('zcode', 'notSignedIn')
+        })
+        .catch(() => {})
       void rateLimits.refresh().catch((error: unknown) => {
         console.warn(
           '[rate-limits] Failed to refresh GLM Coding Plan usage after a settings change:',
@@ -236,14 +242,6 @@ export function createProviderAccountServices(
   rateLimits.setClaudeAuthPreparationResolver((target) =>
     claudeRuntimeAuth.prepareForRateLimitFetch(target)
   )
-  rateLimits.setSelectedHostClaudeAccountIdResolver(() => {
-    const settings = store.getSettings()
-    return (
-      settings.activeClaudeManagedAccountIdsByRuntime?.host ??
-      settings.activeClaudeManagedAccountId ??
-      null
-    )
-  })
   // Live statusLine usage avoids OAuth endpoint polling and its 429s.
   options.setClaudeStatusLineListener((event) => {
     rateLimits.ingestLiveClaudeRateLimits(event)
@@ -306,8 +304,8 @@ export function createProviderAccountServices(
     // System default has no saved id, so it is read under its own key while a saved host account is selected.
     return selection.host ? [...inactive, { id: HOST_SYSTEM_DEFAULT_USAGE_IDS.claude }] : inactive
   })
-  rateLimits.setInactiveCodexAccountsResolver(() =>
-    resolveInactiveCodexAccounts(store.getSettings(), (account) =>
+  rateLimits.setInactiveCodexAccountsResolver((shown) =>
+    resolveInactiveCodexAccounts(store.getSettings(), shown, (account) =>
       codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
     )
   )

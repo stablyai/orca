@@ -7,14 +7,20 @@ import { scopedCrewChange } from '../../orchestration/crew/crew-changes'
 import { filedWorkspaceOf } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { maxTimestamp } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
-import { withoutPaneClaim } from '../surface/main-terminal-surfaces'
-import { newPtyRecord, type ObservedPtyState } from './new-pty-record'
+import { mainPaneRecordFacts } from '../surface/main-pane-record-change'
+import { newPtyRecord, withoutPaneClaim, type ObservedPtyState } from './new-pty-record'
 import type { PtyRegistry, PtyRegistryDeps } from './pty-registry-contract'
 
 type PtyRecordWriterDeps = Pick<
   PtyRegistryDeps,
-  'window' | 'host' | 'orchestration' | 'records' | 'catalog' | 'ptyHost' | 'agents'
+  | 'mainSurfaces'
+  | 'window'
+  | 'host'
+  | 'orchestration'
+  | 'records'
+  | 'catalog'
+  | 'ptyHost'
+  | 'agents'
 >
 
 /** Writes what a spawn, inventory or restore saw of a terminal into its record. */
@@ -75,7 +81,7 @@ export class PtyRecordWriter {
     worktreeId: string,
     state: ObservedPtyState
   ): RuntimePtyWorktreeRecord {
-    const { host, records, ptyHost, agents } = this.deps
+    const { mainSurfaces, records, ptyHost, agents } = this.deps
     const titleObservedAt = state.title ? records.nextTitleObservationSequence() : null
     const connectionId = state.connectionId ?? parseAppSshPtyId(ptyId)?.connectionId ?? null
     const wslDistro = connectionId === null ? this.wslDistroOfNew(ptyId, worktreeId, state) : null
@@ -100,7 +106,7 @@ export class PtyRecordWriter {
     if (pty.connected) {
       this.noteConnected(ptyId)
     }
-    noteMainPaneRecordChange(host.service, undefined, pty)
+    mainSurfaces.terminalRecordChanged(undefined, pty)
     return pty
   }
 
@@ -122,7 +128,7 @@ export class PtyRecordWriter {
     worktreeId: string,
     state: ObservedPtyState
   ): RuntimePtyWorktreeRecord {
-    const { host, orchestration } = this.deps
+    const { mainSurfaces, orchestration } = this.deps
     const { ptyId, title: previousTitle } = pty
     const prior = mainPaneRecordFacts(pty)
     this.updateHome(pty, worktreeId, state)
@@ -132,7 +138,7 @@ export class PtyRecordWriter {
     if (!prior?.connected && pty.connected) {
       this.noteConnected(ptyId)
     }
-    noteMainPaneRecordChange(host.service, prior, pty)
+    mainSurfaces.terminalRecordChanged(prior, pty)
     if (previousTitle !== pty.title) {
       // Agent CLIs retitle about once a second; only a crew showing this pane rereads names.
       orchestration.crewChanges.notify(

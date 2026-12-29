@@ -1,0 +1,295 @@
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  Pressable,
+  Text,
+  useWindowDimensions,
+  View,
+  type HostInstance,
+  type TextInputInstance
+} from 'react-native'
+import { ChevronDown, Plus } from 'lucide-react-native'
+import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
+import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
+import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
+import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { runAfterInteractions } from '../../platform/after-interactions'
+import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
+import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { launcherStylesSheet } from './launcher-styles'
+import type { LauncherDictation } from './launcher-dictation'
+import { LauncherMentionedBots } from './LauncherMentionedBots'
+import { LauncherSetupAsk } from './LauncherSetupAsk'
+import { LauncherTags } from './LauncherTags'
+import { LauncherTextField } from './LauncherTextField'
+import { LauncherWhereRow } from './LauncherWhereRow'
+import { MIN_ROOMY_HEIGHT, useLauncherTextLines, WHERE_ROW_HEIGHT } from './use-launcher-text-lines'
+import type { LauncherBot } from './use-launcher-bots'
+
+// Focusing sooner shows a caret without the keyboard, as MobileSearchField found.
+const FOCUS_DELAY_MS = 120
+
+export type LauncherMenu = 'project' | 'place' | 'attach'
+
+export type LauncherBoxModel = {
+  text: string
+  onTextChange: (text: string) => void
+  placeholder: string
+  /** The bots an `@` being typed could mean; null while there are none. */
+  mentioned: {
+    bots: readonly LauncherBot[]
+    onPick: (botKey: string) => void
+  } | null
+  /** A blank terminal takes no task; what was typed comes back with the next agent. */
+  takesText: boolean
+  dictation: LauncherDictation
+  project: { label: string; badgeColor: string | null; menu: () => ActionSheetAction[][] } | null
+  /** Null while a bot or a project group fixes where it goes. */
+  place: {
+    label: string
+    icon: ReactNode
+    menu: (() => ActionSheetAction[][]) | null
+  } | null
+  /** Named only when it isn't obvious: another computer, or a choice of them. */
+  runTarget: { label: string; icon: ReactNode; onPress: (() => void) | undefined } | null
+  details: { changed: boolean; onPress: () => void } | null
+  tags: readonly { key: string; label: string; onPress?: () => void; onRemove?: () => void }[]
+  setupAsk: {
+    command: string
+    decision: 'run' | 'skip' | null
+    onDecide: (decision: 'run' | 'skip') => void
+  } | null
+  attach: { groups: ActionSheetAction[][]; busy: boolean } | null
+  agent: {
+    label: string
+    /** The effort picked with the model. */
+    detail?: string
+    icon: ReactNode
+    onPress: () => void
+    disabled: boolean
+  }
+  submit: {
+    /** Read out; the button itself is an arrow. */
+    label: string
+    enabled: boolean
+    busy: boolean
+    onPress: () => void
+  }
+  menu: LauncherMenu | null
+  onMenuChange: (menu: LauncherMenu | null) => void
+}
+
+export type LauncherMenuAnchors = Record<LauncherMenu, RefObject<HostInstance | null>>
+
+/** Which short menu is open, and the labels they open from. */
+export function useLauncherMenu() {
+  const [menu, setMenu] = useState<LauncherMenu | null>(null)
+  const project = useRef<HostInstance>(null)
+  const place = useRef<HostInstance>(null)
+  const attach = useRef<HostInstance>(null)
+  const typing = useRef(useWindowDimensions().height >= MIN_ROOMY_HEIGHT)
+  return {
+    typing,
+    menu,
+    setMenu,
+    menuAnchors: { project, place, attach } satisfies LauncherMenuAnchors
+  }
+}
+
+/** The sheet behind every +: where it goes on top, then one field with the task, what to add, who does it, mic and Start. */
+export function LauncherBox({
+  model,
+  anchors,
+  active,
+  typing,
+  below
+}: {
+  model: LauncherBoxModel
+  anchors: LauncherMenuAnchors
+  /** False while a sheet covers it. */
+  active: boolean
+  typing: RefObject<boolean>
+  /** What went wrong or has to happen first; the text gives way to it. */
+  below: ReactNode
+}) {
+  const styles = useThemedStyles(launcherStylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const inputRef = useRef<TextInputInstance>(null)
+  const keepsKeyboard = useKeyboardPersistingTaps('handled')
+  const { project, place, details, submit, agent, setupAsk } = model
+  const locked = submit.busy
+  const [aboveText, setAboveText] = useState<number>(WHERE_ROW_HEIGHT)
+  const [tagsHeight, setTagsHeight] = useState(0)
+  const [belowText, setBelowText] = useState(0)
+  const lines = useLauncherTextLines(aboveText + tagsHeight + belowText)
+  // Ready to type on open, and again after a sheet that was opened while typing.
+  useEffect(() => {
+    if (!active || !typing.current) {
+      return
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const task = runAfterInteractions(() => {
+      timer = setTimeout(() => {
+        typing.current = false
+        inputRef.current?.focus()
+      }, FOCUS_DELAY_MS)
+    })
+    return () => {
+      task.cancel()
+      clearTimeout(timer)
+    }
+  }, [active, typing])
+  const leaving = (open: () => void) => () => {
+    typing.current = inputRef.current?.isFocused() ?? false
+    open()
+  }
+  const agentLabel = t('newWorkspace.launcher.agent', 'Agent and model: {{name}}', {
+    name: [agent.label, agent.detail].filter(Boolean).join(' ')
+  })
+  return (
+    <View ref={keepsKeyboard}>
+      <View onLayout={(event) => setAboveText(event.nativeEvent.layout.height)}>
+        {project || place || details ? (
+          <LauncherWhereRow model={model} anchors={anchors} leaving={leaving} />
+        ) : null}
+        {setupAsk ? <LauncherSetupAsk ask={setupAsk} locked={locked} /> : null}
+      </View>
+
+      <View style={styles.field}>
+        <View onLayout={(event) => setTagsHeight(event.nativeEvent.layout.height)}>
+          {model.tags.length > 0 ? (
+            <LauncherTags tags={model.tags} locked={locked} leaving={leaving} />
+          ) : null}
+        </View>
+        <LauncherTextField
+          inputRef={inputRef}
+          text={model.text}
+          onTextChange={model.onTextChange}
+          placeholder={model.placeholder}
+          takesText={model.takesText}
+          lines={lines}
+          locked={locked}
+          dictation={model.dictation}
+          controls={
+            model.mentioned ? (
+              <>
+                {/* Still who Start sends it to, until a bot is picked. */}
+                {agent.icon ? (
+                  <Pressable
+                    style={({ pressed }) => [styles.agentIconButton, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={agentLabel}
+                    disabled={agent.disabled || locked}
+                    onPress={leaving(agent.onPress)}
+                  >
+                    {agent.icon}
+                  </Pressable>
+                ) : null}
+                <LauncherMentionedBots {...model.mentioned} disabled={locked} />
+              </>
+            ) : (
+              <>
+                {model.attach ? (
+                  <Pressable
+                    style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      'newWorkspace.launcher.add',
+                      'Add files, issues and more'
+                    )}
+                    ref={anchors.attach}
+                    disabled={locked || model.attach.busy}
+                    hitSlop={3}
+                    onPress={leaving(() => model.onMenuChange('attach'))}
+                  >
+                    <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.agentButton,
+                    pressed && styles.pressed,
+                    agent.disabled && styles.disabled
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={agentLabel}
+                  disabled={agent.disabled || locked}
+                  hitSlop={3}
+                  onPress={leaving(agent.onPress)}
+                >
+                  {agent.icon ? <View style={styles.fixed}>{agent.icon}</View> : null}
+                  <Text style={styles.agentText} numberOfLines={1}>
+                    {agent.label}
+                    {agent.detail ? <Text style={styles.agentDetail}> {agent.detail}</Text> : null}
+                  </Text>
+                  <View style={styles.fixed}>
+                    <ChevronDown size={13} color={colors.textMuted} strokeWidth={2.2} />
+                  </View>
+                </Pressable>
+              </>
+            )
+          }
+          send={
+            <ComposerSendButton
+              onPress={submit.onPress}
+              canSend={submit.enabled}
+              sending={submit.busy}
+              label={submit.label}
+              onCard
+            />
+          }
+        />
+      </View>
+      <View onLayout={(event) => setBelowText(event.nativeEvent.layout.height)}>{below}</View>
+    </View>
+  )
+}
+
+/** The box's short menus, drawn beside the sheets so the keyboard stays up under them. */
+export function LauncherMenus({
+  model: { menu, onMenuChange, project, place, attach },
+  anchors
+}: {
+  model: LauncherBoxModel
+  anchors: LauncherMenuAnchors
+}) {
+  const keyboardInset = useKeyboardOcclusion()
+  const onClose = () => onMenuChange(null)
+  return (
+    <>
+      <PullDownMenu
+        visible={menu === 'attach' && !!attach}
+        anchorRef={anchors.attach}
+        align="start"
+        groups={attach?.groups ?? []}
+        wrapLabels
+        keyboardInset={keyboardInset}
+        onClose={onClose}
+      />
+      <PullDownMenu
+        visible={menu === 'project' && project !== null}
+        anchorRef={anchors.project}
+        align="start"
+        groups={project?.menu ?? []}
+        keyboardInset={keyboardInset}
+        onClose={onClose}
+      />
+      <PullDownMenu
+        visible={menu === 'place' && !!place?.menu}
+        anchorRef={anchors.place}
+        align="start"
+        groups={place?.menu ?? []}
+        stacked
+        keyboardInset={keyboardInset}
+        onClose={onClose}
+      />
+    </>
+  )
+}
+
+export function LauncherAgentIcon({ agentId }: { agentId: string }) {
+  return <MobileAgentIcon agentId={agentId} size={16} />
+}

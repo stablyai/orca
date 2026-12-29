@@ -10,7 +10,7 @@ import {
 import { codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
 import { inlineTagNode, inlineTagPairs } from './mobile-markdown-inline-html'
 import { numberChatListItem, readTaskMarker } from './mobile-markdown-list-item-markers'
-import { plainText } from './mobile-markdown-plain-text'
+import { pushText } from './mobile-markdown-plain-text'
 import { appendHtmlBlock, noteInlineHtml, popContainer } from '../blocks/mobile-markdown-details'
 import { mobileMarkdownMath, type MathEnv } from '../math/mobile-markdown-math'
 import {
@@ -20,10 +20,17 @@ import {
   mathFenceNode,
   withoutMath
 } from '../math/mobile-markdown-math-nodes'
-import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
+import { htmlPieces, restoreImageTokens } from './mobile-markdown-html-images'
+import { normalizeHtmlPiece } from './mobile-markdown-html-indentation'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
-import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
+import {
+  appendLiteralPath,
+  configureProseLinkify,
+  keepUrlSuffix
+} from './markdown-linkify-prose-boundary'
 import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
+import { mobileMarkdownGitHubStrikethrough } from './mobile-markdown-strikethrough'
+import { mobileMarkdownCodexFileCitations } from './mobile-markdown-codex-file-citations'
 import { mobileMarkdownWindowsPaths } from './mobile-markdown-windows-paths'
 import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
@@ -34,17 +41,16 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
   .use(mobileMarkdownWindowsPaths)
+  .use(mobileMarkdownCodexFileCitations)
   .use(mobileMarkdownUnknownTags)
+  .use(mobileMarkdownGitHubStrikethrough)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
-endLinkifyUrlsAtProsePunctuation(markdown.linkify)
-// Like desktop's GFM autolinks, a host without a scheme links only after `www.`, so README.md and
-// setup.py stay words. linkify-it's fuzzyLink: false would drop www. links too.
-const linkifyMatch = markdown.linkify.match.bind(markdown.linkify)
-markdown.linkify.match = (text) =>
-  (linkifyMatch(text) ?? []).filter((link) => link.schema !== '' || /^www\./i.test(link.raw))
+const decodeLinkText = markdown.normalizeLinkText
+// A bare web address reads as typed: decoded, `%20` is a space and `%0A` breaks the line.
+markdown.normalizeLinkText = (url) => (/^https?:/i.test(url) ? url : decodeLinkText(url))
+configureProseLinkify(markdown)
 
-const PATH_FLANK = /[\w\\/]/
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
 const HEADING_DEPTHS = [1, 2, 3, 4, 5, 6] as const
 /** Parents that hold blocks; any other parent holds inline content. */
@@ -63,18 +69,6 @@ const CLOSING_TOKENS = new Set([
   'footnote_close'
 ])
 
-function pushText(nodes: PhrasingContent[], value: string): void {
-  if (!value) {
-    return
-  }
-  const previous = nodes.at(-1)
-  if (previous?.type === 'text') {
-    previous.value += value
-  } else {
-    nodes.push({ type: 'text', value })
-  }
-}
-
 /** Inline tokens up to `close`, and the index of that closing token. */
 function phrasing(
   tokens: readonly Token[],
@@ -87,7 +81,7 @@ function phrasing(
     const token = tokens[index]!
     index += 1
     if (token.type === 'text') {
-      pushText(nodes, token.content)
+      pushText(nodes, keepUrlSuffix(tokens, index - 1, nodes.at(-1), token.content))
     } else if (token.type === 'softbreak') {
       pushText(nodes, '\n')
     } else if (token.type === 'hardbreak') {
@@ -110,28 +104,26 @@ function phrasing(
       const label = String(token.meta?.label ?? '')
       nodes.push({ type: 'footnoteReference', identifier: label, label })
     } else if (token.nesting === 1) {
+      const opening = index - 1
       const inner = phrasing(tokens, index, token.type.replace(/_open$/, '_close'))
       index = inner.next + 1
-      const previous = nodes.at(-1)
-      const before = previous?.type === 'text' ? previous.value.slice(-1) : ''
-      const after = tokens[index]?.type === 'text' ? (tokens[index]?.content[0] ?? '') : ''
+      if (token.markup[0] === '_' && appendLiteralPath(tokens, opening, inner, nodes)) {
+        continue
+      }
       if (token.type === 'link_open') {
         nodes.push({
           type: 'link',
           url: token.attrGet('href') ?? '',
           children: withoutMath(inner.nodes)
         })
-      } else if (
-        // Keep underscore emphasis literal beside path separators so a/__tests__/x.ts remains whole/tappable.
-        token.markup.startsWith('_') &&
-        (PATH_FLANK.test(before) || PATH_FLANK.test(after))
-      ) {
-        const literal = inner.nodes.map(plainText).join('')
-        pushText(nodes, `${token.markup}${literal}${token.markup}`)
       } else if (token.type === 'strong_open') {
         nodes.push({ type: 'strong', children: inner.nodes })
       } else if (token.type === 'em_open') {
-        nodes.push({ type: 'emphasis', children: inner.nodes })
+        nodes.push({
+          type: 'emphasis',
+          children: inner.nodes,
+          data: { starred: token.markup === '*' }
+        })
       } else if (token.type === 's_open') {
         nodes.push({ type: 'delete', children: inner.nodes })
       } else {
@@ -157,7 +149,7 @@ function summaryPhrasing(html: string, env: MathEnv): PhrasingContent[] {
 /** markdown-it's flat token stream as the mdast tree the renderer draws. */
 function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
   const root: Root = { type: 'root', children: [] }
-  const lines = source.split('\n')
+  const lines = source.includes('\r') ? source.split(/\r\n?|\n/) : source.split('\n')
   const stack: Parent[] = [root]
   let table: Table | undefined
   const open = (node: Parent & RootContent): void => {
@@ -215,9 +207,7 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
       case 'inline':
         parent.children.push(...phrasing(token.children ?? [], 0).nodes)
         noteInlineHtml(
-          (token.children ?? []).flatMap((child) =>
-            child.type === 'html_inline' ? [child.content] : []
-          ),
+          (token.children ?? []).flatMap((c) => (c.type === 'html_inline' ? [c.content] : [])),
           stack
         )
         break
@@ -280,7 +270,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (typeof piece !== 'string') {
         return inline ? [piece] : [{ type: 'paragraph', children: [piece] }]
       }
-      const text = splitTagLines(unindentImages(normalizeMobileMarkdownPreviewHtml(piece)))
+      const text = splitTagLines(normalizeHtmlPiece(piece, !inline && !nested, markdown, env))
       if (!text) {
         return []
       }

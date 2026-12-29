@@ -57,6 +57,8 @@ export type AgentSessionLatestTurn = {
   /** Host clock at the record's creation, as on its own row; a revision does not move it. */
   observedAt: number
   turn: AgentJournalTurnLifecycle
+  /** Client-only: the turn this one replaced, whose record was above the loaded rows. */
+  unloadedPrevious?: AgentSessionLatestTurn
 }
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
@@ -241,6 +243,7 @@ export type AgentSessionStatusSummary = {
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
   effort?: string
+  ultracode?: string
   fastMode?: string
   serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
@@ -257,6 +260,8 @@ export type AgentSessionStatusSummary = {
   botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Latest request verdict only while idle; never carry it on running/blocked states. Absent or unknown arms mean unknown, never success. Published as mainAgent.outcome in agent status. */
   turnOutcome?: AgentTurnOutcome
+  /** Identifies the same interruption before and after durable settlement. */
+  interruptedTurnKey?: string
   /** Host-derived, unpersisted Stop progress while working until its turn ends; clear a settled no-op Stop. Older hosts omit it and older clients ignore it. */
   stopping?: true
   /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
@@ -278,6 +283,8 @@ export type AgentSessionStatusSummary = {
   /** The first prompt waiting on the person, when it is a question its turn stops for (Claude's
    *  AskUserQuestion): its text on one line. Set only while `status` is 'attention'. Older hosts omit it. */
   awaitsBlockingQuestion?: { text: string }
+  /** Blocking questions and approvals can arrive together without changing the status clock. */
+  pendingPromptIds?: readonly string[]
   /** Every prompt waiting on the person is a question, none an approval; set only while `status`
    *  is 'attention'. Older hosts omit it, and their questions read as blocked. */
   attentionAsksOnlyQuestions?: true
@@ -313,6 +320,8 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
+  /** When a person last sent a message, queued ones included. Zero means none. Older hosts omit it. */
+  personSentAt?: number
 } & AgentSessionHostExecutionFields &
   AgentSessionStatusPermissionFields
 

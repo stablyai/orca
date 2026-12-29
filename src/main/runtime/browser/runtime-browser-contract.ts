@@ -1,6 +1,7 @@
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserTabLiveRowFields } from '../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
+import type { BrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry'
 import type { WindowRelayLists } from '../client/events/window-relay-guard'
 import type {
   RuntimeEdgeCommandController,
@@ -22,6 +23,7 @@ import type { TerminalRecords } from '../terminal/records/terminal-records-contr
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-contract'
 import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
+import type { WorkspaceCreations } from '../workspaces/creation/workspace-creations-contract'
 import type { SavedSessions } from '../workspaces/session-hosts/saved-sessions-contract'
 import type { ClientHostedBrowserPageSaves } from './client-pages/client-hosted-browser-page-saves'
 import type { ClientHostedBrowserRowPublisher } from './client-pages/client-hosted-browser-row-publication'
@@ -32,6 +34,8 @@ import type { RuntimeBrowserHostBindings } from './installation/runtime-browser-
 export type RuntimeBrowser = {
   readonly heldPageStarts: HeldPageStarts
   readonly browserHostBindings: RuntimeBrowserHostBindings
+  /** The paired desktops that host pages for this runtime, and the pages placed on them. */
+  readonly hostLeases: BrowserHostLeaseRegistry
   readonly serveBrowserTabs: ServeBrowserTabs
   readonly edgeCommands: RuntimeEdgeCommandController
   readonly clientHostedBrowserRows: ClientHostedBrowserRowPublisher
@@ -94,37 +98,5 @@ export type RuntimeBrowserDeps = {
     | 'createdBrowserTabSelection'
     | 'markHeadlessBrowserSessionTabActive'
   >
+  workspaceCreation: Late<WorkspaceCreations, 'forgetWorktreeCreate'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_BROWSER_API = [
-  'browserRpcRouting',
-  'createOwnListBrowserTab',
-  'describeClientHostedBrowserPage',
-  'emulatorPortsWatchedBy',
-  'ensureAgentBrowserBridge',
-  'ensureEmulatorBridge',
-  'flushBrowserMetadataChanges',
-  'getAgentBrowserBridge',
-  'getBrowserRemoteViewerPages',
-  'getEmulatorBridge',
-  'getOffscreenBrowserBackend',
-  'listClientHostedBrowserRows',
-  'notifyBrowserPageList',
-  'notifyBrowserProfilesChanged',
-  'ownerWindowKeyForBrowserTarget',
-  'rehydrateClientHostedBrowserPages',
-  'releaseRemovedWorktreeHostSessions',
-  'republishClientHostedBrowserRows',
-  'retireRuntimeOwnedBrowserSessionTab',
-  'serveBrowserPageNavigated',
-  'serveBrowserTabs',
-  'setAgentBrowserBridge',
-  'setAgentBrowserBridgeLoader',
-  'setBrowserTabLiveRowReader',
-  'setEmulatorBridge',
-  'setEmulatorBridgeLoader',
-  'setOffscreenBrowserBackend',
-  'showServerPagePopupToClient',
-  'windowBrowserPageChanged'
-] as const

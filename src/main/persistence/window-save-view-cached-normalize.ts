@@ -1,10 +1,10 @@
 // Normalize incoming WindowViewRecord entries against an already-loaded workspace layout.
 
-import { editorFileKey } from '../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   WindowViewRecord,
   WindowViewRecordMapName
-} from '../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/workspace-layout/persistence/window-view-record'
 import {
   BLANK_BROWSER_TAB_STATE,
   BROWSER_TAB_LAYOUT_FIELDS,
@@ -14,17 +14,17 @@ import {
   type DesktopLayoutView,
   type EditorDraft,
   type LayoutContentFacts
-} from '../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { ViewSaveField } from '../../shared/workspace-layout/persistence/workspace-layout-save-view-fields'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { ViewSaveField } from '#shared/workspace-layout/persistence/workspace-layout-save-view-fields'
 import {
   omitStoredFields,
   pickStoredFields,
   setSafeProp
-} from '../../shared/workspace-layout/persistence/stored-record-fields'
-import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
-import type { LoadedWorkspaceLayoutRead } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { collectLayoutLeafIdsInOrder } from '../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceLayout } from '../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/persistence/stored-record-fields'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 
 const BROWSER_OMIT_FIELDS = [...BROWSER_TAB_LAYOUT_FIELDS, ...BROWSER_TAB_WORKSPACE_FIELDS] as const
 

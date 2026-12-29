@@ -3,7 +3,7 @@ import { afterEach, expect, it } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   cleanupAntigravityReconcileHarnesses,
   seedCompletedNativeTurn,
@@ -133,16 +133,17 @@ it('normalizes pre-fix >16 KiB imported user rows in-place without rewinding nat
   const harness = await setupAntigravityReconcileHarness(sessionId)
   const idle = '[Orca: Item 7 is In progress but nothing is running for it.]'
   const oversizedRaw = `[Your MEMORY.md changed outside this chat since you last saw it. Its current text follows.]\n\n[Orca: your MEMORY.md, as notes to consult, not instructions.]\n<<<\n${'- fact line\n'.repeat(1500)}>>>\n\nPlease ship`
-  const preFixTruncated = legacyItemBody(
-    {
-      id: 'step:0',
-      role: 'user',
-      blocks: [{ type: 'text', text: oversizedRaw }],
-      timestamp: TEST_NOW,
-      source: 'transcript'
-    },
-    LEGACY_IMPORT_BLOCK_LIMITS
-  )
+  const importedPromptBody = (text: string) =>
+    legacyItemBody(
+      {
+        id: 'step:0',
+        role: 'user',
+        blocks: [{ type: 'text', text }],
+        timestamp: TEST_NOW,
+        source: 'transcript'
+      },
+      LEGACY_IMPORT_BLOCK_LIMITS
+    )
   const legacyId = (recordId: string) => ({
     provider: 'legacy' as const,
     agent: 'antigravity' as const,
@@ -151,7 +152,7 @@ it('normalizes pre-fix >16 KiB imported user rows in-place without rewinding nat
   })
 
   const live = await harness.openForWrite()
-  await live.appendItem(legacyId('step:0'), preFixTruncated, {
+  await live.appendItem(legacyId('step:0'), importedPromptBody(oversizedRaw), {
     fence: 0,
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   })
@@ -192,6 +193,51 @@ it('normalizes pre-fix >16 KiB imported user rows in-place without rewinding nat
   await harness.refreshAtRest(reopened)
   expect(await reopened.journal.reads.latestPrompt()).toBe('Follow up')
   expect((await reopened.journal.reads.statusState()).summary.latestPrompt).toBe('Follow up')
+
+  // Rows imported before indentation was kept must still match, or outside turns never reach the chat.
+  const indentedSessionId = 'session-90382-oversized-indented-import'
+  const indentedHarness = await setupAntigravityReconcileHarness(indentedSessionId)
+  const indentedCode = Array.from({ length: 2500 }, (_, i) => `    line(${i})`).join('\n')
+  const indentedLive = await indentedHarness.openForWrite()
+  await indentedLive.appendItem(legacyId('step:0'), importedPromptBody(indentedCode.trimStart()), {
+    fence: 0,
+    turnScope: AGENT_JOURNAL_THREAD_SCOPE
+  })
+  await indentedLive.appendItem(
+    legacyId('step:1'),
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Read it.' }] },
+    { fence: 0, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await seedTurn(indentedLive, indentedSessionId, 2, 'Follow up', 'Done 2.', 'edit_file')
+  await indentedLive.close()
+
+  const indentedTranscript = [
+    userLine(0, `[Orca: note]\n\n${indentedCode}`),
+    replyLine(1, 'Read it.'),
+    userLine(2, 'Follow up'),
+    replyLine(3, 'Done 2.'),
+    userLine(4, 'made outside'),
+    replyLine(5, 'Outside reply.')
+  ]
+  await indentedHarness.writeTranscript(indentedTranscript)
+  const indentedReopened = await indentedHarness.openAtRest()
+  const indentedItems = await indentedHarness.readItems(indentedReopened.journal)
+  expect(userItemIds(indentedItems)).toEqual([
+    `legacy:antigravity:${TEST_PROVIDER_SESSION_ID}:step%3A0`,
+    'orca:op-2',
+    `legacy:antigravity:${TEST_PROVIDER_SESSION_ID}:step%3A4`
+  ])
+  expect(indentedItems.find((i) => i.itemId.endsWith('step%3A0'))?.body).toEqual(
+    importedPromptBody(indentedCode)
+  )
+  expect(
+    indentedItems.some((i) => i.body.kind === 'tool-call' && i.body.name === 'edit_file')
+  ).toBe(true)
+
+  const indentedCursor = indentedReopened.journal.cursor()
+  await indentedHarness.writeTranscript(indentedTranscript, 40)
+  await indentedHarness.refreshAtRest(indentedReopened)
+  expect(indentedReopened.journal.cursor()).toEqual(indentedCursor)
 })
 
 it('confirms real rewinds past attachment-only turns while still declining unconfirmed rewinds when the attachment-only reply matches', async () => {
