@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { saveDownload } from './slack-action-files'
 import type { callAct } from './slack'
 import { SLACK_HANDLERS } from './slack'
 
@@ -35,6 +36,27 @@ async function runRead(flags: Record<string, string>, result: unknown, cwd = tmp
 }
 
 describe('Slack reads', () => {
+  it.each([503, 200])(
+    'never deletes or reports a replacement output after HTTP %i',
+    async (status) => {
+      const cwd = await mkdtemp(join(tmpdir(), 'slack-read-'))
+      const path = join(cwd, 'report.txt')
+      try {
+        const file = { id: 'F2', name: 'report.txt', url: 'https://cloud.test/f/F2', ticket: 't2' }
+        await expect(
+          saveDownload(cwd, 'report.txt', file, async () => {
+            await rename(path, join(cwd, 'first.part'))
+            await writeFile(path, 'second')
+            return new Response('first', { status })
+          })
+        ).rejects.toThrow()
+        expect(await readFile(path, 'utf8')).toBe('second')
+      } finally {
+        await rm(cwd, { recursive: true, force: true })
+      }
+    }
+  )
+
   it('saves beside a stale file of the same name instead of leaving the old one to be read', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'slack-read-'))
     await writeFile(join(cwd, 'image.png'), 'stale')

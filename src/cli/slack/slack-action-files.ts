@@ -3,7 +3,7 @@
 // Cloud's stream to disk. Neither passes through the host as bytes, and Orca sets no size cap.
 import { randomUUID } from 'node:crypto'
 import { createReadStream, openAsBlob } from 'node:fs'
-import { open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { lstat, open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
 import {
@@ -177,6 +177,14 @@ async function downloadRefusal(
       )
 }
 
+// Keep the handle open during the comparison so its inode cannot be reused.
+// A symlink back to the original file is also a replacement directory entry.
+async function stillOwnsDownload(path: string, handle: FileHandle): Promise<boolean> {
+  const opened = await handle.stat({ bigint: true })
+  const current = await lstat(path, { bigint: true })
+  return current.dev === opened.dev && current.ino === opened.ino
+}
+
 /** A downloaded file, streamed from Orca Cloud to where the bot asked or beside it under its own
  *  name; never over a file, and never left half-written. Orca Cloud passes Slack's bytes through as
  *  they come; when the stream breaks off (a long download outlives one request), the rest is asked
@@ -207,24 +215,32 @@ export async function saveDownload(
     )
   }
   const { path, handle } = await openDownload(cwd, out, file)
-  let saved = false
   try {
-    if (file.data !== undefined) {
-      await handle.writeFile(Buffer.from(file.data, 'base64'))
-    } else if (storedPath) {
-      for await (const chunk of createReadStream(storedPath)) {
-        await handle.writeFile(chunk)
+    try {
+      if (file.data !== undefined) {
+        await handle.writeFile(Buffer.from(file.data, 'base64'))
+      } else if (storedPath) {
+        for await (const chunk of createReadStream(storedPath)) {
+          await handle.writeFile(chunk)
+        }
+      } else if (link) {
+        await streamDownload(handle, file, link, request, source)
       }
-    } else if (link) {
-      await streamDownload(handle, file, link, request, source)
+    } catch (error) {
+      if (await stillOwnsDownload(path, handle).catch(() => false)) {
+        await unlink(path).catch(() => {})
+      }
+      throw error
     }
-    saved = true
+    if (!(await stillOwnsDownload(path, handle).catch(() => false))) {
+      throw new RuntimeClientError(
+        'unavailable',
+        'Could not confirm the download destination. Check the file before retrying.'
+      )
+    }
     return toWslCallerPath(path)
   } finally {
     await handle.close()
-    if (!saved) {
-      await unlink(path).catch(() => {})
-    }
   }
 }
 
