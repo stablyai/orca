@@ -23,6 +23,7 @@ import { SourceControlOperationRow } from './panel-operation-row'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
 import { AiReviewButton } from '@/components/ai-review/AiReviewButton'
 import { Collapse } from '@/components/ui/collapse'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { currentWorktreeId, model, worktreePath } = props
@@ -226,6 +227,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           )}
         >
           <ProjectSecretsMissingBanner
+            key={`${props.activeWorktree.hostId ?? LOCAL_EXECUTION_HOST_ID}:${props.activeWorktree.projectId ?? props.activeWorktree.repoId}`}
             repoId={props.activeWorktree.repoId}
             projectId={props.activeWorktree.projectId}
             hostId={props.activeWorktree.hostId}
