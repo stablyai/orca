@@ -104,6 +104,11 @@ export function NativeChatWorkingStatus({
     bot?.showName
       ? 'min-w-0 flex-wrap @[18em]/turn:gap-x-2 @max-[18em]/turn:col-span-full @max-[18em]/turn:row-span-2 @max-[18em]/turn:row-start-1 @max-[18em]/turn:grid @max-[18em]/turn:grid-cols-subgrid @max-[18em]/turn:grid-rows-subgrid'
       : 'gap-1',
+    // Balance the avatar and both gaps while the divider fits beside it.
+    bot &&
+      !bot.showName &&
+      pendingLabel &&
+      '@max-sm:has-[[role=separator]]:flex-wrap @sm:has-[[role=separator]]:pe-8',
     !hasHeader && joinsBelow && '-mb-2'
   )
   const caret =
@@ -118,7 +123,9 @@ export function NativeChatWorkingStatus({
   const active = workedSeconds == null && !pendingLabel
   const activity =
     workedSeconds == null && pendingLabel ? (
-      <div className="min-w-0 grow @max-[18em]/turn:col-span-full">{pendingLabel}</div>
+      <div className="min-w-0 grow has-[[role=separator]]:basis-full @max-[18em]/turn:col-span-full">
+        {pendingLabel}
+      </div>
     ) : null
   const content = bot?.showName ? (
     <>
