@@ -28,7 +28,13 @@ export function ThreadMarkGlyph({
     )
   }
   if (mark === 'woke') {
-    return <AlarmClock className="size-3 text-foreground" />
+    return (
+      <AlarmClock
+        role="img"
+        aria-label={t('threads.snooze.wokeFrom', 'Woke from snooze')}
+        className="size-3 text-foreground"
+      />
+    )
   }
   if (mark === 'working') {
     return (

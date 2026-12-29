@@ -82,10 +82,18 @@ export function registerUIHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const previousUI = lastBroadcastUI
     lastBroadcastUI = ui
-    // No window reads the phone's folder copy, and each send makes a window rebuild its repo state.
+    // Host-only phone settings must not make every window rebuild its repo state.
     if (
-      previousUI.botSidebarFolders !== ui.botSidebarFolders &&
-      persistedUIValuesEqual({ ...previousUI, botSidebarFolders: ui.botSidebarFolders }, ui)
+      (previousUI.botSidebarFolders !== ui.botSidebarFolders ||
+        previousUI.threadNotificationSnoozes !== ui.threadNotificationSnoozes) &&
+      persistedUIValuesEqual(
+        {
+          ...previousUI,
+          botSidebarFolders: ui.botSidebarFolders,
+          threadNotificationSnoozes: ui.threadNotificationSnoozes
+        },
+        ui
+      )
     ) {
       return
     }

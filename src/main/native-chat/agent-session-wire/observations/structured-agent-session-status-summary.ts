@@ -98,6 +98,8 @@ export function structuredAgentSessionStatusSummary({
       : {}),
     ...(session.restartResume ? { restartResume: { phase: session.restartResume.phase } } : {}),
     ...projected,
+    personSentAt: projected.personSentAt ?? 0,
+    ...(state.pendingPromptIds.length ? { pendingPromptIds: state.pendingPromptIds } : {}),
     ...(structuredAgentSessionAwaitsAnswer(openAsyncQuestion, skippedThrough)
       ? { awaitsAnswer: true as const, awaitsQuestion: openAsyncQuestion }
       : {}),

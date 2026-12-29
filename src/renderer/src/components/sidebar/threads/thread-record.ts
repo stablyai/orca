@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { RelayedWslCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+import { threadPromptDigest } from '#shared/notifications/thread-snooze'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (
@@ -17,6 +18,14 @@ export type PendingClose = { revision?: number } & (
   | { kind: 'terminal'; handle: string; ptyId: string; incarnationId?: string | null; pane: string }
 )
 
+export type WorkerRequests = {
+  pane: string
+  dispatch: string
+  input?: number
+  approval?: number
+  /** Absent until the pane arrives. An observed working pane has an empty list. */
+  prompts?: readonly string[]
+}
 export type SavedThread = {
   pendingClose?: PendingClose
   deleted?: boolean
@@ -26,6 +35,9 @@ export type SavedThread = {
   turn?: number
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
+  /** Only hosts without submission clocks need a prompt identity. */
+  promptId?: string
+  promptInteractionId?: string
   reopenedAt?: number
   /** When its idle CLI last reopened the session; a resume opens no turn. */
   resumedAt?: number
@@ -36,6 +48,8 @@ export type SavedThread = {
   snoozeChangedAt?: number
   /** Questions and faults already present when snoozed must not wake it. */
   snoozedOver?: number
+  snoozedPromptIds?: readonly string[]
+  snoozedWorkers?: readonly WorkerRequests[]
   snoozedFault?: number
   /** When a snooze ended by itself; kept until the user sees the thread. */
   wokeAt?: number
@@ -54,6 +68,7 @@ export type SavedThread = {
 }
 export type SidebarThread = AgentPaneThread & {
   waitingWorkers?: readonly AgentPaneThread[]
+  waitingWorkerRequests?: readonly WorkerRequests[]
   saved?: SavedThread
   untitledChat?: boolean
   /** The pane has no name for its resumed session yet; a saved one is better. */
@@ -104,6 +119,11 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     workspace,
     ...(chat ? ['chat', chat] : ['terminal', agent, provider ?? pane])
   ])
+  const sentAt = entry?.personSentAt
+  const prompt =
+    sentAt === undefined && !entry?.commandOnly && !entry?.restoredUnconfirmed
+      ? entry?.prompt?.trim()
+      : undefined
   return {
     key,
     host,
@@ -119,9 +139,15 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
       entry?.turnStartedAt ??
       // A conversation command or background child work keeps the row working without a request turn.
       (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
-        ? entry.stateStartedAt
+        ? ((entry.mainAgent?.state === 'working' ? entry.mainAgent.stateStartedAt : undefined) ??
+          entry.stateStartedAt)
         : undefined),
-    sentAt: entry?.personSentAt,
+    sentAt,
+    promptId: prompt ? threadPromptDigest(prompt) : undefined,
+    promptInteractionId:
+      prompt && entry?.promptInteractionKey
+        ? threadPromptDigest(entry.promptInteractionKey)
+        : undefined,
     resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||
@@ -138,7 +164,7 @@ export type DirectHosts = RelayedWslCopies['directHostByRelayedHost']
 
 /** The key the same thread has through the other route to a server that is reached two ways. */
 export function otherRouteKey(
-  { key, host }: SavedThread,
+  { key, host }: Pick<SavedThread, 'key' | 'host'>,
   directHosts: DirectHosts
 ): string | undefined {
   const other = directHosts.get(host) ?? [...directHosts].find(([, direct]) => direct === host)?.[0]
@@ -176,7 +202,13 @@ export function settleInactive(row: SavedThread, now: number): SavedThread {
 
 export type SnoozeFields = Pick<
   SavedThread,
-  'snoozedUntil' | 'snoozeChangedAt' | 'snoozedOver' | 'snoozedFault' | 'wokeAt'
+  | 'snoozedUntil'
+  | 'snoozeChangedAt'
+  | 'snoozedOver'
+  | 'snoozedPromptIds'
+  | 'snoozedWorkers'
+  | 'snoozedFault'
+  | 'wokeAt'
 >
 
 export function snoozeOf(row?: SnoozeFields): SnoozeFields {
@@ -184,6 +216,8 @@ export function snoozeOf(row?: SnoozeFields): SnoozeFields {
     snoozedUntil: row?.snoozedUntil,
     snoozeChangedAt: row?.snoozeChangedAt,
     snoozedOver: row?.snoozedOver,
+    snoozedPromptIds: row?.snoozedPromptIds,
+    snoozedWorkers: row?.snoozedWorkers,
     snoozedFault: row?.snoozedFault,
     wokeAt: row?.wokeAt
   }
@@ -193,39 +227,70 @@ export function nextSnoozeRevision(record: SavedThread): number {
   return Math.max(Date.now(), (record.snoozeChangedAt ?? 0) + 1)
 }
 
-const laterSend = (row: SavedThread, other: SavedThread | undefined): number | undefined =>
-  Math.max(row.sentAt ?? 0, other?.sentAt ?? 0) || undefined
+function currentPrompt(row: SavedThread, prior: SavedThread): boolean {
+  return row.at > prior.at || (row.at === prior.at && (!row.turn || row.turn >= (prior.turn ?? 0)))
+}
 
 // A message can join an existing turn while the same session has two history keys.
-function hasNewMessage(row: SavedThread, prior: SavedThread): boolean {
-  return (row.sentAt ?? 0) > (prior.sentAt ?? prior.at)
+export function hasNewMessage(row: SavedThread, prior: SavedThread): boolean {
+  if ((row.sentAt ?? 0) > (prior.sentAt ?? prior.at)) {
+    return true
+  }
+  if (!row.promptId || !prior.promptId || !currentPrompt(row, prior)) {
+    return false
+  }
+  return (
+    row.promptId !== prior.promptId ||
+    !!(
+      row.promptInteractionId &&
+      prior.promptInteractionId &&
+      row.promptInteractionId !== prior.promptInteractionId
+    )
+  )
+}
+
+function messageFields(row: SavedThread, prior?: SavedThread) {
+  const sentAt = row.sentAt === undefined ? prior?.sentAt : Math.max(row.sentAt, prior?.sentAt ?? 0)
+  // Replays can omit the interaction key or carry a prompt older than the saved row.
+  const latest =
+    prior && (!currentPrompt(row, prior) || (!row.promptId && row.sentAt === undefined))
+      ? prior
+      : row
+  const promptId = latest.promptId
+  const promptInteractionId =
+    latest.promptInteractionId ??
+    (promptId === prior?.promptId ? prior?.promptInteractionId : undefined)
+  return { sentAt, promptId, promptInteractionId }
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
-  if (other.turn && other.turn > (row.turn || row.at)) {
-    return { ...other, key: row.key }
-  }
-  if (row.turn && row.turn > (other.turn || other.at)) {
-    return row
-  }
-  if (row.deleted || other.deleted) {
+  const newerTurn =
+    other.turn && other.turn > (row.turn || row.at)
+      ? other
+      : row.turn && row.turn > (other.turn || other.at)
+        ? row
+        : undefined
+  if (!newerTurn && (row.deleted || other.deleted)) {
     return row.deleted ? row : { ...other, key: row.key }
   }
-  const latest = other.at > row.at ? other : row
-  const choice = (other.completionAt ?? 0) > (row.completionAt ?? 0) ? other : row
+  const latest = newerTurn ?? (other.at > row.at ? other : row)
+  const choice = newerTurn ?? ((other.completionAt ?? 0) > (row.completionAt ?? 0) ? other : row)
   // Done and Restore also cancel a snooze, even though they clear its revision.
   const revision = (record: SavedThread) =>
     Math.max(record.completionAt ?? 0, record.snoozeChangedAt ?? 0)
   const snooze = revision(other) > revision(row) ? other : row
   const cancelled =
-    choice.done || choice.archived || hasNewMessage(snooze === row ? other : row, snooze)
+    choice.done ||
+    choice.archived ||
+    choice.deleted ||
+    hasNewMessage(snooze === row ? other : row, snooze)
   return {
     ...latest,
     ...snoozeOf(cancelled ? undefined : snooze),
-    pendingClose: row.pendingClose ?? other.pendingClose,
+    pendingClose: newerTurn ? newerTurn.pendingClose : (row.pendingClose ?? other.pendingClose),
     key: row.key,
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
-    sentAt: laterSend(row, other),
+    ...messageFields(latest, latest === row ? other : row),
     completionAt: choice.completionAt,
     done: choice.done,
     archived: choice.archived,
@@ -270,11 +335,15 @@ const MERGED_FIELDS = [
   'completionAt',
   'turn',
   'sentAt',
+  'promptId',
+  'promptInteractionId',
   'reopenedAt',
   'resumedAt',
   'snoozedUntil',
   'snoozeChangedAt',
   'snoozedOver',
+  'snoozedPromptIds',
+  'snoozedWorkers',
   'snoozedFault',
   'wokeAt',
   'protectedFromCompletion'
@@ -296,7 +365,6 @@ export function mergeThread(
   const newTurn = !!prior && !!row.turn && row.turn > (prior.turn || prior.at)
   const pendingClose = newTurn || stopSettled ? undefined : prior?.pendingClose
   const turn = Math.max(row.turn ?? 0, prior?.turn ?? 0)
-  const sentAt = laterSend(row, prior)
   const provider = row.provider ?? (newTurn ? null : (old?.provider ?? null))
   const cwd = row.cwd ?? (newTurn ? undefined : prior?.cwd)
   const completionAt = newTurn ? undefined : prior?.completionAt
@@ -310,10 +378,7 @@ export function mergeThread(
   const untitled = title === row.title ? row.untitled : prior?.untitled
   const reopenedAt = newTurn ? now : prior?.reopenedAt
   // An agent that wakes itself for background work stays snoozed; a message to it does not.
-  const messaged =
-    row.sentAt && prior
-      ? hasNewMessage(row, prior) || (prior.sentAt === undefined && newTurn)
-      : newTurn
+  const messaged = prior && hasNewMessage(row, prior)
   const next: SavedThread = {
     ...row,
     ...snoozeOf(messaged ? undefined : prior),
@@ -327,7 +392,7 @@ export function mergeThread(
     done,
     completionAt,
     turn,
-    sentAt,
+    ...messageFields(row, prior),
     reopenedAt
   }
   return settleInactive(

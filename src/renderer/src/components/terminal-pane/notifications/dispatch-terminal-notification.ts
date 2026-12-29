@@ -8,7 +8,7 @@ import {
   notificationSourceForOwner
 } from '../../../../../shared/notifications/notification-source'
 import { useAppStore } from '../../../store/index'
-import type { AppState } from '@/store/types'
+import { terminalNotificationRequests } from '#shared/notifications/thread-snooze'
 import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
@@ -93,37 +93,6 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   ownerWindowClosed?: boolean
   /** Main's answer to the delivery request this event sends (null: no answer). */
   onDispatchResult?: (result: NotificationDispatchResult | null) => void
-}
-
-/** A dead process that reported nothing is not a finish, so the person hears of it. */
-function isSnoozedCompletion(
-  state: AppState,
-  worktreeId: string,
-  event: TerminalNotificationEvent,
-  turn: {
-    agentStatus: AgentCompletionStatusSnapshot | AgentStatusEntry | undefined
-    storedAgentStatus: AgentStatusEntry | undefined
-    turnState: AgentStatusState | undefined
-    outcome: Parameters<typeof isSnoozedFinish>[2]
-    agentType: string | undefined
-  }
-): boolean {
-  if (
-    event.source !== 'agent-task-complete' ||
-    (event.agentCompletionSource === 'process-exit' && !turn.agentStatus)
-  ) {
-    return false
-  }
-  const stored = turn.storedAgentStatus
-  return isSnoozedFinish(event.paneKey, turn.turnState, turn.outcome, {
-    workspace: worktreeId,
-    host: executionHostIdForNotificationOwner(
-      resolveTerminalNotificationOwner(state, worktreeId, event)
-    ),
-    agent: turn.agentType ?? stored?.agentType,
-    provider: stored?.providerSession?.id,
-    turn: stored?.turnStartedAt
-  })
 }
 
 /** Stable dispatcher reads labels at dispatch time to avoid per-pane store subscriptions and fresh allWorktrees arrays. */
@@ -276,6 +245,28 @@ export function dispatchTerminalNotification(
         })
       : null
 
+  // An unreported process death still needs to reach the person.
+  const thread =
+    event.source === 'agent-task-complete' &&
+    (event.agentCompletionSource !== 'process-exit' || agentStatus)
+      ? {
+          provider: storedAgentStatus?.providerSession?.id,
+          dispatch:
+            turnState === 'waiting' || turnState === 'blocked'
+              ? readOrchestration()?.dispatchId
+              : undefined,
+          sentAt: storedAgentStatus?.personSentAt,
+          faultAt:
+            agentStatus?.turnEndedAt ??
+            agentStatus?.mainAgent?.stateStartedAt ??
+            agentStatus?.stateStartedAt,
+          requests: terminalNotificationRequests(
+            turnState,
+            agentStatus?.stateStartedAt,
+            agentStatus?.interactivePrompt
+          )
+        }
+      : undefined
   let requested = false
   const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
     requested = true
@@ -293,6 +284,7 @@ export function dispatchTerminalNotification(
         notificationSourceId: notificationSourceForOwner(owner, state),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
+        ...(thread && { thread }),
         ...agentSnapshot
       },
       sound,
@@ -304,13 +296,15 @@ export function dispatchTerminalNotification(
   // push, tray dot); the unread writes above the delivery still run.
   const deliveryMuted =
     isWorktreeNotificationDeliveryMuted(state, worktreeId) ||
-    isSnoozedCompletion(state, worktreeId, event, {
-      agentStatus,
-      storedAgentStatus,
-      turnState,
-      outcome: agentSnapshot.agentTurnOutcome,
-      agentType: agentSnapshot.agentType ?? explicitTitleAgentType ?? undefined
-    })
+    (thread !== undefined &&
+      isSnoozedFinish(event.paneKey, turnState, agentSnapshot.agentTurnOutcome, {
+        ...thread,
+        workspace: worktreeId,
+        host: executionHostIdForNotificationOwner(
+          resolveTerminalNotificationOwner(state, worktreeId, event)
+        ),
+        agent: agentSnapshot.agentType ?? explicitTitleAgentType ?? storedAgentStatus?.agentType
+      }))
   applyAgentAttention(attentionDecision, {
     unread: state.markAgentAttentionUnread,
     requestDelivery: deliveryMuted ? () => {} : requestDelivery

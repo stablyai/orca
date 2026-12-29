@@ -1,5 +1,7 @@
 import type { ClosedChoices } from './snooze/closed-choices'
 import { snoozeCandidate, type SnoozeCandidate } from './snooze/snooze-candidate'
+import { forgetAnsweredChildren } from './snooze/thread-snooze'
+import { sameThreadTurn } from './thread-provider'
 import {
   mergeThread,
   otherRouteKey,
@@ -93,7 +95,37 @@ export function projectOpenThreads(
     let old = hasHistory ? lookup(row.key) : undefined
     // Tabs of a server reached two ways carry either route's host; the thread keeps one record.
     const otherKey = directHosts && otherRouteKey(row, directHosts)
-    const otherRoute = otherKey && !liveKeys?.has(otherKey) ? lookup(otherKey) : undefined
+    let otherRoute = otherKey && !liveKeys?.has(otherKey) ? lookup(otherKey) : undefined
+    let provisional =
+      hasHistory && row.provider
+        ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
+        : row.key
+    // The first provider report can coincide with switching between direct and relayed WSL.
+    if (
+      directHosts &&
+      otherKey &&
+      !liveKeys?.has(otherKey) &&
+      !otherRoute?.pendingClose &&
+      !pendingSaves.has(otherKey) &&
+      provisional !== row.key
+    ) {
+      const otherPane = otherRouteKey({ key: provisional, host: row.host }, directHosts)
+      const candidate = otherPane && !liveKeys?.has(otherPane) ? lookup(otherPane) : undefined
+      if (
+        candidate &&
+        !candidate.pendingClose &&
+        !candidate.deleted &&
+        (!candidate.provider || candidate.provider === row.provider) &&
+        sameThreadTurn(row, candidate) &&
+        (!otherRoute || (row.turn && row.turn > (otherRoute.turn || otherRoute.at)))
+      ) {
+        if (otherRoute) {
+          visible.add(otherRoute.key)
+          removed.push(otherRoute.key)
+        }
+        otherRoute = candidate
+      }
+    }
     const cached = old && keepOpenThreads ? stableRows.get(thread) : undefined
     // Only settled records without a pending migration can skip reconciliation.
     if (
@@ -108,10 +140,6 @@ export function projectOpenThreads(
       addRecord(row.pane, old, cached.shown)
       continue
     }
-    let provisional =
-      hasHistory && row.provider
-        ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
-        : row.key
     if (row.pane === `launch-${thread.tab.id}`) {
       addRecord(row.pane, old ?? row, thread, false)
       continue
@@ -179,6 +207,9 @@ export function projectOpenThreads(
       thread.standInTitle,
       settledStops.includes(row.key)
     )
+    if (record.snoozedUntil !== undefined) {
+      record = forgetAnsweredChildren(record, thread)
+    }
     launchKey = undefined
     const launch = hasHistory ? pendingLaunchForPane(row, thread.tab, lookupLaunch) : undefined
     if (launch && !record.pendingClose) {

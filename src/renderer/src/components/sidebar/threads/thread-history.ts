@@ -1,4 +1,5 @@
 import { ClosedChoices, noClosedChoices, memoizeOpenProjection } from './snooze/closed-choices'
+import { syncPhoneSnooze } from './snooze/thread-notification-sync'
 import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-chats'
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
@@ -22,6 +23,7 @@ import {
   type DirectHosts,
   type SavedThread,
   type SidebarThread,
+  type WorkerRequests,
   type SnoozeFields
 } from './thread-record'
 export type { SavedThread, SidebarThread } from './thread-record'
@@ -67,7 +69,7 @@ export function useThreadHistory(
   keepOpenThreads = false,
   directHosts?: DirectHosts
 ) {
-  const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory()
+  const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory(live, store)
   const { active, excluded, workers } = useActiveThreadRecords(live, workerThreads, keepOpenThreads)
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const base = history.profile === profile ? history.rows : empty
@@ -92,7 +94,12 @@ export function useThreadHistory(
     }, [base, saving])
   )
   const migrated = useMemo(() => migrateThreadKeys(base, migrationHolds), [base, migrationHolds])
-  const { snapshots, departing, archivedRows } = useThreadSnapshots(active, migrated.rows, recent)
+  const { snapshots, departing, archivedRows } = useThreadSnapshots(
+    active,
+    migrated.rows,
+    recent,
+    directHosts
+  )
   const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
   // Unified open panes never expire. A new turn carries its own timestamp.
   const expiryTick = keepOpenThreads ? null : now
@@ -232,6 +239,9 @@ export function useThreadHistory(
         throw error
       }
     }
+    if (record.snoozedUntil && (!marker || marker.deleted)) {
+      syncPhoneSnooze(profile, record, false, directHosts)
+    }
   }
   const canEdit = (key: string) => (!persistent || !!writer) && !saving.has(key)
   async function choose(
@@ -246,22 +256,27 @@ export function useThreadHistory(
     const row = { ...record, ...choice(record) }
     const visible = incremental ? opened.visible : undefined
     setHistory((previous) => updateChoices(previous, profile, [row], visible))
-    if (!writer) {
-      return
-    }
     const rollBack = () =>
       setHistory((previous) => {
         const latest =
           previous.live?.get(row.key) ??
           previous.closedWakes?.get(row.key) ??
           previous.rows.get(row.key)
-        if (previous.profile !== profile || !latest || !sameChoice(latest, row)) {
+        if (previous.profile !== profile || !latest || !sameChoice(latest, row, record)) {
           return previous
         }
         // Roll back the base too, before releasing a pending provider-key migration.
         return updateChoices(previous, profile, [restoreCompletion(latest, record)])
       })
-    await saveChoice(() => writer.choose(row, record), rollBack, row.key, setSaving)
+    if (writer) {
+      await saveChoice(() => writer.choose(row, record), rollBack, row.key, setSaving)
+    }
+    if (record.snoozedUntil && !row.snoozedUntil) {
+      // The pane may have disappeared while the wake was saving.
+      syncPhoneSnooze(profile, record, false, directHosts)
+    } else if (record.chat && paneKey === `history:${record.key}` && row.snoozedUntil) {
+      syncPhoneSnooze(profile, row, true, directHosts)
+    }
   }
   const completion = (record: SavedThread, done: boolean) => {
     const completionAt = Math.max(Date.now(), (record.completionAt ?? 0) + 1)
@@ -287,12 +302,21 @@ export function useThreadHistory(
       void writer?.write(changes, [])
     }
   }
-  const wake = (due: ReadonlyMap<string, number>) => {
+  const wake = (
+    due: ReadonlyMap<string, number>,
+    learned: ReadonlyMap<string, readonly WorkerRequests[]>
+  ) => {
     const changes: SavedThread[] = []
     for (const [paneKey, wokeAt] of due) {
       const record = records.get(paneKey)
       if (ready && record?.snoozedUntil !== undefined && canEdit(record.key)) {
         changes.push({ ...record, ...snoozeChoice(record, { wokeAt }) })
+      }
+    }
+    for (const [paneKey, snoozedWorkers] of learned) {
+      const record = records.get(paneKey)
+      if (!due.has(paneKey) && ready && record?.snoozedUntil !== undefined && canEdit(record.key)) {
+        changes.push({ ...record, snoozedWorkers })
       }
     }
     saveAutomatic(changes)
@@ -314,6 +338,10 @@ export function useThreadHistory(
     closed,
     records,
     ready,
+    saving,
+    savedRows: base,
+    savedRecord: (key: string) =>
+      recent.get(key) ?? closedChoices.get(key) ?? migrated.rows.get(key),
     replace,
     canEdit,
     wake,

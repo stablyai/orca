@@ -280,6 +280,8 @@ export type AgentSessionStatusSummary = {
   /** The first prompt waiting on the person, when it is a question its turn stops for (Claude's
    *  AskUserQuestion): its text on one line. Set only while `status` is 'attention'. Older hosts omit it. */
   awaitsBlockingQuestion?: { text: string }
+  /** Blocking questions and approvals can arrive together without changing the status clock. */
+  pendingPromptIds?: readonly string[]
   /** Every prompt waiting on the person is a question, none an approval; set only while `status`
    *  is 'attention'. Older hosts omit it, and their questions read as blocked. */
   attentionAsksOnlyQuestions?: true
@@ -315,7 +317,7 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
-  /** When a person last sent this chat a message, queued ones included. Older hosts omit it. */
+  /** When a person last sent a message, queued ones included. Zero means none. Older hosts omit it. */
   personSentAt?: number
 } & AgentSessionHostExecutionFields &
   AgentSessionStatusPermissionFields

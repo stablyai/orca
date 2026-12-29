@@ -4,6 +4,23 @@ import { useUnifiedThreads } from '../unified/unified-threads-store'
 import { useTranslate } from '@/i18n/use-translate'
 import { requestCustomSnooze } from './custom-snooze-request'
 import { snoozeChoices } from './snooze-presets'
+import { hasNewMessage, type SavedThread } from '../thread-record'
+
+/** The CLI can first report a provider session while its turn's picker is open. */
+function sameTarget(original: SavedThread, latest: SavedThread): boolean {
+  return (
+    original.key === latest.key ||
+    (!original.chat &&
+      !latest.chat &&
+      !original.provider &&
+      !!latest.provider &&
+      !!original.turn &&
+      original.pane === latest.pane &&
+      original.host === latest.host &&
+      original.workspace === latest.workspace &&
+      original.agent === latest.agent)
+  )
+}
 
 /** The choices of every snooze menu. */
 export function SnoozeMenuItems({
@@ -35,8 +52,9 @@ export function SnoozeMenuItems({
     const latest = current()
     if (
       !original ||
-      original.key !== latest?.key ||
-      original.sentAt !== latest.sentAt ||
+      !latest ||
+      !sameTarget(original, latest) ||
+      hasNewMessage(latest, original) ||
       original.turn !== latest.turn ||
       original.completionAt !== latest.completionAt
     ) {

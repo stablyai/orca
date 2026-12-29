@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { CustomSnoozeDialogHost } from './CustomSnoozeDialog'
 import { requestCustomSnooze } from './custom-snooze-request'
 
@@ -17,6 +17,13 @@ const dialog = (interact?: () => Promise<void>) =>
 export const tomorrow = dialog()
 /** Moves on from 9:00 AM once that has passed. */
 export const today = dialog(async () => {
-  document.querySelector<HTMLElement>('[data-day][aria-current="date"]')?.click()
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  // The selection starts on tomorrow, which can be in the next month.
+  const selected = document.querySelector<HTMLButtonElement>('[aria-selected="true"] [data-day]')
+  selected?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+  await new Promise(requestAnimationFrame)
+  const current = document.querySelector<HTMLButtonElement>('[data-day][aria-current="date"]')
+  if (!current) {
+    throw new Error('Today is missing from the snooze calendar')
+  }
+  current.click()
 })

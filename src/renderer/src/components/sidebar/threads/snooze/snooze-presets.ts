@@ -83,6 +83,13 @@ export function customSnoozeUntil(day: Date, time: string, now: number): number 
     return null
   }
   const wake = dateAt(day, 0, Number(hour), Number(minute))
+  // Date picks the first occurrence of a repeated time. The second may still be ahead.
+  if (wake.getTime() <= now) {
+    const repeated = dateAt(day, 1, 0).getTimezoneOffset() - wake.getTimezoneOffset()
+    if (repeated > 0) {
+      wake.setTime(wake.getTime() + repeated * MINUTE_MS)
+    }
+  }
   // A time skipped by a DST change does not exist.
   return wake.getTime() > now &&
     wake.toDateString() === day.toDateString() &&

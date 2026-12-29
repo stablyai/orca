@@ -12,6 +12,7 @@ import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-key
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import { snoozeBaseline } from '../snooze/thread-snooze'
 import { useSnoozedThreads } from '../snooze/use-snoozed-threads'
+import { usePhoneSnoozes } from '../snooze/use-phone-snoozes'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import { useAcknowledgeWake } from '../snooze/use-acknowledge-wake'
 import { useThreadsEngine } from '../use-threads-engine'
@@ -100,6 +101,7 @@ export default function UnifiedThreadsHost({
     hidden,
     handles,
     attentionIndex,
+    workerIndexes,
     layout,
     present: presentActivity,
     storeData,
@@ -118,7 +120,17 @@ export default function UnifiedThreadsHost({
   const projection = storeData.agentStatusByPaneKey.projection
   // Until then every open thread looks closed.
   const tabsRestored = useAppStoreKey('workspaceSessionReady')
-  const { threads: openThreads, doneThreads, closed, ready } = history
+  const { threads: openThreads, doneThreads, closed, ready, workers } = history
+  const observeWorker = useCallback(
+    (pane: string) => {
+      const index = workerIndexes.get(pane)
+      return {
+        thread: index === undefined ? undefined : workers[index],
+        context: attentionIndex.contexts.get(pane)
+      }
+    },
+    [workerIndexes, workers, attentionIndex.contexts]
+  )
 
   const present = threadListOnly ? presentActivity : NO_UNIFIED_THREADS.present
   const liveLayout = threadListOnly ? layout : NO_UNIFIED_THREADS.layout
@@ -126,10 +138,11 @@ export default function UnifiedThreadsHost({
     () => workerAttention(handles, attentionIndex, history.listed),
     [handles, attentionIndex, history.listed]
   )
-  // Cards only need worker attention when an archive command runs.
+  // A waiting worker still wakes its parent while workspace cards are showing.
+  const trackAttention = threadListOnly || history.snoozed.length > 0
   const attention = useMemo(
-    () => (threadListOnly ? readAttention() : null),
-    [threadListOnly, readAttention]
+    () => (trackAttention ? readAttention() : null),
+    [trackAttention, readAttention]
   )
   const isRunning = useCallback(
     (paneKey: string) =>
@@ -143,8 +156,14 @@ export default function UnifiedThreadsHost({
   const stableRunning = useShallow(sameRows)(running)
   const stableArchivedOpen = useShallow(sameRows)(archivedOpen)
   const rawThreads = useMemo(
-    () => combineListedThreads(attention, stableRunning, openThreads, isBotWorkspace),
-    [attention, stableRunning, openThreads, isBotWorkspace]
+    () =>
+      combineListedThreads(
+        threadListOnly ? attention : null,
+        stableRunning,
+        openThreads,
+        isBotWorkspace
+      ),
+    [threadListOnly, attention, stableRunning, openThreads, isBotWorkspace]
   )
   const listedThreads = useShallow(sameRows)(rawThreads)
   const archivedClosed = useMemo(
@@ -197,12 +216,13 @@ export default function UnifiedThreadsHost({
   )
   const { threads, snoozed, closedSnoozes, snoozedPanes } = useSnoozedThreads({
     history,
+    observeWorker,
     waiting,
-    enabled: threadListOnly && ready,
     tabsRestored,
     threads: listedThreads,
     present
   })
+  usePhoneSnoozes(profile, history, snoozed, directHosts)
   const earlier = useMemo(
     () =>
       listsEarlier

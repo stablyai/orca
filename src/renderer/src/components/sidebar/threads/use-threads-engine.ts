@@ -40,7 +40,7 @@ export function useThreadsEngine({
   const { storeData } = inputs
   const isBotWorkspace = useBotWorkspaceCheck()
   const [sidebarThreads] = useState(createSidebarThreadSelector)
-  const { rows, workers, handles, attentionIndex, layout, present } = useMemo(
+  const { rows, workers, workerIndexes, handles, attentionIndex, layout, present } = useMemo(
     () => sidebarThreads(inputs, t('threads.untitled', 'New thread'), isBotWorkspace, historyOnly),
     [inputs, historyOnly, t, isBotWorkspace, sidebarThreads]
   )
@@ -65,6 +65,7 @@ export function useThreadsEngine({
     hidden,
     handles,
     attentionIndex,
+    workerIndexes,
     layout,
     present,
     storeData,

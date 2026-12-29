@@ -4,7 +4,6 @@ import { cn } from '@/lib/class-names'
 import { useShallow } from '@/store/shallow'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { SnoozeWakeTime } from '../snooze/SnoozeWakeTime'
-import { canSnooze } from '../snooze/thread-snooze'
 import type { SidebarThread } from '../thread-record'
 import { OpenThreadMenuItems } from './OpenThreadMenuItems'
 import { RowHoverControls } from './RowHoverControls'
@@ -111,7 +110,7 @@ export function UnifiedThreadRow({
   const removable = isThread || hasRecord
   const canChangeDone =
     isThread && !pendingClose && (archived || (!running && !thread.waitingWorkers))
-  const snoozable = isThread && !pendingClose && canSnooze(thread)
+  const snoozable = isThread && !pendingClose
   const quiet = !selected && !menuOpen && !thread.unread
   const receded = quiet && (isSettled(facts.mark) || thread.saved || archived || snoozed)
   const recedingBusy =

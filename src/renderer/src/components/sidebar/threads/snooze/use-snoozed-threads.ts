@@ -1,11 +1,12 @@
 import { visitSnoozes } from './snooze-order'
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
-import type { SidebarThread } from '../thread-record'
-import type { SnoozeCandidate as Candidate } from './snooze-candidate'
+import type { SidebarThread, WorkerRequests } from '../thread-record'
+import { snoozeCandidate, type SnoozeCandidate as Candidate } from './snooze-candidate'
+import { withWaitingWorkers, type workerAttention } from '../unified/worker-attention'
 import type { useThreadHistory } from '../thread-history'
 import { changedThreadKeys, type UnifiedThreads } from '../unified/unified-threads-store'
-import { needsUserSince } from './thread-snooze'
+import { needsUserSince, reconcileWorkerRequests, type ObserveWorker } from './thread-snooze'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 const sameRows = (rows: readonly SidebarThread[] | null) => rows
@@ -44,7 +45,7 @@ function useWakeClock(next: number, setNow: (now: number) => void): void {
 const sameCandidates = (items: readonly Candidate[]) => items
 type Present = UnifiedThreads['present']
 
-const noWaiting: ReadonlySet<string> = new Set()
+const noWaiting = { keys: new Set<string>(), learned: new Map<string, readonly WorkerRequests[]>() }
 
 function createWakeSelector() {
   let previous: Present | undefined
@@ -104,48 +105,59 @@ function createWakeSelector() {
 export function useSnoozedThreads({
   history,
   waiting,
-  enabled,
+  observeWorker,
   tabsRestored,
   threads,
   present
 }: {
   history: ReturnType<typeof useThreadHistory>
-  waiting: ReadonlyMap<string, unknown> | undefined
-  enabled: boolean
+  waiting: ReturnType<typeof workerAttention>['waiting'] | undefined
+  observeWorker: ObserveWorker
   tabsRestored: boolean
   threads: readonly SidebarThread[]
   present: Present
 }) {
-  const { closed: saved, canEdit, wake } = history
+  const { closed: saved, canEdit, wake, ready } = history
   const openCandidates = useShallow(sameCandidates)(history.snoozed)
   const [now, setNow] = useState(Date.now)
   const byPane = useMemo(() => {
     const byPane = new Map<string, Candidate>()
-    if (enabled) {
+    if (ready) {
       for (const candidate of openCandidates) {
         byPane.set(candidate.thread.paneKey, candidate)
       }
     }
     return byPane
-  }, [openCandidates, enabled])
-  const closed = enabled && tabsRestored ? saved.snoozed : null
+  }, [openCandidates, ready])
+  const closed = ready && tabsRestored ? saved.snoozed : null
   const sorted = useMemo(() => [...byPane.values()].sort((a, b) => a.until - b.until), [byPane])
   // A worker can change its owner's wake state without a presentation delta for the owner.
-  const pending = useShallow((keys: ReadonlySet<string>) => keys)(
-    useMemo(() => {
-      if (!waiting?.size || !byPane.size) {
-        return noWaiting
+  const workerChanges = useMemo(() => {
+    if (!byPane.size) {
+      return noWaiting
+    }
+    const keys = new Set<string>()
+    const learned = new Map<string, readonly WorkerRequests[]>()
+    for (const [key, { record }] of byPane) {
+      const pending = waiting?.get(key)
+      if (!pending && !record.snoozedWorkers) {
+        continue
       }
-      const [small, large] = waiting.size < byPane.size ? [waiting, byPane] : [byPane, waiting]
-      const keys = new Set<string>()
-      for (const key of small.keys()) {
-        if (large.has(key)) {
-          keys.add(key)
-        }
+      const next = reconcileWorkerRequests(
+        record.snoozedWorkers,
+        pending?.requests ?? [],
+        observeWorker
+      )
+      if (!next) {
+        keys.add(key)
+      } else if (next !== record.snoozedWorkers) {
+        learned.set(key, next)
       }
-      return keys
-    }, [waiting, byPane])
-  )
+    }
+    return keys.size || learned.size ? { keys, learned } : noWaiting
+  }, [waiting, byPane, observeWorker])
+  const { learned } = workerChanges
+  const pending = useShallow((keys: ReadonlySet<string>) => keys)(workerChanges.keys)
   const [selectAsking] = useState(createWakeSelector)
   const asking = selectAsking(present, byPane)
   const { asleep, openSleeping, due, next } = useMemo(() => {
@@ -159,12 +171,21 @@ export function useSnoozedThreads({
         due.set(record.key, candidate)
       } else {
         asleep.add(thread.paneKey)
-        openSleeping.push(candidate)
+        const group = waiting?.get(thread.paneKey)
+        openSleeping.push(
+          group
+            ? snoozeCandidate(
+                withWaitingWorkers(thread, group.workers, group.requests),
+                record,
+                until
+              )
+            : candidate
+        )
         next = Math.min(next, until)
       }
     }
     return { asleep, openSleeping, due, next }
-  }, [sorted, asking, now, pending])
+  }, [sorted, asking, now, pending, waiting])
   const sleeping = useMemo(() => {
     const due: Candidate[] = []
     let next = Infinity
@@ -181,7 +202,7 @@ export function useSnoozedThreads({
   useWakeClock(Math.min(next, sleeping.next), setNow)
 
   useEffect(() => {
-    if (!due.size && !sleeping.due.length) {
+    if (!due.size && !sleeping.due.length && !learned.size) {
       return
     }
     const batch = new Map<string, number>()
@@ -190,10 +211,10 @@ export function useSnoozedThreads({
         batch.set(thread.paneKey, until <= now ? until : Date.now())
       }
     }
-    if (batch.size) {
-      wake(batch)
+    if (batch.size || learned.size) {
+      wake(batch, learned)
     }
-  }, [due, sleeping.due, now, canEdit, wake])
+  }, [due, sleeping.due, learned, now, canEdit, wake])
 
   const hidden = useShallow((keys: ReadonlySet<string>) => keys)(asleep)
   const open = useMemo(

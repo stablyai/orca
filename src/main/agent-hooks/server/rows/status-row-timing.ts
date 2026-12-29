@@ -8,7 +8,10 @@ import type {
   AgentStatusObservationOrigin,
   AgentStatusObservationSequencer
 } from '#shared/agent-status/contracts/agent-status-observation'
-import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import {
+  sameAgentStatusSessionOwner,
+  sameAgentStatusTerminalOwner
+} from '#shared/agent-status/identity/agent-status-terminal-owner'
 import { mainAgentState } from '#shared/agent-status/lifecycle/main-agent-status'
 import { isCommandCodeNewTurnWhileWorking } from '#shared/agent-status/output/command-code-turn-boundary'
 import { movePaneEntry } from '../persistence/revisioned-map'
@@ -17,6 +20,36 @@ import { type EnrichedAgentHookEventPayload, isServerRow } from './status-row-ty
 
 // Evicting remembered evidence makes later replay fall back to its arrival time.
 const MAX_REMEMBERED_EVIDENCE_OBSERVATIONS = 1024
+
+/** A harness may open a turn without submitting a prompt. Tool hooks can repeat the last prompt. */
+function promptTiming(
+  previous: EnrichedAgentHookEventPayload | undefined,
+  event: AgentHookEventPayload,
+  at: number
+) {
+  const prior =
+    previous &&
+    previous.payload.agentType === event.payload.agentType &&
+    sameAgentStatusSessionOwner(previous, event)
+      ? previous
+      : undefined
+  const samePrompt = prior?.payload.prompt === event.payload.prompt
+  const key = event.promptInteractionKey
+  const submitted =
+    event.hasExplicitPrompt &&
+    !event.isReplay &&
+    !event.providerSessionOnly &&
+    event.toolAgentId === undefined &&
+    !event.payload.commandOnly &&
+    event.payload.prompt.trim() &&
+    (key && prior?.promptInteractionKey
+      ? key !== prior.promptInteractionKey
+      : !samePrompt || (event.source && isNewTurnEvent(event.source, event.hookEventName)))
+  return {
+    personSentAt: submitted ? at : prior?.personSentAt,
+    promptInteractionKey: key ?? (samePrompt ? prior?.promptInteractionKey : undefined)
+  }
+}
 
 /** Only live main-agent turn boundaries establish a start; replay and child events preserve it. */
 function resolveTurnStartedAt(
@@ -122,6 +155,7 @@ export class StatusRowTiming {
         stateStartedAt,
         // Producers cannot declare a main-agent turn start.
         turnStartedAt,
+        ...promptTiming(previousTurn, payload, observedAt ?? now),
         ...turnEnd,
         ...(hostTurn ? { hostTurn } : {})
       },

@@ -93,8 +93,12 @@ export type AgentStatusEntry = {
   stateObservedAt?: number
   /** Host-stamped lead turn opening; older hosts/writers without turn clocks fall back to stateStartedAt. */
   turnStartedAt?: number
-  /** Structured chats only: when a person last sent a message, which may join a running turn. */
+  /** When a person last sent a message, which may join a running turn. Zero means no personal sends. */
   personSentAt?: number
+  /** Outstanding structured chat questions and approvals, including async questions. */
+  pendingPromptIds?: readonly string[]
+  /** An unanswered async question can keep a failed chat's visible state at waiting. */
+  turnFaultAt?: number
   /** The host's turn-end stamp; see `AgentStatusIpcPayload.turnEndedAt`. */
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
