@@ -224,6 +224,7 @@ export function adoptHandoverSessionRecord(params: {
         startupCommandDeliveredInShellArgs: pty.startupCommandDeliveredInShellArgs,
         reportsChildExitStatus: pty.reportsChildExitStatus,
         sessionId: record.sessionId,
+        isAgent: Boolean(record.launchAgent),
         startupAgentRecognition: null
       }),
       shellReadySupported: false,
