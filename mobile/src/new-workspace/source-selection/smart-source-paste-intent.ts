@@ -2,7 +2,7 @@ import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/wo
 import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
 import { normalizeGitHubLinkQuery } from '../../../../src/shared/new-workspace/github-links'
 import {
-  parseGitHubIssueOrPRLink,
+  findGitHubIssueOrPRLinkInText,
   type GitHubIssueOrPRLink,
   type RepoSlug
 } from '../../../../src/shared/github/repositories/links'
@@ -43,7 +43,7 @@ export function resolvePasteIntent(query: string): PasteIntent {
   if (!trimmed) {
     return null
   }
-  const ghLink = parseGitHubIssueOrPRLink(trimmed)
+  const ghLink = findGitHubIssueOrPRLinkInText(trimmed)
   if (ghLink) {
     return { kind: 'github-link', link: ghLink }
   }

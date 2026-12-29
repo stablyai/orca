@@ -30,6 +30,7 @@ import type {
 } from '../google/google-write-types'
 
 export type GoogleRpcResults = {
+  'google.bot.connected': { sent: boolean }
   'google.bot.set': {
     bot: { name: string; google: boolean; accounts?: string[] }
     warning?: string
@@ -74,6 +75,7 @@ export type GoogleRpcResults = {
   'google.sheets.read': SheetsReadView
   'google.sheets.upsert': SheetsWriteView
   'google.sheets.write': SheetsWriteView
+  'google.signIn.cancel': GoogleSignInStatus
   'google.signIn.start': GoogleSignInStatus
   'google.signIn.wait': GoogleSignInStatus
   'google.status': GoogleStatusView

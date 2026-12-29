@@ -6,7 +6,10 @@ import {
 import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
-import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
+import {
+  quotePosixDoubleQuotedUnlessPlain,
+  quotePosixShell
+} from '#shared/shell/launch/shell-argument-quoting'
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { isSafeDisplayText, toSafeDisplayLine } from '#shared/text/display-text-safety'
 import type { BotWorkCheck } from './bot-work-types'
@@ -21,7 +24,8 @@ const STATE_WORDS: Record<OrchestrationSessionWorkerState, string> = {
 }
 
 const SAFE_DISPATCH_ID_RE = /^[A-Za-z0-9._-]{1,128}$/
-const UNSAFE_REMOTE_ARG_RE = /[[\]`"$%!\u2018-\u201F]|\\(?=["$`\\]|$)/
+const UNSAFE_REMOTE_ARG_RE = /[[\]`"$%!\u201C-\u201E]|\\(?=["$`\\]|$)/
+const UNSAFE_SINGLE_QUOTED_WORKTREE_RE = /[[\]`"'$%!\u2018-\u201E]|\\$/
 
 function isSafeRemoteCommandArg(value: string): boolean {
   return (
@@ -30,6 +34,23 @@ function isSafeRemoteCommandArg(value: string): boolean {
     isSafeDisplayText(value) &&
     !UNSAFE_REMOTE_ARG_RE.test(value)
   )
+}
+
+function formatRemoteWorktreeArg(worktreeId: string | null | undefined): string {
+  if (!worktreeId) {
+    return ''
+  }
+  if (isSafeRemoteCommandArg(worktreeId)) {
+    return ` --worktree ${quotePosixDoubleQuotedUnlessPlain(`id:${worktreeId}`)}`
+  }
+  if (
+    worktreeId === worktreeId.trim() &&
+    isSafeDisplayText(worktreeId) &&
+    !UNSAFE_SINGLE_QUOTED_WORKTREE_RE.test(worktreeId)
+  ) {
+    return ` --worktree ${quotePosixShell(`id:${worktreeId}`)}`
+  }
+  return ''
 }
 
 /** One line, at most 120 characters; nothing in it reads as Orca's own brackets, quotes or code. */
@@ -59,16 +80,16 @@ export function botWorkTurnNote(
   const running = sessionWorkerIsRunning(worker)
   if (worker.host !== 'local' && !running) {
     // A paired server refuses `send` to a finished worker.
-    const worktree =
-      worker.worktreeId && isSafeRemoteCommandArg(worker.worktreeId)
-        ? ` --worktree ${quotePosixDoubleQuotedUnlessPlain(`id:${worker.worktreeId}`)}`
-        : ''
     const hostSelector =
       worker.hostName && isSafeRemoteCommandArg(worker.hostName)
         ? worker.hostName
         : isSafeRemoteCommandArg(worker.host)
           ? worker.host
-          : cleanBotWorkText(worker.host)
+          : null
+    if (!hostSelector) {
+      return `[Orca: this conversation's worker was ${who}. Its server takes no follow-ups for it.]`
+    }
+    const worktree = formatRemoteWorktreeArg(worker.worktreeId)
     const start = `\`${cliCommand} orchestration worker-start --on ${quotePosixDoubleQuotedUnlessPlain(hostSelector)}${worktree} --spec '...'\``
     return `[Orca: this conversation's worker was ${who}. Its server takes no follow-ups for it. ${codeWork.finishedPairedWorker(start)}]`
   }
