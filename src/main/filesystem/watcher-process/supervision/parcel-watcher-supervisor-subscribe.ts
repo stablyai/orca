@@ -128,8 +128,8 @@ export function subscribeThroughWatcherSupervisor({
   // Watch the resolved directory, then restore caller spelling for desktop/runtime/relay paths; native backends reject or canonicalize aliases.
   const { watchRoot, rewriteEventPath } = resolveWatcherRootPaths(dir)
   hooks.onWatchRootResolved?.(watchRoot)
-  // The other modes set up in milliseconds and never crawl.
-  const crawls = opts.mode === undefined || opts.mode === 'recursive'
+  // Shallow and file watches set up in milliseconds and never crawl.
+  const crawls = opts.mode !== 'shallow' && opts.mode !== 'file'
   if (crawls && isFilesystemDriveRoot(watchRoot)) {
     return Promise.reject(
       new WatcherProcessFailure(

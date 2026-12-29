@@ -1,12 +1,10 @@
 import type { Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { basename, dirname } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
-import { watchDirectoryEntries, type DirectoryEntryWatch } from './directory-entry-watch'
 
 export function isUnavailablePathError(error: unknown): boolean {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
@@ -18,23 +16,21 @@ type PendingPath = {
   path: string
   requests: Set<Request>
   lifetime: AbortController
-  releaseParent?: () => void
   checking: boolean
   nextProbe: number
-  delay: number
 }
-type ParentWatch = { watch: DirectoryEntryWatch; children: Map<string, Set<PendingPath>> }
 
-// Some mounts cover existing directories without a directory event. Bound the shared stat backstop.
 const PROBE_INTERVAL_MS = 5_000
+// Shorter than the interval, so a check a few ms after its round is not left out of the next one.
+const MIN_PATH_DELAY_MS = PROBE_INTERVAL_MS / 2
+// A dead network path can hold its stat for many seconds, so it is asked less often.
+const SLOW_PROBE_BACKOFF = 10
 const MAX_PATH_DELAY_MS = 60_000
-const MAX_PROBES_PER_BATCH = 8
-// Outstanding stats cannot be canceled. Keep a reserve for successors while earlier stats settle.
-const MAX_OUTSTANDING_PROBES = 2 * MAX_PROBES_PER_BATCH
+// Outstanding stats cannot be canceled.
+const MAX_OUTSTANDING_PROBES = 16
 const MAX_QUEUE_VISITS = 32
 const pendingByPath = new Map<string, PendingPath>()
 const signaledPaths = new Set<PendingPath>()
-const parentWatches = new Map<string, ParentWatch>()
 let backstop: ReturnType<typeof setTimeout> | undefined
 let immediateBackstop = false
 let checksInFlight = 0
@@ -45,86 +41,17 @@ function enqueueProbe(entry: PendingPath): void {
   armBackstop(0)
 }
 
-function parentWatch(parent: string): ParentWatch {
-  const existing = parentWatches.get(parent)
-  if (existing) {
-    return existing
-  }
-  const children = new Map<string, Set<PendingPath>>()
-  const probeChildren = (name: string | null): void => {
-    const affected = name === null ? children.values() : [children.get(name) ?? []]
-    for (const entries of affected) {
-      for (const entry of entries) {
-        enqueueProbe(entry)
-      }
-    }
-  }
-  const watch = watchDirectoryEntries(parent, 'any', probeChildren, (wasLive) => {
-    parentWatches.delete(parent)
-    for (const entries of children.values()) {
-      for (const entry of entries) {
-        // Waiting paths re-arm on a surviving ancestor.
-        entry.releaseParent = undefined
-      }
-    }
-    // A watch that never worked waits for the backstop, or it would be opened again at once, forever.
-    if (wasLive) {
-      probeChildren(null)
-    }
-    children.clear()
-  })
-  const current = { watch, children }
-  parentWatches.set(parent, current)
-  // A path can appear before the watcher process watches its parent.
-  void watch.ready.then(() => probeChildren(null))
-  return current
-}
-
-async function armParent(entry: PendingPath): Promise<void> {
-  let child = entry.path
-  for (let parent = dirname(child); parent !== child; parent = dirname(child)) {
-    const exists = await stat(parent).then(
-      (s) => s.isDirectory(),
-      () => false
-    )
-    if (entry.requests.size === 0) {
-      return
-    }
-    const watcher = exists ? parentWatch(parent) : undefined
-    if (!watcher) {
-      child = parent
-      continue
-    }
-    const name = basename(child)
-    const entries = watcher.children.get(name) ?? new Set<PendingPath>()
-    entries.add(entry)
-    watcher.children.set(name, entries)
-    entry.releaseParent = () => {
-      entries.delete(entry)
-      if (entries.size === 0) {
-        watcher.children.delete(name)
-      }
-      if (watcher.children.size === 0 && parentWatches.get(parent) === watcher) {
-        parentWatches.delete(parent)
-        watcher.watch.close()
-      }
-    }
-    return
-  }
-}
-
 async function probe(entry: PendingPath): Promise<void> {
   entry.checking = true
   checksInFlight++
-  entry.nextProbe = Date.now() + entry.delay
-  entry.delay = Math.min(MAX_PATH_DELAY_MS, entry.delay * 2)
   try {
     const stats = await withBackgroundWorktreeFsSlot(
       async () => {
-        if (!entry.releaseParent) {
-          await armParent(entry)
-        }
-        return entry.requests.size > 0 ? stat(entry.path).catch(() => null) : null
+        const startedAt = Date.now()
+        const found = await stat(entry.path).catch(() => null)
+        const slowDelay = Math.min(MAX_PATH_DELAY_MS, (Date.now() - startedAt) * SLOW_PROBE_BACKOFF)
+        entry.nextProbe = startedAt + Math.max(MIN_PATH_DELAY_MS, slowDelay)
+        return found
       },
       {
         signal: entry.lifetime.signal,
@@ -162,11 +89,9 @@ function armBackstop(delay = PROBE_INTERVAL_MS): void {
   backstop = setTimeout(() => {
     backstop = undefined
     const now = Date.now()
-    let admitted = 0
     const run = (entry: PendingPath): void => {
       signaledPaths.delete(entry)
       if (!entry.checking && entry.nextProbe <= now) {
-        admitted++
         void probe(entry).catch((error) => {
           if (!entry.lifetime.signal.aborted) {
             console.warn('[filesystem] path recovery failed', error)
@@ -179,9 +104,7 @@ function armBackstop(delay = PROBE_INTERVAL_MS): void {
     const maxVisits = Math.min(MAX_QUEUE_VISITS, pendingByPath.size)
     for (
       let visited = 0;
-      visited < maxVisits &&
-      admitted < MAX_PROBES_PER_BATCH &&
-      checksInFlight < MAX_OUTSTANDING_PROBES;
+      visited < maxVisits && checksInFlight < MAX_OUTSTANDING_PROBES;
       visited++
     ) {
       const entry = signaledPaths.values().next().value ?? pendingByPath.values().next().value
@@ -202,14 +125,13 @@ function removeRequest(entry: PendingPath, request: Request): void {
   pendingByPath.delete(entry.path)
   signaledPaths.delete(entry)
   entry.lifetime.abort()
-  entry.releaseParent?.()
   if (pendingByPath.size === 0) {
     clearTimeout(backstop)
     backstop = undefined
   }
 }
 
-/** Recheck a missing path on ancestor events, with a bounded backstop for silent remounts. */
+/** Looks for a missing path every few seconds until `accepts` agrees. */
 export function watchForPathAvailability(
   path: string,
   ready: () => void,
@@ -220,8 +142,7 @@ export function watchForPathAvailability(
     requests: new Set<Request>(),
     lifetime: new AbortController(),
     checking: false,
-    nextProbe: 0,
-    delay: PROBE_INTERVAL_MS
+    nextProbe: 0
   }
   pendingByPath.set(path, entry)
   const request = { ready, accepts }

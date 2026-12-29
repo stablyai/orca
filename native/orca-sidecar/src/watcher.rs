@@ -939,7 +939,7 @@ fn start_subscription(
     let overflow_pending = Arc::new(AtomicBool::new(false));
     let fatal_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
 
-    let backend = if filter.is_shallow() && !filter.watches_any_entry() {
+    let backend = if filter.is_shallow() {
         // Use per-path kqueue EVFILT_VNODE watches for shallow mode so `.git/objects` churn never wakes FSEvents.
         let kq = crate::macos_shallow_kqueue::start_macos_shallow_kqueue(
             filter.clone(),
@@ -1030,13 +1030,8 @@ fn start_subscription(
         )
         .map_err(|err| err.to_string())?;
 
-        let recursion = if filter.is_shallow() {
-            RecursiveMode::NonRecursive
-        } else {
-            RecursiveMode::Recursive
-        };
         raw_watcher
-            .watch(filter.root(), recursion)
+            .watch(filter.root(), RecursiveMode::Recursive)
             .map_err(|err| err.to_string())?;
 
         MacosBackend::FsEvents(Arc::new(Mutex::new(Some(raw_watcher))))

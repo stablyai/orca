@@ -17,7 +17,7 @@ const allowed = new RegExp(
   ].join('|')})\\.ts$|\\.test(?:-support)?\\.`
 )
 const message =
-  'Use watchDirectoryEntries: a directory fs.watch can freeze the main process on macOS.'
+  'Poll, or use watchDirectoryEntries: a directory fs.watch can freeze the main process on macOS.'
 
 export default {
   meta: { name: 'main-directory-watch-guard' },
@@ -30,7 +30,7 @@ export default {
         const bindings = new Set()
         return {
           ImportDeclaration(node) {
-            if (!/^(?:node:)?fs$/.test(node.source.value)) {
+            if (!/^(?:node:)?fs(?:\/promises)?$/.test(node.source.value)) {
               return
             }
             for (const specifier of node.specifiers) {

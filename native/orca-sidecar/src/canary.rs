@@ -611,6 +611,7 @@ fn run_canary_loop(
         }
     }
     let _ = std::fs::remove_file(&probe_path);
+    let _ = std::fs::remove_file(canary_dir.join("orca-sidecar-canary.new"));
 }
 
 /// Streams opened before macOS restarted its file event service stay silent for good, so a new

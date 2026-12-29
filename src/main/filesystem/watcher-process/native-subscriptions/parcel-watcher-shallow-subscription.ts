@@ -1,8 +1,7 @@
 import { statSync, watch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { startShallowFileWatcher } from './parcel-watcher-shallow-file-subscription'
 import { closeFileSystemWatcher } from './rebinding-file-watch'
 import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
@@ -16,30 +15,26 @@ export type ShallowWatcherSubscription = {
 // fs.watch can silently stay bound to a replaced inode; periodically check root and nested directory identity.
 const REBIND_CHECK_INTERVAL_MS = 30_000
 
-/** Null `relativePaths` watches every direct child; an event for `rootPath` then means an unknown name. */
 export function startShallowWatcher(
   rootPath: string,
-  relativePaths: readonly string[] | null,
+  relativePaths: readonly string[],
   onEvents: (events: ParcelWatcherEvent[]) => void,
   onError: (error: Error) => void
 ): ShallowWatcherSubscription {
   // macOS directory watches stream recursive .git churn; watch individual metadata files instead.
-  return process.platform === 'darwin' && relativePaths
+  return process.platform === 'darwin'
     ? startShallowFileWatcher(rootPath, relativePaths, onEvents, onError)
     : startShallowDirectoryWatcher(rootPath, relativePaths, onEvents, onError)
 }
 
 export function startShallowDirectoryWatcher(
   rootPath: string,
-  relativePaths: readonly string[] | null,
+  relativePaths: readonly string[],
   onEvents: (events: ParcelWatcherEvent[]) => void,
   onError: (error: Error) => void
 ): ShallowWatcherSubscription {
   const pathsByDirectory = new Map<string, Set<string>>()
-  if (!relativePaths) {
-    pathsByDirectory.set('', new Set(['']))
-  }
-  for (const relativePath of relativePaths ?? []) {
+  for (const relativePath of relativePaths) {
     const parts = relativePath
       .split(process.platform === 'win32' ? /[\\/]+/ : /\/+/)
       .filter(Boolean)
@@ -119,11 +114,7 @@ export function startShallowDirectoryWatcher(
             emitUpdates(name, nestedNames)
           }
         }
-        if (!relativePaths && name === basename(rootPath)) {
-          // Linux names the removed root itself this way.
-          void refreshBinding(parent, fileNames)
-        }
-        if (!relativePaths || fileNames.has(name)) {
+        if (fileNames.has(name)) {
           emitUpdates(parent, [name])
         }
       })
@@ -166,12 +157,6 @@ export function startShallowDirectoryWatcher(
 
   const refreshBinding = async (parent: string, fileNames: Set<string>): Promise<void> => {
     const identity = await directoryIdentity(parent)
-    if (identity === null && !relativePaths) {
-      const isGone = await stat(rootPath).then((entry) => !entry.isDirectory(), isDefinitiveAbsence)
-      if (isGone) {
-        reportError(new Error(WATCHER_ROOT_DELETED))
-      }
-    }
     if (disposed || identity === null) {
       return
     }

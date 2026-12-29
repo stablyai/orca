@@ -1,16 +1,11 @@
-import { access, readdir } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { z } from 'zod'
-import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   FileTooLargeError,
   NOT_A_REGULAR_FILE_MESSAGE
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import {
-  watchDirectoryEntries,
-  type DirectoryEntryWatch
-} from '../../filesystem/directory-entry-watch'
 import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
 import {
   applyAntigravityParentDirective,
@@ -35,81 +30,21 @@ const messageSchema = lazyZodSchema(() =>
 export function createParentInbox(ctx: DirectiveApplyContext, isParentTurnOpen?: () => boolean) {
   const messages = join(ctx.brainDir, ctx.providerSessionId, '.system_generated', 'messages')
   const pending = join(messages, 'undelivered')
-  let watcher: DirectoryEntryWatch | undefined
-  let watchedPath: string | undefined
-  let dirty = true
   let seen = new Set<string>()
   const interrupted = () => ctx.isDisposed() || ctx.isPaused() || isParentTurnOpen?.()
 
   function close(): void {
-    watcher?.close()
-    watcher = undefined
-    dirty = true
     seen.clear()
-  }
-
-  // agy creates the inbox lazily. Watch its nearest existing ancestor before taking the snapshot.
-  async function attach(): Promise<void> {
-    dirty = false
-    let path: string | undefined
-    for (const dir of [dirname(messages), messages, pending]) {
-      if (
-        !(await access(dir).then(
-          () => true,
-          () => false
-        ))
-      ) {
-        break
-      }
-      path = dir
-    }
-    if (watcher && path === watchedPath) {
-      return
-    }
-    watcher?.close()
-    watcher = undefined
-    watchedPath = path
-    if (!path) {
-      return
-    }
-    const next = watchDirectoryEntries(
-      path,
-      path === pending ? 'any' : [path === messages ? 'undelivered' : 'messages'],
-      () => {
-        if (watcher === next) {
-          dirty = true
-        }
-      },
-      (wasLive) => {
-        if (watcher === next) {
-          watcher = undefined
-          dirty = wasLive
-        }
-      }
-    )
-    watcher = next
-    await next.ready
   }
 
   async function reconcile(): Promise<void> {
     if (isParentTurnOpen?.() || !ctx.roster.hasChildInState('subagent', 'working')) {
       return close()
     }
-    if (dirty) {
-      await attach()
-      if (interrupted()) {
-        return close()
-      }
-    } else if (watcher) {
-      return
-    }
     let ids: string[]
     try {
       ids = await readdir(pending)
-    } catch (error) {
-      if (!isFileMissing(error)) {
-        dirty = true
-      }
+    } catch {
       return
     }
     const handled = new Set(ids)
@@ -142,7 +77,6 @@ export function createParentInbox(ctx: DirectiveApplyContext, isParentTurnOpen?:
           continue
         }
         handled.delete(id)
-        dirty = true
       }
     }
     for (const { directive, time } of notices.sort((a, b) => a.time - b.time)) {

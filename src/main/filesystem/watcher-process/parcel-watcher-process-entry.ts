@@ -150,14 +150,14 @@ function main(): void {
               (message) => send({ op: 'watch-error', id, message })
             )
           }
-          if (opts.mode === 'shallow' || opts.mode === 'entries') {
+          if (opts.mode === 'shallow') {
             // Successful registration does not prove delivery; fail so callers can poll.
             if (!(await detectShallowWatchDelivery())) {
               throw new Error('Shallow watcher delivery unavailable on this host')
             }
             return startShallowWatcher(
               dir,
-              opts.mode === 'entries' ? null : filterShallowIncludes(dir, opts),
+              filterShallowIncludes(dir, opts),
               eventDelivery.enqueue,
               (error) => send({ op: 'watch-error', id, message: errorMessage(error) })
             )

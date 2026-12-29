@@ -236,14 +236,16 @@ export function watchGoogleSetupEngineDownloads(
     stopWatch()
     const stop = new AbortController()
     activeWatch = { dir, stop }
-    // Ensure ~/Downloads exists on fresh headless VPSes before starting fs.watch.
+    // Ensure ~/Downloads exists on fresh headless VPSes before looking in it.
     void mkdir(dir, { recursive: true })
       .catch(() => {})
       .then(() => {
         if (disposed || stop.signal.aborted || activeWatch?.stop !== stop || armed.size === 0) {
           return
         }
-        observeFolderForGoogleKeyFiles(dir, stop.signal, (result) => enqueue(stop, dir, result))
+        void observeFolderForGoogleKeyFiles(dir, stop.signal, (result) =>
+          enqueue(stop, dir, result)
+        )
         for (const run of armed.values()) {
           scanExistingForRun(stop, dir, run)
         }

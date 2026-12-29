@@ -142,51 +142,6 @@ fn has_event(msg: &Value, id: u64, suffix: &str, kind: Option<&str>) -> bool {
 }
 
 #[test]
-fn entries_mode_reports_any_direct_child_and_the_removed_folder() {
-    let root = unique_temp_dir("entries");
-    let dir = root.join("inbox");
-    fs::create_dir_all(dir.join("nested")).unwrap();
-    let mut sidecar = TestSidecar::spawn();
-    let t = Duration::from_secs(12);
-    sidecar.send(json!({
-        "op": "subscribe",
-        "id": 1,
-        "dir": dir.to_string_lossy(),
-        "opts": { "mode": "entries" }
-    }));
-    sidecar.wait_for("subscribed", t, |m| m["op"] == "subscribed" && m["id"] == 1);
-    thread::sleep(Duration::from_millis(120));
-
-    fs::write(dir.join("nested/deep.json"), "x").unwrap();
-    fs::write(dir.join("a.json"), "v1").unwrap();
-    let mut saw_nested = false;
-    sidecar.wait_for("create", t, |m| {
-        saw_nested |= has_event(m, 1, "/deep.json", None);
-        has_event(m, 1, "/a.json", None)
-    });
-    thread::sleep(Duration::from_millis(80));
-    while let Ok(m) = sidecar.rx.try_recv() {
-        saw_nested |= has_event(&m, 1, "/deep.json", None);
-    }
-    fs::write(dir.join("a.json"), "v2 longer").unwrap();
-    sidecar.wait_for("update", t, |m| {
-        saw_nested |= has_event(m, 1, "/deep.json", None);
-        has_event(m, 1, "/a.json", None)
-    });
-    fs::remove_file(dir.join("a.json")).unwrap();
-    sidecar.wait_for("delete", t, |m| {
-        saw_nested |= has_event(m, 1, "/deep.json", None);
-        has_event(m, 1, "/a.json", Some("delete"))
-    });
-    assert!(!saw_nested);
-
-    fs::remove_dir_all(&dir).unwrap();
-    sidecar.wait_for("root removed", t, |m| m["op"] == "watch-error" && m["id"] == 1);
-    sidecar.shutdown();
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
 fn cross_platform_watcher_parity_and_handle_release() {
     let root = unique_temp_dir("parity");
     let dir1 = root.join("basic");

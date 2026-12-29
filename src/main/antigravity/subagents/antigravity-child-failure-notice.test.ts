@@ -1,21 +1,11 @@
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp/acp-dialects/antigravity-dialect'
-import type * as WatcherProcess from '../../filesystem/watcher-process/parcel-watcher-process'
-import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
 import { AcpTimelineTranslator } from '../../acp/timeline/acp-timeline-translator'
 import { parseParentTranscriptEntry } from './antigravity-child-parent-directives'
 import { createAntigravityChildSessionObserver } from './antigravity-child-session-observer'
-
-vi.mock('../../filesystem/watcher-process/parcel-watcher-process', async (original) => {
-  const actual = await original<typeof WatcherProcess>()
-  return {
-    ...actual,
-    subscribeViaWatcherProcess: vi.fn(actual.subscribeViaWatcherProcess)
-  }
-})
 
 function queueNotice(brain: string, id: string, content: string, timestamp: string): void {
   const dir = join(brain, 'parent', '.system_generated', 'messages')
@@ -94,7 +84,6 @@ function setupObserver(
 }
 
 afterEach(() => {
-  vi.restoreAllMocks()
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -140,22 +129,6 @@ describe('Antigravity subagent system error notices', () => {
     await observer.flushForTest!()
     observer.dispose()
     expect(translator.subagents.openIds).toEqual(['sent', 'new'])
-  })
-
-  it('finds a late failure after the inbox watcher could not start', async () => {
-    vi.mocked(subscribeViaWatcherProcess).mockRejectedValueOnce(new Error('watch limit'))
-    const brain = makeTempBrain()
-    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent')
-    await observer.readyForTest
-    appendJsonLines(parentTranscript, [
-      { type: 'GENERIC', content: 'Created the following subagent:\n{"conversationId":"child"}' }
-    ])
-    await observer.flushForTest!()
-    expect(translator.subagents.openIds).toEqual(['child'])
-    queueNotice(brain, 'late', failureNotice('Probe', 'child'), '2026-12-24T10:05:00Z')
-    await observer.flushForTest!()
-    observer.dispose()
-    expect(translator.subagents.openIds).toEqual([])
   })
 
   it('keeps an inbox idle notice through eviction and only restarts for a newer send', async () => {

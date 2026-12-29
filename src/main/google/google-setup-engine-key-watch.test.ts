@@ -105,7 +105,7 @@ describe('watchGoogleSetupEngineDownloads', () => {
     writeFileSync(afterForgetPath, makeKeyJson('proj-b', 'sec-b'))
     const keyA2 = makeKeyJson('proj-a2', 'sec-a2')
     writeFileSync(join(downloadsDir, 'client_secret_a2.json'), keyA2)
-    await expect.poll(() => imported.includes(keyA2)).toBe(true)
+    await expect.poll(() => imported.includes(keyA2), { timeout: 5_000 }).toBe(true)
     expect(imported).toEqual([keyA, keyA2])
     expect(existsSync(afterForgetPath)).toBe(true)
 
