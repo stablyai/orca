@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { AGENT_ROOT_ENV_ALLOWLIST } from '../../ai-vault/scan-service/session-scanner-service-env'
+import { AGENT_OWN_FOLDER_ENV } from '../../ai-vault/scan-service/session-scanner-service-env'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -59,7 +59,7 @@ export type ResolvedProjectRuntimeContext = {
 
 // Projects share one config across hosts, and Codex refuses to start on a missing CODEX_HOME.
 const UNUSABLE_WITH_WINDOWS_PATH = new Set<string>([
-  ...AGENT_ROOT_ENV_ALLOWLIST,
+  ...AGENT_OWN_FOLDER_ENV,
   'CODEX_SQLITE_HOME',
   'MIMOCODE_HOME',
   'OPENCODE_CONFIG_DIR',

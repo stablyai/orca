@@ -187,7 +187,8 @@ describe('resolveProjectRuntimeContext', () => {
     const kept = {
       SSL_CERT_FILE: '///etc/ssl/ca.crt',
       CLAUDE_CONFIG_DIR: '//srv/claude',
-      WINDOWS_OUT: 'C:\\out'
+      WINDOWS_OUT: 'C:\\out',
+      LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local'
     }
     const windows = {
       CODEX_HOME: 'C:\\Users\\dev\\.codex',
