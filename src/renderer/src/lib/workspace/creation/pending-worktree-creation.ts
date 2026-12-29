@@ -86,6 +86,8 @@ export type WorktreeCreationRequest = {
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId
+    /** A retry keeps the setup answer it already has. */
+    keepsSetupAnswer?: boolean
     confirmVmRecipe?: boolean
     issueCommand?: {
       provider: FolderWorkspaceLinkedTask['provider'] | null
@@ -93,7 +95,7 @@ export type WorktreeCreationRequest = {
       artifactUrl: string | null
     }
   }
-  /** What the prepared issue command was made from, to check it again. */
+  /** What an issue command allowed by saved trust was made from, to check it again. */
   issueCommandSource?: NonNullable<WorktreeCreationRequest['hookPreparation']>['issueCommand']
   sparseCheckout?: CreateSparseCheckoutRequest
   telemetrySource?: WorkspaceCreateTelemetrySource

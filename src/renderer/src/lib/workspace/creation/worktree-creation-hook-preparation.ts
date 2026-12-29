@@ -36,22 +36,25 @@ export async function prepareWorktreeCreationHooks(
       undefined,
       trustContext
     )
-  const confirmed = await confirmWorkspaceSetupDecision(
-    useAppStore.getState,
-    request.repoId,
-    request.setupDecision,
-    preparation.executionHostId,
-    isCancelled,
-    undefined,
-    setupHooksCreateSource(request),
-    trustContext
-  )
+  const confirmed = preparation.keepsSetupAnswer
+    ? { setupDecision: request.setupDecision, trustDecision: undefined }
+    : await confirmWorkspaceSetupDecision(
+        useAppStore.getState,
+        request.repoId,
+        request.setupDecision,
+        preparation.executionHostId,
+        isCancelled,
+        undefined,
+        setupHooksCreateSource(request),
+        trustContext
+      )
   if (confirmed === 'cancelled') {
     return null
   }
 
   const { setupDecision, trustDecision } = confirmed
   let issueCommand = request.issueCommand
+  let issueCommandSource: WorktreeCreationRequest['issueCommandSource']
   if (preparation.issueCommand && preparation.executionHostId && trustDecision !== 'skip') {
     const confirmed = await readAndConfirmRuntimeIssueCommand(
       useAppStore.getState(),
@@ -69,6 +72,9 @@ export async function prepareWorktreeCreationHooks(
       template: confirmed.template,
       trustDecision: confirmed.trustDecision
     })
+    if (issueCommand && confirmed.canBeRevoked) {
+      issueCommandSource = preparation.issueCommand
+    }
   }
 
   let ephemeralVmRecipe = request.ephemeralVmRecipe
@@ -93,7 +99,7 @@ export async function prepareWorktreeCreationHooks(
     ...request,
     ...(ephemeralVmRecipe ? { ephemeralVmRecipe } : {}),
     hookPreparation: undefined,
-    issueCommandSource: issueCommand && preparation.issueCommand,
+    issueCommandSource,
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision,
     ...pickApprovedSetupHashes(confirmed),

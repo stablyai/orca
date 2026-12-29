@@ -53,14 +53,7 @@ export async function readAndConfirmRuntimeIssueCommand(
   return enqueueTrustPrompt(async () => ({
     result,
     template: getIssueCommandTrustContent(result),
-    trustDecision: await confirmIssueCommandReadResult(
-      state,
-      repoId,
-      hostId,
-      result,
-      isCancelled,
-      context
-    )
+    ...(await confirmIssueCommandReadResult(state, repoId, hostId, result, isCancelled, context))
   }))
 }
 

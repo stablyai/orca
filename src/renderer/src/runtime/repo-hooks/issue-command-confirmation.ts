@@ -12,6 +12,8 @@ export type ConfirmedRuntimeIssueCommand = {
   result: IssueCommandReadResult
   template: string
   trustDecision: 'run' | 'skip'
+  /** Allowed by saved trust. Run once and the user's own file are not. */
+  canBeRevoked?: boolean
 }
 
 export async function confirmIssueCommandReadResult(
@@ -21,15 +23,15 @@ export async function confirmIssueCommandReadResult(
   result: IssueCommandReadResult,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   context: HookTrustContext = 'workspace'
-): Promise<'run' | 'skip'> {
+): Promise<Pick<ConfirmedRuntimeIssueCommand, 'trustDecision' | 'canBeRevoked'>> {
   if (isCancelled()) {
-    return 'skip'
+    return { trustDecision: 'skip' }
   }
   if (isUserOwnedIssueCommand(result)) {
-    return 'run'
+    return { trustDecision: 'run' }
   }
   if (result.status === 'error') {
-    return 'skip'
+    return { trustDecision: 'skip' }
   }
   const approval = await confirmScriptContent(
     state,
@@ -42,7 +44,10 @@ export async function confirmIssueCommandReadResult(
     undefined,
     context
   )
-  return approval.decision
+  const canBeRevoked =
+    approval.repoWideTrusted ||
+    approval.approvedContentHashes?.includes(approval.approvedContentHash ?? '')
+  return { trustDecision: approval.decision, canBeRevoked }
 }
 
 export async function readRuntimeIssueCommandForTrust(
