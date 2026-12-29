@@ -37,9 +37,9 @@ export function SlackOwnerNote({
               : t('bots.slack.owner.unnamed', 'The owner’s Slack account is not linked yet.')}
           </p>
         ) : (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="min-w-0 grow space-y-0.5 [overflow-wrap:anywhere]">
-              <p className="text-sm font-medium">
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1 space-y-0.5 [overflow-wrap:anywhere]">
+              <p className="text-[13px] font-medium">
                 {t('bots.slack.owner.line', '{{name}} doesn’t recognize you in {{place}} yet', {
                   name,
                   place
@@ -53,14 +53,15 @@ export function SlackOwnerNote({
             </div>
             {web ? null : (
               <Button
-                size="sm"
+                size="xs"
                 variant="outline"
+                aria-label={t('bots.slack.owner.button', 'Link Slack account')}
                 onClick={() => {
                   onLink?.()
                   openSlackSignIn(bot.hostId, { id: slack.teamId, name: place })
                 }}
               >
-                {t('bots.slack.owner.button', 'Link Slack account')}
+                {t('settings.linkedAccounts.link', 'Link')}
               </Button>
             )}
           </div>
