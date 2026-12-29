@@ -44,6 +44,29 @@ export function TeamsAdminMessage({
   )
 }
 
+/** Asks the admin to allow Orca for the company, at Microsoft's `link`. */
+export function TeamsConsentMessage({
+  name,
+  link
+}: {
+  name: string
+  link: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <TeamsAdminMessage
+      link={link}
+      text={(shown) =>
+        t(
+          'bots.teams.consent.message',
+          'Orca is an app for AI assistants. I’d like mine, {{name}}, in our Teams.\nPlease allow Orca once for our company: {{link}}\nOrca can then set up assistants for approval, but not read messages.',
+          { name, link: shown }
+        )
+      }
+    />
+  )
+}
+
 export function TeamsProgressLine({
   muted = false,
   children
