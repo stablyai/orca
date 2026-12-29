@@ -53,7 +53,7 @@ function sourceText(node: MdNode, context: ConversionContext): string {
   const end = node.position?.end.offset
   let cursor = start
   let text = ''
-  const retain = (part: MdNode): void => {
+  const retain = (part: MdNode, inTable = false): void => {
     if ((part.type === 'linkReference' || part.type === 'imageReference') && part.identifier) {
       context.retainedDefinitions.add(part.identifier)
     }
@@ -63,11 +63,13 @@ function sourceText(node: MdNode, context: ConversionContext): string {
       const to = part.position?.end.offset
       if (from !== undefined && to !== undefined && context.source[from] === '<') {
         text += context.source.slice(cursor, from)
-        text += escapeTablePipes(jiraInlineCode(part.value.replaceAll('|', '\\|')))
+        text += inTable
+          ? escapeTablePipes(jiraInlineCode(part.value.replaceAll('|', '\\|')))
+          : jiraInlineCode(part.value)
         cursor = to
       }
     }
-    part.children?.forEach(retain)
+    part.children?.forEach((child) => retain(child, inTable || part.type === 'table'))
   }
   retain(node)
   if (start === undefined || end === undefined) {

@@ -138,7 +138,7 @@ function restoreCode(nodes: PhrasingContent[], source: string, offset: number): 
   let open = -1
   let write = 0
   for (const node of nodes) {
-    if (node.type === 'link') {
+    if ('children' in node) {
       restoreCode(node.children, source, offset)
     }
     if (node.type === 'html' && node.value === OPEN) {
@@ -169,7 +169,7 @@ const jiraTableCode: Extension = {
       const cell = this.stack.at(-1)
       if (
         cell?.type !== 'tableCell' ||
-        !cell.children.some((node) => node.type === 'html' || node.type === 'link')
+        !cell.children.some((node) => node.type === 'html' || 'children' in node)
       ) {
         return
       }
