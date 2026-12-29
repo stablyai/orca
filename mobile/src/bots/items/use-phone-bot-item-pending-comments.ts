@@ -9,6 +9,7 @@ import {
   BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
 import {
+  acceptedItemAnswer,
   BotItemCommentMayHaveArrived,
   botItemPendingCommentText,
   createBotItemPendingCommentsHook
@@ -35,7 +36,8 @@ export function usePhoneBotItemPendingComments({
   hostName,
   showToast,
   draftKey,
-  shareViewer
+  shareViewer,
+  onAnswerAccepted
 }: {
   client: RpcClient | null
   /** One item on one host. */
@@ -47,6 +49,8 @@ export function usePhoneBotItemPendingComments({
   /** The item's comment box draft, which a refused reply's words go back to. */
   draftKey: string
   shareViewer?: Bot['shareViewer']
+  /** The host accepted this answer. A refusal does not call it, so the page keeps its draft. */
+  onAnswerAccepted?: (commentId: string) => void
 }) {
   const t = useMobileTranslation()
   const requestIds = useRouteCapability(BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY)
@@ -94,6 +98,11 @@ export function usePhoneBotItemPendingComments({
     // The host has a question the page hasn't read: the page open now (maybe not the one this was
     // sent from, after Back and the item again) reads it, so its box stops naming the old one.
     refresh: () => rereadBotItemViews(key),
+    delivered: (entry) => {
+      if (acceptedItemAnswer(entry)) {
+        onAnswerAccepted?.(entry.event.id)
+      }
+    },
     requestIds,
     questionIds,
     plain,

@@ -3,6 +3,39 @@ import type { AskQuestion } from './native-chat-ask-types'
 
 // How a stepped question card picks, labels and confirms; desktop and mobile draw it differently.
 
+/** A Needs you item's non-last single choice moves to the next question on this device only.
+ *  It never means submit: the last question, multi-select, Other…, and a preview stay for an
+ *  explicit Next or Send, so a stray tap cannot send (#51740, #91085). */
+export function askSingleSelectAdvancesLocally({
+  questionCount,
+  index,
+  multiSelect,
+  showsPreviews,
+  optionIndex,
+  otherIndex,
+  alreadyChosen
+}: {
+  questionCount: number
+  index: number
+  multiSelect: boolean
+  showsPreviews: boolean
+  optionIndex: number
+  /** The free-text row. Choosing it must leave the field editable. */
+  otherIndex: number
+  alreadyChosen: boolean
+}): boolean {
+  return (
+    questionCount > 1 &&
+    index >= 0 &&
+    index < questionCount - 1 &&
+    !multiSelect &&
+    !showsPreviews &&
+    !alreadyChosen &&
+    optionIndex !== otherIndex &&
+    optionIndex >= 0
+  )
+}
+
 /** A single-select whose pick reveals a preview: picking only selects, and the user confirms. */
 export function askQuestionShowsPreviews(
   question: { multiSelect: boolean; options: readonly { preview?: string }[] } | undefined

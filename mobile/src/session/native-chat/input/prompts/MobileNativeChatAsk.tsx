@@ -12,6 +12,8 @@ import {
   askAcceptsEmptyAnswer,
   askConfirmAction,
   askConfirmLabel,
+  askQuestionShowsPreviews,
+  askSingleSelectAdvancesLocally,
   askTypedText,
   askUnansweredRequired,
   toggleAskOption
@@ -77,6 +79,8 @@ type Props = {
   onStepChange?: (index: number) => void
   /** Footer text by answered count, instead of the step position, where Send closes open questions. */
   progressLabel?: (answered: number, total: number) => string
+  /** Needs you items only: a normal single choice on a non-last question steps locally and does not send. */
+  advanceSingleSelect?: boolean
 }
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
@@ -99,7 +103,8 @@ export function MobileNativeChatAsk({
   files: askFiles = null,
   dictation: askDictation = null,
   onStepChange,
-  progressLabel
+  progressLabel,
+  advanceSingleSelect = false
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -164,9 +169,10 @@ export function MobileNativeChatAsk({
     askAcceptsEmptyAnswer(prompt.questions[qi], freeTextInputs?.[qi])
 
   // Tapping an option only selects it on mobile; Next/Send commits so a stray tap never answers.
+  // A Needs you item's non-last single choice then steps locally. That step never calls submit.
   const toggle = (qi: number, optIndex: number, multi: boolean, choosing = false): void => {
     // Block same-frame taps before disabled state renders.
-    if (busy()) {
+    if (busy() || micLive) {
       return
     }
     const cur = selections[qi] ?? []
@@ -178,6 +184,21 @@ export function MobileNativeChatAsk({
       i === qi ? toggleAskOption(cur, optIndex, multi, choosing) : s
     )
     answers.setPicks(qi, next)
+    const question = prompt.questions[qi]
+    if (
+      advanceSingleSelect &&
+      askSingleSelectAdvancesLocally({
+        questionCount: prompt.questions.length,
+        index: qi,
+        multiSelect: multi,
+        showsPreviews: askQuestionShowsPreviews(question),
+        optionIndex: optIndex,
+        otherIndex: OTHER,
+        alreadyChosen: cur.includes(optIndex)
+      })
+    ) {
+      showStep((current) => Math.min(current + 1, prompt.questions.length - 1))
+    }
   }
 
   // Pass the new selection explicitly because setState has not committed it yet.
