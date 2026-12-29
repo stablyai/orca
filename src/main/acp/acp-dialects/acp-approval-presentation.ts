@@ -28,7 +28,8 @@ export function approvalRequestPresentation(
 }
 
 // A /g pattern is safe here: lastIndex is reset per block, so results never depend on call order.
-export function approvalNameFromToolCall(
+/** The first non-blank capture, untrimmed, for text such as a command that must be shown exactly. */
+export function approvalTextFromToolCall(
   pattern: RegExp,
   request: RequestPermissionRequest
 ): string | undefined {
@@ -38,7 +39,14 @@ export function approvalNameFromToolCall(
         return undefined
       }
       pattern.lastIndex = 0
-      return pattern.exec(block.content.text)?.[1]?.trim()
+      return pattern.exec(block.content.text)?.[1]
     })
-    .find(Boolean)
+    .find((text) => text?.trim())
+}
+
+export function approvalNameFromToolCall(
+  pattern: RegExp,
+  request: RequestPermissionRequest
+): string | undefined {
+  return approvalTextFromToolCall(pattern, request)?.trim()
 }

@@ -6,7 +6,7 @@ import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect, AcpDialectNotification, AcpRequestPresentation } from './acp-dialect'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentationFromRequest } from '../requests/acp-timeline-requests'
-import { approvalNameFromToolCall, approvalRequestPresentation } from './acp-approval-presentation'
+import { approvalRequestPresentation, approvalTextFromToolCall } from './acp-approval-presentation'
 
 const SHELL_FAILURE = /^(?:([\s\S]*)\n)?Command failed with exit code: (-?\d+)\.$/u
 const SHELL_SILENT_SUCCESS = 'Command executed successfully.'
@@ -112,7 +112,7 @@ const APPROVAL_ACTION = /^Requesting approval to (.+)$/su
 function approvalRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
   const request =
     method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
-  const action = request ? approvalNameFromToolCall(APPROVAL_ACTION, request) : undefined
+  const action = request ? approvalTextFromToolCall(APPROVAL_ACTION, request) : undefined
   if (!request || !action) {
     return undefined
   }
