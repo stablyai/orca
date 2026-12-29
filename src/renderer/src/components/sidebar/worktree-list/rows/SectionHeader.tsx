@@ -233,7 +233,7 @@ export function renderWorktreeSectionHeaderRow(
                 drag.isDraggable && 'cursor-grab active:cursor-grabbing'
               )}
             >
-              {isPinnedHeader ? null : (
+              {isPinnedHeader || (row.icon.kind === 'project' && !ctx.showProjectIcon) ? null : (
                 <SectionHeaderIcon
                   repo={iconRepo}
                   showsRepoColor={Boolean(repoHeaderColor)}

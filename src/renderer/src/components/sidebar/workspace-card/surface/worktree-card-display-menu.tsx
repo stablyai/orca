@@ -1,9 +1,12 @@
 import React from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
@@ -22,10 +25,11 @@ import {
   PlainTerminalsProperty
 } from '../../threads/unified/UnifiedSidebarOptionItems'
 import { AgentModelProperty } from './worktree-card-option-items'
+import { projectNamePlacement } from '../controller/worktree-card-model'
 
 const TRACKERS = ['issue', 'linear-issue', 'jira-issue'] as const satisfies CardDisplayChoiceId[]
 const MORE_DETAILS = ['ports', 'host', 'automation', 'cli'] as const satisfies CardDisplayChoiceId[]
-const MENU_WIDTH = 'w-max min-w-44 max-w-56'
+const MENU_WIDTH = 'w-max min-w-44 max-w-72'
 
 type CardSetting = 'worktreeCardDetailsRow' | 'worktreeCardProjectBadge' | 'worktreeCardProjectName'
 
@@ -67,13 +71,36 @@ function SettingRow({
   return (
     <DropdownMenuCheckboxItem
       checked={checked}
-      onCheckedChange={(next) =>
-        void useAppStore.getState().updateSettings({ [setting]: next === true })
-      }
+      onCheckedChange={(next) => void appStoreActions.updateSettings({ [setting]: next === true })}
       onSelect={keepOpen}
     >
       {children}
     </DropdownMenuCheckboxItem>
+  )
+}
+
+function CardChoice({
+  label,
+  boardAttr,
+  value,
+  onChange,
+  children
+}: {
+  label: string
+  boardAttr: '' | undefined
+  value: string
+  onChange: (value: string) => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger inset>{label}</DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className={MENU_WIDTH} data-workspace-board-preserve-open={boardAttr}>
+        <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+          {children}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   )
 }
 
@@ -129,6 +156,10 @@ export function WorktreeCardDisplayMenuItem({
   )
   const notGroupedByProject = useAppStoreKey('groupBy', (groupBy) => groupBy !== 'repo')
   const multipleProjects = useAppStoreKey('repos', hasMultipleVisibleProjects)
+  const hideIdleIcon = useAppStoreKey('settings', (s) => s?.worktreeCardHideIdleIcon === true)
+  const detailsRow = useAppStoreKey('settings', (s) => s?.worktreeCardDetailsRow !== false)
+  const projectName = useAppStoreKey('settings', projectNamePlacement)
+  const canShowBadge = multipleProjects && (!isV1Card || detailsRow)
   const identityScope = useAppStoreFields(
     ['projectGroups', 'repos', 'folderWorkspaces'],
     selectWorktreeCardIdentityScope
@@ -153,12 +184,53 @@ export function WorktreeCardDisplayMenuItem({
               {t('sidebar.cardSlot.detailsRow', 'Details row')}
             </SettingRow>
           ) : null}
-          {notGroupedByProject ? (
-            <SettingRow setting="worktreeCardProjectBadge">
-              {t('sidebar.cardDisplay.projectIcon', 'Project icon')}
-            </SettingRow>
+          <SettingRow setting="worktreeCardProjectBadge">
+            {t('sidebar.cardDisplay.projectIcon', 'Project icon')}
+          </SettingRow>
+          {isV1Card ? (
+            <CardChoice
+              label={t('sidebar.cardDisplay.workspaceIcon', 'Workspace icon')}
+              boardAttr={boardAttr}
+              value={hideIdleIcon ? 'status' : 'always'}
+              onChange={(value) =>
+                void appStoreActions.updateSettings({
+                  worktreeCardHideIdleIcon: value === 'status'
+                })
+              }
+            >
+              <DropdownMenuRadioItem value="always" onSelect={keepOpen}>
+                {t('sidebar.cardDisplay.always', 'Always')}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="status" onSelect={keepOpen}>
+                {t('sidebar.cardDisplay.statusOnly', 'Only for a status')}
+              </DropdownMenuRadioItem>
+            </CardChoice>
           ) : null}
-          {multipleProjects ? (
+          {notGroupedByProject ? (
+            <CardChoice
+              label={t('sidebar.cardProperties.projectName', 'Project name')}
+              boardAttr={boardAttr}
+              value={projectName === 'badge' && !canShowBadge ? 'hidden' : projectName}
+              onChange={(value) =>
+                void appStoreActions.updateSettings({
+                  worktreeCardProjectName: value !== 'hidden',
+                  worktreeCardProjectNameInTitle: value === 'title'
+                })
+              }
+            >
+              {canShowBadge ? (
+                <DropdownMenuRadioItem value="badge" onSelect={keepOpen}>
+                  {t('sidebar.cardDisplay.belowTitle', 'Below title')}
+                </DropdownMenuRadioItem>
+              ) : null}
+              <DropdownMenuRadioItem value="title" onSelect={keepOpen}>
+                {t('sidebar.cardDisplay.projectAndWorkspace', 'Project · workspace')}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="hidden" onSelect={keepOpen}>
+                {t('sidebar.cardDisplay.hidden', 'Hidden')}
+              </DropdownMenuRadioItem>
+            </CardChoice>
+          ) : multipleProjects ? (
             <SettingRow setting="worktreeCardProjectName">
               {t('sidebar.cardProperties.projectName', 'Project name')}
             </SettingRow>

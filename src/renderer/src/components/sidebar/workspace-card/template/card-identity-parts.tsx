@@ -84,13 +84,14 @@ function CardTitle({
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   const unread = card.showUnreadEmphasis || rolledUpUnread
   const quietLine = worktreeLineMark(useWorktreeCardTitleStatus()) === null && card.compactLine
-  return (
+  const dimReadTitle = !isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface
+  const title = (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
       renameFrom={card.lineTask ? card.worktree.displayName : undefined}
       disabled={card.isDeleting || affiliateListMode}
       showUnreadEmphasis={unread}
-      dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}
+      dimReadTitle={dimReadTitle}
       className={cn(
         card.compactLine ? 'text-xs leading-5' : 'text-[13px] leading-5',
         quietLine && !unread && !card.isActiveSurface && 'text-muted-foreground'
@@ -105,6 +106,48 @@ function CardTitle({
         affiliateListMode ? undefined : () => card.setRenamingWorktreeId(null)
       }
     />
+  )
+  if (!card.titleProjectName) {
+    return title
+  }
+  const projectClass = cn(
+    'inline-flex min-w-0 items-center text-[13px] leading-5',
+    unread
+      ? 'font-semibold text-foreground'
+      : dimReadTitle
+        ? 'text-foreground/80'
+        : 'text-foreground'
+  )
+  return (
+    <span
+      className={cn(
+        'grid min-w-0 grid-flow-col items-center gap-1',
+        card.titleRenaming && 'flex-1'
+      )}
+    >
+      {!card.titleRenaming && (
+        <>
+          {card.repo ? (
+            <WorktreeCardProjectNameBadge
+              repo={card.repo}
+              card={card}
+              titleClassName={projectClass}
+              hasHoverDetails={props.tooltip === 'top'}
+            />
+          ) : (
+            <span className={projectClass}>
+              <span dir="auto" className="truncate">
+                {card.titleProjectName}
+              </span>
+            </span>
+          )}
+          <span aria-hidden="true" className="text-muted-foreground">
+            ·
+          </span>
+        </>
+      )}
+      {title}
+    </span>
   )
 }
 

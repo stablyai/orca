@@ -159,6 +159,7 @@ export function renderWorktreeItemRow(
         hostContextLabel={itemRow.hostContextLabel}
         showProjectName={itemRow.showProjectName}
         showProjectNameBadge={!groupedByProject && ctx.multipleProjects}
+        ungroupedProjectName={ctx.groupBy !== 'repo' ? itemRow.repo?.displayName : undefined}
         inPinnedSection={itemRow.sectionKey === PINNED_GROUP_KEY}
         renameRowKey={itemRow.rowKey}
         lineageChildCount={itemRow.lineageChildCount}

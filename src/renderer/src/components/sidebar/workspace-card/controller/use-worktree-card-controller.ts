@@ -6,7 +6,7 @@ import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-work
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import { canShowWorkspaceDeleteQuickAction } from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
-import type { ResolvedWorktreeCardProps } from './worktree-card-model'
+import { projectNamePlacement, type ResolvedWorktreeCardProps } from './worktree-card-model'
 import { useWorktreeCardActivationActions } from './use-worktree-card-activation-actions'
 import { useWorktreeCardFoundation } from './use-worktree-card-foundation'
 import { useWorktreeCardLifecycleEffects } from './use-worktree-card-lifecycle-effects'
@@ -197,8 +197,16 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     settings: foundation.settings
   })
 
+  const titleProjectName =
+    foundation.newCardStyle && projectNamePlacement(foundation.settings) === 'title'
+      ? props.ungroupedProjectName
+      : undefined
+
   return {
     ...props,
+    titleProjectName,
+    showProjectNameBadge: !titleProjectName && props.showProjectNameBadge,
+    pinnedFolderGroupName: titleProjectName ? undefined : props.pinnedFolderGroupName,
     isActive: effectiveIsActive,
     isActiveSurface: effectiveIsActiveSurface,
     ...foundation,

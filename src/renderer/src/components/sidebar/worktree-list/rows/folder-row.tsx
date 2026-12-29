@@ -192,6 +192,7 @@ export function renderFolderWorkspaceOption(args: {
           renameRowKey={rowKey}
           inPinnedSection={pinned}
           pinnedFolderGroupName={pinned ? row.projectGroup.name : undefined}
+          ungroupedProjectName={ctx.groupBy !== 'repo' ? row.projectGroup.name : undefined}
           activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(row) : 'primary'}
           onSelectionGesture={ctx.onSelectionGesture}
           onContextMenuSelect={ctx.onContextMenuSelect}

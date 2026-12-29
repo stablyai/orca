@@ -36,6 +36,7 @@ import {
   type CompiledCardTemplate
 } from './card-template-compiler'
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from './default-workspace-card'
+import { projectNamePlacement } from '../controller/worktree-card-model'
 
 const FOUR_MINUTES_MS = 4 * 60_000
 const REVIEW = { provider: 'github', state: 'open', status: 'success' } as const
@@ -198,6 +199,7 @@ export function WorktreeCardStyleSample({
   const show = workspaceCardShowOptions(useAppStoreKey('worktreeCardProperties'))
   const agentRows = useAppStoreKey('agentActivityDisplayMode')
   const groupedByProject = useAppStoreKey('groupBy') === 'repo'
+  const projectName = projectNamePlacement(settings)
   const title = t('settings.appearance.worktreeCardStyle.sampleTitle', 'Fix checkout total')
   const agentMessage = t(
     'settings.appearance.worktreeCardStyle.sampleAgentMessage',
@@ -214,20 +216,21 @@ export function WorktreeCardStyleSample({
     <div inert className="grid items-center">
       {WORKTREE_CARD_STYLES.map((candidate) => {
         const newStyle = candidate !== 'classic'
+        const titleHasProject = newStyle && !groupedByProject && projectName === 'title'
         const { content, frame } = sampleTemplate().render(
           sampleFacts(title, groupedByProject, {
             style: cardStyle(candidate),
             show,
             detailsRow: candidate === 'v2' || settings.worktreeCardDetailsRow !== false,
             projectBadge: settings.worktreeCardProjectBadge !== false,
-            projectName: settings.worktreeCardProjectName !== false,
+            projectName: projectName === 'badge',
             agentRows
           }),
           {
             newStyle,
             // Minimal folds compact agent rows behind the icon on line 2.
             foldsAgents: candidate === 'v2' && agentRows === 'compact',
-            title,
+            title: titleHasProject ? `${PROJECT} · ${title}` : title,
             agentState: agentStateLabel('done', t),
             agentMessage
           }

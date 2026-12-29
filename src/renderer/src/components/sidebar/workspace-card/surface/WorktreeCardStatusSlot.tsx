@@ -40,6 +40,7 @@ type WorktreeCardStatusSlotProps = {
   prDisplay?: WorktreeCardPrDisplay | null
   reviewChecks?: WorkspaceReviewChecksSummary
   newCardStyle?: boolean
+  hideIdleIcon?: boolean
   hasBranchIdentity?: boolean
   branchIdentityLabel?: string
   /** The review status is the last known one (its WSL host is off). */
@@ -105,6 +106,7 @@ export function WorktreeCardStatusSlot({
   prDisplay = null,
   reviewChecks,
   newCardStyle = false,
+  hideIdleIcon = false,
   hasBranchIdentity = false,
   branchIdentityLabel,
   reviewStale = false,
@@ -118,26 +120,16 @@ export function WorktreeCardStatusSlot({
   const vmState = vmRuntime ? getEphemeralVmHostState(vmRuntime.status, vmWaking) : null
   const vmFailure = vmRuntime?.failure ?? null
   const statusLabel = getWorktreeStatusLabel(status) || status
-  const canShowReviewStatus =
-    newCardStyle &&
-    showStatus &&
-    (prDisplay !== null || Boolean(collectionChecks)) &&
-    QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
+  const quiet = newCardStyle && showStatus && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
+  const canShowReviewStatus = quiet && (prDisplay !== null || Boolean(collectionChecks))
   // Review outranks sleep: the dimmed row already shows sleep, only the glyph can show the PR.
-  const canShowSleepingStatus =
-    newCardStyle &&
-    showStatus &&
-    isSleeping &&
-    !canShowReviewStatus &&
-    QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
-  const canShowBranchStatus =
-    newCardStyle &&
-    showStatus &&
-    hasBranchIdentity &&
-    prDisplay === null &&
-    !collectionChecks &&
-    !canShowSleepingStatus &&
-    QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
+  const canShowSleepingStatus = quiet && isSleeping && !canShowReviewStatus
+  const idle = quiet && !canShowReviewStatus && !canShowSleepingStatus
+  const hasAlertDot = isUnread || hasHeldBrowserPrompt
+  if (hideIdleIcon && idle && !hasAlertDot && !vmState) {
+    return null
+  }
+  const canShowBranchStatus = idle && hasBranchIdentity
   const passiveStatusLabel = canShowSleepingStatus
     ? getSleepingStatusLabel(t)
     : canShowReviewStatus && collectionChecks
@@ -155,7 +147,6 @@ export function WorktreeCardStatusSlot({
     canShowReviewStatus && isSleeping
       ? `${reviewLabel} · ${getSleepingStatusLabel(t)}`
       : reviewLabel
-  const hasAlertDot = isUnread || hasHeldBrowserPrompt
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
   const statusWithUnread =
     newCardStyle && isUnread

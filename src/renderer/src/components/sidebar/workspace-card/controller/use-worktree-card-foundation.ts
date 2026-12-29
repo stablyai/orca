@@ -30,7 +30,9 @@ function selectWorktreeCardSettings(settings: GlobalSettings | null) {
     compactWorktreeCards: settings.compactWorktreeCards,
     worktreeCardDetailsRow: settings.worktreeCardDetailsRow,
     worktreeCardProjectBadge: settings.worktreeCardProjectBadge,
+    worktreeCardHideIdleIcon: settings.worktreeCardHideIdleIcon,
     worktreeCardProjectName: settings.worktreeCardProjectName,
+    worktreeCardProjectNameInTitle: settings.worktreeCardProjectNameInTitle,
     botsEnabled: settings.botsEnabled,
     promptCacheTtlMs: settings.promptCacheTtlMs
   }

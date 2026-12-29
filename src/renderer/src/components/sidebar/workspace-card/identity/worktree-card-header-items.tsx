@@ -70,10 +70,12 @@ export function WorktreeCardRepoChip({
 export function WorktreeCardProjectNameBadge({
   repo,
   card,
+  titleClassName,
   hasHoverDetails = false
 }: {
   repo: Repo
   card: IdentityBadgeProps['card']
+  titleClassName?: string
   hasHoverDetails?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -119,8 +121,12 @@ export function WorktreeCardProjectNameBadge({
             }}
             onFocus={hover.onFocus}
             className={cn(
-              badgeVariants({ variant: 'projectName' }),
-              'max-w-full has-[~[data-worktree-card-branch-slot]]:max-w-[min(100%,55cqi)] cursor-pointer outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring'
+              titleClassName ??
+                cn(
+                  badgeVariants({ variant: 'projectName' }),
+                  'max-w-full has-[~[data-worktree-card-branch-slot]]:max-w-[min(100%,55cqi)]'
+                ),
+              'cursor-pointer outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring'
             )}
           >
             <span dir="auto" className="min-w-0 truncate">

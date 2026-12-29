@@ -10,6 +10,7 @@ import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktre
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import type { WorktreeCardDisplaySettings } from '#shared/worktree/card-display-settings-types'
 
 export type WorktreeRenameRequest = {
   worktreeId: string
@@ -38,6 +39,8 @@ export type WorktreeCardProps = {
   showProjectName?: boolean
   /** List-level flag: ungrouped list with 2+ projects shows the project name badge on line 2. */
   showProjectNameBadge?: boolean
+  /** Project or folder group name in lists without project headers. */
+  ungroupedProjectName?: string
   /** One Compact line whatever the card setting, the project as muted text at its end. */
   compactLine?: boolean
   /** A line under a bot: the bot's computer. A line on another paired server names that server. */
@@ -119,6 +122,15 @@ export type ResolvedWorktreeCardProps = Omit<WorktreeCardProps, DefaultedWorktre
 }
 
 export const EMPTY_WORKSPACE_PORTS = []
+
+export function projectNamePlacement(
+  settings: WorktreeCardDisplaySettings | null
+): 'hidden' | 'badge' | 'title' {
+  if (settings?.worktreeCardProjectName === false) {
+    return 'hidden'
+  }
+  return settings?.worktreeCardProjectNameInTitle === true ? 'title' : 'badge'
+}
 
 export function shouldBeginWorktreeRename(
   request: WorktreeRenameRequest | null,

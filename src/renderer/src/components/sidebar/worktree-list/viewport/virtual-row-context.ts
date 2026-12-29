@@ -89,6 +89,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     onWorkspaceStatusDrop: statusDrag.handleWorkspaceStatusDrop,
     header: {
       groupBy: props.groupBy,
+      showProjectIcon: !args.newCardStyle || args.settings?.worktreeCardProjectBadge !== false,
       collapsedGroups: props.collapsedGroups,
       foldBesideTitle:
         !isSecondaryAppWindow() && args.settings?.experimentalUnifiedSidebar === true,
