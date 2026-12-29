@@ -174,8 +174,13 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
   }
 }
 
+type ServerWorkspaceRead = ServerWorkspaces & {
+  /** An empty list is an answer. Retained or restored rows aren't. */
+  answeredHostIds?: readonly ExecutionHostId[]
+}
+
 // Workspaces on the servers this desktop relays to; a server whose read fails keeps its rows.
-export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
+export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaceRead>({
   family: 'relayHosts.workspaces',
   fetch: async (client, _target, input, previous) => {
     // Yield a microtask so relayHostsFeed processes relayHostsChanged before readAll() reads its snapshot.
@@ -183,11 +188,15 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = previous ?? NO_SERVER_WORKSPACES
-    if (fetched) {
-      return applyServerWorkspaces(held, fetched)
+    if (!fetched) {
+      return { ...held, worktrees: withoutEmptyChatRows(held.worktrees), answeredHostIds: [] }
     }
-    const worktrees = withoutEmptyChatRows(held.worktrees)
-    return worktrees === held.worktrees ? held : { ...held, worktrees }
+    return {
+      ...applyServerWorkspaces(held, fetched),
+      answeredHostIds: fetched.hosts.flatMap((host, index) =>
+        fetched.rows[index] ? [host.hostId] : []
+      )
+    }
   },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,

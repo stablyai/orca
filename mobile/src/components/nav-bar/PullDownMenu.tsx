@@ -32,8 +32,12 @@ import { MotionView } from '../motion/css-transition'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
 import { pressFeedbackStyle } from '../controls/press-feedback'
+import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import { useInWindowMenuFocusTrap } from './use-in-window-menu-focus-trap'
 
 const { menuOpen, menuClose } = MOTION_ROLES
+// A sheet still settling over a moving keyboard carries the button with it.
+const KEYBOARD_SETTLE_MS = 300
 
 type PullDownMenuGroups = readonly (readonly ActionSheetAction[])[]
 
@@ -64,9 +68,11 @@ type PullDownMenuProps = {
   groups: PullDownMenuGroups | (() => PullDownMenuGroups)
   /** Optional read-only caption below the last group; on a top-anchored menu, late updates never shift rows. */
   footer?: string | null
-  align?: 'end' | 'center'
+  align?: 'start' | 'end' | 'center'
   /** Labels wrap rather than cut off: a permission's scope can be its last words. */
   wrapLabels?: boolean
+  /** The open keyboard's height. Set (even 0) to draw in this window: a Modal of its own would close the keyboard. */
+  keyboardInset?: number
   onClose: () => void
 }
 
@@ -78,14 +84,13 @@ export function PullDownMenu({
   footer,
   align,
   wrapLabels = false,
+  keyboardInset,
   onClose
 }: PullDownMenuProps) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const window = useWindowDimensions()
   const insets = useWindowSafeAreaInsets()
-  const reduceMotion = useReduceMotion()
   const [placement, setPlacement] = useState<PullDownMenuPlacement | null>(null)
   // The Modal outlives `visible` by the exit fade, so the menu fades out instead of vanishing.
   const [presented, setPresented] = useState(visible)
@@ -104,10 +109,20 @@ export function PullDownMenu({
     if (!visible) {
       return
     }
-    anchorRef.current?.measureInWindow((x, y, width, height) => {
-      setPlacement(placePullDownMenu({ anchor: { x, y, width, height }, window, insets, align }))
-    })
-  }, [anchorRef, visible, window.width, window.height, insets, align])
+    const place = () =>
+      anchorRef.current?.measureInWindow((x, y, width, height) => {
+        const anchor = { x, y, width, height }
+        setPlacement(
+          placePullDownMenu({ anchor, window, insets, align, keyboard: keyboardInset ?? 0 })
+        )
+      })
+    place()
+    if (keyboardInset === undefined) {
+      return
+    }
+    const timer = setTimeout(place, KEYBOARD_SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [anchorRef, visible, window.width, window.height, insets, align, keyboardInset])
 
   // The modal goes once the close has played; reopening mid-close keeps it and grows back from there.
   useEffect(() => {
@@ -165,8 +180,19 @@ export function PullDownMenu({
         }
       : null
   )
-  return (
-    <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const inWindowNodeRef = useRef<HTMLElement | null>(null)
+  const inWindowRef = useCallback(
+    (node: unknown) => {
+      inWindowNodeRef.current =
+        typeof HTMLElement !== 'undefined' && node instanceof HTMLElement ? node : null
+      keepsKeyboard(node)
+    },
+    [keepsKeyboard]
+  )
+  useInWindowMenuFocusTrap(visible && keyboardInset !== undefined, inWindowNodeRef, onClose)
+  const content = (
+    <>
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}
@@ -176,7 +202,11 @@ export function PullDownMenu({
       {placement ? (
         <PullDownMenuPanel visible={visible} placement={placement} align={align}>
           <View style={styles.menuClip}>
-            <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="always"
+            >
               {shown.map((group, groupIndex) => (
                 <View
                   key={groupIndex}
@@ -188,72 +218,16 @@ export function PullDownMenu({
                       : styles.groupGap)
                   }
                 >
-                  {group.map((action, index) => {
-                    const Icon = action.icon
-                    const tint = action.destructive ? colors.statusRed : colors.textPrimary
-                    return (
-                      <Pressable
-                        key={action.id ?? action.label}
-                        disabled={!visible || action.disabled || action.loading}
-                        onPress={'onPress' in action ? () => press(action) : undefined}
-                        accessibilityRole="menuitem"
-                        accessibilityLabel={
-                          action.status ? `${action.label}, ${action.status}` : action.label
-                        }
-                        accessibilityHint={action.hint}
-                        accessibilityState={
-                          action.checked === undefined ? undefined : { checked: action.checked }
-                        }
-                      >
-                        {({ pressed }) => (
-                          <MotionView
-                            style={[
-                              styles.item,
-                              index > 0 && styles.itemDivider,
-                              pressFeedbackStyle('row', pressed, {
-                                fill: colors.translucentFill,
-                                reduceMotion
-                              }),
-                              action.disabled && styles.itemDisabled
-                            ]}
-                          >
-                            <View style={styles.labelBlock}>
-                              <Text
-                                style={[
-                                  styles.label,
-                                  wrapLabels && styles.labelWrapped,
-                                  { color: tint }
-                                ]}
-                                numberOfLines={wrapLabels ? undefined : 1}
-                              >
-                                {action.label}
-                              </Text>
-                              {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
-                              {(action.disabled || action.destructive) && action.hint ? (
-                                <Text style={styles.hint} numberOfLines={2}>
-                                  {action.hint}
-                                </Text>
-                              ) : null}
-                            </View>
-                            {action.status ? (
-                              <Text style={styles.status} numberOfLines={1}>
-                                {action.status}
-                              </Text>
-                            ) : null}
-                            {action.checked ? (
-                              <Check size={17} color={tint} strokeWidth={2.2} />
-                            ) : 'renderedIcon' in action ? (
-                              action.renderedIcon
-                            ) : 'renderIcon' in action && action.renderIcon ? (
-                              action.renderIcon()
-                            ) : (
-                              Icon && <Icon size={17} color={tint} strokeWidth={2} />
-                            )}
-                          </MotionView>
-                        )}
-                      </Pressable>
-                    )
-                  })}
+                  {group.map((action, index) => (
+                    <PullDownMenuRow
+                      key={action.id ?? action.label}
+                      action={action}
+                      divided={index > 0}
+                      disabled={!visible}
+                      wrapLabels={wrapLabels}
+                      onPress={'onPress' in action ? () => press(action) : undefined}
+                    />
+                  ))}
                 </View>
               ))}
               {shownFooter ? (
@@ -267,7 +241,99 @@ export function PullDownMenu({
           </View>
         </PullDownMenuPanel>
       ) : null}
+    </>
+  )
+  if (keyboardInset !== undefined) {
+    return presented ? (
+      <View
+        ref={inWindowRef}
+        style={styles.inWindow}
+        role="dialog"
+        accessibilityViewIsModal
+        aria-modal
+      >
+        {content}
+      </View>
+    ) : null
+  }
+  return (
+    <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
+      {content}
     </Modal>
+  )
+}
+
+function PullDownMenuRow({
+  action,
+  divided,
+  disabled,
+  wrapLabels,
+  onPress
+}: {
+  action: ActionSheetAction | ClosedPullDownMenuItem
+  divided: boolean
+  disabled: boolean
+  wrapLabels: boolean
+  onPress: (() => void) | undefined
+}) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
+  const Icon = action.icon
+  const tint = action.destructive ? colors.statusRed : colors.textPrimary
+  const trailing = action.checked ? (
+    <Check size={17} color={tint} strokeWidth={2.2} />
+  ) : 'renderedIcon' in action ? (
+    action.renderedIcon
+  ) : 'renderIcon' in action && action.renderIcon ? (
+    action.renderIcon()
+  ) : (
+    Icon && <Icon size={17} color={tint} strokeWidth={2} />
+  )
+  return (
+    <Pressable
+      disabled={disabled || action.disabled || action.loading}
+      onPress={onPress}
+      accessibilityRole="menuitem"
+      accessibilityLabel={action.status ? `${action.label}, ${action.status}` : action.label}
+      accessibilityHint={action.hint}
+      accessibilityState={action.checked === undefined ? undefined : { checked: action.checked }}
+    >
+      {({ pressed }) => (
+        <MotionView
+          style={[
+            styles.item,
+            divided && styles.itemDivider,
+            pressFeedbackStyle('row', pressed, {
+              fill: colors.translucentFill,
+              reduceMotion
+            }),
+            action.disabled && styles.itemDisabled
+          ]}
+        >
+          <View style={styles.labelBlock}>
+            <Text
+              style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
+              numberOfLines={wrapLabels ? undefined : 1}
+            >
+              {action.label}
+            </Text>
+            {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
+            {(action.disabled || action.destructive) && action.hint ? (
+              <Text style={styles.hint} numberOfLines={2}>
+                {action.hint}
+              </Text>
+            ) : null}
+          </View>
+          {action.status ? (
+            <Text style={styles.status} numberOfLines={1}>
+              {action.status}
+            </Text>
+          ) : null}
+          {trailing ? <View style={styles.trailingIcon}>{trailing}</View> : null}
+        </MotionView>
+      )}
+    </Pressable>
   )
 }
 
@@ -312,7 +378,7 @@ function PullDownMenuPanel({
           { maxHeight: placement.maxHeight },
           // Grows out of the button it hangs from rather than from its own middle.
           {
-            transformOrigin: `${'top' in placement ? 'top' : 'bottom'} ${align === 'center' ? 'center' : 'right'}`
+            transformOrigin: `${'top' in placement ? 'top' : 'bottom'} ${align === 'center' ? 'center' : align === 'start' ? 'left' : 'right'}`
           },
           grow.style
         ]}
@@ -326,6 +392,8 @@ function PullDownMenuPanel({
 
 const stylesSheet = themedStyleSheet((colors, scheme) => ({
   placed: { position: 'absolute' },
+  // Above any sheet sharing the window.
+  inWindow: { ...StyleSheet.absoluteFill, zIndex: 1200, elevation: 1200 },
   // Casts the shadow without overflow: 'hidden', which clips CALayer shadows on iOS.
   menu: {
     borderRadius: radii.surface,
@@ -375,6 +443,8 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   itemDisabled: {
     opacity: 0.4
   },
+  // Beside a long label the page would shrink it to a dot.
+  trailingIcon: { flexShrink: 0 },
   labelBlock: {
     flexShrink: 1,
     gap: 2

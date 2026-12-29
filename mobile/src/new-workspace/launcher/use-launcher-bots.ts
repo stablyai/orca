@@ -1,0 +1,349 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import { botSessionStart } from '../../bots/core/bot-sheet-operations'
+import { botHomeWorktreeId, hostBotsKey, readHostBots } from '../../bots/core/host-bots-read'
+import { useListedHostBots } from '../../bots/core/host-bot-store'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
+import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
+import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
+import { sendMobileStructuredAgentSessionMessage } from '../../session/native-chat/agent-session/mobile-structured-agent-session-send'
+import { agentPromptNotSentMessage } from '../../session/agent-launch/mobile-prompted-agent-launch'
+import { seedLauncherChatDraft } from '../creation/seed-launcher-chat-draft'
+import { translate } from '../../i18n/mobile-i18n'
+import { HOST_LIST_TARGET } from '../../host-screen/catalog/host-list-queries'
+import { defineHostQuery, readHostQueryLive, useHostQueries } from '../../query/host-query'
+import { hostQueryKey } from '../../query/host-query-key'
+import { ReadCrossedReconnectError } from '../../query/host-query-errors'
+import { hostConnectionEpoch } from '../../query/host-status-query'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { lostReplyOrFailure, type LauncherThreadStart } from './start-launcher-thread'
+
+type ListedBots = NonNullable<ReturnType<typeof useListedHostBots>>
+export type LauncherBot = {
+  /** Two computers can each have a bot with the same id. */
+  key: string
+  name: string
+  bot: ListedBots[number]
+  hostKey: string
+  executionHost: ExecutionHostId
+  /** The server it runs on; undefined on the paired computer. */
+  computer: string | undefined
+}
+
+export const launcherBotFullName = ({ name, computer }: LauncherBot): string =>
+  [name, computer].filter(Boolean).join(', ')
+
+type BotListing = {
+  /** The computer's Bots switch. */
+  enabled: boolean | undefined
+  bots: ListedBots
+  needsYou: Readonly<Record<string, number>>
+  needsYouChangeInMs?: number
+}
+
+// Each computer answers for itself, so a slow server never holds back the others' bots.
+const launcherBotsQuery = defineHostQuery<{ server: ExecutionHostId }, BotListing>({
+  family: 'bots.launcher',
+  fetch: async (client, _target, { server }, _previous, { hostId, live }) => {
+    const epoch = hostConnectionEpoch(client)
+    const read = await readHostBots(
+      server === LOCAL_EXECUTION_HOST_ID ? client : scopeRpcClientToExecutionHost(client, server),
+      hostBotsKey(hostId, server),
+      live ? { failWhenDisconnected: true } : undefined
+    )
+    if (hostConnectionEpoch(client) !== epoch) {
+      throw new ReadCrossedReconnectError()
+    }
+    if (read.kind === 'unreadable') {
+      throw new Error('bots_unreadable')
+    }
+    return read.kind === 'bots'
+      ? {
+          enabled: read.enabled,
+          bots: read.bots,
+          needsYou: read.needsYou,
+          ...(read.needsYouChangeInMs !== undefined
+            ? { needsYouChangeInMs: read.needsYouChangeInMs }
+            : {})
+        }
+      : { enabled: undefined, bots: [], needsYou: {} }
+  },
+  staleTime: 3000,
+  gcTime: 30 * 60_000,
+  signal: {
+    events: ['botsChanged'],
+    floorMs: 3000,
+    // A bot's own turns change nothing listed here.
+    matches: (event) =>
+      event.type !== 'botsChanged' ||
+      !event.kinds ||
+      event.kinds.some((kind) => !['status', 'chats', 'workers', 'threads'].includes(kind))
+  }
+})
+
+const listings = (
+  results: readonly {
+    data?: BotListing
+    dataUpdatedAt: number
+    fetchStatus: 'fetching' | 'paused' | 'idle'
+    isSuccess: boolean
+    isStale: boolean
+    isFetchedAfterMount: boolean
+  }[]
+) => {
+  let nextRefreshAt = Infinity
+  for (const result of results) {
+    const delay = result.data?.needsYouChangeInMs
+    if (result.isSuccess && result.fetchStatus === 'idle' && delay !== undefined) {
+      nextRefreshAt = Math.min(nextRefreshAt, result.dataUpdatedAt + Math.max(delay, 0) + 1000)
+    }
+  }
+  const dueIndexes =
+    nextRefreshAt < Infinity
+      ? results
+          .flatMap((result, index) => {
+            const delay = result.data?.needsYouChangeInMs
+            if (!result.isSuccess || result.fetchStatus !== 'idle' || delay === undefined) {
+              return []
+            }
+            return result.dataUpdatedAt + Math.max(delay, 0) + 1000 <= nextRefreshAt ? [index] : []
+          })
+          .join(',')
+      : ''
+  const answers = results.map(({ data, isSuccess, isFetchedAfterMount, isStale }) =>
+    isSuccess && (isFetchedAfterMount || !isStale) ? data : undefined
+  )
+  return {
+    answers,
+    allRead: answers.every((answer) => answer !== undefined),
+    nextRefreshAt: nextRefreshAt < Infinity ? nextRefreshAt : null,
+    dueIndexes
+  }
+}
+
+/** The bots of the paired computer and of the servers it reaches, as something the launcher can talk to instead of an agent. */
+export function useLauncherBots(args: {
+  enabled: boolean
+  /** The bots are on screen or being typed; otherwise one read an opening is enough. */
+  browsing: boolean
+  client: RpcClient | null
+  hostId: string | undefined
+  serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
+  /** The paired computer's workspaces, which date its bots' last activity. */
+  rows: readonly Pick<Worktree, 'worktreeId' | 'lastActivityAt'>[] | undefined
+}) {
+  const { enabled, hostId, serverClients, hostLabelById, rows } = args
+  const inputs = useMemo(() => {
+    const servers: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID, ...(serverClients?.keys() ?? [])]
+    return servers.map((server: ExecutionHostId) => ({ server }))
+  }, [serverClients])
+  const [picked, setPicked] = useState<LauncherBot | null>(null)
+  const serversKey = [hostId, ...inputs.map(({ server }) => server)].join('\n')
+  const [readServers, setReadServers] = useState<string | null>(null)
+  const reads = args.browsing || picked !== null || readServers !== serversKey
+  const queryClient = useQueryClient()
+  const { answers, allRead, nextRefreshAt, dueIndexes } = useHostQueries(
+    launcherBotsQuery,
+    { hostId: hostId ?? '', client: enabled && hostId && reads ? args.client : null },
+    HOST_LIST_TARGET,
+    inputs,
+    listings
+  )
+  useEffect(() => {
+    if (!enabled || !hostId || !reads || nextRefreshAt === null || !dueIndexes) {
+      return
+    }
+    const wait = Math.max(0, Math.min(nextRefreshAt - Date.now(), 2 ** 31 - 1))
+    const timer = setTimeout(() => {
+      for (const raw of dueIndexes.split(',')) {
+        const input = inputs[Number(raw)]
+        if (input) {
+          void queryClient.invalidateQueries({
+            queryKey: hostQueryKey(hostId, launcherBotsQuery.family, HOST_LIST_TARGET, input),
+            exact: true
+          })
+        }
+      }
+    }, wait)
+    return () => clearTimeout(timer)
+  }, [dueIndexes, enabled, hostId, inputs, nextRefreshAt, queryClient, reads])
+  useEffect(() => {
+    if (enabled && args.client && allRead) {
+      setReadServers(serversKey)
+    }
+  }, [allRead, args.client, enabled, serversKey])
+  // What this page already listed shows while the first read is out.
+  const held = useListedHostBots(enabled && hostId ? hostBotsKey(hostId) : null)
+  const { bots, answered } = useMemo(() => {
+    const own = answers[0] ?? (held && { enabled: true, bots: held, needsYou: {} })
+    const answered = new Set<string>()
+    if (!enabled || !hostId) {
+      return { bots: [], answered }
+    }
+    const activity = new Map(rows?.map((row) => [row.worktreeId, row.lastActivityAt ?? 0]))
+    const ranked = inputs.flatMap(({ server }, index) => {
+      const listing = index === 0 ? own : answers[index]
+      const hostKey = hostBotsKey(hostId, server)
+      if (listing && (index === 0 || answers[0])) {
+        answered.add(hostKey)
+      }
+      // The computer's Bots switch covers its servers too, as on Home.
+      return listing?.enabled && (index === 0 || answers[0]?.enabled === true)
+        ? listing.bots.map((bot) => ({
+            bot: {
+              key: `${hostKey}\n${bot.id}`,
+              name: bot.name,
+              bot,
+              hostKey,
+              executionHost: server,
+              computer: index === 0 ? undefined : (hostLabelById?.get(server) ?? server)
+            } satisfies LauncherBot,
+            asks: (listing.needsYou[bot.id] ?? 0) > 0,
+            at: index === 0 ? (activity.get(botHomeWorktreeId(bot)) ?? 0) : 0
+          }))
+        : []
+    })
+    // As Home: what needs you, then the latest; paused ones can still be written to, after those that work.
+    ranked.sort(
+      (a, b) =>
+        Number(a.bot.bot.paused) - Number(b.bot.bot.paused) ||
+        Number(b.asks) - Number(a.asks) ||
+        b.at - a.at
+    )
+    return { bots: ranked.map(({ bot }): LauncherBot => bot), answered }
+  }, [answers, enabled, held, hostId, hostLabelById, inputs, rows])
+  const listedNow = picked && bots.find(({ key }) => key === picked.key)
+  // Its message must never go to a coding agent instead, whatever became of it.
+  const missing = picked !== null && !listedNow && answered.has(picked.hostKey)
+  return {
+    bots,
+    bot: missing ? null : (listedNow ?? picked),
+    /** Its server can't be asked right now; it may be back. */
+    away: picked !== null && !listedNow && !missing,
+    /** Stays set when that bot goes away, until something else is picked. */
+    pickedKey: picked?.key ?? null,
+    /** The picked bot was removed. */
+    missing,
+    pick: (key: string | null) => setPicked(bots.find((bot) => bot.key === key) ?? null)
+  }
+}
+
+/** Opens a new chat with the bot and says what was typed. */
+export async function startLauncherBotChat(args: {
+  queryClient: QueryClient
+  desktopClient: RpcClient
+  hostId: string
+  bot: LauncherBot
+  text: string
+}): Promise<LauncherThreadStart> {
+  const { desktopClient, hostId } = args
+  const { bot, executionHost } = args.bot
+  let client = desktopClient
+  if (executionHost !== LOCAL_EXECUTION_HOST_ID) {
+    // A server can't check the desktop's switch, which may have changed since the pick.
+    const desktop = await readHostQueryLive(
+      args.queryClient,
+      launcherBotsQuery,
+      { hostId, client: desktopClient },
+      HOST_LIST_TARGET,
+      { server: LOCAL_EXECUTION_HOST_ID },
+      { replace: true }
+    ).catch(() => null)
+    if (!desktop?.enabled) {
+      return {
+        kind: 'failed',
+        uncertain: false,
+        message: !desktop
+          ? translate('projectAdmission.hostUnavailable', 'That computer isn’t reachable')
+          : translate(
+              'newWorkspace.launcher.botGone',
+              'That bot is no longer available. Choose who should do this.'
+            )
+      }
+    }
+    client = scopeRpcClientToExecutionHost(desktopClient, executionHost)
+  }
+  const text = args.text.trim()
+  let sessionId: string
+  try {
+    const reply = await botSessionStart.request(
+      client,
+      { botId: bot.id },
+      { failWhenDisconnected: true }
+    )
+    sessionId = botSessionStart.interpret(reply).sessionId
+  } catch (error) {
+    return lostReplyOrFailure(
+      error,
+      translate(
+        'session.chatForkFeedback.mayHaveOpened',
+        '{{agentName}} may have opened. Reconnect and check open tabs on the host before retrying.',
+        { agentName: bot.name }
+      )
+    )
+  }
+  const worktreeId = botHomeWorktreeId(bot)
+  const chatTabId = agentSessionRowId(sessionId, undefined)
+  const problem = text ? await sendFirstMessage(client, sessionId, text) : null
+  // Kept in that chat, since it may not have arrived; one with its own draft leaves it in the launcher.
+  const handedOver =
+    problem === null || (await seedLauncherChatDraft(hostId, worktreeId, chatTabId, text))
+  return {
+    kind: 'started',
+    promptSent: handedOver,
+    thread: {
+      worktreeId,
+      name: bot.name,
+      paneKey: chatPaneKey(sessionId),
+      ...(problem ? { warning: problem } : {})
+    }
+  }
+}
+
+/** Null once the bot has it; otherwise why it is not known to. */
+async function sendFirstMessage(
+  client: RpcClient,
+  sessionId: string,
+  text: string
+): Promise<string | null> {
+  let problem = agentPromptNotSentMessage()
+  try {
+    const history = await callAgentSession(client, 'agentSession.history', {
+      sessionId,
+      direction: 'tail',
+      limit: 1
+    })
+    const fence = history.page.fence ?? (history.ok ? undefined : history.fence)
+    if (typeof fence !== 'number') {
+      return problem
+    }
+    const outcome = await sendMobileStructuredAgentSessionMessage({
+      client,
+      sessionId,
+      expectedRuntimeFence: fence,
+      text,
+      attachments: [],
+      clientMessageId: structuredSessionOperationId(),
+      onError: (message) => {
+        problem = message
+      }
+    })
+    if (outcome === 'unknown') {
+      return translate(
+        'session.writeNotice.sendOutcomeLost',
+        "Orca couldn't confirm your message reached the agent. Check the chat, then send it again if needed."
+      )
+    }
+    return outcome === 'rejected' ? problem : null
+  } catch {
+    return problem
+  }
+}

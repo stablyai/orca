@@ -1,3 +1,4 @@
+import { hostReadsSavedModelCatalogsOnly } from '../../../../src/shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   readAgentLaunchSupport,
@@ -26,6 +27,7 @@ const STATUS_CUTOVER_MAX_RETRIES = 5
 
 export type NewWorktreeRuntimeCapabilities = {
   taskFoldersSupported: boolean
+  savedModelLists: boolean
   tasksSupported: boolean
   worktreeCreateIdempotency: WorktreeCreateIdempotencySupport | false
   agentLaunch: AgentLaunchSupport | false
@@ -69,6 +71,7 @@ export async function readNewWorktreeRuntimeCapabilities(
             : { dedupeTtlMs: 0 }
       return {
         taskFoldersSupported: capabilities.includes('mobile.task-folders.v1'),
+        savedModelLists: hostReadsSavedModelCatalogsOnly(capabilities),
         tasksSupported: capabilities.includes(MOBILE_TASKS_CAPABILITY),
         agentLaunch: readAgentLaunchSupport(capabilities),
         branchIntentV2: capabilities.includes(WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY),
@@ -95,6 +98,7 @@ export function useNewWorktreeRuntimeCapabilities(
   enabled: boolean
 ): {
   taskFoldersSupported: boolean | undefined
+  savedModelLists: boolean | undefined
   tasksSupported: boolean
   hostPlatform: NodeJS.Platform | null
   getWorktreeCreateCutoverSupport: () => Promise<WorktreeCreateIdempotencySupport | false>
@@ -233,6 +237,7 @@ export function useNewWorktreeRuntimeCapabilities(
       : null
   return {
     taskFoldersSupported: capabilities?.taskFoldersSupported,
+    savedModelLists: capabilities?.savedModelLists,
     tasksSupported: capabilities?.tasksSupported ?? false,
     hostPlatform: capabilities?.hostPlatform ?? null,
     getWorktreeCreateCutoverSupport,

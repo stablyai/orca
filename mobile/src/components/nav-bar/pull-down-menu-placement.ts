@@ -12,22 +12,28 @@ export type PullDownMenuPlacement = { left: number; width: number; maxHeight: nu
   | { bottom: number }
 )
 
-/** Right-aligned to the button (or centred under a title), then kept inside the window's safe area. */
+/** Right-aligned to the button (or left-aligned, or centred under a title), then kept inside the window's safe area. */
 export function placePullDownMenu(args: {
   anchor: AnchorBox
   window: { width: number; height: number }
   insets: EdgeInsets
-  align?: 'end' | 'center'
+  align?: 'start' | 'end' | 'center'
+  /** Height an open keyboard covers at the window's bottom. */
+  keyboard?: number
 }): PullDownMenuPlacement {
-  const { anchor, window, insets, align = 'end' } = args
+  const { anchor, window, insets, align = 'end', keyboard = 0 } = args
   const minLeft = insets.left + EDGE_INSET
   const maxRight = window.width - insets.right - EDGE_INSET
   const width = Math.max(0, Math.min(MENU_WIDTH, maxRight - minLeft))
   const preferredLeft =
-    align === 'center' ? anchor.x + (anchor.width - width) / 2 : anchor.x + anchor.width - width
+    align === 'center'
+      ? anchor.x + (anchor.width - width) / 2
+      : align === 'start'
+        ? anchor.x
+        : anchor.x + anchor.width - width
   const left = Math.max(minLeft, Math.min(preferredLeft, maxRight - width))
   // Long menus scroll instead of running off a short (landscape) screen.
-  if (anchor.y + anchor.height / 2 > window.height / 2) {
+  if (anchor.y + anchor.height / 2 > (window.height - keyboard) / 2) {
     const bottom = window.height - anchor.y + ANCHOR_GAP
     return {
       left,
@@ -41,6 +47,6 @@ export function placePullDownMenu(args: {
     left,
     width,
     top,
-    maxHeight: Math.max(0, window.height - top - insets.bottom - EDGE_INSET)
+    maxHeight: Math.max(0, window.height - top - Math.max(insets.bottom, keyboard) - EDGE_INSET)
   }
 }
