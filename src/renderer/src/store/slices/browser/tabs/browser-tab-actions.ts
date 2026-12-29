@@ -193,89 +193,7 @@ export function createBrowserTabActions(
       return browserTab
     },
 
-    openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection, options) => {
-      const state = get()
-      // Why: the invoking group owns its workspace; global selection may already point elsewhere.
-      const target = resolveCreationTarget(state, groupId)
-      const worktreeId = target.worktreeId
-      if (!worktreeId) {
-        return
-      }
-      const browserAvailability = getClientCreationActionPolicy(state, worktreeId)[
-        'managed-browser'
-      ]
-      if (browserAvailability.state !== 'enabled') {
-        throw new Error(browserAvailability.reason)
-      }
-      const defaultUrl = state.browserDefaultUrl ?? 'about:blank'
-      const split = splitDirection ? { sourceGroupId: groupId, splitDirection } : undefined
-      const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
-      if (browserAvailability.provider === 'paired-runtime') {
-        if (!runtimeEnvironmentId) {
-          throw new Error('The paired runtime browser provider is unavailable.')
-        }
-        // The registered path stages on the click; a cold runtime loads before staging.
-        const createPairedBrowserTab =
-          getRegisteredPairedBrowserTabCreator() ?? (await loadPairedBrowserTabCreator())
-        if (options?.isCurrentRequest?.() === false) {
-          return
-        }
-        try {
-          const created = await createPairedBrowserTab({
-            worktreeId,
-            environmentId: runtimeEnvironmentId,
-            url: defaultUrl,
-            ...options,
-            ...resolveWebRuntimeBrowserClientTargetGroup(
-              get(),
-              { workspaceId: worktreeId, targetGroupId: target.groupId, split },
-              runtimeEnvironmentId
-            )
-          })
-          if (options?.isCurrentRequest?.() === false) {
-            return
-          }
-          if (created) {
-            get().recordFeatureInteraction('browser-tab-created')
-            return
-          }
-        } catch (error) {
-          if (options?.isCurrentRequest?.() === false) {
-            return
-          }
-          // Why: browser.headless.v1 remotes succeed above, so a failure here is real; surface it instead of a confusing local-tab fallback (split ownership).
-          console.warn('[browser] remote browser tab creation failed:', errorMessage(error))
-          throw error
-        }
-        throw new Error('The paired runtime could not create a managed browser tab.')
-      }
-      const current = options?.isCurrentRequest
-      const previous = current ? selectFrontTab(state)?.id : undefined
-      const browser = get().createBrowserTab(worktreeId, defaultUrl, {
-        isCurrentRequest: current
-          ? (browserTabId) => {
-              const front = selectFrontTab(get())
-              return current() && (front?.id === previous || front?.entityId === browserTabId)
-            }
-          : undefined,
-        title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
-        focusAddressBar: true,
-        browserRuntimeEnvironmentId: null,
-        ...(split ? { split } : { targetGroupId: target.groupId })
-      })
-      if (current) {
-        await new Promise<void>((resolve) =>
-          afterPendingEntityTabs(worktreeId, browser.id, resolve)
-        )
-        if (!current()) {
-          return
-        }
-        if (!get().browserTabsByWorktree[worktreeId]?.some((tab) => tab.id === browser.id)) {
-          throw new Error('The browser tab could not be opened.')
-        }
-      }
-      get().recordFeatureInteraction('browser-tab-created')
-    },
+    openNewBrowserTabInActiveWorkspace: createOpenNewBrowserTabAction(get),
 
     openBrowserProfileTabInActiveWorkspace: async (url, profileId) => {
       const state = get()
@@ -315,5 +233,89 @@ export function createBrowserTabActions(
       })
       return true
     }
+  }
+}
+
+function createOpenNewBrowserTabAction(
+  get: AppStoreGet
+): BrowserSlice['openNewBrowserTabInActiveWorkspace'] {
+  return async (groupId, splitDirection, options) => {
+    const state = get()
+    // Why: the invoking group owns its workspace; global selection may already point elsewhere.
+    const target = resolveCreationTarget(state, groupId)
+    const worktreeId = target.worktreeId
+    if (!worktreeId) {
+      return
+    }
+    const browserAvailability = getClientCreationActionPolicy(state, worktreeId)['managed-browser']
+    if (browserAvailability.state !== 'enabled') {
+      throw new Error(browserAvailability.reason)
+    }
+    const defaultUrl = state.browserDefaultUrl ?? 'about:blank'
+    const split = splitDirection ? { sourceGroupId: groupId, splitDirection } : undefined
+    const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+    if (browserAvailability.provider === 'paired-runtime') {
+      if (!runtimeEnvironmentId) {
+        throw new Error('The paired runtime browser provider is unavailable.')
+      }
+      // The registered path stages on the click; a cold runtime loads before staging.
+      const createPairedBrowserTab =
+        getRegisteredPairedBrowserTabCreator() ?? (await loadPairedBrowserTabCreator())
+      if (options?.isCurrentRequest?.() === false) {
+        return
+      }
+      try {
+        const created = await createPairedBrowserTab({
+          worktreeId,
+          environmentId: runtimeEnvironmentId,
+          url: defaultUrl,
+          ...options,
+          ...resolveWebRuntimeBrowserClientTargetGroup(
+            get(),
+            { workspaceId: worktreeId, targetGroupId: target.groupId, split },
+            runtimeEnvironmentId
+          )
+        })
+        if (options?.isCurrentRequest?.() === false) {
+          return
+        }
+        if (created) {
+          get().recordFeatureInteraction('browser-tab-created')
+          return
+        }
+      } catch (error) {
+        if (options?.isCurrentRequest?.() === false) {
+          return
+        }
+        // Why: browser.headless.v1 remotes succeed above, so a failure here is real; surface it instead of a confusing local-tab fallback (split ownership).
+        console.warn('[browser] remote browser tab creation failed:', errorMessage(error))
+        throw error
+      }
+      throw new Error('The paired runtime could not create a managed browser tab.')
+    }
+    const current = options?.isCurrentRequest
+    const previous = current ? selectFrontTab(state)?.id : undefined
+    const browser = get().createBrowserTab(worktreeId, defaultUrl, {
+      isCurrentRequest: current
+        ? (browserTabId) => {
+            const front = selectFrontTab(get())
+            return current() && (front?.id === previous || front?.entityId === browserTabId)
+          }
+        : undefined,
+      title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
+      focusAddressBar: true,
+      browserRuntimeEnvironmentId: null,
+      ...(split ? { split } : { targetGroupId: target.groupId })
+    })
+    if (current) {
+      await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, browser.id, resolve))
+      if (!current()) {
+        return
+      }
+      if (!get().browserTabsByWorktree[worktreeId]?.some((tab) => tab.id === browser.id)) {
+        throw new Error('The browser tab could not be opened.')
+      }
+    }
+    get().recordFeatureInteraction('browser-tab-created')
   }
 }
