@@ -68,7 +68,8 @@ export class RuntimeAccountController {
   private readonly hostAccounts = new HostAccountLaunchEnvState(() => this.services !== null)
 
   constructor(
-    private readonly onClaudeAccountSelected: ClaudeAccountSelectedHandler = async () => undefined
+    private readonly onClaudeAccountSelected: ClaudeAccountSelectedHandler = async () => undefined,
+    private readonly beforeOpenCodeRemoval?: (accountId: string) => Promise<void>
   ) {}
 
   setServices(services: RuntimeAccountServices): void {
@@ -187,7 +188,11 @@ export class RuntimeAccountController {
     provider: ManagedDataAccountProvider,
     accountId: string
   ): Promise<ManagedDataAccountsState> {
-    const state = await getManagedDataAccountService().remove(provider, accountId)
+    const state = await getManagedDataAccountService().remove(
+      provider,
+      accountId,
+      provider === 'opencode' ? this.beforeOpenCodeRemoval : undefined
+    )
     if (provider === 'muse') {
       this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
     }

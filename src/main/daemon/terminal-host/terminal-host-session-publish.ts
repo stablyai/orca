@@ -1,3 +1,4 @@
+import { recordOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import { terminalStartError } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
@@ -164,6 +165,7 @@ export async function spawnAndPublishSession(
     session.dispose()
     throw error
   }
+  recordOpenCodeTerminalProfile(session, opts.env)
   recordSessionSpawnPaneKey(session, opts.env?.ORCA_PANE_KEY)
 
   try {
