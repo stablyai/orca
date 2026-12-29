@@ -157,11 +157,9 @@ export function NativeChatUsageLimitActionsProvider({
       if (!current || !active) {
         return false
       }
-      const result = await callStructuredAgentSession<AgentSessionOptionsResult>(
-        pane.target,
-        'agentSession.options',
-        { sessionId: pane.sessionId }
-      )
+      const result = await callStructuredAgentSession(pane.target, 'agentSession.options', {
+        sessionId: pane.sessionId
+      })
       return intent.current === current && canSwitch(result)
     },
     [active, pane.sessionId, pane.target]

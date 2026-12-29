@@ -1394,7 +1394,6 @@
       "dropFailureReason": {
         "changed": "The file changed while it was uploading. Try again.",
         "disconnected": "The host is disconnected.",
-        "hostUnreachable": "The connection to the host changed or dropped. Try again.",
         "noSpace": "The host is out of disk space.",
         "tooLarge": "Too large to upload to this host."
       },
@@ -1747,6 +1746,7 @@
       "reachPermission": "New conversations start in {{mode}}",
       "reachPermissionUnknown": "New conversations start from Settings → Agents",
       "reachSlack": "Post in Slack as {{name}}",
+      "reachTeams": "Post in Microsoft Teams as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reject": "Reject",
       "separateBot": "A separate bot for the team gets its own permission, Google switch and tools. It still runs on {{computer}} as you.",
@@ -1944,7 +1944,7 @@
       "toolNotUpdated": "The tool was not updated.",
       "toolSavedValueGone": "That saved value is no longer available. Re-enter it or remove its row.",
       "toolSignInAddressIncomplete": "Paste the whole address the sign-in page ended on.",
-      "toolSignInAddressWrong": "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",
+      "toolSignInAddressWrong": "That address doesn’t match this sign-in. Paste the last address your browser showed after signing in, or start sign-in again.",
       "toolSignInAgentUnsupported": "Orca signs {{name}} in only for Claude Code and Codex. Add it with its sign-in values instead.",
       "toolSignInEnded": "The sign-in had already ended or timed out. Start it again with Connect.",
       "toolSignInFolderFailed": "Couldn't prepare the sign-in folder: {{detail}}",
@@ -2015,7 +2015,7 @@
         "moveCount_other": "Move {{count}} items to"
       },
       "snooze": {
-        "inHours_one": "In {{count}} hours",
+        "inHours_one": "In {{count}} hour",
         "inHours_other": "In {{count}} hours",
         "later": "Later today",
         "monday": "Monday",
@@ -2784,10 +2784,13 @@
         "selectedModel": "the selected model",
         "sendAgainToTryOnceMore": "Send your message again to try once more.",
         "sendToTryAgain": "Send your message to try again.",
-        "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
+        "sessionBackendChanged": "This chat continues in a new Antigravity conversation.",
+        "sessionModels": "Antigravity's available models didn't match this chat's previous conversation, so it continues in a new one.",
         "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
         "sessionReplacedForMcpServers": "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
         "sessionRestoredWithHistory": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
+        "sessionSignInChanged": "The sign-in setting changed, so this chat continues in a new Antigravity conversation.",
+        "sessionUnreadable": "Orca couldn't read its saved record of this Antigravity conversation, so this chat continues in a new one.",
         "signInFirst": "Sign in first.",
         "signInThenRunCommand": "Sign in, then run /{{command}} again.",
         "signInThenSend": "Sign in, then send your message again.",
@@ -3811,7 +3814,9 @@
         "moved_other": "Moved {{count}} old lines to memory/archive.md",
         "readChats_one": "read {{count}} chat",
         "readChats_other": "read {{count}} chats"
-      }
+      },
+      "trackTasks": "Track tasks and questions",
+      "useWorkers": "Use worker agents"
     },
     "browser": {
       "passwords": {
@@ -4291,6 +4296,14 @@
       }
     }
   },
+  "startPage": {
+    "hostUpdate": {
+      "disconnects_one": "Orca restarts there, which may disconnect {{count}} open terminal for a moment.",
+      "disconnects_other": "Orca restarts there, which may disconnect {{count}} open terminals for a moment.",
+      "firstDisconnects_one": "May disconnect {{count}} terminal on {{host}}",
+      "firstDisconnects_other": "May disconnect {{count}} terminals on {{host}}"
+    }
+  },
   "stats": {
     "usageBreakdown": {
       "events_one": "{{count}} event",
@@ -4385,7 +4398,11 @@
   },
   "threads": {
     "optionsActiveFilters_one": "Thread options ({{count}} filter active)",
-    "optionsActiveFilters_other": "Thread options ({{count}} filters active)"
+    "optionsActiveFilters_other": "Thread options ({{count}} filters active)",
+    "snooze": {
+      "forHours_one": "{{count}} hour",
+      "forHours_other": "{{count}} hours"
+    }
   },
   "updates": {
     "failure": {
@@ -4546,12 +4563,16 @@
       "autoMovedNoticeBlockedNamed_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeBlocked_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeBlocked_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeChats_one": "Your open chat is still on this computer. Find it in the sidebar under Moved to WSL hosts.",
+      "autoMovedNoticeChats_other": "Your open chats are still on this computer. Find them in the sidebar under Moved to WSL hosts.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeUnlisted_one": "{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
-      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why."
+      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
+      "showChats_one": "Show chat",
+      "showChats_other": "Show chats"
     }
   }
 }

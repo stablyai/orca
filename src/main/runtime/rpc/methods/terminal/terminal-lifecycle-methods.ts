@@ -10,7 +10,8 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 import { colorDeviceOf } from '../../../terminal/view/terminal-view-attribute-store'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { notShared, defineMethod } from '../../core'
+import { notShared, defineMethod, type RpcContext } from '../../core'
+import type { AgentTerminalTarget } from '../workspaces/agent-start-stopped-distro'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   navigationTargetsHost,
@@ -94,6 +95,10 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         // One call writes the tab and starts it: its refusal or failed start answers with a frame.
         return windowTabCreateReply(started)
       }
+      const byAgent = await admitAgentTerminal(context, { worktree: params.worktree })
+      // A person's CLI command or a window's create is the user's act. An agent's is not, so a
+      // `--shell` in a stopped distro holds too.
+      const userAct = byAgent ? {} : { wslUserAct: true as const }
       // A teammate's create in their own Home runs there, in their own workspace.
       const holder = await runtime.parts.tabs.callerTabLists.holderOf(
         params.worktree,
@@ -108,8 +113,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           return runtime.parts.launches.createTerminal(canonicalWorktreeSelector, {
             checkResume:
               clientKind === 'runtime' && params.resumeOrigin === 'saved' ? 'saved' : 'command',
-            // A CLI command (typed or an agent's) or a window's create is the user's act.
-            wslUserAct: true,
+            ...userAct,
             command: params.command,
             terminalImageViewerSupported: terminalImageViewerSupported(context),
             ...(params.shell ? { shellOverride: params.shell } : {}),
@@ -149,7 +153,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             ...(holder ? { holder } : {})
           })
         },
-        { wslUserAct: true }
+        userAct
       )
       // Switch point. A CLI start is work in the workspace; a window or phone tab is a person opening one.
       if (
@@ -199,7 +203,10 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         }
       }
       // The schema requires a handle when no pane is named.
-      const split = await runtime.parts.launches.splitTerminal(params.terminal ?? '', {
+      const source = params.terminal ?? ''
+      // A retry starts nothing; it waits for the split it names.
+      const byAgent = !params.retrySplit && (await admitAgentTerminal(context, { split: source }))
+      const split = await runtime.parts.launches.splitTerminal(source, {
         direction: params.direction,
         command: params.command,
         env: params.env,
@@ -214,7 +221,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         !splitFocuses(runtime.parts.tabs.callerTabLists, context.callerScope, params)
           ? { activate: false }
           : {}),
-        wslUserAct: true
+        ...(byAgent ? {} : { wslUserAct: true })
       })
       bindCreatedTerminal(runtime, context, split.handle, params.keepOpen === true)
       return { split }
@@ -228,7 +235,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     params: TerminalResizeForClient,
     handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before resize can reach the wrong PTY (#7718).
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
@@ -316,6 +323,26 @@ export const TERMINAL_LIFECYCLE_METHODS = [
   }),
   ...TERMINAL_AGENT_TEAMS_METHODS
 ]
+
+/** Refuses an agent's terminal in a stopped WSL distro; else whether an agent asked for it. */
+async function admitAgentTerminal(
+  context: RpcContext,
+  target: AgentTerminalTarget
+): Promise<boolean> {
+  if (process.platform !== 'win32' || !context.orchestrationCompatibilityEvidence) {
+    return false
+  }
+  // Loaded here: the terminal methods' chunk must not require the orchestration database's.
+  const [{ isAgentCommand }, { refuseTerminalInStoppedDistro }] = await Promise.all([
+    import('../../callers/agent-command'),
+    import('../workspaces/agent-start-stopped-distro')
+  ])
+  if (!(await isAgentCommand(context))) {
+    return false
+  }
+  await refuseTerminalInStoppedDistro(context.runtime, target)
+  return true
+}
 
 // Binding is best effort: a terminal that could not be bound still opens, as it always has.
 function bindCreatedTerminal(...args: Parameters<typeof bindTerminalToCallingWorker>): void {

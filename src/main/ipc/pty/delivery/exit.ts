@@ -166,7 +166,10 @@ function finalizePtyExitForRenderer(
     }
   }
   const intentionalStops =
-    session.runtime?.intentionalPtyStops?.claimExit(payload.id, payload.incarnationId) ?? []
+    session.runtime?.parts.records.intentionalPtyStops.claimExit(
+      payload.id,
+      payload.incarnationId
+    ) ?? []
   try {
     if (slot) {
       slot.webContents.send('pty:exit', {
@@ -177,7 +180,7 @@ function finalizePtyExitForRenderer(
       })
     }
   } finally {
-    session.runtime?.windowOwnership?.unbindPty(payload.id)
+    session.runtime?.parts.window.windowOwnership?.unbindPty(payload.id)
     session.ptyWindowHolders.clearHolder(payload.id)
   }
 }
@@ -206,9 +209,9 @@ export function sendPtyExitToRenderer(
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
   // Debug-build guard for missed bindPty call sites.
   if (
-    session.runtime?.windowOwnership &&
+    session.runtime?.parts.window.windowOwnership &&
     !getAppEnvironment().isPackaged() &&
-    !session.runtime.windowOwnership.hasPtyBinding(id)
+    !session.runtime.parts.window.windowOwnership.hasPtyBinding(id)
   ) {
     const knownWorktree = session.runtime.parts.catalog.getKnownWorktreeIdForPty(id)
     if (knownWorktree) {

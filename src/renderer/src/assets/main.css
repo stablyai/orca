@@ -159,6 +159,14 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-context-usage-1: var(--context-usage-1);
+  --color-context-usage-2: var(--context-usage-2);
+  --color-context-usage-3: var(--context-usage-3);
+  --color-context-usage-4: var(--context-usage-4);
+  --color-context-usage-5: var(--context-usage-5);
+  --color-context-usage-6: var(--context-usage-6);
+  --color-context-usage-7: var(--context-usage-7);
+  --color-context-usage-8: var(--context-usage-8);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-worktree-sidebar: var(--worktree-sidebar);
@@ -448,6 +456,14 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
+  --context-usage-1: #257de0;
+  --context-usage-2: #f47230;
+  --context-usage-3: #00b894;
+  --context-usage-4: #f2a600;
+  --context-usage-5: #ee7fac;
+  --context-usage-6: #008a17;
+  --context-usage-7: #6a4ce2;
+  --context-usage-8: #ec4647;
   --worktree-sidebar: #f5f5f5;
   --worktree-sidebar-foreground: #0a0a0a;
   --worktree-sidebar-accent: #eaeaea;
@@ -634,6 +650,14 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
+  --context-usage-1: #338ced;
+  --context-usage-2: #e76624;
+  --context-usage-3: #00a888;
+  --context-usage-4: #d28e05;
+  --context-usage-5: #e24d8b;
+  --context-usage-6: #0aac23;
+  --context-usage-7: #9887ef;
+  --context-usage-8: #eb6263;
   /* Mirror light mode’s lifted worktree sidebar above the dark canvas. */
   --worktree-sidebar: #2a2a2a;
   --worktree-sidebar-foreground: #f0f0f0;
@@ -4743,16 +4767,9 @@ svg.stale-review-shimmer {
   animation: collapsible-up 180ms ease-out forwards;
 }
 
-.accordion-height-content {
-  overflow: hidden;
-}
-
-.accordion-height-content[data-state='open'] {
-  animation: accordion-down 200ms ease-out;
-}
-
-.accordion-height-content[data-state='closed'] {
-  animation: accordion-up 180ms ease-out forwards;
+/* Clips only while moving (see collapsible-down), so focus rings and popups inside settled content stay whole. */
+.orca-collapse-content[data-state='open'] {
+  overflow: visible;
 }
 
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
@@ -4848,9 +4865,7 @@ details[open]::details-content {
 
 @media (prefers-reduced-motion: reduce) {
   .collapsible-height-content[data-state='open'],
-  .collapsible-height-content[data-state='closed'],
-  .accordion-height-content[data-state='open'],
-  .accordion-height-content[data-state='closed'] {
+  .collapsible-height-content[data-state='closed'] {
     animation: none;
   }
 
@@ -4873,41 +4888,19 @@ details[open]::details-content {
   from {
     height: 0;
     opacity: 0;
+    overflow: clip;
   }
 
   to {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
+    overflow: clip;
   }
 }
 
 @keyframes collapsible-up {
   from {
     height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-
-  to {
-    height: 0;
-    opacity: 0;
-  }
-}
-
-@keyframes accordion-down {
-  from {
-    height: 0;
-    opacity: 0;
-  }
-
-  to {
-    height: var(--radix-accordion-content-height);
-    opacity: 1;
-  }
-}
-
-@keyframes accordion-up {
-  from {
-    height: var(--radix-accordion-content-height);
     opacity: 1;
   }
 
