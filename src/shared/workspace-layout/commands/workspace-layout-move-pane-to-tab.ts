@@ -2,6 +2,11 @@ import type { CommandOf, LayoutContext } from '../workspace-layout-command-types
 import { paneKeyOf, type WorkspaceLayoutModel } from '../workspace-layout-model'
 import { isTerminalLeafMoveRequest } from '../terminal-topology/terminal-leaf-move'
 import {
+  terminalPaneLaunch,
+  withAddedPaneLaunch,
+  withoutPaneLaunch
+} from '../terminal-topology/terminal-pane-launch'
+import {
   insertLeafBeside,
   layoutContainsLeafId,
   removeLayoutLeaf
@@ -67,16 +72,19 @@ export function movePaneToTab(
   if (!remaining && source.isPinned) {
     return refuse('last_pane')
   }
+  const { launchAgentCopy } = terminalPaneLaunch(source.terminal, leafId, !remaining)
   const without = remaining
     ? replaceTab(current, {
         ...source,
         ...(movingChat && { viewMode: 'terminal' }),
+        terminal: withoutPaneLaunch(source.terminal, leafId),
         panes: movingChat ? { root: remaining } : { ...source.panes, root: remaining }
       })
     : removeTabFromWorkspace(current, source.id)
   const moved = replaceTab(without, {
     ...target,
     ...(movingChat && { viewMode: 'chat' }),
+    terminal: withAddedPaneLaunch(target.terminal, target.panes.root, leafId, launchAgentCopy),
     panes: {
       ...target.panes,
       root: insertLeafBeside(target.panes.root, targetLeafId, leafId, side),

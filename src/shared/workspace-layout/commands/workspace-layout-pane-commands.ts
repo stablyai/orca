@@ -1,6 +1,10 @@
 // Pane IDs and their keyed data/scrollback survive moves.
 
-import { terminalPaneLaunch, withoutPaneLaunch } from '../terminal-topology/terminal-pane-launch'
+import {
+  terminalPaneLaunch,
+  withAddedPaneLaunch,
+  withoutPaneLaunch
+} from '../terminal-topology/terminal-pane-launch'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
 import {
   equalizeLayout,
@@ -66,22 +70,12 @@ export function splitPane(
   }
   const leafId = command.newLeafId ?? context.mintLeafId()
   const root = insertPaneSplit(tab.panes.root!, command, leafId)
-  // A tab saved before copies had panes names its copy only on the tab, which speaks for a sole pane.
-  const { launchAgentCopy, launchAgentCopiesByLeafId } = tab.terminal
-  const copies =
-    !launchAgentCopiesByLeafId && launchAgentCopy && tab.panes.root?.type === 'leaf'
-      ? { [command.leafId]: launchAgentCopy }
-      : launchAgentCopiesByLeafId
-  const terminal =
-    copies || command.launchAgentCopy
-      ? {
-          ...tab.terminal,
-          launchAgentCopiesByLeafId: {
-            ...copies,
-            ...(command.launchAgentCopy ? { [leafId]: command.launchAgentCopy } : {})
-          }
-        }
-      : tab.terminal
+  const terminal = withAddedPaneLaunch(
+    tab.terminal,
+    tab.panes.root!,
+    leafId,
+    command.launchAgentCopy
+  )
   const next = updateTab(model, command.workspace, {
     ...tab,
     terminal,

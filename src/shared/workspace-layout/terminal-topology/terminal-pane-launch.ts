@@ -1,4 +1,5 @@
 import { agentCopyBase } from '../../agent-launch/catalog/agent-copies'
+import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import type { LayoutTerminalCreation } from '../workspace-layout-model'
 import { omitStoredFields, withoutKey } from '../persistence/stored-record-fields'
 
@@ -14,6 +15,25 @@ export function terminalPaneLaunch(tab: LayoutTerminalCreation, leafId: string, 
     ...(copy ? { launchAgentCopy: copy } : {}),
     ...(agent ? { launchAgent: agent } : {})
   }
+}
+
+/** The launch of a tab that gets the pane `leafId`, which runs `copy` when it runs one. `root` is
+ *  the tab before: one saved before copies had panes names its copy only on the tab, which speaks
+ *  for a sole pane. */
+export function withAddedPaneLaunch(
+  tab: LayoutTerminalCreation,
+  root: TerminalPaneLayoutNode,
+  leafId: string,
+  copy: string | undefined
+): LayoutTerminalCreation {
+  const { launchAgentCopy, launchAgentCopiesByLeafId } = tab
+  const copies =
+    !launchAgentCopiesByLeafId && launchAgentCopy && root.type === 'leaf'
+      ? { [root.leafId]: launchAgentCopy }
+      : launchAgentCopiesByLeafId
+  return copies || copy
+    ? { ...tab, launchAgentCopiesByLeafId: { ...copies, ...(copy ? { [leafId]: copy } : {}) } }
+    : tab
 }
 
 /** An ended agent's launch leaves with it: its own pane's when named, else a sole pane's. */
