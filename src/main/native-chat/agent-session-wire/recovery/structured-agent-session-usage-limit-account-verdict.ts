@@ -38,27 +38,63 @@ const UNKNOWN_RESET_ASK_MS = 10 * 60_000
 const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
 const SESSION_WINDOW_MINUTES = 300
 const WEEKLY_WINDOW_MINUTES = 10_080
+// Relative reset notices and polled bucket timestamps can drift slightly due to clock or rounding.
+const ANTIGRAVITY_BUCKET_RESET_MATCH_MS = 5 * 60_000
 // A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
 const RECOVERED_MAX_USED_PERCENT = 50
 
-function antigravityWindowRecovered(
+function antigravityWindowBucketsRecovered(
+  scoped: NonNullable<ProviderRateLimits['buckets']>,
+  window: 'session' | 'weekly'
+): boolean {
+  const targetMinutes = window === 'weekly' ? WEEKLY_WINDOW_MINUTES : SESSION_WINDOW_MINUTES
+  const matching = scoped.filter((bucket) => bucket.windowMinutes === targetMinutes)
+  return (
+    matching.length > 0 &&
+    matching.every((bucket) => bucket.usedPercent <= RECOVERED_MAX_USED_PERCENT)
+  )
+}
+
+function antigravityStoppingWindowRecovered(
+  cut: Omit<UsageLimitHoldCut, 'turnItemId'>,
   reading: ProviderRateLimits,
-  window: 'session' | 'weekly',
+  allowUnnamed: boolean,
   demand: demandEval.AccountQuotaDemand | undefined
 ): boolean {
   if (!demand || demand.provider !== 'antigravity' || demand.scope === 'unknown') {
     return false
   }
-  const targetMinutes = window === 'weekly' ? WEEKLY_WINDOW_MINUTES : SESSION_WINDOW_MINUTES
-  const matching = (reading.buckets ?? []).filter(
+  const scoped = (reading.buckets ?? []).filter((bucket) =>
+    demandEval.antigravityBucketMatchesScope(bucket, demand.scope)
+  )
+  if (scoped.length === 0) {
+    return false
+  }
+  if (cut.window) {
+    return cut.window === 'session' || cut.window === 'weekly'
+      ? antigravityWindowBucketsRecovered(scoped, cut.window)
+      : false
+  }
+  if (!allowUnnamed) {
+    return false
+  }
+  const byReset = scoped.filter(
     (bucket) =>
-      bucket.windowMinutes === targetMinutes &&
-      demandEval.antigravityBucketMatchesScope(bucket, demand.scope)
+      typeof bucket.resetsAt === 'number' &&
+      Math.abs(bucket.resetsAt - cut.resetsAt) <= ANTIGRAVITY_BUCKET_RESET_MATCH_MS
   )
-  return (
-    matching.length > 0 &&
-    matching.every((bucket) => bucket.usedPercent <= RECOVERED_MAX_USED_PERCENT)
-  )
+  const exceedsSessionWindow =
+    cut.turnEndedAt !== undefined && cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS
+  if (byReset.length > 0) {
+    const hasAmbiguousUnstamped =
+      !exceedsSessionWindow && scoped.some((bucket) => typeof bucket.resetsAt !== 'number')
+    if (!hasAmbiguousUnstamped) {
+      return byReset.every((bucket) => bucket.usedPercent <= RECOVERED_MAX_USED_PERCENT)
+    }
+  }
+  // A 5-hour window cannot reset more than 5 hours after the turn ended, so only weekly fits.
+  // Never infer 'session' from remaining time alone: a weekly window near its reset also has <= 5h left.
+  return exceedsSessionWindow ? antigravityWindowBucketsRecovered(scoped, 'weekly') : false
 }
 
 /** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
@@ -68,23 +104,22 @@ export const stoppingWindowRecovered = (
   allowUnnamed: boolean,
   demand?: demandEval.AccountQuotaDemand
 ) => {
-  // Codex lacks a limit name when its own numbers read low, so only Claude and Antigravity guess from the date.
+  if (reading.provider === 'antigravity') {
+    return antigravityStoppingWindowRecovered(cut, reading, allowUnnamed, demand)
+  }
+  // Codex lacks a limit name when its own numbers read low, so only Claude guesses from the date.
   const windows = cut.window
     ? [cut.window]
     : !allowUnnamed
       ? [undefined]
       : cut.blockers?.length
         ? cut.blockers.map(legacyBlockerWindow)
-        : (reading.provider === 'claude' || reading.provider === 'antigravity') &&
-            cut.turnEndedAt !== undefined
+        : reading.provider === 'claude' && cut.turnEndedAt !== undefined
           ? [cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session']
           : [undefined]
   return windows.every((window) => {
     if (window !== 'session' && window !== 'weekly') {
       return false
-    }
-    if (reading.provider === 'antigravity') {
-      return antigravityWindowRecovered(reading, window, demand)
     }
     return (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
   })

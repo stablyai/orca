@@ -10,6 +10,10 @@ import type {
   StoredAntigravityAccount
 } from '../../antigravity/accounts/native-account-store'
 import { parseAntigravityNativeCredential } from '../../antigravity/credentials/native-credential-codec'
+import {
+  noteAgyDirectLoginChanged,
+  resetAgyDirectLoginRevisionForTesting
+} from '../../antigravity/login/agy-direct-login-revision'
 import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
 import { fetchInactiveAntigravityAccountUsage } from '../providers/antigravity/antigravity-inactive-account-usage'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
@@ -295,5 +299,82 @@ describe('RateLimitService Antigravity usageReading', () => {
     )
     const source2 = harness.rateLimits.usageReadingAccount('antigravity')
     expect(source2).not.toBe(source1)
+  })
+
+  it('preserves the notWithinMs throttle on a cold host when the first Antigravity reading returns unavailable', async () => {
+    const harness = createHarness([], null)
+    vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => ({
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Antigravity quota unavailable',
+      status: 'unavailable',
+      usageMetadata: { source: 'cli', attemptedSources: ['cli'], authProvenance: 'host' }
+    }))
+
+    expect(harness.rateLimits.usageReading('antigravity')).toBeNull()
+    expect(harness.rateLimits.usageReadingAccount('antigravity')).toBeNull()
+
+    // Cold bootstrap probe starts and settles with status 'unavailable'.
+    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
+      true
+    )
+    await vi.waitFor(() =>
+      expect(harness.rateLimits.usageReading('antigravity')?.status).toBe('unavailable')
+    )
+    expect(harness.rateLimits.usageReadingAccount('antigravity')).not.toBeNull()
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+
+    // A second request within 60s must stay throttled instead of treating the materialized source as a new account.
+    vi.advanceTimersByTime(5_000)
+    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
+      false
+    )
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+
+    // Once the throttle window expires, another probe is allowed.
+    vi.advanceTimersByTime(55_001)
+    expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
+      true
+    )
+    await vi.waitFor(() => expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2))
+  })
+
+  it('invalidates cached ownerless Antigravity readings and resets throttle when direct login changes', async () => {
+    try {
+      const harness = createHarness([], null)
+      vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => antigravityOk(80))
+
+      expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
+        true
+      )
+      await vi.waitFor(() =>
+        expect(harness.rateLimits.usageReading('antigravity')?.status).toBe('ok')
+      )
+      expect(harness.rateLimits.usageReading('antigravity')?.usageMetadata?.authProvenance).toBe(
+        'host:direct-rev:0'
+      )
+      expect(harness.rateLimits.usageReadingAccount('antigravity')).not.toBeNull()
+
+      // External direct-login transition A -> B immediately invalidates A's cached ownerless reading.
+      noteAgyDirectLoginChanged()
+      expect(harness.rateLimits.usageReading('antigravity')).toBeNull()
+      expect(harness.rateLimits.usageReadingAccount('antigravity')).toBeNull()
+
+      // B is not throttled by A's recent probe and gets a fresh reading stamped with the new revision.
+      vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => antigravityOk(10))
+      expect(harness.rateLimits.requestUsageReading('antigravity', { notWithinMs: 60_000 })).toBe(
+        true
+      )
+      await vi.waitFor(() =>
+        expect(harness.rateLimits.usageReading('antigravity')?.usageMetadata?.authProvenance).toBe(
+          'host:direct-rev:1'
+        )
+      )
+      expect(harness.rateLimits.usageReading('antigravity')?.weekly?.usedPercent).toBe(10)
+    } finally {
+      resetAgyDirectLoginRevisionForTesting()
+    }
   })
 })

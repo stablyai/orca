@@ -1,9 +1,14 @@
 import { expect, it } from 'vitest'
 import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  noteAgyDirectLoginChanged,
+  resetAgyDirectLoginRevisionForTesting
+} from '../../../antigravity/login/agy-direct-login-revision'
 import { usageLimitAccountSources } from '../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import {
+  accountHoldReadiness,
   accountHoldVerdict,
   recordQuotaDemand
 } from './structured-agent-session-usage-limit-account-verdict'
@@ -145,14 +150,15 @@ it('recovers an Antigravity hold early only when the demand pool window recovers
   const verdict = (
     model: string | undefined,
     buckets: NonNullable<ProviderRateLimits['buckets']>,
-    opts: { resetsAt?: number; chain?: number } = {}
+    opts: { resetsAt?: number; chain?: number; window?: 'session' | 'weekly' } = {}
   ) =>
     accountHoldVerdict({
       cut: {
         turnItemId: 'turn',
         resetsAt: opts.resetsAt ?? weekReset,
         turnEndedAt,
-        chain: opts.chain ?? 0
+        chain: opts.chain ?? 0,
+        ...(opts.window ? { window: opts.window } : {})
       },
       movedCut: false,
       awaitingRoom: false,
@@ -232,6 +238,68 @@ it('recovers an Antigravity hold early only when the demand pool window recovers
   ]
   expect(verdict('gemini-4-neon', singlePool).resetsAt).toBe(updatedAt)
   expect(verdict('claude-sonnet-4-5', singlePool).resetsAt).toBe(weekReset)
+
+  // A weekly stop whose reset is <= 5h away must NOT be misclassified as a session stop.
+  const fourHourReset = now + 4 * 60 * 60_000
+  const weeklyNearResetStillHigh = [
+    bucket('gemini-5h', 'Gemini', 20, 300, fourHourReset),
+    bucket('gemini-weekly', 'Gemini', 80, 10_080, fiveHourReset)
+  ]
+  const nearResetHold = verdict('gemini-4-neon', weeklyNearResetStillHigh, {
+    resetsAt: fiveHourReset
+  })
+  expect(nearResetHold.resetsAt).toBe(fiveHourReset)
+  expect(
+    accountHoldReadiness({
+      hold: nearResetHold,
+      record: undefined,
+      scope: undefined,
+      now,
+      notBefore: 0,
+      movedFree: false
+    })
+  ).toBe('reading_spent')
+
+  // Conversely, when the weekly bucket matching the 2h reset drops <= 50%, it recovers even if 5h is 56%.
+  const weeklyNearResetRecovered = [
+    bucket('gemini-5h', 'Gemini', 56, 300, fourHourReset),
+    bucket('gemini-weekly', 'Gemini', 15, 10_080, fiveHourReset)
+  ]
+  expect(
+    verdict('gemini-4-neon', weeklyNearResetRecovered, { resetsAt: fiveHourReset }).resetsAt
+  ).toBe(updatedAt)
+
+  // When both 5h and weekly buckets share the same reset timestamp, both must recover.
+  const sharedReset = [
+    bucket('gemini-5h', 'Gemini', 20, 300, fiveHourReset),
+    bucket('gemini-weekly', 'Gemini', 80, 10_080, fiveHourReset)
+  ]
+  expect(verdict('gemini-4-neon', sharedReset, { resetsAt: fiveHourReset }).resetsAt).toBe(
+    fiveHourReset
+  )
+
+  // Without matching bucket reset metadata, a <= 5h deadline never guesses 'session'.
+  const unmatchedReset = [
+    bucket('gemini-5h', 'Gemini', 20, 300, fourHourReset),
+    bucket('gemini-weekly', 'Gemini', 80, 10_080, weekReset)
+  ]
+  expect(verdict('gemini-4-neon', unmatchedReset, { resetsAt: fiveHourReset }).resetsAt).toBe(
+    fiveHourReset
+  )
+
+  // Explicit window metadata is honored even when reset is <= 5h away.
+  expect(
+    verdict('gemini-4-neon', weeklyNearResetStillHigh, {
+      resetsAt: fiveHourReset,
+      window: 'weekly'
+    }).resetsAt
+  ).toBe(fiveHourReset)
+  expect(
+    verdict('gemini-4-neon', weeklyNearResetRecovered, {
+      resetsAt: fiveHourReset,
+      window: 'weekly'
+    }).resetsAt
+  ).toBe(updatedAt)
 })
 
 it('wires host Antigravity usage readings into usageLimitAccountSources with account isolation', async () => {
@@ -293,8 +361,33 @@ it('wires host Antigravity usage readings into usageLimitAccountSources with acc
   // Direct login (empty string selection) accepts only ownerless readings.
   selected = ''
   expect((await sources.accountUsage('antigravity', hostHome))?.account).toBeUndefined()
-  limits = { ...limits, usageMetadata: {} }
-  expect((await sources.accountUsage('antigravity', hostHome))?.account?.read()).toBe(limits)
+  limits = { ...limits, usageMetadata: { authProvenance: 'host:direct-rev:0' } }
+  const directBefore = await sources.accountUsage('antigravity', hostHome)
+  expect(directBefore?.account?.read()).toBe(limits)
+
+  // External direct-login change invalidates A's cached ownerless reading for both existing and
+  // newly constructed closures until a reading fetched under the new revision arrives.
+  try {
+    noteAgyDirectLoginChanged()
+    expect(directBefore?.account?.read()).toBeNull()
+    expect((await sources.accountUsage('antigravity', hostHome))?.account).toBeUndefined()
+
+    // Unstamped ownerless readings are also rejected once a direct-login transition has occurred.
+    limits = { ...limits, usageMetadata: {} }
+    expect((await sources.accountUsage('antigravity', hostHome))?.account).toBeUndefined()
+
+    // A fresh reading stamped with the new direct-login revision is accepted.
+    limits = { ...limits, usageMetadata: { authProvenance: 'host:direct-rev:1' } }
+    const directAfter = await sources.accountUsage('antigravity', hostHome)
+    expect(directAfter?.account?.read()).toBe(limits)
+
+    // Another transition (B -> C) invalidates B's reading as well.
+    noteAgyDirectLoginChanged()
+    expect(directAfter?.account?.read()).toBeNull()
+    expect((await sources.accountUsage('antigravity', hostHome))?.account).toBeUndefined()
+  } finally {
+    resetAgyDirectLoginRevisionForTesting()
+  }
 
   // Missing readingSource falls back to bootstrap.
   readingSource = null

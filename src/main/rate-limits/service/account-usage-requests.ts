@@ -1,5 +1,9 @@
 import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  agyDirectLoginRevision,
+  matchesCurrentAgyDirectLoginRevision
+} from '../../antigravity/login/agy-direct-login-revision'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { ClaudeUsageAccount } from './claude-usage-account'
@@ -26,6 +30,7 @@ export class AccountUsageRequests {
    *  source the service held then; it counts only for that account. */
   private readonly automaticReadingAt: Partial<Record<AccountUsageProvider, AutomaticReadingMark>> =
     {}
+  private antigravityAdmittedScope: { generation: number; directLoginRev: number } | undefined
   private antigravityReadingSource: UsageReadingSource | undefined
 
   constructor(
@@ -53,7 +58,13 @@ export class AccountUsageRequests {
       current === providerDisabledUsageSnapshot(provider)
         ? this.deps.gate.peekSuspendedReading(provider)
         : current
-    if (provider === 'antigravity' && resolved?.usageMetadata?.readingAccount?.runtime === 'wsl') {
+    if (
+      provider === 'antigravity' &&
+      resolved &&
+      (resolved.usageMetadata?.readingAccount?.runtime === 'wsl' ||
+        (!resolved.usageMetadata?.account?.id &&
+          !matchesCurrentAgyDirectLoginRevision(resolved.usageMetadata?.authProvenance)))
+    ) {
       return null
     }
     return resolved
@@ -120,13 +131,32 @@ export class AccountUsageRequests {
     }
     const checked = limits ? plan.checkedAt(provider, limits) : null
     const src = this.readingSource(provider) ?? undefined
-    const [due, adm] = [backoff.retryDue(provider, now), this.automaticReadingAt[provider]]
+    const [due, rawAdm] = [backoff.retryDue(provider, now), this.automaticReadingAt[provider]]
+    let adm = rawAdm
+    const antigravityScope =
+      provider === 'antigravity'
+        ? { generation: antigravity.accounts.generation, directLoginRev: agyDirectLoginRevision() }
+        : undefined
+    if (antigravityScope && adm) {
+      const sameScope =
+        this.antigravityAdmittedScope?.generation === antigravityScope.generation &&
+        this.antigravityAdmittedScope?.directLoginRev === antigravityScope.directLoginRev
+      if (!sameScope) {
+        adm = undefined
+      } else if (adm.source === undefined && src !== undefined) {
+        adm = { at: adm.at, source: src }
+        this.automaticReadingAt.antigravity = adm
+      }
+    }
     if (
       !canRequestUsageReading(provider, limits, now, checked, due, adm, src, options.notWithinMs)
     ) {
       return false
     }
     this.automaticReadingAt[provider] = { at: now, source: src }
+    if (antigravityScope) {
+      this.antigravityAdmittedScope = antigravityScope
+    }
     // Starts the failure clock as the poller's own retries do.
     backoff.lastRetryAt[provider] = now
     // Existing native chats recovering from a quota hold still need reads even if their TUI is disabled.

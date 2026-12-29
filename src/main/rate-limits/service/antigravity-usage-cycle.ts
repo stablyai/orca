@@ -4,6 +4,7 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { agyDirectLoginRevision } from '../../antigravity/login/agy-direct-login-revision'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityFetchLane } from './antigravity-fetch-lane'
@@ -17,6 +18,23 @@ import {
   hasKnownProvenanceChange,
   withFetchingStatus
 } from './service-result-policy'
+
+function stampDirectLoginRevision(
+  limits: ProviderRateLimits,
+  revision: number | null
+): ProviderRateLimits {
+  if (revision === null || limits.usageMetadata?.account?.id) {
+    return limits
+  }
+  const base = limits.usageMetadata?.authProvenance ?? 'host'
+  return {
+    ...limits,
+    usageMetadata: {
+      ...limits.usageMetadata,
+      authProvenance: `${base}:direct-rev:${revision}`
+    }
+  }
+}
 
 /** One read of the signed-in Antigravity account, credited to the account that answered. */
 export class AntigravityUsageCycle {
@@ -53,13 +71,20 @@ export class AntigravityUsageCycle {
     const generation = accounts.generation
     const target = accounts.target
     const targetKey = localAccountRuntimeTargetKey(target)
+    const directLoginRev = target.runtime === 'host' ? agyDirectLoginRevision() : null
     const previousAntigravity = readings.current.antigravity
     const isStillValid = (): boolean =>
       !antigravitySignal.aborted &&
       (allowDisabled || gate.isEnabled('antigravity')) &&
-      accounts.ownsTarget(generation, targetKey)
+      accounts.ownsTarget(generation, targetKey) &&
+      (directLoginRev === null || agyDirectLoginRevision() === directLoginRev)
     lane.startedAt = Date.now()
-    const read = await this.beginAccountRead(target, antigravitySignal, isStillValid)
+    const read = await this.beginAccountRead(
+      target,
+      antigravitySignal,
+      isStillValid,
+      directLoginRev
+    )
     if (!isStillValid() || read === 'unconfirmed') {
       return
     }
@@ -81,19 +106,21 @@ export class AntigravityUsageCycle {
     if (!antigravity || !isStillValid()) {
       return
     }
-    backoff.track('antigravity', antigravity)
+    const stamped = stampDirectLoginRevision(antigravity, directLoginRev)
+    backoff.track('antigravity', stamped)
     readings.set(
       'antigravity',
-      hasKnownProvenanceChange(previousAntigravity, antigravity)
-        ? antigravity
-        : applyStalePolicy(antigravity, previousAntigravity)
+      hasKnownProvenanceChange(previousAntigravity, stamped)
+        ? stamped
+        : applyStalePolicy(stamped, previousAntigravity)
     )
   }
 
   private async beginAccountRead(
     target: RateLimitRuntimeTarget,
     signal: AbortSignal,
-    isStillValid: () => boolean
+    isStillValid: () => boolean,
+    directLoginRev: number | null
   ): Promise<readingFetch.AntigravityAccountRead | 'unconfirmed' | null> {
     const { accounts, backoff, readings } = this.deps
     const recorder = accounts.recorder
@@ -113,8 +140,9 @@ export class AntigravityUsageCycle {
       accounts.publish(res.snapshot.accounts, targetKey, nameGeneration, snapshotGen)
     }
     if (res.unconfirmed) {
-      backoff.track('antigravity', res.unconfirmed)
-      readings.set('antigravity', res.unconfirmed)
+      const stamped = stampDirectLoginRevision(res.unconfirmed, directLoginRev)
+      backoff.track('antigravity', stamped)
+      readings.set('antigravity', stamped)
       return 'unconfirmed'
     }
     return { ...res.snapshot!, target, targetKey, signal, isStillValid, recorder, snapshotGen }

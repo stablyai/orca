@@ -41,9 +41,31 @@ export function agyDirectLoginBootId(): string {
   return bootId
 }
 
+const DIRECT_LOGIN_REV_RE = /(?:^|:)direct-rev:(\d+)(?:$|:)/
+
 /** Monotonic count of host `agy` login changes observed outside Orca's saved-account selection. */
 export function agyDirectLoginRevision(): number {
   return directLoginRevision
+}
+
+/** Extracts the direct-login revision stamped into an Antigravity auth provenance string, if any. */
+export function parseAgyDirectLoginRevisionFromProvenance(
+  provenance: string | null | undefined
+): number | null {
+  if (!provenance) {
+    return null
+  }
+  const match = DIRECT_LOGIN_REV_RE.exec(provenance)
+  return match ? Number(match[1]) : null
+}
+
+/** True when an ownerless host Antigravity provenance matches the current direct-login revision. */
+export function matchesCurrentAgyDirectLoginRevision(
+  provenance: string | null | undefined,
+  currentRevision = agyDirectLoginRevision()
+): boolean {
+  const stamped = parseAgyDirectLoginRevisionFromProvenance(provenance)
+  return stamped !== null ? stamped === currentRevision : currentRevision === 0
 }
 
 /** Monotonic count of host `agy` direct-login transitions (including sign-out) for shared-server pooling. */

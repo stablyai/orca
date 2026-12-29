@@ -36,7 +36,9 @@ import { isAntigravityHostAccountHome } from '../../../antigravity/acp/antigravi
 import { savedChatAuthOverridesAgyHost } from '../../../antigravity/chat/antigravity-chat-route'
 import {
   agyDirectLoginBootId,
-  agyDirectLoginRevision
+  agyDirectLoginRevision,
+  matchesCurrentAgyDirectLoginRevision,
+  parseAgyDirectLoginRevisionFromProvenance
 } from '../../../antigravity/login/agy-direct-login-revision'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
@@ -178,7 +180,18 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         }
         const matchesSelected = (limits: ProviderRateLimits | null | undefined): boolean => {
           const accountId = limits?.usageMetadata?.account?.id ?? null
-          return selected !== '' ? accountId === selected : accountId === null
+          if (selected !== '') {
+            return accountId === selected
+          }
+          if (accountId !== null) {
+            return false
+          }
+          const provenance =
+            parseAgyDirectLoginRevisionFromProvenance(limits?.usageMetadata?.authProvenance) !==
+            null
+              ? limits?.usageMetadata?.authProvenance
+              : reading.provenance
+          return matchesCurrentAgyDirectLoginRevision(provenance)
         }
         if (!matchesSelected(service.usageReading('antigravity'))) {
           return { scope }
