@@ -45,7 +45,13 @@ export const MAX_CUSTOM_CLI_AGENTS = 32
 const MAX_CUSTOM_CLI_ARGS = 64
 const MAX_CUSTOM_CLI_ENV = 64
 
-export const CUSTOM_CLI_HOOK_PRESETS = ['none', 'osc-7501', 'claude-hooks', 'pi-extension'] as const
+export const CUSTOM_CLI_HOOK_PRESETS = [
+  'none',
+  'osc-7501',
+  'http-status',
+  'claude-hooks',
+  'pi-extension'
+] as const
 export type CustomCliHookPreset = (typeof CUSTOM_CLI_HOOK_PRESETS)[number]
 
 export const CUSTOM_CLI_PROMPT_MODES = ['stdin-after-start', 'argv', 'flag-prompt'] as const
