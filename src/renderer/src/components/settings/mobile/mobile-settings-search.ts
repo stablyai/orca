@@ -5,13 +5,10 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const getMobileViewsSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
-  title: translate(
-    'settings.mobile.viewsBanner.title',
-    'Mobile only supports Workspace & Bots view'
-  ),
+  title: translate('settings.mobile.viewsBanner.title', 'Threads are coming to mobile soon'),
   description: translate(
     'settings.mobile.viewsBanner.body',
-    'Threads are coming to mobile in the next app update.'
+    'Workspaces and Bots work on mobile today. Threads arrives in the next app update.'
   )
 }))
 

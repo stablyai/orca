@@ -3930,8 +3930,8 @@
     "mobile": {
       "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN.",
       "viewsBanner": {
-        "title": "O app móvel só oferece as visualizações Espaços de Trabalho e Bots",
-        "body": "Threads chega ao app móvel na próxima atualização.",
+        "title": "Threads chega em breve ao app móvel",
+        "body": "Espaços de Trabalho e Bots já funcionam no app móvel. Threads chega na próxima atualização.",
         "eta": "Previsão: {{date}}"
       }
     },

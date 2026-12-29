@@ -15,12 +15,12 @@ export function MobileViewsBanner(): React.JSX.Element {
       <div className="flex items-stretch justify-between gap-6 px-5">
         <div className="min-w-0 self-center py-5">
           <h3 className="text-settings-heading font-semibold text-balance">
-            {t('settings.mobile.viewsBanner.title', 'Mobile only supports Workspace & Bots view')}
+            {t('settings.mobile.viewsBanner.title', 'Threads are coming to mobile soon')}
           </h3>
           <p className="mt-1 text-settings-detail leading-relaxed text-pretty text-muted-foreground">
             {t(
               'settings.mobile.viewsBanner.body',
-              'Threads are coming to mobile in the next app update.'
+              'Workspaces and Bots work on mobile today. Threads arrives in the next app update.'
             )}
           </p>
           <Badge variant="dot" className="mt-3">
