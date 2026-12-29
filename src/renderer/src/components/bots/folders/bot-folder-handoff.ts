@@ -19,6 +19,7 @@ import {
   recordFolderClick,
   rememberSavedFolds,
   type FoldCommit,
+  type DepartureFolds,
   settledFolderClicks,
   settleFolderClicks,
   recentCompletions
@@ -208,7 +209,8 @@ export function snapshotBotFolderHandoff(
   transfer: string | undefined,
   leaving?: ReadonlySet<string>,
   workspaces?: readonly string[],
-  candidates?: WindowFolds['pendingBotFolderFolds']
+  candidates?: WindowFolds['pendingBotFolderFolds'],
+  saved?: DepartureFolds
 ): void {
   if (!transfer) {
     live = undefined
@@ -223,7 +225,7 @@ export function snapshotBotFolderHandoff(
     const handoff = live && choices?.length ? { ...live, choices } : undefined
     const captured = new Map(candidates)
     const entry: Departure = { transfer, handoff }
-    const selected = capturedFolderClicks(entry, captured, leaving)
+    const selected = capturedFolderClicks(entry, captured, leaving, saved)
     const manual =
       live?.choices.flatMap((choice) =>
         choice.inheritedFrom === undefined &&

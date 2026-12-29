@@ -159,11 +159,17 @@ export function clearFolderClicks(): void {
   finished.length = 0
 }
 
+export type DepartureFolds = {
+  folders: readonly BotFolder[]
+  earlier: ReadonlyMap<string, boolean>
+}
+
 // The host can deliver the departure after this click and a subsequent click have both finished.
 export function capturedFolderClicks(
   entry: Departure,
   candidates: ReadonlyMap<string, boolean>,
-  leaving?: ReadonlySet<string>
+  leaving?: ReadonlySet<string>,
+  saved?: DepartureFolds
 ): Map<string, Click> {
   const at = Number(entry.transfer.split(':')[2])
   const captured = new Map<string, Click>()
@@ -189,6 +195,15 @@ export function capturedFolderClicks(
     }
     for (const { id } of entry.handoff?.choices ?? []) {
       untouched.delete(id)
+    }
+    if (saved) {
+      let branch: ReturnType<typeof branchReader> | undefined
+      for (const [id, folded] of saved.earlier) {
+        if (untouched.delete(id)) {
+          branch ??= branchReader(saved.folders)
+          recordFolderClick(entry, { id, branch: branch(id) }, folded)
+        }
+      }
     }
     untouchedFolders.set(entry, untouched)
     preserveEarlierFolds(entry, [...finished, ...active])
@@ -259,23 +274,22 @@ export function settleFolderClicks(
 
 export type FoldCommit = {
   folders: readonly BotFolder[]
-  history: readonly SavedClick[]
+  recentFolds?: SavedClick[]
 }
 
 // Keep the first saved transition on an existing departure even after the layout history rolls over.
-export function rememberSavedFolds(
-  entries: readonly Departure[],
-  { folders, history }: FoldCommit
-): Finished[] {
+export function rememberSavedFolds(entries: readonly Departure[], commit: FoldCommit): Finished[] {
+  let history: SavedClick[] | undefined
   let branch: ReturnType<typeof branchReader> | undefined
   return settleDepartures(entries, (entry) => {
     const untouched = untouchedFolders.get(entry)
     const done: string[] = []
     if (untouched?.size) {
       const at = Number(entry.transfer.split(':')[2])
+      history ??= restoredChanges(commit)
       for (const [id, changedAt, before] of history) {
         if (changedAt > at && untouched.delete(id)) {
-          branch ??= branchReader(folders)
+          branch ??= branchReader(commit.folders)
           recordFolderClick(entry, { id, branch: branch(id) }, before)
           done.push(id)
         }
@@ -297,46 +311,121 @@ function validClick(item: unknown): item is SavedClick {
   )
 }
 
-export function savedClicks(raw: string | null): SavedClick[] {
-  if (!raw?.includes('"recentFolds"')) {
-    return []
-  }
-  const { recentFolds, folders }: { recentFolds?: unknown; folders?: unknown } = JSON.parse(raw)
-  if (!Array.isArray(recentFolds)) {
-    return []
-  }
-  const changes: SavedClick[] = []
-  if (Array.isArray(folders)) {
-    for (const folder of folders) {
-      const prior: unknown = folder?.priorFold
-      if (Array.isArray(prior) && (prior.length === 2 || prior.length === 3)) {
-        const item = [folder.id, prior[0], prior[1]]
-        if (validClick(item)) {
-          // The previous fold was effective from the preceding transition until this one.
-          if (Number.isFinite(prior[2])) {
-            changes.push([item[0], prior[2], !item[2]])
-          }
-          changes.push(item)
-        }
-      }
-    }
-  }
-  return changes.concat(recentFolds.slice(-recentCompletions).filter(validClick))
+type FoldInterval = [from: number, until: number, folded: boolean]
+type HistoryGap = (id: string, start: number, end: number) => void
+type StoredHistory = { folders?: unknown; recentFolds?: unknown }
+
+function validInterval(item: unknown): item is FoldInterval {
+  return (
+    Array.isArray(item) &&
+    item.length === 3 &&
+    Number.isFinite(item[0]) &&
+    Number.isFinite(item[1]) &&
+    typeof item[2] === 'boolean'
+  )
 }
 
-// A move may reach both windows after unrelated folders have displaced this folder's last change.
-function storeChanges(next: FolderLayout, changes: SavedClick[]) {
-  if (changes.length <= recentCompletions) {
-    return { ...next, recentFolds: changes }
+function intervals(layout: StoredHistory, waits?: Map<string, number[]>) {
+  const result = new Map<string, FoldInterval[]>()
+  if (!Array.isArray(layout.folders)) {
+    return result
   }
-  const prior = new Map<string, [until: number, folded: boolean, since?: number]>()
-  for (const [id, at, folded] of changes.slice(0, -recentCompletions)) {
-    const previous = prior.get(id)
-    prior.set(id, previous ? [at, folded, previous[0]] : [at, folded])
+  for (const folder of layout.folders) {
+    if (waits && typeof folder?.id === 'string' && Array.isArray(folder.delayedFolds)) {
+      waits.set(folder.id, folder.delayedFolds.slice(-recentCompletions).filter(Number.isFinite))
+    }
+    const prior: unknown = folder?.priorFold
+    if (
+      typeof folder?.id !== 'string' ||
+      !Array.isArray(prior) ||
+      (prior.length !== 2 && prior.length !== 3)
+    ) {
+      continue
+    }
+    const [until, folded, since] = prior
+    if (
+      !Number.isFinite(until) ||
+      typeof folded !== 'boolean' ||
+      (prior.length === 3 && !Number.isFinite(since))
+    ) {
+      continue
+    }
+    const start = Number.isFinite(since) ? since : 0
+    const saved: unknown = folder.foldIntervals
+    // A legacy priorFold stores only the last transition and optionally its predecessor.
+    const history: FoldInterval[] = Array.isArray(saved)
+      ? saved.slice(0, recentCompletions - 1).filter(validInterval)
+      : start
+        ? [[0, start, !folded]]
+        : []
+    history.push([start, until, folded])
+    result.set(folder.id, history)
   }
-  const folders = next.folders.map((folder) =>
-    prior.has(folder.id) ? { ...folder, priorFold: prior.get(folder.id) } : folder
-  )
+  return result
+}
+
+function recentChanges(layout: StoredHistory): SavedClick[] {
+  return Array.isArray(layout.recentFolds)
+    ? layout.recentFolds.slice(-recentCompletions).filter(validClick)
+    : []
+}
+
+function restoredChanges(layout: StoredHistory, onGap?: HistoryGap): SavedClick[] {
+  const changes: SavedClick[] = []
+  for (const [id, history] of intervals(layout)) {
+    let previous = 0
+    for (const [from, until, folded] of history) {
+      if (from > previous) {
+        onGap?.(id, previous, from)
+      }
+      changes.push([id, until, folded])
+      previous = until
+    }
+  }
+  return changes.concat(recentChanges(layout))
+}
+
+export function savedClicks(raw: string | null, onGap?: HistoryGap): SavedClick[] {
+  return raw?.includes('"recentFolds"') ? restoredChanges(JSON.parse(raw), onGap) : []
+}
+
+function compact(history: FoldInterval[], delayed?: readonly number[]) {
+  if (history.length > recentCompletions) {
+    // A move can sample a stale mirror or a provisional value while the lock is queued.
+    const pinned = new Set(delayed)
+    const middle = history.slice(1, -1)
+    const reserved = middle.filter(([from]) => pinned.has(from)).slice(2 - recentCompletions)
+    const free = recentCompletions - 2 - reserved.length
+    const others = free ? middle.filter(([from]) => !pinned.has(from)).slice(-free) : []
+    const kept = new Set([...reserved, ...others])
+    history = [history[0]!, ...middle.filter((entry) => kept.has(entry)), history.at(-1)!]
+  }
+  const [from, until, before] = history.at(-1)!
+  return {
+    priorFold: from ? [until, before, from] : [until, before],
+    ...(history.length > 2 && { foldIntervals: history.slice(0, -1) })
+  }
+}
+
+function storeChanges(
+  next: FolderLayout,
+  changes: SavedClick[],
+  displaced: Map<string, FoldInterval[]>,
+  waits: Map<string, number[]>
+) {
+  for (const [id, at, before] of changes.slice(0, -recentCompletions)) {
+    const history = displaced.get(id) ?? []
+    history.push([history.at(-1)?.[1] ?? 0, at, before])
+    displaced.set(id, history)
+  }
+  const folders = next.folders.map((folder) => {
+    const entries = displaced.get(folder.id)
+    const delayedFolds = waits.get(folder.id)
+    if (!entries && !delayedFolds) {
+      return folder
+    }
+    return { ...folder, ...(entries && compact(entries, delayedFolds)), delayedFolds }
+  })
   return { ...next, folders, recentFolds: changes.slice(-recentCompletions) }
 }
 
@@ -346,18 +435,26 @@ export function withFoldHistory(
   before: FolderLayout,
   next: FolderLayout,
   foldedAt?: number,
-  committedAt = performance.timeOrigin + performance.now()
+  committedAt = performance.timeOrigin + performance.now(),
+  delayed = false
 ): FolderLayout & { recentFolds?: SavedClick[] } {
-  let recentFolds = before.folders.length ? savedClicks(raw) : []
+  const stored: StoredHistory =
+    before.folders.length && raw?.includes('"recentFolds"') ? JSON.parse(raw) : {}
+  let recentFolds = recentChanges(stored)
+  const waits = new Map<string, number[]>()
+  const displaced = intervals(stored, waits)
   const previous = new Map(before.folders.map(({ id, folded }) => [id, folded]))
   const changedAt = foldedAt ?? committedAt
   for (const { id, folded } of next.folders) {
     const prior = previous.get(id)
     if (prior !== undefined && prior !== folded) {
       recentFolds.push([id, changedAt, prior])
+      if (delayed) {
+        waits.set(id, [...(waits.get(id) ?? []), changedAt].slice(-recentCompletions))
+      }
     }
   }
-  if (!recentFolds.length) {
+  if (!recentFolds.length && !displaced.size) {
     return next
   }
   if (
@@ -370,13 +467,15 @@ export function withFoldHistory(
     const saved = new Set(next.folders.map(({ id }) => id))
     const original = branchReader(before.folders)
     const current = branchReader(next.folders)
-    const unchanged = new Set(recentFolds.map(([id]) => id))
+    const unchanged = new Set([...displaced.keys(), ...recentFolds.map(([id]) => id)])
     for (const id of unchanged) {
       if (!saved.has(id) || original(id) !== current(id)) {
+        waits.delete(id)
+        displaced.delete(id)
         unchanged.delete(id)
       }
     }
     recentFolds = recentFolds.filter(([id]) => unchanged.has(id))
   }
-  return storeChanges(next, recentFolds)
+  return storeChanges(next, recentFolds, displaced, waits)
 }

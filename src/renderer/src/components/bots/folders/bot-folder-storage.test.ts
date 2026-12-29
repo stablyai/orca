@@ -236,6 +236,101 @@ it('distinguishes moves before a close, during it and after a reveal across unre
   expect(atMove('delayed:3:125')).toBe(false)
 })
 
+it.each(['another click', 'a returning fold'])(
+  'settles each delayed move at its own boundary after %s and unrelated saves',
+  async (last) => {
+    let now = 110
+    vi.stubGlobal('performance', { timeOrigin: 0, now: () => now })
+    vi.stubGlobal('api', { ui: { set: async () => {} } })
+    vi.stubGlobal('navigator', {
+      locks: { request: async (_: string, run: () => boolean) => run() }
+    })
+    localStorage.setItem(
+      BOT_FOLDER_KEY,
+      JSON.stringify({
+        folders: [
+          { id: 'team', name: 'Team', keys: ['local/out', 'local/here'] },
+          { id: 'other', name: 'Other', keys: ['local/elsewhere'] }
+        ]
+      })
+    )
+    toggleBotFolder(readBotFolders()[0]!)
+    await setImmediate()
+    now = 120
+    unfoldBotFolder('local/here', () => true)
+    await setImmediate()
+    if (last === 'another click') {
+      now = 130
+      toggleBotFolder(readBotFolders()[0]!)
+      await setImmediate()
+    }
+    for (let i = 0; i < 32; i++) {
+      now++
+      toggleBotFolder(readBotFolders()[1]!)
+      await setImmediate()
+    }
+    const moves = ['team:1:100', 'team:2:115', 'team:3:125']
+    const read = () =>
+      moves.map((move) => foldsBeforeLaterClicks(move).get('team') ?? readBotFolders()[0]?.folded)
+    expect(read()).toEqual([false, true, false])
+    for (const move of moves) {
+      snapshotBotFolderHandoff(move, new Set(['team']), ['out'])
+    }
+    now = 200
+    await saveFolders((layout) => ({
+      ...layout,
+      folders: layout.folders.map((f) => (f.id === 'team' ? { ...f, folded: true } : f))
+    }))
+    const folds = readBotFolders()
+    expect(folds[0]?.folded).toBe(true)
+    expect(moves.map((move) => readBotFolderHandoff(move, folds).get('team'))).toEqual([
+      false,
+      true,
+      false
+    ])
+    expect(read()).toEqual([false, true, false])
+  }
+)
+
+it('uses the saved result of a queued fold when later writes outlive both histories', async () => {
+  let now = 100
+  const gate = Promise.withResolvers<void>()
+  vi.stubGlobal('performance', { timeOrigin: 0, now: () => now })
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (_: string, run: () => boolean) => gate.promise.then(run),
+      query: async () => ({ pending: now === 100 ? [{ name: BOT_FOLDER_KEY }] : [] })
+    }
+  })
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({ folders: [{ id: 'team', name: 'Team', keys: ['local/here'] }] })
+  )
+  toggleBotFolder(readBotFolders()[0]!)
+  await setImmediate()
+  const move = 'queued:1:105'
+  now = 110
+  gate.resolve()
+  await setImmediate()
+  expect(readBotFolders()[0]?.folded).toBe(true)
+  for (let i = 0; i < 65; i++) {
+    now += 100
+    toggleBotFolder(readBotFolders()[0]!)
+    await setImmediate()
+  }
+  const folders = readBotFolders()
+  expect(folders[0]?.folded).toBe(false)
+  const earlier = foldsBeforeLaterClicks(move, {
+    collapsedGroups: ['bot-folder:team'],
+    pendingBotFolderFolds: [['team', true]],
+    savedBotFolderFolds: [['team', false]],
+    botChatFolds: {}
+  })
+  expect(earlier.get('team')).toBe(true)
+  snapshotBotFolderHandoff(move, new Set(['team']), ['out'], [['team', true]], { folders, earlier })
+  expect(readBotFolderHandoff(move, folders).get('team')).toBe(true)
+})
+
 it('keeps the tree, manual slots and direct members after an older client saves a fold', async () => {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
   Object.defineProperty(navigator, 'locks', {

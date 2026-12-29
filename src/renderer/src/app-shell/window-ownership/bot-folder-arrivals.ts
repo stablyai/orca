@@ -98,7 +98,7 @@ export function departureGroups(
     return [...groups]
   }
   // Main can process the departure after its next successful click reaches this window.
-  const earlier = foldsBeforeLaterClicks(folds.botFolderHandoffId)
+  const earlier = foldsBeforeLaterClicks(folds.botFolderHandoffId, folds)
   const pending = readBotFolderHandoff(
     folds.botFolderHandoffId,
     folders,
