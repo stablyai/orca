@@ -567,7 +567,7 @@ describe('orca telegram actions via connector.act', () => {
       resultPlaces: resultPlaceLookup(runtime, noCloud, noCloud),
       webhooks: { hearing: () => ({}) }
     }
-    const edit = (userId: number) => {
+    const edit = (userId: number, more = {}) => {
       const askers = [
         { kind: 'person', source: 'telegram', userId: String(userId), workspaceId: null }
       ]
@@ -576,13 +576,16 @@ describe('orca telegram actions via connector.act', () => {
         lookups,
         { getBots: () => [bot], getSettings: () => ({}) },
         { id: 'auto-1', agentId: 'claude', bot: target },
-        { prompt: 'Post the plans', askers },
-        { prompt: 'Post the plans' }
+        { prompt: 'Post the plans', askers, ...more },
+        { prompt: 'Post the plans', ...more }
       ] as unknown as Parameters<typeof patchBotAutomationUpdate>
       return patchBotAutomationUpdate(...asked)
     }
     await expect(edit(SAM)).resolves.toBeUndefined()
-    await expect(edit(UNSEEN_MEMBER)).rejects.toThrow("Orca can't tell that whoever asks")
+    const relabelled = { bot: { ...target, resultsTo: { channel: ref, ref, label: 'Another' } } }
+    for (const more of [{}, relabelled]) {
+      await expect(edit(UNSEEN_MEMBER, more)).rejects.toThrow("Orca can't tell that whoever asks")
+    }
   })
 
   it("ends a chosen thread's answers when results go to a group instead, and at no other edit", async () => {

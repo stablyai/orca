@@ -14,7 +14,7 @@ import { connectorFailureSentence } from '../../shared/connectors/connector-fail
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
-import { botLarkApps, botTelegramBots, type Bot } from '../../shared/bot-types'
+import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
 import { parseTelegramRef } from '../telegram/telegram-action-refs'
 import {
   parseTelegramConversationExternalId,
