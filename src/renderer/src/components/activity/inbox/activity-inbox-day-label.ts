@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { getUiWeekdayNames } from '@/i18n/weekday-names'
-import { useLocalDayStart } from '@/lib/window-activity/use-now'
+import { useLocalDayKey, useLocalDayStart } from '@/lib/window-activity/use-now'
 
 const DAY_MS = 86_400_000
 
@@ -9,10 +9,11 @@ export function useActivityInboxDayLabel(enabled: boolean): (dayStart: number) =
   const t = useTranslate()
   const locale = useIntlLocale()
   const start = useLocalDayStart(enabled)
+  const dayKey = useLocalDayKey(enabled)
   // Made per day, zone and language: a format keeps the time zone it was made in.
   const today = useMemo(
-    () => ({ start, locale, formats: new Map<boolean, Intl.DateTimeFormat>() }),
-    [start, locale]
+    () => ({ start, dayKey, locale, formats: new Map<boolean, Intl.DateTimeFormat>() }),
+    [start, dayKey, locale]
   )
   return useCallback(
     (dayStart: number): string => {
