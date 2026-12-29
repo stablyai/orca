@@ -34,6 +34,8 @@ export type WindowsJobObjectApi = {
   terminateSpawned?: (process: unknown) => boolean
   /** Holds one handle from creation-time check through TerminateProcess. */
   terminateProcessByIdentity?: (pid: number, creationTimeMs: number) => boolean
+  /** Keeps a handle to this process's parent until exit, so its pid is never reused. */
+  holdParentProcess?: (parentPid: number) => boolean
 }
 
 /** The job exports, or null off Windows or with an addon built before them. */
@@ -53,6 +55,9 @@ export function windowsJobObjectApi(): WindowsJobObjectApi | null {
     isProcessInJob: addon.isProcessInJob,
     terminateJob: addon.terminateJob,
     ...(typeof addon.releaseJob === 'function' ? { releaseJob: addon.releaseJob } : {}),
+    ...(typeof addon.holdParentProcess === 'function'
+      ? { holdParentProcess: addon.holdParentProcess }
+      : {}),
     ...(typeof addon.resumeSpawned === 'function' && typeof addon.terminateSpawned === 'function'
       ? {
           spawnSuspendedInJob: addon.spawnSuspendedInJob,

@@ -9,7 +9,12 @@ const TRAILING_TRIM_CHARS = new Set([')', ']', '}', '"', "'", ',', ';', '.', ':'
 export const ROOTED_PATH_START_PATTERN = /^(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/])/
 
 export const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
-export const LOCAL_PATH_LOCATION = String.raw`(?::\d+)?(?::\d+)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
+// Why whole-folder shapes: `=`, `{` and `#` end a path elsewhere (`KEY=/a`, `src/{a,b}/c`, `page#/route`), so only
+// SvelteKit `[id=integer]`, TanStack `{-$locale}` and language folders (`C#`) keep them.
+export const LOCAL_PATH_FOLDER_MARK = String.raw`(?:(?<=[\\/]\[{1,2}\w+)=(?=\w+\]{1,2}[\\/])|(?<=[\\/])\{-\$\w+\}(?=[\\/.])|(?<=[\\/][CFJQ])#(?=[\\/]))`
+// Why the lookahead: in `app.log:2026-12-29` and `a.ts:12-3rd` the text after `:number` is content, not a range.
+const LINE_RANGE_END = String.raw`-\d+(?::\d+)?(?![\p{L}\p{N}_\\/-]|:\d|\.[\p{L}\p{N}])`
+export const LOCAL_PATH_LOCATION = String.raw`(?::\d+(?::\d+)?(?:${LINE_RANGE_END})?)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
 
 export type DetectedTerminalFileLinkRange = {
   startIndex: number

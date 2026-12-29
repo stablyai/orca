@@ -1,6 +1,7 @@
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   mergeExternalWorktreeInboxPaths,
+  subtractExternalWorktreeInboxPaths,
   type ExternalWorktreeImportBase
 } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
 import { translate } from '@/i18n/i18n'
@@ -22,7 +23,12 @@ type RepoExternalWorktreeInboxUpdate = Partial<
 
 type NewExternalWorktreesInboxActionDeps = {
   projectId: string
-  repo: Pick<Repo, 'externalWorktreeInboxBaselinePaths' | 'importedExternalWorktreePaths'>
+  repo: Pick<
+    Repo,
+    | 'externalWorktreeInboxBaselinePaths'
+    | 'importedExternalWorktreePaths'
+    | 'forgottenWorktreePaths'
+  >
   worktreePaths: readonly string[]
   setInboxState: (projectId: string, state: NewExternalWorktreesInboxActionState | null) => void
   updateRepo: (projectId: string, updates: RepoExternalWorktreeInboxUpdate) => Promise<boolean>
@@ -30,13 +36,6 @@ type NewExternalWorktreesInboxActionDeps = {
     projectId: string,
     options?: { requireAuthoritative?: boolean }
   ) => Promise<boolean>
-}
-
-function newExternalWorktreeInboxKeepHiddenError(): string {
-  return translate(
-    'auto.components.sidebar.newExternalWorktreesInboxActions.a11c2f6d89',
-    'Could not keep external worktrees hidden. Try again.'
-  )
 }
 
 function newExternalWorktreeInboxImportError(): string {
@@ -84,27 +83,6 @@ async function refreshAfterRepoInboxUpdate(
   return true
 }
 
-export async function keepNewExternalWorktreeInboxHidden(
-  args: NewExternalWorktreesInboxActionDeps
-): Promise<void> {
-  args.setInboxState(args.projectId, { pending: true, error: null })
-  const baseline = mergeExternalWorktreeInboxPaths(
-    args.repo.externalWorktreeInboxBaselinePaths,
-    args.worktreePaths
-  )
-  const updated = await args.updateRepo(args.projectId, {
-    externalWorktreeInboxBaselinePaths: baseline
-  })
-  if (!updated) {
-    args.setInboxState(args.projectId, {
-      pending: false,
-      error: newExternalWorktreeInboxKeepHiddenError()
-    })
-    return
-  }
-  args.setInboxState(args.projectId, null)
-}
-
 export async function importNewExternalWorktreeInboxPaths(
   args: NewExternalWorktreesInboxActionDeps
 ): Promise<void> {
@@ -117,6 +95,11 @@ export async function importNewExternalWorktreeInboxPaths(
     args.worktreePaths
   )
   const readImportedPaths = rollbackPathList(args.repo.importedExternalWorktreePaths)
+  // The forgotten paths this import releases; a rollback forgets them again.
+  const releasedForgottenPaths = subtractExternalWorktreeInboxPaths(
+    args.worktreePaths,
+    subtractExternalWorktreeInboxPaths(args.worktreePaths, args.repo.forgottenWorktreePaths ?? [])
+  )
   // Each write names the list it started from, so main applies only its change, never a stale copy.
   await refreshAfterRepoInboxUpdate(
     args,
@@ -128,6 +111,7 @@ export async function importNewExternalWorktreeInboxPaths(
     {
       importedExternalWorktreePaths: readImportedPaths,
       importedExternalWorktreePathsBase: importedExternalWorktreePaths,
+      forgottenWorktreePathsRestore: releasedForgottenPaths,
       externalWorktreeInboxBaselinePaths: rollbackPathList(
         args.repo.externalWorktreeInboxBaselinePaths
       )

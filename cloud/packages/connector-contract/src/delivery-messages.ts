@@ -233,7 +233,9 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
       kind: z.literal('answer'),
       promptId: OpaqueIdSchema,
       optionId: OpaqueIdSchema.optional(),
-      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional()
+      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional(),
+      asker: ConnectorAskerSchema.optional(),
+      askedAt: AskedAt
     })
     .refine((answer) => (answer.optionId === undefined) !== (answer.text === undefined)),
   z.object({

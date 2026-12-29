@@ -1,5 +1,5 @@
 import { SkillFilePreviewPanel } from './SkillFilePreviewPanel'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { ArrowLeft, FolderOpen, Share2, Trash2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Badge } from '@/components/ui/badge'

@@ -8,8 +8,8 @@ import { translate } from '@/i18n/i18n'
 import {
   terminalUrlHovers,
   type TerminalUrlHandlers
-} from '../../components/terminal-pane/links/http/terminal-url-hover'
-import { createWrappedTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
+} from '@/lib/pane-manager/terminal-links/terminal-url-hover'
+import { createWrappedTerminalHttpLinkProvider } from '@/lib/pane-manager/terminal-links/wrapped-terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../shared/terminal/links/terminal-http-url-extraction'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { DragReorderCallbacks, DragReorderState } from './pane-layout/pane-drag-reorder'
@@ -72,7 +72,9 @@ export function createPaneDOM(
   installWindowsCtrlAltChordRepair(terminal)
   // Why here: the tracker must see every byte, including the first snapshot replay.
   const mouseEncodingTrackerDisposable = installTerminalMouseEncodingTracker(terminal)
-  const fitAddon = new StableCellFitAddon()
+  const fitAddon = new StableCellFitAddon(
+    () => pane.webglAttachmentDeferred && pane.lastFitUsedWebgl
+  )
   const unicode11Addon = new Unicode11Addon()
   // Lazily instantiate SearchAddon and SerializeAddon on first access so idle panes skip addon setup.
   let loadedSearchAddon: SearchAddon | null = null
@@ -148,6 +150,7 @@ export function createPaneDOM(
     terminalGpuAcceleration: options.terminalGpuAcceleration ?? 'auto',
     gpuRenderingEnabled: ENABLE_WEBGL_RENDERER,
     webglAttachmentDeferred: false,
+    lastFitUsedWebgl: false,
     webglDisabledAfterContextLoss: false,
     webglRebuildDeferred: false,
     hasComplexScriptOutput: false,

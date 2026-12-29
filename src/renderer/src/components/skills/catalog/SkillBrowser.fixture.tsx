@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { RailPage, RailPageScroll } from '@/components/rail-page/RailPage'
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import { pinFixtureLanguage, waitForFixtureLanguage } from '../skill-fixture-language'
 import { SkillsList } from './SkillsList'
 import { SkillsPageHeader } from './SkillsPageHeader'
@@ -165,7 +165,7 @@ function Browser() {
             onSelectedChange={noop}
             onSelectResults={noop}
             onShare={noop}
-            onDelete={noop}
+            onDelete={async () => false}
           />
         </RailPageScroll>
       </RailPage>

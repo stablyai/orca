@@ -18,9 +18,23 @@ export const NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS =
 export const NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS =
   'pointer-events-none relative ms-auto flex size-5 shrink-0 items-center justify-center text-chat-foreground-faint group-hover/timeline-row:text-chat-foreground'
 
-/** Hover/focus-only visibility on hover-capable devices; always visible on touch devices. */
+/** Hover/focus-only visibility on hover-capable devices; always visible on touch devices or while open. */
 export const NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS =
-  'transition-opacity motion-reduce:transition-none can-hover:opacity-0 group-hover/timeline-row:opacity-100 group-focus-visible/timeline-row:opacity-100 group-has-[:focus-visible]/timeline-row:opacity-100'
+  'transition-[opacity,transform,rotate] motion-reduce:transition-none can-hover:opacity-0 group-hover/timeline-row:opacity-100 group-focus-visible/timeline-row:opacity-100 group-has-[:focus-visible]/timeline-row:opacity-100 group-open/timeline-row:opacity-100 group-data-[state=open]/timeline-row:opacity-100'
+
+/** For an affordance that is its button's only content: at rest it stays visible where any pointer is
+ *  touch, or a touchscreen laptop shows a blank button. Stacked on can-hover to sort after it. */
+export const NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS = 'can-hover:any-pointer-coarse:opacity-100'
+
+/** Visibility class for a timeline row's trailing indicator: hidden until hover/focus when closed, visible while open or on touch. */
+export function nativeChatTimelineRevealClass(open = false, revealOnHover = true): string {
+  return revealOnHover && !open ? NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS : ''
+}
+
+/** Combined open-rotation and hover-reveal classes for rows that render a bare <ChevronRight>. */
+export function nativeChatTimelineChevronStateClass(open: boolean, revealOnHover = true): string {
+  return cn(open && 'rotate-90', nativeChatTimelineRevealClass(open, revealOnHover))
+}
 
 export function NativeChatTimelineRightSlot({
   kind,
@@ -41,7 +55,7 @@ export function NativeChatTimelineRightSlot({
       data-reveal-on-hover={revealOnHover ? 'true' : 'false'}
       className={cn(
         NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS,
-        revealOnHover && NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS,
+        nativeChatTimelineRevealClass(open, revealOnHover),
         className
       )}
     >

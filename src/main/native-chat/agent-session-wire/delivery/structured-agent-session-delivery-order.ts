@@ -1,4 +1,4 @@
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { selectedStructuredSubmission } from './structured-agent-session-input-selection'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 

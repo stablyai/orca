@@ -3,7 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import {
   DiskBaselineSignatureBuilder,
   getDiskBaselineSignature
-} from '../../../shared/file-write/disk-baseline-signature'
+} from '#shared/file-write/disk-baseline-signature'
 
 const HASH_SLICE_BYTES = 1024 * 1024
 

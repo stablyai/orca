@@ -1,4 +1,3 @@
-import type { StateCreator } from 'zustand'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
 
@@ -35,6 +34,7 @@ import type { TabSplitDirection, TabSplitTarget } from '../tabs/tabs-slice-contr
 import type { RuntimeBrowserPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
 
 export type CreateBrowserTabOptions = {
+  isCurrentRequest?: (browserTabId: string) => boolean
   /** Link-only guard, checked before records and again at the unified-tab mutation. */
   validateLinkPlacement?: (state: AppState) => void
   activate?: boolean
@@ -170,7 +170,12 @@ export type BrowserSlice = {
   ) => BrowserWorkspace
   openNewBrowserTabInActiveWorkspace: (
     groupId: string,
-    splitDirection?: TabSplitDirection
+    splitDirection?: TabSplitDirection,
+    options?: {
+      isCurrentRequest?: () => boolean
+      canActivateBrowser?: (browserTabId: string) => boolean
+      selectWorktree?: boolean
+    }
   ) => Promise<void>
   /** `profileId: null` uses the workspace default profile. */
   openBrowserProfileTabInActiveWorkspace: (
@@ -183,7 +188,8 @@ export type BrowserSlice = {
   ) => void
   shutdownWorktreeBrowsers: (
     worktreeId: string,
-    options?: { preserveWorktreeSelection?: boolean }
+    /** `keepPairedDesktopTabs`: Sleep here must not close a page another desktop runs. */
+    options?: { preserveWorktreeSelection?: boolean; keepPairedDesktopTabs?: boolean }
   ) => void
   /** `browserTabId`: that tab's entry, not the newest (a server named this desktop's own tab). */
   reopenClosedBrowserTab: (worktreeId: string, browserTabId?: string) => BrowserWorkspace | null
@@ -354,7 +360,3 @@ export type BrowserSlice = {
   setBrowserHistoryPageId: (pageId: string | null) => void
   setDefaultBrowserSessionProfileId: (profileId: string | null) => Promise<void>
 }
-
-type BrowserStateCreator = StateCreator<AppState, [], [], BrowserSlice>
-export type BrowserSliceSet = Parameters<BrowserStateCreator>[0]
-export type BrowserSliceGet = Parameters<BrowserStateCreator>[1]

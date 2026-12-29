@@ -1,4 +1,5 @@
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
+import type { ProjectRowSheetModel } from './project-row-sheet-model'
 import { View, Text, Pressable } from 'react-native'
 import type { ReactNode } from 'react'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -28,7 +29,7 @@ function resolvedCommentCountLabel(t: Translate, count: number): string {
     : t('tasks.projectComments.comments_other', '{{count}} comments', { count })
 }
 
-export function renderMobileTasksProjectComments(model: ConnectionPresentationModel) {
+export function renderMobileTasksProjectComments(model: ProjectRowSheetModel) {
   const {
     colorScheme,
     colors,
@@ -98,13 +99,15 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                     ? t('tasks.projectComments.resolvedThreadBy', 'Resolved thread by {{author}}', {
                         author: commentAuthor(root, t)
                       })
-                    : t(
-                        'tasks.projectComments.resolvedCommentBy',
-                        'Resolved comment by {{author}}',
-                        {
-                          author: commentAuthor(root, t)
-                        }
-                      )}
+                    : root.hiddenReason
+                      ? hiddenCommentLabel(root.hiddenReason, commentAuthor(root, t), t)
+                      : t(
+                          'tasks.projectComments.resolvedCommentBy',
+                          'Resolved comment by {{author}}',
+                          {
+                            author: commentAuthor(root, t)
+                          }
+                        )}
                 </Text>
                 <Text style={styles.detailSectionMeta}>
                   {count > 1

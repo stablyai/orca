@@ -2,9 +2,9 @@ import { runProcess } from '@orca/process-host'
 import { realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
 import { z } from 'zod'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { DiscoveredSkill, SkillFilePreview } from '../../../shared/skills/discovery/skills'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { DiscoveredSkill, SkillFilePreview } from '#shared/skills/discovery/skills'
 import { stablePathId } from './skill-discovery-classification'
 
 const previewSchema = lazyZodSchema(() =>
@@ -34,7 +34,7 @@ export async function previewSkillFile(
     throw new Error('Skill location changed')
   }
   const { resolveRustSidecarBinary } =
-    await import('../../ipc/filesystem/watcher-process/child-lifecycle/rust-sidecar-discovery')
+    await import('../../filesystem/watcher-process/child-lifecycle/rust-sidecar-discovery')
   const binary = await resolveRustSidecarBinary()
   if (!binary || !isAbsolute(binary)) {
     return { content: null }

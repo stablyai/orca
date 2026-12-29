@@ -179,8 +179,10 @@ pub(super) fn visit(dir: &File, mut emit: impl FnMut(&str, Kind) -> bool) -> io:
                 return Err(invalid.into());
             }
             let wide: Vec<_> = data[start..start + len]
-                .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&c| u16::from_le_bytes(c))
                 .collect();
             let keep_going = match String::from_utf16(&wide) {
                 Ok(name) => emit(&name, classify(attrs)),

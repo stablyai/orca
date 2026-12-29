@@ -23,9 +23,11 @@ export type MainChunkGraphSets = {
   agentSessionStartupRpcIds: Set<string>
   orchestrationDbIds: Set<string>
   workspaceCleanupRunnerIds: Set<string>
+  pluginHostStaticIds: Set<string>
   terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
+  pageMetadataParserIds: Set<string>
   watchdogWorkerIds: Set<string>
   sttWorkerIds: Set<string>
   sessionScannerIds: Set<string>
@@ -47,6 +49,11 @@ export type MainChunkGraphSets = {
 // Jira shares this tiny leaf with the journal worker's lazy markdown; in the boot-loaded desktop half GitHub PR refresh loads no journal chunk.
 function isZodIsolatedEagerLeaf(normalizedId: string): boolean {
   return normalizedId.endsWith('/src/shared/text/prose-url-boundary.ts')
+}
+
+// Site-cookie detection shares this tiny leaf; in the session-scanner chunk it makes the bots DB worker load all ~245 KB.
+function isDaemonScannerLeaf(normalizedId: string): boolean {
+  return normalizedId.endsWith('/src/shared/agent-launch/environment/xdg-app-config-directory.ts')
 }
 
 // Desktop startup static closures (incl. restored agent-session RPCs): a `-desktop` half never requires its worker-only half.
@@ -99,6 +106,10 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
   }
+  // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
+  if (sets.pageMetadataParserIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-page-parser`
+  }
   if (
     sets.lightweightWorkerIds.has(id) &&
     (sets.daemonIds.has(id) ||
@@ -109,9 +120,15 @@ export function classifyMainBuildModule(
       sets.zodLightWorkerIds.has(id) ||
       sets.zodIsolatedWorkerIds.has(id))
   ) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-shared`
+    // Keeps login-shell code out of the journal workers, which load worker-shared near their size limit.
+    return normalizedId.includes('/src/main/shell-environment/')
+      ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
+      : `${UNPACKED_CHUNK_PREFIX}worker-shared`
   }
-  if (sets.sessionScannerIds.has(id) && sets.daemonIds.has(id)) {
+  if (
+    sets.sessionScannerIds.has(id) &&
+    (sets.daemonIds.has(id) || isDaemonScannerLeaf(normalizedId))
+  ) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
   }
   if (sets.sessionScannerIds.has(id) && sets.zodFreeWorkerIds.has(id)) {
@@ -121,7 +138,8 @@ export function classifyMainBuildModule(
     if (isMainStatic || sets.zodIsolatedStaticIds.has(id)) {
       return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
     }
-    return isDesktopStatic
+    // One module the SQLite reader worker shares would otherwise load all of session-scanner there.
+    return isDesktopStatic || sets.zodLightWorkerIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`
       : `${UNPACKED_CHUNK_PREFIX}session-scanner`
   }
@@ -171,6 +189,14 @@ export function classifyMainBuildModule(
     return sets.nonDaemonIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
       : `${UNPACKED_CHUNK_PREFIX}daemon`
+  }
+  if (sets.pluginHostStaticIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}plugin-host-zod`
+  }
+  if (sets.pluginHostStaticIds.has(id)) {
+    return isMainStatic
+      ? `${UNPACKED_CHUNK_PREFIX}plugin-host-startup`
+      : `${UNPACKED_CHUNK_PREFIX}plugin-host`
   }
   if (sets.cliIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`

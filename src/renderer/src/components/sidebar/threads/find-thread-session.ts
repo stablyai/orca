@@ -93,6 +93,7 @@ export async function findThreadSession(
           ? { unlimited: true }
           : { limit: depth === 'recent' ? 64 : DEFAULT_AI_VAULT_SCAN_LIMIT }),
         ...(depth === 'workspace' && scopePaths.length ? { scopePaths } : {}),
+        includeArchived: true,
         wake: true,
         requestToken
       })

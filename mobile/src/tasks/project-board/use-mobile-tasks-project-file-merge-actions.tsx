@@ -1,62 +1,26 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
-import { requireGitHubTaskTarget, sameGitHubTask } from '../item-detail/github-task-identity'
-import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
-import type { ProjectReviewCheckActionsModel } from './use-mobile-tasks-project-review-check-actions'
+import type { ProjectRowEditorsModel } from './use-project-row-editors'
 import { useCallback } from 'react'
 import type { DetailComment, GitHubDetailFile } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
-import type { HostedReviewMergeMethod, TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { HostedReviewMergeMethod } from '../mobile-tasks-project-workspace-types'
 import { projectRowGitHubRepository } from '../item-detail/mobile-tasks-item-mapping'
 import {
-  githubIssueUpdate,
   githubPullRequestFileContentsRead,
-  githubPullRequestMerge,
-  githubPullRequestStateUpdate
+  githubPullRequestMerge
 } from '../item-detail/mobile-task-item-state-operations'
 import { githubReviewCommentWrite } from '../item-detail/mobile-task-item-comment-operations'
 import { deleteDraftIfUnchanged } from '../item-detail/task-draft-rows'
+import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
-export type ProjectFileMergeActionsInput = Pick<
-  ProjectReviewCheckActionsModel,
-  | 'claimPublication'
-  | 'actionItem'
-  | 'detailPayload'
-  | 'activeGitHubProjectHost'
-  | 'client'
-  | 'expandedPrFilePath'
-  | 'findProjectRowRepo'
-  | 'captureTaskListRefresh'
-  | 'isProjectRowOpen'
-  | 'patchOpenProjectRowDetail'
-  | 'prFileCommentDrafts'
-  | 'prFileContents'
-  | 'projectMutating'
-  | 'projectRowDetail'
-  | 'reportProjectRowError'
-  | 'setActionItem'
-  | 'setError'
-  | 'setExpandedPrFilePath'
-  | 'setGithubProjectTable'
-  | 'tryBeginMutation'
-  | 'setPrFileCommentDrafts'
-  | 'setPrFileContents'
-  | 'beginFileLoad'
-  | 'setProjectMutating'
-  | 'setProjectRowDetailError'
-  | 'setProjectRowItem'
->
-
-export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileMergeActionsInput>(
-  model: Model
-) {
+export function useMobileTasksProjectFileMergeActions(model: ProjectRowEditorsModel) {
   const {
     claimPublication,
     activeGitHubProjectHost,
     client,
     expandedPrFilePath,
     findProjectRowRepo,
-    captureTaskListRefresh,
     isProjectRowOpen,
     patchOpenProjectRowDetail,
     prFileCommentDrafts,
@@ -64,11 +28,8 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     projectMutating,
     projectRowDetail,
     reportProjectRowError,
-    setActionItem,
-    setError,
     setExpandedPrFilePath,
     setGithubProjectTable,
-    tryBeginMutation,
     setPrFileCommentDrafts,
     setPrFileContents,
     beginFileLoad,
@@ -76,6 +37,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     setProjectRowDetailError,
     setProjectRowItem
   } = model
+  const captureProjectBoardTaskSync = useProjectBoardTaskSync(model)
   const loadProjectGitHubFileContents = useCallback(
     async (row: GitHubProjectRow, file: GitHubDetailFile): Promise<void> => {
       const repo = findProjectRowRepo(row)
@@ -187,6 +149,8 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
       }
       setProjectMutating(true)
       setProjectRowDetailError('')
+      const commentFailedCopy = () =>
+        translate('tasks.itemActions.addReviewCommentFailed', 'Failed to add review comment')
       try {
         const reply = await githubReviewCommentWrite.request(
           client,
@@ -203,10 +167,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         )
         const result = githubReviewCommentWrite.interpret(reply)
         if (result.ok === false) {
-          throw new Error(
-            result.error ??
-              translate('tasks.itemActions.addReviewCommentFailed', 'Failed to add review comment')
-          )
+          throw new Error(result.error ?? commentFailedCopy())
         }
         const comment: DetailComment = result.comment ?? {
           id: `local-${Date.now()}`,
@@ -225,12 +186,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         }))
       } catch (err) {
         triggerError()
-        reportProjectRowError(
-          row,
-          err instanceof Error
-            ? err.message
-            : translate('tasks.itemActions.addReviewCommentFailed', 'Failed to add review comment')
-        )
+        reportProjectRowError(row, err instanceof Error ? err.message : commentFailedCopy())
       } finally {
         setProjectMutating(false)
       }
@@ -246,22 +202,28 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
   )
 
   const mergeProjectGitHubPullRequest = useCallback(
-    async (row: GitHubProjectRow, method: HostedReviewMergeMethod): Promise<void> => {
+    async (
+      row: GitHubProjectRow,
+      method: HostedReviewMergeMethod,
+      expectedHeadSha: string | undefined
+    ): Promise<void> => {
       const repo = findProjectRowRepo(row)
       if (
         !client ||
         projectMutating ||
         row.itemType !== 'PULL_REQUEST' ||
         !repo ||
-        !row.content.number
+        !row.content.number ||
+        row.content.state === 'CLOSED' ||
+        row.content.state === 'MERGED'
       ) {
         return
       }
-      if (row.content.state === 'CLOSED' || row.content.state === 'MERGED') {
-        return
-      }
+      const syncTaskLists = captureProjectBoardTaskSync()
       setProjectMutating(true)
       setProjectRowDetailError('')
+      const mergeFailedCopy = () =>
+        translate('tasks.projectBoard.mergePullRequestFailed', 'Failed to merge pull request')
       try {
         const reply = await githubPullRequestMerge.request(
           client,
@@ -270,133 +232,47 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
             prNumber: row.content.number,
             prRepo: projectRowGitHubRepository(row, activeGitHubProjectHost),
             method,
-            expectedHeadSha:
-              projectRowDetail?.provider === 'github' ? projectRowDetail.headSha : undefined
+            expectedHeadSha
           },
           { timeoutMs: 60_000 }
         )
         const result = githubPullRequestMerge.interpret(reply)
         if (result.ok === false) {
-          throw new Error(
-            result.error ??
-              translate('tasks.projectBoard.mergePullRequestFailed', 'Failed to merge pull request')
-          )
+          throw new Error(result.error ?? mergeFailedCopy())
         }
         triggerSuccess()
-        setProjectRowItem((current) =>
-          current?.id === row.id
-            ? { ...current, content: { ...current.content, state: 'MERGED' } }
-            : current
-        )
+        const task = projectRowTaskItem(row, repo, 'pr', activeGitHubProjectHost)
+        const queued = result.queued === true
+        syncTaskLists(queued ? { mutatedItem: task } : { removed: task, mutatedItem: task })
+        if (queued) {
+          return
+        }
+        const markMerged = (candidate: GitHubProjectRow): GitHubProjectRow =>
+          candidate.id === row.id
+            ? { ...candidate, content: { ...candidate.content, state: 'MERGED' } }
+            : candidate
+        setProjectRowItem((current) => (current ? markMerged(current) : current))
         setGithubProjectTable((table) =>
-          table
-            ? {
-                ...table,
-                rows: table.rows.map((candidate) =>
-                  candidate.id === row.id
-                    ? { ...candidate, content: { ...candidate.content, state: 'MERGED' } }
-                    : candidate
-                )
-              }
-            : table
+          table ? { ...table, rows: table.rows.map(markMerged) } : table
         )
       } catch (err) {
         triggerError()
-        reportProjectRowError(
-          row,
-          err instanceof Error
-            ? err.message
-            : translate('tasks.projectBoard.mergePullRequestFailed', 'Failed to merge pull request')
-        )
+        reportProjectRowError(row, err instanceof Error ? err.message : mergeFailedCopy())
       } finally {
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating, projectRowDetail]
-  )
-
-  const toggleGitHubStatus = useCallback(
-    async (item: Extract<TaskItem, { provider: 'github' }>): Promise<void> => {
-      if (!client || item.source.state === 'merged') {
-        return
-      }
-      const finish = tryBeginMutation()
-      if (!finish) {
-        return
-      }
-      const refreshList = captureTaskListRefresh()
-      setError('')
-      const nextState = item.source.state === 'closed' ? 'open' : 'closed'
-      const isCurrent = claimPublication(item)
-      try {
-        const target = requireGitHubTaskTarget(item.source)
-        const updated =
-          item.source.type === 'issue'
-            ? githubIssueUpdate.interpret(
-                await withGitHubTargetOperation({
-                  client,
-                  params: { repo: `id:${item.source.repoId}` },
-                  ownerRepo: target.repository,
-                  issueTarget: target,
-                  send: (selected, exact, options) =>
-                    githubIssueUpdate.request(
-                      selected,
-                      {
-                        repo: `id:${item.source.repoId}`,
-                        number: item.source.number,
-                        updates: { state: nextState },
-                        ...exact
-                      },
-                      options
-                    )
-                })
-              )
-            : githubPullRequestStateUpdate.interpret(
-                await githubPullRequestStateUpdate.request(client, {
-                  repo: `id:${item.source.repoId}`,
-                  prNumber: item.source.number,
-                  prRepo: target.repository,
-                  updates: { state: nextState }
-                })
-              )
-        if (updated.ok === false) {
-          throw new Error(
-            updated.error ??
-              translate(
-                'tasks.projectBoard.updateGitHubStatusFailed',
-                'Failed to update GitHub status'
-              )
-          )
-        }
-        refreshList()
-        if (!isCurrent()) {
-          return
-        }
-        setActionItem((current) => (sameGitHubTask(current, item) ? null : current))
-      } catch (err) {
-        if (!isCurrent()) {
-          return
-        }
-        triggerError()
-        setError(
-          err instanceof Error
-            ? err.message
-            : translate('tasks.projectBoard.updateStatusFailed', 'Failed to update status')
-        )
-      } finally {
-        finish()
-      }
-    },
-    [claimPublication, client, captureTaskListRefresh, tryBeginMutation]
+    [
+      activeGitHubProjectHost,
+      captureProjectBoardTaskSync,
+      client,
+      findProjectRowRepo,
+      projectMutating
+    ]
   )
   return {
-    ...model,
     toggleProjectGitHubFileExpansion,
     addProjectGitHubFileReviewComment,
-    mergeProjectGitHubPullRequest,
-    toggleGitHubStatus
+    mergeProjectGitHubPullRequest
   }
 }
-
-export type ProjectFileMergeActionsModel = ProjectReviewCheckActionsModel &
-  ReturnType<typeof useMobileTasksProjectFileMergeActions>

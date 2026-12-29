@@ -3,7 +3,7 @@
 // zero unprompted GitHub recheck RPCs across N and 10N pull requests over time.
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, it, vi } from 'vitest'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'

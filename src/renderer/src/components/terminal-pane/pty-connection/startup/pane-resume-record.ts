@@ -3,6 +3,7 @@ import {
   type SleepingAgentSessionRecord
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { ColdRestoreAgentResumeStartup, PendingStartupCommand } from './fresh-spawn-types'
 
 export function isColdRestoreStartup(
@@ -19,7 +20,7 @@ export function isColdRestoreStartup(
 
 /** Keeps an existing pane resumable until the agent reports its identity again. */
 export function paneResumeRecord(
-  session: ConnectPanePtySession,
+  session: PaneSessionBase & Pick<ConnectPanePtySession, 'paneStartup'>,
   startupOverride: PendingStartupCommand | null | undefined
 ): SleepingAgentSessionRecord | null {
   const coldRestore = isColdRestoreStartup(startupOverride) ? startupOverride : null
@@ -44,6 +45,20 @@ export function paneResumeRecord(
     updatedAt: now,
     ...(launchConfig ? { launchConfig } : {}),
     // Quit origin preserves unfinished existing-pane records during sweeps; completed live bookmarks are passive history.
+    origin: 'quit',
+    restoreOnTabOpenOnly: true
+  }
+}
+
+/** Main holds records only for panes it lists, so a swept record moves to its fresh tab's pane. */
+export function sweptRecordInPane(
+  session: PaneSessionBase,
+  swept: SleepingAgentSessionRecord
+): SleepingAgentSessionRecord {
+  return {
+    ...swept,
+    paneKey: session.cacheKey,
+    tabId: session.deps.tabId,
     origin: 'quit',
     restoreOnTabOpenOnly: true
   }

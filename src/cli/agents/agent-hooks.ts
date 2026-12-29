@@ -1,15 +1,16 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { join } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { ensureCliAppEnvironment } from '../runtime/profile/cli-app-environment'
-import type { AgentHooksStatusResult } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { AgentHooksStatusResult } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '#shared/orca-profiles/orca-profiles'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
 import { formatAgentHookCommandResult, type AgentHookCommandResult } from './agent-hooks-format'
 
@@ -128,9 +129,7 @@ async function readRunningRuntimeHooksEnabled(client: RuntimeClient): Promise<bo
   if (!(await client.getOfflineRuntimeAdmission()).reachable) {
     return null
   }
-  const response = await client.call<{
-    settings: Pick<GlobalSettings, 'agentStatusHooksEnabled'>
-  }>('settings.get')
+  const response = await client.call('settings.get')
   return response.result.settings.agentStatusHooksEnabled !== false
 }
 
@@ -190,9 +189,9 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
     if (client.isRemote) {
       let response: RuntimeRpcSuccess<AgentHooksStatusResult>
       try {
-        response = await client.call<AgentHooksStatusResult>('agentHooks.status')
+        response = await client.call('agentHooks.status')
       } catch (error) {
-        if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_313)) {
           throw new RuntimeClientError(
             'incompatible_runtime',
             'This Orca server does not report agent hook status yet. Update the server and try again.'
@@ -216,7 +215,7 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
     const settingsPath = await getSettingsPath()
     if ((await client.getOfflineRuntimeAdmission()).reachable) {
       try {
-        const response = await client.call<AgentHooksStatusResult>('agentHooks.status')
+        const response = await client.call('agentHooks.status')
         const result: AgentHookCommandResult = {
           enabled: response.result.enabled,
           settingsPath,
@@ -230,7 +229,7 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
         return
       } catch (error) {
         // Older local runtimes predate `agentHooks.status`; fall back to local-only reporting.
-        if (!(error instanceof RuntimeClientError && error.code === 'method_not_found')) {
+        if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_313)) {
           throw error
         }
       }

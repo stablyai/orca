@@ -5,6 +5,7 @@ import {
   sshHostServerSetupRemedy,
   type SshHostServerSetupRemedy
 } from '../../../shared/remote-runtime/ssh/ssh-host-server-setup-remedy'
+import { SSH_HOST_UNMOVED_PROJECTS_MESSAGE } from '../../providers/ssh-host-not-served-error'
 
 type UnservedDecision = Extract<HostServerOnConnectResult, { route: 'unserved' }>
 
@@ -32,6 +33,8 @@ const HELD_MOVE_MESSAGE =
 
 // Host-fixable reasons carry their own remedy; others fall back to the unsupported-version line.
 const UNAVAILABLE_MESSAGES: Record<string, string> = {
+  runtime_missing_library:
+    'This host is missing a system library that Orca’s server needs, usually libstdc++. Install it on the host (Alpine: apk add libstdc++; Debian or Ubuntu: apt install libstdc++6), then connect again.',
   runtime_noexec:
     'This host doesn’t allow running programs from ~/.orca-remote, so Orca can’t start its server there. This usually means the home folder is mounted with noexec. Ask the host’s administrator to allow running programs there, then connect again.',
   windows_build_unsupported:
@@ -79,7 +82,7 @@ export function unservedHostServerMessage(decision: UnservedDecision): string {
     case 'refused':
       return decision.detail ?? 'Orca couldn’t set up its server on this host.'
     case 'source_changed':
-      return 'This computer has projects or folders for this host that its Orca server doesn’t have yet, often added by an older version of Orca. Move them to this host’s Orca server in SSH Hosts settings to continue.'
+      return SSH_HOST_UNMOVED_PROJECTS_MESSAGE
     case 'deferred':
     case 'failed':
       if (decision.contactLost) {

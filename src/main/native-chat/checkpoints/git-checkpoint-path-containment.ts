@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { checkpointWslDistro } from './git-checkpoint-env'
 
 const WINDOWS_UNSAFE_WSL_PUNCTUATION = /[\\:*?"<>|]/
@@ -13,6 +13,9 @@ export function toHostFsPath(filePath: string, wslDistro: string | undefined): s
     ? toWindowsWslUncPath(filePath, wslDistro)
     : filePath
 }
+
+/** Where a host path lies in a distro. Null elsewhere, also for a drive letter that leads into one. */
+export const distroPathOf = (hostPath: string) => parseWslUncPath(hostPath)
 
 function hasUnsafeWslCodeUnit(value: string): boolean {
   for (let i = 0; i < value.length; i++) {

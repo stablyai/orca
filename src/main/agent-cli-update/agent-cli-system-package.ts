@@ -5,8 +5,8 @@ import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
 
 export type SystemPackage = {
@@ -95,10 +95,13 @@ export const SYSTEM_PACKAGE_MANAGERS: Record<'pacman' | 'apt' | 'dnf' | 'apk', M
         const heading = /^ {2}(\S+):$/.exec(line)
         if (heading) {
           version = cliVersion(heading[1])
-        } else if (version && /^ {4}[^\s@]/.test(line) && !line.includes('lib/apk/db/installed')) {
-          if (!candidateVersion || compareAppVersions(version, candidateVersion) > 0) {
-            candidateVersion = version
-          }
+        } else if (
+          version &&
+          /^ {4}[^\s@]/.test(line) &&
+          !line.includes('lib/apk/db/installed') &&
+          (!candidateVersion || compareAppVersions(version, candidateVersion) > 0)
+        ) {
+          candidateVersion = version
         }
       }
       return { candidateVersion }

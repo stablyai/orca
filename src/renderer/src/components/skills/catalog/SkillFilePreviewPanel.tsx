@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { SkillFileTree } from './SkillFileTree'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { SkillFilePreview } from '../../../../../shared/skills/discovery/skills'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { SkillFilePreview } from '#shared/skills/discovery/skills'
 
 export function SkillFilePreviewPanel({
   skillId,
@@ -18,7 +18,7 @@ export function SkillFilePreviewPanel({
   const [content, setContent] = useState<string | null>()
   useEffect(() => {
     const controller = new AbortController()
-    void callRuntimeRpc<SkillFilePreview>(
+    void callRuntimeRpc(
       target,
       'skills.previewFile',
       { skillId, relativePath: selected },
