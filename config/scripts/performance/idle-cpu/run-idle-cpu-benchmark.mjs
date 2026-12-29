@@ -335,7 +335,7 @@ async function main() {
     args: launchArgs(mainPath, options.headful),
     env: {
       ...cleanEnv,
-      ...detachedDesktopSession(cleanEnv, userDataDir),
+      ...detachedDesktopSession(cleanEnv),
       NODE_ENV: 'development',
       ORCA_E2E_USER_DATA_DIR: userDataDir,
       HOME: isolatedHome,

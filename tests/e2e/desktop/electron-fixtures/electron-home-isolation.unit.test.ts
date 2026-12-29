@@ -38,10 +38,9 @@ it.skipIf(process.platform === 'win32')(
     expect(isolatedHome).toBe(join(root, 'profile', 'home'))
     expect(env.XDG_DATA_HOME).toBeUndefined()
     if (process.platform === 'linux') {
-      expect(env.XDG_RUNTIME_DIR).toBe(join(root, 'profile', 'xdg-runtime'))
-      expect(env.DBUS_SESSION_BUS_ADDRESS).toBe(
-        `unix:path=${join(root, 'profile', 'xdg-runtime')}/no-session-bus`
-      )
+      // Not in the profile either: another app may still use the display cookie in here.
+      expect(env.XDG_RUNTIME_DIR).toBe(join(tmpdir(), `orca-test-runtime-${process.getuid!()}`))
+      expect(env.DBUS_SESSION_BUS_ADDRESS).toBe(`unix:path=${env.XDG_RUNTIME_DIR}/no-session-bus`)
     }
     const run = (path: string, setup = ''): string =>
       execFileSync('/bin/sh', ['-c', `${setup}claude; machine-tool; command -v agy || echo none`], {

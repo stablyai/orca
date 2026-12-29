@@ -17,7 +17,7 @@ writeLabProfile(launch)
 const realHome = homedir()
 const agentsDir = path.dirname(launch.commands.claude)
 Object.assign(process.env, {
-  ...detachedDesktopSession(process.env, launch.home),
+  ...detachedDesktopSession(process.env),
   PATH: (process.env.PATH ?? '')
     .split(path.delimiter)
     .filter((folder) => folder === agentsDir || !folder.startsWith(realHome + path.sep))

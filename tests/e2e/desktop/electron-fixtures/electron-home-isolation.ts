@@ -101,7 +101,7 @@ export function createElectronHomeIsolation({
 
   const requestedEnv: Record<string, string> = {
     ...stripAmbientHomeAndCodexEnv(inheritedEnv),
-    ...detachedDesktopSession(inheritedEnv, userDataDir),
+    ...detachedDesktopSession(inheritedEnv),
     ...Object.fromEntries(definedEnvEntries(launchEnv)),
     ...extraEnv
   }

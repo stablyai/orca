@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -30,6 +31,15 @@ function hasAgentProgram(dir: string): boolean {
   return [...AGENT_PROGRAMS].some((name) => existsSync(path.join(dir, name)))
 }
 
+/** Programs can run from a folder that may not be listed; its links then stay empty. */
+function listIfReadable(dir: string): string[] {
+  try {
+    return readdirSync(dir)
+  } catch {
+    return []
+  }
+}
+
 function quoteSh(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`
 }
@@ -52,10 +62,13 @@ export function hideInheritedAgentPrograms(args: {
       continue
     }
     const realDir = realpathSync(dir)
-    const linkDir = path.join(linkRoot, realDir.replaceAll(path.sep, '_'))
+    const linkDir = path.join(
+      linkRoot,
+      createHash('sha256').update(realDir).digest('hex').slice(0, 16)
+    )
     if (!existsSync(linkDir)) {
       mkdirSync(linkDir, { recursive: true })
-      for (const name of readdirSync(realDir)) {
+      for (const name of listIfReadable(realDir)) {
         if (!AGENT_PROGRAMS.has(name)) {
           symlinkSync(path.join(realDir, name), path.join(linkDir, name))
         }
