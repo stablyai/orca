@@ -76,7 +76,7 @@ export function resetWriteQueue(scope: TerminalDocumentScope) {
     runtime.offset = 0
     runtime.frameStart = null
   }
-  scope.replayingLinks = false
+  scope.replayResizes = undefined
   scope.writeQueue = []
   scope.writeQueueHead = 0
 }

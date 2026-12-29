@@ -85,7 +85,7 @@ export type TerminalDocumentState = {
   writeQueue: TerminalWriteQueueEntry[]
   writeQueueHead: number
   writesDraining: boolean
-  replayingLinks?: boolean
+  replayResizes?: Set<() => void>
   afterDrainCallbacks: (() => void)[]
   ready: boolean
   smoothScrollOffsetY: number

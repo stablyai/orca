@@ -189,12 +189,13 @@ export function init(
   }
   if (typeof replayData === 'string' && replayData.length > 0) {
     // Do not reset the pen after replay; later live output continues the host TUI’s attributes.
-    const replay = enqueueWrite(scope, ESC + '[0m' + replayData)
+    const replay = enqueueWrite(scope, `${ESC}[0m${replayData}`)
     if (isTerminalOscLinkRanges(nextOscLinks) && nextOscLinks.length > 0) {
       // Live writes queued before ready can already replace the snapshot's labels.
       const { cols: sourceCols, rows: sourceRows } = nextTerm
       const sourceScrollback = nextTerm.options.scrollback
-      scope.replayingLinks = true
+      const resizes = new Set<() => void>()
+      scope.replayResizes = resizes
       enqueueWriteBoundary(scope, () => {
         // Optional xterm internals must never stall ready or live write acknowledgements.
         try {
@@ -241,7 +242,9 @@ export function init(
             resized || possiblyTrimmed ? validate : undefined
           )
         } catch {}
-        scope.replayingLinks = false
+        if (resizes.size === 0) {
+          scope.replayResizes = undefined
+        }
       })
     }
   }

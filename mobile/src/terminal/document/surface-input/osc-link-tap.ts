@@ -2,6 +2,7 @@ import { viewportToCell } from '../viewport/viewport-cell'
 import type { TerminalDocumentScope } from '../document-scope'
 import type {
   LegacyLink,
+  TerminalDocumentBuffer,
   TerminalDocumentCell,
   TerminalDocumentLine,
   TerminalDocumentTerminal,
@@ -48,6 +49,25 @@ function movedLinkIsIntact(line: TerminalDocumentLine, link: LegacyLink, start: 
   return true
 }
 
+// A wide glyph owns its second column and can leave a padding cell just before a wrap.
+function wideGlyphAtBlank(
+  term: TerminalDocumentTerminal,
+  line: TerminalDocumentLine,
+  { row, col }: { row: number; col: number },
+  width: number | undefined
+): TerminalDocumentCell | undefined {
+  if (width === 0 && col > 0) {
+    return line.getCell?.(col - 1)
+  }
+  // Alternate-screen lines can keep their old length after the grid narrows.
+  const buffer = term.buffer.active
+  if (width === 1 && col === term.cols - 1 && row + 1 < buffer.length) {
+    const next = buffer.getLine(row + 1)
+    return next?.isWrapped ? next.getCell?.(0) : undefined
+  }
+  return undefined
+}
+
 export function oscLinkAtViewportPoint(
   scope: TerminalDocumentScope,
   clientX: number,
@@ -58,12 +78,21 @@ export function oscLinkAtViewportPoint(
     if (!cell) {
       return null
     }
-    const line = scope.term!.buffer.active.getLine(cell.row)
+    const term = scope.term!
+    const line = term.buffer.active.getLine(cell.row)
     if (!line) {
       return null
     }
-    const attrs = line.getCell?.(cell.col)?.extended
+    const hit = line.getCell?.(cell.col)
+    const attrs = hit?.extended
     if (attrs?.urlId) {
+      // An insert can detach a wide glyph's second column without clearing its link.
+      if (hit?.getChars?.() === '') {
+        const lead = wideGlyphAtBlank(term, line, cell, hit.getWidth?.())
+        if (lead?.getWidth?.() !== 2 || lead.extended?.urlId !== attrs.urlId) {
+          return null
+        }
+      }
       const uri = attrs.urlData?.uri ?? oscLinkService(scope)?.getLinkData?.(attrs.urlId)?.uri
       return terminalOscLinkTarget(uri)
     }
@@ -142,6 +171,50 @@ function printNumber(cell: TerminalDocumentCell | undefined): number {
   return cell?.isFgRGB?.() && cell.getChars?.() ? (cell.getFgColor?.() ?? 0) : 0
 }
 
+function indexPrintPositions(
+  buffer: TerminalDocumentBuffer,
+  cols: number,
+  count: number,
+  scratch: TerminalDocumentCell | undefined
+): Int32Array {
+  // One-based positions, with zero for missing and -1 for ambiguous prints.
+  const positions = new Int32Array(count + 1)
+  for (let row = 0; row < buffer.length; row++) {
+    const line = buffer.getLine(row)
+    if (!line?.getCell) {
+      continue
+    }
+    for (let col = 0; col < cols; col++) {
+      const id = printNumber(line.getCell(col, scratch))
+      if (id && id <= count) {
+        positions[id] = positions[id] ? -1 : row * cols + col + 1
+      }
+    }
+  }
+  return positions
+}
+
+function matchesProjectedCell(
+  source: TerminalDocumentCell | undefined,
+  target: TerminalDocumentCell | undefined,
+  live: TerminalDocumentCell | undefined,
+  positions: Int32Array,
+  position: number
+): boolean {
+  if (!source || !target || !live || (source.extended?.urlId && !live.extended?.urlId)) {
+    return false
+  }
+  const chars = source.getChars?.()
+  const width = source.getWidth?.()
+  return (
+    chars === target.getChars?.() &&
+    chars === live.getChars?.() &&
+    width === target.getWidth?.() &&
+    width === live.getWidth?.() &&
+    (!chars || positions[printNumber(source)] === position)
+  )
+}
+
 // A resized replay can move an "Open" onto a different "Open". Follow the original print.
 export function matchingLegacyLinks(
   source: TerminalDocumentTerminal,
@@ -167,22 +240,8 @@ export function matchingLegacyLinks(
     return []
   }
 
-  // One-based positions, with zero for missing and -1 for ambiguous prints.
-  const positions = new Int32Array(count + 1)
   const resizedCell = after.getNullCell?.()
-  for (let row = 0; row < after.length; row++) {
-    const line = after.getLine(row)
-    if (!line?.getCell) {
-      continue
-    }
-    for (let col = 0; col < term.cols; col++) {
-      const id = printNumber(line.getCell(col, resizedCell))
-      if (id && id <= count) {
-        positions[id] = positions[id] ? -1 : row * term.cols + col + 1
-      }
-    }
-  }
-
+  const positions = indexPrintPositions(after, term.cols, count, resizedCell)
   const originalCell = before.getNullCell?.()
   const liveCell = live.getNullCell?.()
   const matches: TerminalOscLinkRange[] = []
@@ -218,18 +277,7 @@ export function matchingLegacyLinks(
       const a = from.getCell(link.startCol + i, originalCell)
       const b = to.getCell(startCol + i, resizedCell)
       const cell = line.getCell(startCol + i, liveCell)
-      if (!a || !b || !cell || (a.extended?.urlId && !cell.extended?.urlId)) {
-        break
-      }
-      const chars = a.getChars?.()
-      const cellWidth = a.getWidth?.()
-      if (
-        chars !== b.getChars?.() ||
-        chars !== cell.getChars?.() ||
-        cellWidth !== b.getWidth?.() ||
-        cellWidth !== cell.getWidth?.() ||
-        (chars && positions[printNumber(a)] !== index + i + 1)
-      ) {
+      if (!matchesProjectedCell(a, b, cell, positions, index + i + 1)) {
         break
       }
     }

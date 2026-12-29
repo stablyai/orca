@@ -17,13 +17,13 @@ export function applyTerminalHostSettings(
   ) {
     return
   }
-  const previous = scope.scrollbackRows
   scope.scrollbackRows = scrollbackRows
   // A full buffer keeps its size until the next init: under a full-screen program a smaller scrollback
   // drops normal-screen rows unseen, since only the active screen's onTrim is observed.
   const term = scope.term
   if (term) {
-    const limit = Math.min(previous, scrollbackRows) + (term.rows || 0)
+    // A previous request may have been deferred. Only the applied limit tells us if rows were trimmed.
+    const limit = Math.min(term.options.scrollback, scrollbackRows) + (term.rows || 0)
     const heldRows = term.buffer.normal?.length ?? term.buffer.active.length
     if (heldRows >= limit) {
       return

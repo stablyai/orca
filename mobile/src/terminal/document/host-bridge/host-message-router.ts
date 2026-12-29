@@ -61,15 +61,30 @@ function holdHostFrame(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
 
 // Keep the grid stable across snapshot slices, and drain earlier live output first.
 function afterLinkReplay(scope: TerminalDocumentScope, apply: () => void) {
-  if (scope.ready && scope.replayingLinks) {
-    scope.term?._core?._writeBuffer?.flushSyncAttempt?.()
-    // A synchronous callback can run between xterm parsing a slice and the pump queuing the next.
-    if (scope.replayingLinks) {
-      enqueueWriteBoundary(scope, apply)
-      return
-    }
+  const resizes = scope.replayResizes
+  if (!scope.ready || !resizes) {
+    apply()
+    return
   }
-  apply()
+  resizes.add(apply)
+  enqueueWriteBoundary(scope, () => {
+    resizes.delete(apply)
+    if (resizes.size === 0) {
+      scope.replayResizes = undefined
+    }
+    // Let init report ready first when no later output needs this grid yet.
+    if (scope.writeQueueHead === scope.writeQueue.length) {
+      const generation = scope.terminalGeneration
+      scope.afterDrainCallbacks.push(() => {
+        if (generation === scope.terminalGeneration) {
+          apply()
+        }
+      })
+    } else {
+      apply()
+    }
+  })
+  scope.term?._core?._writeBuffer?.flushSyncAttempt?.()
 }
 
 export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
@@ -143,6 +158,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     setDocumentPredictiveInitReplaying(scope, false)
     resetDocumentPredictiveEcho(scope)
     scope.pendingReplayScrollAnchorRows = null
+    const resizes = scope.replayResizes
     scope.terminalGeneration++
     resetWriteQueue(scope)
     resumeTerminalDataReplyAuthority(scope)
@@ -155,6 +171,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     scope.sgrMouseMode = false
     scope.sgrMousePixelsMode = false
     if (scope.term) {
+      // Clear drops queued text but keeps the grid the host already selected.
+      resizes?.forEach((apply) => apply())
       scope.term.clear()
       scope.term.reset()
     }
