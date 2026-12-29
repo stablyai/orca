@@ -7,6 +7,7 @@ import {
   joinWorktreePath
 } from './import-path-resolver'
 import { GRAMMAR_SPECS, type TreeSitterGrammarId } from './language-grammar-registry'
+import { scanSameFileDefinitions } from './same-file-definition-scan'
 import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions,
@@ -125,6 +126,34 @@ describe('tree-sitter definition queries', () => {
       expect(sites, `grammar ${spec.id}`).toHaveLength(1)
       expect(sites[0]?.line, `grammar ${spec.id}`).toBe(fixture.expectedLine)
     }
+  })
+
+  it('resolves C# local functions only for unqualified uses in their own scope', async () => {
+    const source = `app.MapGet("/health", GetHealth);
+static string GetHealth() => "ok";
+class Service {
+  void Run(Validator validator) {
+    Validate<int>(1);
+    validator.Validate(1);
+    validator?.Validate(1);
+    void Validate<T>(T value) {}
+    Action<Action> invoke = Validate => Validate();
+  }
+  void Other() { Validate(1); GetHealth(); }
+}`
+    const lines = async (line: number, name: string) => {
+      const column = source.split('\n')[line - 1].lastIndexOf(name) + 1
+      const { sites } = await scanSameFileDefinitions('csharp', source, name, line, column)
+      return sites.map((site) => site.line)
+    }
+    expect(await lines(1, 'GetHealth')).toEqual([2])
+    expect(await lines(5, 'Validate')).toEqual([8])
+    expect(await lines(6, 'Validate')).toEqual([])
+    expect(await lines(7, 'Validate')).toEqual([])
+    expect(await lines(9, 'Validate')).toEqual([])
+    expect(await lines(11, 'Validate')).toEqual([])
+    expect(await lines(11, 'GetHealth')).toEqual([])
+    expect(await findDefinitionsInText('csharp', source, 'Validate')).toEqual([])
   })
 
   it('finds C++ functions and classes defined under a nested qualified name', async () => {

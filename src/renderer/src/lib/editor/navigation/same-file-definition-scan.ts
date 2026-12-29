@@ -131,11 +131,18 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const captures = collectSymbolCaptures(tree, grammar, symbolName, lineNumber)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
       if (!captures) {
         return unavailable
       }
       const { importNodes } = captures
+      if (!moduleScopeOnly && captures.localFunctions?.length) {
+        const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+        const local = findCSharpLocalFunction(user, captures.localFunctions)
+        if (local) {
+          return { sites: [nodeToSite(local)], importStatementsText: null }
+        }
+      }
       // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =
         grammarId === 'cpp' &&
@@ -194,6 +201,52 @@ export async function scanSameFileDefinitions(
     },
     unavailable
   )
+}
+
+/** Only a bare call or method group argument can match here, never `obj.Run()` or `obj?.Run()`. */
+function findCSharpLocalFunction(user: Node | null, names: Node[]): Node | null {
+  if (user?.type !== 'identifier') {
+    return null
+  }
+  const reference = user.parent?.type === 'generic_name' ? user.parent : user
+  const parent = reference.parent
+  if (
+    parent?.type !== 'invocation_expression' &&
+    !(parent?.type === 'argument' && parent.childForFieldName('name')?.id !== reference.id)
+  ) {
+    return null
+  }
+
+  const byBlock = new Map<number, Node>()
+  let topLevel: Node | null = null
+  for (const name of names) {
+    const owner = name.parent?.parent
+    if (owner?.type === 'block') {
+      byBlock.set(owner.id, name)
+    } else if (owner?.type === 'global_statement') {
+      topLevel = name
+    }
+  }
+  for (let scope = parent.parent; scope; scope = scope.parent) {
+    const local = byBlock.get(scope.id)
+    if (local) {
+      return local
+    }
+    // Top-level statements share a scope that does not extend into types in the same file.
+    if (scope.type === 'global_statement') {
+      return topLevel
+    }
+    if (scope.type === 'lambda_expression' || scope.type === 'local_function_statement') {
+      const params = scope.childForFieldName('parameters')
+      if (
+        params?.text === user.text ||
+        params?.namedChildren.some((param) => param?.childForFieldName('name')?.text === user.text)
+      ) {
+        return null
+      }
+    }
+  }
+  return null
 }
 
 /** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */
