@@ -113,7 +113,8 @@ export function useMobileTasksGitlabGithubStatusActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.projectBoard.updateStatusFailed', 'Failed to update status')
+            : translate('tasks.projectBoard.updateStatusFailed', 'Failed to update status'),
+          item
         )
       } finally {
         finish()
@@ -171,7 +172,8 @@ export function useMobileTasksGitlabGithubStatusActions<
               : translate(
                   'tasks.itemActions.updateGitLabItemFailed',
                   'Failed to update GitLab item'
-                )
+                ),
+            item
           )
         }
       } finally {
@@ -306,7 +308,8 @@ export function useMobileTasksGitlabGithubStatusActions<
             : translate(
                 'tasks.itemActions.updateGitHubIssueFailed',
                 'Failed to update GitHub issue'
-              )
+              ),
+          item
         )
       } finally {
         finish()
