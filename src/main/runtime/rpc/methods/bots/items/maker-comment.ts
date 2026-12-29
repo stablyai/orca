@@ -56,7 +56,7 @@ export async function commentAsMaker(
     ...botItemMakerCommentMail(item, writer.bot.name, text, images)
   })
   try {
-    return await runtime.botItems.store().comment(item.uid, text, writer.actor, images)
+    return await runtime.parts.bots.botItems.store().comment(item.uid, text, writer.actor, images)
   } finally {
     sent.nudge()
   }

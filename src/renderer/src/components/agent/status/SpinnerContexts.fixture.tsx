@@ -29,7 +29,7 @@ export const botStripEdge = defineFixture({
             </span>
           ))}
         </div>
-        <BotPreviewEdge direction={1} count={3} attention={0} signal="working" onPage={() => {}} />
+        <BotPreviewEdge direction={1} signals={['working', null, null]} onPage={() => {}} />
       </div>
     </div>
   )
