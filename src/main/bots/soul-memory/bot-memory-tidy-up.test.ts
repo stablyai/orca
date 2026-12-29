@@ -142,6 +142,37 @@ it('never cuts an emoji in half where a chat, the chats total, the archive or a 
     ).toBe(true)
     expect(tidyUpOpsPrompt({ ...cut, snapshot: [] }).isWellFormed()).toBe(true)
   }
+
+  const chatPrompt = tidyUpPrompt({
+    memory: '',
+    files: [],
+    skills: '',
+    today: '2026-12-29',
+    chats: [
+      ...Array.from({ length: 9 }, () => chat('x'.repeat(5_000))),
+      chat('x'.repeat(3_992)),
+      chat('Bus \u{1F68C}'),
+      chat('Train \u{1F686}')
+    ]
+  })
+  expect(chatPrompt.match(/^## Chat$/gm) ?? []).toHaveLength(10)
+
+  const topicPrompt = tidyUpPrompt({
+    memory: '',
+    files: [
+      { name: 'a', text: 'x'.repeat(3_000) },
+      { name: 'b', text: 'x'.repeat(3_000) },
+      { name: 'c', text: 'x'.repeat(3_000) },
+      { name: 'd', text: 'x'.repeat(2_999) },
+      { name: 'e', text: '\u{1F68C}hello' },
+      { name: 'f', text: '\u{1F686}world' }
+    ],
+    skills: '',
+    today: '2026-12-29',
+    chats: []
+  })
+  expect(topicPrompt).not.toContain('## memory/e.md')
+  expect(topicPrompt).not.toContain('## memory/f.md')
 })
 
 describe("Tidy-up's own skills", () => {

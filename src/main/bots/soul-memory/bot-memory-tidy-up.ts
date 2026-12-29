@@ -321,7 +321,14 @@ function chatsText(chats: readonly TidyUpChat[]): string {
     const lines = chat.lines.map(
       ({ by, text }) => `${by === 'owner' ? 'Owner' : 'You'}: ${text.replace(/\s+/g, ' ').trim()}`
     )
-    const text = sliceTailAtCodeUnitLimit(lines.join('\n'), Math.min(TIDY_UP_CHATS.chars, left))
+    const raw = lines.join('\n')
+    if (raw === '') {
+      continue
+    }
+    const text = sliceTailAtCodeUnitLimit(raw, Math.min(TIDY_UP_CHATS.chars, left))
+    if (text === '') {
+      break
+    }
     left -= text.length
     parts.push(`## Chat${chat.title ? ` "${chat.title}"` : ''}\n${text}`)
   }
@@ -339,7 +346,11 @@ export function memoryFilesText(files: readonly TidyUpMemoryFile[]): {
     if (name === TIDY_UP_ARCHIVE || left <= 0) {
       continue
     }
-    const shown = sliceAtCodeUnitLimit(text.trim(), Math.min(TIDY_UP_MEMORY_FILES.topic, left))
+    const trimmed = text.trim()
+    const shown = sliceAtCodeUnitLimit(trimmed, Math.min(TIDY_UP_MEMORY_FILES.topic, left))
+    if (trimmed !== '' && shown === '') {
+      break
+    }
     left -= shown.length
     topics.push(`## memory/${name}.md\n${shown}`)
   }
