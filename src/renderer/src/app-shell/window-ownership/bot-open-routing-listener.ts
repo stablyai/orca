@@ -211,6 +211,9 @@ export async function applyBotOpenRequest(
       return
     case 'accessRequest': {
       const pending = await findAccessRequest(bot, target.requestId)
+      if (hasNewerInput?.() === true) {
+        return
+      }
       runFromOwnerRouting(() =>
         pending ? reviewAccessRequest(pending) : openBotSettings(bot, 'who-can-ask')
       )
