@@ -19,6 +19,8 @@ export const BACKEND_CORE_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/jira/issue-summary-generation.ts',
   '/src/main/ipc/worktrees/listing/register-host-catalog-handlers.ts',
   '/src/main/orcad/diagnostics/orcad-terminal-census.ts',
+  // WSL move registration shares this leaf with workspace creation.
+  '/src/main/workspaces/creation/reserved-worktree-path.ts',
   // The first background workspace overview refresh also runs on an idle desktop.
   '/src/main/runtime/workspaces/process-listing/runtime-worktree-agent-sources.ts',
   '/src/main/runtime/workspaces/process-listing/runtime-worktree-ps-activity.ts',
