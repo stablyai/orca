@@ -370,15 +370,15 @@ function finishWaiting(): void {
 }
 
 function settleUnavailable(message: FoldSettlement, local: ReadonlyMap<string, boolean>): void {
-  const { transfer, pending, saved, settled: results } = message
+  const { transfer, pending, saved, settled: results, expired } = message
   const settled = new Map(saved)
   const resolved = new Map(results)
-  for (const reception of receiving) {
-    if (reception.transfer !== transfer) {
+  for (const entry of receiving) {
+    if (entry.transfer !== transfer) {
       continue
     }
     const done = new Set(
-      [...reception.ids].filter((id) => {
+      [...entry.ids].filter((id) => {
         if (pending.includes(id)) {
           return false
         }
@@ -387,23 +387,23 @@ function settleUnavailable(message: FoldSettlement, local: ReadonlyMap<string, b
           const result = resolved.get(id)
           if (
             local.get(id) === expected ||
-            (result !== undefined && (result === local.get(id) || reception.observed?.has(id)))
+            (result !== undefined && (result === local.get(id) || entry.observed?.has(id)))
           ) {
             return true
           }
           // The fallback may arrive before its layout event. The candidate is no longer authoritative.
-          reception.awaiting ??= new Map()
-          reception.awaiting.set(id, result ?? expected)
+          entry.awaiting ??= new Map()
+          entry.awaiting.set(id, result ?? expected)
           return false
         }
-        return reception.candidates?.get(id) === undefined && !reception.displayed?.has(id)
+        return expired || (entry.candidates?.get(id) === undefined && !entry.displayed?.has(id))
       })
     )
     if (done.size) {
-      done.forEach((id) => reception.ids.delete(id))
-      reception.refresh(saved.length ? done : new Set(), true, message)
-      if (!reception.ids.size) {
-        receiving.delete(reception)
+      done.forEach((id) => entry.ids.delete(id))
+      entry.refresh(saved.length ? done : new Set(), true, message)
+      if (!entry.ids.size) {
+        receiving.delete(entry)
       }
     }
   }

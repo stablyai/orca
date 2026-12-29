@@ -48,8 +48,8 @@ export function takeDeferredCloses({ ownerByWorkspace }: WindowOwnershipSnapshot
     if (!raw) {
       return []
     }
-    sessionStorage.removeItem(key)
-    checkpoint = undefined
+    // Another renderer can be lost before the first lock request returns.
+    checkpoint = raw
     const records: Deferred[] = JSON.parse(raw)
     const home = (ws: string) => (ownerByWorkspace[ws] ?? MAIN_WINDOW_KEY) === MAIN_WINDOW_KEY
     // Ownership can hydrate before the roster. Check both the original group and other members.

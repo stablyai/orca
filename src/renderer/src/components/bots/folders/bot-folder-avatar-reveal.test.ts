@@ -26,6 +26,12 @@ import {
   snapshotBotFolderHandoff,
   stopReceivingBotFolds
 } from './bot-folder-handoff'
+import {
+  deferSaves,
+  notifyHandoff,
+  rejectWrites,
+  waitForDeparture
+} from './bot-folder-handoff-test-support'
 import { moveToFolder, reorderFolder, type FolderLayout } from './bot-sidebar-folders'
 import {
   installBotFolderMirror,
@@ -174,28 +180,6 @@ it.each(['new', 'empty', 'partial'] as const)(
   }
 )
 
-function deferSaves() {
-  const queue: { commit: () => boolean; result: PromiseWithResolvers<boolean> }[] = []
-  vi.stubGlobal('navigator', {
-    locks: {
-      request: (_: string, commit: () => boolean) => {
-        const result = Promise.withResolvers<boolean>()
-        queue.push({ commit, result })
-        return result.promise
-      }
-    }
-  })
-  return async (fail = false) => {
-    const { commit, result } = queue.shift()!
-    if (fail) {
-      result.reject(new Error('lock unavailable'))
-    } else {
-      result.resolve(commit())
-    }
-    await setImmediate()
-  }
-}
-
 it('keeps committed placements without a sidebar when a slower mirror write finishes', async () => {
   const blocked = Promise.withResolvers<void>()
   let mirror: BotFolderMirror = { folders: [] }
@@ -320,11 +304,6 @@ it.each([
   }
 )
 
-function notifyHandoff() {
-  const key = `${BOT_FOLDER_KEY}.handoff`
-  window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }))
-}
-
 it('rolls back two folders independently when a pop-out forwards one departure in two moves', () => {
   const windowKey = 'target'
   vi.stubGlobal('api', { ownership: { windowKey, windowKind: 'bot' }, ui: { set: async () => {} } })
@@ -443,36 +422,6 @@ it.each([
   }
 )
 
-function rejectWrites(keyToFail = `${BOT_FOLDER_KEY}.handoff`, remaining = Infinity) {
-  const storage = localStorage
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => storage.getItem(key),
-    removeItem: (key: string) => storage.removeItem(key),
-    setItem: (key: string, value: string) => {
-      if (key === keyToFail && remaining > 0) {
-        remaining--
-        throw new Error('write failed')
-      }
-      storage.setItem(key, value)
-    }
-  })
-  return storage
-}
-
-function waitForDeparture(): Promise<void> {
-  if (!receivingBotFolderOrigins().length) {
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => {
-    const stop = useAppStore.subscribe(() => {
-      if (!receivingBotFolderOrigins().length) {
-        stop()
-        resolve()
-      }
-    })
-  })
-}
-
 it.each([
   { journal: true, order: 'before' },
   { journal: false, order: 'before' },
@@ -538,6 +487,47 @@ it.each([
   expect(arrive(moving, 'empty')).toBe(expected)
   expect(receivingBotFolderOrigins()).toEqual([])
 })
+
+it.each([false, true])(
+  'keeps the captured fold through a rename after reveal=%s',
+  async (reveal) => {
+    const { folder } = mainWindow(reveal)
+    const finish = deferSaves()
+    const moving = captureMove(reveal)
+    if (reveal) {
+      unfoldBotFolder('runtime:other/reviewer', () => true)
+    } else {
+      toggleBotFolder(folder)
+    }
+    await finish()
+    const renamed = saveFolders(({ folders, loose }) => ({
+      folders: folders.map((item) => ({ ...item, name: 'Renamed' })),
+      loose
+    }))
+    await finish()
+    expect(await renamed).toBe(true)
+    expect(readBotFolders()[0]?.folded).toBe(!reveal)
+    expect(arrive(moving, 'empty')).toBe(reveal)
+  }
+)
+
+it.each([false, true])(
+  'releases an expired departure with a native candidate=%s',
+  async (native) => {
+    mainWindow(false)
+    rejectWrites()
+    const moving = captureMove(false, native || undefined)
+    publishDeparture(moving)
+    for (let sequence = 2; sequence <= 35; sequence++) {
+      snapshotBotFolderHandoff(`session:${sequence}:100`, new Set(native ? ['destination'] : []))
+    }
+    expect(arrive(moving, 'empty')).toBe(false)
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(foldedFolders))
+    await waitForDeparture()
+    expect(receivingBotFolderOrigins()).toEqual([])
+    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(false)
+  }
+)
 
 it('uses the saved result when a queued reversal failed and the layout arrives last', async () => {
   mainWindow(false)
@@ -719,10 +709,17 @@ it.each([true, false])(
     }
     const owner = { claims: [], ownerByWorkspace: {} }
     setWindowOwnershipSnapshot(owner, { hydrated: false })
+    const key = `${BOT_FOLDER_KEY}.deferred`
+    let recovery: string | null = null
+    const commit = deferSaves(() => {
+      recovery = sessionStorage.getItem(key)
+    })
     applyOwnershipSnapshot(owner)
+    expect(recovery).not.toBeNull()
     finish(false)
-    await setImmediate()
+    await commit()
     expect(readBotFolders()[0]?.folded).toBe(true)
+    expect(sessionStorage.getItem(key)).toBeNull()
   }
 )
 

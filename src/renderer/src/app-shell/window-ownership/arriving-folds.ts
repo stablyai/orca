@@ -185,7 +185,7 @@ function mirroredBotFolds(folders: readonly BotFolder[]): Map<string, boolean> {
       inherited.get(id) &&
       !pending.foldedBefore &&
       !hasPendingBotFolderToggle(id) &&
-      ((pending.deferred && savingBotFolds) || pendingBotFolderReveal(id))
+      (pending.resumed || (pending.deferred && savingBotFolds) || pendingBotFolderReveal(id))
     ) {
       closes.push([id, pending.held])
     }

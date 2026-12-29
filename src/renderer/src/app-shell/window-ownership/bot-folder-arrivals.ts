@@ -207,6 +207,7 @@ function followBotFolderOrigins(origins: BotFolderOrigins, folders: readonly Bot
         const unchanged = unchangedBotBranch(current)
         const { byKey } = indexBotFolders(current)
         const pending = readBotFolderHandoff(transfer, current, candidates)
+        const earlier = foldsBeforeLaterClicks(transfer)
         const results = source === 'reset' ? undefined : settledFolderClicks(current, source)
         const groups = new Set(useAppStore.getState().collapsedGroups)
         let changed = false
@@ -229,7 +230,9 @@ function followBotFolderOrigins(origins: BotFolderOrigins, folders: readonly Bot
           }
           const preview = pending.get(id)
           const target =
-            source === 'reset' ? folder.folded : (results?.get(id) ?? preview ?? folder.folded)
+            source === 'reset'
+              ? folder.folded
+              : (results?.get(id) ?? preview ?? earlier.get(id) ?? folder.folded)
           if (preview !== undefined) {
             displayed.set(id, preview)
           } else {
