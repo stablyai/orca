@@ -148,7 +148,11 @@ async function chat(
         runtime: {
           bots: { enabled: () => true },
           lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-          requireStore: () => store,
+          parts: {
+            host: {
+              requireStore: () => store
+            }
+          },
           getConnectorCloud: () => cloud,
           getExternalConversationSeam: () => ({
             replyTarget: () => ({ key: KEY, turnId: TURN }),

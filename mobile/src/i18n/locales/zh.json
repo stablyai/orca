@@ -1191,6 +1191,7 @@
       "restoreFilesDescription": "撤销自该回合以来智能体和你手动对文件所做的更改。",
       "checkingSnapshot": "正在检查文件快照…",
       "filesRestoreFailedAfterRewind": "聊天已回退，但无法还原工作区文件。磁盘上的文件更改已保留。",
+      "filesKeptAfterRewind": "部分文件已保留，因为 Orca 无法判断它们在这条消息之前是否已存在。",
       "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的文件可能只还原了一部分。原文件的备份已保留在 {{backupDir}} 中",
       "filesRestorePartialAfterRewind": "聊天已回退，但工作区文件还原及随后的回滚未能全部完成。原文件的备份已保留在磁盘上。"
     },
@@ -4723,7 +4724,8 @@
       "closeFailedPinned": "关闭前，请先在电脑上取消固定此标签页",
       "chatNameEmpty": "聊天名称不能为空",
       "chatRenameChangedElsewhere": "该聊天已在其他位置重命名。",
-      "chatRenameNotConfirmed": "请重试。"
+      "chatRenameNotConfirmed": "请重试。",
+      "terminalRenameNotConfirmed": "请先查看终端当前名称，再重试。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "浏览器命令执行失败",
@@ -6654,7 +6656,8 @@
       "closeIssueTitle": "关闭议题",
       "closeIssueConfirm": "确定关闭议题 #{{number}}？",
       "reopenIssueTitle": "重新打开议题",
-      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？"
+      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？",
+      "detailsNotLoaded": "详情尚未加载。"
     },
     "repositories": {
       "count_one": "{{count}} 个仓库",
@@ -6875,6 +6878,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} 已暂停",
     "mobile": {
       "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请在电脑上将它们移到 {{distro}} 主机，或从 Orca 中移除。如果 {{distro}} 使用 WSL 1，请先在电脑上转换：{{command}}",
       "wslBridgeOfflineDrive": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在电脑上以其 Windows 驱动器路径打开，或从 Orca 中移除。",
@@ -7516,6 +7520,11 @@
       "deleteTitle": "要删除 {{name}} 吗？",
       "deleteDetail": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
+      "useWorkers": "使用工作者智能体",
+      "trackTasks": "跟踪任务和问题",
+      "onlyForBot": "仅适用于 {{name}}",
+      "resetToDefault": "重置为默认值",
+      "default": "默认",
       "staleTitle": "多久后将事项标记为长期无活动",
       "staleDetail": "超过此时长没有活动即标记为长期无活动。计划中的事项为 3 倍时长",
       "staleNever": "从不",
@@ -8530,7 +8539,8 @@
         "later": "今天晚些时候",
         "monday": "周一",
         "week": "一周后",
-        "inHours": "{{count}} 小时后"
+        "inHours_one": "{{count}} 小时后",
+        "inHours_other": "{{count}} 小时后"
       },
       "readFailedTitle": "无法加载事项",
       "readFailedClosedPage": "无法读取更多已关闭的事项",
@@ -9104,6 +9114,15 @@
       "movedSince": "{{reason}}。{{name}} 仍留在你移动到的位置",
       "leftMoved": "{{reason}}。{{name}} 现在位于 {{bot}} 下，可从其菜单中移回"
     },
+    "sendTask": {
+      "menu": "发送给 bot…",
+      "title": "在新聊天中发送给 bot",
+      "note": "它要做什么？",
+      "send": "发送",
+      "moreWorkspaceActions": "更多工作区操作",
+      "notSent": "无法发送给 {{bot}}。请重试",
+      "unavailable": "{{bot}} 目前无法接收此任务。请选择其他 bot"
+    },
     "import": {
       "oldBot": "旧 bot",
       "importedAs": "之前已导入为 {{bot}}",
@@ -9446,7 +9465,7 @@
       "toolNameTakenByCodexStdio": "Codex 已经有名为 {{name}} 的工具。请重命名这个机器人的 {{name}} 工具。",
       "toolNotUpdated": "工具没有更新",
       "toolSignInAddressIncomplete": "请粘贴登录页面最后停留的完整地址",
-      "toolSignInAddressWrong": "这不是本次登录结束时的地址。请用“连接”重新开始，登录后粘贴浏览器显示的地址",
+      "toolSignInAddressWrong": "该地址与本次登录不匹配。请粘贴登录后浏览器最后显示的地址，或重新登录。",
       "toolSignInEnded": "登录已经结束或超时。请用“连接”重新开始",
       "toolNotFound": "这个机器人没有名为 {{name}} 的工具",
       "toolNeedsNoSignIn": "{{name}} 使用已保存的值，无需登录",
@@ -10069,6 +10088,7 @@
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
+      "personHome": "{{name}} 的 Home",
       "replyingState": "正在回复",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
       "showMoreWorkers_other": "再显示 {{count}} 个工作者",

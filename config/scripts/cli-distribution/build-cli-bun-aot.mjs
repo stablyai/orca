@@ -17,7 +17,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { ORCAD_EXTERNAL_MODULES } from '../orcad-distribution/server-bundle/orcad-entry-build.mjs'
-import { BUN_AOT_CLI_TRIM_REMOVE, runBunAotBuild } from '../desktop-build/bun-aot-compile.mjs'
+import {
+  BUN_AOT_CLI_TRIM_REMOVE,
+  bunAotTrim,
+  runBunAotBuild
+} from '../desktop-build/bun-aot-compile.mjs'
 import {
   mergePortableAotOrderFiles,
   supportsBunAotOrder
@@ -127,7 +131,7 @@ try {
             autoloadBunfig: false,
             ...(supportsNoSource ? { functionSource: false } : {}),
             disallowCodeGenerationFromStrings: 'strict',
-            ...(supportsTrim ? { trim: { remove: BUN_AOT_CLI_TRIM_REMOVE } } : {})
+            ...(supportsTrim ? { trim: bunAotTrim(process.platform, BUN_AOT_CLI_TRIM_REMOVE) } : {})
           }
         },
         ROOT

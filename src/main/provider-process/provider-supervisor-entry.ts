@@ -237,10 +237,7 @@ export async function superviseProvider(): Promise<void> {
   const args = process.argv.slice(4)
   process.argv = [process.execPath, ...args]
   const spec = parseSupervisorSpec(process.env.ORCA_PROVIDER_SUPERVISOR_SPEC)
-  const [providerCommand, ...providerArgs] = args
-  if (!providerCommand) {
-    process.exit(127)
-  }
+  const [providerCommand = '', ...providerArgs] = args
 
   const ownerGone = (): boolean => process.ppid !== spec.ownerPid
   if (ownerGone()) {
@@ -297,6 +294,9 @@ export async function superviseProvider(): Promise<void> {
       ? spec.ownerDeathFd
       : null
   const shieldHandle = reports || ownerFd !== null ? await open('/dev/null', 'r') : null
+  if (settling) {
+    return
+  }
   const extraStdio: ('ignore' | number)[] =
     shieldHandle === null
       ? []
@@ -315,12 +315,12 @@ export async function superviseProvider(): Promise<void> {
       detached: true
     })
   } catch (error) {
-    await shieldHandle?.close().catch(() => {})
     exitWithSpawnFailure(error, true)
     return
   }
   child = spawnedChild
-  await shieldHandle?.close().catch(() => {})
+  // Never await from here on: 'error' and 'exit' fire in the next turn and need their listeners.
+  void shieldHandle?.close().catch(() => {})
   if (reports) {
     reportProviderPgid(spawnedChild)
   }

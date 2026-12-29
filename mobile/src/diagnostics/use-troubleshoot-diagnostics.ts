@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { HostInstance } from 'react-native'
 import { Platform } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { shownNow } from '../account/computers/use-account-computers'
+import { shownNow, useShown, useSignInKey } from '../account/computers/use-account-computers'
+import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { loadHostCatalog, loadHosts } from '../host-catalog/host-store'
 import {
   startDiagnosticFetchTimeout,
@@ -15,7 +16,10 @@ export function useTroubleshootDiagnostics() {
   const t = useMobileTranslation()
   const [diagnosticStatus, setDiagnosticStatus] = useState<DiagnosticStatus>('idle')
   const [checks, setChecks] = useState<CheckResult[]>([])
-  const [hostEndpoints, setHostEndpoints] = useState<string[]>([])
+  const [stored, setStored] = useState<HostCatalogEntry[] | null>(null)
+  const shown = useShown(stored)
+  const hostEndpoints = useMemo(() => shown?.map((host) => host.endpoint) ?? [], [shown])
+  const signInKey = useSignInKey()
   const abortRef = useRef(false)
   const diagnosticRunRef = useRef(0)
   const activeInternetCheckRef = useRef<DiagnosticFetchTimeout | null>(null)
@@ -26,7 +30,7 @@ export function useTroubleshootDiagnostics() {
     void loadHostCatalog().then(
       (hosts) => {
         if (!disposed && diagnosticRunRef.current === initialRunId) {
-          setHostEndpoints(shownNow(hosts).map((host) => host.endpoint))
+          setStored(hosts)
         }
       },
       () => {
@@ -36,7 +40,7 @@ export function useTroubleshootDiagnostics() {
     return () => {
       disposed = true
     }
-  }, [])
+  }, [signInKey])
 
   const rootRef = useCallback((node: HostInstance | null): void => {
     if (node !== null) {
@@ -62,12 +66,13 @@ export function useTroubleshootDiagnostics() {
     const isCurrentRun = () => !abortRef.current && diagnosticRunRef.current === runId
 
     try {
-      const catalog = shownNow(await loadHostCatalog())
+      const read = await loadHostCatalog()
+      const catalog = shownNow(read)
       const hosts = catalog.flatMap(({ profile }) => profile ?? [])
       if (!isCurrentRun()) {
         return
       }
-      setHostEndpoints(catalog.map((host) => host.endpoint))
+      setStored(read)
       results.push(
         hosts.length > 0
           ? {

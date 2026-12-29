@@ -34,6 +34,7 @@ export function useCombinedDiffSectionActions({
   isAllMode,
   isBranchMode,
   isCommitMode,
+  isVisible,
   sectionsRef,
   setSections
 }: {
@@ -47,6 +48,7 @@ export function useCombinedDiffSectionActions({
   isAllMode: boolean
   isBranchMode: boolean
   isCommitMode: boolean
+  isVisible: boolean
   sections: DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
@@ -58,6 +60,7 @@ export function useCombinedDiffSectionActions({
   const openCommitDiff = appStoreActions.openCommitDiff
   const { handleSectionSaveRef, modifiedEditorsRef } = useCombinedDiffSectionSave({
     file,
+    isVisible,
     sectionsRef,
     setSections
   })

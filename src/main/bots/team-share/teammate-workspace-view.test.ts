@@ -97,7 +97,7 @@ beforeEach(() => {
   runtime = new OrcaRuntimeService(fake(withInMemorySessions(store)))
   // The host's cached worktree scan, which the set reads.
   vi.spyOn(
-    fake<{ snapshot: () => Promise<unknown> }>(runtime.worktreeCatalog),
+    fake<{ snapshot: () => Promise<unknown> }>(runtime.parts.catalog.worktreeCatalog),
     'snapshot'
   ).mockImplementation(async () => ({
     worktrees: scanned.map((id) => worktree(id, id.split('::')[0])),

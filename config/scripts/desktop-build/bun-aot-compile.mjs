@@ -49,9 +49,18 @@ const SHARED_UNUSED_FEATURES = [
   'profiler'
 ]
 
-/** Verified-unused features for `orca-runtime` and `orcad` (keeps interpreter, plugin, inspector, sqlite, intl, webassembly, node-vm, http2). */
+// Node APIs that plugins, scripts and format-on-save reach at run time: path.matchesGlob, Temporal, URLPattern, CPU profiles.
+const DISK_CODE_FEATURES = new Set(['glob', 'temporal', 'url-pattern', 'profiler'])
+
+/** macOS keeps Bun's automatic trim: each removed feature splits __TEXT further, and every launch pays for it. */
+export function bunAotTrim(platform, remove) {
+  return platform === 'darwin' ? true : { remove }
+}
+
+/** Verified-unused features for `orca-runtime` and `orcad` (keeps interpreter, plugin, inspector, sqlite, intl, webassembly, node-vm, http2, temporal, profiler). */
 export function bunAotRuntimeTrimRemove(platform) {
-  return platform === 'linux' ? [...SHARED_UNUSED_FEATURES] : [...SHARED_UNUSED_FEATURES, 'ffi']
+  const unused = SHARED_UNUSED_FEATURES.filter((name) => !DISK_CODE_FEATURES.has(name))
+  return platform === 'linux' ? unused : [...unused, 'ffi']
 }
 
 /** Verified-unused features for standalone `orca` CLI (no eval/plugins/FFI/inspector/WASM/HTTP2/Segmenter). */
@@ -160,7 +169,9 @@ export function compileOrcadBinary({
           aot: true,
           ...(allowAotCodeFromDisk ? { aotAllowCodeFromDisk: true } : {}),
           ...(aotOrderPath ? { aotOrder: aotOrderPath } : {}),
-          ...(enableTrim ? { trim: { remove: bunAotRuntimeTrimRemove(targetPlatform) } } : {}),
+          ...(enableTrim
+            ? { trim: bunAotTrim(targetPlatform, bunAotRuntimeTrimRemove(targetPlatform)) }
+            : {}),
           ...(!keepFunctionSource ? { functionSource: false } : {}),
           autoloadDotenv: false,
           autoloadBunfig: false
