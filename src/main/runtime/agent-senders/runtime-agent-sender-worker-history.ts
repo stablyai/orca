@@ -1,5 +1,5 @@
 import { isEquivalentPaneKey } from '../orchestration/db/pane-key-match'
-import { isStructuredWorkerHandle } from '../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { readOrchestrationCacheExternalVersion } from '../orchestration/db/cache-revisions/orchestration-cache-revisions'
 import {

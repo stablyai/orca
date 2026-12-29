@@ -37,8 +37,7 @@ import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSession
 import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelectionQuote'
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
-import { AgentSessionContinuationMenuItem } from '@/components/agent-session-continuation/AgentSessionContinuationMenuItem'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { AgentSessionContextCopyMenuItem } from '@/components/terminal-pane/clipboard/AgentSessionContextCopyMenuItem'
 import {
   noNativeChatContextMenuTarget,
@@ -76,9 +75,6 @@ export type UseNativeChatContextMenuArgs = {
   enabled?: boolean
   /** Bridge-only escape hatch; structured sessions have no terminal view. */
   onSwitchToTerminal?: () => void
-  /** Hand off a standalone structured chat; terminal panes supply their own action. */
-  onHandOff?: () => void
-  handOffDisabled?: boolean
   actions: NativeChatContextMenuActions
   showTerminalPaneActions?: boolean
   splitShortcutLabels?: { right: string; down: string }
@@ -107,8 +103,6 @@ export type NativeChatContextMenuActions = {
   canExpandPane: boolean
   isPaneExpanded: boolean
   onToggleExpand: () => void
-  canContinueAgentSessionInNewSession: boolean
-  onContinueAgentSessionInNewSession: () => void
   onCopyAgentSessionContext: () => void
   onCopyTerminalId: () => void
   onCopyPaneId: () => void
@@ -126,8 +120,6 @@ export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuAction
   canExpandPane: false,
   isPaneExpanded: false,
   onToggleExpand: () => {},
-  canContinueAgentSessionInNewSession: false,
-  onContinueAgentSessionInNewSession: () => {},
   onCopyAgentSessionContext: () => {},
   onCopyTerminalId: () => {},
   onCopyPaneId: () => {},
@@ -142,8 +134,6 @@ export function useNativeChatContextMenu({
   composerRef,
   enabled = true,
   onSwitchToTerminal,
-  onHandOff,
-  handOffDisabled,
   actions,
   showTerminalPaneActions = true,
   splitShortcutLabels,
@@ -182,7 +172,7 @@ export function useNativeChatContextMenu({
     Boolean(target.quoteText ?? target.link ?? target.codeText ?? target.messageText) ||
     (target.rewindItemId !== null && rewind !== undefined) ||
     target.slackPostedItemId !== null
-  const hasSessionItems = onFind !== undefined || onHandOff !== undefined || showTerminalPaneActions
+  const hasSessionItems = onFind !== undefined || showTerminalPaneActions
   const hasItems =
     hasEditItems || hasSessionItems || chatPane !== undefined || resolveOrcaSessionId !== undefined
 
@@ -302,9 +292,6 @@ export function useNativeChatContextMenu({
           {hasEditItems && hasSessionItems ? <DropdownMenuSeparator /> : null}
           {onFind ? <NativeChatFindMenuItem onSelect={() => onFind(state.returnFocusTo)} /> : null}
           {standaloneMenu.quickCommands}
-          {onHandOff ? (
-            <AgentSessionContinuationMenuItem disabled={handOffDisabled} onSelect={onHandOff} />
-          ) : null}
           {standaloneMenu.sessionItems}
           {showTerminalPaneActions ? (
             <>
@@ -319,11 +306,6 @@ export function useNativeChatContextMenu({
                     <DropdownMenuShortcut>{shortcutLabel}</DropdownMenuShortcut>
                   ) : null}
                 </DropdownMenuItem>
-              ) : null}
-              {actions.canContinueAgentSessionInNewSession ? (
-                <AgentSessionContinuationMenuItem
-                  onSelect={actions.onContinueAgentSessionInNewSession}
-                />
               ) : null}
               <AgentSessionContextCopyMenuItem onSelect={actions.onCopyAgentSessionContext} />
             </>

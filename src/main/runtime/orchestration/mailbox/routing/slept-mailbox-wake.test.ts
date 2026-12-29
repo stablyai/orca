@@ -276,10 +276,10 @@ it('releases a restart-orphaned launch or an unlaunched claim and wakes the pane
         to: `run:${run.id}`,
         subject: 'done'
       })
-      runtime.setOrchestrationDb(db)
-      runtime.setNotifier(mailNotifier(resume))
-      runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
-      runtime.retrySleptMailboxWakes()
+      runtime.parts.crew.setOrchestrationDb(db)
+      runtime.parts.window.setNotifier(mailNotifier(resume))
+      runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
+      runtime.parts.resume.retrySleptMailboxWakes()
       await vi.advanceTimersByTimeAsync(2_500)
       await settled()
       await settled()
@@ -291,7 +291,7 @@ it('releases a restart-orphaned launch or an unlaunched claim and wakes the pane
       expect(db.mailWakeAttempts.listMailWakeAttempts()).toEqual([])
     } finally {
       vi.useRealTimers()
-      runtime.setNotifier(null)
+      runtime.parts.window.setNotifier(null)
       db.close()
     }
   }

@@ -85,7 +85,7 @@ export function useMobileStructuredInterruptedContinue(
     const turnItemId = offeredTurnItemId
     setHeld({ sessionKey, attempt: { asked: turnItemId, failedOn: null } })
     return nativeChatInterruptedContinueAccepted(
-      callAgentSession<{ outcome?: string }>(client, 'agentSession.continueInterrupted', {
+      callAgentSession(client, 'agentSession.continueInterrupted', {
         sessionId,
         turnItemId
       })

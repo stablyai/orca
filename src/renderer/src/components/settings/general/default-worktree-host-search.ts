@@ -16,7 +16,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 
 export function hasDefaultWorktreeHostChoice(input: {
-  runtimeEnvironments: readonly Pick<PublicKnownRuntimeEnvironment, 'source'>[]
+  runtimeEnvironments: readonly Pick<PublicKnownRuntimeEnvironment, 'source' | 'orcadDeployment'>[]
   sshTargetLabels: ReadonlyMap<string, string>
   defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
 }): boolean {

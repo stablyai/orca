@@ -22,6 +22,8 @@ import { AUTOMATION_METHODS } from './automations'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { withInMemorySessions } from '../../../construction/test-context/in-memory-session-store-fixture'
+import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test-fixtures'
 
 const NOW = Date.parse('2030-01-01T12:00:00.000Z')
 const BOT_A_HOME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -120,13 +122,13 @@ describe('group room seat automation caller authorization', () => {
       }
     } as unknown as StructuredAgentSessionHost
     setStructuredAgentSessionHost(host)
+    const orchestration = { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db }
+    const hostPart = { getRuntimeId: () => 'test-runtime' }
+    const lookAround = { botOfLook: () => null, botOfTidyUp: () => null }
+    const bots = { lookAround, records: { list: () => [BOT_A, BOT_B] } }
     const runtimeFields = {
-      bots: { list: () => [BOT_A, BOT_B] },
-      getRuntimeId: () => 'test-runtime',
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDb: () => db,
+      parts: { bots, host: hostPart, orchestration, browser: noClientBrowserPages },
       listAutomationRuns: () => [],
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       automationOwnerPrecondition: () => null,
       ...fields
     }
@@ -429,7 +431,7 @@ describe('group room seat automation caller authorization', () => {
       }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Exercises RuntimeAutomationController.update with an in-memory store.
-    const store = storeFields as unknown as RuntimeStore
+    const store = withInMemorySessions(storeFields) as unknown as RuntimeStore
     const controller = new RuntimeAutomationController(store, {
       showRepo: async () => {
         throw new Error('unexpected repo lookup')

@@ -18,6 +18,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
+import { keptUnlistedLineageIds } from '../../../workspaces/removal/kept-unlisted-worktrees'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
@@ -172,7 +173,12 @@ export async function scanRepoWorktreeRows(
   const lineage =
     scan.ok && (deps.claimLineagePrune ? deps.claimLineagePrune(scan) : { scanGeneration })
   if (lineage) {
-    pruneLineageForMissingRepoWorktrees(store, repo, gitWorktrees, lineage)
+    pruneLineageForMissingRepoWorktrees(store, repo, gitWorktrees, {
+      ...lineage,
+      preservedMetadataCandidateIds: new Set(
+        await keptUnlistedLineageIds(store, repo, gitWorktrees)
+      )
+    })
   }
   return { ok: scan.ok, worktrees: gitWorktrees, removals, projectedRemovals: removals }
 }
@@ -202,9 +208,7 @@ export function projectRepoWorktreeRows(
         branch: worktree.branch,
         isBare: worktree.isBare,
         isMainWorktree: worktree.isMainWorktree
-      },
-      displayName: worktree.displayName,
-      comment: worktree.comment
+      }
     }))
   }
   const expectedHostId = getRepoExecutionHostId(repo)
@@ -312,8 +316,9 @@ export function stampRepoWorktreeRows(
       getRepoOwnedWorktreeMeta(repo, id, metaById, repoOwnerCount)
     const localCheckout = localScan && !git.isBare && !git.removalError && !scan.removals?.has(id)
     // A prunable registration can be another host's checkout sharing this .git (#21764).
+    const unseen = git.prunable || git.uncheckedInWslDistro
     const canStamp =
-      owned || (!git.prunable && ((!metaById[id] && repoOwnerCount === 1) || localCheckout))
+      owned || (!unseen && ((!metaById[id] && repoOwnerCount === 1) || localCheckout))
     if (!owned?.instanceId && canStamp) {
       stamped.set(id, deps.store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), {}))
     } else {

@@ -4,6 +4,7 @@ import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/ope
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
+import { UnreadFileSurface } from './UnreadFileSurface'
 import { ChangesModeView } from './ChangesModeView'
 import { ConflictBanner, ConflictPlaceholderView } from '../conflict-review/ConflictComponents'
 import {
@@ -16,6 +17,7 @@ import {
   MediaViewer
 } from '../editor-lazy-views'
 import type { useEditorConflictNavigation } from '../conflict-review/useEditorConflictNavigation'
+import { EditorLoadingFallback } from '../loading/EditorLoadingFallback'
 import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
 import { RecoverableRenderErrorBoundary } from '../../error-boundaries/RecoverableRenderErrorBoundary'
 import {
@@ -48,6 +50,7 @@ type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 export function EditorEditFileSurface({
   activeFile,
   viewStateScopeId,
+  isVisible = true,
   editorViewStateKey,
   diffViewStateKey,
   pdfViewStateKey,
@@ -82,6 +85,7 @@ export function EditorEditFileSurface({
 }: {
   activeFile: OpenFile
   viewStateScopeId: string
+  isVisible?: boolean
   editorViewStateKey: string
   diffViewStateKey: string
   pdfViewStateKey: string
@@ -123,11 +127,7 @@ export function EditorEditFileSurface({
     return <ConflictPlaceholderView file={activeFile} />
   }
   if (!fileContent) {
-    return (
-      <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-        {t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-      </div>
-    )
+    return <UnreadFileSurface unsavedText={editBuffer} />
   }
   if (fileContent.csvPreview) {
     return (
@@ -142,13 +142,15 @@ export function EditorEditFileSurface({
   }
   if (fileContent.loadError) {
     return (
-      <EditorFileLoadErrorView
-        message={fileContent.loadError}
-        code={fileContent.loadErrorCode}
-        worktreeId={activeFile.worktreeId}
-        onRetry={() => reloadContent(activeFile, USER_RETRY)}
-        onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
-      />
+      <UnreadFileSurface unsavedText={editBuffer}>
+        <EditorFileLoadErrorView
+          message={fileContent.loadError}
+          code={fileContent.loadErrorCode}
+          worktreeId={activeFile.worktreeId}
+          onRetry={() => reloadContent(activeFile, USER_RETRY)}
+          onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
+        />
+      </UnreadFileSurface>
     )
   }
   if (customEditor?.contentKind === 'bytes') {
@@ -162,6 +164,7 @@ export function EditorEditFileSurface({
         reloadContent={reloadContent}
         viewStateKey={`${editorViewStateKey}:plugin-editor:${customEditor.key}`}
         viewStateOwner={viewStateOwner}
+        isVisible={isVisible}
       />
     )
   }
@@ -277,6 +280,7 @@ export function EditorEditFileSurface({
       resetKey={monacoRemountKey}
     >
       <MonacoEditor
+        fallback={<EditorLoadingFallback />}
         key={monacoRemountKey}
         fileId={activeFile.id}
         filePath={activeFile.filePath}
@@ -319,6 +323,7 @@ export function EditorEditFileSurface({
       onContentChange={handleContentChange}
       onSave={handleSave}
       onDirtyHint={handleDirtyStateHint}
+      visible={isVisible}
     />
   ) : isMarkdown ? (
     <EditorMarkdownFileSurface

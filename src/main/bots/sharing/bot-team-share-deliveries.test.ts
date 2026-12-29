@@ -1,13 +1,13 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { withBotShareAnswer, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import { withBotShareAnswer, type BotShare } from '#shared/bots/sharing/bot-team-shares'
 import {
   openBotTeamShareOffer,
   type BotTeamShareOffer
-} from '../../../shared/bots/sharing/bot-team-share-seal'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+} from '#shared/bots/sharing/bot-team-share-seal'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import {
   acceptBotShare,
   resolveBotShareInvite,
@@ -18,6 +18,9 @@ import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-
 import { connectorBots } from '../../connector-cloud/connector-places'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { withTeamSharingOn } from '../team-share/team-sharing-switch.test-fixture'
+import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots/sharing/team-shares'
+import type { RpcContext } from '../../runtime/rpc/core'
+import { createBotHarness } from '../workspaces/bot-home-wiring.test-fixture'
 
 withTeamSharingOn()
 
@@ -219,5 +222,63 @@ describe('invite resolved on the host', () => {
     const removedDuring = hostWith([invite], [])
     await expect(resolveBotShareInvite(removedDuring.bots, resolved)).resolves.toBe(false)
     expect(removedDuring.writes).toEqual([undefined])
+  })
+})
+
+describe('a changed share list', () => {
+  it('is said only once on disk, and a refused write leaves the person listed for a retry', async () => {
+    const dirs: string[] = []
+    const harness = await createBotHarness(makeTestBot({ id: 'bot-1' }), dirs)
+    const saved = vi.fn()
+    const flush = Promise.withResolvers<void>()
+    harness.holdFlushes(flush.promise)
+    const adding = harness.bots.update('bot-1', { shares })
+    await vi.waitFor(() => expect(harness.flushes()).toBe(1))
+    void harness.bots.sharesSaved().then(saved)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(saved).not.toHaveBeenCalled()
+    flush.resolve()
+    await adding
+    await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+
+    const full = Promise.reject(new Error('disk full'))
+    full.catch(() => {})
+    harness.holdFlushes(full)
+    await expect(harness.bots.update('bot-1', { shares: [] })).rejects.toThrow('disk full')
+    expect(harness.bot().shares).toEqual(shares)
+    dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  })
+
+  it('never calls an email that went out unsent, though the disk refuses its mark', async () => {
+    const dirs: string[] = []
+    const harness = await createBotHarness(makeTestBot({ id: 'bot-1' }), dirs)
+    const runtime = {
+      parts: {
+        bots: {
+          records: harness.bots,
+          getConnectorCloud: () => ({
+            signedInAccount: () => 'acct-owner',
+            sharesHeld: async (ids: string[]) => ids
+          }),
+          botCloudAuth: async () => {
+            // The mail is out; from here on nothing more reaches the disk.
+            const full = Promise.reject(new Error('disk full'))
+            full.catch(() => {})
+            harness.holdFlushes(full)
+            return { status: 'ok', value: true }
+          }
+        }
+      }
+    }
+    const add = BOT_TEAM_SHARES_METHODS.find((method) => method.name === 'bots.teamShares.add')!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset the handler reads.
+    const context = { runtime } as unknown as RpcContext
+    const emails = ['dora@example.com']
+    const answer = await add.handler({ botId: 'bot-1', emails }, context)
+    const marked = [{ email: 'dora@example.com', emailedAt: expect.any(Number) }]
+    expect(answer).toMatchObject({ bot: { shares: marked } })
+    await harness.bots.sharesSaved()
+    expect(harness.bot().shares).toMatchObject(marked)
+    dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   })
 })

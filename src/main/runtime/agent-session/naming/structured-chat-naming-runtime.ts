@@ -48,7 +48,7 @@ type StructuredChatNamingRuntime = {
 
 export function structuredChatNamingDeps(
   getStore: () => {
-    getBots?: () => readonly Bot[]
+    getBots: () => readonly Bot[]
     getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
       AgentLaunchProfileSettings &
       ReturnType<StructuredChatNamingDeps['getSettings']> &
@@ -73,24 +73,24 @@ export function structuredChatNamingDeps(
     getSettings: () => getStore().getSettings(),
     readFirstPrompt: async (sessionId, hostStartedAt) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId, hostStartedAt) : ''
+      return host ? host.reads.namingPrompt(sessionId, hostStartedAt) : ''
     },
     readJournalFirstPrompt: async (sessionId) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId) : ''
+      return host ? host.reads.namingPrompt(sessionId) : ''
     },
     readOwnTitle: async (sessionId) =>
       (await getStructuredAgentSessionHost()?.deps.adapter.readOwnTitle?.(sessionId)) ?? null,
     workerTaskTitle: runtime.workerTaskTitle,
     isWorkerChat: runtime.isWorkerChat,
     isBotHomeChat: (record) => {
-      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      const bot = botOfHomeWorkspace(getStore().getBots(), record.location.workspaceId)
       return bot
         ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
         : false
     },
     isBotHomeName: (record, name) => {
-      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      const bot = botOfHomeWorkspace(getStore().getBots(), record.location.workspaceId)
       return (
         bot !== null &&
         (name === BOT_HOME_NAME ||
@@ -152,10 +152,18 @@ export function structuredChatNamingDeps(
           if (name) {
             return { name }
           }
-          throw new Error('The naming agent returned an empty title')
-        } catch (error) {
-          logger.warn('Native chat naming failed', { ...log, error })
-          return chatNamingFailure(record.provider === 'grok' ? 'grokFailed' : 'antigravityFailed')
+          return chatNamingFailure('chatNameEmptyAfterSanitization')
+        } catch {
+          // An agent exit's message is its stderr, so only this fixed line is logged; the person
+          // sees the fixed native failure copy, without that stderr.
+          logger.warn('Native chat naming failed', { scope: 'conversation-name' })
+          return chatNamingFailure(
+            record.provider === 'grok'
+              ? 'grokFailed'
+              : record.provider === 'antigravity'
+                ? 'antigravityFailed'
+                : 'agentNotRun'
+          )
         }
       }
       const {
@@ -210,16 +218,23 @@ export function structuredChatNamingDeps(
       const result = await generateConversationNameFromContext(
         { firstPrompt },
         settings.params,
-        target,
+        { ...target, laneId: record.sessionId },
         shouldExecute
       )
       if (result.success) {
         return { name: result.name }
       }
-      logger.warn(result.error, log)
-      return result.canceled
-        ? null
-        : { error: result.error, errorCode: result.errorCode, failureOutput: result.failureOutput }
+      if (result.canceled) {
+        return null
+      }
+      // The error can quote the agent's stderr, so it stays out of the log. The person sees it
+      // only when this is the final, still-current attempt and its output is still retained.
+      logger.warn('Chat name generation returned a failure', { scope: 'conversation-name' })
+      return {
+        error: result.error,
+        errorCode: result.errorCode,
+        failureOutput: result.failureOutput
+      }
     },
     onNamed: (workspaceId, sessionId) => {
       try {

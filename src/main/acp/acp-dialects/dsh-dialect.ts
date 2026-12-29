@@ -135,6 +135,7 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   linksFileMentions: true,
   unlistedChatModel: resolveDshUnlistedChatModel,
   listedSelection: dshListedModelSelection,
+  unknownModelOption: (error) => /^unknown model option(?::|$)/i.test(dshErrorDetail(error)),
   sessionInOtherFolder: (error) => /session cwd does not match/i.test(dshErrorMessage(error)),
   reopenRefusedKeepSession: (error) =>
     /session is already active|DSH cannot apply this permission/i.test(dshErrorMessage(error)),

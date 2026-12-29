@@ -1,4 +1,3 @@
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -11,14 +10,9 @@ import {
   receivesMailWhole
 } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { FOLLOW_UP_MESSAGE_TYPES } from '../../../../orchestration/db/dispatch-context/worker-follow-up-plan'
-import {
-  peerCoordinatorAddress,
-  peerCoordinatorCaller,
-  type OrchestrationEntryCaller
-} from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/orchestration-party'
-import { readStructuredAgentSessionRecord } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { createHash } from 'node:crypto'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { followUpSender, oldestMailSender } from './follow-up-sender'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
 import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import { armRestoredHeldDispatchMail } from './send-delivery-hold'
@@ -43,7 +37,7 @@ export function followThroughWorkerReport(
   if (!dispatchId) {
     return
   }
-  captureReportedWorkerResumeSession(runtime, db, dispatchId)
+  captureReportedWorkerResumeSession(runtime.parts.workers, db, dispatchId)
   continueUnreadWorkerMail(runtime, db, dispatchId)
 }
 
@@ -71,8 +65,8 @@ const CHAT_FOLLOW_UP_TASK = {
   body: 'You have new orchestration messages. They arrive next, one at a time; act on each.'
 }
 
-function firstFollowUpMail(db: OrchestrationDb, dispatchId: string) {
-  return db.inbox.getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES]).at(0)
+function unreadFollowUpMail(db: OrchestrationDb, dispatchId: string) {
+  return db.inbox.getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES])
 }
 
 async function continueUnreadMail(
@@ -80,18 +74,19 @@ async function continueUnreadMail(
   db: OrchestrationDb,
   dispatchId: string
 ): Promise<void> {
-  const first = firstFollowUpMail(db, dispatchId)
+  const unread = unreadFollowUpMail(db, dispatchId)
+  const first = unread.at(0)
   if (!first) {
     return clearFollowUpMail(db, dispatchId)
   }
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker && isEndedByStop(worker)) {
-    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
+    bounceStoppedWorkerUnreadMail(runtime.parts.mail, db, dispatchId)
     return
   }
   if (
     worker?.runtime_epoch &&
-    worker.runtime_epoch !== runtime.getRuntimeId() &&
+    worker.runtime_epoch !== runtime.parts.host.getRuntimeId() &&
     (worker.state === 'starting' || failedWorkerChatAttachment(worker))
   ) {
     if (worker.agent_terminal_handle) {
@@ -122,19 +117,31 @@ async function continueUnreadMail(
   let outcome: WorkerFollowUpOutcome | undefined
   try {
     plan = planWorkerFollowUp(db, dispatchId, first.type)
-    outcome =
-      plan?.kind === 'start'
-        ? await startWorkerFollowUp({
-            ctx: { runtime, orchestrationCaller: senderCaller(db, first) },
-            db,
-            plan,
-            from: first.from_handle,
-            message: receivesMailWhole(plan.latest.assignee_handle)
-              ? CHAT_FOLLOW_UP_TASK
-              : FOLLOW_UP_TASK,
-            takesMailOf: dispatchId
-          })
-        : plan
+    if (plan?.kind === 'start') {
+      const startPlan = plan
+      const startAs = (sender: ReturnType<typeof followUpSender>) =>
+        startWorkerFollowUp({
+          ctx: { runtime, orchestrationCaller: sender.caller },
+          db,
+          plan: startPlan,
+          from: sender.from,
+          message: receivesMailWhole(startPlan.latest.assignee_handle)
+            ? CHAT_FOLLOW_UP_TASK
+            : FOLLOW_UP_TASK,
+          takesMailOf: dispatchId,
+          answersDispatch: sender.answersDispatch
+        })
+      const sender = followUpSender(db, unread, plan.latest.id)
+      outcome = await startAs(sender).catch((error: unknown) => {
+        // The refused answer started nothing, so the oldest mail's own sender may still continue the worker.
+        if (sender.answersDispatch && refusedWithoutEffects(error)) {
+          return startAs(oldestMailSender(db, unread))
+        }
+        throw error
+      })
+    } else {
+      outcome = plan
+    }
   } catch (error) {
     // The mail stays unread and marked, so the next start, report replay or send retries it.
     noticeUnreadMailNotContinued(runtime, db, dispatchId, errorMessage(error))
@@ -194,7 +201,7 @@ export function passHeldWorkerMail(
   const lineageMailboxes = [...seen].map((id) => `dispatch:${id}`)
   const custody = custodyOf(db, followUpId)
   if (custody === 'starting') {
-    runtime.withdrawStaleChatMail(lineageMailboxes)
+    runtime.parts.mail.withdrawStaleChatMail(lineageMailboxes)
     // A start still waiting on its agent settles later, in the background: pass the mail on then.
     afterWorkerStartWait(followUpId, 'held-mail', () => passHeldWorkerMail(runtime, db, followUpId))
     return
@@ -202,7 +209,7 @@ export function passHeldWorkerMail(
   const worker = db.workerDispatches.getWorkerDispatch(followUpId)
   for (const source of [...seen].slice(1)) {
     const first = db.dispatches.getDispatchContextById(source)?.follow_up_mail_at
-      ? firstFollowUpMail(db, source)
+      ? unreadFollowUpMail(db, source).at(0)
       : undefined
     if (first) {
       if (custody === 'failed') {
@@ -219,7 +226,7 @@ export function passHeldWorkerMail(
           true
         )
         for (const type of custody === 'failed' ? [] : page.types) {
-          runtime.notifyMessageArrived(`dispatch:${followUpId}`, type)
+          runtime.parts.mail.notifyMessageArrived(`dispatch:${followUpId}`, type)
         }
       } while (page.hasMore)
     }
@@ -232,10 +239,10 @@ export function passHeldWorkerMail(
     // A follow-up that already finished holds this mail as any finished worker does.
     markUnreadFollowUpMail(db, followUpId)
   }
-  runtime.withdrawStaleChatMail(lineageMailboxes)
+  runtime.parts.mail.withdrawStaleChatMail(lineageMailboxes)
   if (custody === 'ready') {
     // Its Task is in: a chat's moved mail follows it, each message whole.
-    runtime.deliverPendingMessagesForHandle(`dispatch:${followUpId}`)
+    runtime.parts.mail.deliverPendingMessagesForHandle(`dispatch:${followUpId}`)
   }
   if (custody === 'reported') {
     continueUnreadWorkerMail(runtime, db, followUpId)
@@ -269,7 +276,7 @@ function noticeUnreadMailNotContinued(
       }),
       payload: { dispatchId, reason }
     },
-    (handle, type) => runtime.notifyMessageArrived(handle, type)
+    (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
   )
 }
 
@@ -316,23 +323,15 @@ export function continueAllUnreadWorkerMail(
   }
 }
 
-/** The sender continues as itself: a session as its session, a paired Orca as the coordinator of its Run. */
-function senderCaller(
-  db: OrchestrationDb,
-  message: { from_handle: string; run_id: string }
-): OrchestrationEntryCaller | undefined {
-  const peerRun = db.peerRuns.getPeerRun(message.run_id)
-  if (peerRun && message.from_handle === peerCoordinatorAddress(peerRun.conversation_id)) {
-    return peerCoordinatorCaller(peerRun)
-  }
-  const from = message.from_handle
-  const sessionId = parseOrcaSessionAddress(from)
-  const record = sessionId ? readStructuredAgentSessionRecord(sessionId) : null
-  return sessionId && record
-    ? {
-        ...resolveOrcaSessionParty(sessionId, db),
-        sessionId,
-        workspaceId: record.location.workspaceId
-      }
-    : undefined
+function refusedWithoutEffects(error: unknown): boolean {
+  return (
+    error instanceof OrchestrationError &&
+    error.code === 'consumer_fenced' &&
+    !(
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      'effectsApplied' in error.data &&
+      error.data.effectsApplied === true
+    )
+  )
 }

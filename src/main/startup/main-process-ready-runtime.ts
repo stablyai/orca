@@ -2,7 +2,8 @@ import { app, nativeTheme, powerMonitor, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
-import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
+import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
+import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
 import {
   attachRuntimeBrowserHost,
   configureBrowserAutomationWhenHubLoads,
@@ -23,6 +24,8 @@ import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-cra
 import { mainProcessState as state } from './main-process-state'
 import { mainWindow } from '../window/app-window-registry'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
+import { trackGpuProcessCrash } from '../telemetry/animation-offload-telemetry'
+import { noteGpuCrashForAnimationOffload } from './animation-offload/animation-offload'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
@@ -74,6 +77,8 @@ function startProcessCrashObservers(): void {
     })
     if (details.type === 'GPU' && details.reason !== 'clean-exit') {
       noteGpuProcessGone()
+      void noteGpuCrashForAnimationOffload()
+      trackGpuProcessCrash(details.reason)
     }
     if (
       isGpuFallbackCrashCandidate({
@@ -246,13 +251,18 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   )
   // Resolve installed Bun AOT binary in parallel with Codex rollout before composeDesktopCore spawns helpers.
   const bunAotReady = prepareBunAotRuntimeForBoot(store)
+  const nodeTerminalsReady = prepareNodeTerminalFastPath(store, {
+    userDataPath: app.getPath('userData'),
+    appVersion: app.getVersion(),
+    isPackaged: app.isPackaged
+  })
   // Renderers fork from zygotes that exist already, so this must land before the first window.
   if (process.platform === 'linux' && (await shouldLoadRealtimeSchedulingGuard())) {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
-  await Promise.all([codexRolloutReady, bunAotReady])
+  await Promise.all([codexRolloutReady, bunAotReady, nodeTerminalsReady])
   await composeDesktopCore(state.core, {
     store,
     paths: {

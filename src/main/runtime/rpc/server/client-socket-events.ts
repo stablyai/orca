@@ -1,6 +1,10 @@
+import type { SidebarInputs } from '../../sidebar-inputs/sidebar-inputs-contract'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
+import type { TerminalViewsPart } from '../../terminal/view/terminal-views-part'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { AccountPhoneSessions } from './pairing/account-phone-sessions'
@@ -28,15 +32,14 @@ type ClientSocketEventsHost = {
   remoteClientReady: OrcaRuntimeRpcServerOptions['onRemoteRuntimeClientReady']
   placeUnshownTerminals: () => void
   forgetPeerViewPicks: (device: AuthenticatedMobileSocket['device']) => void
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'cleanupSubscriptionsForConnection'
-    | 'noteAgentLaunchClientReady'
-    | 'onClientDisconnected'
-    | 'phoneAccess'
-    | 'sidebarFacts'
-    | 'stagedFileSaves'
-  >
+  sidebar: Pick<SidebarInputs, 'sidebarFacts'>
+  runtime: Pick<OrcaRuntimeService, 'cleanupSubscriptionsForConnection' | 'stagedFileSaves'> & {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'phoneAccess'>
+      host: Pick<RuntimeHostPart, 'noteAgentLaunchClientReady'>
+      views: Pick<TerminalViewsPart, 'onClientDisconnected'>
+    }
+  }
 }
 
 /** What a client's sign-in starts on this host, and what its socket's end releases. */
@@ -55,7 +58,7 @@ export class ClientSocketEvents {
     }
     host.relayPairing.demandChanged()
     if (socket.clientCapabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY)) {
-      host.runtime.noteAgentLaunchClientReady?.()
+      host.runtime.parts.host.noteAgentLaunchClientReady()
     }
     // Publish every live host terminal as a tab on attach.
     host.placeUnshownTerminals()
@@ -64,7 +67,7 @@ export class ClientSocketEvents {
     // teammate's window never changes how this host raises its own unread flags.
     if (socket.device.scope === 'runtime' && !socket.device.botShare) {
       this.noteRemoteClientReady(socket)
-      host.runtime.sidebarFacts?.noteRuntimeClient(socket.connectionId, socket.clientCapabilities)
+      host.sidebar.sidebarFacts?.noteRuntimeClient(socket.connectionId, socket.clientCapabilities)
     }
   }
 
@@ -85,9 +88,9 @@ export class ClientSocketEvents {
 
   /** The device's last socket closed. */
   deviceLeft(device: AuthenticatedMobileSocket['device']): void {
-    this.host.runtime.onClientDisconnected(device.deviceId)
+    this.host.runtime.parts.views.onClientDisconnected(device.deviceId)
     if (device.clientId !== device.deviceId) {
-      this.host.runtime.onClientDisconnected(device.clientId)
+      this.host.runtime.parts.views.onClientDisconnected(device.clientId)
     }
   }
 
@@ -106,7 +109,7 @@ export class ClientSocketEvents {
         ...(accountPhone ? { viaAccount: true } : {})
       })
     if (accountPhone) {
-      const phones = this.host.runtime.phoneAccess?.phones
+      const phones = this.host.runtime.parts.bots.phoneAccess?.phones
       void phones?.announceOnce(accountPhone).then((first) => first && tell())
     } else {
       tell()

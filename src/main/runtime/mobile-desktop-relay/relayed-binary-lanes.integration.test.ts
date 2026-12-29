@@ -7,12 +7,12 @@ import {
   BinaryChannelOpcode,
   decodeBinaryChannelFrame,
   encodeBinaryChannelFrame
-} from '../../../shared/remote-runtime/protocol/runtime-binary-channel'
+} from '#shared/remote-runtime/protocol/runtime-binary-channel'
 import {
   decodeTerminalStreamFrame,
   encodeTerminalStreamFrame,
   TerminalStreamOpcode
-} from '../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { defineMethod, defineStreamingMethod } from '../rpc/core'
 import { connectPhone, TARGET } from './mobile-desktop-relay-phone.test-fixture'
 import { startRelayTopology } from './relayed-lanes-topology.test-fixture'
@@ -31,6 +31,7 @@ const ECHO_LANE = defineStreamingMethod({
   name: 'test.echoLane',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: async (_params, { registerBinaryStreamHandler, sendBinary, signal }, emit) => {
     echoLaneStarts += 1
@@ -47,6 +48,7 @@ const UPDATER_CHECK = defineMethod({
   name: 'updater.check',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: null,
   handler: () => ({ checked: 'by-host' })
 })

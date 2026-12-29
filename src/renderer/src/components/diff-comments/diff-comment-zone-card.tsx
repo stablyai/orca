@@ -1,5 +1,8 @@
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
-import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
+import {
+  diffCommentOwnerKey,
+  type DiffCommentOwner
+} from '@/store/slices/diff-comments/diff-comment-owner'
 import type { RefObject } from 'react'
 import type { Root } from 'react-dom/client'
 import { formatDiffComments } from '../../../../shared/file-review/diff-comments-format'
@@ -25,7 +28,7 @@ export function getRenderSignature(
     sentAt: comment.sentAt ?? null,
     author: comment.author ?? null,
     authorAvatarUrl: comment.authorAvatarUrl ?? null,
-    createdAtLabel: comment.createdAtLabel ?? null,
+    postedAt: comment.postedAt ?? null,
     url: comment.url ?? null,
     canDelete: comment.canDelete ?? null,
     canEdit: comment.canEdit ?? null,
@@ -86,12 +89,13 @@ export function renderDiffCommentZoneCard(
     <TranslationScopeProvider>
       <TooltipProvider>
         <DiffCommentCard
+          editKey={`${owner ? diffCommentOwnerKey(owner) : ''}:${comment.id}`}
           lineNumber={comment.lineNumber}
           startLine={comment.startLine}
           body={comment.body}
           sentAt={comment.sentAt}
           author={comment.author}
-          createdAtLabel={comment.createdAtLabel}
+          postedAt={comment.postedAt}
           url={comment.url}
           onDelete={
             comment.canDelete === false ? undefined : () => onDeleteCommentRef.current(comment.id)
