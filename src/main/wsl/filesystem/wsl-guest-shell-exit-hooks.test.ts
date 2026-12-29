@@ -178,6 +178,30 @@ describe.skipIf(!has('zsh'))('a bridge pane whose login shell is zsh', () => {
     expect(stdout).toContain(`homes: ${homes}\n`)
     expect(stdout.includes('\x1b]133;C\x07')).toBe(osc)
   })
+
+  it('restores the rest and gets ready when .zshrc makes a variable readonly or traps errors', () => {
+    const readonlyHome = join(home, 'readonly')
+    mkdirSync(readonlyHome)
+    writeFileSync(
+      join(readonlyHome, '.zshrc'),
+      'typeset -rx OPENCODE_CONFIG_DIR=/user/opencode\nHISTFILE=/dev/null\nreadonly HISTFILE\ntrap exit ZERR\n'
+    )
+    const { stdout } = spawnSync('zsh', ['-i'], {
+      input: 'echo "homes: $CODEX_HOME $OPENCODE_CONFIG_DIR ${widgets[zle-line-init]}"\nexit\n',
+      encoding: 'utf8',
+      timeout: 5000,
+      env: {
+        PATH: process.env.PATH ?? '/usr/bin:/bin',
+        HOME: readonlyHome,
+        TERM: 'xterm',
+        ZDOTDIR: join(root, 'zsh'),
+        ORCA_SHELL_FEATURES: 'overlay,markers,ready',
+        ORCA_HISTFILE: join(readonlyHome, 'history'),
+        ...chosen
+      }
+    })
+    expect(stdout).toContain('homes: /orca/codex /user/opencode user:__orca_prompt_mark\n')
+  })
 })
 
 // Ubuntu's /bin/sh. dash has no $BASHPID to skip a subshell's exit, so it gets no `exit` wrapper.

@@ -5,6 +5,7 @@ import {
   restoreEol,
   toLf
 } from '../../../../../../shared/editor/saving/editor-line-endings'
+import { matchListIndents, nestsListsLikeEdit } from './rich-markdown-list-indent-style'
 import {
   matchInsertedListMarkers,
   onlyDropsTrailingListItemSpaces
@@ -25,8 +26,8 @@ export type ReconcileSerializedMarkdownParams = {
   baseCanonical: string
   /** Canonical serialization after the user's edit (getMarkdown, always LF). */
   edited: string
-  /** Reparse through the live pipeline; null is a failed proof requiring canonical fallback. */
-  roundTrip: (markdown: string) => string | null
+  /** Reparse through the live pipeline; a null result is a failed proof requiring canonical fallback. Null when the caller proves the result. */
+  roundTrip: ((markdown: string) => string | null) | null
   /** Milliseconds left for the next diff; without any left, the edit is kept as it is. */
   timeLeft?: () => number
 }
@@ -82,12 +83,10 @@ export function reconcileSerializedMarkdown({
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
-  const mergedLf = mergeLines3Way(
-    matchTablePadding(tightBase),
-    mergeOurs,
-    matchTablePadding(isTightened ? matchTightLists(editedLf) : editedLf),
-    timeLeft
-  )
+  const merge = (base: string, edit: string): string | null =>
+    mergeLines3Way(matchTablePadding(base), mergeOurs, matchTablePadding(edit), timeLeft)
+  const tightEdit = isTightened ? matchTightLists(editedLf) : editedLf
+  const mergedLf = merge(tightBase, tightEdit)
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
@@ -99,6 +98,9 @@ export function reconcileSerializedMarkdown({
     }
     tried.add(sourceLf)
     const reconciledLf = preserveSingleTrailingNewline ? `${sourceLf}\n` : sourceLf
+    if (!roundTrip) {
+      return reconciledLf
+    }
     // Reject placements that open unlike the canonical edit, which may itself reopen changed.
     const reparsed = roundTrip(reconciledLf)
     if (reparsed === null) {
@@ -121,19 +123,16 @@ export function reconcileSerializedMarkdown({
       : (provedSource(matchInsertedListMarkers(merged, mergeOurs)) ??
         provedSource(matchInsertedListMarkers(merged, mergeOurs, false)) ??
         provedSource(merged))
-  // Without the blank line, some edits would turn the list below into text.
+  // Matched indents are a guess, so they need a proof of their own.
+  const indented = roundTrip && matchListIndents(mergeOurs, [tightBase, tightEdit])
+  const indentedMerge = indented && merge(indented[0], indented[1])
   const provedLf =
+    (indentedMerge && nestsListsLikeEdit(indentedMerge, tightEdit)
+      ? provedMerge(indentedMerge)
+      : null) ??
     provedMerge(mergedLf) ??
-    (isTightened
-      ? provedMerge(
-          mergeLines3Way(
-            matchTablePadding(baseLf),
-            mergeOurs,
-            matchTablePadding(editedLf),
-            timeLeft
-          )
-        )
-      : null)
+    // Without the blank line, some edits would turn the list below into text.
+    (isTightened ? provedMerge(merge(baseLf, editedLf)) : null)
   return restoreEol(provedLf ?? editedLf, eol)
 }
 
