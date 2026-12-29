@@ -139,3 +139,19 @@ it('finds the newest title at either end of a long transcript, past a cut last l
   )
   expect(await readClaudeOwnTitle(session)).toBe('Newer')
 })
+
+it('prefers a manual Claude title across transcript windows until cleared', async () => {
+  const manual = { type: 'custom-title', sessionId: 'claude-1', customTitle: 'My investigation' }
+  const { file, session } = await transcript([
+    manual,
+    ...Array.from({ length: 150 }, () => REPLY),
+    TITLE,
+    { ...manual, sessionId: 'claude-2', customTitle: 'Other session' }
+  ])
+  const named = chat(() => readClaudeOwnTitle(session))
+  await named.endTurn()
+  expect(named.name()).toBe('My investigation')
+
+  await appendFile(file, `${JSON.stringify({ ...manual, customTitle: ' ' })}\n`)
+  expect(await readClaudeOwnTitle(session)).toBe('Login redirect loop')
+})
