@@ -1,6 +1,7 @@
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
+import { rememberAgentPickerAnswer, savedAgentPickerAnswer } from './agent-picker-saved-answers'
 import {
   agentPickerListsCliModels,
   readAgentPickerCliModelCatalog
@@ -18,13 +19,13 @@ import {
 } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import {
   forgetHostModelCatalogSnapshots,
+  hostModelCatalogAgentGeneration,
   recordHostModelCatalogSnapshot
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
 import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function agentPickerModelCatalogReads(
@@ -68,21 +69,18 @@ export function agentPickerModelCatalogReads(
       } else if (waitForListing) {
         trackedToken = pendingRelist.get(entry.agent)
       }
+      const generation = hostModelCatalogAgentGeneration(target, entry.agent)
       let result: AgentSessionModelCatalogResult | undefined
       try {
         result =
           entry.agent === 'antigravity'
-            ? await callStructuredAgentSession<AgentSessionModelCatalogResult>(
-                target,
-                'agentSession.modelCatalog',
-                {
-                  ...(input.worktree ? { worktree: input.worktree } : {}),
-                  agent: entry.agent,
-                  ...(waitForListing ? { waitForListing } : {}),
-                  // The catalog this read answers from, on its host, lists again.
-                  ...(supportsRelist ? { relist: true } : {})
-                }
-              )
+            ? await callStructuredAgentSession(target, 'agentSession.modelCatalog', {
+                ...(input.worktree ? { worktree: input.worktree } : {}),
+                agent: entry.agent,
+                ...(waitForListing ? { waitForListing } : {}),
+                // The catalog this read answers from, on its host, lists again.
+                ...(supportsRelist ? { relist: true } : {})
+              })
             : await readModelMenuCatalog(
                 {
                   ...input,
@@ -117,8 +115,19 @@ export function agentPickerModelCatalogReads(
           }
         }
       }
+      // An account change during the read makes this another account's answer.
+      if (
+        result &&
+        !signal.aborted &&
+        hostModelCatalogAgentGeneration(target, entry.agent) === generation
+      ) {
+        rememberAgentPickerAnswer(target, entry.agent, input.worktree, result)
+      }
       return result
     },
+    /** What the host last answered, for a list that must not empty while it is read again. */
+    saved: (row: Pick<AgentPickerEntry, 'agent'>) =>
+      target ? savedAgentPickerAnswer(target, row.agent, input.worktree) : undefined,
     canDiscoverEfforts,
     refreshOnInvalidation: (entry: Pick<AgentPickerEntry, 'agent'>) =>
       !!target &&
@@ -138,9 +147,10 @@ export async function readAgentPickerLaunchSupport(
   if (!selector || !target) {
     return undefined
   }
-  const support = await callStructuredAgentSession<
-    StructuredAgentCreateSupportReply & { seedOptions?: unknown }
-  >(target, 'agentSession.createSupport', { worktree: selector, agent })
+  const support = await callStructuredAgentSession(target, 'agentSession.createSupport', {
+    worktree: selector,
+    agent
+  })
   if (!support.supported) {
     return undefined
   }

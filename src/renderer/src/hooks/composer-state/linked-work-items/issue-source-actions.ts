@@ -77,6 +77,11 @@ export function useIssueSourceActions(
       setLinkedPR(null)
       setLinkedGitLabIssue(null)
       setLinkedGitLabMR(null)
+      if (baseBranchNamesWorkspace) {
+        setBaseBranch(undefined)
+      }
+      setCompareBaseRef(undefined)
+      setPushTarget(undefined)
       setLinkedTaskSourceContext(null)
       const linkedLinearIssue = toLinearLinkedWorkItem(issue)
       setLinkedWorkItem(linkedLinearIssue)
@@ -104,10 +109,13 @@ export function useIssueSourceActions(
       isProjectGroupTarget,
       name,
       linkedWorkItem,
+      baseBranchNamesWorkspace,
       branchAutoNameRef,
       lastAutoNameRef,
+      setBaseBranch,
       setBranchNameOverride,
       setBranchNameOverridePreservesNameEdits,
+      setCompareBaseRef,
       setForkPushWarning,
       setLinkedGitLabIssue,
       setLinkedGitLabMR,
@@ -116,6 +124,7 @@ export function useIssueSourceActions(
       setLinkedTaskSourceContext,
       setLinkedWorkItem,
       setName,
+      setPushTarget,
       smartSourceSelectionRef
     ]
   )

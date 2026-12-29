@@ -37,7 +37,7 @@ async function readNewestTurn(
   chatId: string | null,
   fallback: 'slack' | 'always' | false = false
 ) {
-  const seam = runtime.getExternalConversationSeam()
+  const seam = runtime.parts.bots.getExternalConversationSeam()
   const link = seam?.linkForSession?.(sessionId) ?? null
   const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
   const conversation = target
@@ -114,7 +114,7 @@ export async function readBotTurnStart(
   let slackOrigin: BotItemSlackOrigin | null = null
   if (mode && r.link?.source === 'slack') {
     try {
-      const accountId = runtime.getConnectorCloud?.()?.signedInAccount() ?? null
+      const accountId = runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null
       const dir = accountId ? getProfileUserDataPath() : null
       const hostId = dir
         ? (knownHostInstallationId(dir) ?? (await loadOrCreateHostInstallationId(dir)))

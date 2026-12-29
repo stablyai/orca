@@ -84,9 +84,16 @@ function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
 }
 
 /** Why a `pause_failed` move could not pause; nothing for any other refusal. */
-export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'pause_reason'> {
+export function wslMovePauseReasonProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'pause_reason' | 'missing_workspace_reason'> {
   return refusal.code === 'wsl_move_pause_failed'
-    ? { pause_reason: refusal.pauseReason ?? 'other' }
+    ? {
+        pause_reason: refusal.pauseReason ?? 'other',
+        ...(refusal.missingWorkspaceReason
+          ? { missing_workspace_reason: refusal.missingWorkspaceReason }
+          : {})
+      }
     : {}
 }
 
@@ -94,6 +101,15 @@ export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'p
 export function wslMoveHostFailureProps(refusal: WslMoveRefusal): Pick<Props, 'host_failure'> {
   return refusal.code === 'wsl_move_host_unavailable'
     ? { host_failure: refusal.hostFailure ?? 'other' }
+    : {}
+}
+
+/** What fills a `manifest_too_large` move; nothing for any other refusal. */
+export function wslMoveLargestPartProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'manifest_largest_part'> {
+  return refusal.code === 'wsl_move_manifest_too_large' && refusal.largestPart
+    ? { manifest_largest_part: refusal.largestPart }
     : {}
 }
 
@@ -140,6 +156,7 @@ export function wslMoveOutcomeProps(
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
         ...wslMoveHostFailureProps(result),
+        ...wslMoveLargestPartProps(result),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }

@@ -420,7 +420,7 @@ export function createRemoteRuntimePtyTransport(
     const rebindWatch = startHostRebindWatch({ surfaceRetired: true })
     const [exited, stillRetired] = await Promise.all([
       hostCalls
-        .callForRecovery<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
+        .callForRecovery('terminal.show', {
           terminal: retired.retiredHandle
         })
         .then(
@@ -802,7 +802,7 @@ export function createRemoteRuntimePtyTransport(
     streamLink.close()
     const hostTabId = isWebTerminalSurfaceTabId(tabId) ? toHostSessionTabId(tabId) : tabId
     void hostCalls
-      .call<{ terminal: RuntimeTerminalResolvePane }>('terminal.recoverPane', {
+      .call('terminal.recoverPane', {
         paneKey: `${hostTabId}:${leafId}`,
         worktreeId,
         expectedTerminal: expiredHandle
@@ -931,12 +931,9 @@ export function createRemoteRuntimePtyTransport(
       stillAsks() && sameWhenBothKnown(bound.incarnationId, exited.incarnationId)
     let rebindWatch = startHostRebindWatch()
     void (async () => {
-      const { terminal } = await hostCalls.callForRecovery<{ terminal?: RuntimeTerminalShow }>(
-        'terminal.show',
-        {
-          terminal: targetHandle
-        }
-      )
+      const { terminal } = await hostCalls.callForRecovery('terminal.show', {
+        terminal: targetHandle
+      })
       if (!terminal || !hostRecordsTerminalExit(terminal) || !stillHolds(terminal)) {
         return
       }
@@ -2312,6 +2309,8 @@ export function createRemoteRuntimePtyTransport(
 
     isHoldingInput: () => typing.isHolding(),
 
+    takesInput: () => typing.takesInputNow(),
+
     hasUndeliveredInput: () => typing.hasUndelivered(),
 
     claimViewport: (cols, rows) => viewport.claim(cols, rows),
@@ -2453,6 +2452,8 @@ export function createRemoteRuntimePtyTransport(
     getPtyId() {
       return bound.ptyId
     },
+
+    getPtyIncarnationId: () => bound.incarnationId,
 
     getConnectionId() {
       return null

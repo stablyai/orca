@@ -91,7 +91,9 @@ async function fromOwnersTerminal(context: RpcContext): Promise<boolean> {
   const handle = (paneKey && records.getTerminalHandleForPaneKey(paneKey)) || terminalHandle
   return (
     !records.teammateOfTerminalHandle(handle) &&
-    !runtime.getOrchestrationDb().dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) &&
+    !runtime.parts.orchestration
+      .getOrchestrationDb()
+      .dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) &&
     !(await agents.isTerminalRunningAgent(handle))
   )
 }
