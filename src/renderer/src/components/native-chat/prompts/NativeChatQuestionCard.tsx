@@ -57,7 +57,7 @@ export function NativeChatQuestionCard({
   look,
   draft,
   memoryKey,
-  draftSessionId,
+  savedAnswer,
   joinedAbove = null,
   attachments
 }: NativeChatQuestionCardProps): React.JSX.Element {
@@ -77,7 +77,7 @@ export function NativeChatQuestionCard({
   const waitsOnFiles = attachments?.pending === true
   const autoAdvance = useNativeChatQuestionAutoAdvance(blocked)
   const { index, setIndex, selections, setSelections, otherText, setOtherText } =
-    useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey, draftSessionId })
+    useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey, savedAnswer })
   useNativeChatPromptCardFocus(cardRef, shouldFocus, index)
   useNativeChatQuestionStepHeight(surfaceRef, index)
   // Holds a sent answer until the next commit, which carries the caller's own pending state;

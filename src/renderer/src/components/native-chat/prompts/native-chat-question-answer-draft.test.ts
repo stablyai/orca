@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { structuredQuestionCard } from '#shared/native-chat/input/questions/structured-agent-question-card'
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
   flushNativeChatComposerDrafts,
@@ -11,20 +12,36 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
-import { useNativeChatQuestionAnswerDraftCleanup } from './native-chat-question-answer-draft'
+import {
+  nativeChatQuestionsAskedKey,
+  useNativeChatQuestionAnswerDraftCleanup
+} from './native-chat-question-answer-draft'
 import { useNativeChatQuestionForm } from './use-native-chat-question-form'
 
 const SCOPE = 'question-answer:session-1'
 let storage = createMemoryNativeChatComposerDraftStorage()
 
-const openQuestion = (memoryKey: string, question = 'Which name?') =>
-  renderHook(() =>
+const openQuestion = (memoryKey: string, optionId = 'short') => {
+  const questions = [
+    {
+      id: 'q1',
+      question: 'Which name?',
+      multiSelect: false,
+      options: [{ id: optionId, label: 'Short' }]
+    }
+  ]
+  return renderHook(() =>
     useNativeChatQuestionForm({
-      prompt: { questions: [{ question, multiSelect: false, options: [] }] },
+      prompt: structuredQuestionCard(questions).prompt,
       memoryKey,
-      draftSessionId: 'session-1'
+      savedAnswer: {
+        sessionId: 'session-1',
+        promptKey: memoryKey,
+        asked: nativeChatQuestionsAskedKey(questions)
+      }
     })
   ).result
+}
 
 /** Everything in memory goes; only what reached storage comes back. */
 async function reloadWindow(): Promise<void> {
@@ -53,7 +70,7 @@ it('brings a typed answer back after a reload, to that exact question only', () 
   expect(openQuestion('ask:2').current.otherText).toEqual([''])
   expect(openQuestion('other:1').current.otherText).toEqual([''])
   expect(openQuestion('ask:1').current.otherText).toEqual(['half an answer'])
-  expect(openQuestion('ask:1', 'Which colour?').current.otherText).toEqual([''])
+  expect(openQuestion('ask:1', 'long').current.otherText).toEqual([''])
 })
 
 it('drops the saved answer only once the host says the question is no longer open', async () => {

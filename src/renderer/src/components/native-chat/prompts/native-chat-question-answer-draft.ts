@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
 import * as z from 'zod'
-import { nativeChatAskDismissKey } from '#shared/native-chat/input/questions/native-chat-ask-dismiss-key'
-import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
+import { canonicalJson } from '#shared/json/canonical-json'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { fingerprintString } from '#shared/text/string-fingerprint'
 import { questionAnswerDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
@@ -14,6 +15,18 @@ export type NativeChatQuestionForm = {
   index: number
   selections: number[][]
   otherText: string[]
+}
+
+export type NativeChatQuestionAnswerDraftKey = {
+  sessionId: string
+  promptKey: string
+  /** `nativeChatQuestionsAskedKey` of the prompt's questions. */
+  asked: string
+}
+
+/** Covers the whole definition: saved picks are indices, so other option ids or inputs are another question. */
+export function nativeChatQuestionsAskedKey(questions: readonly AgentJournalQuestion[]): string {
+  return fingerprintString(canonicalJson(questions))
 }
 
 // One answer per chat; `asked` guards against a provider that reuses an item id for another question.
@@ -40,28 +53,26 @@ function readStoredAnswer(sessionId: string) {
   }
 }
 
-export function readNativeChatQuestionAnswerDraft(
-  sessionId: string,
-  promptKey: string,
-  prompt: AskPrompt
-): NativeChatQuestionForm | undefined {
+export function readNativeChatQuestionAnswerDraft({
+  sessionId,
+  promptKey,
+  asked
+}: NativeChatQuestionAnswerDraftKey): NativeChatQuestionForm | undefined {
   const stored = readStoredAnswer(sessionId)
-  return stored?.promptKey === promptKey && stored.asked === nativeChatAskDismissKey(prompt)
+  return stored?.promptKey === promptKey && stored.asked === asked
     ? { index: stored.index, selections: stored.selections, otherText: stored.otherText }
     : undefined
 }
 
 /** Null drops this prompt's saved answer and leaves another prompt's alone. */
 export function writeNativeChatQuestionAnswerDraft(
-  sessionId: string,
-  promptKey: string,
-  prompt: AskPrompt,
+  { sessionId, promptKey, asked }: NativeChatQuestionAnswerDraftKey,
   form: NativeChatQuestionForm | null
 ): void {
   if (form) {
     writeNativeChatDraftCache(
       questionAnswerDraftScopeKey(sessionId),
-      JSON.stringify({ v: 1, promptKey, asked: nativeChatAskDismissKey(prompt), ...form })
+      JSON.stringify({ v: 1, promptKey, asked, ...form })
     )
   } else if (readStoredAnswer(sessionId)?.promptKey === promptKey) {
     writeNativeChatDraftCache(questionAnswerDraftScopeKey(sessionId), '')

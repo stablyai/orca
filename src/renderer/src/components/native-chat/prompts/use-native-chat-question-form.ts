@@ -5,6 +5,7 @@ import { useNativeChatViewMemory } from '../pane/ownership/native-chat-view-memo
 import {
   readNativeChatQuestionAnswerDraft,
   writeNativeChatQuestionAnswerDraft,
+  type NativeChatQuestionAnswerDraftKey,
   type NativeChatQuestionForm
 } from './native-chat-question-answer-draft'
 import {
@@ -23,24 +24,20 @@ export function useNativeChatQuestionForm({
   freeTextInputs,
   draft,
   memoryKey,
-  draftSessionId
+  savedAnswer
 }: {
   prompt: AskPrompt
   freeTextInputs?: readonly (AgentJournalFreeTextInput | undefined)[]
   draft?: NativeChatQuestionCardDraft
   memoryKey?: string
-  draftSessionId?: string
+  savedAnswer?: NativeChatQuestionAnswerDraftKey
 }) {
   const memory = useNativeChatViewMemory<NativeChatQuestionForm>(
     memoryKey === undefined ? undefined : `${QUESTION_FORMS}${memoryKey}`,
     MAX_KEPT_QUESTION_FORMS
   )
   const [saved] = useState(
-    () =>
-      memory.saved ??
-      (draftSessionId !== undefined && memoryKey !== undefined
-        ? readNativeChatQuestionAnswerDraft(draftSessionId, memoryKey, prompt)
-        : undefined)
+    () => memory.saved ?? (savedAnswer ? readNativeChatQuestionAnswerDraft(savedAnswer) : undefined)
   )
   const [index, setIndex] = useState(() => saved?.index ?? 0)
   // Use indices because labels can repeat and the agent commits numbered rows.
@@ -57,11 +54,11 @@ export function useNativeChatQuestionForm({
   const { write } = memory
   const save = useEffectEvent((form: NativeChatQuestionForm) => {
     write(form)
-    if (draftSessionId !== undefined && memoryKey !== undefined) {
+    if (savedAnswer) {
       const isBlank =
         form.selections.every((picks) => picks.every((pick) => pick < 0)) &&
         form.otherText.every((text, qi) => text === (freeTextInputs?.[qi]?.initialValue ?? ''))
-      writeNativeChatQuestionAnswerDraft(draftSessionId, memoryKey, prompt, isBlank ? null : form)
+      writeNativeChatQuestionAnswerDraft(savedAnswer, isBlank ? null : form)
     }
   })
   useEffect(() => save({ index, selections, otherText }), [write, index, selections, otherText])
