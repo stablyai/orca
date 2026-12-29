@@ -11,7 +11,12 @@ import {
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '#shared/automations/history/automation-run'
-import { probePtyRunningWorkWithInspection } from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
+import {
+  probePtyRunningWorkWithInspection,
+  type PtyRunningWorkProbe
+} from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
@@ -87,10 +92,16 @@ export async function collectWslMoveGateInputs(
     { timeoutMs: PROBE_TIMEOUT_MS },
     sources.inspect
   )
-  const verdicts = new Map(probes.map((probe) => [probe.ptyId, probe.verdict]))
-  // A slept pane's wsl.exe already exited and it has no guest shell left to find, so the distro is
-  // asked only about panes still running or ones Windows cannot observe: after a relaunch the
-  // reattached wsl.exe's children read unverifiable, and only the distro can tell idle from busy.
+  // An ended session never reads `exited`: its owner refuses the inspection, and the census drops it.
+  const distroByPty = new Map(terminals.map(({ ptyId, wslDistro }) => [ptyId, wslDistro]))
+  const verdicts = new Map(
+    probes.map((probe) => [
+      probe.ptyId,
+      probe.verdict === 'exited' && mayHideGuestWork(probe, distroByPty.get(probe.ptyId) ?? null)
+        ? 'unverifiable'
+        : probe.verdict
+    ])
+  )
   const guest = await readGuestForegrounds(
     sources,
     terminals.filter((terminal) => verdicts.get(terminal.ptyId) !== 'exited')
@@ -149,6 +160,17 @@ export async function collectWslMoveGateInputs(
       )
       .map((row) => row.dispatchId)
   }
+}
+
+/** `exited` only means no Windows children: a lone wsl.exe can still run a program in its distro. */
+function mayHideGuestWork(
+  { foregroundProcess }: PtyRunningWorkProbe,
+  wslDistro: string | null
+): boolean {
+  // A Windows shell opened in a distro's folder carries the distro too, but has no guest.
+  return wslDistro
+    ? !isShellProcess(foregroundProcess ?? '')
+    : !foregroundProcess || isWslShellName(foregroundProcess)
 }
 
 /** Nothing settles such a row after a restart, and an agent left over is the pause's to find. */

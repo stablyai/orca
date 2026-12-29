@@ -3156,6 +3156,16 @@
           "projects": "projets",
           "archive": "archiver"
         }
+      },
+      "newAgentLoader": {
+        "title": "Nouvel indicateur d’agent",
+        "description": "Affiche des points animés au lieu d’un anneau qui tourne pendant qu’un agent travaille.",
+        "kw": {
+          "loader": "indicateur",
+          "spinner": "spinner",
+          "animation": "animation",
+          "working": "en cours"
+        }
       }
     },
     "recoverServer": {
@@ -6882,38 +6892,10 @@
             "unreachable": "Ce terminal s'exécute encore sur l'hôte avec une ancienne version d'Orca. Reconnexion en cours…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+clic pour ouvrir, ou ⇧⌘+clic pour l'application par défaut",
-            "fileMacActions": "Cliquez pour les actions, ⌘+clic pour ouvrir, ou ⇧⌘+clic pour l'application par défaut",
-            "fileOther": "Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour l'application par défaut",
-            "fileOtherActions": "Cliquez pour les actions, Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour l'application par défaut",
-            "handleMac": "⌘+clic pour changer de terminal",
-            "handleMacActions": "Cliquez pour les actions ou ⌘+clic pour changer de terminal",
-            "handleOther": "Ctrl+clic pour changer de terminal",
-            "handleOtherActions": "Cliquez pour les actions ou Ctrl+clic pour changer de terminal",
-            "orcaFileMac": "⌘+clic pour ouvrir dans Orca",
-            "orcaFileMacActions": "Cliquez pour les actions ou ⌘+clic pour ouvrir dans Orca",
-            "orcaFileOther": "Ctrl+clic pour ouvrir dans Orca",
-            "orcaFileOtherActions": "Cliquez pour les actions ou Ctrl+clic pour ouvrir dans Orca",
-            "urlInvertOrcaMac": "⌘+clic pour ouvrir, ou ⇧⌘+clic pour ouvrir dans Orca",
-            "urlInvertOrcaMacActions": "Cliquez pour les actions, ⌘+clic pour ouvrir, ou ⇧⌘+clic pour ouvrir dans Orca",
-            "urlInvertOrcaOther": "Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour ouvrir dans Orca",
-            "urlInvertOrcaOtherActions": "Cliquez pour les actions, Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour ouvrir dans Orca",
             "urlOrcaOnlyMac": "⇧⌘+clic pour ouvrir dans Orca",
             "urlOrcaOnlyOther": "Maj+Ctrl+clic pour ouvrir dans Orca",
-            "urlSystemMac": "⌘+clic pour ouvrir, ou ⇧⌘+clic pour le navigateur système",
-            "urlSystemMacActions": "Cliquez pour les actions, ⌘+clic pour ouvrir, ou ⇧⌘+clic pour le navigateur système",
             "urlSystemOnlyMac": "⇧⌘+clic pour le navigateur système",
-            "urlSystemOnlyOther": "Maj+Ctrl+clic pour le navigateur système",
-            "urlSystemOther": "Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour le navigateur système",
-            "urlSystemOtherActions": "Cliquez pour les actions, Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour le navigateur système",
-            "worktreeFinderMac": "⌘+clic pour changer d'espace de travail, ou ⇧⌘+clic pour ouvrir dans le Finder",
-            "worktreeFinderMacActions": "Cliquez pour les actions, ⌘+clic pour changer d'espace de travail, ou ⇧⌘+clic pour ouvrir dans le Finder",
-            "worktreeFolderOther": "Ctrl+clic pour changer d'espace de travail, ou Maj+Ctrl+clic pour ouvrir le dossier",
-            "worktreeFolderOtherActions": "Cliquez pour les actions, Ctrl+clic pour changer d'espace de travail, ou Maj+Ctrl+clic pour ouvrir le dossier",
-            "worktreeMac": "⌘+clic pour changer d'espace de travail",
-            "worktreeMacActions": "Cliquez pour les actions ou ⌘+clic pour changer d'espace de travail",
-            "worktreeOther": "Ctrl+clic pour changer d'espace de travail",
-            "worktreeOtherActions": "Cliquez pour les actions ou Ctrl+clic pour changer d'espace de travail"
+            "urlSystemOnlyOther": "Maj+Ctrl+clic pour le navigateur système"
           },
           "pasteErrors": {
             "imagePasteFailed": "Échec du collage de l'image : {{detail}}",
@@ -24532,7 +24514,9 @@
         "toggleBaselineUnknown": "La valeur actuelle est inconnue ; utilisez plutôt l’action « Basculer ».",
         "afterStartOnly": "Cette option n’est disponible qu’après le démarrage de la session.",
         "valueRequired": "Cette option nécessite une valeur.",
-        "toggleValueKnown": "Cette option a une valeur connue ; choisissez « Activé » ou « Désactivé »."
+        "toggleValueKnown": "Cette option a une valeur connue ; choisissez « Activé » ou « Désactivé ».",
+        "unsentTerminalText": "Le terminal contient du texte non envoyé qui serait effacé. Envoyez-le ou effacez-le, puis modifiez l’effort.",
+        "unreadableTerminalInput": "Modifier l’effort ici pourrait effacer du texte non envoyé dans le terminal. Modifiez-le plutôt dans le terminal."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Décrivez l’objectif après /goal.",
