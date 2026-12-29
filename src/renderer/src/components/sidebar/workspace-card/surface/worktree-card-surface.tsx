@@ -14,6 +14,8 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import { SharedHomeThreads, useSplitsIntoThreads } from '../../threads/unified/SharedHomeThreads'
+import { TabCards } from '../../threads/unified/TabCards'
 import { useCardThreadRows } from '../../threads/unified/use-card-thread-rows'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
@@ -58,7 +60,17 @@ export function WorktreeCardSurface({ card }: CardSurfaceProps): React.JSX.Eleme
 }
 
 function UnifiedCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  const ownCard = <UnifiedCard card={card} />
+  return useSplitsIntoThreads(card) ? <SharedHomeThreads card={card} fallback={ownCard} /> : ownCard
+}
+
+function UnifiedCard({ card }: CardSurfaceProps): React.JSX.Element {
   const threadRows = useCardThreadRows(card)
+  if (threadRows?.replacesTitle) {
+    return (
+      <TabCards card={card} rows={threadRows} draw={(tabCard) => <CardSurface card={tabCard} />} />
+    )
+  }
   return <CardSurface card={threadRows ? { ...card, threadRows } : card} />
 }
 
@@ -96,7 +108,11 @@ function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
     windowMarkerOwnerKey
   } = card
   const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
-  const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
+  // Only a terminal can sleep; a thread that is just a file or page has nothing to wake.
+  const tabs = card.tab ? [card.tab.tab] : card.threadRows?.tabs
+  const nothingToWake =
+    !!tabs?.length && tabs.every(({ contentType }) => contentType !== 'terminal')
+  const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker && !nothingToWake
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({

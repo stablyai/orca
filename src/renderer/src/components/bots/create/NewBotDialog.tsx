@@ -286,7 +286,10 @@ export function NewBotDialogBody({
     ? pictureTintFor(picture.shownUpload)
     : (picture.color ?? DEFAULT_BOT_AVATAR_COLOR)
 
-  useImperativeHandle(dismissRef, () => () => handleOpenChange(false))
+  useImperativeHandle(dismissRef, () => ({
+    dismiss: () => handleOpenChange(false),
+    hasUnsavedDraft: hasUnsavedFormDraft
+  }))
   const body = (
     <>
       <NewBotTopBand band={band} />
@@ -412,6 +415,7 @@ export function NewBotDialogBody({
       embedded={Boolean(dismissRef)}
       open={open}
       onOpenChange={handleOpenChange}
+      hasUnsavedDraft={hasUnsavedFormDraft}
       shared={Boolean(fromShare)}
       wide={Boolean(proposal && !template)}
       described={Boolean(shownOrigin)}

@@ -17,6 +17,7 @@ import type { RuntimeOrchestrationPart } from '../runtime-orchestration-part'
 import { resolvePinnedFederatedServer } from './pinned-federated-server'
 import { applyConfirmedFederatedReleaseHomeProjection } from './federated-worker-release'
 import type { FederatedFleetObservation } from '#shared/rpc-contract/orchestration/orchestration-rpc-results'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 /** How many paired servers are asked at once. */
 export const FLEET_HOST_CONCURRENCY = 4
@@ -135,7 +136,7 @@ export async function readFederatedFleetSnapshots(args: {
         error: null
       }
     } catch (caught) {
-      if (caught instanceof OrchestrationError && caught.code === 'method_not_found') {
+      if (isMethodMissing(caught, HOSTS_BEFORE.v1_4_199)) {
         cache.remember(
           first.peer_fingerprint,
           observedCapabilityEpoch ?? captureEpoch ?? 'unknown',

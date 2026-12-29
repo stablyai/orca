@@ -1,5 +1,10 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Check, FolderKanban, KeyRound, Plus, X } from 'lucide-react'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
 import { BOT_MAX_BOUND_PROJECTS, botProjectIds, type Bot } from '#shared/bot-types'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { composeQuickOpenText } from '#shared/quick-open/quick-open-path-search'
@@ -30,16 +35,33 @@ export function BotProjectBindingGroup({
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
   const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
   const [open, setOpen] = useState(false)
   const [pendingIds, setPendingIds] = useState<string[] | null>(null)
   const pendingSeq = useRef(0)
   const boundIds = pendingIds ?? botProjectIds(bot)
+  const boundKey = boundIds.join('\0')
   const boundProjects = boundIds
     .map((id) => projects.find((entry) => entry.id === id))
     .filter((project): project is (typeof projects)[number] => project !== undefined)
-  const availableProjects = [...projects].sort((left, right) =>
-    left.displayName.localeCompare(right.displayName)
-  )
+  const availableProjects = useMemo(() => {
+    const bound = new Set(boundKey ? boundKey.split('\0') : [])
+    return projects
+      .filter((project) => {
+        if (bound.has(project.id)) {
+          return true
+        }
+        const hostIds = getProjectHostIds(project, projectHostSetups, repos)
+        // This computer's Orca also stores the projects on its SSH hosts.
+        return (
+          hostIds.has(bot.hostId) ||
+          (bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+            [...hostIds].some((hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'))
+        )
+      })
+      .sort((left, right) => left.displayName.localeCompare(right.displayName))
+  }, [bot.hostId, boundKey, projectHostSetups, projects, repos])
   const declaredSecrets = new Map<string, { name: string; description?: string }>()
   for (const project of boundProjects) {
     for (const decl of project.config?.secretDeclarations ?? []) {
