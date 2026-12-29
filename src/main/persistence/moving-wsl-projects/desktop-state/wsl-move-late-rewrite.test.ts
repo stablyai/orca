@@ -9,10 +9,10 @@ import {
   WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL,
   type WslMoveTypingLockRequest,
   type WslMoveUnsavedFile
-} from '../../../../shared/wsl-move/wsl-move-typing-lock'
-import { ORCAD_MIGRATION_DORMANT_STATE_VERSION } from '../../../../shared/orcad-migration/orcad-migration-dormant-state-validation'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/wsl-move/wsl-move-typing-lock'
+import { ORCAD_MIGRATION_DORMANT_STATE_VERSION } from '#shared/orcad-migration/orcad-migration-dormant-state-validation'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { wslMoveReloadableWindow } from '../../../ipc/wsl/wsl-move-reloadable-window'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
@@ -36,8 +36,7 @@ import {
 import { registerWslMoveLocalAutomationsStore } from './wsl-move-local-automations-rewrite'
 import { registerWslMoveMainRewriteStores } from './wsl-move-main-rewrite-stores'
 
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', async () => ({
   ipcMain: new (await import('node:events')).EventEmitter()
 }))
 

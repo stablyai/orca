@@ -1,5 +1,6 @@
 import type { UiLanguageDetection } from '../../shared/i18n/ui-locale'
 import type { WindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import type { AnimationOffloadStatus } from '#shared/app-lifecycle/animation-offload-contract'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { MacosUpgradeSupport } from '../../shared/updater/requirements/macos-upgrade-support'
 import type { E2EConfig } from '../../shared/app-lifecycle/launch/e2e-config'
@@ -46,6 +47,8 @@ export type AppApi = {
     getStatus: () => Promise<DesktopCoreOwnerStatus>
     setEnabled: (enabled: boolean) => Promise<DesktopCoreOwnerStatus>
   }
+  /** How animations run in this launch (desktop only; optional for web clients). */
+  getAnimationOffloadStatus?: () => Promise<AnimationOffloadStatus>
   /** On-demand Bun AOT helper runtime manager (desktop only; optional for web clients). */
   bunAotRuntime?: {
     /** True when this desktop session booted with the Bun AOT helper runtime active. */
@@ -70,6 +73,8 @@ export type AppApi = {
   }) => void
   /** Waits for durable persistence; rejection lets reload/restart abort without losing state. */
   awaitBeforeUnloadCheckpoint: () => Promise<void>
+  /** Awaited before an automatic reload or update install; resolving false stops it. */
+  onAutomaticUnload: (save: () => Promise<boolean>) => () => void
   /** Waits for daemon PTY and hook startup to succeed or fail open. */
   awaitFirstWindowStartupServices: () => Promise<void>
   /** Waits for shell PATH and managed WSL CLI registration, independently of PTY startup. */

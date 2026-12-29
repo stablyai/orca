@@ -1,4 +1,5 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
+import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { BotAvatarSync } from './bot-avatar-sync'
 import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
 import { withBotsCloudClient } from './bots-cloud-client'
@@ -18,7 +19,7 @@ import {
   runtimeBotOwnerNotice
 } from '../bots/automations/bot-could-not-finish'
 import { WebhookHostService } from '../webhooks/webhook-host-service'
-import { installComposioUpkeep } from '../runtime/rpc/methods/bots-composio-upkeep'
+import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/composio-upkeep'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
@@ -122,7 +123,7 @@ export function installConnectorHost({
       runtime.runAutomationForEvent(automationId, event, gate)
   })
   const avatars = new BotAvatarSync({
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     cloud: () => runtime.getConnectorCloud()
   })
   runtime.setConnectorCloud(
@@ -179,14 +180,14 @@ export function installConnectorHost({
     const ids = gitHubInstallations.ids()
     for (const bot of store.getBots()) {
       if (withGitHubMembersTagged(bot, ids) !== bot) {
-        runtime.bots
+        runtime.parts.bots.records
           .update(bot.id, (saved) => ({ members: withGitHubMembersTagged(saved, ids).members }))
           .catch((error: unknown) => console.warn('[bots] could not tag GitHub people', error))
       }
     }
   })
   runtime.onBotsWritten(() => avatars.changed())
-  stops.push(runtime.bots.slackIcons.onStored((botId) => avatars.iconStored(botId)))
+  stops.push(runtime.parts.bots.records.slackIcons.onStored((botId) => avatars.iconStored(botId)))
   // Turning bots on or off runs a pass of the pictures.
   stops.push(
     store.onSettingsChanged((updates) => {
@@ -208,7 +209,7 @@ export function installConnectorHost({
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
     ...botAccessHost(runtime),
-    botsEnabled: () => runtime.bots.enabled(),
+    botsEnabled: () => runtime.parts.bots.records.enabled(),
     notify: runtimeBotOwnerNotice(runtime).notify,
     changed: () => runtime.notifyBotAccessRequestsChanged(),
     seen: botAccessSeenFile(userDataPath),
@@ -245,13 +246,18 @@ export function installConnectorHost({
     installLocalThreadMute('telegram', null)
     installLocalThreadMute('lark', null)
   })
+  const messageTriggers: LocalMessageTriggers = {
+    automations: () => store.listAutomations(),
+    run: (automationId, event, gate) => runtime.runAutomationForEvent(automationId, event, gate)
+  }
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
-      updateBot: (id, updater) => runtime.bots.update(id, updater),
+      updateBot: (id, updater) => runtime.parts.bots.records.update(id, updater),
+      messageTriggers,
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
     },
     onInstance: (service) => {
@@ -269,9 +275,10 @@ export function installConnectorHost({
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
+      messageTriggers,
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
       onOwnerPaired: async (botId, appId, ownerOpenId, metadata) => {
-        await runtime.bots
+        await runtime.parts.bots.records
           .update(botId, (saved) => ({
             larkApps: (saved.larkApps ?? []).map((entry) =>
               entry.appId === appId

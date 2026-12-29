@@ -82,6 +82,7 @@ export const CATALOG_BROADCASTS = [
   'worktrees:headIdentitiesChanged',
   'worktrees:metadataSet',
   'worktrees:unreadChanged',
+  'worktrees:diffCommentsChanged',
   'worktrees:branchAutoRenameAttempt',
   'createWorktree:progress',
   'workspaceCleanup:runFinished',

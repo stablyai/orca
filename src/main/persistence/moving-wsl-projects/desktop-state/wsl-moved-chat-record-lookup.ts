@@ -212,7 +212,7 @@ export function driveStillLeadsTo(path: string, sharePath: string, share: string
 export function liveRepoIdsWithRowlessWslMoved(
   store: WslMovedChatRowStore | null | undefined
 ): Set<string> | null {
-  const repos = store?.getRepos?.()
+  const repos = store?.getRepos()
   if (!repos || !canProveRepoIdsNotWslMoved()) {
     return null
   }

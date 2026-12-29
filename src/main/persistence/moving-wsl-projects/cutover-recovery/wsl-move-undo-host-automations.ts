@@ -2,8 +2,8 @@
  * What an older build's undo left behind: host automation copies it turned off and recorded on the
  * move, settled at startup and retried, and the local automation writes a re-take still uses.
  */
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { listWslMoveCutovers, writeWslMoveCutover } from './wsl-move-cutover-journal'
 import { runWslMoveHostAutomationsTurn } from './wsl-move-host-automations-lock'
 

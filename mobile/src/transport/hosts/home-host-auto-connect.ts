@@ -55,6 +55,7 @@ function hasHostStalledAutoConnect(
     snapshot.state === 'auth-failed' ||
     snapshot.pairingRejected ||
     snapshot.relayHostReachability === 'host-offline' ||
+    snapshot.relayHostReachability === 'host-unresponsive' ||
     snapshot.relayHostReachability === 'signed-out' ||
     snapshot.relayHostReachability === 'credential-refused'
   ) {
@@ -219,7 +220,7 @@ export function selectHomeAutoConnectHostIds(
       break
     }
     selected.push(host.id)
-    if (!stalledHostIds?.has(host.id)) {
+    if (!stalledHostIds?.has(host.id) && !host.userDisconnected) {
       activeSlots += 1
     }
   }

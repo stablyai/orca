@@ -79,7 +79,7 @@ export class MobileBrowserTabClose {
       }
       throw new Error('runtime_unavailable')
     }
-    await notifier.closeSessionTab(tab.id, worktreeId)
+    await notifier.closeSessionTab(tab.id, worktreeId, { force: options.force })
     return true
   }
 

@@ -135,7 +135,7 @@ export function useAutomationRunsDashboard({
         const result = await dispatchAutomationRunHistoryPage(
           input.context,
           { rowKey: row.key, automationId: row.automation.id },
-          { limit: RUNS_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
+          { limit: RUNS_PAGE_SIZE, omitOutput: true, ...(cursor ? { cursor } : {}) },
           async () => ({
             runs: await listAutomationRunsForTarget(
               input.legacyTarget(row) ?? { kind: 'local' },

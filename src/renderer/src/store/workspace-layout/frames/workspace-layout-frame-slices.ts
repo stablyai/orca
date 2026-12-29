@@ -59,6 +59,7 @@ export type LayoutFrameSlices = Pick<
   | 'activeFileIdByWorktree'
   | 'browserTabsByWorktree'
   | 'browserPagesByWorkspace'
+  | 'browserAnnotationsByPageId'
   | 'remoteBrowserPageHandlesByPageId'
   | 'activeBrowserTabIdByWorktree'
   | 'activeTabTypeByWorktree'
@@ -223,6 +224,7 @@ function buildLayoutFrameSlicesTitledBy(
     activeFileIdByWorktree: editor.state.activeFileIdByWorktree,
     browserTabsByWorktree: browser.browserTabsByWorktree,
     browserPagesByWorkspace: browser.browserPagesByWorkspace,
+    browserAnnotationsByPageId: browser.browserAnnotationsByPageId,
     remoteBrowserPageHandlesByPageId: browser.remoteBrowserPageHandlesByPageId,
     activeBrowserTabIdByWorktree: browser.activeBrowserTabIdByWorktree,
     activeTabTypeByWorktree: browser.activeTabTypeByWorktree

@@ -235,7 +235,6 @@ export function startFullCycleProviderFetches(
                   networkProxySettings: args.networkProxySettings,
                   explicit: args.explicit === true,
                   requestedAt: args.requestedAt,
-                  previousReading: previousState.claude,
                   ...args.bindClaudeOutcome?.(),
                   signal: args.claudeFetchSignal
                 })

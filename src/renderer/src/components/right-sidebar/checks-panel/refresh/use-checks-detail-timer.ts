@@ -56,6 +56,10 @@ export function useChecksDetailTimer({
   useEffect(() => {
     if (lastIdentityRef.current !== requestIdentity) {
       lastIdentityRef.current = requestIdentity
+      // An invalidated GitLab poll cannot satisfy the first read after returning to its review.
+      if (isGitLabReview && inFlightRef.current?.identity === requestIdentity) {
+        inFlightRef.current = null
+      }
       lastAttemptAtRef.current = -Infinity
       nextAttemptAtRef.current = -Infinity
       forceNextFetchRef.current = false

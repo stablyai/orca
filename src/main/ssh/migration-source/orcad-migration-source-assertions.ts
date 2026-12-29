@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import {
   serializeOrcadMigrationValue,
   type OrcadMigrationManifest
-} from '../../../shared/orcad-migration/orcad-migration-manifest'
-import type { OrcadMigrationSourceCutover } from '../../../shared/orcad-migration/orcad-migration-source-cutover'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
 import {
   exportOrcadMigrationManifest,
   type OrcadMigrationExportedBlob

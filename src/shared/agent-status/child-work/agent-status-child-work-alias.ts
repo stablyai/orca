@@ -13,6 +13,7 @@ import {
 } from '../contracts/agent-status-subject'
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 const CHILD_ALIAS_KEY_PREFIX = 'agent-child-work-alias-v1:'
 const MAX_ALIAS_PART_LENGTH = 512
@@ -45,10 +46,6 @@ export type AgentChildWorkAliasInput = {
 
 export type AgentChildWorkAliasRecord = AgentChildWorkAliasInput & {
   revision: number
-}
-
-function isRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
 function isKind(value: unknown): value is AgentChildWorkKind {
@@ -105,7 +102,7 @@ export function parseAgentChildWorkAliasInput(value: unknown): AgentChildWorkAli
 }
 
 export function parseAgentChildWorkAliasRecord(value: unknown): AgentChildWorkAliasRecord | null {
-  if (!isPlainRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isNonNegativeSafeInteger(value.revision)) {
     return null
   }
   const input = { ...value }

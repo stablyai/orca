@@ -37,6 +37,8 @@ export type CoreHandlerLifecycleOptions = {
   ) => Promise<AiVaultPrepareSessionResumeResult>
   /** Null until the pairing server has loaded its devices. */
   getPairedDevices?: () => DeviceRegistry | null
+  /** Whether that null is final: the list could not be loaded. */
+  pairedDevicesSettled?: () => boolean
   getPluginService?: () => PluginService | null | undefined
   isPluginInitializationInFlight?: () => boolean
   ensurePluginsInitialized?: () => Promise<PluginService | null>

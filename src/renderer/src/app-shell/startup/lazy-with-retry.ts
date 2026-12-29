@@ -27,6 +27,7 @@ import {
 } from './lazy-chunk-recovery-reload'
 import { waitForWebServer } from './wait-for-web-server'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { sleep } from '#shared/timers/sleep'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
 
@@ -72,8 +73,6 @@ let reloadRequestsThisDocument = 0
 // Settles once the in-flight request has unwound its guard and budget; a landed reload never settles it.
 let inFlightReload: Promise<LazyChunkRecoveryAttemptOutcome> | null = null
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
 /** Recovery is spent, so name the failure in the one way the boundary can contain. */
 function containedChunkFailure(
   lastError: unknown,
@@ -105,7 +104,7 @@ export async function loadChunkWithRetry<T>(
       lastError = error
       if (attempt < retries) {
         // Exponential backoff absorbs transient fetch hiccups (HTTP / relay / SSH).
-        await wait(baseDelayMs * 2 ** attempt)
+        await sleep(baseDelayMs * 2 ** attempt)
         if (options.retryWhileNeeded && canRecover?.() === false) {
           break
         }

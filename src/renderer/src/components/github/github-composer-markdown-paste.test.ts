@@ -61,9 +61,9 @@ it('keeps pasted Markdown, and shows it as typed when pasted as plain text', () 
 
 it.each([
   [
-    'a list item the editor cannot hold',
+    'a list item that starts with a code block',
     '- a\n- ```\n  x\n  ```',
-    '\\- a\n\n\\- ```\n\n  x\n\n  \\`\\`\\`'
+    '- a\n- \n  ```\n  x\n  ```'
   ],
   [
     'lines that read as link definitions',

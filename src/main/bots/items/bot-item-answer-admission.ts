@@ -1,7 +1,7 @@
 // Standalone admission for Slack `item_answer` deliveries (zero chat turn started).
-import type { Bot } from '../../../shared/bot-types'
-import type { ConnectorItemAnswerDelivery } from '../../../shared/connector-item-ask-contract'
-import type { ConnectorDeliveryResult } from '../../../shared/connectors/connector-cloud-contract'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorItemAnswerDelivery } from '#shared/connector-item-ask-contract'
+import type { ConnectorDeliveryResult } from '#shared/connectors/connector-cloud-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { BotItemError } from './bot-item-error'
 import {
@@ -168,7 +168,7 @@ export function runtimeBotItemAnswerDeps(runtime: OrcaRuntimeService): BotItemAn
   return {
     accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
-    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
+    bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
     linkOfChat: origin.linkOfChat,
     get: (uid) => store.get(uid),
     itemSlackOrigin: (uid) => store.itemSlackOrigin(uid),

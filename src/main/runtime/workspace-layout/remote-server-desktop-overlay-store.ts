@@ -6,8 +6,8 @@
 import type {
   PureClientDesktopOverlay,
   PureClientDesktopOverlayPatch
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   mergeOverlayEntry,
   migrateStoredSessionIntoOverlay,
@@ -45,8 +45,8 @@ import { keepTextsOfClosedWindow } from './remote-server-draft-origins'
 import type { OverlayHooks } from './remote-server-layout-types'
 import { TextsSavedToSession } from './remote-server-texts-saved-to-session'
 import { MergedOverlays } from './remote-server-merged-overlays'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { PerServerJsonFile } from './per-server-json-file'
 import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-store'
 

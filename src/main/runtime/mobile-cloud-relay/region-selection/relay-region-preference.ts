@@ -4,10 +4,7 @@ import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { z } from 'zod'
-import {
-  hardenExistingSecureFile,
-  writeSecureJsonFile
-} from '../../../../shared/secure-storage/secure-file'
+import { hardenExistingSecureFile, writeSecureJsonFile } from '#shared/secure-storage/secure-file'
 import { fetchRelayRegionCatalog, relayDirectorHost } from './relay-region-catalog-fetch'
 import type { RelayRegionDecision, RelayRegionWindow } from './relay-region-correction-protocol'
 import {
@@ -34,7 +31,7 @@ import {
   type RelayRegionCatalog,
   type RelayRegionProbeReport
 } from './relay-region-probe'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const RELAY_REGION_CACHE_FILENAME = 'orca-relay-region-preference.json'
 const CACHE_MAX_BYTES = 8 * 1024

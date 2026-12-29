@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import type { WorkspaceLayoutStreamFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'

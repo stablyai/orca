@@ -1,4 +1,5 @@
-import { checkpointTerminalPaneAccounts } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import { checkpointTerminalPaneAccounts } from '../../../pty/pane/terminal-pane-account-registry'
 import { bindDeferredDaemonPreview } from './daemon-deferred-preview'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { hasInProcessTerminalSessions } from '../../../providers/pty/kill-all'
@@ -102,7 +103,8 @@ export const ensureDaemonPtyProviderInitialized = () =>
   ensureDeferredDaemonProviderInitialized(() => adapter)
 export const ensureDaemonPtyProviderInitializedWithOutcome = () =>
   ensureDeferredDaemonProviderInitializedWithOutcome(() => adapter)
-export const startDeferredDaemonForManualRestart = () => startManualRestartDeferred(() => adapter)
+export const startDeferredDaemonForManualRestart = (restartOwner?: DaemonEndpointIdentity) =>
+  startManualRestartDeferred(() => adapter, restartOwner)
 export const getDaemonSpawner = (): DaemonSpawner | null => spawner
 
 export const withDeferredDaemonEmptyProof = <T>(

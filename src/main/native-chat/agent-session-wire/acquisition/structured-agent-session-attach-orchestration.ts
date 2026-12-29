@@ -205,10 +205,16 @@ async function runAttachUnderAbort(
       onStartupAttempt: (startup) => {
         const record = context.deps.store.getRecord(sessionId)
         if (record) {
-          attempt.catalogSource?.bind?.(record)
+          attempt.catalogSource?.bind?.(record, passiveRelayRebind)
         }
         attempt.startup = startup
-        return context.runtimeState.startupAttempts.track(sessionId, startup)
+        const progress = context.runtimeState.startupAttempts.track(sessionId, startup)
+        return {
+          spawned: () => {
+            progress.spawned()
+            attempt.catalogSource?.startupSpawned?.()
+          }
+        }
       },
       launchPermissionMode: structuredAgentSessionAttachPermission(context, options, lock),
       assertNoTerminalWriter: async (record) => {

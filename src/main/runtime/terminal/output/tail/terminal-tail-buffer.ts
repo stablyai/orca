@@ -8,6 +8,7 @@ import {
 } from './terminal-line-ring'
 import {
   applyTerminalLineControls,
+  breakZshUnfinishedLines,
   consumeTerminalTailCompleteSegments,
   isDefaultTailCursor,
   retainPartialLineBlanks,
@@ -67,6 +68,25 @@ export function appendNormalizedToTailBuffer(
     boundedPreviousPartialLine.length > 0
       ? `${boundedPreviousPartialLine}${normalizedChunk}`
       : normalizedChunk
+  const cursorIsAtEnd =
+    !previousRedrawCursor ||
+    (previousRedrawCursor.rowFromEnd === 0 &&
+      previousRedrawCursor.column === boundedPreviousPartialLine.length)
+  // Only the new chunk is searched: the partial line holds no `\r`, and can be thousands of blanks.
+  if (cursorIsAtEnd && normalizedChunk.includes('\r \r')) {
+    const brokenChunk = breakZshUnfinishedLines(combinedChunk)
+    if (brokenChunk !== combinedChunk) {
+      const keepsPartial = brokenChunk.startsWith(boundedPreviousPartialLine)
+      return appendNormalizedToTailBuffer(
+        targetLines,
+        keepsPartial ? boundedPreviousPartialLine : '',
+        keepsPartial ? brokenChunk.slice(boundedPreviousPartialLine.length) : brokenChunk,
+        keepsPartial ? previousRedrawCursor : null,
+        normalizedHasVerticalControl,
+        owner
+      )
+    }
+  }
   const hasVerticalControl =
     normalizedHasVerticalControl ?? containsTerminalVerticalLineControl(combinedChunk)
   if (previousRedrawCursor || hasVerticalControl) {

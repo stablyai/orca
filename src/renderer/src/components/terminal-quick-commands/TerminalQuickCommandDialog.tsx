@@ -34,7 +34,7 @@ import {
   switchTerminalQuickCommandDialogAction
 } from './terminal-quick-command-dialog-draft'
 import { useTranslate } from '@/i18n/use-translate'
-import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type TerminalQuickCommandDialogMode = 'add' | 'edit'

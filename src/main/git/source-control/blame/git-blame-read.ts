@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
 import { parseGitBlameIncremental } from '../../../../shared/git/blame/git-blame-incremental-parser'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
@@ -20,16 +20,101 @@ import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-met
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { exitedWithCode1 } from '#shared/git/branches/git-optional-stdout'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { readStampWithinDeadline, type StampProbes } from '../input-stamps/deadline-bounded-stamp'
+import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
+import { resolveGitConfigPath } from '../input-stamps/stamped-git-config-parser'
+import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
-// Reuse requires both the committed baseline and the current ignored-revision inputs.
+// Worktrees at the same commit can have different author maps and ignored revisions.
 const blameCache = new GitBlameResultCache()
 const blameReadDedupe = new InFlightPromiseDedupe<GitBlameResult>(180_000)
 const shallowProbes: StampProbes<string> = new Map()
+const mailmapProbes: StampProbes = new Map()
 const MAX_SHALLOW_BYTES = 1024 * 1024
+
+async function readFreshBlameInput<T>(
+  probes: StampProbes<T>,
+  key: string,
+  read: () => Promise<T | null>
+): Promise<T | null> {
+  // A probe started before a fetch or edit may still see the previous file.
+  if (probes.has(key) && (await readStampWithinDeadline(probes, key, read)) === null) {
+    return null
+  }
+  return readStampWithinDeadline(probes, key, read)
+}
+
+async function readMailmapIdentity(
+  repoRoot: string,
+  blameDir: string,
+  options: GitRuntimeOptions,
+  config: StampedGitConfig | null
+): Promise<string | null> {
+  const paths = [join(repoRoot, '.mailmap')]
+  const file = config?.values.get('mailmap.file')
+  if (file && /^(?:[:%]\(|~(?!\/))/.test(file)) {
+    // Only Git can expand :(optional), %(prefix) and ~user.
+    try {
+      const { stdout } = await gitExecFileAsync(
+        ['config', '--null', '--path', '--get', 'mailmap.file'],
+        gitReadOptionsForWorktree(repoRoot, options)
+      )
+      paths.push(resolve(repoRoot, stdout.replace(/\0$/, '')))
+    } catch (error) {
+      // Git ignores an optional file that does not exist.
+      if (!exitedWithCode1(error)) {
+        return null
+      }
+    }
+  } else if (file) {
+    paths.push(resolveGitConfigPath(file, repoRoot))
+  }
+  // A blob can be a moving ref or an index entry relative to blame's cwd (e.g. :./authors).
+  const blob = config?.values.get('mailmap.blob')
+  const [stamp, oid] = await Promise.all([
+    readFreshBlameInput(mailmapProbes, JSON.stringify(paths), () => readHostFilesStamp(paths)),
+    blob
+      ? gitExecFileAsync(
+          ['rev-parse', '--verify', '--quiet', '--end-of-options', blob],
+          gitReadOptionsForWorktree(blameDir, options)
+        ).then(
+          ({ stdout }) => stdout.trim(),
+          // Git ignores a configured blob that does not exist.
+          (error) => (exitedWithCode1(error) ? '' : null)
+        )
+      : ''
+  ])
+  if (!stamp || oid === null) {
+    return null
+  }
+  if (!oid && stamp.newestTimestampMs === Number.NEGATIVE_INFINITY) {
+    return ''
+  }
+  const identity = createHash('sha256')
+    .update(JSON.stringify([stamp.value, oid]))
+    .digest('hex')
+  return canProveUnchangedByStamp(stamp) ? identity : `recent:${identity}`
+}
+
+async function readAttributionInputs(
+  repoRoot: string | null,
+  blameDir: string,
+  options: GitRuntimeOptions
+) {
+  if (!repoRoot) {
+    return { ignore: null, mailmap: '' }
+  }
+  const config = await readStampedGitConfig(repoRoot, options)
+  const [ignore, mailmap] = await Promise.all([
+    readBlameIgnoreRevisionsIdentity(repoRoot, options, config),
+    readMailmapIdentity(repoRoot, blameDir, options, config)
+  ])
+  return { ignore, mailmap }
+}
 
 // Deepening can replace one boundary OID with another in the same timestamp bucket.
 async function readShallowBoundary(
@@ -60,14 +145,7 @@ async function readShallowBoundary(
       return null
     }
   }
-  // An earlier probe may hold the old file across a fetch. Join only to wait for it to finish.
-  if (
-    shallowProbes.has(file) &&
-    (await readStampWithinDeadline(shallowProbes, file, read)) === null
-  ) {
-    return null
-  }
-  return readStampWithinDeadline(shallowProbes, file, read)
+  return readFreshBlameInput(shallowProbes, file, read)
 }
 
 /**
@@ -90,21 +168,23 @@ export async function getBlame(
     wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
   }
   const repoRoot = resolveWorktreeHostPath(head.root, inputOptions)
-  const readInputs = () =>
+  const readInputs = (blameDir: string) =>
     Promise.all([
-      repoRoot ? readBlameIgnoreRevisionsIdentity(repoRoot, inputOptions) : null,
+      readAttributionInputs(repoRoot, blameDir, inputOptions),
       head.shallow ? readShallowBoundary(fileDir, head.commonDir, inputOptions) : ''
     ])
-  const [ignoreIdentity, boundary] = await readInputs()
+  const [{ ignore: ignoreIdentity, mailmap }, boundary] = await readInputs(fileDir)
   // Never share a token or in-flight read for an unverifiable shallow history.
   const committedBaseline = head.shallow
     ? `${head.oid}+shallow:${boundary ?? randomUUID()}`
     : head.oid
   // Keep unverified ignore settings distinct from verified results.
-  const baseline =
+  const ignoredBaseline =
     ignoreIdentity === null
       ? `${committedBaseline}+unverified`
       : `${committedBaseline}${ignoreIdentity && `+ignore:${ignoreIdentity}`}`
+  const baseline =
+    mailmap === '' ? ignoredBaseline : `${ignoredBaseline}+mailmap:${mailmap ?? 'unverified'}`
   if (baseline === knownHeadOid) {
     return { kind: 'unchanged' }
   }
@@ -118,17 +198,22 @@ export async function getBlame(
   return blameReadDedupe.run(key, async () => {
     const read = (cwd: string, name: string, path: string): Promise<GitBlameResult> =>
       readBlame(cwd, name, path, head.oid, options, ignoreIdentity === '')
-    let result = await read(fileDir, fileName, repoPath)
+    let blameDir = fileDir
+    let result = await read(blameDir, fileName, repoPath)
     if (result.kind === 'untracked' && repoRoot) {
       const trackedPath = await readTrackedLetterCase(repoRoot, repoPath, inputOptions)
       if (trackedPath !== null) {
         // From the root: this folder's own spelling would prefix the name with the other case.
-        result = await read(repoRoot, trackedPath, trackedPath)
+        blameDir = repoRoot
+        result = await read(blameDir, trackedPath, trackedPath)
       }
     }
-    const [nextIgnoreIdentity, nextBoundary] = await readInputs()
+    const [next, nextBoundary] = await readInputs(blameDir)
     const reusable =
-      boundary !== null && boundary === nextBoundary && ignoreIdentity === nextIgnoreIdentity
+      boundary !== null &&
+      boundary === nextBoundary &&
+      ignoreIdentity === next.ignore &&
+      mailmap === next.mailmap
     if (result.kind === 'ready') {
       // The renderer also compares ready tokens, so a result whose inputs changed must never match.
       result.headOid = reusable ? baseline : `${committedBaseline}+unstable:${randomUUID()}`

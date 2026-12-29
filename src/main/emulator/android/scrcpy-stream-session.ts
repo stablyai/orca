@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { connect, type Socket } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { RelayFrameBuffer } from '../../../shared/remote-runtime/relay/relay-frame-buffer'
@@ -7,6 +8,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ensureAdbOk } from './android-adb-result'
+import { processExitDetail } from './process-exit-detail'
 import {
   SCRCPY_DEVICE_JAR_PATH,
   pushScrcpyServerArgs,
@@ -29,6 +31,7 @@ import { emulatorProbe, emulatorProbeError } from '../emulator-probe'
 const DEVICE_NAME_BYTES = 64
 const DUMMY_BYTE = 1
 const DYNAMIC_FORWARD_PORT = 0
+const SERVER_LOG_TAIL_BYTES = 16 * 1024
 
 export type ScrcpyStreamCallbacks = {
   onMeta: (meta: ScrcpyVideoMeta) => void
@@ -148,20 +151,24 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
       args: startScrcpyServerArgs(serial, { scid: this.scid, maxSize, clipboardAutosync }),
       stdio: ['ignore', 'pipe', 'pipe']
     })
-    let serverLog = ''
-    const capture = (chunk: Buffer): void => {
-      serverLog += chunk.toString()
-    }
-    this.server.stdout?.on('data', capture)
-    this.server.stderr?.on('data', capture)
+    const serverLog = createOutputSink(SERVER_LOG_TAIL_BYTES, 'tail')
+    this.server.stdout?.on('data', serverLog.write)
+    this.server.stderr?.on('data', serverLog.write)
     this.server.on('error', (error) => this.fail(error.message))
     this.server.on('exit', (code) => {
-      emulatorProbe('scrcpy.server.exit', { code, log: serverLog.slice(0, 1000).trim() })
-      if (!this.metaSeen) {
-        this.fail('scrcpy server exited before the video stream started')
+      emulatorProbe('scrcpy.server.exit', { code, log: serverLog.text().trim() })
+      if (this.metaSeen) {
+        this.close()
+      }
+    })
+    // The last output, which names the cause, can arrive after exit.
+    this.server.on('close', () => {
+      if (this.metaSeen) {
+        this.close()
         return
       }
-      this.close()
+      const detail = processExitDetail(serverLog.text())
+      this.fail(`scrcpy server exited before the video stream started${detail && `: ${detail}`}`)
     })
   }
 

@@ -1,10 +1,10 @@
-import { MAX_FILE_RANGE_READ_BYTES } from '../../shared/file-content/file-range-read'
-import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
-import { remoteFileRequest } from '../../shared/file-access/remote-file-locator'
-import { isRenewableTerminalFileGrantRefusal } from '../../shared/file-access/terminal-file-grant-refusal'
-import type { RuntimeFileReadChunkResult } from '../../shared/file-content/runtime-file-read'
-import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
+import type { RemoteFilePreviewAddress } from '#shared/file-preview/remote-file-preview-address'
+import { remoteFileRequest } from '#shared/file-access/remote-file-locator'
+import { isRenewableTerminalFileGrantRefusal } from '#shared/file-access/terminal-file-grant-refusal'
+import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
+import { callRuntimeEnvironment } from '../runtime/environments/requests/runtime-environment-transport-routing'
+import { getRuntimeEnvironmentRegistryRoot } from '../runtime/environments/catalog/runtime-environment-registry-root'
 import { isRecord } from '#shared/validation/record'
 
 const STAT_TIMEOUT_MS = 15_000
@@ -210,7 +210,7 @@ export async function renewRemotePreviewGrant(
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
     'files.resolveTerminalPath',
-    { worktree: address.worktree, pathText: address.absolutePath },
+    { worktree: address.worktree, pathText: address.absolutePath, forSave: false },
     STAT_TIMEOUT_MS,
     address.expectedEnvironmentPairingRevision,
     undefined,

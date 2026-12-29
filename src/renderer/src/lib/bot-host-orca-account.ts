@@ -33,6 +33,7 @@ import {
   type BotHostAccountEntry,
   type BotHostSignInView
 } from './bot-host-orca-account-entry'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type { BotHostSignInView }
 
@@ -72,12 +73,9 @@ export function refreshBotHostOrcaAccount(
   // A read sent before the host came back answers for a host that may have changed: dropped.
   const generation = botHostGeneration(hostId)
   const current = (): boolean => botHostGeneration(hostId) === generation
-  const reading = callRuntimeRpc<OrcaAccountServerStatus>(
-    botHostTarget(hostId),
-    'orcaAccount.status',
-    undefined,
-    { admissionSignal: signal }
-  )
+  const reading = callRuntimeRpc(botHostTarget(hostId), 'orcaAccount.status', undefined, {
+    admissionSignal: signal
+  })
     .then(
       (status) => {
         if (current()) {
@@ -143,15 +141,13 @@ function followBotHostOrcaAccount(hostId: ExecutionHostId): () => void {
   }
 }
 
-const noSubscribe = (): (() => void) => () => {}
-
 /** The host's Orca sign-in, read when first shown and again when its bots change (a sign-in change re-lists them).
  *  `read` false: none is read or followed, and it is null. */
 export function useBotHostOrcaAccount(
   hostId: ExecutionHostId,
   read = true
 ): OrcaAccountServerStatus | null {
-  const status = useSyncExternalStore(read ? listeners.subscribe : noSubscribe, () =>
+  const status = useSyncExternalStore(read ? listeners.subscribe : subscribeToNothing, () =>
     read ? (hosts.get(hostId)?.status ?? null) : null
   )
   useEffect(() => (read ? followBotHostOrcaAccount(hostId) : undefined), [hostId, read])
@@ -242,11 +238,10 @@ export async function startBotHostSignIn(hostId: ExecutionHostId, _bot?: BotRef)
   setSignIn(hostId, { phase: 'starting' })
   let flow: OrcaAccountSignInStatus
   try {
-    flow = await callRuntimeRpc<OrcaAccountSignInStatus>(
-      botHostTarget(hostId),
-      'orcaAccount.signIn.start',
-      { approveInBrowser: true, switchAccount }
-    )
+    flow = await callRuntimeRpc(botHostTarget(hostId), 'orcaAccount.signIn.start', {
+      approveInBrowser: true,
+      switchAccount
+    })
   } catch (error) {
     if (entry.startAttempt === attempt) {
       setSignIn(hostId, { phase: 'failed', error: errorMessage(error) })

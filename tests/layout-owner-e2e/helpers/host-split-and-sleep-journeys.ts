@@ -6,7 +6,7 @@ import type { Page } from '@stablyai/playwright-test'
 import { expect } from './orca-app'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
 import type { RuntimeTerminalListResult } from '../../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeWorktreeCreateResult } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { CreateWorktreeResult } from '../../../src/shared/worktree/create-types'
 import { activateWorkspaceByClick, sleepWorkspaceViaSidebar } from './slept-workspace-probe'
 import { ensureTerminalVisible, waitForSessionReady } from '../../e2e/desktop/renderer-probes/store'
 import { splitActiveTerminalPane, waitForActiveTerminalManager } from './terminal'
@@ -33,7 +33,7 @@ export async function addHostCreatedSplitWorktree(
     path: repoPath,
     kind: 'git'
   })
-  const created = await client.call<RuntimeWorktreeCreateResult>('worktree.create', {
+  const created = await client.call<CreateWorktreeResult>('worktree.create', {
     repo: `id:${added.result.repo.id}`,
     name: 'parity-setup',
     branchNameOverride: 'parity-setup',

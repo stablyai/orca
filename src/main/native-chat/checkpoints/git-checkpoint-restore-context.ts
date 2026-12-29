@@ -26,7 +26,8 @@ import {
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { resolveWslRevParsePath } from './git-checkpoint-wsl-paths'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type SeededRestoreContext = {
   commitOid: string
@@ -73,16 +74,7 @@ function resolveGitCommonDirFromRevParse(input: {
       ? input.rawCommonDir
       : path.resolve(input.targetCwd, input.rawCommonDir)
   }
-  if (!input.rawCommonDir) {
-    return null
-  }
-  if (input.rawCommonDir.startsWith('/')) {
-    return path.posix.resolve(input.rawCommonDir)
-  }
-  const baseDir = input.cwdPrefix
-    ? path.posix.join(input.topLevel, input.cwdPrefix)
-    : input.topLevel
-  return path.posix.resolve(baseDir, input.rawCommonDir)
+  return resolveWslRevParsePath(input.rawCommonDir, input.topLevel, input.cwdPrefix)
 }
 
 /** Detect `<gitCommonDir>/lfs` (including symlinks) to keep LFS guards active after `git lfs uninstall`, failing safe on errors. */

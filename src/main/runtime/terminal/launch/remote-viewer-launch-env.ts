@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { ORCA_TERMINAL_IMAGE_VIEWER_ENV } from '../../../../shared/terminal/images/terminal-image-protocol'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { ORCA_TERMINAL_IMAGE_VIEWER_ENV } from '#shared/terminal/images/terminal-image-protocol'
 import { applyRemoteViewerClipboardEnv } from '../../../pty/host-env/remote-viewer-clipboard-env'
 
 /** Undefined viewer support means a host-local window/CLI launch; either boolean identifies a remote caller. */

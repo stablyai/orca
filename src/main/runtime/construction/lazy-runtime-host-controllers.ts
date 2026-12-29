@@ -193,7 +193,7 @@ export class LazyRuntimeRepositorySettingsController {
 
   reorder: RuntimeRepositorySettingsController['reorder'] = (orderedIds) => {
     const store = this.deps.getStore()
-    if (!store?.reorderRepos) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     if (!store.reorderRepos(orderedIds)) {

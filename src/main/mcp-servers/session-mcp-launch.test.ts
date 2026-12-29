@@ -91,8 +91,11 @@ describe('the MCP servers a chat launches with', () => {
       hostMcpServers: true
     })
     const runtime = {
-      bots: { enabled: () => true, list: () => [botA, botB] },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      parts: {
+        bots: { records: { enabled: () => true, list: () => [botA, botB] } },
+        catalog: { listRepos: () => [] }
+      }
     }
     const tokenRelay = {
       ...relay,

@@ -104,6 +104,7 @@ export type TerminalRecords = {
   isOwnerPtyId(ptyId: string): boolean
   /** Whether a terminal is known to be a teammate's own (`isTeammatePty`). */
   isTeammatePtyId(ptyId: string): boolean
+  /** The teammate whose own terminal a handle names, from its K-minted PTY id alone. */
   teammateOfTerminalHandle(handle: string): PersonWorkspaceRef | null
   issueHandle(leaf: RuntimeLeafRecord, context?: TerminalIdentityReadContext): string
   issuePtyHandle(pty: RuntimePtyWorktreeRecord, context?: TerminalIdentityReadContext): string
@@ -216,42 +217,3 @@ export type TerminalRecordsDeps = {
   workers: Late<AgentWorkers, 'onPtyStopSettled'>
   registry: Late<PtyRegistry, 'ensurePtyRecord' | 'onPtyConnectedLive'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const TERMINAL_RECORDS_API = [
-  'continueSavedPaneLineCursors',
-  'createPreAllocatedTerminalHandle',
-  'createTerminalIdentityRawInputs',
-  'createTerminalIdentityReadContext',
-  'getLivePtyIdForPaneKey',
-  'getLiveTerminalPaneKey',
-  'getSpawnHostTerminalUsage',
-  'getTerminalHandleForPaneKey',
-  'getTerminalPaneKey',
-  'getTerminalProcessIncarnation',
-  'getTerminalPtyIdForHandle',
-  'getTerminalWorktreeIdForHandle',
-  'getTerminalWorktreeIdForPaneKey',
-  'handles',
-  'hasLiveTerminalForPaneKey',
-  'intentionalPtyStops',
-  'isOwnerPtyId',
-  'isTerminalLaunchStarting',
-  'noteTerminalSpawnCommand',
-  'noteTerminalSpawnCommit',
-  'paneWaits',
-  'preAllocateHandleForPty',
-  'ptyOfStatusPane',
-  'ptyRecordOf',
-  'ptysVisibleTo',
-  'registerPreAllocatedHandleForPty',
-  'resolveLeafForHandle',
-  'resolveLiveLeafForHandle',
-  'resolveTerminalHandleByProcessIncarnation',
-  'resolveTerminalIdentity',
-  'startReattachedOutputClock',
-  'teammateOfTerminalHandle',
-  'terminalRunFacts',
-  'vouchSpawnedTerminal',
-  'watchPtyChanges'
-] as const

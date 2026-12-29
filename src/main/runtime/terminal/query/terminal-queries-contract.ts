@@ -70,24 +70,3 @@ export type TerminalQueriesDeps = {
   resume: Late<AgentResume, 'sleptAgents' | 'wakeSleptAgentHandle'>
   registry: Late<PtyRegistry, 'refreshRecordsWithInventory'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const TERMINAL_QUERIES_API = [
-  'clientScrollback',
-  'inspectTerminalProcess',
-  'kittyFiles',
-  'listTerminals',
-  'placeUnshownLiveTerminals',
-  'placeUnshownLiveTerminalsOf',
-  'readTerminal',
-  'refreshAuthoritativeTerminalInventory',
-  'renameTerminal',
-  'resolveActiveTerminal',
-  'resolveTerminalCwd',
-  'resolveTerminalFileUriHostname',
-  'resolveTerminalPane',
-  'setPaneTitle',
-  'showTerminal',
-  'terminalFocus',
-  'terminalPaneRecovery'
-] as const

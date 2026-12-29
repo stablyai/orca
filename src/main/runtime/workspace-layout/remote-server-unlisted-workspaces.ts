@@ -1,8 +1,8 @@
 // What this desktop keeps for workspaces a server's list leaves out: a list that omits one, or is empty
 // for a moment, is no proof that it was removed.
 
-import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   isOverlayBucketEmpty,
   isStagedDraftsKey,

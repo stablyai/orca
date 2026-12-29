@@ -7,6 +7,7 @@ import { type AgentPromptBinding, AgentPromptReceipts } from './agent-prompt-rec
 import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import { AgentPromptSubmitHolds } from './agent-prompt-submit-holds'
 import { AgentPromptWritability } from './agent-prompt-writability'
+import { readAgentSubmitInput } from './agent-submit-input'
 import { HeldAgentPromptRetries } from './held-agent-prompt-retries'
 import { HeldPromptDrafts } from './held-prompt-drafts'
 import type { TerminalInputDeps } from './terminal-input-contract'
@@ -78,6 +79,7 @@ export function createAgentPromptControls(
       blocksMail: (ptyId) => inputHolds.blocksMail(ptyId),
       getLifecycleSignal: (ptyId) => records.ptyGenerations.signal(ptyId),
       assertForegroundBeforeEnter: (ptyId) => mail().mailForeground.assertBeforeEnter(ptyId),
+      readSubmitInput: (ptyId) => readAgentSubmitInput({ host, records, agents }, ptyId),
       getController: () => ptyHost.ptyController
     },
     writability,
@@ -91,6 +93,7 @@ export function createAgentPromptControls(
       getOutputSequence,
       readWaitScreen,
       getRecipientAgent: (ptyId) => mail().mailForeground.getRecipientAgent(ptyId),
+      readReportedDraft: (ptyId, agent) => inputHolds.readReportedDraft(ptyId, agent),
       hasMailFlight: (ptyId) => mail().orchestrationMailboxPointerDelivery.hasFlight(ptyId)
     },
     screens.terminalScreens,

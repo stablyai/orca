@@ -8,15 +8,15 @@ import {
   parseLinuxStartTicks,
   readBootIdentity
 } from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
-import { ORCA_APP_RESOURCES_PATH_ENV } from '../../../shared/runtime/desktop-bun-aot-runtime'
-import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../shared/desktop-distribution/appimage/appimage-node-runtime'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import { ORCA_APP_RESOURCES_PATH_ENV } from '#shared/runtime/desktop-bun-aot-runtime'
+import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '#shared/desktop-distribution/appimage/appimage-node-runtime'
 import {
   resolveAppImageGenerationOfExecutable,
   type AppImageGenerationLocation,
   isAppImageCacheKey
-} from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
-import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
+} from '#shared/desktop-distribution/appimage/appimage-cache-identity'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 import { ORCA_APPIMAGE_GENERATION_ROOT_ENV } from './appimage-running-generation'
 
 const LEASE_DIRECTORY_NAME = 'leases'

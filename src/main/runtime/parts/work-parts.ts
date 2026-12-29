@@ -50,6 +50,7 @@ export function createWorkParts(
     startupPrompts,
     launches,
     resume,
+    mobileTerminals,
     restarts
   }: GroundParts & TerminalParts & ConversationParts & TabParts & LaunchParts,
   later: LateParts
@@ -102,6 +103,7 @@ export function createWorkParts(
     mail,
     tabs,
     queries,
+    launches,
     recovery: later.recovery,
     usageLimits: later.usageLimits,
     ingestion: later.ingestion
@@ -119,6 +121,7 @@ export function createWorkParts(
     input,
     tabs,
     chats,
+    mobileTerminals,
     workers,
     registry: later.registry,
     exits: later.exits
@@ -197,6 +200,7 @@ export function createWorkParts(
     tabs,
     restoredPanes,
     resume,
+    stops,
     commands,
     workspaceRemoval,
     projects

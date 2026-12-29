@@ -35,6 +35,9 @@ function delayCompatibility(onSend?: (text: string) => Promise<void> | void) {
           await onSend?.(params.text)
           return { ok: true, result: { send: { accepted: true } } }
         }
+        if (method === 'terminal.submitInput') {
+          return { ok: true, result: { input: '\r' } }
+        }
         checking.resolve()
         await probe.promise
         return {

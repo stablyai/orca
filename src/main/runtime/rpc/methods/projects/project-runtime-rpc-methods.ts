@@ -1,5 +1,6 @@
 import { defineMethod } from '../../core'
-import { ownerOnly } from '../bots-caller-gates'
+import { projectRemovalRpcCaller } from '../../callers/rpc-caller-identity'
+import { ownerOnly } from '../bots/access/caller-gates'
 import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-drive-folder-exemption'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'
@@ -31,7 +32,7 @@ export const PROJECT_RUNTIME_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: ProjectList,
     handler: (params, { runtime }) => {
-      runtime.enrichMissingRepoGitRemoteIdentities?.()
+      runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       const { rows, ...icons } = projectCatalogIcons(
         runtime.listProjects(),
         params.deferInlineIcons
@@ -46,7 +47,10 @@ export const PROJECT_RUNTIME_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectReadInlineIcons,
     handler: ({ ids }, { runtime }) =>
-      readCatalogIcons([...runtime.listVisibleRepos(), ...runtime.listProjects()], ids)
+      readCatalogIcons(
+        [...runtime.parts.catalog.listVisibleRepos(), ...runtime.listProjects()],
+        ids
+      )
   }),
   defineMethod({
     name: 'project.update',
@@ -59,7 +63,7 @@ export const PROJECT_RUNTIME_METHODS = [
       // Members are validated before any write; a Git member never sources from a Windows drive.
       await refuseWindowsDriveGitMembers(
         params.updates.members,
-        (repoId) => context.runtime.requireStore?.().getRepo(repoId)?.path
+        (repoId) => context.runtime.parts.host.requireStore().getRepo(repoId)?.path
       )
       return {
         project: context.runtime.updateProject(params.projectId, params.updates)
@@ -73,7 +77,7 @@ export const PROJECT_RUNTIME_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime }) => {
-      runtime.enrichMissingRepoGitRemoteIdentities?.()
+      runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       return { setups: runtime.listVisibleProjectHostSetups() }
     }
   }),
@@ -142,7 +146,7 @@ export const PROJECT_RUNTIME_METHODS = [
     params: ProjectHostSetupDelete,
     handler: (params, context) => ({
       result: projectRepoResultVisibilityForClient(
-        context.runtime.deleteProjectHostSetup(params),
+        context.runtime.deleteProjectHostSetup(params, projectRemovalRpcCaller(context)),
         context
       )
     })

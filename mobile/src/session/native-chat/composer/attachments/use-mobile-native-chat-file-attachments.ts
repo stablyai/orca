@@ -25,11 +25,7 @@ export type MobileNativeChatFileAttachments = {
   readonly attachFiles: () => Promise<void>
   /** Stores a long paste as a "Pasted text" file, as desktop does; null when no upload can start. */
   readonly attachPastedText: ((text: string) => Promise<void>) | null
-  // Drop only files removed or carried by this send; attachments added while sending must survive.
-  readonly removeFiles: (
-    ids: readonly string[],
-    destination?: MobileNativeChatDraftDestination
-  ) => void
+  readonly removeFiles: (ids: readonly string[]) => void
 }
 
 export function useMobileNativeChatFileAttachments(args: {
@@ -122,11 +118,10 @@ export function useMobileNativeChatFileAttachments(args: {
   )
 
   const removeFiles = useCallback(
-    (ids: readonly string[], destination?: MobileNativeChatDraftDestination) => {
-      const target = destination ?? scopeKey
-      if (target) {
+    (ids: readonly string[]) => {
+      if (scopeKey) {
         const removed = new Set(ids)
-        updateScope(target, (current) => current.filter((file) => !removed.has(file.id)))
+        updateScope(scopeKey, (current) => current.filter((file) => !removed.has(file.id)))
       }
     },
     [scopeKey, updateScope]

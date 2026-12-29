@@ -118,6 +118,9 @@ export function projectLiveness(
     return { verdict: 'unverifiable', reason: 'missing_status', observedAt }
   }
   if (now - observedAt > AGENT_STATUS_STALE_AFTER_MS) {
+    if (evidence.processConfirmedAt !== undefined) {
+      return { verdict: 'live', observedAt: evidence.processConfirmedAt, source: 'agent_status' }
+    }
     return { verdict: 'unverifiable', reason: 'stale_status', observedAt }
   }
   return { verdict: 'live', observedAt, source: 'agent_status' }

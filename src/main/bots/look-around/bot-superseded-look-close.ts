@@ -1,7 +1,7 @@
 // A usage-limited look a later look superseded (see `supersededLimitedLooks`) is closed like a replaced
 // Home Chat: Orca no longer continues it, and no client shows its stop on the bot.
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import { chatIsIdle } from '../../external-conversations/external-conversation-chat'
 import { journalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 

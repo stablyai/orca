@@ -8,9 +8,10 @@ const leadTurn = (row: AgentHookEventPayload | undefined) =>
  *  its lead turn. Either must survive a crash, so neither waits for the batched save. */
 function restoredStateEdge(
   before: AgentHookEventPayload | undefined,
-  after: AgentHookEventPayload | undefined
+  after: AgentHookEventPayload | undefined,
+  authorityChanged: boolean
 ): 'authority' | 'turn' | null {
-  if (before?.launchToken !== after?.launchToken) {
+  if (authorityChanged) {
     return 'authority'
   }
   return leadTurn(before) !== leadTurn(after) ? 'turn' : null
@@ -25,9 +26,10 @@ export function noteRestoredStateEdge(
   edges: RestoredStateEdges,
   paneKey: string,
   before: AgentHookEventPayload | undefined,
-  after: AgentHookEventPayload | undefined
+  after: AgentHookEventPayload | undefined,
+  authorityChanged: boolean
 ): void {
-  const edge = restoredStateEdge(before, after)
+  const edge = restoredStateEdge(before, after, authorityChanged)
   if (edge === 'authority') {
     edges.authority++
   } else if (edge === 'turn') {

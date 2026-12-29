@@ -121,13 +121,15 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   /** Why no chat resolves a mailbox; read from the database unless a test supplies it. */
   unresolvedCustody?: (mailboxHandle: string) => 'elsewhere' | 'unverifiable'
   /** The CLI name the recipient runs, for the reply line and the oversized-message pointer. */
-  getCliCommand: () => OrchestrationCliCommand
+  getCliCommand: (sessionId: string) => OrchestrationCliCommand
   /** What a chat's mail offers in place of `[Reply:]`; a finished report's follow-up unless the runtime says. */
   replyFollowUp?: StructuredMailFollowUp
   /** The item a finished worker's report names, read at each delivery. */
   reportItem?: StructuredMailReportItem
   /** The owning bot of Orca-authored item mail, read at each delivery. */
   itemOwner?: StructuredMailItemOwner
+  /** Where the reading chat says its work stands; the general rule unless the runtime says. */
+  statusRule?: (sessionId: string) => string
   /** The chat's bound conversation and whether its answer to this mail lands there; null if unbound. */
   conversationPlace?: (sessionId: string, from: AgentMessageSource) => ChatMailPlace | null
   /** What Orca calls a sender now, snapshotted onto the message; null when it has no name. */

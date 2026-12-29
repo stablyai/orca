@@ -2,14 +2,14 @@ import type { IPty } from 'node-pty'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
-} from '../../../shared/shell/command-resolution/command-token-scanner'
+} from '#shared/shell/command-resolution/command-token-scanner'
 import {
   collectDescendantsFromIndex,
   getProcessTableIndex
-} from '../../../shared/process-observation/tables/process-table-index'
-import { hasControllingTty } from '../../../shared/terminal/pty/native-process/posix-controlling-terminal'
-import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
-import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/process-observation/tables/process-table-index'
+import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
+import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
+import type { PtyChildProcessVerdict } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { getPaneOccupancy } from '../../providers/foreground/agent-process-batch'
 import { readWindowsPtyJobProcessIdsAsync } from '../../providers/foreground/windows/pty-job-membership'
 import { readWindowsConsoleAttachedProcessIds } from '../../providers/foreground/windows/console-attached-processes'

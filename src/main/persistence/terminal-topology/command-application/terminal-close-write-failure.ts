@@ -1,6 +1,6 @@
 // Keep applied closes after failed saves and retry persistence; frozen writes still refuse before mutation.
 
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 
 export function isTerminalClose(command: LayoutCommand): boolean {

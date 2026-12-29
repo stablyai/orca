@@ -11,6 +11,7 @@ import type {
   AgentSessionTurnCompletion
 } from '../../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import {
+  agentSessionAttentionAssistantMessage,
   agentSessionAttentionKey,
   agentSessionAttentionNews,
   structuredAttentionOrigin,
@@ -137,7 +138,10 @@ function dispatchStructuredAttention(
   const statusSummary = subscriptionTarget
     ? getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot().get(sessionId)
     : undefined
-  const rawLastAssistantMessage = statusSummary?.lastAssistantMessage ?? row?.lastAssistantMessage
+  const rawLastAssistantMessage = agentSessionAttentionAssistantMessage(
+    edge,
+    statusSummary?.lastAssistantMessage ?? row?.lastAssistantMessage
+  )
   const isBotSession = botHome !== null || isBotGroupMemberSession(sessionId) || matchedBot !== null
   if (
     isBotSession &&

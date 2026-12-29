@@ -40,7 +40,9 @@ import {
   type ClaudeTranscriptTurnEnd
 } from './claude-transcript-turn-end'
 import { idleClaudeJournalTurn } from '../structured/turns/claude-session-state-turn-over'
+import { isClaudeDeliveredTurnStart } from './claude-delivered-message'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { claudeInterruptedMessageId } from '../../native-chat/transcript-decoding/transcript-turn-markers'
 import { claudeTranscriptImportBatches } from './claude-transcript-import-batches'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 import {
@@ -139,7 +141,10 @@ export function createClaudeTranscriptImportPlan(input: {
     fallbackIdPrefix: `history:${input.providerSessionId}`,
     ...(input.externalAuth ? { externalAuth: input.externalAuth } : {})
   })
+  /** The current turn's calls still waiting for a result. */
+  const openCalls = new Set<string>()
   const idle = (observedAt = workAt) => {
+    openCalls.clear()
     workAt = observedAt
     idleClaudeJournalTurn(translator, input.sessionId, input.providerSessionId, observedAt)
     historicalScope = null
@@ -189,18 +194,34 @@ export function createClaudeTranscriptImportPlan(input: {
           matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
         }
         if (envelope) {
+          // Either ends the turn, even where a call's result was never saved.
+          if (
+            mainChain &&
+            (['end_turn', 'stop_sequence'].includes(
+              String(claudeRecord(row.message)?.stop_reason)
+            ) ||
+              claudeInterruptedMessageId(row) !== undefined)
+          ) {
+            openCalls.clear()
+          }
           for (const tool of claudeToolUses(envelope)) {
             matchSource([claudeToolIdentity(envelope.sessionId, tool.id)])
+            if (mainChain) {
+              openCalls.add(tool.id)
+            }
           }
           for (const result of claudeToolResults(envelope)) {
             matchSource([claudeToolIdentity(envelope.sessionId, result.toolUseId)])
+            openCalls.delete(result.toolUseId)
           }
         }
-        const { decoded, ignored, internalTurnStart, hasWork } = claudeTranscriptPrompt(
-          row,
-          envelope,
-          input.providerSessionId
-        )
+        const prompt = claudeTranscriptPrompt(row, envelope, input.providerSessionId)
+        // One that arrives while Claude waits on a call joins the turn under way.
+        const delivered = openCalls.size === 0 && isClaudeDeliveredTurnStart(row)
+        const internalTurnStart = delivered || prompt.internalTurnStart
+        const decoded = delivered ? null : prompt.decoded
+        const ignored = !delivered && prompt.ignored
+        const { hasWork } = prompt
         if (ignored) {
           return
         }
@@ -229,6 +250,10 @@ export function createClaudeTranscriptImportPlan(input: {
           // A hidden physical prompt still separates turns; caller-owned results settle first.
           if (internalTurnStart) {
             idle()
+          }
+          if (delivered) {
+            // A usage limit bars late output from reopening its turn; a delivery's answer is not late.
+            translator.turnCycle.allowReopen()
           }
           return
         }

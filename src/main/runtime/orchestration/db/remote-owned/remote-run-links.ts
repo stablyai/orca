@@ -31,7 +31,7 @@ export type RemoteRunLinkRow = {
   created_at: string
 }
 
-/** The pairing a link was made under: the server's host key, this Orca's credential there, and the re-pair generation. */
+/** The pairing a link was made under: the server's host key, this Orca's credential there, and the revision at the time the link was opened, stored but not compared. */
 export type RemoteServerPin = Pick<
   RemoteRunLinkRow,
   'environment_id' | 'peer_fingerprint' | 'home_fingerprint' | 'pairing_revision'
@@ -46,13 +46,12 @@ export function remoteServerPin(server: OrchestrationWorkerServer): RemoteServer
   }
 }
 
-/** A re-made pairing reaches a different identity on the server, which owns none of this link's work. */
+/** A pairing re-made with another credential or host key reaches a different identity on the server, which owns none of this link's work. The revision also rises when only the route or local port changes, so it is not compared. */
 export function remoteRunLinkPinMatches(link: RemoteServerPin, server: RemoteServerPin): boolean {
   return (
     link.environment_id === server.environment_id &&
     link.peer_fingerprint === server.peer_fingerprint &&
-    link.home_fingerprint === server.home_fingerprint &&
-    link.pairing_revision === server.pairing_revision
+    link.home_fingerprint === server.home_fingerprint
   )
 }
 

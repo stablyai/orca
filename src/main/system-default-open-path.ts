@@ -1,7 +1,7 @@
 import { shell } from 'electron'
 import { dirname } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
-import { withTimeout } from '../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 // Electron's Linux shell.openPath drops its completion callback.
 export const LINUX_OPEN_PATH_SETTLE_BOUND_MS = 1_500
