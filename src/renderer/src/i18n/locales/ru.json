@@ -2013,7 +2013,7 @@
       },
       "runtimeWhere": "Выберите, где Orca ищет и запускает агентов.",
       "readyCount": "готово",
-      "otherBuiltInClis": "Другие встроенные CLI не обнаружены"
+      "otherBuiltInClis": "Другие встроенные CLI, которые не обнаружены"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "символическая ссылка",
