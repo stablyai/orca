@@ -12,6 +12,7 @@ import {
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
+import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
 import { settleGoneStructuredAgentSessionGeneration } from '../host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
@@ -36,6 +37,14 @@ type StartKeptAgent = (
   sessionId: string
 ) => Promise<StructuredAgentSessionResumeOutcome>
 
+/** Nobody asked for a reattach, and it reads the chat's folder, which would start a stopped distro. */
+async function mustWaitForDistro(
+  { deps }: StructuredAgentSessionAttachContext,
+  sessionId: string
+): Promise<boolean> {
+  return (await readBackgroundStartHold(deps, sessionId, 'relay-rebind')) !== null
+}
+
 /** Reattaches the agent the terminal host kept running for this chat while Orca was closed. */
 export async function rebindKeptStructuredAgentSessionAgent(
   open: (sessionId: string) => Promise<unknown>,
@@ -59,6 +68,17 @@ async function rebind(
   sessionId: string,
   start: StartKeptAgent
 ): Promise<KeptAgentRebind> {
+  const awaitRun = (): void => {
+    const waiting = context.sessions.get(sessionId)
+    if (waiting && !waiting.child) {
+      context.awaitKeptRun?.(sessionId, waiting)
+    }
+  }
+  if (await mustWaitForDistro(context, sessionId)) {
+    await open(sessionId)
+    awaitRun()
+    return 'unresolved'
+  }
   const outcome = await withProviderRelayRebind(sessionId, async () => {
     await open(sessionId)
     return start(context, sessionId)
@@ -83,10 +103,7 @@ async function rebind(
     if (!outcome.ok && outcome.childPublished) {
       return 'failed'
     }
-    const waiting = context.sessions.get(sessionId)
-    if (waiting && !waiting.child) {
-      context.awaitKeptRun?.(sessionId, waiting)
-    }
+    awaitRun()
     return 'unresolved'
   }
   // Open skipped settling the last run's turn while the agent was kept; it ended, so settle now.
@@ -154,6 +171,10 @@ export async function retryKeptStructuredAgentSessionAgent(
   wanted: () => boolean,
   start: StartKeptAgent
 ): Promise<KeptAgentRetry> {
+  // `busy` keeps the chat waiting without using up one of its tries.
+  if (await mustWaitForDistro(context, sessionId)) {
+    return 'busy'
+  }
   const { startFlights, acquireAborts } = context.runtimeState
   const starting = () => startFlights.has(sessionId) || acquireAborts.has(sessionId)
   if (providerRelayRebinding(sessionId) || starting()) {

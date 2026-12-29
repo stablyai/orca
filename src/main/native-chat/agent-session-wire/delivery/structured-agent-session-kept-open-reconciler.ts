@@ -8,6 +8,7 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { keptProviderRelay } from '../../../provider-relay/provider-relay-launch-inventory'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
+import { onWslDistroGateNote } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-agent'
@@ -68,6 +69,7 @@ export class StructuredAgentSessionKeptOpens {
   private timerDueAt = Number.POSITIVE_INFINITY
   private readonly cadenceFrom = Date.now()
   private disposed = false
+  private readonly stopDistroNotes: () => void
 
   constructor(private readonly input: StructuredAgentSessionKeptOpensInput) {
     this.reattaches = new StructuredAgentSessionKeptReattaches({
@@ -81,6 +83,13 @@ export class StructuredAgentSessionKeptOpens {
       waitAgain: (id, open) => this.adopted(id, open, true),
       release: (id) => this.release(id),
       warn: (id, error) => this.warn('reattaching a kept chat agent failed', id, error)
+    })
+    // A chat may wait only for its stopped distro: try soon after one starts, not at the next backoff.
+    this.stopDistroNotes = onWslDistroGateNote(({ kind }) => {
+      for (const [instance, retry] of kind === 'woken' ? this.retries : []) {
+        retry.attempt = 0
+        this.wake(instance, retry)
+      }
     })
     // A start asks fresh; a gone run the host held settles inside that start, before it spawns.
     installProviderRelayRunGate(async (chatKey, options) => {
@@ -161,6 +170,7 @@ export class StructuredAgentSessionKeptOpens {
 
   dispose(): void {
     this.disposed = true
+    this.stopDistroNotes()
     for (const retry of this.retries.values()) {
       retry.unwatch()
     }
