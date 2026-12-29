@@ -10,7 +10,7 @@ import {
   extractCommitMessageFromCatFile,
   formatCheckpointCommitMessage,
   parseCheckpointLfsFilters,
-  readCheckpointLfsFilters
+  readCheckpointCommitMetadata
 } from './git-checkpoint-commit-metadata'
 import { readLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
@@ -311,7 +311,7 @@ describe('git-checkpoint capture-time LFS filter metadata (STA-23556)', () => {
     await writeFile(path.join(repo, 'precious.bin'), 'keep-me\n', 'utf8')
 
     // Missing commit OID must fail closed instead of silently returning [] and dropping LFS guards
-    await expect(readCheckpointLfsFilters({ cwd: repo }, '0'.repeat(40))).rejects.toThrow()
+    await expect(readCheckpointCommitMetadata({ cwd: repo }, '0'.repeat(40))).rejects.toThrow()
 
     const ref = 'refs/orca/checkpoints/sta23556/partial-required'
     await captureGitCheckpoint({ cwd: repo }, ref)

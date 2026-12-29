@@ -14,10 +14,10 @@ import type { ProjectBoard } from '../project-board/use-project-board'
 import type { TasksTab } from '../task-list/task-view'
 import { selectTasksTab } from './mobile-tasks-filter-selection'
 
-type BoardLoading = Pick<ProjectBoard, 'githubProjectLoading'>
+type BoardRefresh = Pick<ProjectBoard, 'githubProjectLoading' | 'refreshGitHubProject'>
 
 // Back, Tasks and Refresh, then the tabs: sources and filters live in the bar's filter sheet.
-export function renderMobileTasksChrome(model: ConnectionPresentationModel & BoardLoading) {
+export function renderMobileTasksChrome(model: ConnectionPresentationModel & BoardRefresh) {
   return (
     <View ref={model.setTaskCopyFeedbackRootRef} style={model.styles.topChrome}>
       <MobileTasksNavBar model={model} />
@@ -49,7 +49,7 @@ function MobileTasksTabs({ model }: { model: ConnectionPresentationModel }) {
   )
 }
 
-function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel & BoardLoading }) {
+function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel & BoardRefresh }) {
   const {
     githubProjectLoading,
     hostId,
