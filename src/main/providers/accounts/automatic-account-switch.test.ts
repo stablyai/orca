@@ -545,40 +545,59 @@ it.each(['before', 'during', 'unlisted during', 'while selected, before'])(
   }
 )
 
-it.each(['menu', 'switch'])(
-  'keeps the %s result across a Codex relabel without retrying',
-  async (kind) => {
+it.each(['new', 'old'])(
+  "keeps a Codex row's reading at a relabel and never restores one near it (%s login)",
+  async (login) => {
     const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
     try {
-      vi.spyOn(Date, 'now').mockReturnValue(NOW)
-      const answer = Promise.withResolvers<ReturnType<typeof makeReading>>()
-      const limited = makeReading('codex', 'b', { updatedAt: NOW })
-      limited.status = 'error'
-      limited.usageMetadata = { failureKind: 'rate-limited', retryAtMs: NOW + HOUR }
-      vi.mocked(fetchCodexRateLimits).mockReturnValueOnce(answer.promise).mockResolvedValue(limited)
-      const s = t.rateLimits
-      const read =
-        kind === 'menu'
-          ? s.fetchInactiveCodexAccountsOnOpen()
-          : s.readOtherAccounts('codex', new Set(['b']))
-      await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1))
-      s.evictInactiveCodexCache('b')
-      answer.resolve(
-        kind === 'menu'
-          ? makeReading('codex', 'b', { weekly: [7, NOW + HOUR], updatedAt: NOW })
-          : limited
-      )
-      await read
-      const result = s['parts'].inactiveCodex.cache.get('b')
-      if (kind === 'menu') {
-        expect(result?.weekly?.usedPercent).toBe(7)
-      } else {
-        expect(result?.usageMetadata?.retryAtMs).toBe(NOW + HOUR)
-        await s.fetchInactiveCodexAccountsOnOpen(true)
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+      t.readInactive('b', 40, NOW + HOUR, NOW)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only host listing and selection run.
+      const selection = new CodexAccountSelection({
+        store: { getSettings: t.settings, updateSettings: t.updateSettings },
+        rateLimits: t.rateLimits,
+        lifecycle: {},
+        configMirror: { safeSyncToManagedHomes: async () => {} },
+        runtimeHome: { syncForCurrentSelection: () => {} },
+        readIdentityFromHostHome: (_home: string, id: string) => {
+          const user = id === 'b' ? 'other' : id
+          return { providerAccountId: user, email: `${user}@example.test` }
+        },
+        resolveSystemDefault: async () => null
+      } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0])
+      await selection.list()
+      const row = () => t.rateLimits['parts'].inactiveCodex.cache.get('b')
+      expect(row()?.weekly?.usedPercent).toBe(40)
+      if (login === 'old') {
+        // Its request began before the relabel and ended after it.
+        clock.mockReturnValue(NOW + 3000)
+        t.readInactive('b', 40, NOW + HOUR, NOW + 3000)
+        await selection.select('b', undefined, () => {})
+        expect(t.rateLimits.usageReading('codex')).toBeNull()
       }
-      expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
     } finally {
       await t.dispose()
     }
   }
 )
+
+it('keeps usage sampled after an ordinary sign-in with no relabel', async () => {
+  const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
+  try {
+    const signIn = NOW - 10 * 60_000
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    t.updateSettings({
+      codexManagedAccounts: t
+        .settings()
+        .codexManagedAccounts.map((a) =>
+          a.id === 'b' ? { ...a, lastAuthenticatedAt: signIn, updatedAt: signIn } : a
+        )
+    })
+    t.readInactive('b', 40, NOW + HOUR, signIn + 10_000)
+    await t.select('b', () => {})
+    expect(t.active()).toBe('b')
+    expect(t.rateLimits.usageReading('codex')?.weekly?.usedPercent).toBe(40)
+  } finally {
+    await t.dispose()
+  }
+})

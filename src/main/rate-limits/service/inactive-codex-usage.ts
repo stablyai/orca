@@ -150,9 +150,7 @@ export class InactiveCodexUsage {
 
   evict(accountId: string): void {
     // Clear one account without invalidating sibling fetches/results.
-    if (!this.isCurrent(accountId) || !isRetryAfterActive(this.cache.get(accountId) ?? null)) {
-      this.cache.delete(accountId)
-    }
+    this.cache.delete(accountId)
     this.fetching.delete(accountId)
     this.deps.push()
   }

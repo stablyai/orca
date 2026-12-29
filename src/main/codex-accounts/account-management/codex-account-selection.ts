@@ -1,3 +1,4 @@
+import { MIN_REFETCH_MS } from '../../rate-limits/service/service-types'
 import type { AccountChangeOptions } from '../../rate-limits/service/selected-account-refresh'
 import { bindCodexUser, codexLoginFields, savedCodexUser } from '../credentials/saved-codex-user'
 import { isDeepStrictEqual } from 'node:util'
@@ -222,16 +223,17 @@ export class CodexAccountSelection {
         this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
       }
     } finally {
-      // The row may have been relabeled since the reading, or the folder changed during sync.
       if (incoming && login) {
         try {
           const row = this.requireAccount(login.id)
+          // Only a relabel can overlap an old login's read. A normal sign-in needs no margin.
+          const margin = row.updatedAt > row.lastAuthenticatedAt ? MIN_REFETCH_MS : 0
           const identity = this.dependencies.readIdentityFromHostHome(
             login.managedHomePath,
             login.id
           )
           if (
-            row.updatedAt >= incoming.updatedAt ||
+            row.updatedAt + margin >= incoming.updatedAt ||
             row.updatedAt !== login.updatedAt ||
             codexAuthIdentityContradictsAccount(identity, login)
           ) {
@@ -261,7 +263,7 @@ export class CodexAccountSelection {
   private adoptManagedHomeIdentities(): void {
     const settings = this.dependencies.store.getSettings()
     let learnedUserId = false
-    const relabeled: string[] = []
+    let labelChanged = false
     const accounts = settings.codexManagedAccounts.map((account) => {
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
@@ -291,20 +293,18 @@ export class CodexAccountSelection {
       console.warn(
         '[codex-accounts] Managed home holds a different Codex login; updating its label'
       )
-      relabeled.push(account.id)
+      labelChanged = true
       return {
         ...account,
         ...codexLoginFields(identity, account.lastAuthenticatedAt),
         updatedAt: Date.now()
       }
     })
-    if (relabeled.length > 0 || learnedUserId) {
+    if (labelChanged || learnedUserId) {
       this.dependencies.store.updateSettings(
         { codexManagedAccounts: accounts },
-        { notifyListeners: relabeled.length > 0 }
+        { notifyListeners: labelChanged }
       )
-      // The cached usage is the replaced login's.
-      relabeled.forEach((id) => this.dependencies.rateLimits.evictInactiveCodexCache(id))
     }
   }
 
