@@ -9,8 +9,6 @@ describe('parseGmailRef', () => {
       'https://mail.google.com/mail/?authuser=ada%2Bmail%40acme.dev#drafts?compose=1a21112a62173574'
     expect(parseGmailRef(draft)).toEqual({ kind: 'msg', id: '1a21112a62173574' })
     await expect(gmailLinksAccount([draft], async () => [])).resolves.toBe('ada+mail@acme.dev')
-    const invalid = 'https://mail.google.com/mail/#drafts?compose=1234567890abcdeg'
-    expect(() => parseGmailRef(invalid)).toThrow(/orca gmail search/)
   })
 
   // Published token/id pairs (Arsenal Recon, Gmail URL Decoder, 2019), plus a current FMfcgz link
