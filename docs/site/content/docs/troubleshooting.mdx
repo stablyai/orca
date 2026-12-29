@@ -68,7 +68,7 @@ No tab is open in the current worktree. Open one with `orca browser tab create -
 Set either environment variable on the host that runs Orca, then restart Orca there. For a remote server, set it in the server process environment.
 
 - `ORCA_GIT_MAX_CONCURRENCY=3` allows up to three commands at a time across the Git scheduler's general, network and checkout queues, including interactive work. Lower limits can make interactive commands wait. Each process still applies its own queue and route limits. Exempt commands and Git launched outside the scheduler do not use these slots.
-- `ORCA_WORKTREE_SCAN_INTERVAL_MS=120000` lets the runtime reuse successful workspace listings for two minutes before checking again. The usual minimum is 30 seconds. Slow scans and large repositories can already use longer intervals. The override can only lengthen the interval, up to five minutes. Changes made outside Orca may appear later. Invalidations, verification deadlines and failure retries still apply.
+- `ORCA_WORKTREE_SCAN_INTERVAL_MS=120000` lets the runtime reuse successful workspace listings for two minutes before checking again. The usual minimum is 30 seconds. Slow scans and large repositories can already use longer intervals. The override can only lengthen the interval, up to five minutes. Changes made outside Orca may appear later. Invalidations, verification deadlines and failure retries still apply. If you mute notifications for hidden workspaces and hide default-branch or detached workspaces, the normal check interval stays in effect so notification filters can verify their Git state.
 
 Use positive whole numbers. Unset either variable and restart to restore its default behavior.
 

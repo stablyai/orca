@@ -57,6 +57,21 @@ const minimumScanIntervalMs =
     ? Math.min(scanIntervalMs, ScanCache.MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS)
     : 0
 
+function listingFloorForHost(store: RuntimeStore | null, ttlMs: number): number {
+  if (minimumScanIntervalMs <= ttlMs) {
+    return 0
+  }
+  // A sort change can drop the resolved workspaces. Phone filters then need fresh Git rows,
+  // so keep their normal verification schedule rather than treating reuse as confirmation.
+  if (store?.getSettings().notifications?.notifyHiddenWorkspaces === false) {
+    const ui = store.getUI?.()
+    if (ui?.hideDefaultBranchWorkspace || ui?.hideDetachedHeadWorkspaces) {
+      return 0
+    }
+  }
+  return minimumScanIntervalMs
+}
+
 const TRANSIENT_FAILURE_BACKOFF_MIN_MS = 30_000
 
 const FAILURE_BACKOFF_DURATION_MULTIPLIER = 4
@@ -151,13 +166,15 @@ export class RepoWorktreeScans {
     }
     // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
     const ttlMs = runtimeWorktreeScanTtlMs(repo, known?.observation)
+    const store = this.store
+    const listingFloorMs = listingFloorForHost(store, ttlMs)
     // WSL execution cannot be described by local admin reads; a TTL at the ceiling could never reuse a probe.
     const adminVerifier = gitOptions.wslDistro
       ? undefined
       : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
     const extendIfWatched =
       adminVerifier &&
-      minimumScanIntervalMs < WATCHED_LARGE_REPO_TTL_MS &&
+      listingFloorMs < WATCHED_LARGE_REPO_TTL_MS &&
       ttlMs < WATCHED_LARGE_REPO_TTL_MS &&
       !claimsHygiene &&
       known?.current &&
@@ -168,8 +185,7 @@ export class RepoWorktreeScans {
       adminVerifier && (extendIfWatched || ttlMs < adminVerifier.ceilingMs)
         ? adminVerifier
         : undefined
-    const store = this.store
-    // A longer successful listing must not delay failure recovery or extend notification freshness.
+    // A longer successful listing must not delay failure recovery.
     const successTtlMs =
       extendIfWatched && isWorktreeAdminWatchLive(repo.id) ? WATCHED_LARGE_REPO_TTL_MS : ttlMs
     const { observation, superseded } = await readWorktreeCatalog(
@@ -177,7 +193,7 @@ export class RepoWorktreeScans {
       runtimeKey,
       {
         kind: 'runtime',
-        maxAgeMs: Math.max(minimumScanIntervalMs, successTtlMs),
+        maxAgeMs: Math.max(listingFloorMs, successTtlMs),
         reusesFailure: true,
         failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
         // Readers that joined an overtaken scan follow current truth, within the detected listing's bound.
