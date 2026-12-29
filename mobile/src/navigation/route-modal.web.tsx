@@ -8,7 +8,8 @@ export function RouteModal({ onRequestClose, ...props }: ModalProps) {
   const contentRef = useRef<HostInstance>(null)
   useLayoutEffect(() => {
     // React Native Web gives no handle on its layer: the child of body it portals into, which also catches taps.
-    let layer = contentRef.current as unknown as HTMLElement | null
+    const content: unknown = contentRef.current
+    let layer = content instanceof HTMLElement ? content : null
     while (layer && layer.parentElement !== document.body) {
       layer = layer.parentElement
     }

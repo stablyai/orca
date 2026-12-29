@@ -7,7 +7,10 @@ import { RouteModal } from './route-modal.web'
 import { RouteBackActiveContext } from './route-shown'
 
 // The real page Modal: hiding a covered sheet leans on where react-native-web portals it, and fails silently.
-vi.mock('react-native', async () => import('react-native-web' as string))
+vi.mock('react-native', async () => {
+  const page: string = 'react-native-web'
+  return import(page)
+})
 
 let app: HTMLElement
 let root: Root
@@ -38,10 +41,12 @@ const field = () => document.querySelector<HTMLInputElement>('[data-testid="fiel
 
 /** The sheet's outermost element: everything the Modal put on the page, backdrop and focus stops included. */
 function layer(): HTMLElement {
-  const added = [...document.body.children].filter((child) => child !== app)
+  const added = [...document.body.querySelectorAll<HTMLElement>(':scope > *')].filter(
+    (child) => child !== app
+  )
   expect(added).toHaveLength(1)
   expect(added[0].contains(field())).toBe(true)
-  return added[0] as HTMLElement
+  return added[0]
 }
 
 it('hides the whole sheet, and only the sheet, while another screen is in front', async () => {
