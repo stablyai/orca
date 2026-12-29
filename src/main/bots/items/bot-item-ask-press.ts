@@ -306,7 +306,7 @@ export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskP
     itemSlackOrigin: (uid) => store.itemSlackOrigin(uid),
     ownerCommentByRequest: (uid, requestId) => store.ownerCommentByRequest(uid, requestId),
     ownerComment: (...args) => store.ownerComment(...args),
-    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
+    bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
     hostAccountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: fmt.resolveBotItemRuntimeHostId,
     changed: (items) => runtime.botItems.changed(items),

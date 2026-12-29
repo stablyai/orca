@@ -23,7 +23,7 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
 
 type Change = Record<string, unknown> & { action: string }
 

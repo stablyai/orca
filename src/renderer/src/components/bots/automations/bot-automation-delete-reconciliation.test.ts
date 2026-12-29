@@ -156,7 +156,7 @@ function scenario(
       }
     }
   })
-  const read = createBotHostRead<BotActivityWithAuthority>(
+  const read = createBotHostRead(
     'bots.activity',
     (result: { activity: typeof NO_ACTIVITY }, authority) => ({
       activity: result.activity,

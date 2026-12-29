@@ -139,6 +139,27 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(section('  - one\n  - two'))).toBe(section('- one\n- two'))
   })
 
+  it('keeps a literal title and its escaped example through body and title edits', () => {
+    const section = (title: string, body: string) =>
+      `<details>\n<summary>${title}</summary>\n\n${body}\n\n</details>`
+    const initial = section('__init__.py [truncated] &lt;div&gt;', 'Body')
+    expect(markdownAfterTextReplace(initial, 'Body', 'Edited')).toBe(
+      section('__init__.py [truncated] &lt;div&gt;', 'Edited')
+    )
+    expect(markdownAfterTextReplace(section('a\nb', 'Body'), 'a', 'a\\')).toBe(
+      section('a&bsol;\nb', 'Body')
+    )
+    const edited = markdownAfterTextReplace(
+      section('Log', 'Body'),
+      'Log',
+      'error_log.txt [x] <div>'
+    )
+    expect(edited).toBe(section('error_log.txt &lsqb;x&rsqb; &lt;div&gt;', 'Body'))
+    expect(markdownAfterTextReplace(edited, '<div>', '<span>')).toBe(
+      section('error_log.txt &lsqb;x&rsqb; &lt;span&gt;', 'Body')
+    )
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
@@ -153,6 +174,19 @@ describe('rich markdown round trip', () => {
     const section = (body: string) =>
       `<details>\n<summary>Toggle</summary>\n\n${body}\n\n\`a<br>b\`\n\n\`\`\`html\n<p>one<br>two</p>\n\`\`\`\n\n</details>`
     expect(markdownAfterTextReplace(section('Body'), 'Body', 'Text')).toBe(section('Text'))
+  })
+
+  it('keeps an inline closing tag inside the code span when editing a collapsible section', () => {
+    const source = '<details>\n<summary>Demo</summary>\n\nUse `</details>` here.\n\n</details>'
+    expect(markdownAfterTextReplace(source, 'here', 'there')).toBe(
+      '<details>\n<summary>Demo</summary>\n\nUse `</details>` there.\n\n</details>'
+    )
+  })
+
+  it('keeps every closing tag when a nested title has a lone backtick', () => {
+    const source =
+      '<details><summary>Outer</summary>\n\n<details><summary>Use `</summary><p>Body</p></details> and ` outside\n\n</details>'
+    expect(roundTripMarkdown(source)).toBe(source)
   })
 
   it('keeps tags in quoted and list code inside a collapsible section', () => {
