@@ -34,6 +34,19 @@ function addUnconfirmedBody(key: string, body: string): void {
   }
 }
 
+export function hasUnsentReviewText(key: string): boolean {
+  const { body, sending } = read(key)
+  return sending || Boolean(body.trim())
+}
+
+export function isSendingReviewText(key: string): boolean {
+  return read(key).sending
+}
+
+export function discardUnsentReviewText(key: string): void {
+  unsentTexts.delete(key)
+}
+
 /** Why: a verdict left without words must not wait, already picked, for the next visit. */
 function discardBlankReviewText(key: string): void {
   const { body, sending, uploading, unconfirmedBodies } = read(key)
@@ -98,10 +111,6 @@ function useSubscribe(key: string) {
 
 export function useHasUnsentReviewText(key: string): boolean {
   return useSyncExternalStore(useSubscribe(key), () => unsentTexts.has(key))
-}
-
-export function hasUnsentReviewText(key: string): boolean {
-  return unsentTexts.has(key)
 }
 
 /** One text box; its unsent text outlives the box. `edited` is false until something is typed. */

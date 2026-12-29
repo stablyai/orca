@@ -1,3 +1,4 @@
+import { BotMemberLimited } from '../BotMemberLimited'
 import React, { useContext, useId, useRef } from 'react'
 import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,6 +10,7 @@ import { useWhoCanAskRequests } from '../access/use-bot-who-can-ask'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 import {
+  ConnectorMemberReason,
   BotConnectorPageSections,
   BotConnectorPageShown,
   BotConnectorRowKey,
@@ -40,7 +42,17 @@ export {
  * page in place of the list; elsewhere the row folds open in place, a chevron ending its header
  * after the ⋯ menu when there are `actions` (connectors).
  */
-export function BotConnectorRowFrame(props: BotConnectorRowFrameProps): React.JSX.Element {
+export function BotConnectorRowFrame(allProps: BotConnectorRowFrameProps): React.JSX.Element {
+  const memberReason = useContext(ConnectorMemberReason)
+  const props = memberReason
+    ? {
+        ...allProps,
+        fix: null,
+        trailing: null,
+        actions: undefined,
+        children: <BotMemberLimited reason={memberReason}>{allProps.children}</BotMemberLimited>
+      }
+    : allProps
   const rowKey = useContext(BotConnectorRowKey)
   const page = useContext(BotConnectorPageShown)
   return rowKey !== null && page !== undefined ? (
@@ -194,7 +206,7 @@ export function BotConnectorRow(props: {
       }}
       narrowSpans={props.body !== undefined}
     >
-      {props.lead ? <div className="mt-2">{props.lead}</div> : null}
+      {props.lead ? <div className="mt-2 empty:hidden">{props.lead}</div> : null}
       {props.body ?? (
         <>
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>

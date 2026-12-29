@@ -180,6 +180,7 @@ export function useSourceControlPanelModel() {
     hostedReviewCreation,
     branchSummary,
     branchName,
+    hasCommits: activeGitStatusHead !== '(initial)',
     canUseHostedReviewPushTarget,
     isCreatePrIntentInFlight,
     remoteStatus,

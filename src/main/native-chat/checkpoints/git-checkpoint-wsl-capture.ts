@@ -14,6 +14,7 @@ import { disableLfsFilterConfigArgs, readLfsFilterNames } from './git-checkpoint
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { hasFlaggedIndexEntries, resolveHeadCommit } from './git-checkpoint-repo-probe'
 import { captureHeadCheckpoint, resolveCleanHead } from './git-checkpoint-seed'
+import { readWslRepositoryPaths } from './git-checkpoint-wsl-paths'
 
 /** Capture a checkpoint inside WSL using a guest scratch index seeded from the user's index when safe. */
 export async function captureWslCheckpoint(
@@ -21,28 +22,13 @@ export async function captureWslCheckpoint(
   checkpointRef: string,
   wslDistro: string
 ): Promise<{ commitOid: string; gitCommonDir: string | null }> {
-  const revResult = await runCheckpointGit(
-    target,
-    ['rev-parse', '--git-common-dir', '--git-path', 'index', '--show-toplevel'],
-    { allowNonZeroExit: true }
-  )
-  const revLines = revResult.exitCode === 0 ? revResult.stdout.split(/\r?\n/) : []
-  const rawCommon = revLines[0] ?? ''
-  const rawIndex = revLines[1] ?? ''
-  const topLevel = revLines[2] || target.cwd
-  const resolveWslPath = (raw: string): string | null =>
-    raw ? (raw.startsWith('/') ? raw : `${target.cwd.replace(/\/+$/, '')}/${raw}`) : null
-  const gitCommonDir = resolveWslPath(rawCommon)
-  const wslUserIndex = resolveWslPath(rawIndex)
+  const repository = await readWslRepositoryPaths(target)
+  const { gitCommonDir, indexPath: wslUserIndex } = repository
+  const topLevel = repository.topLevel ?? target.cwd
   const cleanHead = await resolveCleanHead(target)
   if (cleanHead !== null) {
     return {
-      commitOid: await captureHeadCheckpoint(
-        target,
-        checkpointRef,
-        cleanHead.head,
-        cleanHead.lfsFilters
-      ),
+      commitOid: await captureHeadCheckpoint(target, checkpointRef, cleanHead),
       gitCommonDir
     }
   }
@@ -93,6 +79,10 @@ export async function captureWslCheckpoint(
                 { env, terminationBarrier: true }
               )
               await utimes(hostTempIndex, indexTime, indexTime)
+              // With a later time Git would take same-size edits made in the index's second for unchanged.
+              if ((await stat(hostTempIndex)).mtimeMs !== indexTime * 1000) {
+                throw new Error('The scratch index did not keep its time')
+              }
               seeded = true
             }
           } catch {
@@ -113,7 +103,7 @@ export async function captureWslCheckpoint(
         )
       }
     }
-    await stageCheckpointFilesLfsSafe({
+    const unopenedFolders = await stageCheckpointFilesLfsSafe({
       target,
       topLevel,
       longPaths: [],
@@ -139,7 +129,7 @@ export async function captureWslCheckpoint(
     const commitOid = (
       await runCheckpointGit(target, commitArgs, {
         env,
-        stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`,
+        stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters, unopenedFolders)}\n`,
         terminationBarrier: true
       })
     ).stdout.trim()

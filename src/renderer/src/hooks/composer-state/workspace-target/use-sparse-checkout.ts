@@ -10,6 +10,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { ComposerChoices } from '../composer-choices'
 
 const NO_PRESETS: SparsePreset[] = []
 
@@ -22,7 +23,7 @@ export function useSparseCheckout({
   connectionId,
   isGit
 }: {
-  initial?: { presetId: string; directories: string }
+  initial?: ComposerChoices['sparse']
   enabled: boolean
   repoId: string
   executionHostId: ExecutionHostId | null
@@ -31,24 +32,18 @@ export function useSparseCheckout({
 }) {
   const t = useTranslate()
   const presetsByRepo = useAppStoreKey('sparsePresetsByRepo')
-  const [picked, setPicked] = useState<Pick<SparsePreset, 'id' | 'directories'> | null>(() =>
-    initial
-      ? { id: initial.presetId, directories: normalizeSparseDirectoryLines(initial.directories) }
-      : null
+  const [picked, setPicked] = useState<Pick<SparsePreset, 'id' | 'name' | 'directories'> | null>(
+    () => {
+      if (!initial) {
+        return null
+      }
+      const directories = normalizeSparseDirectoryLines(initial.directories)
+      return { id: initial.presetId, name: initial.name ?? directories.join(', '), directories }
+    }
   )
 
   const presets =
     (executionHostId && presetsByRepo[sparsePresetCacheKey(repoId, executionHostId)]) || NO_PRESETS
-
-  if (
-    initial &&
-    picked?.id === initial.presetId &&
-    executionHostId &&
-    presetsByRepo[sparsePresetCacheKey(repoId, executionHostId)] &&
-    !presets.some((preset) => preset.id === picked.id)
-  ) {
-    setPicked(null)
-  }
 
   // Load before a pick: the list in Advanced is always visible.
   useEffect(() => {
@@ -90,6 +85,7 @@ export function useSparseCheckout({
   return {
     presets,
     selectedPresetId: picked?.id ?? null,
+    selectedPresetName: picked?.name ?? null,
     request,
     error: request ? getSparseCheckoutError(request.directories, Boolean(connectionId), t) : null,
     select,
