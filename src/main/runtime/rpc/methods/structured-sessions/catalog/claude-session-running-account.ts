@@ -13,14 +13,27 @@ import {
 import { CLAUDE_STRUCTURED_AGENT } from '../../../../../claude/structured/claude-structured-agent-definition'
 import type { SessionAccountUsageReader } from './structured-agent-session-account-usage'
 
+type RunningAccountRequest = Omit<Parameters<SessionAccountUsageReader>[0], 'signal'>
+
 /** The account the chat's live Claude process started under, when a launch now would use another. */
-export async function claudeRunningAccountElsewhere({
+export async function claudeRunningAccountElsewhere(
+  request: RunningAccountRequest
+): Promise<AgentSessionUsageAccount | undefined> {
+  const liveProcess = (): string | undefined => {
+    const lease = request.host.deps.store.getRecord(request.record.sessionId)?.lease
+    return lease?.claimStatus === 'live' ? lease.ownerProcess?.spawnToken : undefined
+  }
+  const before = liveProcess()
+  const account = await readRunningAccountElsewhere(request)
+  // The chat may have relaunched on another account meanwhile.
+  return before === liveProcess() ? account : undefined
+}
+
+async function readRunningAccountElsewhere({
   host,
   record: saved,
   runtime
-}: Omit<Parameters<SessionAccountUsageReader>[0], 'signal'>): Promise<
-  AgentSessionUsageAccount | undefined
-> {
+}: RunningAccountRequest): Promise<AgentSessionUsageAccount | undefined> {
   const router = getClaudeProfileRouter()
   // The chat may have relaunched while its quota was read.
   const record = host.deps.store.getRecord(saved.sessionId)

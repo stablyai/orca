@@ -113,7 +113,7 @@ export function NativeChatAccountUsageCard({
         </>
       ) : result.status === 'ok' ? (
         <>
-          {runningLabel && runningLabel !== accountLabel ? (
+          {runningLabel ? (
             <div className="mb-2 space-y-2 text-xs text-muted-foreground">
               <div className="break-words text-foreground">
                 {t(
