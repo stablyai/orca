@@ -39,10 +39,7 @@ export function RuntimeSshAccessDialog({
   }
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        onPointerDownOutside={preventOutsideDismissWhenDirty(() => dirty)}
-        onInteractOutside={preventOutsideDismissWhenDirty(() => dirty)}
-      >
+      <DialogContent onInteractOutside={preventOutsideDismissWhenDirty(() => dirty)}>
         <DialogHeader>
           <DialogTitle>
             {t(

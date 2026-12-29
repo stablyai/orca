@@ -37,6 +37,8 @@ export function RuntimeSshAccessControl({
 }: RuntimeSshAccessControlProps): React.JSX.Element {
   const t = useTranslate()
   const [targetId, setTargetId] = useState(targets.length === 1 ? (targets[0]?.id ?? '') : '')
+  // The preselection at mount: a target list that loads later must not redefine what counts as an edit.
+  const [initialTargetId] = useState(targetId)
   const [remotePort, setRemotePort] = useState(DEFAULT_REMOTE_PORT)
   const [busy, setBusy] = useState(false)
   const port = Number(remotePort)
@@ -49,7 +51,6 @@ export function RuntimeSshAccessControl({
   const portFieldId = useId()
   const linked = environment.sshAccess
   const pending = environment.pendingSshAccessOperation
-  const initialTargetId = targets.length === 1 ? (targets[0]?.id ?? '') : ''
   const setTarget = (nextTargetId: string): void => {
     setTargetId(nextTargetId)
     onDirtyChange?.(
