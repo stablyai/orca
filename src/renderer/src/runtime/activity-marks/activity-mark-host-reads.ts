@@ -240,7 +240,7 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
       : {}
   let failed = false
   try {
-    const result = await callRuntimeRpc<AgentActivityMarksResult>(
+    const result = await callRuntimeRpc(
       { kind: 'environment', environmentId },
       AGENT_ACTIVITY_MARKS_METHOD,
       since,

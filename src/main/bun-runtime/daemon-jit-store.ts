@@ -8,6 +8,7 @@ import {
   describeMacDaemonCopy,
   getMacDaemonBundleRoot
 } from '../daemon/executable-host/macos/macos-daemon-bundle'
+import { prepareNodeStandbyCopy } from '../daemon/executable-host/macos/macos-daemon-bundle-preparation'
 import { findReadyMacDaemonJitCopy } from '../daemon/executable-host/macos/macos-daemon-jit-copy'
 import {
   installMacDaemonJitCopy,
@@ -49,6 +50,16 @@ export function installDaemonJitVersion(
         ...options,
         installPath: daemonJitInstallPath(userDataPath, options.appVersion)
       })
+}
+
+/** Elsewhere the fallback runs from the app itself and needs no copy. */
+export async function prepareDaemonJitFallback(
+  { userDataPath, appVersion }: StoreOptions,
+  signal: AbortSignal
+): Promise<void> {
+  if (process.platform === 'darwin') {
+    await prepareNodeStandbyCopy(getMacDaemonBundleRoot(userDataPath), appVersion, signal)
+  }
 }
 
 const isPresent = (path: string): Promise<boolean> =>

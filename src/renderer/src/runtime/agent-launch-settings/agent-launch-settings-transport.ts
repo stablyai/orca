@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -66,7 +67,7 @@ async function fetchHostAgentLaunchSettings(
   }
   // A caller that left while the capability was checked sends nothing.
   signal.throwIfAborted()
-  const result = await callRuntimeRpc<{ settings: AgentLaunchSettings }>(
+  const result = await callRuntimeRpc(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.getAgentLaunch',
     undefined,
@@ -181,7 +182,7 @@ export async function readHostAgentStartupSettings(
   owner: AgentLaunchSettingsOwner,
   signal?: AbortSignal
 ): Promise<AgentLaunchSettingsSource | null> {
-  const result = await callRuntimeRpc<{ settings?: AgentLaunchSettingsSource }>(
+  const result = await callRuntimeRpc(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.get',
     undefined,
@@ -270,7 +271,7 @@ export async function mutateHostAgentLaunchSettings(
   ) {
     throw new Error('agent_launch_choices_unsupported')
   }
-  const result = await callRuntimeRpc<{ settings: AgentLaunchSettings }>(
+  const result = await callRuntimeRpc<RpcResultByMethod['settings.mutateAgentLaunch']>(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.mutateAgentLaunch',
     mutation,

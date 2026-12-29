@@ -30,6 +30,7 @@ import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/term
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
+import { keepOpenClaudeConversations } from '../../../claude/transcripts/claude-open-chat-retention'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
@@ -105,7 +106,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   botAttentionDeliveryDeps: () => ReturnType<RuntimeBots['botAttentionDeliveryDeps']>
   readOrchestrationForPaneKey: NonNullable<StructuredAttentionDeps['readOrchestration']>
   dispatchMobileNotification: StructuredAttentionDeps['dispatch']
-  reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
+  settleStructuredPrompts: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
   /** One bounded pass at host start to close finished task and quiet side chats, then the
@@ -253,7 +254,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         // The same contexts the session's chat row carries.
         readOrchestration: (paneKey) => context.readOrchestrationForPaneKey(paneKey),
         dispatch: context.dispatchMobileNotification.bind(context),
-        reconcile: (state) => context.reconcileStructuredPromptAttention(state)
+        reconcile: (state) => context.settleStructuredPrompts(state)
       }),
       createTurnAttention: () =>
         chatWorkerTurnStopReporter({
@@ -280,12 +281,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==
           null && acpAutoVersionFallbackAllowed(agent, installed, minimum)
     }
-  }, request).then(async () => {
-    if (installs) {
-      context.redriveRestoredStructuredMail()
-    }
+  }, request).then(async (host) => {
     await context.backfillBotBackgroundChats()
     if (installs) {
+      // Claude can clean up within seconds of a wake, before the first scheduled sweep.
+      void keepOpenClaudeConversations(host.deps.store).catch(() => {})
+      context.redriveRestoredStructuredMail()
       context.closeFinishedBotChatsOnStart?.()
     }
   })

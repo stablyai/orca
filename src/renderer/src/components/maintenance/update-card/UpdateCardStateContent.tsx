@@ -13,7 +13,10 @@ import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCa
 import { formatUpdateDelayDate } from '../../settings/updates/update-delay-copy'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { UpdateCheckFeedback } from './UpdateCheckFeedback'
-import { UpdateAvailableContent } from './UpdateAvailableCardContent'
+import {
+  UpdateAvailableRichContent,
+  UpdateAvailableSimpleContent
+} from './UpdateAvailableCardContent'
 import { UpdateDownloadingContent, UpdateReadyToInstallContent } from './UpdateDownloadCardContent'
 import { RequiredUpdateRestartContent } from './RequiredUpdateRestartContent'
 
@@ -185,16 +188,23 @@ export function UpdateCardStateContent({
   const releaseUrl = isLocalBuild
     ? undefined
     : (status.releaseUrl ?? getReleaseNotesUrlForVersion(status.version))
-  return (
-    <UpdateAvailableContent
-      version={status.version}
-      releaseUrl={releaseUrl}
-      changelog={changelog}
+  return changelog?.release ? (
+    <UpdateAvailableRichContent
+      release={changelog.release}
+      releasesBehind={changelog.releasesBehind}
       prefersReducedMotion={prefersReducedMotion}
       mediaFailed={mediaFailed}
       mediaLoaded={mediaLoaded}
       onMediaError={onMediaError}
       onMediaLoad={onMediaLoad}
+      onUpdate={onUpdate}
+      onClose={onDismiss}
+      externallyManaged={status.externallyManaged}
+    />
+  ) : (
+    <UpdateAvailableSimpleContent
+      version={status.version}
+      releaseUrl={releaseUrl}
       onUpdate={onUpdate}
       onClose={onDismiss}
       externallyManaged={status.externallyManaged}

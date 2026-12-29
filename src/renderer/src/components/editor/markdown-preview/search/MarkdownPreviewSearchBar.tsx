@@ -55,7 +55,7 @@ export function MarkdownPreviewSearchBar({
           )}
         />
       </div>
-      <div className="markdown-preview-search-status min-w-16 text-right">
+      <div className="markdown-preview-search-status">
         {searchFailed
           ? t('editor.markdownPreview.searchFailed', 'Search could not finish. Try again.')
           : searchPending

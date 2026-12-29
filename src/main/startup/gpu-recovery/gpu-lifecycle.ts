@@ -14,7 +14,10 @@ import {
   handleGpuFallbackRecoveredLaunch,
   promptForGpuFallbackRecoveredLaunch
 } from '../../crash-reporting/recovery/gpu-fallback-recovered-launch'
-import { promptForGpuFallbackRestart } from '../../crash-reporting/recovery/gpu-fallback-restart-prompt'
+import {
+  promptForGpuFallbackRestart,
+  restartWithoutAnimationOffloadOptions
+} from '../../crash-reporting/recovery/gpu-fallback-restart-prompt'
 import { engageGpuFallbackAfterCrashBurst } from '../../crash-reporting/recovery/gpu-fallback-engagement'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -26,6 +29,7 @@ import {
   waitForInstallDirAclVerdict
 } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import { mainProcessState as state, gpuFallbackEnvironment } from '../main-process-state'
+import { pauseAnimationOffloadForGpuCrashBurst } from '../animation-offload/animation-offload'
 import { mainWindow } from '../../window/app-window-registry'
 import { noteGpuInfoUpdate } from '../../diagnostics/gpu-process-activity'
 import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
@@ -258,6 +262,19 @@ export async function handleGpuChildCrash(
   if (!(await installDirAclClearsGpuFallback(userDataPath, result.crashesInWindow))) {
     return
   }
+  // Try without the experiment first; another burst then falls back to software rendering.
+  const offloadPaused = await pauseAnimationOffloadForGpuCrashBurst()
+  const clearMarker = (): void => clearGpuFallbackMarker(userDataPath)
+  if (offloadPaused) {
+    // The ACL wait may have written one, which would turn off hardware acceleration right away.
+    clearMarker()
+  }
+  const persistMarker = (
+    { engagedAt, crashesInWindow }: { engagedAt: number; crashesInWindow: number },
+    userConfirmed: boolean
+  ): boolean =>
+    offloadPaused ||
+    persistGpuFallbackMarker(userDataPath, { engagedAt, crashesInWindow, userConfirmed })
   // Recheck after verdict wait so a quit begun meanwhile cannot trigger a modal/relaunch.
   if (state.isQuitting) {
     return
@@ -270,26 +287,17 @@ export async function handleGpuChildCrash(
         recordCrashBreadcrumb('gpu_fallback_engaged', {
           reason: engagement.reason,
           exitCode: engagement.exitCode,
-          crashesInWindow: engagement.crashesInWindow
-        }),
-      persistMarker: (engagement) =>
-        persistGpuFallbackMarker(userDataPath, {
-          engagedAt: engagement.engagedAt,
           crashesInWindow: engagement.crashesInWindow,
-          userConfirmed: false
+          animationOffloadPaused: offloadPaused
         }),
-      confirmMarker: (engagement) => {
-        persistGpuFallbackMarker(userDataPath, {
-          engagedAt: engagement.engagedAt,
-          crashesInWindow: engagement.crashesInWindow,
-          userConfirmed: true
-        })
-      },
-      clearMarker: () => clearGpuFallbackMarker(userDataPath),
+      persistMarker: (engagement) => persistMarker(engagement, false),
+      confirmMarker: (engagement) => void persistMarker(engagement, true),
+      clearMarker,
       promptForRestart: () => {
         const targetWindow = mainWindow()
         return promptForGpuFallbackRestart(
-          isWindowShownAndVisible(targetWindow) ? targetWindow : undefined
+          isWindowShownAndVisible(targetWindow) ? targetWindow : undefined,
+          offloadPaused ? restartWithoutAnimationOffloadOptions() : undefined
         )
       },
       onPromptFailed: (error) =>
