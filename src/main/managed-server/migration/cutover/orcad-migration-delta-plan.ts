@@ -52,7 +52,7 @@ export function orcadDeltaSourceStore(
   store: Store,
   target: SshTarget,
   moved: readonly OrcadMigrationSourceCutover[],
-  /** Older interrupted deltas may still include server-owned groups. */
+  /** Older interrupted deltas may still include server-owned groups or rows kept since. */
   journaled?: OrcadMigrationManifest
 ): OrcadDeltaSourceStore {
   const ids = orcadMigrationCatalogIds(moved.map((cutover) => cutover.manifest.payload))
@@ -60,6 +60,15 @@ export function orcadDeltaSourceStore(
   const linked = moved.flatMap((cutover) => cutover.linkedRepositoryIds ?? [])
   const linkedGroups = moved.flatMap((cutover) => cutover.linkedProjectGroupIds ?? [])
   const linkedFolders = moved.flatMap((cutover) => cutover.linkedFolderWorkspaceIds ?? [])
+  // Rows "Keep the server's version" left behind stay local, unless an older journal already took them.
+  const journaledRepos = new Set(journaled?.payload.repositories.map((repo) => repo.id))
+  const journaledFolders = new Set(journaled?.payload.folderWorkspaces.map((folder) => folder.id))
+  const kept = moved
+    .flatMap((cutover) => cutover.keptRepositoryIds ?? [])
+    .filter((id) => !journaledRepos.has(id))
+  const keptFolders = moved
+    .flatMap((cutover) => cutover.keptFolderWorkspaceIds ?? [])
+    .filter((id) => !journaledFolders.has(id))
   // New rows reference server-owned groups; exporting retained copies could overwrite newer server edits.
   const serverGroups = new Set([...ids.projectGroupIds, ...linkedGroups])
   const exported = new Set(journaled?.payload.projectGroups.map((group) => group.id))
@@ -68,8 +77,8 @@ export function orcadDeltaSourceStore(
     target,
     {
       ...ids,
-      repositoryIds: new Set([...ids.repositoryIds, ...linked]),
-      folderWorkspaceIds: new Set([...ids.folderWorkspaceIds, ...linkedFolders]),
+      repositoryIds: new Set([...ids.repositoryIds, ...linked, ...kept]),
+      folderWorkspaceIds: new Set([...ids.folderWorkspaceIds, ...linkedFolders, ...keptFolders]),
       projectGroupIds: serverGroups
     },
     moved.at(-1)?.destinationEnvironmentId,
