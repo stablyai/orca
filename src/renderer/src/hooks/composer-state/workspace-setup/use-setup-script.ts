@@ -18,7 +18,7 @@ import { useAppStore } from '@/store/index'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 
 type CheckPhase = 'background' | 'submit'
-type SetupAnswer = { hooks: OrcaHooks | null; hasFailed?: true }
+type SetupAnswer = { hooks: OrcaHooks | null; lastCheckFailed?: true }
 type KeptChoice = { repoId: string; decision: 'run' | 'skip' }
 
 /** The selected repo's setup script: what its host answered, and whether this workspace runs it. */
@@ -49,15 +49,19 @@ export function useSetupScript({
   const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
   const [keptChoice, setKeptChoice] = useState(initialChoice)
   const keptDecision = keptChoice?.repoId === repoId ? keptChoice.decision : null
-  const pendingCheckRef = useRef<{ key: string; promise: Promise<HookCheckResult> } | null>(null)
+  const pendingCheckRef = useRef<{
+    repoKey: string
+    phase: CheckPhase
+    promise: Promise<HookCheckResult>
+  } | null>(null)
 
   const repoKey = enabled && executionHostId ? JSON.stringify([executionHostId, repoId]) : null
-  const saveAnswer = useCallback((repoKey: string, next: SetupAnswer): void => {
+  const saveAnswer = useCallback((checkedKey: string, next: SetupAnswer): void => {
     // A failed check says nothing about the script: what is known stays, and Create asks again.
     setAnswer((current) =>
-      next.hasFailed && current?.repoKey === repoKey
-        ? { ...current, hasFailed: true }
-        : { repoKey, ...next }
+      next.lastCheckFailed && current?.repoKey === checkedKey
+        ? { ...current, lastCheckFailed: true }
+        : { repoKey: checkedKey, ...next }
     )
   }, [])
   const isChecked = answer?.repoKey === repoKey
@@ -101,9 +105,9 @@ export function useSetupScript({
         return Promise.reject(new Error('The project host is unknown.'))
       }
       // A submit must not reuse the open-time check's stopped-distro refusal.
-      const key = JSON.stringify([executionHostId, repoId, phase])
+      const checkedKey = JSON.stringify([executionHostId, repoId])
       const pending = pendingCheckRef.current
-      if (pending?.key === key) {
+      if (pending?.repoKey === checkedKey && pending.phase === phase) {
         return pending.promise
       }
       const promise = checkRuntimeHooks(executionHostId, repoId, {
@@ -115,7 +119,7 @@ export function useSetupScript({
         }
         throw error
       })
-      pendingCheckRef.current = { key, promise }
+      pendingCheckRef.current = { repoKey: checkedKey, phase, promise }
       return promise
     },
     [executionHostId, repoId]
@@ -166,7 +170,8 @@ export function useSetupScript({
   // Create re-asks the host so a pending, failed or stale answer can't drop an ask-policy prompt.
   const needsRecheck =
     repoKey !== null &&
-    (support !== 'supported' || (setupPolicy === 'ask' && (!isChecked || answer.hasFailed)))
+    (support !== 'supported' ||
+      (setupPolicy === 'ask' && (!isChecked || (answer.lastCheckFailed && !decision))))
 
   /** Asks the host again and returns what Create sends; null when cancelled. */
   const recheck = useCallback(
@@ -179,8 +184,11 @@ export function useSetupScript({
       if (!commit) {
         return null
       }
-      // Stored even if another repo is selected by now: coming back uses it.
-      saveAnswer(repoKey, commit)
+      // Once another repo is selected, and so checked, its own answer and choice stay.
+      const latestKey = pendingCheckRef.current?.repoKey
+      if (!latestKey || latestKey === repoKey) {
+        saveAnswer(repoKey, commit)
+      }
       const setup = deriveWorkspaceSetupState(
         selectedRepo,
         getSetupConfig(selectedRepo, commit.hooks),
