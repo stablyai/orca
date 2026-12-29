@@ -193,13 +193,16 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
-    const { insertBotMention, cancelDrop } = useBotMentionDrop(
-      textareaRef,
-      imeEnterGesture.isComposing,
-      room || inputOwnedByCard || disabled ? undefined : structuredTransport?.sessionId,
+    const { insertBotMention, cancelDrop } = useBotMentionDrop({
+      inputRef: textareaRef,
+      isComposing: imeEnterGesture.isComposing,
+      room,
+      inputOwnedByCard,
+      structuredTransport,
+      disabled,
       draftScopeKey,
       setNotice
-    )
+    })
     const preparingDrop = fileDrops.preparingDrop || Boolean(cancelDrop)
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
       insertBotMention,

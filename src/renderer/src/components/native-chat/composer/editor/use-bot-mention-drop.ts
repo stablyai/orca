@@ -3,22 +3,40 @@ import { botMentionOffersChat, botMentionTokens } from '#shared/bots/turns/bot-m
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { mentionLead } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { readBotMentionChats } from '@/components/bots/chats/bot-mention-chats-read'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
   NativeChatBotChatPickerContext,
   NativeChatBotChatRoomContext
 } from '../../native-chat-room-context'
+import type { NativeChatComposerProps } from '../native-chat-composer-types'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 
-export function useBotMentionDrop(
-  inputRef: RefObject<NativeChatComposerInput | null>,
-  isComposing: () => boolean,
-  sessionId: string | undefined,
-  draftScopeKey: string,
+type DropOptions = Pick<
+  NativeChatComposerProps,
+  'room' | 'inputOwnedByCard' | 'structuredTransport'
+> & {
+  inputRef: RefObject<NativeChatComposerInput | null>
+  isComposing: () => boolean
+  disabled: boolean
+  draftScopeKey: string
   setNotice: (text: string) => void
-) {
+}
+
+export function useBotMentionDrop({
+  inputRef,
+  isComposing,
+  room: group,
+  inputOwnedByCard,
+  structuredTransport,
+  disabled,
+  draftScopeKey,
+  setNotice
+}: DropOptions) {
+  const t = useTranslate()
+  const sessionId =
+    group || inputOwnedByCard || disabled ? undefined : structuredTransport?.sessionId
   const room = useContext(NativeChatBotChatRoomContext)
   const picker = useContext(NativeChatBotChatPickerContext)
   const [pending, setPending] = useState<AbortController | null>(null)
@@ -92,7 +110,7 @@ export function useBotMentionDrop(
       const row = result?.chats.find((item) => item.id === chatId)
       if (!row || !botMentionOffersChat(row) || !current.picker) {
         setNotice(
-          translate('components.native-chat.composer.mentionUnavailable', "Can't send to this chat")
+          t('components.native-chat.composer.mentionUnavailable', "Can't send to this chat")
         )
         return
       }
