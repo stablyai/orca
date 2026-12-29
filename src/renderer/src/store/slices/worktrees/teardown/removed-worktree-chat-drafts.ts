@@ -16,7 +16,11 @@ import {
   deleteNativeChatComposerDraftsForTab,
   deleteNativeChatComposerDraftsOwnedBy
 } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
-import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import {
+  questionAnswerDraftScopeKey,
+  structuredAgentSessionDraftScopeKey,
+  structuredAgentSessionIdOfDraftScope
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   clearNativeChatPendingAttachments,
   dropNativeChatPendingAttachmentsForTab,
@@ -78,6 +82,10 @@ export function deleteWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): void {
   for (const key of keys.conversations) {
     deleteNativeChatComposerDraft(key)
     clearNativeChatPendingAttachments(key)
+    const sessionId = structuredAgentSessionIdOfDraftScope(key)
+    if (sessionId !== null) {
+      deleteNativeChatComposerDraft(questionAnswerDraftScopeKey(sessionId))
+    }
   }
   for (const tabId of keys.terminalTabIds) {
     deleteNativeChatComposerDraftsForTab(tabId)

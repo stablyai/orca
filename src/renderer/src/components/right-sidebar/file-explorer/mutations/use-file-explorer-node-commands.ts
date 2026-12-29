@@ -13,6 +13,7 @@ import { folderRelativePathToIncludeGlob } from '../content-search/file-search-i
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
+import type { IsClickOnRowMovedByOpenedLink } from './use-opened-link-click-guard'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -39,6 +40,8 @@ type UseFileExplorerNodeCommandsParams = {
   requestDeleteAll: (nodes: TreeNode[]) => void
   refreshDir: (dirPath: string) => Promise<void>
   handleClick: (node: TreeNode) => void
+  handleDoubleClick: (node: TreeNode) => void
+  isClickOnRowMovedByOpenedLink: IsClickOnRowMovedByOpenedLink
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
@@ -50,6 +53,7 @@ type UseFileExplorerNodeCommandsResult = {
   handleContextMenuDelete: (node: TreeNode) => void
   handleDuplicate: (node: TreeNode) => void
   handleRowClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
+  handleRowDoubleClick: (node: TreeNode) => void
   handleCollapseFolderSubtree: (node: TreeNode) => void
   handleFindInFolder: (node: TreeNode) => void
   handleAddFolderAsProject: (node: TreeNode) => void
@@ -73,6 +77,8 @@ export function useFileExplorerNodeCommands({
   requestDeleteAll,
   refreshDir,
   handleClick,
+  handleDoubleClick,
+  isClickOnRowMovedByOpenedLink,
   toggleDir,
   scrollToIndex,
   onOpenSearch,
@@ -129,9 +135,19 @@ export function useFileExplorerNodeCommands({
   const handleDuplicate = useFileDuplicate({ activeWorktreeId, worktreePath, refreshDir })
   const handleRowClick = useCallback(
     (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => {
-      selectRowWithModifiers(node, event, handleClick)
+      if (!isClickOnRowMovedByOpenedLink(node, event.detail)) {
+        selectRowWithModifiers(node, event, handleClick)
+      }
     },
-    [handleClick, selectRowWithModifiers]
+    [handleClick, isClickOnRowMovedByOpenedLink, selectRowWithModifiers]
+  )
+  const handleRowDoubleClick = useCallback(
+    (node: TreeNode) => {
+      if (!isClickOnRowMovedByOpenedLink(node, 2)) {
+        handleDoubleClick(node)
+      }
+    },
+    [handleDoubleClick, isClickOnRowMovedByOpenedLink]
   )
   const handleCollapseFolderSubtree = useCallback(
     (node: TreeNode) => {
@@ -181,6 +197,7 @@ export function useFileExplorerNodeCommands({
     handleContextMenuDelete,
     handleDuplicate,
     handleRowClick,
+    handleRowDoubleClick,
     handleCollapseFolderSubtree,
     handleFindInFolder,
     handleAddFolderAsProject,

@@ -49,6 +49,11 @@ import {
 } from './agent-launch-picker-host-reads'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { hostReadsSavedModelCatalogsOnly } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import {
+  useSavedAgentPickerAnswers,
+  withSavedAgentPickerAnswers
+} from './agent-picker-saved-answers'
 import {
   currentAgentPickerAcquisition,
   observeAgentPickerAcquisition
@@ -67,10 +72,12 @@ export function useAgentLaunchPickerInventory(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  seedSource?: 'configured' | 'chat',
+  prefetches?: boolean
 ): AgentPickerEntry[] {
   return useAgentPickerInventoryEntries(
-    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected)
+    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected, seedSource, prefetches)
   )
 }
 export function useAgentLaunchPickerInventorySource(
@@ -78,7 +85,9 @@ export function useAgentLaunchPickerInventorySource(
   model: NewTabAgentMenuModel,
   open: boolean,
   selected?: AgentPickerEntry['agent'],
-  seedSource: 'configured' | 'chat' = 'configured'
+  seedSource: 'configured' | 'chat' = 'configured',
+  /** Reads the host's saved lists while the menu is still closed. */
+  prefetches = false
 ): AgentPickerInventorySource {
   const store = useAppStateView()
   const viewActive = useAppStateViewActive()
@@ -264,13 +273,26 @@ export function useAgentLaunchPickerInventorySource(
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- The semantic key covers rows, detection, target and defaults without restarting for object identity.
     [key]
   )
-  // A new generation starts from the shared acquisition (or the fallback) until it publishes.
+  // A new generation starts from the shared acquisition, or from what the host last answered.
   const source = useMemo(
     () =>
       createAgentPickerInventorySource(
-        (open ? currentAgentPickerAcquisition(key) : undefined) ?? fallback
+        open
+          ? (currentAgentPickerAcquisition(key) ??
+              withSavedAgentPickerAnswers(fallback, executionHostId, selector))
+          : fallback
       ),
-    [key, open, fallback]
+    [key, open, fallback, executionHostId, selector]
+  )
+  useSavedAgentPickerAnswers(
+    prefetches && viewActive && !open && hostReadsSavedModelCatalogsOnly(hostCapabilities),
+    executionHostId,
+    selector,
+    fallback
+      .filter(reads.refreshOnInvalidation)
+      .flatMap((entry) =>
+        entry.surfaces.length && entry.catalogRead !== 'unsupported' ? [entry.agent] : []
+      )
   )
   useEffect(() => {
     if (!viewActive || !open || (!target && !cliDiscoveryRuntime) || model.state !== 'settled') {
@@ -279,7 +301,7 @@ export function useAgentLaunchPickerInventorySource(
     const controller = new AbortController()
     return observeAgentPickerAcquisition(
       key,
-      fallback,
+      withSavedAgentPickerAnswers(fallback, executionHostId, selector),
       {
         settings:
           target?.kind !== 'environment'

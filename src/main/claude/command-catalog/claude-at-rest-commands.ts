@@ -19,7 +19,9 @@ import {
   type AtRestCommandScan
 } from '../../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { join } from 'node:path'
-import { isNativeChatSkillForAgent } from '../../../shared/native-chat/input/commands/native-chat-skill-visibility'
+import { nativeChatSkillsForAgent } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
+import { nativeChatPickerScannedSkills } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
 // Older clients eagerly discover commands; retain their bounded admission.
 const MAX_PROBES_RUNNING = 2
@@ -141,14 +143,15 @@ async function scanClaudeAtRest(
     })
   )
   const names = new Set(builtIn.map((command) => command.name))
-  const skills = discovered.skills
-    // The default ~/.claude/skills beside a relocated account home is for agents that borrow it.
-    .filter((skill) => isNativeChatSkillForAgent('claude', skill, discovered))
-    .map((skill): AgentSessionSlashCommand => ({
-      name: skill.name,
-      kind: 'skill',
-      ...(skill.description ? { description: skill.description } : {})
-    }))
+  // The default ~/.claude/skills beside a relocated account home is for agents that borrow it.
+  const skills = nativeChatPickerScannedSkills(
+    getNativeChatAgentProfile('claude'),
+    nativeChatSkillsForAgent('claude', discovered)
+  ).map((skill): AgentSessionSlashCommand => ({
+    name: skill.name,
+    kind: 'skill',
+    ...(skill.description ? { description: skill.description } : {})
+  }))
   return {
     commands: [...builtIn, ...custom.filter((command) => !names.has(command.name)), ...skills],
     fromAgent: false

@@ -71,7 +71,7 @@ async function claudeWithMail() {
     paint,
     sendMail: () => {
       const message = insertDirectRunMessage(db, run.id, 'Worker finished')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       return () => db.inbox.getMessageById(message.id)?.delivered_at ?? null
     }
   }
@@ -80,7 +80,11 @@ async function claudeWithMail() {
 it('never submits a draft the user left unsent, however old, and delivers once it is gone', async () => {
   const claude = await claudeWithMail()
   try {
-    claude.runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'do not deploy unless ')
+    claude.runtime.parts.records.terminalRunFacts.recordInput(
+      PTY_ID,
+      'driving',
+      'do not deploy unless '
+    )
     await claude.paint(claudeComposer('do not deploy unless '))
     const deliveredAt = claude.sendMail()
 
@@ -103,7 +107,7 @@ it.each([
   { shown: "Orca's own notice", before: 'You have 1 message.', after: '', writer: 'notice' }
 ])('still delivers after ten minutes over $shown', async ({ before, after, writer }) => {
   const claude = await claudeWithMail()
-  const facts = claude.runtime.terminalRunFacts
+  const facts = claude.runtime.parts.records.terminalRunFacts
   try {
     facts.recordInput(PTY_ID, 'driving', 'fix the build\r')
     if (writer === 'orchestration') {

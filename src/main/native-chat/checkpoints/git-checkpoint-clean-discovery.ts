@@ -12,6 +12,7 @@ import {
 } from './git-checkpoint-lfs-filters'
 import { isEffectiveGitAttributesPath } from './git-checkpoint-live-attributes'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
+import { foldersBelow, parseUnopenedFolders } from './git-checkpoint-unread-files'
 
 export { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 
@@ -74,7 +75,8 @@ async function listUntrackedFilesInDirectories(
   target: CheckpointGitTarget,
   longPaths: readonly string[],
   env: NodeJS.ProcessEnv,
-  dirCandidates: readonly string[]
+  dirCandidates: readonly string[],
+  closedFolders?: Set<string>
 ): Promise<string[]> {
   const dirFiles: string[] = []
   const pathspecs = dirCandidates.map((dir) => {
@@ -93,6 +95,9 @@ async function listUntrackedFilesInDirectories(
       throw new Error(
         result.stderr.trim() || 'Could not inspect untracked directories during restore.'
       )
+    }
+    for (const folder of closedFolders ? parseUnopenedFolders(target, result.stderr).folders : []) {
+      closedFolders?.add(folder)
     }
     for (const entry of result.stdout.split('\0')) {
       if (entry.length > 0 && !entry.endsWith('/')) {
@@ -145,6 +150,48 @@ async function listProtectedLfsPaths(
   return combined
 }
 
+/** Folders whose content nobody knew at capture, so everything in them stays. */
+export type UnopenedFolders = {
+  paths: readonly string[]
+  cwdPrefix: string
+  onKeptFiles?: () => void
+}
+
+const isInUnopened = (unopened: UnopenedFolders | undefined, entry: string): boolean =>
+  unopened?.paths.some((folder) => entry.startsWith(folder)) ?? false
+
+function listFoldersToKeep(
+  unopened: UnopenedFolders | undefined,
+  dirCandidates: readonly string[],
+  closedFolders: ReadonlySet<string>
+): string[] {
+  // The agent may have renamed a folder around the user's closed one, so its path proves nothing.
+  const closed = foldersBelow(unopened?.cwdPrefix ?? '', closedFolders)
+  if (closed.some((folder) => !isInUnopened(unopened, folder))) {
+    unopened?.onKeptFiles?.()
+  }
+  return [
+    ...closed,
+    ...(unopened?.paths ?? []),
+    ...dirCandidates.filter((folder) => isInUnopened(unopened, folder))
+  ]
+}
+
+async function findFilesToKeep(
+  input: { findOlderFiles?: FindOlderFiles; unopened?: UnopenedFolders },
+  files: readonly string[]
+): Promise<Set<string>> {
+  const { true: staying = [], false: others = [] } = Object.groupBy(files, (file) =>
+    isInUnopened(input.unopened, file) ? 'true' : 'false'
+  )
+  if (staying.length > 0) {
+    input.unopened?.onKeptFiles?.()
+  }
+  // In one call, because Git lists a folder that holds an ignored file one by one.
+  const older = await input.findOlderFiles?.(others)
+  return new Set([...staying, ...(older ?? [])])
+}
+
 /** Discover untracked paths to clean while validating path safety (when moving on host) and preserving LFS-filtered files and files that predate the checkpoint without being in it. */
 export async function discoverCleanTargetsPreservingLfs(input: {
   target: CheckpointGitTarget
@@ -158,6 +205,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   validateHostPaths?: boolean
   findOlderFiles?: FindOlderFiles
+  unopened?: UnopenedFolders
 }): Promise<{
   targets: string[]
   /** Those of `targets` in a folder that stays because of an older or LFS file in it. */
@@ -192,6 +240,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   const protectedLfs = input.protectedLfsPaths
   if (
     !(input.findOlderFiles && candidates.length > 0) &&
+    !input.unopened?.paths.length &&
     input.lfsFilters.length === 0 &&
     (!protectedLfs || protectedLfs.size === 0)
   ) {
@@ -225,11 +274,13 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     input.liveAttrsGitArgs,
     input.syncLiveAttributes
   )
+  const closedFolders = new Set<string>()
   const dirFiles = await listUntrackedFilesInDirectories(
     input.target,
     input.longPaths,
     input.env,
-    dirCandidates
+    dirCandidates,
+    closedFolders
   )
   const dirAttrs = await collectEffectiveAttrPaths(input.target.cwd, dirFiles, input.wslDistro)
   for (const file of dirAttrs) {
@@ -256,13 +307,12 @@ export async function discoverCleanTargetsPreservingLfs(input: {
       protectedLfs.add(file)
     }
   }
-  // In one call, because Git lists a folder that holds an ignored file one by one.
-  const olderFiles = await input.findOlderFiles?.([
+  const olderFiles = await findFilesToKeep(input, [
     ...fileCandidates,
     ...dirFiles.filter((file) => !allProtectedInDirs.has(file))
   ])
   for (const file of fileCandidates) {
-    if (olderFiles?.has(file)) {
+    if (olderFiles.has(file)) {
       keptFiles = true
     } else if (fileAttrs.has(file)) {
       attrPaths.push(file)
@@ -275,10 +325,14 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     }
   }
   await forEachFile(dirFiles, (file) => {
-    if (olderFiles?.has(file)) {
+    if (olderFiles.has(file)) {
       allProtectedInDirs.add(file)
     }
   })
+  // Git lists nothing in a folder it still can't open, but would remove the folder around it.
+  for (const folder of listFoldersToKeep(input.unopened, dirCandidates, closedFolders)) {
+    allProtectedInDirs.add(folder)
+  }
   if (allProtectedInDirs.size === 0) {
     for (const dir of dirCandidates) {
       targets.push(dir)
