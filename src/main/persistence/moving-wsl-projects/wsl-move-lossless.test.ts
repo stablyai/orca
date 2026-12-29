@@ -49,6 +49,7 @@ afterEach(async () => {
 const KNOWN_GAPS = {
   'projects > 0 > config > secretDeclarations': 'A required one would stop chats that work today.',
   'projects > 0 > configUpdatedAt': 'Stamped by the host.',
+  'projects > 0 > members': 'Name folders of the old host.',
   'projects > 0 > shortCode': 'Not moved; no screen reads it.',
   'projects > 0 > updatedAt': 'Stamped by the host.',
   'session > activeWorktreeIdsOnShutdown': 'The host was never shut down with them open.',
@@ -78,6 +79,8 @@ const CONFIG: ProjectConfig = {
   disabledSkills: { deploy: true },
   instructionsPath: 'AGENTS.md',
   agentDefaults: { agent: 'codex' },
+  mcpServers: { docs: { url: 'http://localhost:7' } },
+  secretConnectors: { onepassword: { enabled: true } },
   secretDeclarations: [{ name: 'TOKEN', required: true }]
 }
 
@@ -162,7 +165,11 @@ function openDesktop(): Store {
     }
   })
   const projectId = desktop.getProjectHostSetups().find((row) => row.repoId === 'repo-a')!.projectId
-  desktop.updateProject(projectId, { shortCode: 'APP', config: CONFIG })
+  desktop.updateProject(projectId, {
+    shortCode: 'APP',
+    members: [{ id: 'm', displayName: 'app', kind: 'git', repoId: 'repo-a' }],
+    config: CONFIG
+  })
   return desktop
 }
 
@@ -269,7 +276,7 @@ it('a moved project keeps everything on its WSL host except the gaps listed here
   expect(losses).toEqual(Object.keys(KNOWN_GAPS))
 })
 
-it('gives a WSL host the settings of the projects moved to it, once, and no agent home on a Windows disk', async () => {
+it('gives a WSL host the settings of the projects moved to it, once, and no agent folder on a Windows disk', async () => {
   const desktop = openDesktop()
   const { host } = moveToHost(desktop)
   const api = hostApi(host)

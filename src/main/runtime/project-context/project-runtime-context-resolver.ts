@@ -58,10 +58,16 @@ export type ResolvedProjectRuntimeContext = {
   primaryMemberRepoIds: string[]
 }
 
-/** Projects share one config across hosts; Codex refuses to start with a CODEX_HOME that is not there. */
-const isWindowsAgentRootOnPosix = (name: string, value: string): boolean =>
+// Projects share one config across hosts, and Codex refuses to start on a missing CODEX_HOME.
+const UNUSABLE_WITH_WINDOWS_PATH = new Set<string>([
+  ...AGENT_ROOT_ENV_ALLOWLIST,
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR'
+])
+
+const isWindowsPathOnPosix = (name: string, value: string): boolean =>
   process.platform !== 'win32' &&
-  AGENT_ROOT_ENV_ALLOWLIST.includes(name) &&
+  UNUSABLE_WITH_WINDOWS_PATH.has(name) &&
   isWindowsAbsolutePathLike(value)
 
 const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
@@ -224,7 +230,7 @@ export async function resolveProjectRuntimeContext(
 
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key) && !isWindowsAgentRootOnPosix(key, value)) {
+    if (isAllowedProjectSecretEnvName(key) && !isWindowsPathOnPosix(key, value)) {
       env[key] = value
     }
   }

@@ -28,7 +28,7 @@ export const RUNTIME_ENV_ALLOWLIST = [
 ] as const
 
 // Preserve relocated agent homes for desktop discovery.
-export const AGENT_ROOT_ENV_ALLOWLIST: readonly string[] = [
+export const AGENT_ROOT_ENV_ALLOWLIST = [
   // Managed Windows profiles can relocate Devin’s data through APPDATA.
   'APPDATA',
   'CLAUDE_CONFIG_DIR',
@@ -67,7 +67,7 @@ export const AGENT_ROOT_ENV_ALLOWLIST: readonly string[] = [
   'ZCODE_SESSION_DB',
   'ZCODE_SESSION_DB_PATH',
   'ZCODE_STORAGE_DIR'
-]
+] as const
 
 export function pickAllowedEnv(
   keys: readonly string[],

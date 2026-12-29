@@ -314,8 +314,8 @@ export function createWslMoveDriverDeps(
     keepUnsavedEdits: unsavedEditsKeeper(store, runtime, userDataPath),
     // The pass reloads the window it held at commit (wsl-move-window-write-hold.ts).
     finishOnDesktop: async () => {
-      // Before the window reloads onto the host, so its first terminals and chats have the settings.
-      await pushMovedProjectConfigToConnectedHosts(userDataPath, store)
+      // Not awaited: a slow host must not hold the window the move froze.
+      void pushMovedProjectConfigToConnectedHosts(userDataPath, store)
       await runGatedWslMoveDesktopRewritePass({ userDataPath })
       for (const [id, generation] of sleepsByMoves) {
         // An earlier run may have paused a workspace whose move this one finishes.
