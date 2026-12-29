@@ -35,7 +35,9 @@ export function requeueAgentPickerCatalogs(
   jobs: AgentPickerCatalogJob[],
   queued: { catalog: Set<number>; refresh: Set<number> },
   matches: (view: AgentPickerEntry) => boolean,
-  mode?: 'relist' | 'invalidate'
+  mode?: 'relist' | 'invalidate',
+  /** What still stands after an invalidation, such as another agent's account change. */
+  saved?: (entry: AgentPickerEntry) => AgentPickerEntry['catalog'] | undefined
 ): AgentPickerEntry[] {
   return jobs.reduce((next, job, index) => {
     const view = next[job.index]
@@ -51,7 +53,9 @@ export function requeueAgentPickerCatalogs(
     queued.refresh.delete(index)
     queued.catalog.add(index)
     return updateAgentPickerCatalog(next, job, {
-      ...(mode === 'invalidate' ? { catalog: { origin: 'unknown' as const } } : {}),
+      ...(mode === 'invalidate'
+        ? { catalog: saved?.(view) ?? { origin: 'unknown' as const } }
+        : {}),
       catalogRead: 'pending'
     })
   }, entries)

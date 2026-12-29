@@ -1,6 +1,7 @@
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
+import { rememberAgentPickerAnswer, savedAgentPickerAnswer } from './agent-picker-saved-answers'
 import {
   agentPickerListsCliModels,
   readAgentPickerCliModelCatalog
@@ -112,8 +113,14 @@ export function agentPickerModelCatalogReads(
           }
         }
       }
+      if (result && !signal.aborted) {
+        rememberAgentPickerAnswer(target, entry.agent, input.worktree, result)
+      }
       return result
     },
+    /** What the host last answered, for a list that must not empty while it is read again. */
+    saved: (row: Pick<AgentPickerEntry, 'agent'>) =>
+      target ? savedAgentPickerAnswer(target, row.agent, input.worktree) : undefined,
     canDiscoverEfforts,
     refreshOnInvalidation: (entry: Pick<AgentPickerEntry, 'agent'>) =>
       !!target &&

@@ -16,9 +16,10 @@ const LEVELS = [
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
   { value: 'xhigh', label: 'Extra high' },
-  { value: 'max', label: 'Max' },
-  { value: 'ultracode', label: 'Ultracode' }
+  { value: 'max', label: 'Max' }
 ]
+// The host lists it apart from the levels, for chats only.
+const ULTRACODE = [{ value: 'ultracode', label: 'Ultracode' }]
 
 function models(
   rows: readonly (readonly [string, string])[],
@@ -73,7 +74,7 @@ const CLAUDE = models(
     ['claude-opus-5-5', 'Opus 5.5']
   ],
   LEVELS,
-  { supportsFastMode: true }
+  { supportsFastMode: true, chatEfforts: ULTRACODE }
 )
 const CODEX = models(
   [
@@ -151,6 +152,12 @@ const PROVIDERS: AgentPickerEntry[] = [
   ),
   withUnavailable(entry('pi', 'Pi', []), 'notSignedIn')
 ]
+
+const FIRST_RUN = everyday().map((row): AgentPickerEntry => ({
+  ...row,
+  catalog: { origin: 'unknown', listingInProgress: true },
+  catalogRead: 'pending'
+}))
 
 const noop = (): void => {}
 
@@ -269,19 +276,35 @@ export const noEffort = defineFixture({
   render: () => <Picker agent="opencode" />,
   interact: () => open()
 })
-async function hover(label: string): Promise<void> {
-  const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
+async function clickRow(label: string): Promise<void> {
+  const row = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((item) =>
     item.textContent?.startsWith(label)
   )
-  row?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+  row?.click()
   await settle()
 }
-export const hovered = defineFixture({
+export const moreModels = defineFixture({
   width: 960,
   render: () => <Picker />,
   interact: async () => {
     await open()
-    await hover('GPT-6.1-Terra')
+    await clickRow('More models')
+  }
+})
+export const picked = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    await clickRow('Sonnet 5.6')
+  }
+})
+export const firstRun = defineFixture({
+  width: 960,
+  render: () => <Picker listed={FIRST_RUN} />,
+  interact: async () => {
+    await open()
+    await settle(500)
   }
 })
 
@@ -303,7 +326,10 @@ export const ultracode = defineFixture({
   render: () => <Picker />,
   interact: async () => {
     await open()
-    document.querySelector<HTMLElement>('[data-agent-model-setup] [role=switch]')?.click()
+    const chip = [
+      ...document.querySelectorAll<HTMLElement>('[data-agent-model-setup] button:not(:disabled)')
+    ].find((button) => button.textContent === 'Ultracode')
+    chip?.click()
     await settle()
   }
 })

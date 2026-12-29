@@ -79,6 +79,7 @@ export const AgentLaunchPicker = memo(
     browseOnTab,
     variant,
     modelPicker,
+    agentsLoading,
     portalContainer,
     emptyLabel,
     cli,
@@ -125,6 +126,8 @@ export const AgentLaunchPicker = memo(
     variant?: AgentPickerRailVariant
     /** Uses the flat model-and-bot picker instead of the agent-rail dropdown. */
     modelPicker?: boolean
+    /** The host is still answering which agents it has, so the model picker holds its place. */
+    agentsLoading?: boolean
     portalContainer?: HTMLElement | null
     emptyLabel?: string
     /** True when this launch is the terminal, so the closed field says "(CLI)". */
@@ -204,7 +207,8 @@ export const AgentLaunchPicker = memo(
       model,
       (open || Boolean(LaunchDefaultsFields)) && !setupDisabled && !suppliedEntries,
       selected ?? agent ?? undefined,
-      seedSource
+      seedSource,
+      usesModelPicker
     )
     const entries = suppliedEntries ?? observedEntries
     const ownsCatalog = suppliedEntries !== undefined
@@ -342,7 +346,8 @@ export const AgentLaunchPicker = memo(
     const zeroReady =
       !pending && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
     const settled = model.state === 'settled'
-    const tabbed = settled && !setupDisabled && !zeroReady
+    const loading = usesModelPicker && pending && Boolean(agentsLoading)
+    const tabbed = loading || (settled && !setupDisabled && !zeroReady)
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
@@ -400,7 +405,9 @@ export const AgentLaunchPicker = memo(
             style={
               tabbed && placement
                 ? {
-                    maxHeight: `min(${usesModelPicker ? '28rem' : inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
+                    // One height for every state, so nothing that loads or folds resizes the model picker.
+                    [usesModelPicker ? 'height' : 'maxHeight']:
+                      `min(${usesModelPicker ? '28rem' : inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
                   }
                 : undefined
             }
@@ -437,7 +444,7 @@ export const AgentLaunchPicker = memo(
             }}
             className={
               usesModelPicker && tabbed
-                ? 'flex w-[min(20rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
+                ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
                 : isSwitcher && tabbed
                   ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
                   : tabbed
@@ -473,6 +480,7 @@ export const AgentLaunchPicker = memo(
                   browseOnTab={browseOnTab}
                   variant={variant}
                   modelPicker={usesModelPicker}
+                  loading={loading}
                   initialQuery={initialQuery}
                   onPendingQueryChange={pending ? setInitialQuery : undefined}
                   searchInputRef={setSearchInput}

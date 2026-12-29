@@ -11,6 +11,10 @@ import { defineMethod } from '../../../core'
 import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import type {
+  AgentModelCatalogReadParams,
+  AgentModelCatalogService
+} from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-listing-waiters'
 import {
   requireInstalledStructuredHost,
@@ -47,6 +51,19 @@ import { refreshModelRequirementsInBackground } from '../../../../../agent-cli-u
 import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+
+/** The first read after a restart hands over the saved list while the agent lists again. */
+async function readWithSavedRows(
+  catalog: AgentModelCatalogService,
+  request: AgentModelCatalogReadParams
+): Promise<AgentSessionModelCatalogResult> {
+  const answer = await catalog.demandAndRead(request)
+  if (answer.origin !== 'unknown' || answer.unavailable || !answer.listingInProgress) {
+    return answer
+  }
+  const saved = await catalog.prepareSaved(request)
+  return saved.origin === 'unknown' ? answer : { ...saved, listingInProgress: true }
+}
 
 type CommandAdds<Field extends keyof AgentSessionSlashCommand> = AddedReplyField<
   AgentSessionSlashCommand,
@@ -238,9 +255,11 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const demands = !waits && !params.savedOnly && !follows
         const result = host
           ? await host.reads.readModelCatalog(request)
-          : demands
-            ? await catalog.demandAndRead(request)
-            : await catalog.read(request)
+          : params.savedOnly
+            ? await catalog.prepareSaved(request)
+            : demands
+              ? await readWithSavedRows(catalog, request)
+              : await catalog.read(request)
         return follows ? { ...result, listingInProgress: true } : result
       }
       const listing = await runAsWslMovedChat(record?.location, read)

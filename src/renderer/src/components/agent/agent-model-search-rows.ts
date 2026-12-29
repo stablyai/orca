@@ -11,13 +11,14 @@ import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-
 import { searchAgentPickerModelsForgivingly } from '#shared/agent-launch/picker/agent-launch-picker-forgiving-search'
 import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { filterAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-search'
-import { agentPickerModelRowKey } from '#shared/agent-launch/picker/agent-launch-picker-top-models'
+import { agentPickerModelRowKey } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 
 /** What a search lists: models, agents it names that have none to list, and other choices. */
 export function agentModelSearchSections({
   entries,
   query,
   currentKey,
+  currentEffort,
   choices,
   blankTerminal,
   agentRow,
@@ -28,11 +29,12 @@ export function agentModelSearchSections({
   entries: AgentPickerEntry[]
   query: string
   currentKey: string | undefined
+  currentEffort: string | undefined
   choices: readonly AgentPickerChoice[]
   blankTerminal: AgentPickerChoice | undefined
   agentRow: (entry: AgentPickerEntry) => Row
   choiceRow: (choice: AgentPickerChoice, detail?: string) => Row
-  pick: (entry: AgentPickerEntry, patch?: AgentDedicatedChoices, close?: boolean) => void
+  pick: (entry: AgentPickerEntry, patch?: AgentDedicatedChoices) => void
   t: Translate
 }): Section[] {
   const setups = searchAgentPickerModelsForgivingly(entries, query)
@@ -61,9 +63,12 @@ export function agentModelSearchSections({
       key: setupRowKey(setup),
       label: name,
       detail: rowDetail(level, source, setup.entry.label),
-      current: !level && agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey,
-      setup: { entry: setup.entry, patch: setup.choices },
-      onSelect: (close) => pick(setup.entry, setup.choices, close)
+      // A row that names a level is the pick only while that level is.
+      current:
+        agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey &&
+        (!level || setup.choices.options?.effort === currentEffort),
+      legacy: setup.model.isLegacy,
+      onSelect: () => pick(setup.entry, setup.choices)
     }
   })
   const others = [
