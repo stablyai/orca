@@ -79,7 +79,7 @@ async function boot(name, overSsh) {
   const chat = () =>
     rpc('agentSession.create', Q.structuredAgentSessionCreateParams({ sessionId: randomUUID(), worktree: `id:${wt}`, agent: 'kiro', randomUuid: randomUUID, firstMessage: { clientMessageId: randomUUID(), body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'count please' }] } } }))
   const turns = () => (existsSync(join(h, 'kiro.log')) ? readFileSync(join(h, 'kiro.log'), 'utf8').split('TURN complete').length - 1 : 0)
-  return { name, client: c, pid: m.pid, daemon: ready.health.terminalDaemon.pid, chat, turns }
+  return { name, rpc, wt, client: c, pid: m.pid, daemon: ready.health.terminalDaemon.pid, chat, turns }
 }
 const kill = (pid, signal) => {
   if (!Number.isInteger(pid) || pid < 2) {
@@ -153,9 +153,46 @@ async function one(way, i) {
   appendFileSync(OUT, `${JSON.stringify(row)}\n`)
   console.log(JSON.stringify(row))
 }
-for (const way of ['stop', 'kill', 'busy', 'cut']) {
+/** The terminal daemon, kept alive by two terminals: does its own helper outlive it? The server is killed first. */
+async function daemonOne(way, i) {
+  const x = await boot(`${way}-${i}`, false)
+  const row = { way, i, terminals: 0, daemonAliveAtStart: table().has(x.daemon) }
+  const handles = []
+  for (let k = 0; k < 2; k++) {
+    handles.push((await x.rpc('terminal.create', { worktree: `id:${x.wt}` })).terminal.handle)
+  }
+  row.terminals = handles.length
+  const poke = async () => {
+    for (const h of handles) {
+      await x.rpc('terminal.send', { terminal: h, text: 'sleep 1', enter: true }).catch((e) => (row.sendErr = e.message.slice(0, 200)))
+    }
+    await x.rpc('terminal.list', {}).catch(() => {})
+  }
+  let helpers = []
+  for (let k = 0; k < 60 && !helpers.length; k++) {
+    if (k % 8 === 0) {
+      await poke()
+    }
+    await sleep(250)
+    helpers = helpersOf(table(), x.daemon)
+  }
+  kill(x.pid, 'SIGKILL')
+  await sleep(500)
+  const t = table()
+  row.serverGone = !t.has(x.pid)
+  row.daemonSurvived = t.has(x.daemon)
+  helpers = helpersOf(t, x.daemon)
+  row.helpers = helpers.length
+  if (row.daemonSurvived) {
+    kill(x.daemon, way === 'daemonstop' ? 'SIGTERM' : 'SIGKILL')
+    Object.assign(row, await watch(x.daemon, helpers))
+  }
+  appendFileSync(OUT, `${JSON.stringify(row)}\n`)
+  console.log(JSON.stringify(row))
+}
+for (const way of process.env.DAEMON ? ['daemonkill', 'daemonstop'] : ['stop', 'kill', 'busy', 'cut']) {
   for (const batch of [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]) {
-    await Promise.all(batch.map((i) => one(way, i).catch((e) => {
+    await Promise.all(batch.map((i) => (process.env.DAEMON ? daemonOne : one)(way, i).catch((e) => {
       appendFileSync(OUT, `${JSON.stringify({ way, i, err: e.message.slice(0, 500) })}\n`)
       console.log('EXIT TEST ERROR', way, i, e.message)
     })))

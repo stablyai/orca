@@ -57,3 +57,7 @@ Two things were wrong with the reader comparison in the signed app. (a) The lab 
 
 - **App:** the same cases with the app's own packaged modules. First a probe must show that `node-pty` of the app offers `readProcessTable`. Then part 2 as written: `ok` and `stalls` the same as main, in every broken case at least as many answers, no slower than main plus 0.1 s.
 - **Timing:** Node without `node-pty`, helper exits, 25 runs per side and pause, in turn, pauses of 1.90, 1.97, 2.00, 2.03 and 2.20 s. If it is only the edge of the limit, nobody loses a read at 2.20 s and both sides lose one nearly always at 1.90 s. It is a loss by the change if `final` loses a read at 2.20 s, or more runs with a lost read over all pauses together (Fisher, one-sided, p < 0.05).
+
+## 8. The terminal daemon's helper, both chips (added after run 52409570547 was read)
+
+Part 4 passed for the servers, but every daemon had already ended by itself when it was looked at, since it held no terminal. So nothing is known about its helper. Ten servers per way, each with two terminals open and the daemon's own helper running: the server is killed with `kill -9`, then the daemon with `kill -9` or with a normal stop. Its helper is looked up 2, 10 and 30 seconds after the daemon is gone. Passed as in part 4: none left at 10 and 30 seconds, one at 2 seconds is named, at least eight per way that count (daemon alive with a helper when it was ended).

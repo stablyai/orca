@@ -1,0 +1,35 @@
+# SCRATCH, never merged: does the terminal daemon's helper outlive it, PR #90396. Rule: lab/signed/FINAL-RULE.md part 8
+name: scratch daemon helper
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck14.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  turn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  daemon:
+    needs: turn
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-final-${{ runner.arch }}', path: '${{ runner.temp }}/final', run-id: 52394367621, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-before-${{ runner.arch }}', path: '${{ runner.temp }}/before', run-id: 52384655030, github-token: '${{ github.token }}' }
+      - run: mkdir -p ~/lab && rm -r "$RUNNER_TEMP/final/readers" && mv "$RUNNER_TEMP/before" "$RUNNER_TEMP/final" ~/lab/ && VS="before final" bash lab/stuck/slots.sh "$HOME/lab" && cp lab/signed/exits.mjs ~/lab/ && sw_vers
+      - run: cd ~/lab && DAEMON=1 node exits.mjs daemon.jsonl
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'daemon-${{ runner.arch }}', path: "~/lab/*.jsonl", retention-days: 30 }
