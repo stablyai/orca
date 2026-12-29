@@ -165,7 +165,7 @@ export function useAutomationCreateDestination(
             translate(
               'auto.components.automations.createDestination.projectMismatch',
               'That project is not on {host}. Choose a project on that host, or another host.'
-            ).replace('{host}', revalidated.entry.label)
+            ).replace('{host}', () => revalidated.entry.label)
           )
         }
       }
