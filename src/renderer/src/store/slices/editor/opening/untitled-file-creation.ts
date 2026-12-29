@@ -34,13 +34,14 @@ export async function createUntitledFileInActiveWorkspace(
   get: AppStoreGet,
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
-  failureMessage: string
+  failureMessage: string,
+  isCurrentRequest: () => boolean = () => true
 ): Promise<boolean> {
   const state = get()
   const target = resolveCreationTarget(state, groupId)
   const worktreeId = target.worktreeId
   if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-    return createUntitledFloatingFile(get, target.groupId, create, failureMessage)
+    return createUntitledFloatingFile(get, target.groupId, create, failureMessage, isCurrentRequest)
   }
   const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : undefined
   if (!worktreeId || !worktree) {
@@ -70,18 +71,21 @@ export async function createUntitledFileInActiveWorkspace(
       assertOperationCurrent: () =>
         assertEditorFileOperationCurrent(get(), worktreeId, operationProvenance)
     })
-    if (!fileInfo) {
+    if (!fileInfo || !isCurrentRequest()) {
       return false
     }
     const opened = await get().openFile(fileInfo, {
       preview: false,
       targetGroupId: groupId,
       focusEditor: true,
+      requireShownForResult: true,
       newlyCreated: true
     })
     return Boolean(opened)
   } catch (err) {
-    toast.error(extractIpcErrorMessage(err, failureMessage))
+    if (isCurrentRequest()) {
+      toast.error(extractIpcErrorMessage(err, failureMessage))
+    }
     return false
   }
 }
@@ -91,11 +95,12 @@ async function createUntitledFloatingFile(
   get: AppStoreGet,
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
-  failureMessage: string
+  failureMessage: string,
+  isCurrentRequest: () => boolean = () => true
 ): Promise<boolean> {
   try {
     const directory = await window.api.app.getFloatingMarkdownDirectory()
-    if (!directory) {
+    if (!directory || !isCurrentRequest()) {
       return false
     }
     const fileInfo = await create({
@@ -104,7 +109,7 @@ async function createUntitledFloatingFile(
       connectionId: undefined,
       target: { kind: 'local' }
     })
-    if (!fileInfo) {
+    if (!fileInfo || !isCurrentRequest()) {
       return false
     }
     const opened = await get().openFile(fileInfo, {
@@ -112,11 +117,14 @@ async function createUntitledFloatingFile(
       targetGroupId: groupId,
       focusEditor: true,
       suppressActiveRuntimeFallback: true,
+      requireShownForResult: true,
       newlyCreated: true
     })
     return Boolean(opened)
   } catch (err) {
-    toast.error(extractIpcErrorMessage(err, failureMessage))
+    if (isCurrentRequest()) {
+      toast.error(extractIpcErrorMessage(err, failureMessage))
+    }
     return false
   }
 }

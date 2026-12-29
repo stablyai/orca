@@ -4336,10 +4336,13 @@
       "unreachable": "Não foi possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
       "retry": "Tentar novamente",
       "unlinkTitle": "Desvincular {{name}} no {{service}}?",
+      "unlinkNoteTeams": "Os bots compartilhados com você não saberão que é você ali, e seus próprios bots param de responder ali até você entrar na Microsoft de novo.",
       "unlinkNoteWorkspace": "Bots compartilhados com você não saberão que é você nesse workspace.",
       "unlinkNote": "Bots compartilhados com você não saberão que é você no {{service}}.",
       "slackOff": "A vinculação do Slack ainda não está disponível.",
-      "unlinkTitleIn": "Desvincular {{name}} em {{workspace}}?"
+      "unlinkTitleIn": "Desvincular {{name}} em {{workspace}}?",
+      "linkedOn": "Vinculada em {{date}}",
+      "unlinkTitleService": "Desvincular {{service}}?"
     },
     "deleteAccount": {
       "groupTitle": "Conta do Orca",
@@ -4686,22 +4689,6 @@
           "terminal": "terminal"
         }
       },
-      "animationOffload": {
-        "copy": "Indicadores e pulsos continuam se movendo sem despertar a janela inteira a cada quadro. Isso usa menos CPU e bateria enquanto os agentes trabalham. Reinicie para aplicar.",
-        "killSwitched": "Pausadas pelo Orca para todos os usuários devido a um problema conhecido.",
-        "paused": "Pausadas nesta versão após falhas gráficas. Desative e reative a opção para tentar novamente.",
-        "active": "Ativas nesta sessão.",
-        "restartBanner": "Reinicie o Orca para aplicar a alteração.",
-        "restartNow": "Reiniciar agora",
-        "title": "Animações nativas",
-        "description": "Usa menos CPU e bateria para indicadores e outras animações de carregamento.",
-        "kw": {
-          "spinner": "indicador",
-          "animation": "animação",
-          "battery": "bateria",
-          "cpu": "cpu"
-        }
-      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Threads e espaços de trabalho compartilham uma única lista na barra lateral, e Novo abre uma página inicial em vez da caixa de diálogo de criação. Substitui a seção Threads. O histórico de threads fica neste computador.",
@@ -4930,7 +4917,6 @@
       "errors": {
         "hostChangedInFlight": "O host mudou enquanto {{method}} estava em andamento; atualize para verificar se foi executado.",
         "linearFilterUpdateRequired": "Este runtime remoto precisa ser atualizado para filtrar issues do Linear.",
-        "quickOpenUpdateRequired": "A busca da Abertura rápida requer um host Orca pareado mais recente. Atualize o host remoto e reconecte-se.",
         "remoteDownloadUpdateRequired": "O download remoto de arquivos requer um servidor Orca mais recente. Atualize o servidor headless e tente novamente."
       },
       "repoHooks": {
@@ -28994,8 +28980,6 @@
       "title": "Combinar o Claude Code com o seu tema do Orca?",
       "description": "O Claude Code neste computador passaria a usar as cores do seu terminal e a acompanhar as mudanças de tema, inclusive fora do Orca. Você pode alterar isso nas Configurações.",
       "accept": "Combinar tema",
-      "accepted": "A sincronização de tema do Claude Code está ativada",
-      "acceptedDescription": "As novas sessões do Claude Code neste computador usam seu tema do Orca.",
       "decline": "Não, obrigado",
       "failed": "Não foi possível ativar a sincronização de tema do Claude Code",
       "failedDescription": "Ative-a nas Configurações."
@@ -29457,7 +29441,6 @@
       "notSignedIn": "{{agent}} ficou sem uso disponível. Suas outras contas precisam fazer login novamente antes que o Orca possa alternar.",
       "couldNotCheck": "Não foi possível verificar as outras contas de {{agent}}, então este chat permanece nesta conta.",
       "historyCannotMove": "{{agent}} ficou sem uso disponível, mas este chat não pode continuar em outra conta. Inicie um novo chat para usar outra conta.",
-      "onwardMoved": "{{from}} está desconectado. Alternado para {{to}}.",
       "onwardStopped": "{{from}} está desconectado e nenhuma outra conta de {{agent}} está pronta. Entre em {{from}} para continuar.",
       "staysOnProfile": "Este chat permanece em {{from}}. Novos chats usam {{to}}."
     },
@@ -30485,6 +30468,8 @@
       "terminalEqualizePaneSizes": "Igualar o tamanho dos painéis",
       "terminalExpandPane": "Expandir / recolher painel",
       "chatFind": "Localizar no chat",
+      "chatIncreaseEffort": "Aumentar o esforço de raciocínio",
+      "chatDecreaseEffort": "Diminuir o esforço de raciocínio",
       "terminalToggleNativeChat": "Alternar entre a interface de chat e o terminal",
       "terminalClosePane": "Fechar painel ativo",
       "terminalCopySessionId": "Copiar ID da Sessão",
@@ -30581,11 +30566,6 @@
       "title": "Reiniciar o Orca no modo gráfico seguro?",
       "message": "O processo gráfico do Orca falhou repetidamente.",
       "detail": "O modo gráfico seguro desativa a aceleração por hardware e o WebGL nesta versão do Orca. Terminais e conteúdo 3D podem ser renderizados mais lentamente. \"Continuar executando\" não altera as configurações gráficas."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Reiniciar",
-      "title": "Reiniciar o Orca sem as animações nativas?",
-      "detail": "As animações nativas são experimentais e podem ser a causa. Elas permanecem desativadas a partir da próxima inicialização até que o Orca seja atualizado ou você as reative nas Configurações."
     }
   },
   "localBuild": {
@@ -31082,6 +31062,8 @@
     "contactBot": "Bot",
     "reasoning": "Raciocínio",
     "openInTerminal": "Abrir no terminal",
+    "commandNotRunnable": "O comando não pode ser executado",
+    "otherAgents": "Outros agentes",
     "terminalIgnoresModel": "{{agent}} usa o próprio modelo no terminal. Sua escolha se aplica aos chats.",
     "bots": "Bots",
     "models": "Modelos",
@@ -35766,7 +35748,7 @@
       "shareWithTeammates": "Compartilhar com colegas…",
       "addLabel": "Adicionar pessoas",
       "done": "Concluído",
-      "emailNotSent": "E-mail ainda não enviado",
+      "emailNotSent": "E-mail não enviado",
       "invite": "Convidar {{email}}",
       "inviteActions": "Ações de convite para {{name}}",
       "invited": "Convidado",

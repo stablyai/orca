@@ -56,6 +56,8 @@ export type OpenFileOptions = {
   selection?: EditorTabSelection
   /** Navigation should skip a reveal if a delayed open lost the active selection. */
   requireSelectionForResult?: boolean
+  /** Wait for the layout owner to confirm the view before returning a file id. */
+  requireShownForResult?: boolean
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number
 }

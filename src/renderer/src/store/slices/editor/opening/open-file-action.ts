@@ -73,6 +73,7 @@ export function createOpenFileAction(
     })
     if (scratch.refused) {
       intent.finish(null)
+      onShown?.(null)
       return { fileId: scratch.editorItemFileId, result: null }
     }
     if (options?.selection !== 'none') {
@@ -88,6 +89,7 @@ export function createOpenFileAction(
       !isLiveEditorOpenGroup(get(), editorItemWorktreeId, scratch.editorItemTargetGroupId)
     ) {
       intent.finish(null)
+      onShown?.(null)
       return { fileId: scratch.editorItemFileId, result: null }
     }
     const editorItemViewStateId =
@@ -168,8 +170,15 @@ export function createOpenFileAction(
         pendingOpens.delete(workspaceId)
       }
       const candidates = editorFileAliasCandidates(get(), file, options)
+      const shown = options?.requireShownForResult
+        ? Promise.withResolvers<string | undefined>()
+        : undefined
+      const onShown = shown
+        ? (result: EditorOpenResult | null) => shown.resolve(result?.fileId)
+        : undefined
       if (!candidates) {
-        return open(file, options, null).fileId
+        const opened = open(file, options, null, onShown)
+        return shown?.promise ?? opened.fileId
       }
       const request = Symbol()
       if (selects) {
@@ -224,11 +233,13 @@ export function createOpenFileAction(
             : undefined,
           ...(background ? { selection: 'none', focusEditor: false, preview: false } : {})
         }
-        const opened = open(file, placement, null, undefined, alias)
+        const opened = open(file, placement, null, onShown, alias)
         if (background && !preview) {
           get().makePreviewFilePermanent(opened.fileId, opened.result?.viewStateId)
         }
-        return background && options?.requireSelectionForResult ? undefined : opened.fileId
+        return background && options?.requireSelectionForResult
+          ? undefined
+          : (shown?.promise ?? opened.fileId)
       })
     },
     openFileForLink: (file, options, intent, onShown, isCurrentRequest) => {

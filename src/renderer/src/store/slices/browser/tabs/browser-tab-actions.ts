@@ -215,11 +215,17 @@ export function createBrowserTabActions(
               runtimeEnvironmentId
             )
           })
+          if (options?.isCurrentRequest?.() === false) {
+            return
+          }
           if (created) {
             get().recordFeatureInteraction('browser-tab-created')
             return
           }
         } catch (error) {
+          if (options?.isCurrentRequest?.() === false) {
+            return
+          }
           // Why: browser.headless.v1 remotes succeed above, so a failure here is real; surface it instead of a confusing local-tab fallback (split ownership).
           console.warn('[browser] remote browser tab creation failed:', errorMessage(error))
           throw error

@@ -59,7 +59,8 @@ export function createMarkdownPreviewActions(
             options?.isCurrentRequest
           )
         },
-        'Failed to create untitled markdown file.'
+        'Failed to create untitled markdown file.',
+        options?.isCurrentRequest
       )
       if (created) {
         get().recordFeatureInteraction('markdown-file-created')

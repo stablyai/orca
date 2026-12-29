@@ -44,6 +44,7 @@ type CreateUntitledMarkdownOptions = {
   expectedSshConnectionGeneration?: number
   expectedExecutionHostId?: 'local' | `ssh:${string}`
   assertOperationCurrent?: () => void
+  isCurrentRequest?: () => boolean
 }
 
 /** Create a file and return openFile metadata; throw permission/collision exhaustion errors so callers cannot silently drop failures. */
@@ -69,10 +70,14 @@ export async function createUntitledMarkdownFile(
     expectedSshConnectionGeneration: options.expectedSshConnectionGeneration
   }
   const assertCurrent = (): void => {
+    if (options.isCurrentRequest?.() === false) {
+      throw new Error('Untitled file request canceled')
+    }
     if (options.operationProvenance) {
       requireOperationAssertion(options.assertOperationCurrent)()
     }
   }
+  assertCurrent()
   const templateContent = options.template
     ? await readMarkdownDocumentTemplateContent(context, options.template)
     : null
@@ -127,6 +132,7 @@ export async function createUntitledMarkdownFile(
         }
       }
 
+      assertCurrent()
       return {
         filePath,
         relativePath: fileName,
@@ -163,8 +169,11 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
   expectedSshTargetId?: string,
   expectedExecutionHostId?: 'local' | `ssh:${string}`,
   assertOperationCurrent?: () => void,
-  canPickTemplate: () => boolean = () => true
+  isCurrentRequest: () => boolean = () => true
 ): Promise<UntitledMarkdownFileInfo | null> {
+  if (!isCurrentRequest()) {
+    return null
+  }
   if (operationProvenance) {
     requireOperationAssertion(assertOperationCurrent)()
   }
@@ -178,12 +187,12 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     expectedSshConnectionGeneration
   }
   const templates = await listMarkdownDocumentTemplates(context, worktreePath)
-  if (!canPickTemplate()) {
+  if (!isCurrentRequest()) {
     return null
   }
   const selection = await requestMarkdownTemplateSelection(templates)
 
-  if (selection.type === 'cancel' || !canPickTemplate()) {
+  if (selection.type === 'cancel' || !isCurrentRequest()) {
     return null
   }
 
@@ -193,7 +202,8 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     expectedSshTargetId,
     expectedSshConnectionGeneration,
     expectedExecutionHostId,
-    assertOperationCurrent
+    assertOperationCurrent,
+    isCurrentRequest
   })
 }
 

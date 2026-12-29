@@ -227,7 +227,7 @@ export async function startThread(
       }
       options.onOpening?.()
       if (options.quickTab && options.quickTab !== 'terminal') {
-        return openProjectlessTab(worktreeId, options.quickTab, () => {
+        return await openProjectlessTab(worktreeId, options.quickTab, () => {
           const state = useAppStore.getState()
           return (
             !stale() &&
