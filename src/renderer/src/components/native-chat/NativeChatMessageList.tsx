@@ -28,7 +28,10 @@ import {
   NativeChatWaitingTranscriptItems
 } from './viewport/virtualization/NativeChatTranscriptItems'
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
-import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
+import {
+  nativeChatLiveBarHoldsLine,
+  splitNativeChatSlotsWaitingBehindLiveTurn
+} from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
@@ -218,7 +221,6 @@ export function NativeChatMessageList({
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
     line: { ...tail, stopping, activityText: turnActivity?.text, retry: turnActivity?.retry }
   })
-  const { barLine } = transcript
   useNativeChatSettledTurnFold(turnChange, transcript.quietTurnKeys)
   useNativeChatSideChatForkPointReport(transcript.forkPoint)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
@@ -233,6 +235,8 @@ export function NativeChatMessageList({
       ),
     [transcript.slots, journalItems, stopping, journalSubmissions, latestTurn, hostWork]
   )
+  const barLine =
+    tail.waitingFor !== null && nativeChatLiveBarHoldsLine(slots) ? transcript.liveLine : null
   const navigationRequest = useNativeChatNavigationRequest(slots, transcriptKey, isVisible)
   const newRows = useNativeChatNewRowsMarker(
     slots,
