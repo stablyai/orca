@@ -45,6 +45,8 @@ export function useServerSettingValue<T>(args: {
   updateFailedMessage: string
 }): {
   setting: HostSetting<T>
+  /** True when the latest host reread failed, even if a confirmed value is retained. */
+  readFailed: boolean
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
   update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
   retry: () => void
@@ -62,6 +64,7 @@ export function useServerSettingValue<T>(args: {
     ownerKey: string
     confirmed: HostSetting<T>
     optimistic?: T
+    readFailed?: boolean
   } | null>(null)
   const [attempt, setAttempt] = useState(0)
   // Not `attempt`: a re-read after a failed write is no retry, so later reads still share one request.
@@ -86,7 +89,8 @@ export function useServerSettingValue<T>(args: {
       const value = read(settings)
       setRemote({
         ownerKey: owner,
-        confirmed: value === undefined ? { state: 'unsupported' } : { state: 'ready', value }
+        confirmed: value === undefined ? { state: 'unsupported' } : { state: 'ready', value },
+        readFailed: false
       })
     },
     [read]
@@ -97,7 +101,8 @@ export function useServerSettingValue<T>(args: {
       confirmed:
         prev?.ownerKey === owner && prev.confirmed.state === 'ready'
           ? prev.confirmed
-          : { state: 'error' }
+          : { state: 'error' },
+      readFailed: true
     }))
   }, [])
   const retry = useCallback(() => {
@@ -165,6 +170,7 @@ export function useServerSettingValue<T>(args: {
       selected?.optimistic !== undefined
         ? { state: 'ready', value: selected.optimistic }
         : (selected?.confirmed ?? { state: 'loading' }),
+    readFailed: selected?.readFailed === true,
     retry,
     update: async (updates, shown, onFailure) => {
       if (!environmentId || !ownerKey) {
@@ -175,6 +181,7 @@ export function useServerSettingValue<T>(args: {
         setRemote((prev) => ({
           ownerKey,
           confirmed: prev?.ownerKey === ownerKey ? prev.confirmed : { state: 'loading' },
+          readFailed: prev?.ownerKey === ownerKey ? prev.readFailed : false,
           optimistic: shown
         }))
       }
@@ -234,6 +241,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
+  readFailed: boolean
   update: (value: HostOwnedSettings[K]) => Promise<void>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
@@ -258,6 +266,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     return {
       setting: { state: 'ready', value: resolveHostOwnedSetting(localSettings, settingKey) },
       readOnly: false,
+      readFailed: false,
       update: async (value) => {
         try {
           await updateLocalSettings({ [settingKey]: value })
@@ -268,13 +277,19 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     }
   }
   if (gone) {
-    return { setting: { state: 'error' }, readOnly: false, update: async () => {} }
+    return {
+      setting: { state: 'error' },
+      readOnly: false,
+      readFailed: false,
+      update: async () => {}
+    }
   }
   const reported = remote.setting
   return {
     setting:
       reported.state === 'ready' ? { state: 'ready', value: reported.value.value } : reported,
     readOnly: reported.state === 'ready' && !reported.value.writable,
+    readFailed: remote.readFailed,
     update: (value) => remote.update({ [settingKey]: value }, { value, writable: true })
   }
 }
