@@ -186,18 +186,13 @@ function readbackCannotDecide(actual: string, expected: string): boolean {
   )
 }
 
-// AT-SPI range roles and their UIA ControlType equivalents; text fields keep exact string equality.
+// Settable AT-SPI range roles and their UIA ControlType equivalents; text fields keep exact string equality.
 const RANGE_CONTROL_TYPES = new Set([
   'dial',
-  'level bar',
-  'levelbar',
-  'progress bar',
-  'progressbar',
   'scroll bar',
   'scrollbar',
   'slider',
   'spin button',
-  'spinbutton',
   'spinner'
 ])
 const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
@@ -211,8 +206,7 @@ function parseDecimalNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-// Why: Linux AT-SPI Value reads back gdouble via str(float) ("50" -> "50.0", float32 0.1 -> "0.10000000149011612");
-// match Windows' Test-OrcaRangeValueMatches tolerance so snapped neighbours still fail.
+// Why: Linux reads a range value back as str(float) ("50" -> "50.0"); the tolerance is runtime.ps1's Test-OrcaRangeValueMatches.
 function rangeValueMatches(element: BridgeElement, actual: string, expected: string): boolean {
   const controlType = (element.controlType ?? '').trim().toLowerCase()
   if (!RANGE_CONTROL_TYPES.has(controlType.replace(/^controltype\./, ''))) {
