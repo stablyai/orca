@@ -37953,6 +37953,8 @@
     "noProject": "Sem projeto",
     "command": "Comando a executar",
     "commandPlaceholder": "Comando a executar (opcional)",
+    "openBrowser": "Abrir navegador",
+    "newFile": "Novo arquivo",
     "disconnected": "{{name}} está desconectado.",
     "branchInUse": "Um espaço de trabalho já usa {{branch}}.",
     "taskPlaceholder": "Descreva uma tarefa, / para habilidades, @ para arquivos",
