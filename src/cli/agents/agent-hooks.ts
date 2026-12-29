@@ -147,10 +147,10 @@ async function setAgentHooksEnabled(
   const offlineUpdate = updatedRuntime ? null : await updateEnabledOnDisk(enabled)
   const settingsPath = offlineUpdate?.settingsPath ?? (await getSettingsPath())
   const statuses = updatedRuntime
-    ? await client.call<AgentHooksStatusResult>('agentHooks.status').then(
+    ? await client.call('agentHooks.status').then(
         ({ result }) => result.statuses,
         (error: unknown) => {
-          if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+          if (isMethodMissing(error, HOSTS_BEFORE.v1_4_313)) {
             return getManagedAgentHookStatuses()
           }
           throw error
