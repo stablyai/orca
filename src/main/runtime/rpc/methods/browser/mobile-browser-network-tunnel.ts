@@ -82,8 +82,8 @@ export function createMobileBrowserTunnelMethods(
         try {
           route = await resolveExecutionRoute({
             executionHost,
-            runtimeId: runtime.getRuntimeId(),
-            runtimeRevision: runtime.getStartedAt(),
+            runtimeId: runtime.parts.host.getRuntimeId(),
+            runtimeRevision: runtime.parts.host.getStartedAt(),
             ...(signal ? { signal } : {})
           })
         } catch (error) {
