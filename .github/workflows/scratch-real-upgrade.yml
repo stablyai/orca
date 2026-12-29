@@ -1,0 +1,68 @@
+# SCRATCH, never merged: lab/up/RULE.md, the published 1.4.326 and an hourly build of main on the same profile
+name: scratch real upgrade
+on:
+  push:
+    branches: [nwparker/scratch-real-upgrade]
+    paths: [lab/up/jobs.json]
+permissions: { contents: read }
+env: { OLD: 1.4.326, NEW: 1.4.327-hourly.202612290002, ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { jobs: '${{ steps.m.outputs.jobs }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - id: m
+        run: echo "jobs=$(jq -c .jobs lab/up/jobs.json)" >> "$GITHUB_OUTPUT"
+  up:
+    needs: plan
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
+    name: ${{ matrix.job.os }} ${{ matrix.job.rounds }}
+    runs-on: ${{ matrix.job.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - name: Fetch both versions
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
+          mkdir -p $L/out $L/p $L/tool
+          for v in $OLD $NEW; do
+            R=stablyai/orca; [ $v = $NEW ] && R=stablyai/orca-hourly; D=$L/dl/$v; mkdir -p $D
+            case $RUNNER_OS in
+              Windows) gh release download v$v -R $R -p orca-windows-setup.exe -D $D ;;
+              macOS) S=$([ $RUNNER_ARCH = ARM64 ] && echo -arm64 || true); gh release download v$v -R $R -p "Orca-$v$S-mac.zip" -O $D/app.zip ;;
+              Linux) gh release download v$v -R $R -p "orca-ide_${v}_amd64.deb" -O $D/app.deb ;;
+            esac
+          done
+          (cd $L/dl; for f in */*; do openssl dgst -sha256 "$f"; done) | tee $L/out/sums.txt
+          cp lab/up/* $L/tool/; cd $L/tool; npm init -y > /dev/null; npm pkg set type=module; npm install --no-audit --no-fund --silent playwright@1.66.1
+          # The public policy can't change under the test: each profile has a copy of today's.
+          if [ "$RUNNER_OS" = Windows ]; then echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts; else echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts > /dev/null; fi
+      - if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox rsync $LAB/dl/$OLD/app.deb > $OUT/apt.log 2>&1
+          sudo mkdir -p /pkg; for v in $OLD $NEW; do sudo dpkg-deb -x $LAB/dl/$v/app.deb /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/$v; sudo rm -rf /tmp/x; sudo chown root:root /pkg/$v/chrome-sandbox; sudo chmod 4755 /pkg/$v/chrome-sandbox; done
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - name: Run
+        shell: bash
+        env: { ROUNDS: '${{ matrix.job.rounds }}', KINDS: '${{ matrix.job.kinds }}' }
+        run: |
+          cd "$LAB/tool"
+          for r in $ROUNDS; do
+            # The three kinds change places from round to round.
+            set -- $KINDS; for _ in $(seq $((r % $#))); do x=$1; shift; set -- "$@" "$x"; done
+            node run.mjs $r "$@" < /dev/null || true
+          done
+          node judge.mjs "$OUT"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'up-${{ matrix.job.os }}-${{ strategy.job-index }}', path: "${{ runner.os == 'Windows' && 'C:\\lb\\out' || '/tmp/lb/out' }}", retention-days: 14 }

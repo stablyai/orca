@@ -1,0 +1,1 @@
+{ "note": "trial of the script on Linux, no result counts", "jobs": [{ "os": "ubuntu-24.04", "rounds": "0", "kinds": "control upgrade reverse" }] }

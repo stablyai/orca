@@ -1,0 +1,18 @@
+// gen.cjs paced|flood|burst <dir> [lines]: numbered lines; the count that was written goes to a file.
+const fs = require('node:fs'), { join } = require('node:path')
+const [kind, dir, lines] = process.argv.slice(2), tag = kind[0].toUpperCase()
+const pad = 'abcdefghijklmnopqrstuvwxyz0123456789'
+let n = 0
+const stop = () => fs.existsSync(join(dir, `${kind}.stop`))
+const line = () => `${tag}${++n}# ${pad}\r\n`
+const end = (t0) => process.stdout.write(`${tag}-END-${n}#\r\n`, () => { fs.writeFileSync(join(dir, `${kind}.last`), JSON.stringify({ n, ms: Date.now() - t0 })); process.exit(0) })
+const t0 = Date.now()
+if (kind === 'fixed') { for (let i = 1; i <= 300; i++) console.log(`\x1b[3${i % 8}mfixed ${i} 日本 café\x1b[0m`); return }
+fs.writeFileSync(join(dir, `${kind}.pid`), String(process.pid))
+if (kind === 'paced') {
+  const t = setInterval(() => { if (stop()) { clearInterval(t); return end(t0) } let s = ''; for (let i = 0; i < 12; i++) s += line(); process.stdout.write(s); fs.writeFileSync(join(dir, 'paced.at'), String(n)) }, 100)
+} else {
+  const max = Number(lines ?? Infinity)
+  const more = () => { if (n >= max || (kind === 'flood' && stop())) return end(t0); let s = ''; for (let i = 0; i < 400 && n < max; i++) s += line(); if (kind === 'flood') fs.writeFileSync(join(dir, 'flood.at'), String(n)); process.stdout.write(s, () => setImmediate(more)) }
+  more()
+}
