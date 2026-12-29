@@ -33172,6 +33172,7 @@
       "deleteGroup": "Grubu sil",
       "create": "Oluştur",
       "dialogDescription": "Bir gruptaki botlar aynı sohbet odasını paylaşır.",
+      "newBotHint": "Botu burada oluşturun, ardından gruba eklemek için üye listesini kaydedin.",
       "members": "Üyeler",
       "you": "Siz",
       "namePlaceholder": "Grubunuza ad verin",

@@ -34330,6 +34330,7 @@
       "deleteGroup": "Excluir grupo",
       "create": "Criar",
       "dialogDescription": "Bots em um grupo compartilham uma sala.",
+      "newBotHint": "Crie o bot aqui e salve a lista de membros para adicioná-lo ao grupo.",
       "members": "Membros",
       "you": "Você",
       "namePlaceholder": "Dê um nome ao grupo",

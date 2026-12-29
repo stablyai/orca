@@ -34368,6 +34368,7 @@
       "deleteGroup": "グループを削除",
       "create": "作成",
       "dialogDescription": "グループ内のボットは 1 つのルームを共有します。",
+      "newBotHint": "ここでボットを作成し、メンバー一覧を保存すると、グループに追加されます。",
       "members": "メンバー",
       "you": "あなた",
       "namePlaceholder": "グループに名前を付ける",

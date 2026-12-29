@@ -34333,6 +34333,7 @@
       "deleteGroup": "그룹 삭제",
       "create": "생성",
       "dialogDescription": "그룹의 봇은 하나의 방을 함께 사용합니다.",
+      "newBotHint": "여기서 봇을 만든 후 멤버 목록을 저장하면 봇이 그룹에 추가됩니다.",
       "members": "멤버",
       "you": "나",
       "namePlaceholder": "그룹 이름 입력",

@@ -34094,6 +34094,7 @@
       "deleteGroup": "刪除群組",
       "create": "建立",
       "dialogDescription": "群組中的 bots 共用同一個聊天室。",
+      "newBotHint": "在這裡建立 bot，然後儲存成員清單，將它加入群組。",
       "members": "成員",
       "you": "你",
       "namePlaceholder": "為群組命名",

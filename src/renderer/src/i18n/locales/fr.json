@@ -34490,6 +34490,7 @@
       "deleteGroup": "Supprimer le groupe",
       "create": "Créer",
       "dialogDescription": "Les bots d’un groupe partagent un même salon.",
+      "newBotHint": "Créez le bot ici, puis enregistrez la liste des membres pour l’ajouter au groupe.",
       "members": "Membres",
       "you": "Vous",
       "namePlaceholder": "Nommez votre groupe",

@@ -34966,6 +34966,7 @@
       "deleteGroup": "Eliminar grupo",
       "create": "Crear",
       "dialogDescription": "Los bots de un grupo comparten una sala.",
+      "newBotHint": "Crea el bot aquí y guarda la lista de miembros para añadirlo al grupo.",
       "members": "Miembros",
       "you": "Tú",
       "namePlaceholder": "Ponle nombre a tu grupo",
