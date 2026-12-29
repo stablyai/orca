@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare lazy AppImage lease cleanup on ten Linux test files
+run-name: Verify real terminal lifetimes after deleting disposable profiles
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: AppImage cleanup and worker resets on ${{ matrix.os }}
+    name: Rust terminal host and daemon shutdown on ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,10 +17,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            order: parent-first
-          - os: ubuntu-24.04-arm
-            order: head-first
-    timeout-minutes: 32
+            order: comparison
+          - os: ubuntu-24.04
+            order: retention
+    timeout-minutes: 24
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -35,227 +35,172 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: fc7abd0092999a1b491be062de19d259d6e9e96f
-          fetch-depth: 2
+          ref: 8d1ef99ab5b410464eaec018260ec872b7c74a69
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Time the unmodified worker then count resets separately
+      - name: Run native shells through both real five-minute checks
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = fc7abd0092999a1b491be062de19d259d6e9e96f
-          test "$(git rev-parse HEAD~1)" = 569920d7f2b6a88ab80af5e890d4ade8c5f2cf93
+          test "$(git rev-parse HEAD)" = 8d1ef99ab5b410464eaec018260ec872b7c74a69
+          test "$(git rev-parse HEAD~2)" = 0beb25a26fd27cc7b3087e50269e626399fd123d
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              part={}
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=(p/'comm').read_text().strip()[:19]
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024,part
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
-              lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.012)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$RUNDIR/targets" <<'PROBE'
-          src/main/automations/observation/runtime-bot-run-observer.test.ts
-          src/main/automations/observation/runtime-chat-run-observer.test.ts
-          src/main/backend/backend-skills-ipc-registration.test.ts
-          src/main/runtime/rpc/dispatch/bot-share-agent-choice.test.ts
-          src/main/runtime/rpc/methods/bots/access/delete-owner-gate.test.ts
-          src/main/runtime/rpc/methods/bots/items/close-acts-for.test.ts
-          src/main/runtime/session-tabs/publication/session-tabs-sliced-collection.test.ts
-          src/main/window/runtime-notifier/process-runtime-notifier.test.ts
-          src/main/workspaces/cleanup/workspace-cleanup-folder-group-invariants.test.ts
-          src/main/workspaces/cleanup/workspace-cleanup-session-evidence.test.ts
-          PROBE
-          cat > "$RUNDIR/instrument.py" <<'PROBE'
-          from pathlib import Path
-          import sys
-          root=Path(sys.argv[1])
-          output=Path(sys.argv[2])
-          s=root.read_text()
-          def edit(a,b):
-           global s
-           assert s.count(a)==1,(a,s.count(a))
-           s=s.replace(a,b)
-          edit('    pendingTimers: new Set(),','''    pendingTimers: new Set(),
-              origins: new Map(),''')
-          s=s.replace('    state.pendingTimers.add(handle)',"""    state.pendingTimers.add(handle)
-              state.origins.set(handle,[ms??null,new Error()])""",1)
-          s=s.replace('    const handle = real.setInterval(...args)',"""    const handle = real.setInterval(...args)
-              state.origins.set(handle,[args[1]??null,new Error()])""")
-          edit('const initialCwd = process.cwd()',"""const initialCwd = process.cwd()
-          const label=globalThis.__vitest_worker__?.filepath?.split('/').pop()??'test'
-          function listenerAdded(event,fn){ if(state)state.origins.set(fn,[String(event),new Error()]) }
-          function explain(kind,handle){
-           const [marker,origin]=state?.origins.get(handle)??['unknown',null]
-           const calls=origin?.stack?.split('\\n').slice(1,13).map(row=>row.replaceAll(initialCwd,'<root>').slice(-135))
-           console.error('TRACE_LEAK '+JSON.stringify([label,kind,marker,calls]))
-          }
-          process.on('newListener',listenerAdded)""")
-          edit('        process.removeListener(event, listener)',"""        explain('listener-'+String(event),listener)
-                  process.removeListener(event, listener)""")
-          edit("    leaks.process.push('timer')","""    explain('timer',handle)
-              leaks.process.push('timer')""")
-          edit('  const leaks = restoreProcessState()',"""  process.removeListener('newListener',listenerAdded)
-            const leaks = restoreProcessState()
-            state?.origins.clear()
-            console.error('TRACE_FILE '+JSON.stringify([label,leaks.process.length,leaks.globals.length,evaluatedBefore.size]))""")
-          output.write_text(s)
-          PROBE
-          cat > "$RUNDIR/measure.py" <<'PROBE'
-          from pathlib import Path
-          import subprocess as sp,os,re,sys,json,statistics as st
-          d=Path(os.environ['RUNDIR'])
-          p=Path('config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs')
-          src=Path('src/main/cli/appimage/appimage-generation-lease.ts')
-          original=p.read_bytes()
-          code={'before':sp.check_output(['git','show','HEAD^:'+str(src)]),'after':src.read_bytes()}
-          assert code['before']!=code['after']
-          targets=(d/'targets').read_text().splitlines()
-          assert len(targets)==10 and all(Path(f).is_file()for f in targets)
-          env=dict(os.environ,NO_COLOR='1')
-          for k in ('CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED'):
-           env.pop(k,None)
-          order=['before','after']
-          if env['PAIR']=='head-first':order.reverse()
-          def run(kind,label):
-           src.write_bytes(code[label])
-           cmd=['pnpm','test',*targets,'--maxWorkers=1','--reporter=verbose']
-           if kind!='trace':cmd=[sys.executable,d/'meter.py',kind,label,*cmd]
-           log=d/(kind+'-'+label+'.log')
-           with log.open('w')as f:
-            proc=sp.run(cmd,env=env,stdout=f,stderr=sp.STDOUT,timeout=490)
-           text=re.sub(r'\x1B\[[0-9;]*m','',log.read_text(errors='replace'))
-           print('Observation',kind,label,' '.join(line.strip()for line in text.splitlines() if re.search(r'(Test Files|Tests)\s+\d+ passed',line))[:175])
-           if proc.returncode or not re.search(r'Test Files\s+10 passed',text) or not re.search(r'Tests\s+33 passed',text):
-            print(text[-1350:]);raise AssertionError((label,kind,proc.returncode))
-           if kind=='trace':
-            files=[json.loads(row.split('TRACE_FILE ',1)[1])for row in text.splitlines() if 'TRACE_FILE [' in row]
-            origin=[row for row in text.splitlines()if 'TRACE_LEAK [' in row and 'appimage-generation-lease' in row]
-            resets=text.count('TRACE_RESET_ALL')
-            print('Reset counts',label,'files',len(files),'full resets',resets,'AppImage listeners',len(origin),'payload',files)
-            assert len(files)==10
-            return resets,len(origin)
-           row=json.loads((d/'metrics').read_text().splitlines()[-1])
-           print('Result',kind,label,{k:round(row[k],3) for k in fields},flush=True)
-           return row
-          fields=('wall','cpu','pss','rss','memorySeconds','writes')
-          try:
-           for label in order:
-            src.write_bytes(code[label])
-            tmp=d/label
-            tmp.mkdir()
-            sp.run(['node','--import','tsx','--conditions=orca-source',d/'lease.mjs',tmp,label],check=True,env=dict(env,TSX_TSCONFIG_PATH=str(Path('config/tsconfig.node.json').resolve())),timeout=30)
-            assert {k:Path(v).exists() for k,v in json.loads((tmp/'files.json').read_text()).items()}=={'own1':False,'own2':False,'foreign':True}
-            print('PASS real exit cleanup and foreign retention',label)
-            run('warm',label)
-           data={k:[] for k in order}
-           for i,pair in enumerate((order,order[::-1])):
-            for label in pair:data[label].append(run('repeat'+str(i+1),label))
-           for field in fields:
-            a,b=[st.mean(row[field]for row in data[key]) for key in ('before','after')]
-            print('Average',field,round(a,3),'to',round(b,3),'percent',round((b/a-1)*100,2)if a else None)
-           sp.run([sys.executable,d/'instrument.py',p,p],check=True,timeout=15)
-           check='    resetAllModules(mocker.evaluatedModules)\n'
-           assert p.read_text().count(check)==1
-           p.write_text(p.read_text().replace(check,"    console.error('TRACE_RESET_ALL')\n"+check))
-           resets={label:run('trace',label)for label in order}
-           assert resets['before'][1]>0 and resets['after'][1]==0
-           print('PASS unchanged results and no unnecessary lease listener',resets)
-          finally:
-           p.write_bytes(original)
-           src.write_bytes(code['after'])
-          PROBE
-          cat > "$RUNDIR/lease.mjs" <<'PROBE'
+          cat > "$RUNDIR/native.mjs" <<'PROBE'
           import {createRequire} from 'node:module'
-          import {existsSync, mkdirSync, writeFileSync} from 'node:fs'
-          import {join} from 'node:path'
+          import {join,dirname,resolve,basename} from 'node:path'
+          import {fork,execFileSync} from 'node:child_process'
+          import {mkdirSync,mkdtempSync,existsSync,readFileSync,writeFileSync,statSync,readlinkSync,rmSync} from 'node:fs'
+          import {setTimeout as sleep} from 'node:timers/promises'
           import assert from 'node:assert/strict'
-          const [root,label]=process.argv.slice(2)
-          const req=createRequire(join(process.cwd(),'package.json'))
-          const tracked=[]
-          process.on('newListener',(event,fn)=>{
-           if(event==='exit'&&new Error().stack?.includes('appimage-generation-lease')) tracked.push(fn)
-          })
-          const {leaseAppImageGenerationForCurrentProcess:lease}=req('./src/main/cli/appimage/appimage-generation-lease.ts')
-          const atImport=label==='before'?1:0
-          const check=n=>{assert.equal(tracked.length,n);for (const fn of tracked)assert(process.listeners('exit').includes(fn))}
-          check(atImport)
-          const exe=(gen,dir=root)=>join(dir,'a'.repeat(24),gen.repeat(24),'orca-ide')
-          const execPath=exe('b')
-          assert.equal(await lease({execPath,platform:'win32'}),null)
-          assert.equal(await lease({execPath,platform:'darwin'}),null)
-          assert.equal(await lease({execPath:join(root,'orca-ide')}),null)
-          const reader={readStartTicks:()=>({status:'present',startTicks:'200'}),readBootId:async()=>'test'}
-          assert.equal(await lease({execPath,reader:{...reader,readBootId:async()=>undefined}}),null)
-          writeFileSync(join(root,'blocked'),'x')
-          assert.equal(await lease({execPath:exe('b',join(root,'blocked')),reader}),null)
-          const foreign=await lease({execPath,reader,pid:process.pid+1000000})
-          assert(foreign&&existsSync(foreign))
-          check(atImport)
-          const [own1,own2,again]=await Promise.all([lease({execPath}),lease({execPath:exe('c')}),lease({execPath})])
-          assert(own1&&own2&&own1!==own2&&own1===again)
-          for(const f of [own1,own2,foreign])assert(existsSync(f))
-          check(1)
-          writeFileSync(join(root,'files.json'),JSON.stringify({foreign,own1,own2}))
-          console.log('PASS',label,'hooks after import and no-op paths',atImport,'after concurrent own leases',tracked.length)
+          const {RUNDIR,ORCA_TERMINAL_HOST_BIN:bin,PAIR}=process.env
+          assert(process.env.GITHUB_ACTIONS==='true'&&process.env.ORCA_BACKGROUND_LAUNCH==='1')
+          assert(RUNDIR===join(process.env.RUNNER_TEMP,'comparison')&&bin.startsWith(RUNDIR+'/'))
+          const req=createRequire(resolve('package.json'))
+          const {DaemonClient}=req('./src/main/daemon/transport/client/daemon-client.ts')
+          const {getDaemonSocketPath,getDaemonTokenPath}=req('./src/main/daemon/launch/daemon-spawner.ts')
+          const {ensureDaemonSocketDir}=req('./src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts')
+          const names=['daemon-server','daemon-abandoned-profile-watch'].map(f=>'src/main/daemon/server/'+f+'.ts')
+          const current=names.map(f=>readFileSync(f))
+          const modes=PAIR==='comparison'?['parent','candidate']:['reconnected','profile-kept']
+          const records=[]
+          const now=()=>Math.round(performance.now()/1000)
+          async function until(predicate,ms,why){
+           const end=Date.now()+ms
+           while(!predicate()){
+            if(Date.now()>end)throw Error(why)
+            await sleep(150)
+           }
+          }
+          function proc(pid){
+           if(!pid)return null
+           try{
+            const stat=readFileSync('/proc/'+pid+'/stat','utf8')
+            const fields=stat.slice(stat.lastIndexOf(')')+2).trim().split(' ')
+            if('ZX'.includes(fields[0]))return null
+            return {pid,parent:+fields[1],birth:fields[19],exe:readlinkSync('/proc/'+pid+'/exe')}
+           }catch{return null}
+          }
+          function alive(p){return !!p&&proc(p.pid)?.birth===p.birth}
+          function state(r){return [r.daemon,r.host,r.shell].map(alive)}
+          function events(r){
+           if(!existsSync(r.log))return []
+           return readFileSync(r.log,'utf8').trim().split('\n').flatMap(row=>{
+            try{const e=JSON.parse(row);return [e.event+(e.reason?'/'+e.reason:'')]}catch{return []}
+           })
+          }
+          function snapshot(r,step){
+           const memory=[r.daemon,r.host,r.shell].map(p=>{
+            if(!alive(p))return 0
+            try{return +(readFileSync('/proc/'+p.pid+'/smaps_rollup','utf8').match(/^Pss:\s+(\d+)/m)[1]/1024).toFixed(1)}catch{return 0}
+           })
+           console.log('Sample',r.mode,step,now(),JSON.stringify({alive:state(r),pssMiB:memory,profile:existsSync(r.profile),socket:existsSync(r.socketPath),shutdown:events(r).filter(e=>e.startsWith('shutdown'))}))
+          }
+          async function launch(mode){
+           const home=mkdtempSync(join(RUNDIR,'fixture-'+mode+'-'))
+           const profile=mkdtempSync(join(home,'long-disposable-headless-test-profile-with-relocated-terminal-socket-'))
+           const runtime=join(profile,'daemon')
+           mkdirSync(runtime,{mode:0o700})
+           const log=join(home,'daemon.log')
+           const socketPath=getDaemonSocketPath(runtime)
+           const tokenPath=getDaemonTokenPath(runtime)
+           assert(socketPath.startsWith('/tmp/.orca-daemon-')&&dirname(tokenPath)===runtime)
+           ensureDaemonSocketDir(socketPath)
+           const env={HOME:home,SHELL:'/bin/bash',PATH:process.env.PATH,LANG:'C.UTF-8',TSX_TSCONFIG_PATH:process.env.TSX_TSCONFIG_PATH,
+           ORCA_BACKGROUND_LAUNCH:'1',ORCA_TERMINAL_HOST_BIN:bin,ORCA_E2E_HEADLESS:'1',ORCA_E2E_USER_DATA_DIR:profile,UV_THREADPOOL_SIZE:'2',GOMAXPROCS:'2'}
+           const child=fork(resolve('src/main/daemon/daemon-entry.ts'),['--socket',socketPath,'--token',tokenPath,'--log-file',log],{env,execArgv:['--import','tsx','--conditions=orca-source'],stdio:['ignore','ignore','inherit','ipc']})
+           const r={mode,profile,socketPath,log,child,daemon:proc(child.pid)}
+           records.push(r)
+           let ready=false
+           child.on('message',msg=>{if(msg?.type==='ready')ready=true})
+           child.on('exit',(code,signal)=>{r.exited={code,signal,time:now()};console.log('Exited',mode,JSON.stringify(r.exited))})
+           await until(()=>ready||r.exited,40000,'daemon readiness')
+           assert(ready&&statSync(socketPath).isSocket()&&existsSync(tokenPath)&&alive(r.daemon))
+           r.client=new DaemonClient({socketPath,tokenPath})
+           await r.client.ensureConnected()
+           const sessionId='test-'+mode
+           const created=await r.client.request('createOrAttach',{sessionId,cols:80,rows:24,cwd:home,shellOverride:'/bin/bash',terminalShellArgs:['--noprofile','--norc','-i']},30000)
+           assert(created.pid>1&&created.isNew)
+           await sleep(800)
+           r.shell=proc(created.pid)
+           assert(r.shell&&readlinkSync('/proc/'+created.pid+'/fd/0').startsWith('/dev/pts/'))
+           let parent=proc(r.shell.parent)
+           for(let i=0;parent&&parent.exe!==bin&&i<4;i++)parent=proc(parent.parent)
+           assert.equal(parent?.exe,bin,'Bash must run under the newly built Rust terminal host')
+           r.host=parent
+           console.log('Ready',mode,now(),basename(r.shell.exe),basename(r.host.exe),'relocated socket')
+           r.client.disconnect()
+           r.disconnect=now()
+           await sleep(350)
+           if(mode==='reconnected'){
+            r.client=new DaemonClient({socketPath,tokenPath})
+            await r.client.ensureConnected()
+            assert((await r.client.request('listSessions',undefined)).sessions.some(s=>s.pid===created.pid))
+           }
+           if(mode!=='profile-kept'){
+            assert(profile.startsWith(home+'/long-disposable-')&&home.startsWith(RUNDIR+'/fixture-'))
+            rmSync(profile,{recursive:true})
+           }
+           snapshot(r,'initial')
+           assert(existsSync(socketPath)&&state(r).every(Boolean))
+          }
+          try{
+           for(const mode of modes){
+            try{
+             if(mode==='parent')for(const f of names)writeFileSync(f,execFileSync('git',['show','HEAD~2:'+f]))
+             await launch(mode)
+            }finally{
+             if(mode==='parent')names.forEach((f,i)=>writeFileSync(f,current[i]))
+            }
+           }
+           await sleep(307000)
+           for(const r of records){
+            snapshot(r,'first-probe')
+            assert(state(r).every(Boolean)&&!r.exited)
+            assert.equal(existsSync(r.profile),r.mode==='profile-kept')
+           }
+           await sleep(299000)
+           for(const r of records){
+            if(r.mode==='candidate'){
+             await until(()=>r.exited&&!state(r).some(Boolean),35000,'expected daemon, host and shell to exit')
+             assert.equal(r.exited.code,0)
+             assert(r.exited.time-r.disconnect>=599&&r.exited.time-r.disconnect<635)
+             const log=events(r)
+             assert(log.includes('shutdown/profile-folder-gone')&&!log.includes('shutdown-error'))
+            }else{
+             assert(state(r).every(Boolean)&&!r.exited)
+             if(r.mode==='reconnected')assert((await r.client.request('listSessions',undefined)).sessions.some(s=>s.pid===r.shell.pid))
+            }
+            snapshot(r,'second-probe')
+            console.log('PASS',r.mode,'observed for',now()-r.disconnect,'seconds')
+           }
+          }finally{
+           for(const r of records){
+            snapshot(r,'end-of-observation')
+            console.log('Events',r.mode,events(r).slice(-12).join(','))
+            r.client?.disconnect()
+            if(!r.exited)r.child.kill('SIGTERM')
+           }
+           await until(()=>records.every(r=>r.exited&&!state(r).some(Boolean)),40000,'fixture cleanup')
+           for(const r of records)assert.equal(r.exited.code,0)
+           console.log('PASS all fixture daemons, Rust hosts and shells have exited',PAIR)
+          }
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          python3 -u "$RUNDIR/measure.py"
-          git diff --exit-code -- config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs src/main/cli/appimage/appimage-generation-lease.ts
+          test "$RUNNER_OS" = Linux
+          export CARGO_TARGET_DIR="$RUNDIR/cargo"
+          timeout 310s cargo build --locked --jobs 2 --manifest-path native/orca-terminal-host/Cargo.toml
+          export ORCA_TERMINAL_HOST_BIN="$(realpath "$CARGO_TARGET_DIR/debug/orca-terminal-host")"
+          test -x "$ORCA_TERMINAL_HOST_BIN"
+          export TSX_TSCONFIG_PATH="$PWD/config/tsconfig.node.json"
+          timeout -k 15s 800s node --import tsx --conditions=orca-source "$RUNDIR/native.mjs"
+          git diff --exit-code -- src/main/daemon/server
           PROBE
 
           cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          timeout 1700s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+          timeout 1220s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
