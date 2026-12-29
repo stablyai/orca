@@ -10,6 +10,7 @@ import {
   waitForConnectorTrip,
   type ConnectorTripCalls
 } from './bot-connector-host-calls'
+import { noteTeamsRefusal } from './bot-teams-state'
 import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
 import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
 import type { BotRef } from './bot-hosts'
@@ -68,7 +69,11 @@ async function settle(
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   if (!result.ok) {
+    // Another account's sign-in starts a new count, so an older refusal never speaks for it.
     if (request === trip.latest) {
+      if (source === 'teams') {
+        noteTeamsRefusal(hostId, result.error)
+      }
       const error = result.error
       setConnectorTrip(trip, error === CANCELLED ? IDLE : { status: 'failed', error })
     }

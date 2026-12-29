@@ -32253,7 +32253,8 @@
       "addAnotherServer": "Add another server",
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
       "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
-      "title": "Connectors"
+      "title": "Connectors",
+      "teams": "Chat with the assistant from Microsoft Teams channels, threads, and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -35904,13 +35905,65 @@
         "notTheMakerUnnamed": "Someone else at your company began setting {{name}} up.",
         "notTheMakerNext": "Microsoft lets only that person finish. Ask them, or sign in with the account you began with.",
         "anotherAccount": "Use another account",
-        "signIn": "The Microsoft sign-in didn’t finish."
+        "signIn": "The Microsoft sign-in didn’t finish.",
+        "blocked": "{{name}} was blocked or removed in Teams at {{company}}.",
+        "blockedUnnamed": "{{name}} was blocked or removed in Teams.",
+        "blockedNext": "Only your Teams admin can allow it again.",
+        "blockedMessage": "Please allow the assistant {{name}} again in the Teams admin center, under Manage apps.",
+        "broken": "{{name}}’s identity at {{company}} is gone or no longer trusts Orca.",
+        "brokenUnnamed": "{{name}}’s identity at Microsoft is gone or no longer trusts Orca.",
+        "brokenNext": "Someone changed it in Microsoft Entra. Set {{name}} up again to fix it.",
+        "setUpAgain": "Set up again",
+        "failed": "Microsoft didn’t answer while {{name}} was made.",
+        "failedNext": "Nothing is lost. Try again to go on from there. If it keeps failing, disconnect and set {{name}} up again."
       },
       "prepare": {
         "seen": "This is how people see it in Teams.",
         "check": "Check the name and picture first. Changing them later needs your Teams admin again."
       },
+      "done": {
+        "title": "{{name}} is in Teams",
+        "at": "at {{company}}",
+        "tryIt": "Mention @{{name}} in any channel it is in",
+        "example": "@{{name}} summarize this thread",
+        "direct": "In a direct message you don’t need to mention it.",
+        "open": "Open Teams",
+        "finish": "Done"
+      },
+      "admin": {
+        "comeBack": "You can close this window and come back here once they have.",
+        "message": "Message for your admin",
+        "copy": "Copy message"
+      },
+      "consent": {
+        "ask": "A Microsoft admin at {{company}} has to allow Orca once, for everyone there.",
+        "askUnnamed": "A Microsoft admin of your company has to allow Orca once, for everyone there.",
+        "message": "Orca is an app for AI assistants. I’d like mine, {{name}}, in our Teams.\nPlease allow Orca once for our company: {{link}}\nOrca can then set up assistants for approval, but not read messages."
+      },
+      "allowed": {
+        "signIn": "Orca is allowed at {{company}}. Sign in once more to make {{name}}.",
+        "signInUnnamed": "Your company allows Orca. Sign in once more to make {{name}}."
+      },
+      "making": "Making {{name}} in Teams…",
+      "review": {
+        "waiting": "Waiting for your Teams admin…",
+        "message": "Please publish the assistant {{name}} for Microsoft Teams: {{link}}\nIf our company blocks new apps, please also make it available to people.\nIt reads messages only in teams and chats it is added to."
+      },
+      "upload": {
+        "send": "{{company}} doesn’t take apps from people directly. Send this file to your Teams admin, who uploads it under Manage apps.",
+        "sendUnnamed": "Your company doesn’t take apps from people directly. Send this file to your Teams admin, who uploads it under Manage apps.",
+        "message": "Please upload the attached app, the assistant {{name}}, in the Teams admin center under Manage apps.\nThen publish it, so that people can add it.\nIt reads messages only in teams and chats it is added to."
+      },
+      "published": {
+        "add": "{{name}} is published. Add it to a team, or write to it directly.",
+        "cantAdd": "Can’t find it, or can’t add it? Your Teams admin has to make {{name}} available to people, and in some companies only a team’s owner may add apps."
+      },
+      "openInTeams": "Open in Teams",
       "unknown": "Orca can’t check {{name}} in Teams.",
+      "file": {
+        "failed": "The file couldn’t be saved. Try again.",
+        "save": "Save file"
+      },
       "errors": {
         "off": "Microsoft Teams isn’t available for this Orca account.",
         "rateLimited": "Too many tries. Wait a minute, then try again.",

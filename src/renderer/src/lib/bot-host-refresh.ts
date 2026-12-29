@@ -1,4 +1,4 @@
-// Reads each bot host's list: one read out per host, a few paired servers at once, never a disconnected one.
+// Read only connected hosts, a few paired servers at once. A fresh ask supersedes a retry.
 import type { Bot } from '#shared/bot-types'
 import { BotWorkIntroSchema } from '#shared/bots/settings/bot-work-intro'
 import { reuseEqualJson } from '#shared/reuse-equal-json'
@@ -28,6 +28,7 @@ import {
   readHostBots,
   readLiveBotHostIds
 } from './bot-catalog-snapshot'
+import { createBotReadRetry } from './bot-read-retry'
 import { botHostTarget } from './bot-hosts'
 import {
   botHostGeneration,
@@ -46,6 +47,7 @@ type HostRefresh = {
   queued: Promise<void> | null
   // Reads the list again as the next counted Needs you item goes stale, so its count drops.
   staleTimer: ReturnType<typeof setTimeout> | null
+  retry: ReturnType<typeof createBotReadRetry>
 }
 // Per host, so a burst of changes on one host never re-reads another.
 const hostRefreshes = new Map<ExecutionHostId, HostRefresh>()
@@ -53,7 +55,13 @@ const hostRefreshes = new Map<ExecutionHostId, HostRefresh>()
 function hostRefresh(hostId: ExecutionHostId): HostRefresh {
   let entry = hostRefreshes.get(hostId)
   if (!entry) {
-    entry = { updates: null, reading: null, queued: null, staleTimer: null }
+    entry = {
+      updates: null,
+      reading: null,
+      queued: null,
+      staleTimer: null,
+      retry: createBotReadRetry(hostId, 'list')
+    }
     hostRefreshes.set(hostId, entry)
   }
   return entry
@@ -62,7 +70,7 @@ function hostRefresh(hostId: ExecutionHostId): HostRefresh {
 // A connected server that never answers gives up its slot, so it can't hold the others' reads.
 export const BOTS_LIST_TIMEOUT_MS = 30_000
 const pairedReadLimiter = createPairedHostReadLimiter(PAIRED_READS_AT_ONCE)
-const withPairedReadSlot = <T>(read: () => Promise<T>): Promise<T> => pairedReadLimiter.run(read)
+const runningRetries = new Map<AbortController, AbortSignal>()
 
 // A delayed reply may include a specialty another window already changed or withdrew.
 export function withNewerSpecialty(current: Bot, confirmed: Bot): Bot {
@@ -141,7 +149,26 @@ function includesEdit(bots: readonly Bot[], { saved, fields }: HostEdit): boolea
   return fields.every((field) => reuseEqualJson(written[field], read[field]) === written[field])
 }
 
-async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise<void> {
+// An aborted call is already releasing its slot. Keep the oldest retries that still fit.
+function yieldToForeground(): void {
+  const keep = runningRetries.size - pairedReadLimiter.pendingPriority()
+  let active = 0
+  for (const [slot, signal] of runningRetries) {
+    if (!signal.aborted && ++active > keep) {
+      slot.abort()
+    }
+  }
+}
+
+function hasPendingUpdates(state: HostRefresh, generation: number): boolean {
+  return state.updates?.generation === generation && state.updates.pending.size > 0
+}
+
+async function readBotHost(
+  hostId: ExecutionHostId,
+  state: HostRefresh,
+  retrySignal?: AbortSignal
+): Promise<void> {
   // A disconnected server keeps its last read; it reads again once it is back.
   if (readBotHostState(hostId) !== 'live') {
     return
@@ -149,20 +176,45 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
   const ticket = sendBotHostLinkRead(hostId)
   const updates = state.updates
   const pending = updates?.generation === ticket.generation ? [...updates.pending] : []
+  const current = (): boolean => !retrySignal?.aborted && botHostLinkReadCurrent(hostId, ticket)
+  // The host can disconnect or be edited while this read waits for a slot.
+  const sendable = (): boolean =>
+    state.updates === updates && readBotHostState(hostId) === 'live' && current()
+  let slot: AbortController | undefined
+  let signal = retrySignal
+  if (retrySignal) {
+    slot = new AbortController()
+    signal = AbortSignal.any([retrySignal, slot.signal])
+    runningRetries.set(slot, signal)
+  }
   try {
     const read = (): Promise<BotsListAnswer> =>
       callRuntimeRpc(botHostTarget(hostId), 'bots.list', undefined, {
-        timeoutMs: BOTS_LIST_TIMEOUT_MS
+        timeoutMs: BOTS_LIST_TIMEOUT_MS,
+        ...(signal ? { background: true, signal } : {})
       })
-    const result = await (hostId === LOCAL_EXECUTION_HOST_ID ? read() : withPairedReadSlot(read))
+    // Background retries already hold a slot.
+    const foreground = hostId !== LOCAL_EXECUTION_HOST_ID && !retrySignal
+    const request = foreground
+      ? pairedReadLimiter.run(read, { priority: true, wanted: sendable })
+      : read()
+    if (foreground && pairedReadLimiter.pendingPriority()) {
+      // Let a slot handed off in this turn reach its next reader first.
+      queueMicrotask(yieldToForeground)
+    }
+    const result = await request
+    if (!result) {
+      return
+    }
     // For an older list only independently versioned specialties are safe.
     if (state.updates !== updates || !pending.every((edit) => includesEdit(result.bots, edit))) {
       publishConfirmedSpecialties(hostId, ticket.generation, result.bots)
       return
     }
-    if (readBotHostState(hostId) !== 'live' || !botHostLinkReadCurrent(hostId, ticket)) {
+    if (readBotHostState(hostId) !== 'live' || !current()) {
       return
     }
+    state.retry.reset()
     const bots =
       state.confirmedGeneration === ticket.generation
         ? withNewerSpecialties(result.bots, readHostBots(hostId))
@@ -190,13 +242,27 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
     noteBotHostLinkRead(hostId, true, ticket)
     readWhenNeedsYouGoesStale(hostId, state)
   } catch (error) {
-    // A failure from before the host came back says nothing of its list now; its re-read follows.
-    if (!botHostLinkReadCurrent(hostId, ticket)) {
+    if (!current()) {
       return
     }
-    noteBotHostLinkRead(hostId, false, ticket)
-    markBotsListFailed(hostId)
-    console.error('Failed to list bots:', error)
+    if (!slot?.signal.aborted) {
+      noteBotHostLinkRead(hostId, false, ticket)
+      markBotsListFailed(hostId)
+      console.error('Failed to list bots:', error)
+    }
+    if (hasPendingUpdates(state, ticket.generation) || !sendable()) {
+      return
+    }
+    // Yielded attempts use the next backoff. A new ask for this host cancels the series.
+    state.retry.schedule(error, (ready, signal) =>
+      pairedReadLimiter.run(() => readBotHost(hostId, state, signal), {
+        wanted: () => !state.reading && !state.queued && sendable() && ready()
+      })
+    )
+  } finally {
+    if (slot) {
+      runningRetries.delete(slot)
+    }
   }
 }
 
@@ -243,11 +309,12 @@ function applyBotNeedsYou(hostId: ExecutionHostId, needsYou: BotNeedsYouCounts):
 }
 
 /**
- * Re-reads one host's bots. One read per host is out at a time; every ask while it is out
- * shares one more read after it, so a burst of changes costs at most two.
+ * Every ask during a foreground read shares one more read after it,
+ * so a burst of changes costs at most two.
  */
 export function refreshBotHost(hostId: ExecutionHostId): Promise<void> {
   const state = hostRefresh(hostId)
+  state.retry.reset()
   if (!state.reading) {
     state.reading = readBotHost(hostId, state).finally(() => {
       state.reading = null
@@ -272,6 +339,7 @@ export function beginBotHostUpdate(
   fields: readonly string[] = []
 ): (saved?: Bot | false) => Promise<void> {
   const state = hostRefresh(hostId)
+  state.retry.reset()
   const generation = botHostGeneration(hostId)
   // Invalidate reads sent before this edit. Only wait for edits on this connection.
   const pending =
