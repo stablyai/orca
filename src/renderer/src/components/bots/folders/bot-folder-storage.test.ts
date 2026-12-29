@@ -165,6 +165,77 @@ it.each(['arrival', 'queued reveal', 'other folder'])(
   }
 )
 
+it('keeps the move boundary while later reveals displace its fold from recent history', async () => {
+  vi.stubGlobal('api', { ui: { set: async () => {} } })
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
+  const others = Array.from({ length: 32 }, (_, i) => ({
+    id: `other-${i}`,
+    name: `Other ${i}`,
+    keys: [`local/${i}`],
+    folded: true
+  }))
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({
+      folders: [
+        { id: 'team', name: 'Team', keys: ['local/out', 'local/here'], folded: true },
+        ...others
+      ]
+    })
+  )
+  const move = 'delayed:1:1'
+  unfoldBotFolder('local/here', () => true)
+  for (const folder of others) {
+    unfoldBotFolder(folder.keys[0]!, () => true)
+  }
+  await setImmediate()
+  expect(readBotFolders().every((folder) => !folder.folded)).toBe(true)
+  expect(foldsBeforeLaterClicks(move).get('team')).toBe(true)
+  toggleBotFolder(readBotFolders()[0]!)
+  await setImmediate()
+  expect(foldsBeforeLaterClicks(move).get('team')).toBe(true)
+  snapshotBotFolderHandoff(move, new Set(['team']), ['out'])
+  expect(readBotFolderHandoff(move, readBotFolders()).get('team')).toBe(true)
+  await saveFolders((layout) => ({
+    ...layout,
+    folders: layout.folders.map((f) => (f.id === 'team' ? { ...f, keys: ['local/other'] } : f))
+  }))
+  expect(foldsBeforeLaterClicks(move).has('team')).toBe(false)
+  expect(readBotFolderHandoff(move, readBotFolders()).has('team')).toBe(false)
+})
+
+it('distinguishes moves before a close, during it and after a reveal across unrelated clicks', async () => {
+  let now = 110
+  vi.stubGlobal('performance', { timeOrigin: 0, now: () => now })
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({
+      folders: [
+        { id: 'team', name: 'Team', keys: ['local/here'] },
+        { id: 'other', name: 'Other', keys: ['local/elsewhere'] }
+      ]
+    })
+  )
+  toggleBotFolder(readBotFolders()[0]!)
+  await setImmediate()
+  expect(readBotFolders()[0]?.folded).toBe(true)
+  now = 120
+  unfoldBotFolder('local/here', () => true)
+  await setImmediate()
+  expect(readBotFolders()[0]?.folded).toBe(false)
+  for (let i = 0; i < 32; i++) {
+    now++
+    toggleBotFolder(readBotFolders()[1]!)
+    await setImmediate()
+  }
+  const atMove = (id: string) =>
+    foldsBeforeLaterClicks(id).get('team') ?? readBotFolders()[0]?.folded
+  expect(atMove('delayed:1:100')).toBe(false)
+  expect(atMove('delayed:2:115')).toBe(true)
+  expect(atMove('delayed:3:125')).toBe(false)
+})
+
 it('keeps the tree, manual slots and direct members after an older client saves a fold', async () => {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
   Object.defineProperty(navigator, 'locks', {

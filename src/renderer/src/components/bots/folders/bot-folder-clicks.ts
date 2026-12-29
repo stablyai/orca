@@ -16,7 +16,6 @@ type Click = {
   saved?: boolean
 }
 
-let nonClickFolds = new Map<string, number>()
 const active = new Set<Click>()
 const finished: Click[] = []
 const reversals = new WeakMap<object, { sharedAt?: number; sentAt?: number }>()
@@ -156,7 +155,6 @@ export function finishFolderClick(click: Click, saved: boolean): void {
 }
 
 export function clearFolderClicks(): void {
-  nonClickFolds.clear()
   active.clear()
   finished.length = 0
 }
@@ -262,19 +260,13 @@ export function settleFolderClicks(
 export type FoldCommit = {
   folders: readonly BotFolder[]
   history: readonly SavedClick[]
-  committedAt: number
 }
 
 // Keep the first saved transition on an existing departure even after the layout history rolls over.
 export function rememberSavedFolds(
   entries: readonly Departure[],
-  { folders, history, committedAt }: FoldCommit
+  { folders, history }: FoldCommit
 ): Finished[] {
-  nonClickFolds = new Map(
-    history.flatMap(([id, at]) =>
-      at === committedAt || nonClickFolds.get(id) === at ? [[id, at] as const] : []
-    )
-  )
   let branch: ReturnType<typeof branchReader> | undefined
   return settleDepartures(entries, (entry) => {
     const untouched = untouchedFolders.get(entry)
@@ -295,41 +287,57 @@ export function rememberSavedFolds(
 
 type SavedClick = [id: string, clickedAt: number, before: boolean]
 
-// A click and its prior value travel with the same successful layout write, even without the journal.
+function validClick(item: unknown): item is SavedClick {
+  return (
+    Array.isArray(item) &&
+    item.length === 3 &&
+    typeof item[0] === 'string' &&
+    Number.isFinite(item[1]) &&
+    typeof item[2] === 'boolean'
+  )
+}
+
 export function savedClicks(raw: string | null): SavedClick[] {
   if (!raw?.includes('"recentFolds"')) {
     return []
   }
-  const { recentFolds }: { recentFolds?: unknown } = JSON.parse(raw)
-  return Array.isArray(recentFolds)
-    ? recentFolds
-        .slice(-recentCompletions)
-        .filter(
-          (item): item is SavedClick =>
-            Array.isArray(item) &&
-            item.length === 3 &&
-            typeof item[0] === 'string' &&
-            Number.isFinite(item[1]) &&
-            typeof item[2] === 'boolean'
-        )
-    : []
+  const { recentFolds, folders }: { recentFolds?: unknown; folders?: unknown } = JSON.parse(raw)
+  if (!Array.isArray(recentFolds)) {
+    return []
+  }
+  const changes: SavedClick[] = []
+  if (Array.isArray(folders)) {
+    for (const folder of folders) {
+      const prior: unknown = folder?.priorFold
+      if (Array.isArray(prior) && (prior.length === 2 || prior.length === 3)) {
+        const item = [folder.id, prior[0], prior[1]]
+        if (validClick(item)) {
+          // The previous fold was effective from the preceding transition until this one.
+          if (Number.isFinite(prior[2])) {
+            changes.push([item[0], prior[2], !item[2]])
+          }
+          changes.push(item)
+        }
+      }
+    }
+  }
+  return changes.concat(recentFolds.slice(-recentCompletions).filter(validClick))
 }
 
-// Reserve room for recent clicks as well as the last reveal or arrival in each folder.
-function recentChanges(changes: SavedClick[]): SavedClick[] {
+// A move may reach both windows after unrelated folders have displaced this folder's last change.
+function storeChanges(next: FolderLayout, changes: SavedClick[]) {
   if (changes.length <= recentCompletions) {
-    return changes
+    return { ...next, recentFolds: changes }
   }
-  const newest = changes.toReversed()
-  const anchors = newest.filter(([id, at]) => nonClickFolds.get(id) === at)
-  const keep = new Set(newest.slice(0, recentCompletions / 2))
-  for (const change of [...anchors, ...newest]) {
-    if (keep.size === recentCompletions) {
-      break
-    }
-    keep.add(change)
+  const prior = new Map<string, [until: number, folded: boolean, since?: number]>()
+  for (const [id, at, folded] of changes.slice(0, -recentCompletions)) {
+    const previous = prior.get(id)
+    prior.set(id, previous ? [at, folded, previous[0]] : [at, folded])
   }
-  return changes.filter((change) => keep.has(change))
+  const folders = next.folders.map((folder) =>
+    prior.has(folder.id) ? { ...folder, priorFold: prior.get(folder.id) } : folder
+  )
+  return { ...next, folders, recentFolds: changes.slice(-recentCompletions) }
 }
 
 // A click is visible immediately. Arrivals and reveals take effect only under the lock.
@@ -370,5 +378,5 @@ export function withFoldHistory(
     }
     recentFolds = recentFolds.filter(([id]) => unchanged.has(id))
   }
-  return recentFolds.length ? { ...next, recentFolds: recentChanges(recentFolds) } : next
+  return storeChanges(next, recentFolds)
 }
