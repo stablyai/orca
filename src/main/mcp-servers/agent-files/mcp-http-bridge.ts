@@ -1,7 +1,7 @@
 import type { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
-import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-antigravity-schema'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { normalizeMcpToolsListResult } from '#shared/mcp-servers/mcp-antigravity-schema'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   cancelledRequestId,
   createHttpTransport,
@@ -38,9 +38,8 @@ export class HttpBridge {
   private initialized = false
   private readonly pending = new Map<
     string | number,
-    { upstream: UpstreamTransport; normalize: boolean }
+    { upstream: UpstreamTransport | null; sending: JSONRPCMessage | null; normalize: boolean }
   >()
-  private readonly sending = new Set<string | number>()
   /** Sessions being ended on their server; shutdown waits for them. */
   private readonly ending = new Map<UpstreamTransport, Promise<void>>()
   /** Replayed handshakes still being sent: a session has no id to end until the server answers. */
@@ -153,7 +152,7 @@ export class HttpBridge {
 
   private failPendingFor(upstream: UpstreamTransport, error: unknown): void {
     for (const [id, entry] of this.pending) {
-      if (entry.upstream === upstream && !this.sending.has(id)) {
+      if (entry.upstream === upstream && !entry.sending) {
         this.pending.delete(id)
         this.sendError(id, error)
       }
@@ -206,20 +205,18 @@ export class HttpBridge {
       await upstream.send(message)
       return
     }
-    this.pending.set(message.id, {
-      upstream,
-      normalize: this.normalizeForAntigravity && message.method === 'tools/list'
-    })
-    this.sending.add(message.id)
+    const pending = this.pending.get(message.id)
+    // Cancellation can remove the request and the agent can reuse its id during either wait.
+    if (pending?.sending !== message) {
+      return
+    }
+    pending.upstream = upstream
     try {
       await upstream.send(message)
+      pending.sending = null
     } catch (error) {
-      if (this.pending.get(message.id)?.upstream === upstream) {
-        this.pending.delete(message.id)
-      }
+      pending.upstream = null
       throw error
-    } finally {
-      this.sending.delete(message.id)
     }
   }
 
@@ -233,6 +230,13 @@ export class HttpBridge {
     const cancelledId = cancelledRequestId(message)
     if (cancelledId !== null) {
       this.pending.delete(cancelledId)
+    }
+    if (isRequest(message)) {
+      this.pending.set(message.id, {
+        upstream: null,
+        sending: message,
+        normalize: this.normalizeForAntigravity && message.method === 'tools/list'
+      })
     }
     // A message that comes in while the session is being replaced waits for the new one.
     await this.reopening?.catch(() => {})
@@ -283,7 +287,8 @@ export class HttpBridge {
   }
 
   private fail(message: JSONRPCMessage, error: unknown): void {
-    if (isRequest(message)) {
+    if (isRequest(message) && this.pending.get(message.id)?.sending === message) {
+      this.pending.delete(message.id)
       this.sendError(message.id, error)
     }
   }
