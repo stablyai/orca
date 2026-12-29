@@ -1,7 +1,11 @@
 import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { isPaneOwnerRecoveryError, isWslLoginCheckTimeout } from '../errors/terminal-error-display'
+import {
+  isHostIdleStoppedText,
+  isPaneOwnerRecoveryError,
+  isWslLoginCheckTimeout
+} from '../errors/terminal-error-display'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
@@ -131,6 +135,7 @@ export function TerminalPaneLazyOverlays({
     tabSurface.worktreeId,
     visibleTerminalError?.error ?? null
   )
+  const hostStoppedIdle = isHostIdleStoppedText(paneError ?? '')
   // Why an effect: the pane's server lives on its transport, a ref render can't read.
   const [connectTarget, setConnectTarget] = useState<string | null>(null)
   const activePaneId = activePane?.id
@@ -138,12 +143,20 @@ export function TerminalPaneLazyOverlays({
     setConnectTarget(
       paneHostConnectTarget({
         awaitingConnect,
+        hostStoppedIdle,
         ownerEnvironmentId,
         transport:
           activePaneId === undefined ? undefined : paneTransportsRef.current.get(activePaneId)
       })
     )
-  }, [awaitingConnect, ownerEnvironmentId, activePaneId, visibleTerminalError, paneTransportsRef])
+  }, [
+    awaitingConnect,
+    hostStoppedIdle,
+    ownerEnvironmentId,
+    activePaneId,
+    visibleTerminalError,
+    paneTransportsRef
+  ])
   // Its remount rebuilds every split, and a tab in chat view refuses one.
   const offersStartRetry =
     useStartRetryOffered(tabId) &&
@@ -153,6 +166,11 @@ export function TerminalPaneLazyOverlays({
   const connectHost =
     connectTarget !== null
       ? async (): Promise<boolean> => {
+          if (hostStoppedIdle) {
+            // The pane's own wait clears its message and starts it once the host answers.
+            activePane?.terminal.focus()
+            return startWslHostAndReloadProjects(connectTarget)
+          }
           // A connected host's panes retry by themselves (useRetryPanesWhenWslHostReturns).
           const connected = await startWslHostAndReloadProjects(connectTarget)
           if (connected) {
