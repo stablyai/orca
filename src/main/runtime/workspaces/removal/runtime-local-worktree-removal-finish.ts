@@ -31,9 +31,13 @@ import { resolveWorktreeRemovalMetadata } from '../../../workspaces/removal/work
 import { leftoverCheckoutRefusal } from '../../../workspaces/removal/leftover-checkout-refusal'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../../../workspaces/removal/local-orphaned-worktree-cleanup'
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
+import {
+  recordWorktreeDetachedBranch,
+  recordWorktreeTrashPath
+} from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import { CompanionChangesRefusal } from '../task-folder/companion-removal-preflight'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   assertStoredWorktreeCompanionsClean,
@@ -87,7 +91,8 @@ export function finishRuntimeLocalWorktreeRemoval(
             refreshed.path,
             args.force,
             getRepoExecutionHostId(args.repo),
-            args.allowUnverifiedPtyStop
+            args.allowUnverifiedPtyStop,
+            args.keepCompanionChanges
           )
           await beforeCheckoutDelete?.()
         },
@@ -123,6 +128,10 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           ...(!args.deleteBranch ? { deleteBranch: args.deleteBranch } : {}),
           ...(args.verifiedMergedBranch ? { verifiedMergedBranch: args.verifiedMergedBranch } : {}),
           knownRemovedWorktree: refreshed,
+          onDetachedCleanupError: async (result) => {
+            removalResult = result
+            await recordWorktreeDetachedBranch(args.target.id, result.preservedBranch)
+          },
           ...localOptions,
           ...markerOptions,
           ...(checkoutDeleteSignal ? { checkoutDeleteSignal } : {}),
@@ -131,8 +140,12 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         refreshed.head
       )
     } catch (error) {
-      // A refused identity check deleted nothing; recovery must not delete someone else's folder.
-      if (error instanceof CheckoutIdentityRefusal || native) {
+      // A refused check deleted nothing; recovery must not delete the folder anyway.
+      if (
+        error instanceof CheckoutIdentityRefusal ||
+        (args.keepCompanionChanges && error instanceof CompanionChangesRefusal) ||
+        native
+      ) {
         throw error
       }
       const leftoverRefusal = args.force
@@ -178,7 +191,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           : {})
       })
       if (recovered) {
-        removalResult = recovered
+        removalResult ??= recovered
         registration = await checkReplacedAfterTrash()
         completed = true
       } else if (isOrphanedWorktreeError(error)) {
@@ -197,18 +210,19 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           () => {}
         )
         registration = await checkReplacedAfterTrash()
-        if (registration === 'absent') {
+        if (registration === 'absent' && !removalResult) {
           await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
             discardSubmoduleWork: args.allowUnverifiedPtyStop,
+            keepCompanionChanges: args.keepCompanionChanges,
             force: args.force,
             deleteBranch: args.deleteBranch,
             hostId: getRepoExecutionHostId(repo)
           })
           await cleanupRemovedWorktreePushTarget(args)
           await args.finishRemoval(undefined, false, refreshed.head)
+          completed = true
+          return worktreeRemovalOutcome(undefined, registration)
         }
-        completed = true
-        return worktreeRemovalOutcome(undefined, registration)
       } else {
         throw new Error(formatWorktreeRemovalError(error, canonicalPath, args.force))
       }
@@ -217,6 +231,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
     if (registration === 'absent') {
       await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
         discardSubmoduleWork: args.allowUnverifiedPtyStop,
+        keepCompanionChanges: args.keepCompanionChanges,
         force: args.force,
         deleteBranch: args.deleteBranch,
         hostId: getRepoExecutionHostId(repo)

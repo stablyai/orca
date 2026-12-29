@@ -1,13 +1,50 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { runProcess } from '@orca/process-host'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
-import { parseSshGOutput } from '../config/ssh-g-config-resolution'
+import { parseSshGOutput, SSH_G_STDIO } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveSshEndpoint } from '../connection/ssh-connect-config'
 import { SshConnectionStore } from '../targets/ssh-connection-store'
 import { buildSshArgs } from './system-ssh-args'
+import { findSystemSsh } from './system-ssh-binary'
+
+it('keeps ProxyJump without letting a configured RemoteCommand block the probe', async (ctx) => {
+  const ssh = findSystemSsh()
+  if (!ssh) {
+    return ctx.skip('OpenSSH is unavailable')
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-args-'))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const configFile = join(dir, 'ssh_config')
+  writeFileSync(
+    configFile,
+    'Host prod\n  ProxyJump bastion\n  RequestTTY yes\n  RemoteCommand tmux new-session -A -s work\n'
+  )
+  const args = buildSshArgs(
+    {
+      id: 'prod',
+      label: 'prod',
+      source: 'ssh-config',
+      configHost: 'prod',
+      host: 'prod',
+      port: 22,
+      username: 'me'
+    },
+    { configFile }
+  )
+  const result = await runProcess({
+    program: ssh,
+    args: ['-G', ...args, 'echo ORCA-SYSTEM-SSH-OK'],
+    stdio: SSH_G_STDIO,
+    timeoutMs: 3000
+  })
+  expect(result.code, result.stderr).toBe(0)
+  expect(result.stdout).toMatch(/^requesttty (?:no|false)$/m)
+  expect(parseSshGOutput(result.stdout).proxyJump).toBe('bastion')
+})
 
 it('keeps alias routing until the user edits the host or port', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-args-'))

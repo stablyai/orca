@@ -1,5 +1,6 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
-import { disposeWebgl, isPaneAwaitingWebglAddon } from './pane-webgl-renderer'
+import { isPaneAwaitingWebglAddon } from './pane-webgl-pending'
+import { disposeWebgl } from './pane-webgl-renderer'
 import { frameEvictionOrder, type GetFrameState } from './terminal-webgl-sync-frame-scan'
 
 /** Identity of the surface whose hidden panes are retained; compared by reference only. */

@@ -219,7 +219,7 @@ export function useAgentMenuObservation(
     includeChatOnlyInstalled: options?.includeChatOnlyInstalled,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
-  const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)
+  const { acquisitionKey, contextKey, hostKey } = agentMenuContextKeys(workspace, launchCwd, facts)
   const model: NewTabAgentMenuModel = loading
     ? {
         state: 'loading',
@@ -238,6 +238,7 @@ export function useAgentMenuObservation(
           pairingRevision: facts.pairingRevision,
           runtimeId: facts.runtimeId,
           settings,
+          settingsInherited: hostPreferences.inherited,
           key: acquisitionKey
         }
       }
@@ -251,6 +252,7 @@ export function useAgentMenuObservation(
     preferencesInherited: hostPreferences.inherited,
     detection,
     contextKey,
+    hostKey,
     selectionFor: (
       agent: TuiAgent | null,
       surface?: AgentLaunchSurface,

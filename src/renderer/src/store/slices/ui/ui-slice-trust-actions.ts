@@ -19,14 +19,6 @@ export function createUiTrustActions(set: AppStoreSet, get: AppStoreGet): Partia
         return { setupScriptPromptDismissedRepoIds: next }
       }),
     setupGuideSidebarDismissed: false,
-    setSetupGuideSidebarDismissed: (dismissed) =>
-      set((s) => {
-        if (s.setupGuideSidebarDismissed === dismissed) {
-          return s
-        }
-        window.api.ui.set({ setupGuideSidebarDismissed: dismissed }).catch(console.error)
-        return { setupGuideSidebarDismissed: dismissed }
-      }),
     setupGuideBrowserMilestoneMigrated: true,
     setupGuideBrowserMilestoneLegacyComplete: false,
     markSetupGuideBrowserMilestoneMigrated: (legacyComplete) =>

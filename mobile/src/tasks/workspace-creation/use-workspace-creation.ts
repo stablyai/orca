@@ -1,4 +1,4 @@
-import type { ProjectMetadataLoadingModel } from '../project-board/use-mobile-tasks-project-metadata-loading'
+import type { ItemDetailMetadataEffectsModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
 import { useMobileTasksWorkspaceCreateActions } from './use-mobile-tasks-workspace-create-actions'
 import {
   useMobileTasksWorkspaceCreateProjection,
@@ -11,7 +11,7 @@ import type { WorkspaceCreationState } from './use-workspace-creation-state'
 
 /** What creating a workspace takes from the Tasks screen; nothing else of the screen reaches it. */
 export type WorkspaceCreationScreen = Pick<
-  ProjectMetadataLoadingModel,
+  ItemDetailMetadataEffectsModel,
   | 'client'
   | 'hostCapabilities'
   | 'hostId'
@@ -21,6 +21,9 @@ export type WorkspaceCreationScreen = Pick<
   | 'runtimeTaskSettings'
   | 'setActionItem'
   | 'setError'
+  | 'setMergeMethodTaskItem'
+  | 'setPendingHostedMerge'
+  | 'setPendingHostedStateChange'
   | 'setRuntimeTaskSettings'
   | 'taskStateHydrated'
   | 'tasksSupported'
@@ -28,7 +31,7 @@ export type WorkspaceCreationScreen = Pick<
   | 'workspaceRepos'
 >
 
-export type WorkspaceCreationForm = WorkspaceCreationScreen &
+export type WorkspaceCreationModel = WorkspaceCreationScreen &
   WorkspaceCreationState &
   WorkspaceCreateProjection
 
@@ -38,18 +41,15 @@ export function useWorkspaceCreation(
   state: WorkspaceCreationState
 ) {
   const projection = useMobileTasksWorkspaceCreateProjection({ ...screen, ...state })
-  const form = { ...screen, ...state, ...projection }
-  useMobileTasksWorkspaceSourceEffects(form)
-  const sparse = useMobileTasksWorkspaceSparseActions(form)
-  const ssh = useMobileTasksWorkspaceSshState(form)
-  const { createWorkspace } = useMobileTasksWorkspaceCreateActions({ ...form, ...ssh })
+  const model = { ...screen, ...state, ...projection }
+  useMobileTasksWorkspaceSourceEffects(model)
+  const sparse = useMobileTasksWorkspaceSparseActions(model)
+  const ssh = useMobileTasksWorkspaceSshState(model)
+  const { createWorkspace } = useMobileTasksWorkspaceCreateActions({ ...model, ...ssh })
   return { ...state, ...projection, ...sparse, ...ssh, createWorkspace }
 }
 
 export type WorkspaceCreation = ReturnType<typeof useWorkspaceCreation>
 
 /** What an item needs to offer "Start workspace". */
-export type StartWorkspaceActions = Pick<
-  WorkspaceCreation,
-  'creatingKey' | 'openWorkspaceCreate' | 'setWorkspaceRepoPickerItem'
->
+export type StartWorkspaceActions = Pick<WorkspaceCreation, 'creatingKey' | 'startWorkspaceFor'>

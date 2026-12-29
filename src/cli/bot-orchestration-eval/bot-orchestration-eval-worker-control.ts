@@ -5,7 +5,7 @@ import type { EvalHostState } from '../bot-automation-eval/bot-automation-eval-h
 import type {
   WorkerListResult,
   WorkerShowResult
-} from '../orchestration/workers/worker-view-results'
+} from '#shared/orchestration/workers/orchestration-worker-view-results'
 import type { DispatchStatus } from '../../main/runtime/orchestration/db/orchestration-records'
 import { projectOrchestrationFleetAttention } from '#shared/orchestration/fleet/orchestration-fleet-attention'
 import { resolveFleetWorkerOutcome } from '#shared/orchestration/fleet/orchestration-fleet-outcome-resolution'

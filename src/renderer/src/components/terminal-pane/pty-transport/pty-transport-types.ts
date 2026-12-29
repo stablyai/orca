@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtyCellSize } from '../../../../../shared/terminal/pty/pty-cell-size'
 import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
@@ -78,8 +79,7 @@ export type PtyReplayDataMeta = {
   pendingEscapeTailAnsi?: string
   /** Owner-proven Kitty flags at snapshotSeq; omission remains unknown rather than known zero. */
   kittyKeyboardFlags?: number
-  /** The boundary `kittyKeyboardFlags` describes, recorded as the renderer's
-   *  ordered high-water so a quiet pane can still publish a coherent snapshot. */
+  /** The output seq this image shows the terminal at; absent from hosts that do not number output. */
   snapshotSeq?: number
   alternateScreen?: boolean
   terminalOwner?: 'shell'
@@ -126,6 +126,8 @@ export type PtyConnectResult = TerminalLaunchResult & {
   snapshotKittyKeyboardFlags?: number
   snapshotTerminalOwner?: 'shell'
   snapshotSeq?: number
+  /** Replaces `snapshotSeq` when output beat the reply; absent when main could not place that output. */
+  earlyOutput?: EarlyAttachOutput
   isAlternateScreen?: boolean
   sessionExpired?: boolean
   coldRestore?: TerminalColdRestore
@@ -292,9 +294,13 @@ export type PtyTransport = {
   hasUndeliveredInput?: () => boolean
   /** Input sent now is held and delivered to this pane's terminal once it connects. */
   isHoldingInput?: () => boolean
+  /** Input sent now goes out, even while a reattach still waits for its snapshot to be connected. */
+  takesInput?: () => boolean
   /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
   notifyErrorSurfaceDismissed?: () => void
   getPtyId: () => string | null
+  /** The process behind the PTY id, once its host named it; a reattach can change either one. */
+  getPtyIncarnationId?: () => string | null
   /** A connect (spawn or reattach) is still awaiting its PTY id. */
   isConnectPending?: () => boolean
   getConnectionId?: () => string | null | undefined
