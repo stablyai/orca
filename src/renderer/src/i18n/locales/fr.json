@@ -3146,22 +3146,6 @@
           "terminal": "terminal"
         }
       },
-      "animationOffload": {
-        "copy": "Les indicateurs et pulsations continuent de bouger sans réveiller toute la fenêtre à chaque image. Cela consomme moins de CPU et de batterie pendant que les agents travaillent. Redémarrez pour appliquer.",
-        "killSwitched": "Mises en pause par Orca pour tous les utilisateurs en raison d’un problème connu.",
-        "paused": "Mises en pause pour cette version après des plantages graphiques. Désactivez-les puis réactivez-les pour réessayer.",
-        "active": "Actives dans cette session.",
-        "restartBanner": "Redémarrez Orca pour appliquer la modification.",
-        "restartNow": "Redémarrer maintenant",
-        "title": "Animations natives",
-        "description": "Consomme moins de CPU et de batterie pour les indicateurs et autres animations de chargement.",
-        "kw": {
-          "spinner": "indicateur",
-          "animation": "animation",
-          "battery": "batterie",
-          "cpu": "cpu"
-        }
-      },
       "unifiedSidebar": {
         "title": "Barre latérale unifiée",
         "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
@@ -9116,10 +9100,6 @@
           "openTerminalWarning_other": "{{count}} terminaux ouverts dans ce projet seront fermés.",
           "openTerminalWarning_many": "{{count}} terminaux ouverts dans ce projet seront fermés."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Masquer de la barre latérale",
-          "88d402b71d": "Checklist d'intégration"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Afficher moins",
           "showMore_one": "Afficher {{count}} ligne de plus",
@@ -10416,8 +10396,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Terminez les workflows essentiels qui rendent Orca utile au travail parallèle avec des agents.",
-            "48a9e5ef2d": "Premiers pas",
-            "f3b5ffb2a6": "Masquer la liste"
+            "48a9e5ef2d": "Premiers pas"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} étapes de configuration sur {{value1}} terminées"
@@ -30576,11 +30555,6 @@
       "title": "Redémarrer Orca en mode graphique sécurisé ?",
       "message": "Le processus graphique d'Orca a planté à plusieurs reprises.",
       "detail": "Le mode graphique sécurisé désactive l'accélération matérielle et WebGL pour cette version d'Orca. Les terminaux et le contenu 3D peuvent s'afficher plus lentement. « Continuer l'exécution » ne modifie pas les réglages graphiques."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Redémarrer",
-      "title": "Redémarrer Orca sans les animations natives ?",
-      "detail": "Les animations natives sont expérimentales et peuvent être la cause du problème. Elles restent désactivées au prochain démarrage jusqu’à ce qu’Orca soit mis à jour ou que vous les réactiviez dans les Paramètres."
     }
   },
   "profileState": {
@@ -31477,7 +31451,13 @@
       "autoMovedNoticeSkippedNamed_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} de plus"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} de plus",
+      "autoMovedNoticeChats_one": "Votre chat ouvert est toujours sur cet ordinateur. Vous le trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "showChats_one": "Afficher le chat",
+      "autoMovedNoticeChats_many": "Vos chats ouverts sont toujours sur cet ordinateur. Vous les trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "showChats_many": "Afficher les chats",
+      "autoMovedNoticeChats_other": "Vos chats ouverts sont toujours sur cet ordinateur. Vous les trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "showChats_other": "Afficher les chats"
     },
     "bridgePrompt": {
       "label": "Déplacer les projets vers l'hôte {{distro}}",
@@ -34993,7 +34973,8 @@
         "settingUp": "Configuration en cours",
         "reconnectAccount": "Reconnecter {{email}}",
         "chooseAccounts": "Choisir des comptes…",
-        "accounts": "Comptes"
+        "accounts": "Comptes",
+        "whoNoteOwner": "Toute personne autorisée à solliciter {{name}} peut lui faire consulter et envoyer les e-mails, l’agenda et les fichiers de {{owner}}."
       },
       "copied": "Copié. Envoyez-le à votre administrateur Google.",
       "share": {
@@ -36679,6 +36660,11 @@
         "ask": "Demandez à {{owner}} de se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams.",
         "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams."
       }
+    },
+    "member": {
+      "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
+      "adminOnly": "Seul un administrateur peut faire cela.",
+      "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra."
     }
   },
   "plugins": {

@@ -92,6 +92,7 @@ export function HomeMoreSheet({
           active={active}
           bottomInset={bottomInset}
           badges={badges}
+          moreOpen={visible}
           onOpen={onOpen}
           onClose={onClose}
         />
@@ -254,9 +255,11 @@ function PreviewTabBar({
   active,
   bottomInset,
   badges,
+  moreOpen,
   onOpen,
   onClose
 }: Pick<SheetProps, 'order' | 'active' | 'bottomInset' | 'badges' | 'onOpen' | 'onClose'> & {
+  moreOpen: boolean
   ref: Ref<PreviewHandle>
 }) {
   const [dragged, setDragged] = useState<readonly HomeDestinationId[] | null>(null)
@@ -267,7 +270,7 @@ function PreviewTabBar({
       active={active}
       bottomInset={bottomInset}
       badges={badges}
-      moreOpen
+      moreOpen={moreOpen}
       onSelect={onOpen}
       onMore={onClose}
     />
