@@ -82,16 +82,28 @@ export class ThreadRecordStore {
 
   /** Under the pane while the thread is open there, else under its own key. */
   saveSnooze(thread: ThreadIdentity, isOpen: boolean, snooze: NewSnooze): void {
-    const store = this.host.requireStore()
     const key = thread.chat || isOpen ? thread.pane : threadKey(thread)
     const above = this.savedSnooze(thread)?.row.revision
+    this.keepOther(key, thread)
+    writeThreadSnooze(this.host.requireStore(), key, snooze, above)
+  }
+
+  /** Under the same revision, so the desktop that set it can still wake it. */
+  copySnooze(from: string, to: string, thread: ThreadIdentity): void {
+    this.keepOther(to, thread)
+    const store = this.host.requireStore()
+    const rows = threadSnoozes(store) ?? {}
+    store.updateUI?.({ threadNotificationSnoozes: { ...rows, [to]: rows[from] ?? 0 } })
+  }
+
+  /** The session before this one in a pane keeps its own snooze. */
+  private keepOther(key: string, thread: ThreadIdentity): void {
+    const store = this.host.requireStore()
     const other = threadSnoozes(store)?.[key]
     if (typeof other === 'object' && !('cleared' in other) && !isSnoozeOf(other, thread)) {
-      // The session before this one in the pane keeps its own snooze.
       const { agent, provider } = other
       writeThreadSnooze(store, threadKey({ ...thread, agent, provider }), other)
     }
-    writeThreadSnooze(store, key, snooze, above)
   }
 
   snoozeState(thread: ThreadIdentity, row: ThreadRow | undefined, now: number): ThreadSnoozeState {

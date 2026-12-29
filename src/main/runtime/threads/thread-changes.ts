@@ -97,7 +97,7 @@ export class ThreadChanges {
     }
     const { thread, row, running, hasTab } = locate(request.id) ?? refuse('thread_missing')
     const turn = threadTurn(row)
-    const before = this.saved(thread, turn)
+    const before = this.saved(thread, row)
     let closed = false
     switch (request.action) {
       case 'done':
@@ -111,7 +111,7 @@ export class ThreadChanges {
         this.endSnooze(thread, row, false)
         closed = await this.closeDone(
           request.id,
-          { thread, before, after: this.saved(thread, turn) },
+          { thread, before, after: this.saved(thread, row) },
           row
         )
         break
@@ -147,7 +147,7 @@ export class ThreadChanges {
         }
         break
     }
-    const change = this.remember({ thread, before, after: this.saved(thread, turn) })
+    const change = this.remember({ thread, before, after: this.saved(thread, row) })
     return { change, ...(closed ? { closed: true } : {}) }
   }
 
@@ -208,31 +208,32 @@ export class ThreadChanges {
     }
     this.changes.delete(token)
     const { thread } = change
-    const turn = threadTurn(this.deps.locate(threadKey(thread))?.row)
-    const before = this.saved(thread, turn)
+    const row = this.deps.locate(threadKey(thread))?.row
+    const before = this.saved(thread, row)
     this.restore(change)
-    return { change: this.remember({ thread, before, after: this.saved(thread, turn) }) }
+    return { change: this.remember({ thread, before, after: this.saved(thread, row) }) }
   }
 
-  private saved(thread: ThreadIdentity, turn: number | undefined): SavedState {
+  private saved(thread: ThreadIdentity, row: ThreadRow | undefined): SavedState {
     const { store } = this.deps
+    const turn = threadTurn(row)
     const record = findThreadRecord(store.records(), thread)
     const held = choiceHolds(record?.choice, turn ?? record?.closed?.turn)
     const choice = held ? record?.choice : undefined
-    const row = store.savedSnooze(thread)?.row
+    const snooze = store.savedSnooze(thread)?.row
     const settledAt =
-      record?.closed && turn === undefined && choice?.state !== 'done'
-        ? closedThreadDoneAt(record, Date.now(), row?.returnedAt)
+      record?.closed && !row && choice?.state !== 'done'
+        ? closedThreadDoneAt(record, Date.now(), snooze?.returnedAt)
         : undefined
     return settledAt === undefined
-      ? { choice, snooze: row }
-      : { choice: { state: 'done', at: settledAt }, settled: true, snooze: row }
+      ? { choice, snooze }
+      : { choice: { state: 'done', at: settledAt }, settled: true, snooze }
   }
 
   /** Nothing was chosen since, and no new turn began. */
   private isLatest({ thread, after }: Change): boolean {
     const row = this.deps.locate(threadKey(thread))?.row
-    const now = this.saved(thread, threadTurn(row))
+    const now = this.saved(thread, row)
     return now.choice?.at === after.choice?.at && now.snooze?.revision === after.snooze?.revision
   }
 

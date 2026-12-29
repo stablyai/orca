@@ -14,6 +14,7 @@ import type { AgentMail } from '../orchestration/mailbox/agent-mail-contract'
 import type { SessionTabClosing } from '../session-lifecycle/close/session-tab-closing-contract'
 import type { TerminalQueries } from '../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
+import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
 import type { RuntimeWorktreeAgentSource } from '../workspaces/process-listing/runtime-worktree-agent-source'
 
@@ -25,7 +26,8 @@ export type Threads = {
     orchestrationByPaneKey:
       | Readonly<Record<string, { parentPaneKey?: string | null }>>
       | null
-      | undefined
+      | undefined,
+    worktrees: readonly Pick<ResolvedWorktree, 'id' | 'orchestrationProvenance'>[]
   ): (source: RuntimeWorktreeAgentSource) => ThreadState | undefined
   listClosed(revision?: string): Promise<ThreadsListResult>
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult>

@@ -238,7 +238,9 @@ export function threadSnoozeState(
     return saved.returnedAt === undefined ? undefined : back(saved.returnedAt, saved.seen)
   }
   if (row) {
-    const news = agentRowNews(row)
+    const said = agentRowNews(row)
+    // A stop is the person's own, or a restart's: only its alert ends a snooze.
+    const news = said.outcome === 'failure' ? said : { ...said, outcome: undefined }
     const baseline = sinceSnoozed(saved, row, news)
     if (!isQuietThreadFinish(baseline, news)) {
       if (hasNewThreadMessage(baseline, news)) {
@@ -274,10 +276,10 @@ function sinceSnoozed(
 }
 
 /**
- * Ends the pane's snooze for good on the person's own message, or on news of its agent that has `stood`, which a
- * later status may no longer show. Answers whether there is news that has yet to stand.
+ * Ends the pane's snooze for good on the person's own message, or on news of its agent that has stood long enough,
+ * which a later status may no longer show. Answers whether there is news that has yet to stand.
  */
-export function endThreadSnoozeOnNews(store: Store, row: ThreadRow, stood = false): boolean {
+export function endThreadSnoozeOnNews(store: Store, row: ThreadRow): boolean {
   const { paneKey, agentType: agent, providerSession } = row
   const saved = threadSnoozes(store)?.[paneKey]
   const now = Date.now()
@@ -289,12 +291,10 @@ export function endThreadSnoozeOnNews(store: Store, row: ThreadRow, stood = fals
   if (!isSnoozeOf(saved, thread) || (saved.provider && !thread.provider)) {
     return false
   }
-  const state = threadSnoozeState(saved, thread, row, now + SNOOZE_NEWS_STANDS_MS)
-  if (state && ('until' in state || state.returnedAt >= saved.until)) {
-    return false
-  }
-  if (state && !stood) {
-    return true
+  const state = threadSnoozeState(saved, thread, row, now)
+  if (state && 'until' in state) {
+    const later = threadSnoozeState(saved, thread, row, now + SNOOZE_NEWS_STANDS_MS)
+    return !!later && 'returnedAt' in later && later.returnedAt < saved.until
   }
   const { revision } = saved
   setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.returnedAt)

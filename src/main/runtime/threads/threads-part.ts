@@ -54,7 +54,12 @@ import type { Threads, ThreadsDeps } from './threads-contract'
 const MAX_TITLE_CHARS = 200
 
 /** At least as loose as any host compares paths; the summary lookup decides. */
-const loosePath = (workspace: string): string => workspace.replaceAll('\\', '/').toLowerCase()
+const loosePath = (workspace: string): string =>
+  workspace
+    .normalize('NFC')
+    .replaceAll('\\', '/')
+    .toLowerCase()
+    .replace('//wsl$/', '//wsl.localhost/')
 
 type NamedRow = Pick<
   AgentStatusIpcPayload,
@@ -106,12 +111,18 @@ export class ThreadsPart implements Threads {
   }
 
   openStates(
-    ...[rowSources, orchestration]: Parameters<Threads['openStates']>
+    ...[rowSources, orchestration, worktrees]: Parameters<Threads['openStates']>
   ): ReturnType<Threads['openStates']> {
     const now = Date.now()
     const running = runningPanes(rowSources.values(), orchestration, now)
+    // A workspace a dispatch made is work of the thread that sent it, as on the desktop.
+    const dispatched = new Set(
+      worktrees.flatMap(({ id, orchestrationProvenance }) => (orchestrationProvenance ? [id] : []))
+    )
     return (source: RuntimeWorktreeAgentSource) =>
-      openThreadState(this.store, source, running.has(source.paneKey), now)
+      dispatched.has(source.worktreeId ?? '')
+        ? undefined
+        : openThreadState(this.store, source, running.has(source.paneKey), now)
   }
 
   agentRowChanged(row: AgentStatusIpcPayload): void {
@@ -123,35 +134,43 @@ export class ThreadsPart implements Threads {
     const saved = this.store.savedSnooze(thread)
     if (saved && saved.key !== row.paneKey && !('cleared' in saved.row)) {
       // Resumed in a new pane, whose alerts it must hold now.
-      this.store.saveSnooze(thread, true, saved.row)
+      this.store.copySnooze(saved.key, row.paneKey, thread)
     }
-    if (this.endSnoozesOnNews(row, false)) {
+    if (this.hasUnsettledNews(row)) {
       this.lookAgain(row.paneKey)
     }
   }
 
-  /** Its own snooze, and that of a thread that started it. Answers whether news has yet to stand. */
-  private endSnoozesOnNews(row: AgentStatusIpcPayload, stood: boolean): boolean {
-    const { host, bots } = this.deps
-    const { store } = host
+  /** Ends its own snooze, and that of a thread that started it, on news. Answers whether some has yet to stand. */
+  private hasUnsettledNews(row: AgentStatusIpcPayload): boolean {
+    const { store } = this.deps.host
     const asks = row.state === 'waiting' || row.state === 'blocked'
     if (!store || !(this.store.hasSnooze(row.paneKey) || (asks && this.store.hasSnoozes()))) {
       return false
     }
     const facts = withChatFacts(row)
-    const waits = endThreadSnoozeOnNews(store, facts, stood)
-    const orchestration = asks ? bots.agentOrchestrationByPaneKey() : undefined
+    const waits = endThreadSnoozeOnNews(store, facts)
+    const orchestration = asks ? this.orchestrationOf(row.paneKey) : undefined
     const rows = threadSnoozes(store)
     const asked = threadsAskedByWorker(facts, orchestration, (pane) => rows?.[pane])
-    if (stood) {
-      for (const { pane, revision } of asked) {
-        setThreadNotificationSnooze(store, { paneKey: pane, revision, snooze: null }, Date.now())
-      }
+    if (asked.length && Date.now() - row.stateStartedAt < SNOOZE_NEWS_STANDS_MS) {
+      return true
     }
-    return waits || (!stood && asked.length > 0)
+    for (const { pane, revision } of asked) {
+      setThreadNotificationSnooze(store, { paneKey: pane, revision, snooze: null }, Date.now())
+    }
+    return waits
   }
 
-  /** News ends a snooze only if it is still there after the wait an alert would give it. */
+  /** The whole map is costly to rebuild, so it is read only for a chat or a terminal known as a worker. */
+  private orchestrationOf(pane: string) {
+    const { agents, bots } = this.deps
+    return chatPaneKeySessionId(pane) || agents.getAgentStatusOrchestrationContextForPaneKey(pane)
+      ? bots.agentOrchestrationByPaneKey()
+      : undefined
+  }
+
+  /** News ends a snooze only once it has stood as long as an alert would wait for it. */
   private lookAgain(pane: string): void {
     if (this.waiting.has(pane)) {
       return
@@ -160,7 +179,7 @@ export class ThreadsPart implements Threads {
       this.waiting.delete(pane)
       const [row] = this.deps.agents.readAgentStatusOfPanes([pane])
       if (row) {
-        this.endSnoozesOnNews(row, true)
+        this.agentRowChanged(row)
       }
     }, SNOOZE_NEWS_STANDS_MS)
     timer.unref()
@@ -214,10 +233,9 @@ export class ThreadsPart implements Threads {
       await import('../workspaces/process-listing/runtime-worktree-ps-summaries')
     const summaries = buildRuntimeWorktreePsSummaries({
       store: host.store,
-      // Only the workspaces these threads name: a phone asks often, and most hosts have hundreds.
-      resolvedWorktrees: worktrees.filter(
-        (worktree) => !worktree.orchestrationProvenance && named.has(loosePath(worktree.id))
-      ),
+      resolvedWorktrees: worktrees.filter((worktree) => !worktree.orchestrationProvenance),
+      // A phone asks often, and most hosts have hundreds of workspaces.
+      lists: (worktreeId) => named.has(loosePath(worktreeId)),
       platformByRepoId
     })
     const summaryOf = createRuntimeWorktreePsSummaryLookup(summaries, () =>
