@@ -1,5 +1,6 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import {
   runtimeHostStatusEntry,
@@ -26,16 +27,19 @@ export function canRestartCodexPane(
   return !status || Boolean(status.capabilities?.includes(LAYOUT_REMOTE_CLIENT_CAPABILITY))
 }
 
-/** At the restart itself: the host's layout stream, which carries the restart, can be down for a while. */
-export function codexRestartWouldOnlyReconnect(
+/** At the restart itself: with the connection down, or the host's layout stream that carries the restart, it would be lost. */
+export function isCodexRestartHostAway(
   ptyId: string,
   tabId: string,
-  worktreeId: string
+  worktreeId: string,
+  statuses: RuntimeStatuses
 ): boolean {
   const environmentId = getRemoteRuntimePtyEnvironmentId(ptyId)
-  return Boolean(
-    environmentId &&
-    isWebTerminalSurfaceTabId(tabId) &&
-    !isRemoteClientLayoutWorkspace(environmentId, worktreeId)
+  if (!environmentId) {
+    return false
+  }
+  return (
+    isRuntimeHostKnownUnreachable(statuses.get(environmentId)?.snapshot) ||
+    (isWebTerminalSurfaceTabId(tabId) && !isRemoteClientLayoutWorkspace(environmentId, worktreeId))
   )
 }
