@@ -108,6 +108,63 @@ it.each([false, true])(
   }
 )
 
+it.each(['arrival', 'queued reveal', 'other folder'])(
+  'preserves a move before a later reveal and click across a %s',
+  async (scenario) => {
+    const arrived = scenario === 'arrival'
+    let now = scenario === 'queued reveal' ? 90 : 110
+    const gate = Promise.withResolvers<void>()
+    vi.stubGlobal('performance', { timeOrigin: 0, now: () => now })
+    vi.stubGlobal('api', { ui: { set: async () => {} } })
+    vi.stubGlobal('navigator', {
+      locks: { request: (_: string, run: () => boolean) => gate.promise.then(run) }
+    })
+    localStorage.setItem(
+      BOT_FOLDER_KEY,
+      JSON.stringify({
+        folders: [
+          { id: 'team', name: 'Team', keys: ['local/out', 'local/here'], folded: !arrived },
+          { id: 'other', name: 'Other', keys: ['local/elsewhere'] }
+        ]
+      })
+    )
+    const move = 'mixed:1:100'
+    const depart = () => snapshotBotFolderHandoff(move, new Set(['team']), ['out'])
+    if (scenario !== 'queued reveal') {
+      depart()
+      gate.resolve()
+    }
+    if (arrived) {
+      await saveFolders((layout) => ({
+        ...layout,
+        folders: layout.folders.map((f) => (f.id === 'team' ? { ...f, folded: true } : f))
+      }))
+    }
+    unfoldBotFolder('local/here', () => true)
+    if (scenario === 'queued reveal') {
+      now = 110
+      gate.resolve()
+    }
+    await setImmediate()
+    expect(readBotFolders()[0]?.folded).toBe(false)
+    if (scenario === 'other folder') {
+      for (let i = 0; i < 40; i++) {
+        toggleBotFolder(readBotFolders()[1]!)
+        await setImmediate()
+      }
+    }
+    now = 120
+    toggleBotFolder(readBotFolders()[0]!)
+    await setImmediate()
+    if (scenario === 'queued reveal') {
+      depart()
+    }
+    expect(readBotFolders()[0]?.folded).toBe(true)
+    expect(readBotFolderHandoff(move, readBotFolders()).get('team')).toBe(!arrived)
+    expect(foldsBeforeLaterClicks(move).get('team')).toBe(!arrived)
+  }
+)
+
 it('keeps the tree, manual slots and direct members after an older client saves a fold', async () => {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
   Object.defineProperty(navigator, 'locks', {

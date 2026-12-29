@@ -1,6 +1,6 @@
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import type { Choice, Departure } from './bot-folder-publication'
-import type { FoldResults } from './bot-folder-settlement'
+import type { Finished, FoldResults } from './bot-folder-settlement'
 import type { BotFolder, FolderLayout } from './bot-sidebar-folders'
 
 export const recentCompletions = 32
@@ -16,6 +16,7 @@ type Click = {
   saved?: boolean
 }
 
+let nonClickFolds = new Map<string, number>()
 const active = new Set<Click>()
 const finished: Click[] = []
 const reversals = new WeakMap<object, { sharedAt?: number; sentAt?: number }>()
@@ -51,7 +52,11 @@ export function botFolderBranch(folders: readonly BotFolder[], id: string): stri
   return branchReader(folders)(id)
 }
 
-export function recordFolderClick(entry: Departure, click: Click, folded: boolean): void {
+export function recordFolderClick(
+  entry: Departure,
+  click: Pick<Click, 'branch' | 'id'>,
+  folded: boolean
+): void {
   entry.settled ??= []
   entry.branches ??= []
   entry.settled.push([click.id, folded])
@@ -151,6 +156,7 @@ export function finishFolderClick(click: Click, saved: boolean): void {
 }
 
 export function clearFolderClicks(): void {
+  nonClickFolds.clear()
   active.clear()
   finished.length = 0
 }
@@ -210,25 +216,81 @@ function preserveEarlierFolds(entry: Departure, clicks: Iterable<Click>): string
   return done
 }
 
-export function settleFolderClicks(
-  entry: Departure,
-  toggles: ReadonlyMap<string, unknown>
-): string[] {
-  const done = preserveEarlierFolds(entry, active)
-  if (entry.manual?.length) {
-    entry.manual = entry.manual.filter((id) => {
-      const writer = writers.get(entry)?.get(id)
-      if (writer ? writer.saved === undefined : toggles.has(id)) {
-        return true
-      }
-      if (writer?.saved !== undefined) {
-        recordFolderClick(entry, writer, writer.saved)
-      }
-      done.push(id)
-      return false
-    })
+function settleDepartures(
+  sent: readonly Departure[],
+  finish: (entry: Departure) => string[]
+): Finished[] {
+  const settled: Finished[] = []
+  for (const entry of sent) {
+    const finished = finish(entry)
+    if (finished.length) {
+      settled.push({
+        transfer: entry.transfer,
+        finished,
+        settled: entry.settled,
+        branches: entry.branches,
+        pending: [...(entry.manual ?? []), ...(entry.handoff?.choices.map(({ id }) => id) ?? [])]
+      })
+    }
   }
-  return done
+  return settled
+}
+
+export function settleFolderClicks(
+  entries: readonly Departure[],
+  toggles: ReadonlyMap<string, unknown>
+): Finished[] {
+  return settleDepartures(entries, (entry) => {
+    const done = preserveEarlierFolds(entry, active)
+    if (entry.manual?.length) {
+      entry.manual = entry.manual.filter((id) => {
+        const writer = writers.get(entry)?.get(id)
+        if (writer ? writer.saved === undefined : toggles.has(id)) {
+          return true
+        }
+        if (writer?.saved !== undefined) {
+          recordFolderClick(entry, writer, writer.saved)
+        }
+        done.push(id)
+        return false
+      })
+    }
+    return done
+  })
+}
+
+export type FoldCommit = {
+  folders: readonly BotFolder[]
+  history: readonly SavedClick[]
+  committedAt: number
+}
+
+// Keep the first saved transition on an existing departure even after the layout history rolls over.
+export function rememberSavedFolds(
+  entries: readonly Departure[],
+  { folders, history, committedAt }: FoldCommit
+): Finished[] {
+  nonClickFolds = new Map(
+    history.flatMap(([id, at]) =>
+      at === committedAt || nonClickFolds.get(id) === at ? [[id, at] as const] : []
+    )
+  )
+  let branch: ReturnType<typeof branchReader> | undefined
+  return settleDepartures(entries, (entry) => {
+    const untouched = untouchedFolders.get(entry)
+    const done: string[] = []
+    if (untouched?.size) {
+      const at = Number(entry.transfer.split(':')[2])
+      for (const [id, changedAt, before] of history) {
+        if (changedAt > at && untouched.delete(id)) {
+          branch ??= branchReader(folders)
+          recordFolderClick(entry, { id, branch: branch(id) }, before)
+          done.push(id)
+        }
+      }
+    }
+    return done
+  })
 }
 
 type SavedClick = [id: string, clickedAt: number, before: boolean]
@@ -253,37 +315,60 @@ export function savedClicks(raw: string | null): SavedClick[] {
     : []
 }
 
-// Fold-only writes preserve membership. Other editors must revalidate just the recorded branches.
+// Reserve room for recent clicks as well as the last reveal or arrival in each folder.
+function recentChanges(changes: SavedClick[]): SavedClick[] {
+  if (changes.length <= recentCompletions) {
+    return changes
+  }
+  const newest = changes.toReversed()
+  const anchors = newest.filter(([id, at]) => nonClickFolds.get(id) === at)
+  const keep = new Set(newest.slice(0, recentCompletions / 2))
+  for (const change of [...anchors, ...newest]) {
+    if (keep.size === recentCompletions) {
+      break
+    }
+    keep.add(change)
+  }
+  return changes.filter((change) => keep.has(change))
+}
+
+// A click is visible immediately. Arrivals and reveals take effect only under the lock.
 export function withFoldHistory(
   raw: string | null,
   before: FolderLayout,
   next: FolderLayout,
-  foldedAt?: number
+  foldedAt?: number,
+  committedAt = performance.timeOrigin + performance.now()
 ): FolderLayout & { recentFolds?: SavedClick[] } {
   let recentFolds = before.folders.length ? savedClicks(raw) : []
-  if (foldedAt === undefined && !recentFolds.length) {
+  const previous = new Map(before.folders.map(({ id, folded }) => [id, folded]))
+  const changedAt = foldedAt ?? committedAt
+  for (const { id, folded } of next.folders) {
+    const prior = previous.get(id)
+    if (prior !== undefined && prior !== folded) {
+      recentFolds.push([id, changedAt, prior])
+    }
+  }
+  if (!recentFolds.length) {
     return next
   }
-  const previous = new Map(before.folders.map(({ id, folded }) => [id, folded]))
-  if (foldedAt !== undefined) {
-    for (const { id, folded } of next.folders) {
-      const prior = previous.get(id)
-      if (prior !== undefined && prior !== folded) {
-        recentFolds.push([id, foldedAt, prior])
-      }
-    }
-    recentFolds = recentFolds.slice(-recentCompletions)
-  } else if (next !== before) {
-    const saved = new Map(next.folders.map(({ id, folded }) => [id, folded]))
+  if (
+    foldedAt === undefined &&
+    (before.folders.length !== next.folders.length ||
+      next.folders.some(
+        ({ id, keys }, i) => before.folders[i]?.id !== id || before.folders[i]?.keys !== keys
+      ))
+  ) {
+    const saved = new Set(next.folders.map(({ id }) => id))
     const original = branchReader(before.folders)
     const current = branchReader(next.folders)
     const unchanged = new Set(recentFolds.map(([id]) => id))
     for (const id of unchanged) {
-      if (!saved.has(id) || previous.get(id) !== saved.get(id) || original(id) !== current(id)) {
+      if (!saved.has(id) || original(id) !== current(id)) {
         unchanged.delete(id)
       }
     }
     recentFolds = recentFolds.filter(([id]) => unchanged.has(id))
   }
-  return recentFolds.length ? { ...next, recentFolds } : next
+  return recentFolds.length ? { ...next, recentFolds: recentChanges(recentFolds) } : next
 }
