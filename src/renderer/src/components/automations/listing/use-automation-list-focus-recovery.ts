@@ -31,6 +31,7 @@ export function useAutomationListFocusRecovery({
   fallbackRef
 }: AutomationListFocusRecoveryOptions): void {
   const focusedRowKeyRef = useRef<string | null>(null)
+  const focusedElementRef = useRef<HTMLElement | null>(null)
   const previousRowKeysRef = useRef<readonly string[]>(rowKeys)
 
   // Watch document focus so leaving the list clears its memory even though the container receives no event.
@@ -40,15 +41,38 @@ export function useAutomationListFocusRecovery({
       const target = event.target
       if (!container || !(target instanceof HTMLElement) || !container.contains(target)) {
         focusedRowKeyRef.current = null
+        focusedElementRef.current = null
         return
       }
+      focusedElementRef.current = target
       focusedRowKeyRef.current =
         target
           .closest(`[${AUTOMATION_ROW_ID_ATTRIBUTE}]`)
           ?.getAttribute(AUTOMATION_ROW_ID_ATTRIBUTE) ?? null
     }
+    const onFocusOut = (event: FocusEvent): void => {
+      const target = event.target
+      if (target !== focusedElementRef.current || !(target instanceof HTMLElement)) {
+        return
+      }
+      queueMicrotask(() => {
+        // Still mounted but no longer focused means the user blurred it (e.g. clicked empty space), not a refresh.
+        if (
+          focusedElementRef.current === target &&
+          target.isConnected &&
+          document.activeElement !== target
+        ) {
+          focusedRowKeyRef.current = null
+          focusedElementRef.current = null
+        }
+      })
+    }
     document.addEventListener('focusin', onFocusIn)
-    return () => document.removeEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+    }
   }, [containerRef])
 
   useEffect(() => {
@@ -65,12 +89,14 @@ export function useAutomationListFocusRecovery({
     const target = resolveAutomationListFocusRecovery({
       previousRowKeys,
       nextRowKeys: rowKeys,
-      focusedRowKey: focusedRowKeyRef.current
+      focusedRowKey: focusedRowKeyRef.current,
+      focusedElementRemoved: focusedElementRef.current?.isConnected === false
     })
     if (!target) {
       return
     }
     focusedRowKeyRef.current = null
+    focusedElementRef.current = null
     if (target.kind === 'row' && focusRow(container, target.rowKey)) {
       return
     }
