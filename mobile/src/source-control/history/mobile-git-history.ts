@@ -32,13 +32,6 @@ export function toMobileCommitRow(item: MobileGitHistoryItem, t: Translate): Mob
   }
 }
 
-export function mapMobileCommitRows(
-  result: MobileGitHistoryResult,
-  t: Translate
-): MobileCommitRow[] {
-  return result.items.map((item) => toMobileCommitRow(item, t))
-}
-
 export type MobileGitHistoryPageRequest = {
   // Null lists HEAD's whole history, as hosts without a base do.
   baseRef: string | null

@@ -19,6 +19,8 @@ export type AgentSessionModelOption = {
   levelVariants?: true
   /** Additional structured-chat choices; never CLI effort arguments. Older hosts omit this. */
   chatEfforts?: AgentSessionOptionChoice[]
+  /** The CLI that will run keeps the chosen level under Ultracode; absent, Ultracode replaces it. */
+  ultracodeAtAnyLevel?: true
   /** Provider catalog fact. Absent means the host could not determine support. */
   supportsFastMode?: boolean
   /** Whether this model runs Fast until the person picks; absent is off. */
