@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import {
   recoverableOrchestrationArgs,
   resolveOrchestrationCliExecutable
@@ -34,11 +35,11 @@ function readCapabilities(value: unknown): string[] | null {
 
 export async function createFolderWorkspaceIdempotently(args: {
   client: RuntimeClient
-  params: Record<string, unknown>
+  params: RpcSendParams<'folderWorkspace.create'>
   resolvedProjectGroupId: string
   rawArgs?: readonly string[]
   retryRequestId?: string
-}): Promise<RuntimeRpcSuccess<FolderWorkspaceCreateResult>> {
+}): Promise<RuntimeRpcSuccess<RpcResultByMethod['folderWorkspace.create']>> {
   const requestId = args.retryRequestId ?? randomUUID()
   const params = {
     ...args.params,
@@ -72,7 +73,7 @@ export async function createFolderWorkspaceIdempotently(args: {
       }
     : undefined
   return args.client
-    .call<FolderWorkspaceCreateResult>('folderWorkspace.create', params, { requestSelection })
+    .call('folderWorkspace.create', params, { requestSelection })
     .catch((error: unknown) => {
       if (!dispatched) {
         throw error
