@@ -12,7 +12,10 @@ import {
 } from './bot-open-routing'
 
 vi.mock('electron', () => ({ app: {} }))
-vi.mock('../app-window-routing', () => ({ ownerOf: vi.fn(() => 'main') }))
+vi.mock('../app-window-routing', () => ({
+  ownerOf: vi.fn(() => 'main'),
+  ownerOfTab: () => 'popout'
+}))
 vi.mock('../activation/focus-existing-window', () => ({ safelyRevealWindow: vi.fn() }))
 const request = {
   hostId: 'local',
@@ -125,5 +128,22 @@ it('keeps independent pending URLs for different owners', async () => {
     expect(consumePendingBotOpen(owner.webContents)).toEqual(request)
   } finally {
     secondary.emit('closed')
+  }
+})
+
+it('rejects a second review in a busy pop-out without revealing home', async () => {
+  const popout = makeWindow(2)
+  registerAppWindow(popout, { kind: 'tab', windowKey: 'popout', restore: 'none' })
+  try {
+    const target = { kind: 'chat', sessionId: 'session' } as const
+    const review = { ...request, target, reviewId: 'first' }
+    expect(await routeBotOpenInMain(review)).toBe(true)
+    const reveal = vi.mocked(safelyRevealWindow).mockClear()
+    expect(await routeBotOpenInMain({ ...review, reviewId: 'second' })).toBe(false)
+    expect(reveal).not.toHaveBeenCalledWith(owner)
+    expect(consumePendingBotOpen(owner.webContents)).toBeNull()
+    expect(consumePendingBotOpen(popout.webContents)).toEqual(review)
+  } finally {
+    popout.emit('closed')
   }
 })

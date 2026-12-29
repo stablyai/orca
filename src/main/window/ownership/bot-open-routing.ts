@@ -96,7 +96,7 @@ async function deliverBotOpenToOwner(
     readonly focus: boolean
     readonly beforeOpen?: (window: BrowserWindow) => void
   }
-): Promise<boolean> {
+): Promise<boolean | 'busy'> {
   const resolved = await resolveOwnerWindow(
     ownerKey,
     request.target.kind === 'web' && request.target.background
@@ -112,7 +112,7 @@ async function deliverBotOpenToOwner(
   const pending = pendingByWebContentsId.get(webContentsId)
   const hasPending = pending && Date.now() <= pending.until
   if (hasPending && !isDeepStrictEqual(pending.request, request)) {
-    return false
+    return 'busy'
   }
   if (options.focus) {
     if (process.platform === 'darwin' && !isBackgroundLaunch()) {
@@ -149,7 +149,7 @@ async function routePoppedOutChatTab(
   homeIdentity: ReturnType<typeof workspaceIdentityOf>,
   homeOwnerKey: string,
   request: BotOpenRequest
-): Promise<boolean> {
+): Promise<boolean | 'busy'> {
   if (request.target.kind !== 'chat') {
     return false
   }
@@ -181,19 +181,20 @@ export async function routeBotOpenInMain(
   const homeIdentity = workspaceIdentityOf(request.hostId, request.homeWorkspaceKey)
   const homeOwnerKey = ownerOf(homeIdentity)
 
-  if (
-    request.target.kind === 'chat' &&
-    (await routePoppedOutChatTab(homeIdentity, homeOwnerKey, request))
-  ) {
-    return true
+  if (request.target.kind === 'chat') {
+    const tabResult = await routePoppedOutChatTab(homeIdentity, homeOwnerKey, request)
+    if (tabResult !== false) {
+      return tabResult === true
+    }
   }
 
   // The new owner may already have moved on while the previous window was reading the folder.
   const forwarded = request.target.kind === 'item' && request.target.forwardedClickAt !== undefined
-  return await deliverBotOpenToOwner(homeOwnerKey, request, {
+  const delivered = await deliverBotOpenToOwner(homeOwnerKey, request, {
     focus: !forwarded && (request.target.kind !== 'web' || !request.target.background),
     beforeOpen
   })
+  return delivered === true
 }
 
 export function registerBotOpenRoutingIpc(
