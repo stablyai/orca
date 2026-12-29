@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, expect, it, onTestFinished } from 'vitest'
@@ -15,14 +15,20 @@ import { recordConfiguredDefault } from './agent-model-catalog-workspace'
 import { workspaceMayOverrideDefaultModel } from './agent-project-model-override'
 
 it('recognizes account settings when a Droid chat starts in the account home', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'orca-droid-home-'))
-  onTestFinished(() => rm(home, { recursive: true, force: true }))
-  await mkdir(join(home, '.factory'))
+  const root = await mkdtemp(join(tmpdir(), 'orca-droid-home-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const home = join(root, 'account')
+  const alias = join(root, 'alias')
+  await mkdir(join(home, '.factory'), { recursive: true })
+  await symlink(home, alias, 'junction')
   await writeFile(join(home, '.factory', 'settings.json'), '{"model":"account"}')
   const input = { agent: 'droid', workspacePath: home, accountHomePath: home }
+  const viaAlias = { ...input, workspacePath: alias }
   expect(await workspaceMayOverrideDefaultModel(input)).toBe(false)
+  expect(await workspaceMayOverrideDefaultModel(viaAlias)).toBe(false)
   await writeFile(join(home, '.factory', 'settings.local.json'), '{"model":"project"}')
   expect(await workspaceMayOverrideDefaultModel(input)).toBe(true)
+  expect(await workspaceMayOverrideDefaultModel(viaAlias)).toBe(true)
 })
 
 it('restores the Droid account default from a saved catalog without adopting project choices', async () => {

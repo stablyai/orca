@@ -3,7 +3,11 @@ import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { checkDroidSettings, readDroidSettings } from './agent-model-catalog-droid-settings'
+import {
+  checkDroidSettings,
+  readDroidSettings,
+  statDroidPath
+} from './agent-model-catalog-droid-settings'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -22,21 +26,15 @@ import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesyste
 
 // Project model/effort settings invalidate the account default without resolving a replacement.
 
-async function exists(path: string): Promise<boolean> {
-  try {
-    await stat(path)
-    return true
-  } catch {
-    return false
-  }
-}
-
 async function isProjectRoot(dir: string, signal?: AbortSignal): Promise<boolean> {
   const git = join(dir, '.git')
+  const inspect = (path: string) => (signal ? statDroidPath(path, signal) : stat(path))
   try {
-    const entry = await stat(git)
-    signal?.throwIfAborted()
-    return entry.isFile() || (await exists(join(git, 'HEAD')))
+    if ((await inspect(git)).isFile()) {
+      return true
+    }
+    await inspect(join(git, 'HEAD'))
+    return true
   } catch {
     return false
   }
@@ -250,6 +248,12 @@ export async function dshCatalogFolder(workspacePath?: string): Promise<string> 
   ).catch(() => source)
 }
 
+async function isDroidHomeAlias(dir: string, home: string, signal: AbortSignal): Promise<boolean> {
+  const entry = await statDroidPath(dir, signal)
+  const account = await statDroidPath(home, signal)
+  return entry.ino !== 0n && entry.dev === account.dev && entry.ino === account.ino
+}
+
 export async function workspaceMayOverrideDefaultModel(input: {
   agent: string
   workspacePath: string
@@ -268,31 +272,34 @@ export async function workspaceMayOverrideDefaultModel(input: {
     return true
   }
   if (input.agent === 'droid') {
-    return checkDroidSettings(
-      input.workspacePath,
-      async (signal) => {
-        const home = input.accountHomePath ? resolve(input.accountHomePath) : null
-        for (const dir of await projectConfigDirectories(input.workspacePath, signal)) {
-          for (const file of layers.files) {
-            if (dir === home && file.path === '.factory/settings.json') {
+    return checkDroidSettings(async (signal) => {
+      const home = input.accountHomePath ? resolve(input.accountHomePath) : null
+      for (const dir of await projectConfigDirectories(input.workspacePath, signal)) {
+        for (const file of layers.files) {
+          const accountFile = file.path === '.factory/settings.json'
+          if (accountFile && dir === home) {
+            continue
+          }
+          let text: string
+          try {
+            text = await readDroidSettings(join(dir, file.path), signal)
+          } catch (error) {
+            if (isDefinitiveAbsence(error)) {
               continue
             }
-            try {
-              const text = await readDroidSettings(join(dir, file.path), signal)
-              if (file.mayPickModel(text)) {
-                return true
-              }
-            } catch (error) {
-              if (!isDefinitiveAbsence(error)) {
-                return true
-              }
-            }
+            return true
           }
+          if (!file.mayPickModel(text)) {
+            continue
+          }
+          if (accountFile && home && (await isDroidHomeAlias(dir, home, signal))) {
+            continue
+          }
+          return true
         }
-        return false
-      },
-      true
-    )
+      }
+      return false
+    }, true)
   }
   const dirs = layers.wholeAncestry
     ? ancestry(input.workspacePath)
