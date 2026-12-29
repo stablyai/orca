@@ -1,6 +1,6 @@
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
 
@@ -21,9 +21,9 @@ export function RuntimeDefaultHostFallback({
   onUseThisComputer
 }: RuntimeDefaultHostFallbackProps): React.JSX.Element | null {
   const t = useTranslate()
-  const savedEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const savedEnvironments = useAppStoreKey('runtimeEnvironments')
   // Before the catalog loads every saved id looks missing; say nothing until it settles.
-  const catalogHydrated = useAppStore((state) => state.runtimeEnvironmentCatalogHydrated)
+  const catalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
   if (
     !catalogHydrated ||
     activeValue === LOCAL_RUNTIME_VALUE ||

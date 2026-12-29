@@ -1,4 +1,5 @@
 import { StructuredAgentArgumentsError } from '../../../native-chat/agent-launch/structured-agent-arguments-error'
+import { expandLeadingHome } from '#shared/shell/command-resolution/node-cli-command-resolution'
 
 /** Flags supplied by the SDK or owned by Orca's structured transport. */
 const OWNED_FLAGS = new Set([
@@ -22,7 +23,9 @@ const OWNED_FLAGS = new Set([
   'permission-prompt-tool',
   'permission-prompts',
   'allowedTools',
+  'allowed-tools',
   'disallowedTools',
+  'disallowed-tools',
   'replay-user-messages',
   'include-partial-messages',
   'setting-sources',
@@ -30,6 +33,14 @@ const OWNED_FLAGS = new Set([
   'system-prompt-file',
   'append-system-prompt',
   'append-system-prompt-file'
+])
+
+const SCALAR_PATH_FLAGS = new Set([
+  'append-subagent-system-prompt-file',
+  'debug-file',
+  'mcp-config',
+  'plugin-dir',
+  'settings'
 ])
 
 const SHORT_FLAGS: Record<string, string> = {
@@ -43,10 +54,15 @@ const SHORT_FLAGS: Record<string, string> = {
 }
 
 /** Keep variadic directory options in the SDK array; scalar extraArgs cannot retain repetitions. */
-export function claudeStructuredLaunchArgs(args: readonly string[]): {
+export function claudeStructuredLaunchArgs(
+  args: readonly string[],
+  homePath: string | undefined
+): {
   extraArgs: Record<string, string | null>
   additionalDirectories: string[]
 } {
+  const expandPath = (value: string) =>
+    value.startsWith('~/') ? expandLeadingHome(value, process.platform, homePath) : value
   const extraArgs: Record<string, string | null> = {}
   const additionalDirectories: string[] = []
   for (let index = 0; index < args.length; index++) {
@@ -73,13 +89,16 @@ export function claudeStructuredLaunchArgs(args: readonly string[]): {
       if (values.length === 0 || values.some((value) => !value)) {
         throw new StructuredAgentArgumentsError('Claude', '--add-dir', 'missingValue')
       }
-      additionalDirectories.push(...values)
+      for (const directory of values) {
+        additionalDirectories.push(expandPath(directory))
+      }
       continue
     }
     if (Object.hasOwn(extraArgs, flag) || values.length > 1) {
       throw new StructuredAgentArgumentsError('Claude', `--${flag}`, 'multipleValues')
     }
-    extraArgs[flag] = values[0] ?? null
+    const value = values[0] ?? null
+    extraArgs[flag] = value && SCALAR_PATH_FLAGS.has(flag) ? expandPath(value) : value
   }
   return { extraArgs, additionalDirectories }
 }

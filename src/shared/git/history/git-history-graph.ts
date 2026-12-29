@@ -1,8 +1,7 @@
 import type { GitHistoryGraphColorId, GitHistoryItem, GitHistoryItemRef } from './git-history-types'
 import {
   GIT_HISTORY_INCOMING_CHANGES_ID,
-  GIT_HISTORY_OUTGOING_CHANGES_ID,
-  addIncomingOutgoingChangesHistoryItems
+  GIT_HISTORY_OUTGOING_CHANGES_ID
 } from './git-history-boundary-rows'
 import {
   GIT_HISTORY_BASE_REF_COLOR,
@@ -48,19 +47,6 @@ function resolveNodeColor(
     inputSwimlanes[circleIndex]?.color ??
     GIT_HISTORY_REF_COLOR
   )
-}
-
-function findLastIndex<T>(items: readonly T[], predicate: (item: T) => boolean): number {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    if (predicate(items[index] as T)) {
-      return index
-    }
-  }
-  return -1
-}
-
-function findLastNodeIndex(nodes: readonly GitHistoryGraphNode[], id: string): number {
-  return findLastIndex(nodes, (node) => node.id === id)
 }
 
 export function getGitHistoryLabelColor(
@@ -192,50 +178,6 @@ export function appendGitHistoryViewModels(
   return viewModels
 }
 
-export function buildGitHistoryViewModels(
-  historyItems: GitHistoryItem[],
-  colorMap = new Map<string, GitHistoryGraphColorId | undefined>(),
-  currentRef?: GitHistoryItemRef,
-  remoteRef?: GitHistoryItemRef,
-  baseRef?: GitHistoryItemRef,
-  addIncomingChanges?: boolean,
-  addOutgoingChanges?: boolean,
-  mergeBase?: string
-): GitHistoryItemViewModel[] {
-  let historyItemsById: Map<string, GitHistoryItem> | undefined
-  const viewModels = appendGitHistoryViewModels(
-    historyItems,
-    { colorIndex: -1, frontier: [] },
-    (id) => {
-      // Linear histories need no index; side-parent lookups retain first-wins ordering.
-      if (!historyItemsById) {
-        historyItemsById = new Map()
-        for (const item of historyItems) {
-          if (!historyItemsById.has(item.id)) {
-            historyItemsById.set(item.id, item)
-          }
-        }
-      }
-      return historyItemsById.get(id)
-    },
-    colorMap,
-    currentRef,
-    remoteRef,
-    baseRef
-  )
-
-  addIncomingOutgoingChangesHistoryItems(
-    viewModels,
-    currentRef,
-    remoteRef,
-    addIncomingChanges,
-    addOutgoingChanges,
-    mergeBase
-  )
-
-  return viewModels
-}
-
 export function getGitHistoryItemColor(viewModel: GitHistoryItemViewModel): GitHistoryGraphColorId {
   return resolveNodeColor(
     viewModel.historyItem.id,
@@ -250,13 +192,6 @@ export function getGitHistoryItemLaneIndex(viewModel: GitHistoryItemViewModel): 
     (node) => node.id === viewModel.historyItem.id
   )
   return inputIndex !== -1 ? inputIndex : viewModel.inputSwimlanes.length
-}
-
-export function getGitHistoryMergeParentLaneIndex(
-  viewModel: GitHistoryItemViewModel,
-  parentId: string
-): number {
-  return findLastNodeIndex(viewModel.outputSwimlanes, parentId)
 }
 
 export function buildDefaultGitHistoryColorMap(input: {

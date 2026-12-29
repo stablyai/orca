@@ -1,6 +1,10 @@
 // Share headless group moves with the runtime. Create each split group with its tab atomically, or empty (workspace-layout-empty-group-commands).
 
-import { canonicalTabGap } from '../client-views/workspace-layout-client-visibility'
+import {
+  canonicalTabGap,
+  type LayoutClientVisibility
+} from '../client-views/workspace-layout-client-visibility'
+import { drawnRatioAnchorsVisible } from '../client-views/workspace-layout-drawn-ratio-anchors'
 import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
 import {
   buildHeadlessTabGroupMove,
@@ -18,7 +22,7 @@ import {
 import type { CommandOf, LayoutContext } from '../workspace-layout-command-types'
 import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 import { withWorkspace } from './workspace-layout-removal'
-import { groupShowsTabFile } from '../editor-tabs/workspace-layout-workspace-move'
+import { groupShowsTabFile } from '../editor-tabs/workspace-layout-group-files'
 import { withGroupSplitRatios } from '../tab-groups/split-ratio-intents'
 
 function sourceGroupOf(workspace: WorkspaceLayout, tabId: string) {
@@ -52,7 +56,7 @@ export function moveTab(
   }
   const order = target.tabOrder.filter((id) => id !== command.tabId)
   const visibleIds = context.visibility
-    ? new Set(workspace.tabs.filter(context.visibility).map((tab) => tab.id))
+    ? new Set(workspace.tabs.filter(context.visibility.tab).map((tab) => tab.id))
     : undefined
   const shown = visibleIds ? order.filter((id) => visibleIds.has(id)) : order
   const index = canonicalTabGap(
@@ -144,7 +148,7 @@ export function splitGroup(
     return refuse('group_not_found')
   }
   if (context.visibility && source.id === command.besideGroupId) {
-    const visibleIds = new Set(workspace.tabs.filter(context.visibility).map((tab) => tab.id))
+    const visibleIds = new Set(workspace.tabs.filter(context.visibility.tab).map((tab) => tab.id))
     if (source.tabOrder.filter((id) => visibleIds.has(id)).length === 1) {
       return refuse('invalid_params')
     }
@@ -198,9 +202,13 @@ function sameGroupsIgnoringRatios(left: TabGroupLayoutNode, right: TabGroupLayou
 
 export function setGroupRatios(
   model: WorkspaceLayoutModel,
-  command: CommandOf<'setGroupRatios'>
+  command: CommandOf<'setGroupRatios'>,
+  visible?: LayoutClientVisibility
 ): Applied {
   const workspace = model.workspaces[command.workspace]!
+  if (command.ratios && !drawnRatioAnchorsVisible(workspace, command.ratios, visible)) {
+    return refuse('group_set_changed')
+  }
   const first = workspace.groups[0]
   const current = workspace.groupLayout ?? (first && { type: 'leaf' as const, groupId: first.id })
   const groupLayout = !current

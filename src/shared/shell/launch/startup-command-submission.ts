@@ -1,6 +1,10 @@
 /** Bracketed paste preserves embedded prompt newlines; raw LF can submit an unfinished quote into PS2.
  * Wrap only multiline input to paste-enabled readers, then submit with CR; single-line input keeps the raw path. */
 
+/** Half of macOS MAX_CANON: a single typed line this long survived every canonical-mode write
+ *  measured, and 1 KiB did not. Also the cap on each line of a multi-line one. */
+export const TYPED_STARTUP_LINE_PROMPT_BUDGET_BYTES = 512
+
 const BRACKETED_PASTE_START = '\x1b[200~'
 const BRACKETED_PASTE_END = '\x1b[201~'
 // Enter sends CR; raw-mode LF is Ctrl+J, which users may rebind.

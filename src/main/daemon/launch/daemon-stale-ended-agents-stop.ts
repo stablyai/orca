@@ -1,5 +1,8 @@
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { probeDaemonSocket } from './daemon-launch-paths'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
 import {
   cleanupDaemonForProtocol,
   DAEMON_SELF_SHUTDOWN_WAIT_MS,
@@ -10,38 +13,36 @@ import { getDaemonSocketPath } from './daemon-spawner'
 const ENDPOINT_GONE_RECHECK_MS = 500
 
 /**
- * A probe that times out also reads false, so a daemon slow to answer while it exits can look gone.
- * Gone means absent on two probes 500 ms apart; a probe that throws counts as still up.
+ * Gone means positively refused or missing on two probes 500 ms apart. A timed-out probe reads
+ * 'unknown' and proves nothing, so a daemon slow to answer while it exits is kept.
  */
 async function isEndpointGone(socketPath: string): Promise<boolean> {
-  try {
-    if (await probeDaemonSocket(socketPath)) {
-      return false
-    }
-    await new Promise((resolve) => setTimeout(resolve, ENDPOINT_GONE_RECHECK_MS))
-    return !(await probeDaemonSocket(socketPath))
-  } catch {
+  if (!endpointIsProvenDead(await probeSocketConnect(socketPath))) {
     return false
   }
+  await new Promise((resolve) => setTimeout(resolve, ENDPOINT_GONE_RECHECK_MS))
+  return endpointIsProvenDead(await probeSocketConnect(socketPath))
 }
 
 /**
  * Stops a stale daemon that refused idle retirement yet runs no terminal or agent: its old code
  * can hold ended agents it never settles, so it would never go idle (#57828). Only the daemon the
- * pid record names is stopped. The ended agents' uncollected output is discarded with it; those
- * relays are what keep the daemon from retiring, so the loss is logged with a count, not avoided.
+ * pid record names is stopped, and only once an app has collected everything those agents printed:
+ * unread output, or a daemon that can't say, keeps it for the periodic recheck to try again.
  */
 export async function stopStaleDaemonRunningNothing(
   runtimeDir: string,
-  pidRecord: { pid: number } | null
+  pidRecord: { pid: number } | null,
+  isCanceled?: () => boolean
 ): Promise<boolean> {
-  if (!pidRecord) {
+  if (!pidRecord || isCanceled?.()) {
     return false
   }
   let endedRelayCount: number | undefined
   try {
     const result = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, pidRecord.pid, {
-      unlessRunning: true
+      unlessRunning: true,
+      isCanceled
     })
     if (!result.cleaned) {
       return false
@@ -61,7 +62,7 @@ export async function stopStaleDaemonRunningNothing(
     endedRelayCount = error.endedRelayCount
   }
   console.warn(
-    `[daemon] Stopped stale daemon that ran no terminal or agent; discarded ${endedRelayCount ?? 0} ended agent relay(s) with any uncollected output`
+    `[daemon] Stopped stale daemon that ran no terminal or agent; dropped ${endedRelayCount ?? 0} ended agent relay(s) whose output was already collected`
   )
   return true
 }

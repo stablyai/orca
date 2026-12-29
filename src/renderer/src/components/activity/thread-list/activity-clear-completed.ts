@@ -10,7 +10,14 @@ export type ClearCompletedActivityPlan = {
   cutoffPatch: Record<string, number | null>
   /** Effective prior cutoffs, or null when absent. */
   restorePatch: Record<string, number | null>
+  /** Visible completed threads cleared (cascaded hidden children share the patch without inflating the toast count). */
   clearedThreadCount: number
+}
+
+export type HiddenChildClearScope = {
+  /** Filter-matching threads excluded from visibleThreads solely by child-agent folding. */
+  hiddenCandidates: readonly AgentPaneThread[]
+  parentPaneKeyByChild: ReadonlyMap<string, string>
 }
 
 /** Finished outcomes are clearable only without fresh live work/monitoring/attention. */
@@ -29,29 +36,72 @@ export function planClearCompletedActivity(
     activityClearedAtByPaneKey: Record<string, number>
   },
   now: number = Date.now(),
-  isClearable: (thread: AgentPaneThread) => boolean = isClearableActivityThread
+  isClearable: (thread: AgentPaneThread) => boolean = isClearableActivityThread,
+  hiddenChildren?: HiddenChildClearScope
 ): ClearCompletedActivityPlan {
   const cutoffPatch: Record<string, number | null> = {}
   const restorePatch: Record<string, number | null> = {}
-  let clearedThreadCount = 0
-  for (const thread of threads) {
-    if (!isClearable(thread)) {
-      continue
-    }
-    clearedThreadCount += 1
+  const clearedPaneKeys = new Set<string>()
+  const stampCutoff = (thread: AgentPaneThread): void => {
+    clearedPaneKeys.add(thread.paneKey)
     const previousCutoff =
       readWebChatMark(state, 'activityClearedAtByPaneKey', thread.paneKey) ?? null
     // Stamp at least `now` so clearing an old row ranks as recent under the 500-entry hydration cap.
     cutoffPatch[thread.paneKey] = Math.max(previousCutoff ?? 0, thread.latestTimestamp, now)
     restorePatch[thread.paneKey] = previousCutoff
   }
+
+  for (const thread of threads) {
+    if (isClearable(thread) && !clearedPaneKeys.has(thread.paneKey)) {
+      stampCutoff(thread)
+    }
+  }
+  const clearedThreadCount = clearedPaneKeys.size
+
+  if (clearedThreadCount > 0 && hiddenChildren && hiddenChildren.hiddenCandidates.length > 0) {
+    const childrenByParent = new Map<string, AgentPaneThread[]>()
+    for (const thread of hiddenChildren.hiddenCandidates) {
+      if (clearedPaneKeys.has(thread.paneKey) || !isClearable(thread)) {
+        continue
+      }
+      const parentKey = hiddenChildren.parentPaneKeyByChild.get(thread.paneKey)
+      if (!parentKey) {
+        continue
+      }
+      const siblings = childrenByParent.get(parentKey)
+      if (siblings) {
+        siblings.push(thread)
+      } else {
+        childrenByParent.set(parentKey, [thread])
+      }
+    }
+
+    const pending = [...clearedPaneKeys]
+    for (let i = 0; i < pending.length; i += 1) {
+      const children = childrenByParent.get(pending[i])
+      if (!children) {
+        continue
+      }
+      for (const child of children) {
+        if (!clearedPaneKeys.has(child.paneKey)) {
+          stampCutoff(child)
+          pending.push(child.paneKey)
+        }
+      }
+    }
+  }
+
   return { cutoffPatch, restorePatch, clearedThreadCount }
 }
 
 /** Clear one completed thread immediately; bulk clearing owns the undo toast. */
-export function clearActivityThread(thread: AgentPaneThread): boolean {
+export function clearActivityThread(
+  thread: AgentPaneThread,
+  now?: number,
+  hiddenChildren?: HiddenChildClearScope
+): boolean {
   const state = useAppStore.getState()
-  const plan = planClearCompletedActivity([thread], state)
+  const plan = planClearCompletedActivity([thread], state, now, undefined, hiddenChildren)
   if (plan.clearedThreadCount === 0) {
     return false
   }
@@ -60,9 +110,12 @@ export function clearActivityThread(thread: AgentPaneThread): boolean {
 }
 
 /** Persist per-pane cutoffs; undo restores only cutoffs this action still owns. */
-export function clearCompletedActivity(threads: readonly AgentPaneThread[]): boolean {
+export function clearCompletedActivity(
+  threads: readonly AgentPaneThread[],
+  hiddenChildren?: HiddenChildClearScope
+): boolean {
   const state = useAppStore.getState()
-  const plan = planClearCompletedActivity(threads, state)
+  const plan = planClearCompletedActivity(threads, state, undefined, undefined, hiddenChildren)
   if (plan.clearedThreadCount === 0) {
     return false
   }

@@ -222,14 +222,6 @@ export type SmartSortSources = {
   terminalLayoutsByTabId?: Record<string, TerminalLayoutSnapshot>
 }
 
-/** For stamp-sorted callers: the stamps need no live terminal or agent sources. */
-export const NO_LIVE_SMART_SORT_SOURCES: SmartSortSources = Object.freeze({
-  tabsByWorktree: {},
-  agentStatusByPaneKey: {},
-  runtimePaneTitlesByTabId: {},
-  ptyIdsByTabId: {}
-})
-
 export type WorktreeSortRanking<W extends Worktree> = {
   sorted: W[]
   /** True when this sort found the live signal that latches Smart for the list's lifetime. */

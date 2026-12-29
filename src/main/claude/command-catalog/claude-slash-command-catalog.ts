@@ -11,7 +11,7 @@ const MAX_COMMANDS_JSON_BYTES = 512 * 1024
 const MAX_NAME_LENGTH = 200
 const MAX_DESCRIPTION_LENGTH = 200
 const MAX_ARGUMENT_HINT_LENGTH = 100
-const ACCOUNT_SKILL_NAMESPACE = 'anthropic-skills:'
+const ACCOUNT_SKILL_NAMESPACE = /^anthropic-skills:/u
 
 type CommandDetail = Pick<AgentSessionSlashCommand, 'description' | 'argumentHint' | 'builtin'>
 
@@ -50,16 +50,21 @@ function rowText(value: unknown, maxLength: number): string | undefined {
   return collapsed.length > 0 && collapsed.length <= maxLength ? collapsed : undefined
 }
 
-function descriptorCatalog(value: unknown): {
+function descriptorCatalog(
+  value: unknown,
+  promptServers?: ReadonlySet<string>
+): {
   names: string[]
   details: Map<string, CommandDetail>
+  aliases: Map<string, string>
 } {
   const names: string[] = []
   const seen = new Set<string>()
   const details = new Map<string, CommandDetail>()
+  const aliases = new Map<string, string>()
   const unmarked = new Set<string>()
   if (!Array.isArray(value)) {
-    return { names, details }
+    return { names, details, aliases }
   }
   for (const entry of value) {
     if (seen.size >= MAX_COMMANDS) {
@@ -69,7 +74,12 @@ function descriptorCatalog(value: unknown): {
     if (entry === null || typeof entry !== 'object') {
       continue
     }
-    const name = commandName(entry.name)
+    // Before the first turn there is no live wire map. Insert the exact spelling Claude executes.
+    const prompt =
+      promptServers && typeof entry.name === 'string' && entry.name.length <= MAX_NAME_LENGTH
+        ? /^([^:\s]+):[^\s\p{Cc}\p{Cf}]+ \(MCP\)$/u.exec(entry.name)
+        : null
+    const name = prompt && promptServers?.has(prompt[1]) ? entry.name : commandName(entry.name)
     if (name === undefined) {
       continue
     }
@@ -79,6 +89,9 @@ function descriptorCatalog(value: unknown): {
     }
     if (entry.builtin !== true) {
       unmarked.add(name)
+      for (const alias of Array.isArray(entry.aliases) ? entry.aliases : []) {
+        aliases.set(alias, name)
+      }
     }
     const previous = details.get(name)
     const description = previous?.description ?? rowText(entry.description, MAX_DESCRIPTION_LENGTH)
@@ -98,7 +111,7 @@ function descriptorCatalog(value: unknown): {
       details.set(name, { ...details.get(name), builtin: true })
     }
   }
-  return { names, details }
+  return { names, details, aliases }
 }
 
 function carriesCommandCatalog(message: Record<string, unknown>): boolean {
@@ -129,23 +142,21 @@ function initializationCommands(initialization: unknown): unknown[] | undefined 
     : undefined
 }
 
-// Stream init spells a claude.ai account skill `anthropic-skills:<name>` where descriptors list the
-// bare `<name>`, which the CLI also accepts; keep that spelling so the row keeps its description and hint.
+// Stream init spells a skill by its folder, and a claude.ai account skill `anthropic-skills:<name>`.
+// Descriptors list the name the CLI also accepts; keep it so the row keeps its description and hint.
 function descriptorSpelling(
   entries: AgentSessionSlashCommand[],
-  descriptorNames: ReadonlySet<string>
+  descriptorNames: ReadonlySet<string>,
+  aliases: ReadonlyMap<string, string>
 ): AgentSessionSlashCommand[] {
   let reported: Set<string> | undefined
   return entries.map((entry) => {
-    if (!entry.name.startsWith(ACCOUNT_SKILL_NAMESPACE) || descriptorNames.has(entry.name)) {
-      return entry
-    }
-    const bare = entry.name.slice(ACCOUNT_SKILL_NAMESPACE.length)
-    if (!descriptorNames.has(bare)) {
+    const spelling = aliases.get(entry.name) ?? entry.name.replace(ACCOUNT_SKILL_NAMESPACE, '')
+    if (descriptorNames.has(entry.name) || !descriptorNames.has(spelling)) {
       return entry
     }
     reported ??= new Set(entries.map(({ name }) => name))
-    return reported.has(bare) ? entry : { ...entry, name: bare }
+    return reported.has(spelling) ? entry : { ...entry, name: spelling }
   })
 }
 
@@ -156,14 +167,19 @@ export class ClaudeSlashCommandCatalog {
   private commandNames = new Set<string>()
   private descriptorNames = new Set<string>()
   private details = new Map<string, CommandDetail>()
+  private aliases = new Map<string, string>()
   private hasDescriptors = false
 
-  constructor(initMessage?: Record<string, unknown>, initialization?: unknown) {
+  constructor(
+    initMessage?: Record<string, unknown>,
+    initialization?: unknown,
+    promptServers?: ReadonlySet<string>
+  ) {
     // SessionStart can prove acquisition before the first stream init exists.
     const commands = initializationCommands(initialization)
     if (commands) {
       this.entries = this.describe(
-        this.applyDescriptors(commands).map((name) => ({
+        this.applyDescriptors(commands, promptServers).map((name) => ({
           name,
           kind: 'command',
           kindUnspecified: true
@@ -179,6 +195,15 @@ export class ClaudeSlashCommandCatalog {
     return this.entries
   }
 
+  /** Descriptors list a user command or skill under `name`, which Claude runs instead of a built-in
+   *  of that name. Name-only frames carry no builtin flag, so they never prove one. */
+  hasUserCommand(name: string): boolean {
+    return (
+      this.descriptorNames.has(name) &&
+      this.entries?.some((entry) => entry.name === name && entry.builtin !== true) === true
+    )
+  }
+
   /** Initialize can land after a streamed catalog; it respells those rows to descriptor names and
    *  attaches description, hint and builtin copy unless a newer descriptor list already did. */
   adoptInitialization(initialization: unknown): void {
@@ -187,13 +212,16 @@ export class ClaudeSlashCommandCatalog {
       return
     }
     this.applyDescriptors(commands)
-    this.entries = this.describe(descriptorSpelling(this.entries, this.descriptorNames))
+    this.entries = this.describe(
+      descriptorSpelling(this.entries, this.descriptorNames, this.aliases)
+    )
   }
 
-  private applyDescriptors(commands: unknown): string[] {
-    const catalog = descriptorCatalog(commands)
+  private applyDescriptors(commands: unknown, promptServers?: ReadonlySet<string>): string[] {
+    const catalog = descriptorCatalog(commands, promptServers)
     this.hasDescriptors = true
     this.details = catalog.details
+    this.aliases = catalog.aliases
     this.descriptorNames = new Set(catalog.names)
     return catalog.names
   }
@@ -203,7 +231,7 @@ export class ClaudeSlashCommandCatalog {
     const reported = readClaudeSlashCommands(message)
     const cwd = typeof message.cwd === 'string' ? message.cwd : undefined
     this.launchCwd ??= cwd
-    const spelled = descriptorSpelling(reported, this.descriptorNames)
+    const spelled = descriptorSpelling(reported, this.descriptorNames, this.aliases)
     return cwd === undefined || cwd === this.launchCwd ? spelled : this.withLaunchKinds(spelled)
   }
 

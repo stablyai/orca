@@ -3,8 +3,8 @@ import type { ClipboardFormatReader } from './clipboard-formats'
 import {
   assertClipboardImageByteLengthWithinLimit,
   assertClipboardImageDimensionsWithinLimit
-} from '../../../shared/clipboard/clipboard-image'
-import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
+} from '#shared/clipboard/clipboard-image'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
 
 export async function readClipboardNativeImage(
   clipboard: ClipboardFormatReader
@@ -16,7 +16,10 @@ export async function readClipboardNativeImage(
     ...new Set([
       'image/png',
       ...imageTypes,
-      ...(process.platform === 'darwin' ? ['public.png', 'public.tiff'] : [])
+      // Some screenshots leave image/png empty and keep the bytes under the legacy PNG type.
+      ...(process.platform === 'darwin'
+        ? ['public.png', 'Apple PNG pasteboard type', 'public.tiff']
+        : [])
     ])
   ]
   for (const format of formats) {

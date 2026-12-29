@@ -1,14 +1,18 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import { shallow } from '@/store/shallow'
+import { omitWorktreeRecordKeys, selectEvictedWorktreeKeys } from '../bounded-worktree-record'
 import type { EditorSlice } from '../types/editor-slice'
 import {
   branchCompareMatchesStatusHead,
   createLoadingBranchCompareSummary,
   getKnownGitHead
 } from './branch-compare-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
+
+const MAX_GIT_BRANCH_COMPARE_WORKTREES = 32
 
 export function createGitBranchCompareActions(
-  set: EditorSet,
-  _get: EditorGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'gitBranchChangesByWorktree'
@@ -68,24 +72,48 @@ export function createGitBranchCompareActions(
             (e, i) =>
               e.path === result.entries[i].path &&
               e.status === result.entries[i].status &&
-              e.oldPath === result.entries[i].oldPath
+              e.oldPath === result.entries[i].oldPath &&
+              e.added === result.entries[i].added &&
+              e.removed === result.entries[i].removed
           )
-        const summaryUnchanged =
-          prevSummary &&
-          prevSummary.status === result.summary.status &&
-          prevSummary.baseOid === result.summary.baseOid &&
-          prevSummary.headOid === result.summary.headOid &&
-          prevSummary.changedFiles === result.summary.changedFiles
+        // Deepening a clone can move the merge base without moving either tip.
+        const summaryUnchanged = shallow(prevSummary, result.summary)
         if (entriesUnchanged && summaryUnchanged) {
           return s
         }
+        const evicted = selectEvictedWorktreeKeys(
+          s.gitBranchCompareSummaryByWorktree,
+          worktreeId,
+          MAX_GIT_BRANCH_COMPARE_WORKTREES,
+          s.activeWorktreeId
+        )
+        const nextChanges = entriesUnchanged
+          ? omitWorktreeRecordKeys(s.gitBranchChangesByWorktree, evicted)
+          : {
+              ...omitWorktreeRecordKeys(s.gitBranchChangesByWorktree, evicted),
+              [worktreeId]: result.entries
+            }
+        const nextSummary = summaryUnchanged
+          ? omitWorktreeRecordKeys(s.gitBranchCompareSummaryByWorktree, evicted)
+          : {
+              ...omitWorktreeRecordKeys(s.gitBranchCompareSummaryByWorktree, evicted),
+              [worktreeId]: result.summary
+            }
         return {
-          gitBranchChangesByWorktree: entriesUnchanged
-            ? s.gitBranchChangesByWorktree
-            : { ...s.gitBranchChangesByWorktree, [worktreeId]: result.entries },
-          gitBranchCompareSummaryByWorktree: summaryUnchanged
-            ? s.gitBranchCompareSummaryByWorktree
-            : { ...s.gitBranchCompareSummaryByWorktree, [worktreeId]: result.summary }
+          gitBranchChangesByWorktree: nextChanges,
+          gitBranchCompareSummaryByWorktree: nextSummary,
+          ...(evicted.length > 0
+            ? {
+                gitBranchCompareRequestKeyByWorktree: omitWorktreeRecordKeys(
+                  s.gitBranchCompareRequestKeyByWorktree,
+                  evicted
+                ),
+                gitBranchCompareRequestStatusHeadByWorktree: omitWorktreeRecordKeys(
+                  s.gitBranchCompareRequestStatusHeadByWorktree,
+                  evicted
+                )
+              }
+            : {})
         }
       }),
     // Why: when the compare base resolves to "no base", drop any stale summary so the committed-changes section and "vs" row disappear instead of lingering.

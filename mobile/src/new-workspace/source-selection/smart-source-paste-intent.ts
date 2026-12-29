@@ -2,7 +2,7 @@ import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/wo
 import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
 import { normalizeGitHubLinkQuery } from '../../../../src/shared/new-workspace/github-links'
 import {
-  parseGitHubIssueOrPRLink,
+  findGitHubIssueOrPRLinkInText,
   type GitHubIssueOrPRLink,
   type RepoSlug
 } from '../../../../src/shared/github/repositories/links'
@@ -43,7 +43,7 @@ export function resolvePasteIntent(query: string): PasteIntent {
   if (!trimmed) {
     return null
   }
-  const ghLink = parseGitHubIssueOrPRLink(trimmed)
+  const ghLink = findGitHubIssueOrPRLinkInText(trimmed)
   if (ghLink) {
     return { kind: 'github-link', link: ghLink }
   }
@@ -113,12 +113,15 @@ export async function findRepoMatchingSlugForPaste(
           repos.forEach((candidate) => cache.set(candidate.id, null))
           return null
         }
-        const slug = githubRepoSlugRead.interpret(reply)
-        resolved = slug.accepted ? slug.value : null
+        // Leave refused or failed lookups uncached so later pastes retry once the runtime is available.
+        const interpreted = githubRepoSlugRead.interpret(reply)
+        if (interpreted.accepted) {
+          resolved = interpreted.value
+          cache.set(repo.id, resolved)
+        }
       } catch {
-        resolved = null
+        // Transport and decode failures are transient; do not poison the drawer cache with null.
       }
-      cache.set(repo.id, resolved ?? null)
     }
     if (slugsEqual(resolved ?? null, slug)) {
       return repo

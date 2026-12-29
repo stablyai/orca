@@ -4,6 +4,7 @@ import {
 } from '../json-stream/node-bounded-json-stringify'
 import { RemoteRuntimeClientError } from './remote-runtime-client-error'
 import type { RuntimeOrchestrationEnvelope } from './rpc/runtime-rpc-envelope'
+import { errorMessage } from '../errors/error-message'
 
 export const REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES = 4 * 1024 * 1024
 // Why: a host refuses a larger client frame by closing the socket (1009), failing every call on it.
@@ -47,7 +48,7 @@ export function serializeRemoteRuntimePayload(
         `Remote runtime JSON payload exceeds ${maxBytes} bytes.`
       )
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw new RemoteRuntimeClientError(
       'invalid_argument',
       `Remote runtime JSON payload could not be serialized: ${message}`
@@ -69,7 +70,7 @@ export function measureRemoteRuntimeSubscriptionParams(params: unknown): number 
         `Remote runtime subscription parameters exceed ${REMOTE_RUNTIME_MAX_SUBSCRIPTION_PARAM_BYTES} bytes.`
       )
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw new RemoteRuntimeClientError(
       'invalid_argument',
       `Remote runtime subscription parameters could not be serialized: ${message}`
@@ -92,7 +93,8 @@ export function serializeRemoteRuntimeRpcRequest(args: {
   return serializeRemoteRuntimePayload(
     {
       id: args.requestId,
-      ...(args.idlePassive ? { idlePassive: true } : {}),
+      ...(args.idlePassive || args.envelope?.idlePassive ? { idlePassive: true } : {}),
+      ...(args.envelope?.personAsked ? { personAsked: true } : {}),
       ...(args.binaryChannel === undefined ? {} : { binaryChannel: args.binaryChannel }),
       deviceToken: args.deviceToken,
       method: args.method,

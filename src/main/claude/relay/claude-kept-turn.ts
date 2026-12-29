@@ -54,7 +54,9 @@ export function keptClaudeTurn(
       turnId: turn.turnId,
       startedAt: turn.startedAt,
       ...(turn.requestedAt !== undefined ? { requestedAt: turn.requestedAt } : {}),
-      userItemId: turn.userItemId ?? running.itemId
+      userItemId: turn.userItemId ?? running.itemId,
+      ...(turn.originTurnItemId ? { originTurnItemId: turn.originTurnItemId } : {}),
+      ...(turn.originCallIds ? { originCallIds: turn.originCallIds } : {})
     }
   }
 }
@@ -130,7 +132,8 @@ export function adoptKeptClaudeWork(
     subagentLaunches: ReadonlyMap<string, string>
   },
   backgroundTasks: { rows: Map<string, ClaudeBackgroundTaskRow> },
-  subagents: { adoptKept: (taskId: string, toolUseId: string) => void }
+  subagents: { adoptKept: (taskId: string, toolUseId: string) => void },
+  toolOrigins?: { rememberTurn: (opened?: ClaudeCurrentTurn | null) => void }
 ): void {
   // Before any replayed or live frame of theirs, so each lands under its own subagent.
   for (const [taskId, toolUseId] of kept.subagentLaunches) {
@@ -143,6 +146,7 @@ export function adoptKeptClaudeWork(
   }
   if (kept.turn) {
     open.adoptKept(kept.turn)
+    toolOrigins?.rememberTurn(kept.turn)
   }
   for (const tool of kept.tools) {
     if (!tools.has(tool.id)) {

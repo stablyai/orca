@@ -1,11 +1,13 @@
 // A stale daemon that refuses idle retirement only because its old code never settled ended agents
 // is stopped, but never while a terminal or agent still runs in it (#57828).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ProviderRelayInfo } from '../protocol/daemon-provider-relay-protocol'
 import type { ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
 const daemon = vi.hoisted(() => ({
   pid: 4242,
   listed: null as unknown,
+  relays: null as unknown,
   requests: [] as string[],
   alive: true,
   identified: true,
@@ -15,6 +17,9 @@ const daemon = vi.hoisted(() => ({
 vi.mock('../transport/client/daemon-client', () => ({
   DaemonClient: class {
     async ensureConnected(): Promise<void> {}
+    isConnected(): boolean {
+      return true
+    }
     getDaemonIdentity() {
       return daemon.identified ? { pid: daemon.pid } : null
     }
@@ -25,6 +30,12 @@ vi.mock('../transport/client/daemon-client', () => ({
       }
       if (type === 'listSessions') {
         return daemon.listed
+      }
+      if (type === 'relayList') {
+        if (daemon.relays instanceof Error) {
+          throw daemon.relays
+        }
+        return { relays: daemon.relays }
       }
       if (type === 'shutdown') {
         daemon.alive = !daemon.exitsOnShutdown
@@ -40,32 +51,43 @@ vi.mock('../transport/client/daemon-client', () => ({
 const exit = vi.hoisted(() => ({
   shutdownAt: Number.POSITIVE_INFINITY,
   lateProbes: 0,
-  reprobes: [] as (boolean | Error)[]
+  reprobes: [] as string[]
 }))
-vi.mock('./daemon-launch-paths', () => ({
-  probeDaemonSocket: async () => {
+vi.mock('../endpoint/publication/daemon-endpoint-probe', () => ({
+  endpointIsProvenDead: (outcome: string) => outcome === 'refused' || outcome === 'missing',
+  probeSocketConnect: async () => {
     if (Date.now() >= exit.shutdownAt + 5_000 && ++exit.lateProbes > 1 && exit.reprobes.length) {
-      const answer = exit.reprobes.shift()
-      if (answer instanceof Error) {
-        throw answer
-      }
-      return answer
+      return exit.reprobes.shift()
     }
-    return daemon.alive
+    return daemon.alive ? 'connected' : 'missing'
   }
 }))
 
-import {
-  cleanupDaemonForProtocol,
-  DAEMON_SELF_SHUTDOWN_WAIT_MS,
-  DaemonShutdownExitTimeoutError
-} from './daemon-protocol-cleanup'
+import { cleanupDaemonForProtocol, DaemonShutdownExitTimeoutError } from './daemon-protocol-cleanup'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { stopStaleDaemonRunningNothing } from './daemon-stale-ended-agents-stop'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 const stop = () =>
   cleanupDaemonForProtocol('/nonexistent-runtime', PROTOCOL_VERSION, 4242, { unlessRunning: true })
+
+/** An ended agent whose five lines were all collected, unless overridden. */
+function endedRelay(overrides: Partial<ProviderRelayInfo> = {}): ProviderRelayInfo {
+  return {
+    relayId: 'r-1',
+    chatKey: 'chat-1',
+    agent: 'claude',
+    pid: 99,
+    spawnedAtMs: 0,
+    attached: false,
+    exit: { code: 0, signal: null },
+    nextSeq: 6,
+    ackedSeq: 5,
+    pendingCount: 0,
+    outputEnded: true,
+    ...overrides
+  }
+}
 
 function listing(result: Partial<ListSessionsResult> & { alivePtys?: number }): void {
   const ptys = Array.from({ length: result.alivePtys ?? 0 }, () => ({ isAlive: true }))
@@ -74,9 +96,41 @@ function listing(result: Partial<ListSessionsResult> & { alivePtys?: number }): 
     liveRelays: result.liveRelays,
     runningRelays: result.runningRelays
   }
+  daemon.relays = Array.from({ length: Math.max(result.liveRelays ?? 0, 0) }, () => endedRelay())
 }
 
+const POLL_STEP_MS = 50
+
+/**
+ * Moves the fake clock on in poll-sized steps until `work` settles, letting real pid-file reads
+ * finish in between. A fixed distance would leave `work` waiting for good when a read is slow.
+ */
+async function settle<T>(work: Promise<T>): Promise<T> {
+  let settled = false
+  const done = (): void => {
+    settled = true
+  }
+  void work.then(done, done)
+  while (!settled) {
+    for (let turn = 0; turn < 5; turn++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    await vi.advanceTimersByTimeAsync(POLL_STEP_MS)
+  }
+  return work
+}
+
+const useFakeClock = () =>
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+
 beforeEach(() => {
+  // The daemon's pid is made up: never ask this machine about it.
+  vi.spyOn(process, 'kill').mockImplementation(() => {
+    if (!daemon.alive) {
+      throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
+    }
+    return true
+  })
   daemon.requests = []
   daemon.alive = true
   daemon.identified = true
@@ -99,7 +153,7 @@ it('stops a daemon that holds only ended agents, counting the ones it discards',
     killedRelayCount: 0,
     endedRelayCount: 2
   })
-  expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
+  expect(daemon.requests).toEqual(['listSessions', 'relayList', 'shutdown'])
 })
 
 it('aborts without listing or stopping when the endpoint owner cannot be identified', async () => {
@@ -130,6 +184,31 @@ it('never stops a daemon with a running terminal or agent, or one that cannot sa
   expect(daemon.requests).not.toContain('shutdown')
 })
 
+it('keeps a daemon while any ended agent has output nobody collected, or it cannot say', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const kept: [string, unknown][] = [
+    ['unread output', [endedRelay(), endedRelay({ ackedSeq: 4 })]],
+    ['output still draining', [endedRelay(), endedRelay({ outputEnded: undefined })]],
+    ['an unanswered request', [endedRelay(), endedRelay({ pendingCount: 1 })]],
+    ['a client still reading', [endedRelay(), endedRelay({ attached: true })]],
+    ['an agent that started again', [endedRelay(), endedRelay({ exit: null })]],
+    ['an unusable cursor', [endedRelay(), endedRelay({ nextSeq: Number.NaN })]],
+    ['fewer relays than counted', [endedRelay()]],
+    ['a malformed listing', null],
+    ['a failed listing', new Error('relayList failed')]
+  ]
+  for (const [name, relays] of kept) {
+    daemon.requests = []
+    listing({ liveRelays: 2, runningRelays: 0 })
+    daemon.relays = relays
+    expect(
+      await stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid }),
+      name
+    ).toBe(false)
+    expect(daemon.requests, name).toEqual(['listSessions', 'relayList'])
+  }
+})
+
 it('stops only the stale daemon its pid record names', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   listing({ liveRelays: 1, runningRelays: 0 })
@@ -140,45 +219,40 @@ it('stops only the stale daemon its pid record names', async () => {
   expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid })).toBe(
     true
   )
-  expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
+  expect(daemon.requests).toEqual(['listSessions', 'relayList', 'shutdown'])
 })
 
 it('reports a daemon that got shutdown but did not exit in time, and keeps it', async () => {
-  vi.useFakeTimers()
+  useFakeClock()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   daemon.exitsOnShutdown = false
   listing({ liveRelays: 1, runningRelays: 0 })
 
-  const stopped = stop()
-  const timedOut = expect(stopped).rejects.toBeInstanceOf(DaemonShutdownExitTimeoutError)
-  await vi.advanceTimersByTimeAsync(DAEMON_SELF_SHUTDOWN_WAIT_MS + 100)
-  await timedOut
+  await expect(settle(stop())).rejects.toBeInstanceOf(DaemonShutdownExitTimeoutError)
 
   daemon.requests = []
   const kept = stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid })
-  await vi.advanceTimersByTimeAsync(DAEMON_SELF_SHUTDOWN_WAIT_MS + 100)
-  expect(await kept).toBe(false)
+  expect(await settle(kept)).toBe(false)
   // Only the shutdown it already sent: no second stop and no kill.
-  expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
+  expect(daemon.requests).toEqual(['listSessions', 'relayList', 'shutdown'])
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('did not exit within 5 s'))
   expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('Stopped stale daemon'))
 })
 
 it.each([
-  { name: 'a re-probe that throws keeps it', reprobes: [new Error('probe failed')], gone: false },
-  { name: 'absent then back keeps it', reprobes: [false, true], gone: false },
-  { name: 'absent on two probes counts as stopped', reprobes: [false, false], gone: true }
+  { name: 'a timed-out re-probe keeps it', reprobes: ['unknown'], gone: false },
+  { name: 'refused then back keeps it', reprobes: ['missing', 'connected'], gone: false },
+  { name: 'refused on two probes counts as stopped', reprobes: ['missing', 'refused'], gone: true }
 ])('after a shutdown exit timeout, $name', async ({ reprobes, gone }) => {
-  vi.useFakeTimers()
+  useFakeClock()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   daemon.exitsOnShutdown = false
   exit.reprobes = [...reprobes]
   listing({ liveRelays: 1, runningRelays: 0 })
 
   const result = stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid })
-  await vi.advanceTimersByTimeAsync(DAEMON_SELF_SHUTDOWN_WAIT_MS + 1_000)
-  await expect(result).resolves.toBe(gone)
+  expect(await settle(result)).toBe(gone)
   expect(exit.reprobes).toEqual([])
   // The one shutdown it sent: never a second.
-  expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
+  expect(daemon.requests).toEqual(['listSessions', 'relayList', 'shutdown'])
 })

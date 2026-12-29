@@ -37,28 +37,43 @@ import type {
   LifecycleDeleteOptions,
   LifecycleOutcome
 } from './workspace-lifecycle-command'
+import type { RuntimeWorkspaces } from '../runtime-workspaces-contract'
 import type { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 
-type RemovalFlag = 'force' | 'runHooks' | 'allowUnverifiedPtyStop' | 'allowFailedArchiveHook'
+type RemovalFlag =
+  | 'force'
+  | 'runHooks'
+  | 'allowUnverifiedPtyStop'
+  | 'allowFailedArchiveHook'
+  | 'requireMissingCheckout'
+  | 'keepCompanionChanges'
 
 export function workspaceLifecycleKey(hostId: ExecutionHostId, worktreeId: string): string {
   return hostSleepKey(hostId, worktreeId)
 }
 
-type LifecycleRuntime = {
-  readonly workspaceLifecycle: WorkspaceLifecycleQueue | null
+type QueueRuntime = { parts: { workspaces: Pick<RuntimeWorkspaces, 'workspaceLifecycle'> } }
+
+/** Which repo and host a workspace belongs to, for the queue its commands wait in. */
+export type LifecycleKeyLookups = {
   listRepos: () => readonly LaunchHostRepo[]
   showManagedWorktree: (
     selector: string
   ) => Promise<{ id: string; repoId: string; hostId?: string | null }>
 }
 
-type ObservingRuntime = {
-  listTerminals: (
-    selector: string,
-    limit: number,
-    opts: { requireFreshPtyLiveness?: boolean }
-  ) => Promise<unknown>
+type LifecycleRuntime = QueueRuntime & { parts: { catalog: LifecycleKeyLookups } }
+
+export type ObservingRuntime = {
+  parts: {
+    queries: {
+      listTerminals: (
+        selector: string,
+        limit: number,
+        opts: { requireFreshPtyLiveness?: boolean }
+      ) => Promise<unknown>
+    }
+  }
 }
 
 export function runWorkspaceLifecycleCommand<T>(
@@ -114,7 +129,7 @@ function isProvenSessionRefusal(error: unknown): boolean {
 export function observeTerminals(runtime: ObservingRuntime, selector: string) {
   return async (): Promise<void> => {
     try {
-      await runtime.listTerminals(selector, 1, { requireFreshPtyLiveness: true })
+      await runtime.parts.queries.listTerminals(selector, 1, { requireFreshPtyLiveness: true })
     } catch (error) {
       // Any other answer (the workspace is gone, say) is the host answering.
       if (terminalLostContact(error)) {
@@ -155,13 +170,13 @@ async function lookedUpKey(
   hostId?: string,
   list?: PtyList
 ): Promise<string> {
-  const worktree = await runtime.showManagedWorktree(selector)
+  const worktree = await runtime.parts.catalog.showManagedWorktree(selector)
   const listWorkspaceId = listSleepWorkspaceId(worktree.id, list)
   const named = parseExecutionHostId(hostId ?? worktree.hostId ?? undefined)?.id
   if (named) {
     return workspaceLifecycleKey(named, listWorkspaceId)
   }
-  const routing = resolveWorktreeHostRouting(runtime.listRepos(), worktree)
+  const routing = resolveWorktreeHostRouting(runtime.parts.catalog.listRepos(), worktree)
   if (routing.kind === 'ambiguous') {
     throw new Error('worktree_execution_host_unresolved')
   }
@@ -178,18 +193,18 @@ export function queueTerminalWorkspaceCommand<T>(
   command: LifecycleCommand<T>,
   list: PtyList = 'host'
 ): Promise<T> {
-  const queue = runtime.workspaceLifecycle
+  const queue = runtime.parts.workspaces.workspaceLifecycle
   if (!queue) {
     return command.run()
   }
-  const key = explicitKey(runtime.listRepos(), selector, undefined, list)
+  const key = explicitKey(runtime.parts.catalog.listRepos(), selector, undefined, list)
   return key
     ? queue.submit(key, command)
     : queue.submitResolving(() => lookedUpKey(runtime, selector, undefined, list), command)
 }
 
 function submitResolvedCheckoutDelete<T>(
-  runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
+  runtime: QueueRuntime & ObservingRuntime,
   selector: string,
   hostId: string | undefined,
   options: LifecycleDeleteOptions,
@@ -221,7 +236,7 @@ function submitResolvedCheckoutDelete<T>(
     observe: () => observeTerminals(runtime, target ? `id:${target.id}` : selector)(),
     delete: options
   }
-  const queue = runtime.workspaceLifecycle
+  const queue = runtime.parts.workspaces.workspaceLifecycle
   if (!queue) {
     return command.run()
   }
@@ -242,12 +257,13 @@ function submitResolvedCheckoutDelete<T>(
 }
 
 export function queueWorkspaceDelete<T>(
-  runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
+  runtime: QueueRuntime & ObservingRuntime,
   selector: string,
   hostId: string | undefined,
   requested: Partial<Record<RemovalFlag, boolean>> &
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
+      replyBeforeCallerStop?: boolean
     },
   resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
   run: (
@@ -261,11 +277,16 @@ export function queueWorkspaceDelete<T>(
     force: requested.force === true,
     runHooks: requested.runHooks === true,
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
-    allowFailedArchiveHook: requested.allowFailedArchiveHook === true
+    allowFailedArchiveHook: requested.allowFailedArchiveHook === true,
+    requireMissingCheckout: requested.requireMissingCheckout === true,
+    keepCompanionChanges: requested.keepCompanionChanges === true
   }
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
-    key: `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
+    // A caller-first delete owns its own early-reply callback and must never coalesce with another.
+    key: requested.replyBeforeCallerStop
+      ? null
+      : `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
     force: removal.allowUnverifiedPtyStop,
     label: getExplicitWorktreeIdSelector(selector) ?? selector
   }
@@ -276,7 +297,7 @@ export function queueWorkspaceDelete<T>(
 
 /** Archive deletes the checkout, so it queues as a delete; its own key refuses to join a plain delete. */
 export function queueWorkspaceArchive<T>(
-  runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
+  runtime: QueueRuntime & ObservingRuntime,
   selector: string,
   hostId: string | undefined,
   resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
@@ -308,8 +329,11 @@ export function queueWorkspaceRestore<T>(
 ): Promise<T> {
   // Restore takes a bare worktree id too; key it the same way so it never skips the queue.
   const worktreeId = getExplicitWorktreeIdSelector(selector) ?? selector
-  const key = explicitKey(runtime.listRepos(), `id:${worktreeId}`, hostId)
+  const key = explicitKey(runtime.parts.catalog.listRepos(), `id:${worktreeId}`, hostId)
   return key
-    ? runWorkspaceLifecycleCommand(runtime.workspaceLifecycle, key, { kind: 'wake', run })
+    ? runWorkspaceLifecycleCommand(runtime.parts.workspaces.workspaceLifecycle, key, {
+        kind: 'wake',
+        run
+      })
     : run()
 }

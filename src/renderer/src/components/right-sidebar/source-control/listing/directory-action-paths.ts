@@ -31,11 +31,20 @@ export type SourceControlDirectoryActionPaths = {
   discardPaths: string[]
 }
 
+const directoryActionPathsCache = new WeakMap<
+  SourceControlTreeDirectoryNode,
+  SourceControlDirectoryActionPaths
+>()
+
 export function getSourceControlDirectoryActionPaths(
   node: SourceControlTreeDirectoryNode
 ): SourceControlDirectoryActionPaths {
+  const cached = directoryActionPathsCache.get(node)
+  if (cached) {
+    return cached
+  }
   const entries = collectSourceControlTreeFileEntries(node)
-  return {
+  const paths: SourceControlDirectoryActionPaths = {
     stagePaths: entries.filter(isStageableStatusEntry).map((entry) => entry.path),
     unstagePaths: getUnstageAllPaths(entries),
     discardPaths:
@@ -43,4 +52,6 @@ export function getSourceControlDirectoryActionPaths(
         ? getDiscardAllPaths(entries, node.area)
         : []
   }
+  directoryActionPathsCache.set(node, paths)
+  return paths
 }

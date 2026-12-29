@@ -1,9 +1,12 @@
-import '../../../../shared/git/admission/git-admission-state'
-import '../../../crash-reporting/process-exits/main-process-lifecycle-identity'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
 import { listManagedSkillInstalls } from '../../../skills/transaction-state/skill-install-provenance'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
+import { recheckHeldWslDistros } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
+import {
+  assertWindowsOwnsWslSkill,
+  settleSkillReceiptsWithHosts
+} from '../../../skills/host-takeover/wsl-host-skill-takeover'
 import { WslSkillInstallFilesystem } from '../../../skills/filesystem/skill-wsl-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../../../skills/filesystem/skill-install-filesystem'
 import {
@@ -11,23 +14,25 @@ import {
   previewSharedSkillInstall
 } from '../../../skills/install/skill-install-preview'
 import { removeSharedSkillInstall } from '../../../skills/managed-remove/skill-managed-remove-request'
-import { toLinuxPath } from '../../../../shared/file-access/wsl-paths'
-import type { SkillBundleInstallPreviewRequest } from '../../../../shared/skills/installation/skill-bundle-install-contract'
+import type { SkillBundleInstallPreviewRequest } from '#shared/skills/installation/skill-bundle-install-contract'
 import type {
   SkillInstallPreviewRequest,
   SkillInstallRequest,
   SkillRemoveRequest,
   ManagedSkillInstall
-} from '../../../../shared/skills/installation/skill-install-contract'
+} from '#shared/skills/installation/skill-install-contract'
 import type {
   SkillUploadBeginRequest,
   SkillUploadChunkRequest
-} from '../../../../shared/skills/sharing/skill-upload-session-contract'
+} from '#shared/skills/sharing/skill-upload-session-contract'
 import {
   RuntimeSkillInstallCommands,
   SKILL_SSH_UNAVAILABLE
 } from './runtime-skill-install-commands'
-import { isSkillSshDestination } from './runtime-skill-install-authority'
+import {
+  isSkillSshDestination,
+  resolveSkillDiscoveryProviderRoots
+} from './runtime-skill-install-authority'
 
 export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
   async previewSharedSkillInstallRequest(request: SkillInstallPreviewRequest) {
@@ -53,6 +58,15 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
   async removeSharedSkillInstallRequest(request: SkillRemoveRequest) {
     await this.refuseSshDestination(request.destination)
     await this.host.skillTransactionRecovery
+    const { destination } = request
+    if (destination.scope === 'global' && destination.executionTarget?.kind === 'wsl') {
+      await assertWindowsOwnsWslSkill(
+        join(this.userDataPath(), 'skill-installs'),
+        this.host.getSettings(),
+        destination.executionTarget.distro,
+        request.name
+      )
+    }
     return removeSharedSkillInstall(request, {
       authority: this.authority(),
       stateDirectory: this.userDataPath(),
@@ -65,10 +79,25 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
       throw new Error(SKILL_SSH_UNAVAILABLE)
     }
     await this.host.skillTransactionRecovery
+    // A person opened Manage installs or Share: see a distro started outside Orca. One running list,
+    // and only while a "stopped" answer is held; it starts nothing.
+    await recheckHeldWslDistros()
+    await settleSkillReceiptsWithHosts(
+      join(this.userDataPath(), 'skill-installs'),
+      this.host.getSettings()
+    )
     const runtimeId = this.host.getRuntimeId()
     // Overlap independent receipt walk and workspace resolution; fleet resolution may require an SSH scan round trip.
     const [installs, worktrees] = await Promise.all([
       listManagedSkillInstalls(join(this.userDataPath(), 'skill-installs'), {
+        // Listing is no user start: reading a stopped distro's files would boot it. By path alone,
+        // since a skill on a Windows drive is read without its project's distro.
+        uncheckedReceipt: async (receipt) => {
+          const blocked = await blockedWslDistroForPath(receipt.canonicalPath)
+          return blocked
+            ? { distro: blocked.distro, stopped: blocked.state === 'stopped' }
+            : undefined
+        },
         observeReceipt: async (receipt) =>
           receipt.wslDistro
             ? new WslSkillInstallFilesystem(receipt.wslDistro, [
@@ -117,20 +146,8 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
   async skillInstallDestinationUsesSsh(destination: SkillInstallRequest['destination']) {
     return isSkillSshDestination(this.host, destination)
   }
-  async resolveSkillDiscoveryProviderRoots(target: {
-    kind: 'native-host' | 'wsl'
-    distro?: string
-  }) {
-    const roots = await this.roots({
-      scope: 'global',
-      homeDirectory: homedir(),
-      ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
-    })
-    return target.kind === 'wsl'
-      ? Object.fromEntries(
-          Object.entries(roots).map(([provider, root]) => [provider, toLinuxPath(root)])
-        )
-      : roots
+  resolveSkillDiscoveryProviderRoots(target: { kind: 'native-host' | 'wsl'; distro?: string }) {
+    return resolveSkillDiscoveryProviderRoots(this.host, target)
   }
   beginSkillUpload(request: SkillUploadBeginRequest) {
     return this.requireUploads().begin(request)

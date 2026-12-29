@@ -21,7 +21,6 @@ function Toolbar({
   const inputRef = useRef<HTMLInputElement>(null)
   return (
     <BrowserChromeToolbar
-      closeTabOwner={{ worktreeId: 'fixture', browserPageId: 'fixture-page' }}
       controls={{
         canGoBack: true,
         canGoForward: false,
@@ -52,6 +51,7 @@ function Toolbar({
       notes={{ onCopyAll: noop, onClear: noop }}
       overflowMenu={(overflow) => (
         <DocPreviewOverflowMenu
+          previewId="fixture-preview"
           onReload={noop}
           onHardReload={noop}
           onOpenSource={noop}

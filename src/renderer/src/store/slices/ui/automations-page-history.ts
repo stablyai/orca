@@ -41,12 +41,10 @@ export function appendAutomationsPageEntry(
   if (current === 'automations') {
     return replaceCurrentEntry(s, entry)
   }
-  if (mode === 'return') {
-    if (isPreviousEntry(s, location)) {
-      const next = s.worktreeNavHistory.slice()
-      next[s.worktreeNavHistoryIndex - 1] = entry
-      return { worktreeNavHistory: next, worktreeNavHistoryIndex: s.worktreeNavHistoryIndex - 1 }
-    }
+  if (mode === 'return' && isPreviousEntry(s, location)) {
+    const next = s.worktreeNavHistory.slice()
+    next[s.worktreeNavHistoryIndex - 1] = entry
+    return { worktreeNavHistory: next, worktreeNavHistoryIndex: s.worktreeNavHistoryIndex - 1 }
   }
   return appendHistoryEntry(s, entry)
 }

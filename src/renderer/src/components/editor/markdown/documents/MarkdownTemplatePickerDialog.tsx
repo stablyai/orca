@@ -71,7 +71,12 @@ export function MarkdownTemplatePickerDialog({
           </CommandItem>
         </CommandGroup>
         {activeRequest && (
-          <CommandGroup heading="Templates">
+          <CommandGroup
+            heading={t(
+              'auto.components.editor.MarkdownTemplatePicker.templatesHeading',
+              'Templates'
+            )}
+          >
             {activeRequest.templates.map((template) => (
               <CommandItem
                 key={template.id}

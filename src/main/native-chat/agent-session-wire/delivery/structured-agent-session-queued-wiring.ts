@@ -1,19 +1,27 @@
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
-import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
 import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent-session-provider-switch-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
-  resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-mutations'
-import { sendAllQueuedStructuredAgentMessages } from './structured-agent-session-queue-batch'
+import { resumeStructuredAgentQueue } from './structured-agent-session-queued-resume'
+import {
+  captureQueuedLiveSelection,
+  sendAllQueuedStructuredAgentMessages
+} from './structured-agent-session-queue-batch'
+import {
+  heldMailDistro,
+  holdMailForStoppedDistro
+} from '../../../runtime/orchestration/mailbox/delivery-hold/stopped-distro-mail-hold'
+import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
   holdQueuedStructuredAgentMessageEdit,
@@ -43,6 +51,9 @@ export function wireStructuredAgentSessionQueuedMessages(
       (await providerRelayRunLiveness(record)) !== 'gone'
     )
   }
+  let restartContinued = false
+  /** 'released': clients may have read the card as next since, so a new hold is published again. */
+  const mailHolds = new WeakMap<object, 'held' | 'released'>()
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
@@ -53,6 +64,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
+    restartContinued: () => restartContinued,
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
     owedWork: async (sessionId) => {
       const session = sessions.get(sessionId)
@@ -61,51 +73,60 @@ export function wireStructuredAgentSessionQueuedMessages(
     captureSelection: async (sessionId, journal) => {
       const ctx = context()
       const stopping = await ctx.readStopping(sessionId)
-      const child = sessions.get(sessionId)?.child
       const record = ctx.deps.store.getRecord(sessionId)
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
+      // Handing a card over after an approval mode pick would cancel the running turn.
+      const approvalModeDiffers =
+        live.steering.kind === 'codex' && live.steering.approvalModeDiffers
+      const queueBoundary = approvalModeDiffers
+        ? undefined
+        : ctx.deps.adapter.queueBoundaryState?.(sessionId)
+      const saved =
+        record && isBotGroupMemberSession(sessionId)
+          ? ctx.deps.resolveDefaultTargetSelection?.(record)?.agent
+          : undefined
       return {
-        authority: captureHostStructuredAgentSessionWork(
-          { store: ctx.deps.store, sessions },
-          sessionId,
-          journal
-        ),
-        child: child
-          ? {
-              fence: child.fence,
-              acquisitionGeneration: child.generation,
-              ready: child.phase === 'ready',
-              closing: !!child.close,
-              stopping
-            }
-          : null,
-        steering:
-          record?.provider !== 'codex'
-            ? { kind: 'other' }
-            : child
-              ? (ctx.deps.adapter.captureMessageSteeringInputs?.({
-                  sessionId,
-                  fence: child.fence,
-                  acquisitionGeneration: child.generation
-                }) ?? { kind: 'codex-unavailable' })
-              : { kind: 'codex-unavailable' },
+        ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
+        // One writing its answer gets it at the turn's next step, unless it is urgent.
         mailJoinsTurn:
           !record ||
-          (ctx.deps.adapter.steeringMode?.(sessionId) ??
-            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
-        ...(record ? { provider: record.provider } : {}),
-        ...(record?.providerSwitchedAtFence !== undefined
-          ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
-          : {}),
+          (!approvalModeDiffers &&
+            (ctx.deps.adapter.steeringMode?.(sessionId) ??
+              ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
+        ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
+        ...(queueBoundary ? { queueBoundary } : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
-        ...(released && record ? { picks: { owner: record.provider } } : {})
+        ...(released && record ? { picks: { owner: record.provider, saved } } : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
+    agentMailWaits: async (sessionId, run) => {
+      const waits = await holdMailForStoppedDistro(context().deps, sessionId, {
+        name: 'queue',
+        run: () => {
+          const released = sessions.get(sessionId)?.journal
+          if (released) {
+            mailHolds.set(released, 'released')
+          }
+          run()
+        }
+      })
+      const journal = sessions.get(sessionId)?.journal
+      if (journal && (waits ? mailHolds.get(journal) !== 'held' : mailHolds.delete(journal))) {
+        if (waits) {
+          mailHolds.set(journal, 'held')
+        }
+        // Else clients still name the card as next and show the chat as working.
+        context().publish(sessionId, journal)
+      }
+      return waits
+    },
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
     isProviderSwitchReleased: () =>
       context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
@@ -114,31 +135,66 @@ export function wireStructuredAgentSessionQueuedMessages(
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */
   const republishing = new Set<string>()
   /** Publish the queue again and look for work: what it can hand over may have changed with no write. */
-  const refresh = (sessionId: string) => {
-    if (sessions.get(sessionId)?.journal && !republishing.has(sessionId)) {
-      republishing.add(sessionId)
-      void context()
-        .serialize(sessionId, async () => {
-          // Off before publishing: a wake during it queues one more, so none is lost.
-          republishing.delete(sessionId)
-          const journal = sessions.get(sessionId)?.journal
-          if (journal) {
-            republish(context(), sessionId, journal)
-          }
-        })
-        .catch(() => republishing.delete(sessionId))
+  const refresh = Object.assign(
+    (sessionId: string) => {
+      if (sessions.get(sessionId)?.journal && !republishing.has(sessionId)) {
+        republishing.add(sessionId)
+        void context()
+          .serialize(sessionId, async () => {
+            // Off before publishing: a wake during it queues one more, so none is lost.
+            republishing.delete(sessionId)
+            const journal = sessions.get(sessionId)?.journal
+            if (journal) {
+              republish(context(), sessionId, journal)
+            }
+          })
+          .catch(() => republishing.delete(sessionId))
+      }
+      drain.schedule(sessionId)
+    },
+    {
+      /** Refresh, wait for the scheduled drain to claim any ready card, and stay in flight through delivery. */
+      andDeliver: async (sessionId: string): Promise<void> => {
+        refresh(sessionId)
+        await context().serialize(sessionId, async () => {})
+        await context().awaitDelivery?.(sessionId)
+      }
     }
-    drain.schedule(sessionId)
-  }
+  )
+  // Deferred past the host's own field setup. A chat opened later looks for itself.
+  void Promise.resolve().then(async () => {
+    const settled = context().deps.restartContinued?.()
+    if (settled) {
+      await settled
+      restartContinued = true
+      ;[...sessions.keys()].filter(isBotGroupMemberSession).forEach(refresh)
+    }
+  })
   return {
     drain,
     refresh,
+    /** An open task holds a queued agent switch; its end writes nothing here, so the queue looks again. */
+    onWorkerTaskChanged: (sessionId: string) => {
+      const journal = sessions.get(sessionId)?.journal
+      if (!journal || journal.queuedMessages.waitingCount() === 0) {
+        return
+      }
+      const { store, hasOpenDispatch } = context().deps
+      const record = store.getRecord(sessionId)
+      if (record && hasOpenDispatch?.(record) !== true) {
+        refresh(sessionId)
+      }
+    },
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
       if (journal) {
-        // Installed before anything reads the next card, so every reader applies the one mail rule.
-        journal.queuedMessages.mailOwed = (source) =>
-          context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
+        // Installed before anything reads the next card, so every reader applies the one custody rule.
+        journal.queuedMessages.messageOwed = (source) => {
+          const owed = context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
+          return owed === 'owed' && isOrchestrationMessage(source) && heldMailDistro(sessionId)
+            ? 'unavailable'
+            : owed
+        }
       }
       journal?.queuedMessages.editLeases.onDeadline(() => {
         void context()

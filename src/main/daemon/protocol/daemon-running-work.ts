@@ -1,3 +1,5 @@
+import type { DaemonClient } from '../transport/client/daemon-client'
+import type { ProviderRelayInfo, ProviderRelayListResult } from './daemon-provider-relay-protocol'
 import type { ListSessionsResult } from './daemon-rpc-contract'
 
 function isRelayCount(value: unknown): value is number {
@@ -35,7 +37,40 @@ export function countRunningDaemonWork(
   return ptys + (running ?? 0)
 }
 
-/** Ended relays a stop would discard with their uncollected output; 0 when unknown. */
+function relayOutputCollected(relay: ProviderRelayInfo): boolean {
+  return (
+    relay.attached === false &&
+    relay.exit != null &&
+    relay.outputEnded === true &&
+    relay.pendingCount === 0 &&
+    Number.isSafeInteger(relay.nextSeq) &&
+    Number.isSafeInteger(relay.ackedSeq) &&
+    relay.ackedSeq >= relay.nextSeq - 1
+  )
+}
+
+/**
+ * Whether an app has taken every line the listed relays printed, so stopping their daemon loses
+ * none. Chats collect it themselves when they reattach, and ack a line once they have it. Any
+ * unacked line, a relay still open, a count that doesn't match, or no answer means no.
+ */
+export async function daemonRelayOutputCollected(
+  client: Pick<DaemonClient, 'request'>,
+  listed: ListSessionsResult
+): Promise<boolean> {
+  const held = listed.liveRelays ?? 0
+  if (held === 0) {
+    return true
+  }
+  try {
+    const { relays } = await client.request<ProviderRelayListResult>('relayList', {})
+    return relays.length === held && relays.every(relayOutputCollected)
+  } catch {
+    return false
+  }
+}
+
+/** Ended relays a stop would discard; 0 when unknown. */
 export function countEndedDaemonRelays(result: ListSessionsResult): number {
   const { liveRelays: held, runningRelays: running } = result
   return isRelayCount(held) && isRelayCount(running) && held > running ? held - running : 0

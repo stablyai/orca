@@ -46,6 +46,8 @@ export async function stageGitWorktreeScope(
   options: StageGitWorktreeScopeOptions = {}
 ): Promise<GitStageWorktreeScopeReceipt> {
   const excluded = scope === 'all' ? (options.excludedUntrackedPaths ?? []) : []
+  // Why: exclude pathspecs keep Git from walking into a link (a junction's whole tree on Windows).
+  const untrackedPathspecs = ['--', '.', ...excluded.map((path) => `:(exclude,literal)${path}`)]
   // --relative keeps folder workspaces inside their own portion of a larger repo.
   const unresolved = nulSeparatedPaths(
     (await runGit(['diff', '--name-only', '--relative', '-z', '--diff-filter=U'])).stdout
@@ -57,27 +59,16 @@ export async function stageGitWorktreeScope(
     }
     // Why: the exclude must only hide the untracked link; tracked changes at that path still stage.
     await runGit(['add', '--update', '--', '.'])
-    await runGit([
-      'add',
-      '--all',
-      '--',
-      '.',
-      ...excluded.map((path) => `:(exclude,literal)${path}`)
-    ])
+    await runGit(['add', '--all', ...untrackedPathspecs])
     return { stagedScope: scope }
   }
   // Why: `git add` resolves an unmerged path even under an exclude pathspec, so name the rest instead.
   const unresolvedSet = new Set(unresolved)
-  const excludedSet = new Set(excluded)
   const tracked = nulSeparatedPaths(
     (await runGit(['diff', '--name-only', '--relative', '-z'])).stdout
   ).filter((path) => !unresolvedSet.has(path))
-  const untracked =
-    scope === 'all'
-      ? nulSeparatedPaths(
-          (await runGit(['ls-files', '-z', '--others', '--exclude-standard'])).stdout
-        ).filter((path) => !excludedSet.has(path))
-      : []
+  const listUntracked = ['ls-files', '-z', '--others', '--exclude-standard', ...untrackedPathspecs]
+  const untracked = scope === 'all' ? nulSeparatedPaths((await runGit(listUntracked)).stdout) : []
   const paths = [...new Set([...tracked, ...untracked])]
   if (paths.length > 0) {
     await runGit(

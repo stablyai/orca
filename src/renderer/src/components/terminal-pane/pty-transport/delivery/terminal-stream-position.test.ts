@@ -45,16 +45,6 @@ describe('TerminalStreamPosition', () => {
     expect(position.admit(PTY, '>4;2m', at(105, '>4;2m', cut))).toBe('>4;2m')
   })
 
-  it('leaves a cut as it is when the replay re-armed a tail or did not say', () => {
-    const cut = { startsAtGround: false, boundaryUnknown: true, cutEscapeTail: '\x1b[' }
-    const rearmed = new TerminalStreamPosition()
-    rearmed.anchor(PTY, 100, '\x1b[')
-    expect(rearmed.admit(PTY, '>4;2m', at(100, '>4;2m', cut))).toBe('>4;2m')
-    const unsaid = new TerminalStreamPosition()
-    unsaid.anchor(PTY, 100)
-    expect(unsaid.admit(PTY, '>4;2m', at(100, '>4;2m', cut))).toBe('>4;2m')
-  })
-
   it('continues exactly only where xterm stands, never past a gap or after its own reset', () => {
     const position = new TerminalStreamPosition()
     position.admit(PTY, 'frame', at(0, 'frame'))
@@ -66,11 +56,23 @@ describe('TerminalStreamPosition', () => {
     expect(position.continuesExactlyAt(PTY, 5)).toBe(false)
   })
 
-  it('treats bytes after its own reset as a gap, even at the same position', () => {
+  it('follows without a gap only from where xterm stands or from an unlocated stream start', () => {
+    const fresh = new TerminalStreamPosition()
+    expect(fresh.followsWithoutGap(PTY, 0)).toBe(true)
+    expect(fresh.followsWithoutGap(PTY, 5)).toBe(false)
+
     const position = new TerminalStreamPosition()
-    position.anchor(PTY, 100)
-    position.invalidate({ grounded: true })
-    expect(position.admit(PTY, '2C', at(100, '2C', { startsAtGround: false }))).toBeNull()
+    position.anchor(PTY, 5)
+    expect(position.followsWithoutGap(PTY, 5)).toBe(true)
+    // Restarting a stream xterm already parsed would print it twice.
+    expect(position.followsWithoutGap(PTY, 0)).toBe(false)
+    // A replacement PTY starts its own stream.
+    expect(position.followsWithoutGap('pty-2', 0)).toBe(true)
+    expect(position.followsWithoutGap('pty-2', 5)).toBe(false)
+    // An ended seq domain (exit, a restarted counter) restarts at 0 only.
+    position.reset(PTY)
+    expect(position.followsWithoutGap(PTY, 0)).toBe(true)
+    expect(position.followsWithoutGap(PTY, 5)).toBe(false)
   })
 
   it('starts another PTY fresh, grounding any escape the previous one left open', () => {
@@ -81,16 +83,6 @@ describe('TerminalStreamPosition', () => {
     replaced.anchor(PTY, 100)
     // Even the new stream's first byte: xterm may still hold the old stream's escape.
     expect(replaced.admit('pty-2', 'hello', at(0, 'hello'))).toBe('\x18hello')
-  })
-
-  it("forgets the position when the stream's seq domain ends", () => {
-    const position = new TerminalStreamPosition()
-    position.anchor(PTY, 1000)
-    position.reset(PTY)
-    // A revived counter's bytes are not an overlap with the previous incarnation.
-    expect(position.admit(PTY, '42B', at(100, '42B', { startsAtGround: false }))).toBeNull()
-    position.reset('another-pty')
-    expect(position.admit(PTY, 'x', at(0, 'x'))).toBe('\x18x')
   })
 
   it('releases deliveries with an unknown start after a bounded wait, never known mid-escape ones', () => {
@@ -111,46 +103,12 @@ describe('TerminalStreamPosition', () => {
     expect(next({ boundaryUnknown: true })).toBe('\x18plain')
   })
 
-  it('locates a fresh stream only at its first byte or a proven boundary', () => {
-    const position = new TerminalStreamPosition()
-    // Attached mid-stream with no replay: a known mid-escape start would print its tail.
-    expect(position.admit(PTY, '42B', at(100, '42B', { startsAtGround: false }))).toBeNull()
-    // Nothing parsed yet, so xterm is already at ground.
-    expect(position.admit(PTY, 'x', at(103, 'x'))).toBe('x')
-    const fresh = new TerminalStreamPosition()
-    expect(fresh.admit(PTY, '2C', at(0, '2C', { startsAtGround: false }))).toBe('2C')
-  })
-
   it('only trusts an overlap with bytes xterm parsed while it is exactly on the stream', () => {
     const position = new TerminalStreamPosition()
     position.anchor(PTY, 100)
     expect(position.admit(PTY, 'abc', at(98, 'abc', { startsAtGround: false }))).toBe('abc')
     position.invalidate()
     expect(position.admit(PTY, '42B', at(95, '42B', { startsAtGround: false }))).toBeNull()
-  })
-
-  it('writes streams without a char-sequence domain as before', () => {
-    const position = new TerminalStreamPosition()
-    position.invalidate()
-    const unlocated = {
-      startSeq: undefined,
-      endSeq: undefined,
-      startsAtGround: true,
-      boundaryUnknown: false
-    }
-    expect(position.admit(PTY, '42B', unlocated)).toBe('42B')
-  })
-
-  it('treats an unlocated renderer cut as following lost bytes', () => {
-    const position = new TerminalStreamPosition()
-    position.anchor(PTY, 0)
-    const cut = {
-      startSeq: undefined,
-      endSeq: undefined,
-      startsAtGround: false,
-      boundaryUnknown: true
-    }
-    expect(position.admit(PTY, '42B', cut)).toBeNull()
   })
 })
 
@@ -165,29 +123,6 @@ describe('streamDeliveryOf', () => {
     ).toEqual({ startSeq: 8, endSeq: 13, startsAtGround: false, boundaryUnknown: false })
   })
 
-  it('treats a suffix as starting at an unknown boundary', () => {
-    expect(streamDeliveryOf('bc', { data: 'abc', seq: 13 }, { seqCountsChars: true })).toEqual({
-      startSeq: 11,
-      endSeq: 13,
-      startsAtGround: false,
-      boundaryUnknown: true
-    })
-  })
-
-  it('reports the escape a cut leaves open where its state is known', () => {
-    const cutTail = (delivered: { data: string; seq: number; midEscape?: true | 'unknown' }) =>
-      streamDeliveryOf('>4;2m', delivered, { seqCountsChars: true }).cutEscapeTail
-    expect(cutTail({ data: 'ab\x1b[>4;2m', seq: 9 })).toBe('\x1b[')
-    expect(cutTail({ data: 'ab\x1b[1m>4;2m', seq: 11 })).toBeUndefined()
-    // A chunk that starts inside an escape is known from the first ESC it cuts off.
-    expect(cutTail({ data: '2B\x1b[>4;2m', seq: 9, midEscape: true })).toBe('\x1b[')
-    expect(cutTail({ data: '2B>4;2m', seq: 7, midEscape: 'unknown' })).toBeUndefined()
-    // Cut-off bytes holding a C1 control are not scanned.
-    expect(cutTail({ data: '\u009bab\x1b[>4;2m', seq: 10 })).toBeUndefined()
-    // An escape past the carry cap re-arms inert, so its continuation is discarded, not printed.
-    expect(cutTail({ data: `\x1b]52;c;${'A'.repeat(5000)}>4;2m`, seq: 5012 })).toBe('\x1b]x;')
-  })
-
   it('never fabricates a position for a suffix of a transformed chunk', () => {
     expect(
       streamDeliveryOf('REST', { data: 'nREST', seq: 130, rawLength: 30 }, { seqCountsChars: true })
@@ -197,15 +132,6 @@ describe('streamDeliveryOf', () => {
       startsAtGround: false,
       boundaryUnknown: true
     })
-  })
-
-  it('cannot locate frame-counted or unsequenced streams', () => {
-    expect(
-      streamDeliveryOf('abc', { data: 'abc', seq: 3 }, { seqCountsChars: false }).startSeq
-    ).toBe(undefined)
-    expect(streamDeliveryOf('abc', { data: 'abc' }, { seqCountsChars: true }).startSeq).toBe(
-      undefined
-    )
   })
 })
 

@@ -1,8 +1,5 @@
 import type { AppState } from '@/store/types'
-import {
-  getWorktreeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
@@ -11,18 +8,17 @@ import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getWorktreeLineageGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
-import {
-  getSectionGroupBy,
-  type PinnedWorktreeDisplayPolicy,
-  type WorktreeGroupBy
+import type {
+  PinnedWorktreeDisplayPolicy,
+  WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
+import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 
 export function getWorktreeRevealCollapsedGroupKeys(args: {
-  occurrencePlan?: WorktreeOccurrencePlan<Worktree>
+  occurrencePlan?: SidebarOccurrencePlan
   worktree: Worktree
   worktrees: readonly Worktree[]
   visibleWorktrees?: readonly Worktree[]
@@ -41,18 +37,15 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   projectGroups: readonly ProjectGroup[]
   projectGrouping?: ProjectGroupingModel
 }): string[] {
-  const hostId = getWorktreeExecutionHostId(
-    args.worktree,
-    args.repoMap.get(args.worktree.repoId),
-    args.defaultHostId
-  )
   const plan =
     args.occurrencePlan ??
     planSidebarRows({
-      groupBy: getSectionGroupBy(args.groupBy),
+      groupBy: args.groupBy,
       sortBy: 'smart',
       worktrees: [...(args.visibleWorktrees ?? args.worktrees)],
       repoMap: args.repoMap,
+      // Only the occurrence plan is read, so no row needs every host's registration.
+      repos: [...args.repoMap.values()],
       prGroupOf: createSidebarPRGroupReader(args.repoMap, args.prCache),
       workspaceStatuses: args.workspaceStatuses,
       projectOrderBy: 'manual',
@@ -76,19 +69,13 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
     return []
   }
   const keys: string[] = []
-  let root = args.worktree
-  let ancestor = occurrence.parent
-  while (ancestor) {
-    keys.push(getWorktreeLineageGroupKey(ancestor.row))
-    root = ancestor.row
-    ancestor = ancestor.parent
+  let root = occurrence
+  while (root.parent) {
+    root = root.parent
+    keys.push(getWorktreeLineageGroupKey(root.row))
   }
-  // Only Group by Host draws host sections; a nested row sits in its lineage root's.
-  if (args.groupBy === 'host') {
-    keys.push(
-      `host:${getWorktreeExecutionHostId(root, args.repoMap.get(root.repoId), args.defaultHostId)}`
-    )
-  }
+  const hostId = plan.hostIdOf(root.row)
+  keys.push(`host:${hostId}`)
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {
     keys.push(args.hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)

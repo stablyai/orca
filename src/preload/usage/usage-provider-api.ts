@@ -1,7 +1,7 @@
 import type {
   BackendConnectionListener,
   BackendConnectionPurpose
-} from '../../shared/backend/backend-service-contract'
+} from '../../shared/backend/backend-service-constants'
 import type { PreloadApi } from '../api-types'
 
 type UsageProviderApiKey = 'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage'

@@ -16,6 +16,7 @@ import {
 } from './agent-status-child-work'
 import { agentStatusSubjectsEqual } from '../contracts/agent-status-subject'
 import { groupedBy } from '../../collections/grouped-by'
+import type { AgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 
 /** Publish read-only child views without host bookkeeping. Decode foreign versions permissively or gate by capability, never with the strict record codec. */
 export type AgentChildWorkView = {
@@ -33,6 +34,7 @@ export type AgentChildWorkView = {
   outcome?: AgentChildWorkOutcome
   operation?: AgentChildWorkOperation
   lastMessage?: string
+  workflow?: AgentChildWorkWorkflow
   /** Present only when the owner is in the same projection; otherwise the main agent owns it. */
   parentChildWorkId?: AgentChildWorkId
   firstObservedAt: number
@@ -133,6 +135,7 @@ export function projectAgentChildWorkViews(
       ...(record.outcome !== undefined ? { outcome: record.outcome } : {}),
       ...(record.operation !== undefined ? { operation: { ...record.operation } } : {}),
       ...(record.lastMessage !== undefined ? { lastMessage: record.lastMessage } : {}),
+      ...(record.workflow !== undefined ? { workflow: record.workflow } : {}),
       ...(owner !== undefined ? { parentChildWorkId: owner } : {}),
       firstObservedAt: record.firstObservedAt,
       observedAt: record.observedAt,

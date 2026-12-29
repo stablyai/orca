@@ -12,6 +12,10 @@ import {
 } from '../../../../../../shared/worktree/visibility/visibility-sources'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../../../shared/worktree/paths/configured-worktree-base-path'
 import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
+import {
   getRuntimePathBasename,
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
@@ -147,8 +151,13 @@ function sourceRootPath(repo: Repo, row: WorktreeVisibilitySourceRow): string | 
   return null
 }
 
+// Why NFC: macOS can list a folder decomposed (NFD) while its branch keeps the typed form.
+// Why \s: Git allows non-ASCII spaces such as U+3000 in a branch name.
 function comparableName(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  return value
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/(?:[^a-z0-9\u0080-\uffff]|\s)+/g, '-')
 }
 
 /** The path worth reading next to the name: relative to its source, empty when it only repeats the name. */
@@ -183,13 +192,13 @@ export function buildWorktreeVisibilityListItems({
   query: string
   frozenOrder: readonly string[] | null
 }): WorktreeVisibilityListItem[] {
-  const needle = query.trim().toLowerCase()
+  const searchQuery = toComposedSearchQuery(query.trim())
   const bySource = new Map<string, DetectedWorktree[]>()
   for (const worktree of hidden) {
     if (
-      needle &&
-      !worktree.displayName.toLowerCase().includes(needle) &&
-      !worktree.path.toLowerCase().includes(needle)
+      searchQuery.lower &&
+      !includesComposedSearchText(worktree.displayName.toLowerCase(), searchQuery) &&
+      !includesComposedSearchText(worktree.path.toLowerCase(), searchQuery)
     ) {
       continue
     }
@@ -205,7 +214,7 @@ export function buildWorktreeVisibilityListItems({
   for (const source of orderSources(model.sources, frozenOrder)) {
     const group = bySource.get(source.key) ?? []
     // While searching, a source without matches is noise.
-    if (needle && group.length === 0) {
+    if (searchQuery.lower && group.length === 0) {
       continue
     }
     items.push({ kind: 'source', key: `source:${source.key}`, source })
