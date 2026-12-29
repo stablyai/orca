@@ -520,7 +520,10 @@ export class DomRendererRowFactory {
     // Calculate and store in cache
     if (adjustedColor === undefined) {
       const ratio = this._optionsService.rawOptions.minimumContrastRatio;
-      adjustedColor = color.ensureContrastRatio(bgColor, fgColor, ratio, !!cell.isDim());
+      const isDim = !!cell.isDim();
+      // Orca: a see-through default background isn't what's behind the text, so its side can't be trusted.
+      const isBgOpaque = (bg.rgba & 0xFF) === 0xFF;
+      adjustedColor = color.ensureContrastRatio(bgColor, fgColor, isDim && !isBgOpaque ? ratio / 2 : ratio, isDim && isBgOpaque);
       cache.setColor(bgColor.rgba, fgColor.rgba, adjustedColor ?? null);
     }
 
