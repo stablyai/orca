@@ -1,10 +1,12 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { PaneLinkTooltip } from '@/lib/pane-manager/terminal-links/pane-link-tooltip'
 
 export function TerminalLinkTooltip({ tooltip }: { tooltip: PaneLinkTooltip }): React.ReactNode {
   const view = useSyncExternalStore(tooltip.subscribe, tooltip.getView)
+  // A hidden pane must not bring its old tooltip back when it is shown again.
+  useEffect(() => tooltip.dismiss, [tooltip])
   if (!view) {
     return null
   }

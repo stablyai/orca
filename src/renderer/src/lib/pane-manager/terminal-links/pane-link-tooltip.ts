@@ -1,4 +1,4 @@
-import type { ILink, Terminal } from '@xterm/xterm'
+import type { ILink, IMarker, Terminal } from '@xterm/xterm'
 
 const OPEN_DELAY_MS = 600
 // A repaint sends leave, then replays the hover; closing at once would blink.
@@ -7,7 +7,15 @@ const MODIFIER_KEYS = new Set(['Meta', 'Control', 'Shift', 'Alt'])
 
 export type PaneLinkTooltipView = { text: string; left: number; top: number; height: number }
 
-type HoveredLink = { target: string; label: string; range: ILink['range']; left: number }
+type HoveredLink = {
+  target: string
+  label: string
+  range: ILink['range']
+  left: number
+  row: number
+  marker: IMarker | undefined
+  openAt: number
+}
 
 function sameRange(a: ILink['range'], b: ILink['range']): boolean {
   return (
@@ -20,8 +28,7 @@ export class PaneLinkTooltip {
   private link: HoveredLink | null = null
   private view: PaneLinkTooltipView | null = null
   private covered = false
-  private lastEvent: MouseEvent | null = null
-  private dismissedEvent: MouseEvent | null = null
+  private dismissedAt = -Infinity
   private openTimer: number | undefined
   private closeTimer: number | undefined
   private listening: AbortController | null = null
@@ -38,18 +45,28 @@ export class PaneLinkTooltip {
 
   show(event: MouseEvent, range: ILink['range'], target: string): void {
     window.clearTimeout(this.closeTimer)
-    this.lastEvent = event
     if (this.link?.target === target && sameRange(this.link.range, range)) {
+      this.scheduleOpen(this.link)
       return
     }
     this.close()
     // xterm replays its last mouse event after output; only a new move may reopen a dismissed tooltip.
-    if (event === this.dismissedEvent || event.buttons !== 0) {
+    if (event.timeStamp <= this.dismissedAt || event.buttons !== 0) {
       return
     }
-    this.link = { target, label: target, range, left: event.clientX }
+    const { baseY, cursorY, viewportY } = this.terminal.buffer.active
+    const line = range.start.y - 1
+    this.link = {
+      target,
+      label: target,
+      range,
+      left: event.clientX,
+      row: line - viewportY,
+      marker: this.terminal.registerMarker(line - baseY - cursorY),
+      openAt: performance.now() + OPEN_DELAY_MS
+    }
     this.listen()
-    this.openTimer = window.setTimeout(() => this.open(), OPEN_DELAY_MS)
+    this.scheduleOpen(this.link)
   }
 
   /** Replaces the text of a link that is still hovered, once its display name is known. */
@@ -64,6 +81,7 @@ export class PaneLinkTooltip {
   }
 
   hide(): void {
+    window.clearTimeout(this.openTimer)
     window.clearTimeout(this.closeTimer)
     if (this.link) {
       this.closeTimer = window.setTimeout(() => this.close(), CLOSE_GRACE_MS)
@@ -71,7 +89,7 @@ export class PaneLinkTooltip {
   }
 
   readonly dismiss = (): void => {
-    this.dismissedEvent = this.lastEvent
+    this.dismissedAt = performance.now()
     this.close()
   }
 
@@ -85,15 +103,21 @@ export class PaneLinkTooltip {
     }
   }
 
+  private scheduleOpen(link: HoveredLink): void {
+    window.clearTimeout(this.openTimer)
+    if (!this.view) {
+      this.openTimer = window.setTimeout(() => this.open(), link.openAt - performance.now())
+    }
+  }
+
   private open(): void {
     const screen = this.terminal.element?.querySelector('.xterm-screen')?.getBoundingClientRect()
     if (!this.link || !screen?.height) {
       return
     }
-    const { range, label, left } = this.link
-    const { viewportY } = this.terminal.buffer.active
-    const first = Math.max(0, range.start.y - 1 - viewportY)
-    const end = Math.min(this.terminal.rows, range.end.y - viewportY)
+    const { range, label, left, row } = this.link
+    const first = Math.max(0, row)
+    const end = Math.min(this.terminal.rows, row + range.end.y - range.start.y + 1)
     if (end <= first) {
       return
     }
@@ -121,7 +145,13 @@ export class PaneLinkTooltip {
       },
       capture
     )
-    const scroll = this.terminal.onScroll(this.dismiss)
+    // Output also fires onScroll while the user reads scrollback, where the link stays put.
+    const scroll = this.terminal.onScroll(() => {
+      const { row, marker } = this.link ?? {}
+      if (!marker || marker.line - this.terminal.buffer.active.viewportY !== row) {
+        this.dismiss()
+      }
+    })
     signal.addEventListener('abort', () => scroll.dispose())
   }
 
@@ -130,6 +160,7 @@ export class PaneLinkTooltip {
     window.clearTimeout(this.closeTimer)
     this.listening?.abort()
     this.listening = null
+    this.link?.marker?.dispose()
     this.link = null
     this.setView(null)
   }
