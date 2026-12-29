@@ -396,6 +396,18 @@ describe('Step Code draft paste foreground verification', () => {
     expect(writtenBytes()).toEqual([])
   })
 
+  it('reports a Step follow-up as unsent when the hook keeps it as a draft', async () => {
+    mocks.evaluateDraftHook.mockResolvedValue({ allowed: true, text: 'review first', enter: false })
+    mocks.inspectRuntimeTerminalProcess.mockResolvedValue(stepInspection('step-a'))
+    const submitted = await sendFollowupPromptWhenAgentReady({
+      ptyId: 'pty-local-1',
+      agent: 'step',
+      prompt: 'review first'
+    })
+    expect(submitted).toBe(false)
+    expect(writtenBytes()).toEqual(['\x1b[200~review first\x1b[201~'])
+  })
+
   it('keeps the first verified Step pinned across follow-up readiness and delayed Enter', async () => {
     vi.useFakeTimers()
     mocks.evaluateDraftHook.mockResolvedValue({
