@@ -190,9 +190,9 @@ export async function executeRewindCheckpointCapture(input: {
     await saveRow({ ...baseRow, status: 'missing' }, input.signal)
     return
   }
-  const letterTarget = await readRewindCheckpointFolderTarget(cwd)
+  baseRow.folderTarget = (await readRewindCheckpointFolderTarget(cwd)) ?? null
   const workspace = await resolveOpenableWorkspace(target).catch(() => null)
-  baseRow.folderTarget = letterTarget ?? workspace?.linkedFolder ?? null
+  baseRow.linkedFolder = workspace?.linkedFolder ?? null
   baseRow.gitCommonDir = workspace?.gitCommonDir ?? null
   baseRow.workspaceClockMs = workspace
     ? await readWorkspaceClockMs({ ...baseRow, cwd: workspace.cwd })
@@ -209,6 +209,7 @@ export async function executeRewindCheckpointCapture(input: {
     latest &&
     latest.checkpointRef !== checkpointRef &&
     latest.folderTarget === baseRow.folderTarget &&
+    latest.linkedFolder === baseRow.linkedFolder &&
     (await copyGitCheckpointRefIfUnchanged(
       target,
       latest.checkpointRef,

@@ -2408,6 +2408,22 @@
           "terminal": "터미널"
         }
       },
+      "animationOffload": {
+        "copy": "스피너와 펄스는 프레임마다 전체 창을 깨우지 않고 계속 움직입니다. 에이전트가 작업하는 동안 CPU와 배터리 사용량을 줄입니다. 적용하려면 다시 시작하세요.",
+        "killSwitched": "알려진 문제로 인해 Orca가 모든 사용자에 대해 일시 중지했습니다.",
+        "paused": "그래픽 충돌 후 이 버전에서 일시 중지되었습니다. 다시 시도하려면 껐다가 다시 켜세요.",
+        "active": "이 세션에서 활성화됨.",
+        "restartBanner": "변경 사항을 적용하려면 Orca를 다시 시작하세요.",
+        "restartNow": "지금 다시 시작",
+        "title": "네이티브 애니메이션",
+        "description": "스피너 및 기타 로딩 애니메이션의 CPU와 배터리 사용량을 줄입니다.",
+        "kw": {
+          "spinner": "스피너",
+          "animation": "애니메이션",
+          "battery": "배터리",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "통합 사이드바",
         "description": "스레드와 워크스페이스가 하나의 사이드바 목록을 공유하며, 새로 만들기를 누르면 생성 대화상자 대신 시작 페이지가 열립니다. 스레드 섹션을 대체합니다. 스레드 기록은 이 컴퓨터에 유지됩니다.",
@@ -18262,9 +18278,6 @@
             "33dca8bbbe": "Orca에 대한 짧은 워크플로별 둘러보기입니다.",
             "3567e147c8": "Orca에 대해 알아보세요"
           },
-          "FeatureWallPreview": {
-            "a666384798": "이 워크플로의 다른 기능"
-          },
           "FeatureWallRail": {
             "69ea857689": "완료됨",
             "7593d15f94": "워크플로"
@@ -23351,7 +23364,7 @@
         "restoreFilesDescription": "이 턴 이후에 에이전트와 사용자가 직접 수정한 파일 변경 사항을 모두 되돌립니다.",
         "checkingSnapshot": "파일 스냅샷 확인 중...",
         "folderUnverified": "Orca가 이 드라이브가 가리키는 위치를 확인하지 못했습니다. 변경된 사항은 없습니다. 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하거나 업데이트하세요.",
-        "folderChanged": "Orca가 이 드라이브 문자가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다. 변경된 사항은 없습니다.",
+        "folderChanged": "Orca가 이 경로가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다. 변경된 사항은 없습니다.",
         "checkpointUnavailable": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다. 변경된 사항은 없습니다.",
         "workspaceBusy": "이 워크스페이스에서 다른 채팅이 실행 중입니다. 파일을 되돌리려면 먼저 해당 채팅을 중지하거나 파일 변경 사항을 유지하세요.",
         "gitIndexLocked": "이 워크스페이스에서 Git이 작업 중입니다(.git/index.lock 잠김). 다른 Git 작업이 완료될 때까지 기다린 후 다시 시도하세요.",
@@ -23361,7 +23374,7 @@
         "unavailableCaptureFailed": "이 메시지의 파일 스냅샷을 저장하지 못했습니다.",
         "unavailableNoCheckpoint": "이 메시지에 저장된 파일 스냅샷이 없습니다.",
         "unavailableFolderUnverified": "Orca가 이 드라이브가 가리키는 위치를 확인하지 못했습니다. 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하거나 업데이트하세요.",
-        "unavailableFolderChanged": "Orca가 이 드라이브 문자가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다.",
+        "unavailableFolderChanged": "Orca가 이 경로가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다.",
         "unavailableExpired": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다.",
         "filesRestoreFailedAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일을 복원하지 못했습니다. 디스크의 파일 변경 사항은 유지되었습니다.",
         "filesKeptAfterRewind": "이 메시지 이전부터 있던 파일인지 Orca가 확인할 수 없어 일부 파일을 그대로 두었습니다.",
@@ -29991,6 +30004,11 @@
       "title": "Orca를 안전 그래픽 모드로 다시 시작할까요?",
       "message": "Orca의 그래픽 프로세스가 반복적으로 충돌했습니다.",
       "detail": "안전 그래픽 모드는 이 Orca 버전에서 하드웨어 가속과 WebGL을 비활성화합니다. 터미널과 3D 콘텐츠가 더 느리게 렌더링될 수 있습니다. 계속 실행을 선택하면 그래픽 설정이 변경되지 않습니다."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "다시 시작",
+      "title": "네이티브 애니메이션 없이 Orca를 다시 시작할까요?",
+      "detail": "네이티브 애니메이션은 실험적이며 원인일 수 있습니다. Orca가 업데이트되거나 설정에서 다시 켤 때까지 다음 시작부터 꺼진 상태로 유지됩니다."
     }
   },
   "profileState": {
@@ -31354,44 +31372,6 @@
       "ship": {
         "name": "AI로 출시",
         "description": "AI가 커밋과 PR 초안을 준비하게 하세요."
-      }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "병렬 워크스페이스 오케스트레이션"
-      },
-      "tile02": {
-        "title": "Ghostty급 터미널"
-      },
-      "tile03": {
-        "title": "GitHub 및 Linear 네이티브 통합"
-      },
-      "tile04": {
-        "title": "지원되는 CLI 에이전트"
-      },
-      "tile05": {
-        "title": "내장 브라우저 + 디자인 모드"
-      },
-      "tile06": {
-        "title": "원격 워크스페이스"
-      },
-      "tile07": {
-        "title": "Monaco 편집기에서 에이전트로 드래그"
-      },
-      "tile08": {
-        "title": "인라인 리뷰를 에이전트에게 전달"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "키보드 중심"
-      },
-      "tile11": {
-        "title": "사용량 및 속도 제한 파악"
-      },
-      "tile12": {
-        "title": "PDF, 이미지, CSV, Markdown"
       }
     }
   },
@@ -33787,6 +33767,9 @@
       "orca": {
         "only": "{{name}}만 연결",
         "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "first": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요. 한 번만 하면 됩니다.",
+        "unopened": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요.",
+        "declined": "Slack에서 Orca가 승인되지 않았습니다.",
         "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
@@ -35688,14 +35671,10 @@
       }
     },
     "workIntro": {
-      "title": "이제 워커 에이전트 사용과 작업 추적을 선택할 수 있습니다",
-      "body": "봇이 직접 작업을 처리하고 작업과 질문을 채팅에만 남길 수도 있습니다.",
-      "openSettings": "설정 열기",
-      "keep": "그대로 유지",
-      "exampleRequest": "로그인 버그 수정해 줘",
-      "exampleTask": "원인을 찾아 수정하기",
-      "exampleWorker": "로그인 오류 수정",
-      "exampleQuestion": "Node 18 지원을 중단할까요?"
+      "eyebrow": "Bots 새 기능",
+      "title": "봇의 워커 에이전트를 이제 끌 수 있습니다",
+      "body": "봇이 코딩 작업을 직접 처리할 수 있습니다. 작업 추적도 끌 수 있습니다.",
+      "openSettings": "설정 열기"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",

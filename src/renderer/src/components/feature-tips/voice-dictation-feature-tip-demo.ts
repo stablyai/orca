@@ -8,7 +8,7 @@ const WORD_MS = 380
 // The pause that commits the first phrase into the composer.
 const COMMIT_PAUSE_MS = 500
 const END_HOLD_MS = 3000
-// Voice level per spoken word, so the meter moves with the voice and rests in pauses.
+// Grape sizes per spoken word, so the meter moves with the voice and rests in pauses.
 const WORD_LEVELS = [0.55, 0.8, 0.45, 0.7, 0.9, 0.5, 0.75, 0.6, 0.85]
 
 export const DICTATION_DEMO_PLAYS = 2
