@@ -91,29 +91,17 @@ export function editCsvTextCells(
     return result
   }
 
-  const possibleOtherDelimiters = [',', ';', '\t'].filter(
-    (delimiter) => delimiter !== document.delimiter
-  )
-  const addsDelimiter = (
-    [row, values]: [number, string[]],
-    delimiters: readonly string[]
-  ): boolean =>
+  const otherDelimiters = [',', ';', '\t'].filter((delimiter) => delimiter !== document.delimiter)
+  const addsOtherDelimiter = ([row, values]: [number, string[]]): boolean =>
     values.some(
       (value, column) =>
         value !== document.rows[row]![column] &&
-        delimiters.some((delimiter) => value.includes(delimiter))
+        otherDelimiters.some((delimiter) => value.includes(delimiter))
     )
-  if (!entries.some((entry) => addsDelimiter(entry, possibleOtherDelimiters))) {
-    return result
-  }
-  const otherDelimiter = detectCsvDelimiter(tabPath, result)
-  if (otherDelimiter === document.delimiter) {
-    return result
-  }
-  const detectedOther = [otherDelimiter]
-  const addsOtherDelimiter = (entry: [number, string[]]): boolean =>
-    addsDelimiter(entry, detectedOther)
-  if (!entries.some(addsOtherDelimiter)) {
+  if (
+    !entries.some(addsOtherDelimiter) ||
+    detectCsvDelimiter(tabPath, result) === document.delimiter
+  ) {
     return result
   }
 
@@ -150,7 +138,7 @@ export function editCsvTextCells(
         document.delimiter,
         document.rows[row]!,
         csvRecordTokens(document, row),
-        { quoteIfContains: otherDelimiter }
+        { quoteIfContains: otherDelimiters }
       )
       // Only the extra ASCII quotes count toward the size limit.
       extra += parts[part].length - record.length
