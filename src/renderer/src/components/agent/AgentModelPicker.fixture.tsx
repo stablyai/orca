@@ -209,8 +209,7 @@ function Picker({
             refresh: async () => []
           }
         }}
-        inline="chip"
-        variant="switcher"
+        chip
         entries={entries}
         agent={pick.agent}
         value={pick.draft}

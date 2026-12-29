@@ -13,11 +13,11 @@ import {
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   effectiveAgentCliUpdateMode,
-  agentCliPolicy,
-  type AgentCliUpdateMode
+  agentCliPolicy
 } from '../../../../../shared/updater/agent-cli-update-mode'
 import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
 import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
+import type { AgentCliUpdateMode } from '#shared/updater/automatic-update-mode'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
