@@ -13,7 +13,8 @@ import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-s
 import { InvalidArgumentError } from '../../../core'
 import { readBotWriteTurn } from './write-turn'
 
-/** The team Members among a turn's writers, by today's roles, and whether nobody else wrote in it. */
+/** The team Members among a turn's writers, by today's roles, with whoever lost the bot meanwhile, and
+ *  whether nobody else wrote in it. */
 function membersAmong(
   runtime: OrcaRuntimeService,
   botId: string,
@@ -23,7 +24,7 @@ function membersAmong(
   const wrote = [...turn.askedBy, ...(turn.carried ?? [])]
   const ids = [...new Set(wrote.map((asker) => teammateOf(asker)?.accountId))]
   const members = ids.flatMap((accountId) =>
-    accountId && shareRoles.teamRoleNow({ botId, accountId }) === 'member' ? [accountId] : []
+    accountId && shareRoles.mayOnlyUse({ botId, accountId }) ? [accountId] : []
   )
   return { members, alone: members.length > 0 && members.length === ids.length }
 }
@@ -95,11 +96,19 @@ export function memberTurnRefuses(
   }
   const { records } = runtime.parts.bots
   const callingBot = botOfSession(records, sessionId)
-  if (!callingBot || !records.shareRoles.teamOf(callingBot.id)) {
+  const { shareRoles } = records
+  if (!callingBot || (shareRoles.readable() && !shareRoles.teamOf(callingBot.id))) {
     return false
   }
   return onlyMembersOfTurn(runtime, sessionId, callingBot.id)
     .then((wrote) => {
+      // Who has the bot no more has nothing left that is theirs to do.
+      const lostIt = wrote?.members.some(
+        (accountId) => shareRoles.accessOf({ botId: wrote.botId, accountId }) !== 'member'
+      )
+      if (lostIt) {
+        return true
+      }
       const savedId = write.id ?? write.automationId
       if (!wrote || !isAutomationWrite(method)) {
         return wrote !== null

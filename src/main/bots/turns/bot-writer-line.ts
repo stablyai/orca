@@ -46,9 +46,13 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
     const wrote = turns.flatMap(({ turn }) => [...turn.askedBy, ...(turn.carried ?? [])])
     const team = wrote.flatMap((asker): { person: [string, string]; member: boolean }[] => {
       const { accountId, name } = teammateOf(asker) ?? {}
-      const role = accountId && shareRoles.teamRoleNow({ botId, accountId })
-      return accountId && role
-        ? [{ person: [accountId, name ?? ''], member: role === 'member' }]
+      if (!accountId) {
+        return []
+      }
+      // Somebody who lost the bot since they wrote is held to a Member's rule too.
+      const member = shareRoles.mayOnlyUse({ botId, accountId })
+      return member || shareRoles.teamRoleNow({ botId, accountId })
+        ? [{ person: [accountId, name ?? ''], member }]
         : []
     })
     const of = (member: boolean) => [

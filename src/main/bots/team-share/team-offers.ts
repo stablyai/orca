@@ -18,8 +18,22 @@ import {
 type TeamPerson = BotTeam['people'][number]
 
 /** The key is the entry's, so an id from an earlier time the switch was on gives nothing. */
-export function teamShareId(team: Pick<BotTeam, 'key'>, accountId: string): string {
-  return `${teamShareIdPrefix(team.key)}${createHash('sha256').update(accountId).digest('base64url')}`
+export function teamShareId(team: BotTeam, accountId: string): string {
+  const offer = team.people.find((person) => person.accountId === accountId)?.offer ?? ''
+  const hash = createHash('sha256').update(`${accountId}\0${offer}`).digest('base64url')
+  return `${teamShareIdPrefix(team.key)}${hash}`
+}
+
+/** The team with a new offer for that person; null when they are not on it. */
+export function withNewOffer(team: BotTeam | undefined, accountId: string): BotTeam | null {
+  return team?.people.some((person) => person.accountId === accountId)
+    ? {
+        ...team,
+        people: team.people.map((person) =>
+          person.accountId === accountId ? { ...person, offer: randomUUID() } : person
+        )
+      }
+    : null
 }
 
 /** For somebody who declined and is asked again: never the id they declined. */
@@ -85,11 +99,15 @@ export function teamInOrder(
   now: readonly TeamPerson[]
 ): TeamPerson[] {
   const place = new Map(before.map((person, index) => [person.accountId, index]))
+  const offerOf = (person: TeamPerson) =>
+    before[place.get(person.accountId) ?? -1]?.offer ?? randomUUID()
   const placeOf = (person: TeamPerson) => place.get(person.accountId) ?? before.length
-  return now.toSorted(
-    (a, b) =>
-      placeOf(a) - placeOf(b) ||
-      ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
-      (a.accountId < b.accountId ? -1 : 1)
-  )
+  return now
+    .toSorted(
+      (a, b) =>
+        placeOf(a) - placeOf(b) ||
+        ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
+        (a.accountId < b.accountId ? -1 : 1)
+    )
+    .map((person) => ({ ...person, offer: offerOf(person) }))
 }

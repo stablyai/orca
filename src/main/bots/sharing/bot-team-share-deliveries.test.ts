@@ -218,10 +218,14 @@ describe('invite resolved on the host', () => {
 
   it('is refused, writing nothing, when the invite was removed before or during the write', async () => {
     const removedBefore = hostWith([], [])
-    await expect(resolveBotShareInvite(removedBefore.bots, resolved)).resolves.toBe(false)
+    await expect(
+      resolveBotShareInvite(removedBefore.bots, resolved, async () => true)
+    ).resolves.toBe(false)
     expect(removedBefore.writes).toEqual([])
     const removedDuring = hostWith([invite], [])
-    await expect(resolveBotShareInvite(removedDuring.bots, resolved)).resolves.toBe(false)
+    await expect(
+      resolveBotShareInvite(removedDuring.bots, resolved, async () => true)
+    ).resolves.toBe(false)
     expect(removedDuring.writes).toEqual([undefined])
   })
 })
@@ -304,16 +308,20 @@ describe('a changed share list', () => {
       resendMethod.handler({ botId: 'bot-1', shareId, emailOnly: true }, context)
     const register = async (email: string) => {
       const { shareId } = harness.bot().shares!.find((share) => share.email === email)!
-      await resolveBotShareInvite(records, {
-        kind: 'share_resolved',
-        deliveryId: `resolved-${shareId}`,
-        expiresAt: 2,
-        conversation: { source: 'orca', externalId: shareId },
-        botId: 'bot-1',
-        shareId,
-        email,
-        accountId: `acct-${email}`
-      })
+      await resolveBotShareInvite(
+        records,
+        {
+          kind: 'share_resolved',
+          deliveryId: `resolved-${shareId}`,
+          expiresAt: 2,
+          conversation: { source: 'orca', externalId: shareId },
+          botId: 'bot-1',
+          shareId,
+          email,
+          accountId: `acct-${email}`
+        },
+        async () => true
+      )
       return shareId
     }
     const emails = ['dora@example.com', 'erin@example.com', 'finn@example.com']

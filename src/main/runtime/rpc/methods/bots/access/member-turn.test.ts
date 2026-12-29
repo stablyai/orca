@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -59,7 +59,7 @@ const share = (id: string, name: string): BotShare => ({
 })
 const typed = (accountId?: string) =>
   accountId
-    ? { typedBy: { by: 'device', deviceId: `d-${accountId}`, accountId, own: false } }
+    ? { typedBy: { by: 'device', deviceId: `d-${accountId}`, accountId, own: false, share: true } }
     : { typedBy: { by: 'host' } }
 const slack = (userId: string, viaAccount?: string) => ({
   origin: 'connector',
@@ -262,6 +262,40 @@ it('reads the role as it is when the command runs', async () => {
   await saveTeam({ lea: 'member', ben: 'member' })
   expect(await run('bots.memory.forget')).toMatch(/^forbidden/)
   await saveTeam({ lea: 'member', ben: 'admin' })
+  expect(await run('bots.memory.forget')).toBe('ran')
+})
+
+it('lets nobody who lost the bot change it from a chat that still runs', async () => {
+  const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+  saved = { bot: { ...bot, home: 'ben' } }
+  journals[RANGER_THREAD] = [message('m1', typed('ben'))]
+  const refused = async () => [
+    (await run('bots.memory.forget')) !== 'ran',
+    await refusedAutomation('automation.create', RANGER_THREAD, { bot }),
+    await refusedAutomation('automation.delete', RANGER_THREAD, { id: 'a1' })
+  ]
+  expect(await refused()).toEqual([false, false, false])
+  await saveTeam({ lea: 'member' })
+  expect(await refused()).toEqual([true, true, true])
+  await saveTeam({ lea: 'member', ben: 'admin' })
+  shares = []
+  expect(await refused()).toEqual([true, true, true])
+  const line = await lines.line(RANGER_THREAD, asMessage(message('m2', typed('ben')).body), false)
+  expect(line?.text).toContain('may use you but not change you')
+})
+
+it('lets nobody from the team change the bot while the saved teams can’t be read', async () => {
+  writeFileSync(join(folder, 'broken.json'), '{')
+  const { records } = runtime.parts.bots
+  const shareRoles = new BotShareRoles({
+    file: () => join(folder, 'broken.json'),
+    bots: () => records.list(),
+    changed: () => {}
+  })
+  Object.assign(records, { shareRoles })
+  journals[RANGER_THREAD] = [message('m1', typed('lea'))]
+  expect(await run('bots.memory.forget')).toMatch(/^forbidden/)
+  journals[RANGER_THREAD] = [message('m1', typed('ana'))]
   expect(await run('bots.memory.forget')).toBe('ran')
 })
 

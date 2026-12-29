@@ -19,6 +19,8 @@ import {
 import { makeTestBot } from '../core/bot.test-fixture'
 import { BotShareRoles } from './bot-share-roles'
 import { BotTeamEveryone } from './bot-team-everyone'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { endBotShare } from './end-bot-share'
 import { renewedTeamShareId, teamShareId, withTeamOffers } from './team-offers'
 
 const MINUTE = 60_000
@@ -41,6 +43,7 @@ const byHand = (name: string): BotAccountShare => ({
   addedAt: 1
 })
 const SEEN = { orgId: 'acme', ownerId: 'acct-maya' }
+const endsNothing = async () => true
 
 let folder: string
 let clock: number
@@ -365,14 +368,18 @@ describe('Everyone on the team', () => {
     r.later()
     r.state.beforeAnswer = async () => {
       const kim = { botId: 'scout', shareId: 'hand-kim', accountId: 'acct-kim' }
-      await resolveBotShareInvite(host.records, {
-        ...kim,
-        kind: 'share_resolved',
-        deliveryId: 'resolved-kim',
-        expiresAt: clock + HOUR,
-        conversation: { source: 'orca', externalId: kim.shareId },
-        email: invite.email
-      })
+      await resolveBotShareInvite(
+        host.records,
+        {
+          ...kim,
+          kind: 'share_resolved',
+          deliveryId: 'resolved-kim',
+          expiresAt: clock + HOUR,
+          conversation: { source: 'orca', externalId: kim.shareId },
+          email: invite.email
+        },
+        endsNothing
+      )
       expect(host.access('kim')).toBe('full')
       await answerBotShare(host.records, { ...kim, answer: 'declined' }, clock)
       await host.records.update('scout', (bot: Bot) => ({
@@ -406,35 +413,103 @@ describe('Everyone on the team', () => {
     expect(r.state.bots[0]!.shares).toEqual(before)
   })
 
-  it('gives somebody of the team more when they are added by hand, and only that is taken back', async () => {
+  /** Adds the address by hand; the sign-in service says whose it is now. */
+  const addByHand = async (
+    host: ReturnType<ReturnType<typeof rig>['start']>,
+    name: string,
+    accountId = `acct-${name}`
+  ) => {
+    const email = `${name}@acme.example`
+    const shareId = `hand-${++clock}`
+    await host.records.update('scout', (bot: Bot) => ({
+      shares: withBotShareInvites(bot.shares ?? [], [email], () => ({ shareId, addedAt: clock }))
+    }))
+    // What the person still has when their devices end.
+    const ended: string[] = []
+    await resolveBotShareInvite(
+      host.records,
+      {
+        kind: 'share_resolved',
+        botId: 'scout',
+        shareId,
+        accountId,
+        deliveryId: shareId,
+        expiresAt: clock + HOUR,
+        conversation: { source: 'orca', externalId: shareId },
+        email
+      },
+      async (_botId, whose) => {
+        ended.push(`${whose} ${host.roles.accessOf({ botId: 'scout', accountId: whose })}`)
+        return true
+      }
+    )
+    return { shareId, ended }
+  }
+  const removeByHand = async (
+    host: ReturnType<ReturnType<typeof rig>['start']>,
+    shareId: string
+  ) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the parts a removal uses.
+    const runtime = {
+      parts: {
+        bots: { records: host.records },
+        host: { botShareDevices: null },
+        commands: { automations: { listForScope: () => ({ automations: [] }) } },
+        workspaceRemoval: { teammateWorkspaceEnding: { endUnshared: async () => {} } }
+      }
+    } as unknown as OrcaRuntimeService
+    await endBotShare(runtime, 'scout', shareId)
+  }
+
+  it('gives full access by hand to whoever has the address now, not to who had it', async () => {
+    const r = rig()
+    const host = r.start()
+    r.state.answer = listOf(MAYA, member('lea'))
+    await host.everyone.set('scout', SEEN, true)
+    await host.answer('lea', 'accepted')
+    const { ended } = await addByHand(host, 'lea', 'acct-new')
+    expect([ended, host.access('lea'), host.access('new')]).toEqual([[], 'member', 'full'])
+  })
+
+  it('ends what a Member had before they are asked about full access, as a new share', async () => {
+    const r = rig()
+    const host = r.start()
+    r.state.answer = listOf(MAYA, member('lea'))
+    await host.everyone.set('scout', SEEN, true)
+    await host.answer('lea', 'accepted')
+    await host.records.update('scout', (bot: Bot) => ({
+      shares: bot.shares!.map((share) => ({ ...share, homeSessionId: 'leas-home' }))
+    }))
+    const { shareId, ended } = await addByHand(host, 'lea')
+    expect(ended).toEqual(['acct-lea member'])
+    // Asked, not in yet, and their Home chat is still theirs.
+    const [share, ...others] = r.state.bots[0]!.shares!
+    expect([share, others]).toMatchObject([{ shareId, homeSessionId: 'leas-home' }, []])
+    expect(share).not.toHaveProperty('acceptedAt')
+  })
+
+  it('asks afresh through the team after a removal by hand, and after a return to the team', async () => {
     const r = rig()
     const host = r.start()
     r.state.answer = listOf(MAYA, member('lea'), member('kim'))
     await host.everyone.set('scout', SEEN, true)
+    const offers = () => host.offered().map((share) => share.shareId)
+    const first = offers()
     await host.answer('lea', 'accepted')
     await host.answer('kim', 'declined')
-    // A list with no room left: nobody is on it twice.
-    const others = Array.from({ length: BOT_MAX_SHARES - 2 }, (_, at) => byHand(`p${at}`))
-    const add = (...names: string[]) =>
-      host.records.update('scout', (bot: Bot) => ({
-        shares: withBotShareInvites(
-          bot.shares ?? [],
-          names.map((name) => `${name}@acme.example`),
-          () => ({ shareId: `hand-${clock++}`, addedAt: clock })
-        )
-      }))
-    await host.records.update('scout', (bot: Bot) => ({ shares: [...bot.shares!, ...others] }))
-    await add('lea', 'kim')
-    expect(r.people()).toHaveLength(BOT_MAX_SHARES)
-    expect([host.access('lea'), host.access('kim')]).toEqual(['full', 'full'])
-    await add('lea')
-    const hand = r.state.bots[0]!.shares!.find((share) => share.email === 'lea@acme.example')!
-    expect(hand).toMatchObject({ kind: 'account', accountId: 'acct-lea', unemailed: true })
-
-    await host.records.update('scout', (bot: Bot) => ({
-      shares: bot.shares!.filter((share) => share !== hand)
-    }))
-    expect([host.access('lea'), host.offered().length]).toEqual(['none', 1])
+    for (const name of ['lea', 'kim']) {
+      await removeByHand(host, (await addByHand(host, name)).shareId)
+    }
+    const second = offers()
+    // The same until answered, also after a restart.
+    expect(r.start().offered()).toEqual(host.offered())
+    r.later()
+    r.state.answer = listOf(MAYA)
+    await host.everyone.sync()
+    r.later()
+    r.state.answer = listOf(MAYA, member('lea'), member('kim'))
+    await host.everyone.sync()
+    expect(new Set([...first, ...second, ...offers()]).size).toBe(6)
     await host.answer('lea', 'accepted')
     expect(host.access('lea')).toBe('member')
   })
@@ -664,16 +739,20 @@ describe('Everyone on the team', () => {
     r.state.answer = listOf(MAYA, member('kim'))
     await host.everyone.set('scout', SEEN, true)
     await host.answer('kim', 'accepted')
-    await resolveBotShareInvite(host.records, {
-      kind: 'share_resolved',
-      botId: 'scout',
-      shareId: 'hand-kim',
-      accountId: 'acct-kim',
-      deliveryId: 'resolved-kim',
-      expiresAt: clock + HOUR,
-      conversation: { source: 'orca', externalId: 'hand-kim' },
-      email: invite.email
-    })
+    await resolveBotShareInvite(
+      host.records,
+      {
+        kind: 'share_resolved',
+        botId: 'scout',
+        shareId: 'hand-kim',
+        accountId: 'acct-kim',
+        deliveryId: 'resolved-kim',
+        expiresAt: clock + HOUR,
+        conversation: { source: 'orca', externalId: 'hand-kim' },
+        email: invite.email
+      },
+      endsNothing
+    )
     expect([r.people(), host.access('kim')]).toEqual([['kim'], 'full'])
     await host.everyone.set('scout', SEEN, false)
     expect(host.access('kim')).toBe('full')
