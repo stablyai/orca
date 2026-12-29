@@ -136,4 +136,7 @@ if TRIAL and KIND == 'drop':
     print(f"TRIAL freezes: {froze['new']} against {froze['old']}:", 'pass' if froze['new'] <= froze['old'] else f'MORE, chance alone gives as many in {chance:.1%}')
     for a in floods: print(f"TRIAL {a}: in 100 floods {100 * sum(total[s, a, 'pictures asked'] for s in SERVERS) / floods[a]:.1f} pictures asked, {100 * sum(total[s, a, 'pictures pushed'] for s in SERVERS) / floods[a]:.1f} pushed")
 for a, v in still.items(): v.sort(); print(f'{a}: longest still moment of a flood, median {v[len(v) // 2]} ms, 90th percentile {v[int(len(v) * 0.9)]} ms, 99th {v[int(len(v) * 0.99)]} ms')
+if '--five' in sys.argv:
+    pause = {a: v[len(v) // 2] for a, v in still.items()}
+    print('pass ' if pause['new'] <= pause['old'] else 'MISS ', 'pause median not above main:', pause)
 holds(lost)

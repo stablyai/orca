@@ -114,3 +114,10 @@ Added, shown only, no limit:
 Trial: natural parts 1 and 2, forced part 1. The counted run waits for the other change in the same file and for new builds.
 
 Trial 4, first start (52544628427, 52544777244): nothing was measured. A new card in the app lay over the settings button in every session's set-up. The driver now closes it; started again with the same builds.
+
+Trial 4 (forced 52546885746, natural 52547027926): clean where a trial can tell. Natural: every limit held; pause median 83 ms with both, 414 ms on main; output time +1.2%.
+Forced: both and oldapp had no missing line, gap, crossing or lost query. The two lines marked MISS (20 floods with repeats on main; the old app's answers, upper end) need the counted run's size.
+The app stood still: queue at most 255,146 bytes, connection closed after 53 s, same server.
+
+ADDED TO THE COUNTED RUN'S RULE, before it starts: in the natural part the median of the longest still moment with both must not be above main's in the same run.
+Its builds: both PRs on the main that has #92215, with "hold output behind one block too large for the snapshot buffer" (04cb060e265), after one short trial of them.
