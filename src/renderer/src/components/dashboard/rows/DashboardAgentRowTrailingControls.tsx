@@ -75,10 +75,10 @@ export function DashboardAgentRowTrailingControls({
   const DismissIcon = archives ? Check : X
   const dismissLabel = archives
     ? t('threads.markDone', 'Mark as done')
-    : t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')
+    : t('components.dashboard.agentRow.closeAgent', 'Close agent')
   const dismissTitle = archives
     ? t('threads.markDone', 'Mark as done')
-    : t('auto.components.dashboard.DashboardAgentRow.5ae84475cc', 'Dismiss')
+    : t('components.dashboard.agentRow.close', 'Close')
   const hasChildDisclosure = Boolean(childAgentCount && onToggleChildAgents)
   const hasSendTargetButton = sendTargetStatus === 'eligible' || sendTargetStatus === 'sending'
 

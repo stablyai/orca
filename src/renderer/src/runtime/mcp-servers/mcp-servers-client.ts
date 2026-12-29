@@ -217,7 +217,7 @@ export async function readMcpServerProblems(
   scope: { agent?: string; ids?: readonly string[]; signal: AbortSignal }
 ): Promise<Record<string, BotToolProblem>> {
   const { agent, ids, signal } = scope
-  const params = {
+  const params: RpcSendParams<'mcpServers.problems'> = {
     ...(agent === 'claude' || agent === 'codex' ? { agent } : {}),
     ...(ids ? { ids } : {})
   }
