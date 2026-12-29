@@ -2,7 +2,7 @@ import {
   ConversationReferenceCreateParams,
   CONVERSATION_REFERENCE_DRAG_TYPE,
   type ConversationReferenceCreate
-} from '../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 
 export function hasConversationReferenceDragData(data: DataTransfer | null): boolean {
   return data !== null && Array.from(data.types).includes(CONVERSATION_REFERENCE_DRAG_TYPE)

@@ -25855,11 +25855,7 @@
         "assistant": "Assistant",
         "tool": "Tool",
         "empty": "This conversation has no readable text.",
-        "snapshot": "Snapshot through message {{count}}",
-        "liveShort": "live",
-        "liveNote": "Follows the chat: the agent reads it as it is when it reads it.",
-        "pinNow": "Pin it where it is now",
-        "followLive": "Follow the chat as it goes on"
+        "dragToResume": "Drag to resume in a new tab"
       }
     },
     "tab": {

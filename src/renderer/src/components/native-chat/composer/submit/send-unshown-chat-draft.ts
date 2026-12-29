@@ -1,7 +1,7 @@
 import { withConversationReferenceInstructions } from '#shared/conversation-reference'
 import { isConversationReferencePending } from '@/store/native-chat/drafts/native-chat-pending-conversation-references'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { nativeChatPendingAttachmentSnapshot } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { captureNativeChatComposerSubmission } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'

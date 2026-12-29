@@ -9,6 +9,7 @@ import {
   type ConversationReferenceCreate,
   type ConversationReferenceRead
 } from '#shared/conversation-reference'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 import type { ConversationReferenceForwardOptions } from '../runtime/construction/runtime-desktop-surface'
 
@@ -85,7 +86,7 @@ export async function forwardConversationReference(
         )
   if (!response.ok) {
     throw new Error(
-      response.error.code === 'method_not_found'
+      isMethodMissing(response.error, HOSTS_BEFORE.v1_4_327)
         ? 'Update the source Orca host to use conversation references.'
         : response.error.message
     )

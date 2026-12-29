@@ -11,7 +11,7 @@ import {
   CONVERSATION_REFERENCE_DRAG_TYPE,
   conversationReferenceToken,
   conversationReferenceUri
-} from '../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 
 const reference = {
   uri: conversationReferenceUri('12345678-1234-4234-8234-123456789abc'),

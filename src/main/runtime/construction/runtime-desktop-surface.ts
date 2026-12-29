@@ -1,4 +1,4 @@
-import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
+import type { NotificationSettings } from '#shared/notifications/notification-settings-types'
 import type {
   ConversationReferenceRead,
   ConversationReferencePage

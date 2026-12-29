@@ -1,7 +1,7 @@
 import {
   parseConversationReferenceUri,
   withoutConversationReferenceInstructions
-} from '../../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import { NativeChatConversationReference } from '../NativeChatConversationReference'
 import {
   Children,
@@ -26,8 +26,8 @@ import {
 } from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
 import { remarkCodexFileCitations } from '#shared/markdown/remark-codex-file-citations'
-import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
-import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { withoutPendingCodexAutomationCard } from '#shared/agent-session/view/messages/codex-automation-cards'
+import { withoutPendingNativeChatVisualDirectiveTail } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {

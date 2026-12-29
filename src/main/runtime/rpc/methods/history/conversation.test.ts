@@ -1,4 +1,4 @@
-import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
 import '../../dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -10,9 +10,9 @@ import {
   hostStub,
   dispatcher as structuredDispatcher
 } from '../structured-sessions/protocol/structured-agent-session-rpc.test-fixture'
-import { agentSessionRecordFixture } from '../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type * as ScannerService from '../../../../ai-vault/scan-service/session-scanner-service-spawn'
 import type { readConversationTranscript } from '../../../../ai-vault/conversation-transcript-reader'
 import { parseAgentSessionFile } from '../../../../ai-vault/parsing/session-scanner-agent-parser'
@@ -23,7 +23,7 @@ import {
 import {
   ConversationReferenceSchema,
   ConversationReferencePageSchema
-} from '../../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 
 vi.mock('../../../../ai-vault/scan-service/session-scanner-service-spawn', async (original) => ({
   ...(await original<typeof ScannerService>()),

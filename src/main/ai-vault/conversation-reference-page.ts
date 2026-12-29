@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import type {
   ConversationReferenceMessage,
   ConversationReferenceRead
-} from '../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type { TranscriptMessage } from './transcripts/session-transcript-consumers'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Only a folder name from the verified source may leave the reader. */
 export function conversationProject(cwd: string | null | undefined): { project?: string } {

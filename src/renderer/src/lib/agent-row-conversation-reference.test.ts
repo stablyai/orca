@@ -1,8 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   agentRowConversationReference,
   canReferenceAgentRow

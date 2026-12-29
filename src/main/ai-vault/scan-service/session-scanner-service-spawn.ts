@@ -3,12 +3,12 @@ import type { ConversationTranscriptRead } from '../conversation-transcript-read
 import type { SourcePage } from '../conversation-reference-scope'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
-import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import {
   desktopAppResourcesPathEnv,
   resolveReadyDesktopBunAotRuntimePath
-} from '../../../shared/runtime/desktop-bun-aot-runtime'
-import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { registerBunAotHelperProbe } from '../../bun-runtime/bun-aot-helper-session-health'
 import {
   recordBunAotStartupFailure,
@@ -21,16 +21,16 @@ import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
-} from '../../../shared/ai-vault/search/ai-vault-search-types'
+} from '#shared/ai-vault/search/ai-vault-search-types'
 import type {
   AiVaultListResult,
   AiVaultSubagentListResult,
   AiVaultFirstUserPromptResult as ReadAiVaultFirstUserPromptResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultSessionTitleRequest,
   AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { withSpan } from '../../observability/tracer'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'

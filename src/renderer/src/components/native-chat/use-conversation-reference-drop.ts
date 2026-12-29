@@ -12,7 +12,7 @@ import {
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { readConversationReferenceDrag } from '@/lib/conversation-reference-drag'
-import { CONVERSATION_REFERENCE_DRAG_TYPE } from '../../../../shared/conversation-reference'
+import { CONVERSATION_REFERENCE_DRAG_TYPE } from '#shared/conversation-reference'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import {
   isConversationReferencePending,

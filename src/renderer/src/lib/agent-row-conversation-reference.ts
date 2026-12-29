@@ -3,10 +3,10 @@ import { writeConversationReferenceDrag } from './conversation-reference-drag'
 import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isAiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { getAgentRowPrimaryText } from '../../../shared/agent-status/presentation/agent-row-primary-text'
-import type { ConversationReferenceCreate } from '../../../shared/conversation-reference'
+} from '#shared/execution-host/execution-host'
+import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import type { ConversationReferenceCreate } from '#shared/conversation-reference'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { structuredChatTabById } from './agent-session/tab-identity/structured-chat-tab-index'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'

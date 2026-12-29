@@ -1,22 +1,22 @@
 import type { JSONContent } from '@tiptap/react'
-import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentReferenceToken } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentReferenceToken } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   imageReferenceToken,
   splitImageReferences
-} from '../../../../../shared/native-chat/attachments/native-chat-image-reference'
+} from '#shared/native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from './native-chat-pasted-text-reference'
 import {
   BOT_MENTION_NODE,
   botMentionContent,
   botMentionText,
   promptDocument
-} from '../../../../../shared/native-chat/input/composer/dom/bot-mention'
+} from '#shared/native-chat/input/composer/dom/bot-mention'
 import {
   CONVERSATION_REFERENCE_NODE,
   conversationReferenceToken,
   splitConversationReferences
-} from '../../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'

@@ -1,8 +1,8 @@
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
   type AgentSessionHistoryPage
-} from '../../shared/agent-session/agent-session-wire'
-import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 // A reference reads a whole chat; this bounds a runaway walk, not an ordinary long conversation.

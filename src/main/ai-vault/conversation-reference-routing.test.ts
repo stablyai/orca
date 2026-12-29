@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { forwardConversationReference } from './conversation-reference-routing'
-import { conversationReferenceUri } from '../../shared/conversation-reference'
+import { conversationReferenceUri } from '#shared/conversation-reference'
 
 const remote = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('../runtime/environments/requests/runtime-environment-transport-routing', () => ({

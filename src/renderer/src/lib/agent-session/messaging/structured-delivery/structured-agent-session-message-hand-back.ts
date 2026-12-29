@@ -3,14 +3,14 @@ import {
   nativeChatReplyTargetFromSentText,
   restoreNativeChatReplyTarget
 } from '@/store/native-chat/replies/native-chat-reply-target'
-import { agentSessionAttachmentUploadIdOfPath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { agentSessionAttachmentUploadIdOfPath } from '#shared/agent-session/agent-session-attachments'
 import {
   isAttachmentCardPath,
   nativeChatAttachmentSpans,
   type ChatAttachmentSpan
-} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { withoutConversationReferenceInstructions } from '../../../../../../shared/conversation-reference'
+} from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { withoutConversationReferenceInstructions } from '#shared/conversation-reference'
 import type {
   NativeChatComposerDraftImage,
   NativeChatComposerDraftOwner
@@ -19,7 +19,7 @@ import { appendToNativeChatComposerDraft } from '@/store/native-chat/drafts/nati
 import { isNativeChatStagedUploadPath } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { unavailableNativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
-import { promptMarkersToImageReferences } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { promptMarkersToImageReferences } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   FILE_REFERENCE_NODE,
   promptLeafString,

@@ -2,7 +2,7 @@ import {
   ConversationReferenceReadParams,
   ConversationReferencePageSchema,
   type ConversationReferencePage
-} from '../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'

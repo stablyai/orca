@@ -13,7 +13,7 @@ import {
   agentRowConversationReference,
   canReferenceAgentRow
 } from '@/lib/agent-row-conversation-reference'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 const stopPropagation = (event: React.SyntheticEvent): void => event.stopPropagation()
 
@@ -33,6 +33,7 @@ export function AgentRowContextMenu({
   disabled?: boolean
   children: React.ReactElement
 }): React.JSX.Element {
+  const t = useTranslate()
   if (disabled || !canReferenceAgentRow(agent)) {
     return children
   }
@@ -54,10 +55,7 @@ export function AgentRowContextMenu({
           }
         >
           <MessageSquareQuote className="size-3.5" />
-          {translate(
-            'components.native-chat.conversationReference.reference',
-            'Reference conversation'
-          )}
+          {t('components.native-chat.conversationReference.reference', 'Reference conversation')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

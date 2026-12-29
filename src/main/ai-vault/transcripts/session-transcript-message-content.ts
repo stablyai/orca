@@ -5,9 +5,9 @@ import {
   type DecodedSessionMessage,
   type DecodedToolCall
 } from './session-decoded-message'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { ownRetainedString } from '../../../shared/text/own-retained-string'
-import type { AiVaultSessionPreviewMessage } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import type { AiVaultSessionPreviewMessage } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { TranscriptMessage, TranscriptMessageRole } from './session-transcript-consumers'
 
 // Bound pathological messages; consumers may impose tighter limits.

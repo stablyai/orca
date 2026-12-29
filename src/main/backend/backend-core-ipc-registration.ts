@@ -1,12 +1,12 @@
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
-import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
+} from '#shared/backend/backend-runtime-contract'
+import type { AgentListVerdictUpdate } from '#shared/agent-status/presentation/agent-list-status'
 import {
   getSyntheticAgentTitleProfile,
   shouldDriveSyntheticAgentTitleFromHook
-} from '../../shared/agent-status/title/synthetic-agent-title'
+} from '#shared/agent-status/title/synthetic-agent-title'
 import {
   configureAiVaultSessionSources,
   folderWorkspacePathsFromList,

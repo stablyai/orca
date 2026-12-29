@@ -6,8 +6,8 @@ import {
   orcaChatGroupDeleteReason,
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
-import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { isAntigravityReferenceSession } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { writeConversationReferenceDrag } from '@/lib/conversation-reference-drag'
 import { aiVaultConversationReference } from '@/lib/ai-vault-conversation-reference'
 import type { AiVaultSubagentResumeActions } from './AiVaultSessionSubagents'
@@ -25,7 +25,7 @@ import {
   type AiVaultScope,
   type AiVaultSession
 } from '#shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import type { AiVaultResumeStartup } from '#shared/ai-vault/resume/ai-vault-resume-startup'
 import { useTranslate } from '@/i18n/use-translate'
 import { SessionInlineDetails } from './AiVaultSessionDetails'
 import { sessionListPreview } from '#shared/ai-vault/session-display/ai-vault-session-list-preview'
@@ -34,10 +34,10 @@ import { SessionRowTrailingActions } from './SessionRowTrailingActions'
 import { aiVaultSessionDeleteBlockedReason } from '../session-actions/ai-vault-session-deletability'
 import { useAiVaultSessionDeleteHost } from '../session-actions/ai-vault-session-delete-action'
 import type { AiVaultSessionResumeActions } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
-import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultSessionWorktreeInfo } from '#shared/ai-vault/session-display/ai-vault-session-worktree'
 import { conversationRoleLabel, SessionMetadata } from './ai-vault-session-row-display'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchHit } from '#shared/ai-vault/search/ai-vault-search-types'
 import { AiVaultSearchEvidence } from '../search/AiVaultSearchEvidence'
 import { useAiVaultSessionDisplayTitle } from './use-ai-vault-session-display-title'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'

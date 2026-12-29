@@ -1,4 +1,4 @@
-import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /**
  * A chat's journal through a recorded cut. Within the recorded epoch the sequence holds; after a

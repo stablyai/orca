@@ -2,12 +2,12 @@ import { app, BrowserWindow, shell } from 'electron'
 import {
   AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,
   AI_VAULT_SCAN_PROGRESS_CHANNEL
-} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+} from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
-import type { AiVaultSessionResumePreparation } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { AiVaultSessionResumePreparation } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 
 const CONVERSATION_REFERENCE_IPC_CHANNELS = [
   'aiVault:createConversationReference',

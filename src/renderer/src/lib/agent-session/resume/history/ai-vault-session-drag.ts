@@ -3,13 +3,13 @@ import {
   isAiVaultAgent,
   type AiVaultAgent,
   type AiVaultSessionTitleKind
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { measureUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { writeConversationReferenceDrag } from '../../../conversation-reference-drag'
 
 export const AI_VAULT_SESSION_DRAG_TYPE = 'application/x-orca-ai-vault-session'
