@@ -343,12 +343,13 @@ export function RuntimeServerRow({
             showConnect={
               !row.isReachable && canConnect && primary !== 'connect' && primary !== 'retry'
             }
-            showDisconnect={row.isReachable}
+            showDisconnect={row.isReachable || connecting}
             showMakeDefault={Boolean(onMakeDefault) && !isActive}
             showMakeLocalDefault={Boolean(onMakeLocalDefault) && isActive}
             sshAccessLinked={showSshAccess ? Boolean(sshAccess) : null}
             detailsExpanded={expanded}
             actionBusy={actionBusy}
+            disconnectDisabled={switching || disconnecting || removing}
             isBusy={isBusy}
             connectDisabled={row.connectionState === 'checking'}
             managedItems={

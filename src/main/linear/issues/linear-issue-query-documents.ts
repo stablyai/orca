@@ -133,8 +133,8 @@ const LINEAR_ISSUE_LIST_FIELDS = `
 `
 
 export const SEARCH_ISSUES_QUERY = `
-  query OrcaLinearIssueSearch($term: String!, $first: Int) {
-    searchIssues(term: $term, first: $first) {
+  query OrcaLinearIssueSearch($term: String!, $first: Int, $filter: IssueFilter) {
+    searchIssues(term: $term, first: $first, filter: $filter) {
       nodes {
         ${LINEAR_ISSUE_NODE_FIELDS}
       }

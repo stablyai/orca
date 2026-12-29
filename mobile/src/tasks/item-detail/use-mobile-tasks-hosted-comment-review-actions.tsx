@@ -168,7 +168,8 @@ export function useMobileTasksHostedCommentReviewActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
+            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment'),
+          item
         )
       } finally {
         finish()
@@ -305,7 +306,8 @@ export function useMobileTasksHostedCommentReviewActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.requestReviewersFailed', 'Failed to request reviewers')
+            : translate('tasks.itemActions.requestReviewersFailed', 'Failed to request reviewers'),
+          item
         )
       } finally {
         finish()

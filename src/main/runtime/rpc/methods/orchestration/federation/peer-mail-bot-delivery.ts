@@ -61,7 +61,7 @@ export async function deliverPeerMailToBot(
   if (admitting.has(params.messageId)) {
     throw new OrchestrationError(
       'delivery_in_progress',
-      `This mail is still being delivered on ${runtime.readMachineName()}; nothing more was applied.`,
+      `This mail is still being delivered on ${runtime.parts.host.readMachineName()}; nothing more was applied.`,
       { effectsApplied: false, retryable: true }
     )
   }
@@ -138,7 +138,7 @@ async function requireSharedBot(
   if (reached?.bot.id !== botId) {
     throw new OrchestrationError(
       'bot_not_shared',
-      `Only the agent shared with you on ${runtime.readMachineName()} takes mail from your agents, and ${to} is not it. Nothing was delivered.`,
+      `Only the agent shared with you on ${runtime.parts.host.readMachineName()} takes mail from your agents, and ${to} is not it. Nothing was delivered.`,
       { effectsApplied: false }
     )
   }

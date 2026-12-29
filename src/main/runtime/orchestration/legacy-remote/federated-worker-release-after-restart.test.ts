@@ -26,10 +26,14 @@ function makeHostRuntime(
 ): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated stop/release reads only these runtime hooks.
   return {
-    getRuntimeId: () => runtimeEpoch,
-    getTerminalPaneKey: () => null,
-    getTerminalProcessIncarnation: () => null,
     parts: {
+      records: {
+        getTerminalPaneKey: () => null,
+        getTerminalProcessIncarnation: () => null
+      },
+      host: {
+        getRuntimeId: () => runtimeEpoch
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db
@@ -59,8 +63,10 @@ function makeHomeRuntime(
 ): WorkerTerminalReleaseRuntime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: releaseFederatedWorker reads only these runtime hooks.
   return {
-    getRuntimeId: () => 'home-epoch-1',
     parts: {
+      host: {
+        getRuntimeId: () => 'home-epoch-1'
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db,
@@ -160,7 +166,7 @@ function seedPair(opts: {
 async function callExec(execRuntime: OrcaRuntimeService, method: string, params: unknown) {
   if (method === 'status.get') {
     return {
-      runtimeId: execRuntime.getRuntimeId(),
+      runtimeId: execRuntime.parts.host.getRuntimeId(),
       capabilities: [ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY]
     }
   }
@@ -297,9 +303,12 @@ describe('federated worker stop and release reconciliation after paired host res
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated release reads only these runtime hooks.
     const liveShellRuntime = {
       ...liveShellHost,
-      getTerminalPaneKey: () => 'tab-1:leaf-1',
-      getTerminalProcessIncarnation: () => MINTED_INC,
       parts: {
+        records: {
+          getTerminalPaneKey: () => 'tab-1:leaf-1',
+          getTerminalProcessIncarnation: () => MINTED_INC
+        },
+        host: liveShellHost.parts.host,
         orchestration: liveShellHost.parts.orchestration,
         queries: { showTerminal: async () => ({ handle: 'term_mac_1', connected: true }) },
         registry: { getTerminalLivenessVerdict: () => ({ status: 'live' }) },

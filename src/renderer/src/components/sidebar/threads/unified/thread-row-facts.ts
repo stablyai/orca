@@ -2,6 +2,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
+import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
 import type { SidebarThread } from '../thread-record'
 import { threadRowTitle } from './thread-list-title'
 import { threadMark, threadStarted, type ThreadMark } from './thread-mark'
@@ -38,7 +39,7 @@ export function useThreadRowFacts(
   const { worktree, repo } = thread
   const workspace = isThreadHomeWorktree(worktree)
     ? t('startPage.noProject', 'No project')
-    : worktree.displayName?.trim() || worktree.branch?.trim()
+    : sidebarWorkspaceName(worktree, t).trim() || worktree.branch?.trim()
   const host = useThreadHostName(worktree, repo, namesHomeHosts)
   const ownMark = archived ? undefined : threadMark(thread)
   const chatHitLimit = useChatHitUsageLimit(thread, ownMark === 'failed')
