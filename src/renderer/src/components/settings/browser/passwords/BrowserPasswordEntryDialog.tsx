@@ -66,15 +66,15 @@ export function BrowserPasswordEntryDialog({
   start: BrowserPasswordEntryFormStart | null
   onDone: (saved: boolean) => void
 }): React.JSX.Element {
-  const [dirtyForm, setDirtyForm] = useState<{
-    start: BrowserPasswordEntryFormStart | null
-    dirty: boolean
-  }>({ start: null, dirty: false })
-  const isDirty = dirtyForm.start === start && dirtyForm.dirty
+  const [isDirty, setIsDirty] = useState(false)
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => isDirty)
+  const finish = (saved: boolean): void => {
+    setIsDirty(false)
+    onDone(saved)
+  }
 
   return (
-    <Dialog open={start !== null} onOpenChange={(open) => !open && onDone(false)}>
+    <Dialog open={start !== null} onOpenChange={(open) => !open && finish(false)}>
       <DialogContent
         surface="security"
         className="sm:max-w-md"
@@ -86,8 +86,8 @@ export function BrowserPasswordEntryDialog({
             key={start.mode === 'edit' ? start.entryId : 'add'}
             browserProfileId={browserProfileId}
             start={start}
-            onDone={onDone}
-            onDirtyChange={(dirty) => setDirtyForm({ start, dirty })}
+            onDone={finish}
+            onDirtyChange={setIsDirty}
           />
         ) : null}
       </DialogContent>
