@@ -1,17 +1,19 @@
 import {
+  commands as coreCommands,
   InputRule,
   markInputRule,
   markPasteRule,
   PasteRule,
   type Range,
   type AnyExtension,
-  type MarkConfig
+  type MarkConfig,
+  type RawCommands
 } from '@tiptap/core'
 import { Bold } from '@tiptap/extension-bold'
 import { Italic } from '@tiptap/extension-italic'
 import { Strike } from '@tiptap/extension-strike'
-import type { MarkType, ResolvedPos } from '@tiptap/pm/model'
-import type { EditorState } from '@tiptap/pm/state'
+import type { MarkType, Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
 import StarterKit, { type StarterKitOptions } from '@tiptap/starter-kit'
 
 type EmphasisDelimiter = '**' | '__' | '*' | '_' | '~~'
@@ -89,6 +91,52 @@ function emphasisAfterCjkRules(
     })
   }
 }
+
+const EMPHASIS_MARKS = new Set(['bold', 'italic', 'strike'])
+const ENDS_WITH_WORD_CHAR = new RegExp(`${WORD_CHAR}$`, 'u')
+const STARTS_WITH_WORD_CHAR = new RegExp(`^${WORD_CHAR}`, 'u')
+
+function removeEmphasisBetweenCodeAndWord(tr: Transaction, from: number, to: number): void {
+  const isCode = (node: ProseMirrorNode): boolean => node.marks.some(({ type }) => type.spec.code)
+  const { doc } = tr
+  doc.nodesBetween(
+    Math.max(0, from - 1),
+    Math.min(doc.content.size, to + 1),
+    (node, pos, parent, index) => {
+      if (!node.isText || !isCode(node)) {
+        return
+      }
+      const before = index > 0 ? parent?.child(index - 1) : null
+      const after = parent?.maybeChild(index + 1)
+      const words = [
+        before && !isCode(before) && ENDS_WITH_WORD_CHAR.test(before.text ?? '') ? before : null,
+        after && !isCode(after) && STARTS_WITH_WORD_CHAR.test(after.text ?? '') ? after : null
+      ]
+      for (const mark of node.marks) {
+        if (
+          EMPHASIS_MARKS.has(mark.type.name) &&
+          words.some((word) => word && !mark.isInSet(word.marks))
+        ) {
+          tr.removeMark(pos, pos + node.nodeSize, mark)
+        }
+      }
+    }
+  )
+}
+
+/** Markdown reads `**` between a code span and a letter as text, so no toggle may end emphasis there. */
+export const toggleMarkAroundCode: RawCommands['toggleMark'] =
+  (type, attributes, options) => (props) => {
+    const { tr, dispatch, commands } = props
+    const { doc, selection } = tr
+    const toggled = coreCommands.toggleMark(type, attributes, options)(props)
+    if (!dispatch || selection.empty) {
+      return toggled
+    }
+    removeEmphasisBetweenCodeAndWord(tr, selection.from, selection.to)
+    // The rest of the selection already had the mark, so this press turns it off.
+    return tr.doc.eq(doc) ? commands.unsetMark(type, options) : toggled
+  }
 
 /** Text typed after emphasized code must not go on as code. */
 function emphasisInputRule(find: RegExp, type: MarkType): InputRule {

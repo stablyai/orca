@@ -45,7 +45,10 @@ import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-m
 import { RichMarkdownListKeymap } from '../lists/rich-markdown-list-keymap'
 import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
-import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
+import {
+  starterKitWithEmphasisShortcuts,
+  toggleMarkAroundCode
+} from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownUnderline } from './rich-markdown-underline'
 import { RichMarkdownUndoableChanges } from './rich-markdown-undoable-changes'
@@ -64,6 +67,9 @@ const RichMarkdownCode = Code.extend({
   // Markdown can link and emphasize code, but `++` around it is not read back as underline.
   // A mark excluded here is lost as soon as its paragraph is typed in.
   excludes: 'code underline',
+  addCommands() {
+    return { ...this.parent?.(), toggleMark: toggleMarkAroundCode }
+  },
   // prepareMarkdownCodeSpans adds the rest of the fence, and Tiptap's own fence would double it.
   renderMarkdown: (node, helpers) => `\`${helpers.renderChildren(node.content ?? [])}\``
 })
