@@ -1,3 +1,4 @@
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { BundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-plan'
 import { useCallback, useMemo, useState } from 'react'
 import { OrchestrationSkillPromptDialog } from './OrchestrationSkillPromptDialog'
@@ -18,7 +19,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getOrchestrationPaneSearchEntries } from './orchestration-search'
+import { approvalColorSetting, getOrchestrationPaneSearchEntries } from './orchestration-search'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
 import { SkillUsageExamplesSection } from '../../skills/examples/SkillUsageExamplesSection'
@@ -59,6 +60,7 @@ export function OrchestrationPane({
   const searchEntries = getOrchestrationPaneSearchEntries({
     includeLocalRuntimeSettings: showLocalRuntimeSettings
   })
+  const colors = approvalColorSetting()
   const showOrchestration = matchesSettingsSearch(searchQuery, searchEntries)
   const activeSkillRuntime = useActiveProjectSkillRuntime()
   const { bundledSkillTarget, discoveryRuntimeTarget } = activeSkillRuntime
@@ -174,6 +176,13 @@ export function OrchestrationPane({
             updateSettings={updateSettings}
           />
         ) : null}
+        <SettingsSwitchRow
+          label={colors.title}
+          ariaLabel={colors.title}
+          description={colors.description}
+          checked={settings.colorApprovalCards !== false}
+          onChange={(colorApprovalCards) => void updateSettings({ colorApprovalCards })}
+        />
       </SettingsGroup>
 
       {/* COMPAT(wsl-bridge): removed when WSL runs as an orcad host. */}

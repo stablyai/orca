@@ -30,6 +30,17 @@ const LOCAL_RUNTIME_SEARCH_ENTRY_IDS: ReadonlySet<string | undefined> = new Set(
   COORDINATOR_APPROVALS_SEARCH_ENTRY_ID
 ])
 
+export function approvalColorSetting() {
+  return {
+    title: translate('components.settings.approvalColors.title', 'Color approval cards'),
+    description: translate(
+      'components.settings.approvalColors.description',
+      'Show questions and approvals for you in blue and requests a coordinator can approve in amber.'
+    ),
+    keywords: getCoordinatorApprovalsSearchKeywords()
+  }
+}
+
 const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -59,6 +70,7 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.OrchestrationPane.07641b9768', 'Orchestration skill']
     ])
   },
+  approvalColorSetting(),
   {
     id: NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID,
     title: getNestedWorkerDepthTitle(),
