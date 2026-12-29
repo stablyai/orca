@@ -4,7 +4,14 @@ export type ProjectSecretProviderKind =
   | 'host-vault'
   | 'aws-secrets-manager'
   | 'onepassword'
+  | 'infisical'
   | 'host-env'
+
+export type InfisicalSecretReference = {
+  secretKey: string
+  environment?: string
+  path?: string
+}
 
 export type HostSecretBindingValue =
   | {
@@ -31,6 +38,12 @@ export type HostSecretBindingValue =
       kind: 'host-env'
       envVarName: string
     }
+  | ({ kind: 'infisical' } & InfisicalSecretReference)
+
+export type SetProjectSecretBindingInput = { projectId: string; name: string } & (
+  | Exclude<HostSecretBindingValue, { kind: 'host-vault' }>
+  | { kind: 'host-vault'; literalValue: string }
+)
 
 /** Host-local binding mapping a Project's declared secret name to a host-resolvable source.
  * Stored strictly per execution host — never embedded on portable Project rows. */
@@ -45,11 +58,13 @@ export type HostProjectSecretBinding = {
 /** Wire-safe summary returned to UI/clients — never carries raw secret values or sealed blobs. */
 export type ProjectSecretBindingSummary = {
   name: string
-  kind: ProjectSecretProviderKind
   /** Non-secret external reference display (e.g. `op://...` or AWS secretId/jsonKey). */
   referenceDisplay?: string
   updatedAt: number
-}
+} & (
+  | { kind: Exclude<ProjectSecretProviderKind, 'infisical'> }
+  | { kind: 'infisical'; infisicalReference: InfisicalSecretReference }
+)
 
 export type ProjectSecretResolutionStatus =
   | 'resolved'
@@ -95,6 +110,18 @@ export function summarizeSecretBinding(
         name: binding.name,
         kind: value.kind,
         referenceDisplay: value.reference,
+        updatedAt: binding.updatedAt
+      }
+    case 'infisical':
+      return {
+        name: binding.name,
+        kind: value.kind,
+        referenceDisplay: value.secretKey,
+        infisicalReference: {
+          secretKey: value.secretKey,
+          ...(value.environment !== undefined ? { environment: value.environment } : {}),
+          ...(value.path !== undefined ? { path: value.path } : {})
+        },
         updatedAt: binding.updatedAt
       }
     case 'host-env':

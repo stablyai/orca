@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { InfisicalConnector } from '#shared/project/secrets/infisical-secret-schema'
 import { WorkspaceHookSettingsSchema } from '../../../shared/workspace-setup/hooks/workspace-hook-settings-schema'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 
@@ -118,7 +119,8 @@ const ProjectSecretConnectorsIpcArgs = lazyZodSchema(() =>
         connectHost: z.string().optional(),
         account: z.string().optional()
       })
-      .optional()
+      .optional(),
+    infisical: InfisicalConnector.optional()
   })
 )
 

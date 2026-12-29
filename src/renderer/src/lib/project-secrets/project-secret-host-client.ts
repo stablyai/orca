@@ -42,17 +42,18 @@ export async function syncProjectConfigToRemoteHost(
   projectId: string,
   config: ProjectConfig,
   hostId: ExecutionHostId
-): Promise<void> {
+): Promise<ProjectConfig | undefined> {
   const target = resolveTarget(hostId)
   if (target.kind === 'local') {
     return
   }
-  await callRuntimeRpc(
+  const { project } = await callRuntimeRpc(
     target,
     'project.update',
     { projectId, updates: { config } },
     { timeoutMs: 15_000 }
   )
+  return project.config
 }
 
 export async function setProjectSecretBinding(

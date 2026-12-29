@@ -6,11 +6,11 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { Project, ProjectCreateArgs } from '../../../shared/project/project-types'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import type { ProjectSecretBindingSummary } from '../../../shared/project/secrets/project-secret-types'
+import { ProjectSecretBindingSet } from '#shared/rpc-contract/projects/project-runtime-params'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../shared/project/source-control/multi-repo-source-control-types'
 import {
   getHostProjectSecretBindingStore,
-  type ProjectSecretsReadinessSummary,
-  type SetProjectSecretBindingInput
+  type ProjectSecretsReadinessSummary
 } from '../../credentials/project-secrets/host-project-secret-binding-store'
 import {
   normalizeGitRemoteUrl,
@@ -64,9 +64,14 @@ export function registerProjectWorkspaceHandlers(
 
   ipc.handle(
     'projects:setSecretBinding',
-    (_event, args: SetProjectSecretBindingInput): Promise<ProjectSecretBindingSummary> => {
-      const project = store.getProjects().find((entry) => entry.id === args.projectId)
-      return secretStore.setBinding(args, project?.config?.secretConnectors ?? {})
+    (_event, args: unknown): Promise<ProjectSecretBindingSummary> => {
+      const parsed = ProjectSecretBindingSet.safeParse(args)
+      if (!parsed.success) {
+        throw new Error('Invalid project secret binding')
+      }
+      const input = parsed.data
+      const project = store.getProjects().find((entry) => entry.id === input.projectId)
+      return secretStore.setBinding(input, project?.config?.secretConnectors ?? {})
     }
   )
 

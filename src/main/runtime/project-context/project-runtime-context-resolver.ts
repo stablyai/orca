@@ -13,7 +13,9 @@ import { parseOrcaYaml } from '../../../shared/workspace-setup/orca-yaml'
 import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
 import {
   isAllowedProjectSecretEnvName,
-  mergeSecretDeclarations
+  mergeSecretDeclarations,
+  projectSecretEnvToDelete,
+  isDeletedProjectEnvKey
 } from '../../credentials/project-secrets/project-runtime-secret-env'
 import type { ProjectSecretReadinessResult } from '../../../shared/project/secrets/project-secret-types'
 
@@ -47,6 +49,8 @@ export type ResolveProjectRuntimeContextArgs = {
 export type ResolvedProjectRuntimeContext = {
   project: Project | null
   env: Record<string, string>
+  envToDelete: readonly string[]
+  secretEnvNames?: string[]
   missingRequiredSecrets: string[]
   failedRequiredSecrets: { name: string; error?: string }[]
   timedOut: boolean
@@ -76,6 +80,7 @@ const isWindowsPathOnPosix = (name: string, value: string): boolean =>
 const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
   project: null,
   env: {},
+  envToDelete: [],
   missingRequiredSecrets: [],
   failedRequiredSecrets: [],
   timedOut: false,
@@ -85,7 +90,7 @@ const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
   primaryMemberRepoIds: []
 }
 
-function findProject(
+export function findProject(
   store: ProjectRuntimeContextStore,
   args: { projectId?: string; repoId?: string }
 ): Project | null {
@@ -232,8 +237,13 @@ export async function resolveProjectRuntimeContext(
   const effectiveDeclarations = filterDeclarationsForPrincipal(mergedDeclarations, args.principal)
 
   const env: Record<string, string> = {}
+  const envToDelete = projectSecretEnvToDelete(project.config?.secretConnectors)
   for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key) && !isWindowsPathOnPosix(key, value)) {
+    if (
+      isAllowedProjectSecretEnvName(key) &&
+      !isWindowsPathOnPosix(key, value) &&
+      !isDeletedProjectEnvKey(key, envToDelete)
+    ) {
       env[key] = value
     }
   }
@@ -241,6 +251,7 @@ export async function resolveProjectRuntimeContext(
   const context: ResolvedProjectRuntimeContext = {
     project,
     env,
+    envToDelete,
     missingRequiredSecrets: [],
     failedRequiredSecrets: [],
     timedOut: false,
@@ -274,6 +285,22 @@ export async function resolveProjectRuntimeContext(
       declarations,
       connectors: project.config?.secretConnectors,
       stage
+    }).catch((error: unknown): ProjectSecretReadinessResult => {
+      if (!envToDelete.length) {
+        throw error
+      }
+      return {
+        ready: false,
+        resolvedEnv: {},
+        entries: declarations
+          .filter((decl) => active.includes(decl))
+          .map((decl) => ({
+            name: decl.name,
+            required: decl.required !== false,
+            status: 'resolution-failed',
+            error: 'Could not resolve project secrets on this host'
+          }))
+      }
     })
   const deadline = Date.now() + (args.timeoutMs ?? 0)
   const settled = await resolveWithOptionalTimeout(
@@ -305,8 +332,10 @@ export async function resolveProjectRuntimeContext(
     }
   }
   for (const [key, value] of Object.entries(resolved)) {
-    if (isAllowedProjectSecretEnvName(key)) {
+    if (isAllowedProjectSecretEnvName(key) && !isDeletedProjectEnvKey(key, envToDelete)) {
       env[key] = value
+      context.secretEnvNames ??= []
+      context.secretEnvNames.push(key)
     }
   }
 

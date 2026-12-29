@@ -140,6 +140,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
       didStartInProcessSetupHook = true
       void runHook('setup', worktreePath, repo, worktreePath, args.runtimeTarget, {
         identity: args.identity,
+        projectStore: args.store,
         hooks
       }).then((result) => {
         if (!result.success) {

@@ -72,10 +72,18 @@ export type ProjectOnePasswordConnector = {
   account?: string
 }
 
+export type ProjectInfisicalConnector = {
+  enabled: boolean
+  infisicalProjectId: string
+  environment: string
+  path: string
+}
+
 /** Portable OIDC / vault connector configuration (never stores static credentials). */
 export type ProjectSecretConnectorsConfig = {
   awsSecretsManager?: ProjectAwsSecretsManagerConnector
   onepassword?: ProjectOnePasswordConnector
+  infisical?: ProjectInfisicalConnector
 }
 
 export type ProjectConfig = {

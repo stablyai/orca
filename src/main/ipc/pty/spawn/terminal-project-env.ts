@@ -45,18 +45,18 @@ function forwardProjectEnvToWsl(
 export async function resolveTerminalProjectEnv(
   store: unknown,
   worktreeId: string | undefined
-): Promise<Record<string, string>> {
+): Promise<{ env: Record<string, string>; envToDelete: readonly string[] }> {
   if (!worktreeId || !hasProjectSecretStoreMethods(store)) {
-    return {}
+    return { env: {}, envToDelete: [] }
   }
-  const { env } = await resolveProjectRuntimeContext({
+  const { env, envToDelete } = await resolveProjectRuntimeContext({
     store,
     repoId: getRepoIdFromWorktreeId(worktreeId),
     principal: { kind: 'user-terminal' },
     stage: 'runtime',
     timeoutMs: 3_500
   })
-  return env
+  return { env, envToDelete }
 }
 
 /** Adds the project's own variables, which never replace ones the launch already set. */

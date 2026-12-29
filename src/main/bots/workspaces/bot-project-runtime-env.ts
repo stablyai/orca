@@ -3,16 +3,37 @@ import type { Bot } from '../../../shared/bot-types'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { claudeAutoMemoryInUse } from '../../claude/configuration/claude-auto-memory-use'
 import type { SessionEnvLaunch } from '../../runtime/agent-session/launch/structured-session-env-resolver'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeId } from '#shared/worktree/id'
+import {
+  projectSecretEnvToDelete,
+  scrubProjectSecretEnv
+} from '../../credentials/project-secrets/project-runtime-secret-env'
 import {
   resolveProjectRuntimeContext,
   type ProjectRuntimeContextStore,
   type ResolveProjectRuntimeContextArgs
 } from '../../runtime/project-context/project-runtime-context-resolver'
 
-export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore>
+export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore> & {
+  getFolderWorkspace?: (
+    id: string
+  ) =>
+    | Pick<
+        FolderWorkspace,
+        'id' | 'projectId' | 'projectGroupId' | 'executionHostId' | 'connectionId'
+      >
+    | undefined
+  getProjectGroups?: () => readonly ProjectGroup[]
+}
 
 export type ResolvedBotProjectRuntimeEnv = {
   env: Record<string, string>
+  envToDelete: readonly string[]
   effectiveSkillRepoIds: string[]
 }
 
@@ -86,21 +107,68 @@ export async function resolveBotSessionEnv(
   store: BotProjectRuntimeEnvStore | undefined,
   provider: AgentSessionRecord['provider'],
   launch: SessionEnvLaunch | undefined,
+  location?: AgentSessionRecord['location'],
   platform: NodeJS.Platform = process.platform
-): Promise<Record<string, string>> {
+): Promise<{ env: Record<string, string>; envToDelete: readonly string[] }> {
+  const workspaceDeletions = workspaceSecretEnvToDelete(store, location)
   if (!bot) {
-    return {}
+    return { env: {}, envToDelete: workspaceDeletions }
   }
-  const { env } = await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
+  const { env, envToDelete: projectDeletions } = await resolveBotProjectRuntimeEnv({
+    bot,
+    store,
+    isOwnerTurn: false
+  })
+  const envToDelete = [...new Set([...projectDeletions, ...workspaceDeletions])]
+  scrubProjectSecretEnv(env, envToDelete, platform)
   if (
     provider !== 'claude' ||
     !launch?.configDir ||
     readEnvironmentVariable(env, DISABLE_AUTO_MEMORY_ENV, platform) !== undefined ||
     (await claudeAutoMemoryInUse(launch.configDir, launch.cwd))
   ) {
-    return env
+    return { env, envToDelete }
   }
-  return { ...env, [DISABLE_AUTO_MEMORY_ENV]: '1' }
+  return { env: { ...env, [DISABLE_AUTO_MEMORY_ENV]: '1' }, envToDelete }
+}
+
+function workspaceSecretEnvToDelete(
+  store: BotProjectRuntimeEnvStore | undefined,
+  location: AgentSessionRecord['location'] | undefined
+): readonly string[] {
+  if (
+    !location ||
+    !isNativeLocalLocation(location) ||
+    (location.workspaceKind !== 'git-worktree' && location.workspaceKind !== 'folder') ||
+    !store?.getProjects
+  ) {
+    return []
+  }
+  const scope = parseWorkspaceKey(location.workspaceId)
+  let projectId: string | undefined
+  if (scope?.type === 'folder') {
+    const folder = store.getFolderWorkspace?.(scope.folderWorkspaceId)
+    if (
+      folder &&
+      getFolderWorkspaceHostId(folder, store.getProjectGroups?.() ?? []) ===
+        location.executionHostId
+    ) {
+      projectId = folder.projectId
+    }
+  } else {
+    const workspace = splitWorktreeId(scope?.worktreeId ?? location.workspaceId)
+    if (workspace?.repoId) {
+      projectId = store
+        .getProjectHostSetups?.()
+        .find(
+          (entry) => entry.repoId === workspace.repoId && entry.hostId === location.executionHostId
+        )?.projectId
+    }
+  }
+  const project = projectId
+    ? store.getProjects().find((entry) => entry.id === projectId)
+    : undefined
+  return projectSecretEnvToDelete(project?.config?.secretConnectors)
 }
 
 /** Resolves a Bot's Project envVars and granted secrets. Fails closed if an owner-turn granted secret is unbound or fails resolution. */
@@ -114,6 +182,7 @@ export async function resolveBotProjectRuntimeEnv(args: {
   if (!bot.projectId || !hasProjectStoreMethods(store)) {
     return {
       env: {},
+      envToDelete: [],
       effectiveSkillRepoIds: [...(bot.skillProjects ?? [])]
     }
   }
@@ -160,6 +229,7 @@ export async function resolveBotProjectRuntimeEnv(args: {
 
   return {
     env: context.env,
+    envToDelete: context.envToDelete,
     effectiveSkillRepoIds
   }
 }

@@ -2,6 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { redactEphemeralVmRecipeDiagnosticText } from './ephemeral-vm-recipe-diagnostic-redaction'
 
 describe('redactEphemeralVmRecipeDiagnosticText', () => {
+  it('preserves useful recipe diagnostics while redacting literal and JSON-escaped resolved values', () => {
+    const value = ' fixture-first\nfixture-second '
+    expect(
+      redactEphemeralVmRecipeDiagnosticText(
+        `Starting worker\nReceived ${value}\n{"detail":${JSON.stringify(value)}}\nRetry the VM recipe`,
+        [value]
+      )
+    ).toBe('Starting worker\nReceived [redacted]\n{"detail":"[redacted]"}\nRetry the VM recipe')
+  })
+
+  it('withholds ambiguous whitespace output and still redacts short nonempty values', () => {
+    const withheld = '[Recipe diagnostic withheld because it may contain a whitespace-only secret.]'
+    expect(redactEphemeralVmRecipeDiagnosticText('Worker emitted: ', [' '])).toBe(withheld)
+    expect(redactEphemeralVmRecipeDiagnosticText('{"detail":"\\t"}', ['\t'])).toBe(withheld)
+    expect(redactEphemeralVmRecipeDiagnosticText('worker:#', [' ', '#', ''])).toBe(
+      'worker:[redacted]'
+    )
+  })
   it('redacts sensitive JSON string values containing escaped quotes', () => {
     const input =
       '{"proxyCommand": "ssh -o \\"ProxyJump=bastion\\" -i /keys/id %h:%p", "host": "dev-vm"}'

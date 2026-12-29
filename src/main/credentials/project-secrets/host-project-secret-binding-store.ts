@@ -12,8 +12,11 @@ import {
   type HostSecretBindingValue,
   type ProjectSecretBindingSummary,
   type ProjectSecretCheckEntry,
-  type ProjectSecretReadinessResult
+  type ProjectSecretReadinessResult,
+  type SetProjectSecretBindingInput
 } from '../../../shared/project/secrets/project-secret-types'
+import { InfisicalBindingInput } from '#shared/project/secrets/infisical-secret-schema'
+import { projectSecretEnvToDelete } from './project-runtime-secret-env'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
@@ -37,36 +40,6 @@ type PersistedSecretBindingsFile = {
   /** Base64-encoded encrypted blobs keyed by `sealedRef`. Never leaves this host. */
   sealedBlobs: Record<string, string>
 }
-
-export type SetProjectSecretBindingInput =
-  | {
-      projectId: string
-      name: string
-      kind: 'host-vault'
-      literalValue: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'aws-secrets-manager'
-      secretId: string
-      jsonKey?: string
-      region?: string
-      profile?: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'onepassword'
-      reference: string
-      account?: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'host-env'
-      envVarName: string
-    }
 
 export type ProjectSecretsReadinessSummary = {
   ready: boolean
@@ -155,10 +128,18 @@ export class HostProjectSecretBindingStore {
   }
 
   setBinding(
-    input: SetProjectSecretBindingInput,
+    request: SetProjectSecretBindingInput,
     connectors?: ProjectSecretConnectorsConfig
   ): Promise<ProjectSecretBindingSummary> {
     return this.runSerializedWrite(async () => {
+      let input = request
+      if (request.kind === 'infisical') {
+        const parsed = InfisicalBindingInput.safeParse(request)
+        if (!parsed.success) {
+          throw new Error('Invalid Infisical binding')
+        }
+        input = parsed.data
+      }
       const name = input.name.trim()
       if (!name) {
         throw new Error('Secret name is required')
@@ -170,6 +151,9 @@ export class HostProjectSecretBindingStore {
         if (input.kind === 'onepassword' && !connectors.onepassword?.enabled) {
           throw new Error('1Password connector is disconnected for this project')
         }
+      }
+      if (input.kind === 'infisical' && !connectors?.infisical?.enabled) {
+        throw new Error('Infisical connector is disconnected for this project')
       }
       const data = await this.readFile()
       const existing = data.bindings.find(
@@ -205,6 +189,14 @@ export class HostProjectSecretBindingStore {
           kind: 'onepassword',
           reference,
           ...(input.account?.trim() ? { account: input.account.trim() } : {})
+        }
+      } else if (input.kind === 'infisical') {
+        const { secretKey, environment, path } = input
+        value = {
+          kind: 'infisical',
+          secretKey,
+          ...(environment !== undefined ? { environment } : {}),
+          ...(path !== undefined ? { path } : {})
         }
       } else if (input.kind === 'host-env') {
         const envVarName = input.envVarName.trim()
@@ -267,6 +259,7 @@ export class HostProjectSecretBindingStore {
     const data = await this.readFile()
     const awsConn = args.connectors?.awsSecretsManager
     const opConn = args.connectors?.onepassword
+    const infisical = args.connectors?.infisical
     const bindings = data.bindings
       .filter((entry) => {
         if (entry.projectId !== args.projectId) {
@@ -275,7 +268,10 @@ export class HostProjectSecretBindingStore {
         if (entry.value.kind === 'aws-secrets-manager' && !awsConn?.enabled) {
           return false
         }
-        if (entry.value.kind === 'onepassword' && !opConn?.enabled) {
+        if (
+          (entry.value.kind === 'infisical' && !infisical?.enabled) ||
+          (entry.value.kind === 'onepassword' && !opConn?.enabled)
+        ) {
           return false
         }
         return true
@@ -309,7 +305,24 @@ export class HostProjectSecretBindingStore {
       declarations: args.declarations,
       bindings,
       stage: args.stage,
-      cacheSalt: JSON.stringify(args.connectors ?? null),
+      ...(infisical?.enabled
+        ? {
+            infisical: {
+              infisicalProjectId: infisical.infisicalProjectId,
+              environment: infisical.environment,
+              path: infisical.path,
+              host: {
+                domain: process.env.INFISICAL_DOMAIN,
+                credentials: {
+                  INFISICAL_TOKEN: process.env.INFISICAL_TOKEN,
+                  INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN:
+                    process.env.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
+                }
+              }
+            },
+            envToDelete: projectSecretEnvToDelete(args.connectors)
+          }
+        : {}),
       fresh: args.fresh
     })
     return { ready: result.ready, resolvedEnv: result.resolvedEnv, entries: result.entries }
@@ -317,7 +330,7 @@ export class HostProjectSecretBindingStore {
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
   async checkReadiness(args: ProjectSecretRead): Promise<ProjectSecretsReadinessSummary> {
-    const result = await this.resolveEnv({ ...args, stage: 'all' })
+    const result = await this.resolveEnv({ ...args, stage: 'all', fresh: true })
     const protectionGap = hasSecretStore()
       ? getSecretStore().describeProtectionGap()
       : 'Host secret storage is not initialized'

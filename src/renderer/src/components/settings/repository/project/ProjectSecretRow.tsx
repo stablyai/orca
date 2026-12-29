@@ -14,7 +14,7 @@ import {
 } from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
-import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
+import { AwsBrandIcon, InfisicalProviderIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
 
 type ProjectSecretRowProps = {
   name: string
@@ -89,24 +89,42 @@ export function ProjectSecretRow({
         </span>
       )
     }
-    const isAws = summary.kind === 'aws-secrets-manager'
-    const isDisconnected = isAws
-      ? !connectors?.awsSecretsManager?.enabled
-      : !connectors?.onepassword?.enabled
-    const prefix = isAws ? 'AWS' : '1Password'
-    const refText = summary.referenceDisplay || ''
+    const source =
+      summary.kind === 'infisical'
+        ? {
+            connected: connectors?.infisical?.enabled,
+            name: t('settings.project.infisical.title', 'Infisical'),
+            icon: <InfisicalProviderIcon className="size-3.5 opacity-85" />
+          }
+        : summary.kind === 'aws-secrets-manager'
+          ? {
+              connected: connectors?.awsSecretsManager?.enabled,
+              name: 'AWS',
+              icon: <AwsBrandIcon className="h-3.5 w-5 opacity-85" />
+            }
+          : {
+              connected: connectors?.onepassword?.enabled,
+              name: '1Password',
+              icon: <OnePasswordBrandIcon className="size-4 opacity-85" />
+            }
+    const refText =
+      summary.kind === 'infisical'
+        ? [
+            summary.infisicalReference.secretKey,
+            summary.infisicalReference.environment,
+            summary.infisicalReference.path
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : summary.referenceDisplay
     return (
       <span
         className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
         title={refText || undefined}
       >
-        {isAws ? (
-          <AwsBrandIcon className="h-3.5 w-5 opacity-85" />
-        ) : (
-          <OnePasswordBrandIcon className="size-4 opacity-85" />
-        )}
+        {source.icon}
         <span className="truncate">
-          {prefix}
+          {source.name}
           {refText ? (
             <>
               {' · '}
@@ -114,7 +132,7 @@ export function ProjectSecretRow({
             </>
           ) : null}
         </span>
-        {isDisconnected ? (
+        {!source.connected ? (
           <SettingsBadge tone="muted">
             {t('settings.project.secrets.providerDisconnected', 'Disconnected')}
           </SettingsBadge>
@@ -183,7 +201,7 @@ export function ProjectSecretRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {summary ? (
-                <DropdownMenuItem onSelect={onClearValue}>
+                <DropdownMenuItem disabled={hostUnsupported} onSelect={onClearValue}>
                   {t('settings.project.secrets.clearValue', 'Clear value')}
                 </DropdownMenuItem>
               ) : null}

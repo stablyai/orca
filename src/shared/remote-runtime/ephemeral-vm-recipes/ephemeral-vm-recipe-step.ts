@@ -20,6 +20,7 @@ type RecipeStepArgs = Pick<
   | 'recipe'
   | 'repoPath'
   | 'env'
+  | 'envToDelete'
   | 'maxCaptureBytes'
   | 'signal'
   | 'onSpawn'
@@ -43,6 +44,7 @@ export function runRecipeStep(
     resultSchemaVersion: getEphemeralVmRecipeResultSchemaVersion(args.recipe),
     ...(stdin === undefined ? {} : { stdin }),
     env: args.env,
+    envToDelete: args.envToDelete,
     ...(args.recipe.passEnv ? { passEnv: args.recipe.passEnv } : {}),
     maxCaptureBytes: args.maxCaptureBytes,
     signal: args.signal,

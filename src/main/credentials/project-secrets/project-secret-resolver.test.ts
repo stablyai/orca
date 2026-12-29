@@ -6,6 +6,83 @@ import {
 import { ProjectSecretResolver } from './project-secret-resolver'
 
 describe('ProjectSecretResolver', () => {
+  it('rotates cached Infisical results with host identity and rejects credential aliases', async () => {
+    let fetched = 'first-value'
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      readHostEnv: () => 'host-token-that-must-not-be-injected',
+      infisicalBatchRunner: async (queries) => ({
+        resolved: new Map(
+          queries.map((query) => [query.name, `${query.environment}:${query.path}:${fetched}`])
+        ),
+        errors: new Map()
+      })
+    })
+    const base = { projectId: 'local-project', hostId: 'local', updatedAt: 1 } as const
+    const args = {
+      projectId: base.projectId,
+      declarations: [{ name: 'DATABASE_URL', stage: 'runtime' }],
+      bindings: [
+        {
+          ...base,
+          name: 'DATABASE_URL',
+          value: { kind: 'infisical', secretKey: 'DB', environment: 'prod' }
+        },
+        {
+          ...base,
+          name: 'ALIAS',
+          value: { kind: 'host-env', envVarName: 'INFISICAL_TOKEN' }
+        }
+      ] satisfies HostProjectSecretBinding[],
+      envToDelete: ['INFISICAL_TOKEN', 'INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN'],
+      infisical: {
+        infisicalProjectId: 'remote-project',
+        environment: 'dev',
+        path: '/backend',
+        host: { domain: 'https://one.example', credentials: { INFISICAL_TOKEN: 'synthetic-first' } }
+      }
+    } as const
+    expect((await resolver.resolve(args)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:first-value'
+    })
+    fetched = 'next-value'
+    expect((await resolver.resolve(args)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:first-value'
+    })
+    const identityChanged = {
+      ...args,
+      infisical: {
+        ...args.infisical,
+        host: { ...args.infisical.host, credentials: { INFISICAL_TOKEN: 'synthetic-second' } }
+      }
+    }
+    expect((await resolver.resolve(identityChanged)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:next-value'
+    })
+    fetched = 'other-instance'
+    const domainChanged = {
+      ...identityChanged,
+      infisical: {
+        ...identityChanged.infisical,
+        host: { ...identityChanged.infisical.host, domain: 'https://two.example' }
+      }
+    }
+    expect((await resolver.resolve(domainChanged)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:other-instance'
+    })
+    expect((await resolver.resolve({ ...domainChanged, stage: 'build' })).resolvedEnv).toEqual({})
+    const alias = await resolver.resolve({ ...domainChanged, declarations: [{ name: 'ALIAS' }] })
+    expect(alias.ready).toBe(false)
+    expect(alias.resolvedEnv).toEqual({})
+    expect(alias.entries[0]?.status).toBe('ref-rejected')
+    const disconnected = await resolver.resolve({ ...domainChanged, infisical: undefined })
+    expect(disconnected.resolvedEnv).toEqual({})
+    fetched = 'reconnected-value'
+    expect((await resolver.resolve(domainChanged)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:reconnected-value'
+    })
+  })
+
   it('fails closed on missing required bindings and rejects refs outside host allowlist', async () => {
     const resolver = new ProjectSecretResolver({
       readHostVaultSecret: async () => null,

@@ -8,11 +8,7 @@ import type {
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
-import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
-import {
-  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV
-} from '../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { withoutSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/structured-session-child-env'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -229,28 +225,14 @@ export function assertAcpFullAccessAllowed(launch: { fullAccess: boolean }): voi
 
 /** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
 export function acpProcessEnvironment(launch: {
-  spec: AcpLaunchSpec
+  spec: Pick<AcpLaunchSpec, 'sharedToolProcess'>
   env: Record<string, string>
   envToDelete: string[]
 }): { env: Record<string, string>; envToDelete: string[] } {
   if (!launch.spec.sharedToolProcess) {
     return { env: launch.env, envToDelete: launch.envToDelete }
   }
-  const stripped = withoutCallerIdentity(launch.env, launch.envToDelete)
-  // A shared tool process serves multiple chats, so per-chat scratch dirs travel per session, never in process env.
-  const caseInsensitive = process.platform === 'win32'
-  const scratchKeys = new Set([NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
-  const isScratchKey = (key: string) => scratchKeys.has(caseInsensitive ? key.toUpperCase() : key)
-  return {
-    env: Object.fromEntries(Object.entries(stripped.env).filter(([key]) => !isScratchKey(key))),
-    envToDelete: [
-      ...new Set([
-        ...stripped.envToDelete,
-        NATIVE_CHAT_SCRATCH_DIR_ENV,
-        LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
-      ])
-    ]
-  }
+  return withoutSharedToolProcessSessionEnv(launch.env, launch.envToDelete)
 }
 
 export function withOpenCodeBackgroundCompactionEnv(

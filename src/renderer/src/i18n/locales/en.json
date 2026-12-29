@@ -3584,6 +3584,27 @@
         "connectGitHubRepoSoon": "GitHub App · Coming with Cloud",
         "linkExistingSubmenu": "Link existing repository"
       },
+      "infisical": {
+        "bindingSaveFailed": "Could not save the Infisical binding on {{host}}. Check the provider settings and try again.",
+        "checkFailed": "Could not check Infisical on {{host}}. Check the provider settings and try again.",
+        "connect": "Connect Infisical",
+        "defaultEnvironment": "Default environment",
+        "defaultPath": "Default folder path",
+        "defaultsHelp": "Leave environment and folder blank to use the provider defaults.",
+        "environmentOverride": "Environment (optional)",
+        "hostRequirements": "Install the Infisical CLI and configure a machine access token on each host that runs this project. After binding a key, use Check on that host to verify access.",
+        "hostUnsupported": "Update Orca on {{host}} to use Infisical there.",
+        "invalidEnvironment": "Enter a valid environment slug.",
+        "invalidKey": "Enter a valid secret key.",
+        "invalidPath": "Enter / or an absolute folder path such as /backend.",
+        "invalidProjectId": "Enter a valid Infisical project ID.",
+        "key": "Infisical secret key",
+        "keyHelp": "Leave blank to use the Orca variable name.",
+        "notSetUp": "Infisical isn't set up for this project.",
+        "pathOverride": "Folder path (optional)",
+        "projectId": "Infisical project ID",
+        "title": "Infisical"
+      },
       "secrets": {
         "duplicateName": "{{name}} already exists",
         "whitespaceValueError": "Secret value cannot be only spaces.",

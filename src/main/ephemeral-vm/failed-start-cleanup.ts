@@ -74,6 +74,7 @@ async function getCleanupError(
   try {
     const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath).runDestroy({
       context: start.context,
+      envToDelete: args.envToDelete,
       recipeResult: start.recipeResult,
       signal: args.signal,
       onStdout: args.onStdout,

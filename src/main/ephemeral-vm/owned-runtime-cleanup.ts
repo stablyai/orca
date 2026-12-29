@@ -75,6 +75,7 @@ export async function cleanupOwnedEphemeralVmRuntime(
         userDataPath,
         repoPath: resolved.repoPath,
         recipe: resolved.recipe,
+        envToDelete: resolved.envToDelete,
         runtimeId: runtime.id,
         expectedWorkspaceId: owner?.workspaceId
       })

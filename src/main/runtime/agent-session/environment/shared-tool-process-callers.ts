@@ -9,6 +9,7 @@ import {
   type PublishSharedToolProcessSessionEnv
 } from './shared-tool-process-session-env'
 import type { ToolRelayFrontCaller } from '../../../daemon/protocol/daemon-tool-relay-front-protocol'
+import { INFISICAL_AUTH_ENV_KEYS } from '../../../credentials/project-secrets/project-runtime-secret-env'
 import {
   providerRelayFrontSpawnToken,
   stageProviderRelayFrontCaller
@@ -81,13 +82,14 @@ export class SharedToolProcessSession {
     spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
     sealed: Readonly<Record<string, string>>,
     agentVersion?: string,
-    visualsPrompt?: string
+    visualsPrompt?: string,
+    envToDelete?: readonly string[]
   ): SharedToolProcessSession | null {
     if (!spec.sharedToolProcess) {
       return null
     }
     const token = randomBytes(32).toString('base64url')
-    const { caller, tools } = sharedToolProcessSessionEnv(sealed, token, visualsPrompt)
+    const { caller, tools } = sharedToolProcessSessionEnv(sealed, token, visualsPrompt, envToDelete)
     const key = hashToken(token)
     callers.set(key, caller)
     return new SharedToolProcessSession(
@@ -109,13 +111,14 @@ export class SharedToolProcessSession {
     sealed: Readonly<Record<string, string>>,
     chatKey: string,
     agentVersion?: string,
-    visualsPrompt?: string
+    visualsPrompt?: string,
+    envToDelete?: readonly string[]
   ): SharedToolProcessSession | null {
     const kept = keptCallers.get(chatKey)
     if (!spec.sharedToolProcess || !kept) {
       return null
     }
-    const { tools } = sharedToolProcessSessionEnv(sealed, kept.token, visualsPrompt)
+    const { tools } = sharedToolProcessSessionEnv(sealed, kept.token, visualsPrompt, envToDelete)
     const key = hashToken(kept.token)
     callers.set(key, kept.caller)
     const session = new SharedToolProcessSession(
@@ -190,7 +193,8 @@ export class SharedToolProcessSession {
       console.warn('[agent-session] Could not give a shared tool process its session', error)
       return null
     })
-    await (mustReach ? published : this.withdraw)
+    const requiresIsolation = INFISICAL_AUTH_ENV_KEYS.some((key) => this.tools[key] === null)
+    await (mustReach || requiresIsolation ? published : this.withdraw)
   }
 
   end(): void {

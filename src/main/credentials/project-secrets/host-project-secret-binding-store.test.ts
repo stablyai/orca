@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ProjectSecretBindingSet } from '#shared/rpc-contract/projects/project-runtime-params'
 import { HostProjectSecretBindingStore } from './host-project-secret-binding-store'
 
 const SSH_ID = 'git:ssh.bitbucket.org/ws/repo'
@@ -76,6 +77,43 @@ describe('HostProjectSecretBindingStore legacy remote re-key', () => {
 
     expect(await savedFile()).toEqual({ rows: [[ID, 'ONLY_SSH', 'FROM_SSH']], sealedBlobs: {} })
     expect((await store.listSummaries(ID)).map((entry) => entry.name)).toEqual(['ONLY_SSH'])
+  })
+
+  it('round-trips an Infisical reference with overrides through the binding wire contract', async () => {
+    const store = new HostProjectSecretBindingStore(filePath)
+    const input = {
+      projectId: ' folder:synthetic ',
+      name: 'DB_PASSWORD',
+      kind: 'infisical',
+      secretKey: ' DATABASE_PASSWORD ',
+      environment: 'staging',
+      path: ' /backend '
+    }
+    const parsed = ProjectSecretBindingSet.parse(input)
+    await store.setBinding(parsed, {
+      infisical: { enabled: true, infisicalProjectId: 'infra', environment: 'dev', path: '/' }
+    })
+
+    expect(
+      await new HostProjectSecretBindingStore(filePath).listSummaries('folder:synthetic')
+    ).toEqual([
+      {
+        kind: 'infisical',
+        name: 'DB_PASSWORD',
+        referenceDisplay: 'DATABASE_PASSWORD',
+        infisicalReference: {
+          secretKey: 'DATABASE_PASSWORD',
+          environment: 'staging',
+          path: '/backend'
+        },
+        updatedAt: expect.any(Number)
+      }
+    ])
+    expect(ProjectSecretBindingSet.safeParse({ ...input, secretKey: '--all' }).success).toBe(false)
+    expect(
+      ProjectSecretBindingSet.safeParse({ ...input, secretKey: 'DATABASE_PASSWORD\n' }).success
+    ).toBe(false)
+    expect(ProjectSecretBindingSet.safeParse({ ...input, token: 'synthetic' }).success).toBe(false)
   })
 
   it.each([

@@ -2305,6 +2305,27 @@
         "linkExistingSubmenu": "Vincular repositorio existente",
         "refreshAdded_many": "Se agregaron {{count}} repositorios desde la carpeta"
       },
+      "infisical": {
+        "bindingSaveFailed": "No se pudo guardar el vínculo de Infisical en {{host}}. Revisa los ajustes del proveedor e inténtalo de nuevo.",
+        "checkFailed": "No se pudo comprobar Infisical en {{host}}. Revisa los ajustes del proveedor e inténtalo de nuevo.",
+        "connect": "Conectar Infisical",
+        "defaultEnvironment": "Entorno predeterminado",
+        "defaultPath": "Ruta de carpeta predeterminada",
+        "defaultsHelp": "Deja el entorno y la carpeta en blanco para usar los valores predeterminados del proveedor.",
+        "environmentOverride": "Entorno (opcional)",
+        "hostRequirements": "Instala la CLI de Infisical y configura un token de acceso de máquina en cada host donde se ejecute este proyecto. Después de vincular una clave, usa Comprobar en ese host para verificar el acceso.",
+        "hostUnsupported": "Actualiza Orca en {{host}} para usar Infisical allí.",
+        "invalidEnvironment": "Introduce un identificador de entorno válido.",
+        "invalidKey": "Introduce una clave de secreto válida.",
+        "invalidPath": "Introduce / o una ruta de carpeta absoluta como /backend.",
+        "invalidProjectId": "Introduce un ID de proyecto de Infisical válido.",
+        "key": "Clave del secreto en Infisical",
+        "keyHelp": "Deja el campo en blanco para usar el nombre de la variable en Orca.",
+        "notSetUp": "Infisical aún no está configurado para este proyecto.",
+        "pathOverride": "Ruta de carpeta (opcional)",
+        "projectId": "ID del proyecto de Infisical",
+        "title": "Infisical"
+      },
       "secrets": {
         "duplicateName": "{{name}} ya existe",
         "whitespaceValueError": "El valor del secreto no puede contener solo espacios.",

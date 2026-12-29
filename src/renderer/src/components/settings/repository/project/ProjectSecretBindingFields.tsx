@@ -7,8 +7,10 @@ import { Button } from '../../../ui/button'
 import { DialogDisclosure } from '../../../ui/dialog-parts'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
+import type { SecretProviderDialogKind } from './ProjectSecretConnectorsSection'
 
 type SelectableSecretProviderKind = Exclude<ProjectSecretProviderKind, 'host-env'>
+type InfisicalFields = { secretKey: string; environment: string; path: string }
 
 type ProjectSecretBindingFieldsProps = {
   isCreate: boolean
@@ -20,6 +22,9 @@ type ProjectSecretBindingFieldsProps = {
   revealValue: boolean
   awsJsonKey: string
   awsRegion: string
+  infisical: InfisicalFields
+  infisicalIssues?: readonly { path: readonly PropertyKey[] }[]
+  onInfisicalChange: (field: keyof InfisicalFields, value: string) => void
   saving: boolean
   missing: boolean
   isWhitespaceOnly: boolean
@@ -28,7 +33,7 @@ type ProjectSecretBindingFieldsProps = {
   onToggleReveal: () => void
   onAwsJsonKeyChange: (value: string) => void
   onAwsRegionChange: (value: string) => void
-  onRequestProviderSetup: (provider: 'aws' | 'onepassword') => void
+  onRequestProviderSetup: (provider: NonNullable<SecretProviderDialogKind>) => void
 }
 
 export function ProjectSecretBindingFields({
@@ -41,6 +46,9 @@ export function ProjectSecretBindingFields({
   revealValue,
   awsJsonKey,
   awsRegion,
+  infisical,
+  infisicalIssues,
+  onInfisicalChange,
   saving,
   missing,
   isWhitespaceOnly,
@@ -56,6 +64,108 @@ export function ProjectSecretBindingFields({
   const opConnected = connectors?.onepassword?.enabled === true
   const required = useFieldError(missing && !(providerKind === 'host-vault' && isWhitespaceOnly))
   const trimmedPrimary = primaryInput.trim()
+  const keyError = useFieldError(
+    Boolean(infisical.secretKey.trim() || normalizedName) &&
+      Boolean(infisicalIssues?.some((issue) => issue.path[0] === 'secretKey')) &&
+      t('settings.project.infisical.invalidKey', 'Enter a valid secret key.')
+  )
+  const environmentError = useFieldError(
+    Boolean(infisicalIssues?.some((issue) => issue.path[0] === 'environment')) &&
+      t('settings.project.infisical.invalidEnvironment', 'Enter a valid environment slug.')
+  )
+  const pathError = useFieldError(
+    Boolean(infisicalIssues?.some((issue) => issue.path[0] === 'path')) &&
+      t(
+        'settings.project.infisical.invalidPath',
+        'Enter / or an absolute folder path such as /backend.'
+      )
+  )
+
+  if (providerKind === 'infisical') {
+    const config = connectors?.infisical
+    if (!config?.enabled) {
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <p className="text-xs text-muted-foreground">
+            {t('settings.project.infisical.notSetUp', "Infisical isn't set up for this project.")}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => onRequestProviderSetup('infisical')}
+          >
+            {t('settings.project.connectors.setUp', 'Set up')}
+          </Button>
+        </div>
+      )
+    }
+    return (
+      <div className="space-y-3">
+        <div className="space-y-1">
+          <Label htmlFor="infisical-binding-key" variant="dialog-field">
+            {t('settings.project.infisical.key', 'Infisical secret key')}
+          </Label>
+          <Input
+            id="infisical-binding-key"
+            ref={primaryInputRef}
+            autoFocus={!isCreate}
+            autoComplete="off"
+            spellCheck={false}
+            variant="code"
+            disabled={saving}
+            value={infisical.secretKey}
+            placeholder={normalizedName}
+            onChange={(event) => onInfisicalChange('secretKey', event.target.value)}
+            {...keyError.props}
+            aria-describedby={['infisical-binding-key-help', keyError.props['aria-describedby']]
+              .filter(Boolean)
+              .join(' ')}
+          />
+          {keyError.hint}
+          <p id="infisical-binding-key-help" className="text-xs text-muted-foreground">
+            {t('settings.project.infisical.keyHelp', 'Leave blank to use the Orca variable name.')}
+          </p>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="infisical-binding-environment" variant="dialog-field">
+            {t('settings.project.infisical.environmentOverride', 'Environment (optional)')}
+          </Label>
+          <Input
+            id="infisical-binding-environment"
+            variant="code"
+            disabled={saving}
+            value={infisical.environment}
+            placeholder={config.environment}
+            onChange={(event) => onInfisicalChange('environment', event.target.value)}
+            {...environmentError.props}
+          />
+          {environmentError.hint}
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="infisical-binding-path" variant="dialog-field">
+            {t('settings.project.infisical.pathOverride', 'Folder path (optional)')}
+          </Label>
+          <Input
+            id="infisical-binding-path"
+            variant="code"
+            disabled={saving}
+            value={infisical.path}
+            placeholder={config.path}
+            onChange={(event) => onInfisicalChange('path', event.target.value)}
+            {...pathError.props}
+          />
+          {pathError.hint}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'settings.project.infisical.defaultsHelp',
+            'Leave environment and folder blank to use the provider defaults.'
+          )}
+        </p>
+      </div>
+    )
+  }
 
   if (providerKind === 'host-vault') {
     return (

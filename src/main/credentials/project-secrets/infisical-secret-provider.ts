@@ -1,0 +1,325 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { execPath } from 'node:process'
+import { runProcess } from '@orca/process-host'
+import { resolveWindowsCmdShimAsync } from '@orca/process-host/windows-cmd-shim-resolution'
+import { resolveWindowsPathExecutableDetailedAsync } from '@orca/process-host/windows-path-executable'
+import {
+  InfisicalBindingInput,
+  InfisicalConnector
+} from '#shared/project/secrets/infisical-secret-schema'
+
+export type InfisicalQuery = {
+  name: string
+  infisicalProjectId: string
+  environment: string
+  path: string
+  secretKey: string
+}
+
+/** Supplied by the executing host. Each batch uses one instance and machine identity. */
+export type InfisicalHostContext = {
+  domain?: string
+  credentials: {
+    INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN?: string
+    INFISICAL_TOKEN?: string
+  }
+}
+
+const DEFAULT_DOMAIN = 'https://app.infisical.com'
+const QUERY_TIMEOUT_MS = 12_000
+const INVALID_RESPONSE = 'Invalid Infisical CLI response'
+const UNAVAILABLE_SECRET = 'Infisical secret is missing, hidden, or ambiguous'
+
+function trustedDomain(value: string): string | undefined {
+  if (/\p{Cc}/u.test(value)) {
+    return undefined
+  }
+  value = value.replace(/^ +| +$/g, '')
+  if (!/^https:\/\/[^/\\@?#\s\p{Cc}]+(?:\/api)?\/?$/iu.test(value)) {
+    return undefined
+  }
+  return URL.canParse(value) ? new URL(value).origin : undefined
+}
+
+function classifyCliFailure(stderr: string): string {
+  if (/unknown (?:flag|command)|flag provided but not defined/i.test(stderr)) {
+    return 'Infisical CLI is incompatible with this query'
+  }
+  if (
+    /\b401\b|\bunauthorized\b|\bTokenError\b|\bjwt (?:expired|malformed)\b|invalid signature|signature could not be verified|token (?:has )?expired|invalid (?:access )?token/i.test(
+      stderr
+    )
+  ) {
+    return 'Infisical authentication failed or expired'
+  }
+  if (/\b403\b|\bforbidden\b|permission denied|access denied/i.test(stderr)) {
+    return 'Infisical access denied'
+  }
+  return 'Infisical CLI query failed'
+}
+
+function parseValues(stdout: string, keys: ReadonlySet<string>): Map<string, string> | undefined {
+  let rows: unknown
+  try {
+    rows = JSON.parse(stdout)
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(rows)) {
+    return undefined
+  }
+  const seen = new Set<string>()
+  const values = new Map<string, string>()
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || typeof row.secretKey !== 'string') {
+      return undefined
+    }
+    const key: string = row.secretKey
+    if (!keys.has(key)) {
+      continue
+    }
+    if (
+      seen.has(key) ||
+      typeof row.secretValue !== 'string' ||
+      (row.secretValueHidden !== undefined && row.secretValueHidden !== false) ||
+      row.secretValue === '*not found*' ||
+      row.secretValue === '<hidden-by-infisical>' ||
+      row.secretValue.includes('\0')
+    ) {
+      values.delete(key)
+    } else {
+      values.set(key, row.secretValue)
+    }
+    seen.add(key)
+  }
+  return values
+}
+
+function isAbsoluteHostPath(value: string): boolean {
+  return (
+    path.isAbsolute(value) &&
+    (process.platform !== 'win32' || /^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(value))
+  )
+}
+
+function childEnvironment(cwd: string, token: string): NodeJS.ProcessEnv {
+  const searchPaths = (process.env.PATH ?? '')
+    .split(path.delimiter)
+    .map((entry) => (process.platform === 'win32' ? entry.trim().replace(/^"(.*)"$/, '$1') : entry))
+    .filter(isAbsoluteHostPath)
+  const network: NodeJS.ProcessEnv = {}
+  for (const key of [
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'NO_PROXY',
+    'http_proxy',
+    'https_proxy',
+    'no_proxy'
+  ]) {
+    if (process.env[key]) {
+      network[key] = process.env[key]
+    }
+  }
+  const certFile = process.env.SSL_CERT_FILE
+  const certDirs = process.env.SSL_CERT_DIR
+  if (certFile && isAbsoluteHostPath(certFile)) {
+    network.SSL_CERT_FILE = certFile
+  }
+  if (certDirs && certDirs.split(path.delimiter).every(isAbsoluteHostPath)) {
+    network.SSL_CERT_DIR = certDirs
+  }
+  return {
+    ...network,
+    PATH: searchPaths.length ? searchPaths.join(path.delimiter) : path.dirname(execPath),
+    ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
+    HOME: cwd,
+    USERPROFILE: cwd,
+    XDG_CONFIG_HOME: cwd,
+    XDG_CACHE_HOME: cwd,
+    APPDATA: cwd,
+    LOCALAPPDATA: cwd,
+    TMPDIR: cwd,
+    TMP: cwd,
+    TEMP: cwd,
+    INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: token,
+    INFISICAL_DISABLE_TELEMETRY: '1',
+    INFISICAL_DISABLE_UPDATE_CHECK: '1',
+    DO_NOT_TRACK: '1',
+    NO_COLOR: '1',
+    LOG_LEVEL: 'fatal'
+  }
+}
+
+async function findCli(
+  env: NodeJS.ProcessEnv
+): Promise<{ program: string; prefixArgs: readonly string[] } | null> {
+  if (process.platform !== 'win32') {
+    return { program: 'infisical', prefixArgs: [] }
+  }
+  const exe = await resolveWindowsPathExecutableDetailedAsync('infisical.exe', env)
+  if (exe.timedOut) {
+    return null
+  }
+  if (exe.resolved) {
+    return { program: exe.resolved, prefixArgs: [] }
+  }
+  const cmd = await resolveWindowsPathExecutableDetailedAsync('infisical.cmd', env)
+  if (!cmd.resolved || cmd.timedOut) {
+    return null
+  }
+  // Use only recognized shims that resolve to an executable without altering the environment.
+  const shim = await resolveWindowsCmdShimAsync(cmd.resolved, env)
+  return shim && !shim.env && path.extname(shim.program).toLowerCase() === '.exe' ? shim : null
+}
+
+export async function resolveInfisicalBatch(
+  queries: readonly InfisicalQuery[],
+  host: InfisicalHostContext
+): Promise<{ resolved: Map<string, string>; errors: Map<string, string> }> {
+  const resolved = new Map<string, string>()
+  const errors = new Map<string, string>()
+  const groups = new Map<string, InfisicalQuery[]>()
+  for (const query of queries) {
+    const { name, infisicalProjectId, environment, path, secretKey } = query
+    const scope = InfisicalConnector.safeParse({
+      enabled: true,
+      infisicalProjectId,
+      environment,
+      path
+    })
+    const binding = InfisicalBindingInput.safeParse({
+      projectId: infisicalProjectId,
+      name,
+      kind: 'infisical',
+      secretKey
+    })
+    if (!scope.success || !binding.success) {
+      errors.set(name, 'Invalid Infisical secret reference')
+      continue
+    }
+    const effective = { ...scope.data, name, secretKey: binding.data.secretKey }
+    const key = JSON.stringify([
+      effective.infisicalProjectId,
+      effective.environment,
+      effective.path
+    ])
+    const group = groups.get(key)
+    if (group) {
+      group.push(effective)
+    } else {
+      groups.set(key, [effective])
+    }
+  }
+  if (groups.size === 0) {
+    return { resolved, errors }
+  }
+
+  const fail = (items: readonly InfisicalQuery[], message: string): void => {
+    for (const { name } of items) {
+      errors.set(name, message)
+    }
+  }
+  const domain = trustedDomain(host.domain ?? DEFAULT_DOMAIN)
+  const credentials = host.credentials
+  const primary = credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
+  const token = primary?.trim() ? primary : credentials.INFISICAL_TOKEN
+  if (!domain || !token || !/^[^\s\p{Cc}]+$/u.test(token) || token.startsWith('st.')) {
+    fail(
+      [...groups.values()].flat(),
+      domain
+        ? token?.startsWith('st.')
+          ? 'Infisical service tokens do not honor the project scope. Configure a machine access token on this host'
+          : 'Set INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN or INFISICAL_TOKEN to a machine access token on this host'
+        : 'Invalid Infisical host domain'
+    )
+    return { resolved, errors }
+  }
+
+  let cwd: string
+  try {
+    cwd = await mkdtemp(path.join(tmpdir(), 'orca-infisical-'))
+  } catch {
+    fail([...groups.values()].flat(), 'Could not isolate the Infisical CLI working directory')
+    return { resolved, errors }
+  }
+  const signal = AbortSignal.timeout(QUERY_TIMEOUT_MS)
+  const env = childEnvironment(cwd, token)
+  try {
+    const cli = await findCli(env).catch(() => null)
+    if (!cli) {
+      fail(
+        [...groups.values()].flat(),
+        'Install the Infisical CLI as an executable or a supported npm shim on this host'
+      )
+      return { resolved, errors }
+    }
+    for (const group of groups.values()) {
+      const { infisicalProjectId, environment, path } = group[0]!
+      const keys = new Set(group.map((query) => query.secretKey))
+      if (signal.aborted) {
+        fail(group, 'Infisical CLI query timed out')
+        continue
+      }
+      try {
+        const result = await runProcess({
+          program: cli.program,
+          args: [
+            ...cli.prefixArgs,
+            'secrets',
+            'get',
+            `--projectId=${infisicalProjectId}`,
+            `--env=${environment}`,
+            `--path=${path}`,
+            `--domain=${domain}`,
+            '--output=json',
+            '--silent',
+            '--telemetry=false',
+            '--log-destination=stderr',
+            '--log-format=plain',
+            '--recursive=false',
+            '--expand=false',
+            '--include-imports=false',
+            '--secret-overriding=false',
+            '--',
+            ...keys
+          ],
+          cwd,
+          env,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          signal,
+          timeoutMs: QUERY_TIMEOUT_MS,
+          killOnOutputLimit: true
+        })
+        if (result.timedOut || signal.aborted) {
+          fail(group, 'Infisical CLI query timed out')
+        } else if (result.outputTruncated) {
+          fail(group, INVALID_RESPONSE)
+        } else if (result.code !== 0) {
+          fail(group, classifyCliFailure(result.stderr))
+        } else {
+          const values = parseValues(result.stdout, keys)
+          for (const { name, secretKey } of group) {
+            const value = values?.get(secretKey)
+            if (value === undefined) {
+              errors.set(name, values ? UNAVAILABLE_SECRET : INVALID_RESPONSE)
+            } else {
+              resolved.set(name, value)
+            }
+          }
+        }
+      } catch (error) {
+        fail(
+          group,
+          error instanceof Error && 'code' in error && error.code === 'ENOENT'
+            ? 'Infisical CLI is not installed on this host'
+            : 'Could not run the Infisical CLI'
+        )
+      }
+    }
+  } finally {
+    await rm(cwd, { force: true, recursive: true }).catch(() => {})
+  }
+  return { resolved, errors }
+}

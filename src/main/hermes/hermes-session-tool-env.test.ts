@@ -5,11 +5,9 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
-import {
-  getPluginInitSource,
-  HERMES_PLUGIN_GENERATION,
-  HERMES_SESSION_ENV_NAMES
-} from './hermes-managed-plugin-source'
+import { acpProcessEnvironment } from '../acp/launch/acp-launch-invocation'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import { getPluginInitSource, HERMES_PLUGIN_GENERATION } from './hermes-managed-plugin-source'
 
 const execFileAsync = promisify(execFile)
 
@@ -84,6 +82,47 @@ afterEach(async () => {
 })
 
 describe('publishHermesSessionToolEnv', () => {
+  it('keeps the gateway credential-free regardless of which project starts it', () => {
+    const sharedToolProcess = {
+      publishSessionEnv: publishHermesSessionToolEnv,
+      sessionEnvGap: async () => null
+    }
+    const baseEnv = {
+      INFISICAL_TOKEN: 'synthetic-inherited',
+      INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: 'synthetic-universal',
+      TOKEN: 'unrelated-app-variable'
+    }
+    const requests: Parameters<typeof acpProcessEnvironment>[0][] = [
+      {
+        spec: { sharedToolProcess },
+        env: {},
+        envToDelete: ['INFISICAL_TOKEN', 'INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN']
+      },
+      {
+        spec: { sharedToolProcess },
+        env: { INFISICAL_TOKEN: 'synthetic-overlay' },
+        envToDelete: []
+      }
+    ]
+    for (const order of [requests, requests.toReversed()]) {
+      for (const request of order) {
+        expect(resolveProviderChildEnv(acpProcessEnvironment(request), baseEnv)).toEqual({
+          TOKEN: 'unrelated-app-variable'
+        })
+      }
+    }
+    expect(
+      resolveProviderChildEnv(
+        acpProcessEnvironment({
+          spec: {},
+          env: {},
+          envToDelete: []
+        }),
+        baseEnv
+      )
+    ).toEqual(baseEnv)
+  })
+
   it("never lets an ended child's write or removal take a reopened chat's file", async () => {
     let oldLive = true
     const withdrawOld = await publish('old', () => oldLive)
@@ -162,11 +201,7 @@ describe('publishHermesSessionToolEnv', () => {
   })
 
   it('isolates per-session ORCA_CHAT_SCRATCH_DIR and inline visuals prompt sections in Python', async () => {
-    expect(HERMES_SESSION_ENV_NAMES).toEqual([
-      'ORCA_AGENT_SESSION_TOOL_TOKEN',
-      'ORCA_CLI_COMMAND',
-      'ORCA_CHAT_SCRATCH_DIR'
-    ])
+    await markGateway(HERMES_PLUGIN_GENERATION)
     const withdrawA = await publishHermesSessionToolEnv({
       env: { HERMES_HOME: home },
       providerSessionId: 'chat-a',
@@ -174,6 +209,8 @@ describe('publishHermesSessionToolEnv', () => {
         ORCA_AGENT_SESSION_TOOL_TOKEN: 'tok-a',
         ORCA_CLI_COMMAND: '/bin/orca',
         ORCA_CHAT_SCRATCH_DIR: '/scratch/a',
+        INFISICAL_TOKEN: null,
+        INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: null,
         orcaVisualsPrompt: '## Inline visuals\nUse /scratch/a'
       },
       live: () => true,
@@ -208,15 +245,20 @@ describe('publishHermesSessionToolEnv', () => {
         '    def register_system_prompt_section(self, sid, fn): raise RuntimeError("boom")',
         'mod.register(FailingPromptCtx())',
         'mark_exists_after_prompt_error = os.path.isfile(mod.LOADED_MARK)',
+        'secret_keys = ["INFISICAL_TOKEN", "INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN"]',
+        'assert all(key in state["env_names"] for key in secret_keys)',
+        'def isolated_env(session_id):',
+        '    env = state["env_fn"](session_id)',
+        '    assert all(env.pop(key) is None for key in secret_keys)',
+        '    return env',
         'mp = types.MappingProxyType',
         'print(json.dumps({',
-        '    "env_names": state["env_names"],',
         '    "prompt_id": state["prompt_id"],',
         '    "mark_exists_after_prompt_error": mark_exists_after_prompt_error,',
-        '    "env_a": state["env_fn"]("chat-a"),',
-        '    "env_b": state["env_fn"]("chat-b"),',
-        '    "env_non_orca": state["env_fn"]("plain-cli"),',
-        '    "env_closed_bot": state["env_fn"]("closed-bot"),',
+        '    "env_a": isolated_env("chat-a"),',
+        '    "env_b": isolated_env("chat-b"),',
+        '    "env_non_orca": isolated_env("plain-cli"),',
+        '    "env_closed_bot": isolated_env("closed-bot"),',
         '    "prompt_a_proxy": state["prompt_fn"](mp({"session_id": "chat-a"})),',
         '    "prompt_a_dict": state["prompt_fn"]({"session_id": "chat-a"}),',
         '    "prompt_non_mapping": state["prompt_fn"](None),',
@@ -234,11 +276,11 @@ describe('publishHermesSessionToolEnv', () => {
       let interpreter: readonly string[] | null = null
       for (const [bin, ...args] of candidates) {
         try {
-          const probe = await execFileAsync(bin, [
-            ...args,
-            '-c',
-            'import sys; print(sys.version_info[0])'
-          ])
+          const probe = await execFileAsync(
+            bin,
+            [...args, '-c', 'import sys; print(sys.version_info[0])'],
+            { windowsHide: true, timeout: 5000 }
+          )
           if (probe.stdout.trim() === '3') {
             interpreter = [bin, ...args]
             break
@@ -254,9 +296,11 @@ describe('publishHermesSessionToolEnv', () => {
         throw new Error('python3 is required to verify the Hermes plugin source')
       }
       const [pythonBin, ...pythonArgs] = interpreter
-      const { stdout } = await execFileAsync(pythonBin, [...pythonArgs, '-c', script, pluginFile])
+      const { stdout } = await execFileAsync(pythonBin, [...pythonArgs, '-c', script, pluginFile], {
+        windowsHide: true,
+        timeout: 5000
+      })
       expect(JSON.parse(stdout)).toEqual({
-        env_names: ['ORCA_AGENT_SESSION_TOOL_TOKEN', 'ORCA_CLI_COMMAND', 'ORCA_CHAT_SCRATCH_DIR'],
         prompt_id: 'orca.inline-visuals',
         mark_exists_after_prompt_error: true,
         env_a: {
@@ -284,6 +328,16 @@ describe('publishHermesSessionToolEnv', () => {
         prompt_b: '',
         prompt_non_orca: '',
         prompt_closed_bot: ''
+      })
+      await withdrawA()
+      const { stdout: withdrawn } = await execFileAsync(
+        pythonBin,
+        [...pythonArgs, '-c', script, pluginFile],
+        { windowsHide: true, timeout: 5000 }
+      )
+      expect(JSON.parse(withdrawn).env_a).toEqual({
+        ORCA_AGENT_SESSION_TOOL_TOKEN: null,
+        ORCA_CHAT_SCRATCH_DIR: null
       })
     } finally {
       await withdrawA()
