@@ -195,15 +195,18 @@ export function useMobileStructuredSends(args: {
       }
       asking.add(clientMessageId)
       void asked.then((onHost) => {
-        asking.delete(clientMessageId)
+        const owned = asking.delete(clientMessageId)
         resolve([clientMessageId])
+        const ids = inFlightIds()
         if (onHost) {
-          for (const id of inFlightIds()) {
+          for (const id of ids) {
             settleRecordedSend(id)
           }
           forget(new Set([clientMessageId]))
-        } else {
-          // Even after the chat closed: the hand-back it captured keeps a queued send's place.
+          return
+        }
+        // After the chat closed, hand back only a send no reopened chat has claimed.
+        if (owned || claimMobileNativeChatInFlightSends((_, { id }) => ids.includes(id)).length) {
           handBack()
         }
       })
@@ -312,12 +315,13 @@ export function useMobileStructuredSends(args: {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      const held = holds.keys()
+      const held = [...holds.keys(), ...asking]
       holds.clear()
+      asking.clear()
       // A send still unconfirmed stays saved; the chat's next open waits on it again.
       releaseMobileNativeChatInFlightSends(mobileNativeChatInFlightSendIds(new Set(held)))
     }
-  }, [holds])
+  }, [asking, holds])
 
   return {
     optimistic: sends,

@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { closeMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-store'
@@ -60,6 +61,67 @@ describe('useMobileNativeChatOfflineQueue', () => {
       readTargetSelection
     })
     return null
+  }
+
+  function structuredQueue(sent: string[], confirmRecorded: (id: string) => Promise<boolean>) {
+    return function StructuredQueue({
+      lock,
+      submissions = []
+    }: {
+      lock: MobileNativeChatInputLockReason | null
+      submissions?: readonly AgentJournalSubmission[]
+    }) {
+      const sends = useMobileStructuredSends({
+        sessionKey: 'session',
+        sessionId: 'session',
+        submissions,
+        queuedMessages: null,
+        onSendError: () => {},
+        confirmRecorded
+      })
+      const bridge = useMobileStructuredNativeChatSendBridge({
+        agent: 'codex',
+        captureSendOrigin: (text) => ({
+          draftKey: SCOPE,
+          draftDestination: mobileNativeChatDraftDestination(SCOPE),
+          draftEditGeneration: 0,
+          pendingKey: `${SCOPE}\0session`,
+          normalizedText: text,
+          boundary: {},
+          sentAt: 0
+        }),
+        clearDraftForSend: () => {},
+        restoreRejectedDraft: () => {},
+        onSendError: () => {},
+        holdUnconfirmed: sends.holdUnconfirmed,
+        sendStructured: async (text, _images, _deadline, _attachments, _skills, intent) => {
+          sent.push(text)
+          if (text === 'B') {
+            return 'accepted'
+          }
+          const id = intent!.clientMessageId!
+          sends.accept({
+            clientMessageId: id,
+            body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+            queuedAt: 0
+          })
+          intent?.onCreated?.(id)
+          return 'unknown'
+        }
+      })
+      return createElement(Harness, {
+        lock,
+        send: async (text, intent) =>
+          (await bridge.sendWithOutcome(
+            text,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            intent
+          )) !== 'rejected'
+      })
+    }
   }
 
   async function mount(
@@ -166,58 +228,7 @@ describe('useMobileNativeChatOfflineQueue', () => {
     const secondCheck = Promise.withResolvers<boolean>()
     const sent: string[] = []
     let check = firstCheck.promise
-    function StructuredQueue({ lock }: { lock: MobileNativeChatInputLockReason | null }) {
-      const sends = useMobileStructuredSends({
-        sessionKey: 'session',
-        sessionId: 'session',
-        submissions: [],
-        queuedMessages: null,
-        onSendError: () => {},
-        confirmRecorded: () => check
-      })
-      const bridge = useMobileStructuredNativeChatSendBridge({
-        agent: 'codex',
-        captureSendOrigin: (text) => ({
-          draftKey: SCOPE,
-          draftDestination: mobileNativeChatDraftDestination(SCOPE),
-          draftEditGeneration: 0,
-          pendingKey: `${SCOPE}\0session`,
-          normalizedText: text,
-          boundary: {},
-          sentAt: 0
-        }),
-        clearDraftForSend: () => {},
-        restoreRejectedDraft: () => {},
-        onSendError: () => {},
-        holdUnconfirmed: sends.holdUnconfirmed,
-        sendStructured: async (text, _images, _deadline, _attachments, _skills, intent) => {
-          sent.push(text)
-          if (text === 'B') {
-            return 'accepted'
-          }
-          const id = intent!.clientMessageId!
-          sends.accept({
-            clientMessageId: id,
-            body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-            queuedAt: 0
-          })
-          intent?.onCreated?.(id)
-          return 'unknown'
-        }
-      })
-      return createElement(Harness, {
-        lock,
-        send: async (text, intent) =>
-          (await bridge.sendWithOutcome(
-            text,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            intent
-          )) !== 'rejected'
-      })
-    }
+    const StructuredQueue = structuredQueue(sent, () => check)
 
     // Time advances only to start the host lookup. Its result is delivered explicitly.
     vi.useFakeTimers()
@@ -230,7 +241,9 @@ describe('useMobileNativeChatOfflineQueue', () => {
         await queue?.send('B')
       })
       await act(async () => renderer?.update(createElement(StructuredQueue, { lock: null })))
-      await act(async () => vi.advanceTimersByTimeAsync(UNCONFIRMED_SEND_DEADLINE_MS + 1000))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(UNCONFIRMED_SEND_DEADLINE_MS + 1000)
+      })
       expect(sent).toEqual(['A'])
       const later = readMobileNativeChatOfflineSends(SCOPE).find(({ text }) => text === 'B')!
       await act(async () => expect(await queue?.sendNow(later.id)).toBe(false))
@@ -246,11 +259,63 @@ describe('useMobileNativeChatOfflineQueue', () => {
       await act(async () => {
         await queue?.resume()
       })
-      await act(async () => vi.advanceTimersByTimeAsync(UNCONFIRMED_SEND_DEADLINE_MS))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(UNCONFIRMED_SEND_DEADLINE_MS)
+      })
       expect(sent).toEqual(['A', 'A'])
 
       await act(async () => secondCheck.resolve(true))
       expect(sent).toEqual(['A', 'A', 'B'])
+      expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives a lost reply to the reopened chat while its host lookup is out', async () => {
+    const closedChatLookup = Promise.withResolvers<boolean>()
+    const lookups: string[] = []
+    const sent: string[] = []
+    const StructuredQueue = structuredQueue(sent, (id) => {
+      lookups.push(id)
+      return lookups.length === 1 ? closedChatLookup.promise : Promise.resolve(false)
+    })
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        renderer = create(createElement(StructuredQueue, { lock: 'disconnected' }))
+      })
+      await act(async () => {
+        await queue?.send('A')
+        await queue?.send('B')
+      })
+      await act(async () => renderer?.update(createElement(StructuredQueue, { lock: null })))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(UNCONFIRMED_SEND_DEADLINE_MS + 1000)
+      })
+      await act(async () => renderer?.unmount())
+      await act(async () => {
+        renderer = create(createElement(StructuredQueue, { lock: null }))
+      })
+      await act(async () => closedChatLookup.resolve(false))
+      expect(sent).toEqual(['A'])
+
+      const submissions: AgentJournalSubmission[] = [
+        {
+          clientMessageId: lookups[0],
+          fence: 1,
+          payloadFingerprint: 'A',
+          dispatchState: 'accepted',
+          providerItemId: null,
+          reason: null,
+          submittedAt: 0,
+          resolvedAt: 0
+        }
+      ]
+      await act(async () =>
+        renderer?.update(createElement(StructuredQueue, { lock: null, submissions }))
+      )
+      expect(sent).toEqual(['A', 'B'])
       expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
     } finally {
       vi.useRealTimers()
