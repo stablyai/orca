@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { Platform, type HostInstance } from 'react-native'
 import { Gesture } from 'react-native-gesture-handler'
+import { useComposerLongPressDictation } from '../../../../dictation/composer-long-press-dictation-preference'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import { useMobileDictationCancelDrop } from '../../../../dictation/use-mobile-dictation-cancel-drop'
 import type { MobileNativeChatMicProps } from '../dictation/MobileNativeChatComposerMic'
@@ -26,11 +27,33 @@ export type MobileNativeChatLongPressDictationInput = Pick<
   MobileNativeChatMicProps,
   'dictationMode' | 'onMicPress' | 'onMicPressIn' | 'onMicPressOut'
 > & {
-  canStart: boolean
+  /** The draft itself, not the field's display text: a lone space counts as text. */
+  value: string
+  focused: boolean
+  editable: boolean
+  disabled: boolean
+  offline: boolean
+  micLive: boolean
+  dictationFailed: boolean
   draftScopeKey?: string | null
   sendSurfaceId: string
   // The composer's ✕ that a held press may be released over.
   cancelRef: RefObject<HostInstance | null>
+}
+
+function canStartLongPress(input: MobileNativeChatLongPressDictationInput): boolean {
+  return (
+    // A focused field keeps the system's own long press: loupe, caret and paste.
+    !input.focused &&
+    input.value === '' &&
+    input.editable &&
+    !input.disabled &&
+    !input.offline &&
+    !input.micLive &&
+    !input.dictationFailed &&
+    !!input.onMicPress &&
+    (input.dictationMode !== 'hold' || (!!input.onMicPressIn && !!input.onMicPressOut))
+  )
 }
 
 /** Long-pressing the empty field works the composer's mic. `excludedRight` keeps the suggestion's accept button out. */
@@ -38,11 +61,12 @@ export function useMobileNativeChatLongPressDictation(
   input: MobileNativeChatLongPressDictationInput,
   excludedRight: number
 ) {
-  const { canStart, cancelRef, draftScopeKey, onMicPressOut, sendSurfaceId } = input
+  const { cancelRef, draftScopeKey, onMicPressOut, sendSurfaceId } = input
+  const canStart = useComposerLongPressDictation() && canStartLongPress(input)
   const live = useContext(MobileDictationLiveContext)
   const release = useMobileDictationCancelDrop(cancelRef, live?.cancel, onMicPressOut)
   const surfaceRef = useRef<HostInstance>(null)
-  const latest = useRef({ ...input, release })
+  const latest = useRef({ ...input, canStart, release })
   const eligible = useRef(false)
   const active = useRef<ActivePress | null>(null)
   // Outlives the press: its touchend, which would focus the field, comes after pointerup.
@@ -52,7 +76,7 @@ export function useMobileNativeChatLongPressDictation(
   const enabled = canStart || started
 
   useLayoutEffect(() => {
-    latest.current = { ...input, release }
+    latest.current = { ...input, canStart, release }
     if (!canStart) {
       eligible.current = false
     }
@@ -136,16 +160,19 @@ export function useMobileNativeChatLongPressDictation(
     const onCompositionEnd = () => {
       composing = false
     }
-    const listeners = new AbortController()
-    const options = { capture: true, signal: listeners.signal }
-    surface.addEventListener('pointerdown', onPointerDown, options)
-    document.addEventListener('pointerup', onPointerUp, options)
-    surface.addEventListener('contextmenu', onContextMenu, options)
-    surface.addEventListener('touchend', onTouchEnd, { ...options, passive: false })
-    surface.addEventListener('compositionstart', onCompositionStart, options)
-    surface.addEventListener('compositionend', onCompositionEnd, options)
+    surface.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('pointerup', onPointerUp, true)
+    surface.addEventListener('contextmenu', onContextMenu, true)
+    surface.addEventListener('touchend', onTouchEnd, { capture: true, passive: false })
+    surface.addEventListener('compositionstart', onCompositionStart, true)
+    surface.addEventListener('compositionend', onCompositionEnd, true)
     return () => {
-      listeners.abort()
+      surface.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('pointerup', onPointerUp, true)
+      surface.removeEventListener('contextmenu', onContextMenu, true)
+      surface.removeEventListener('touchend', onTouchEnd, true)
+      surface.removeEventListener('compositionstart', onCompositionStart, true)
+      surface.removeEventListener('compositionend', onCompositionEnd, true)
       cleanUpPress()
     }
   }, [draftScopeKey, sendSurfaceId, end])
