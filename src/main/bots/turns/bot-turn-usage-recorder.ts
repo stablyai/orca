@@ -139,7 +139,7 @@ export async function recordBotTurnUsage(
   turnId: string,
   end: BotTurnEnd = readBotTurnEnd(sessionId)
 ): Promise<void> {
-  const bot = botOfSession(runtime.bots, sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   const { endedAt, record } = end
   if (!bot || !record) {
     return
