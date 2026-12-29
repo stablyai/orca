@@ -147,11 +147,6 @@ export function RuntimeEnvironmentsPane({
   const activeValue =
     settings.activeRuntimeEnvironmentId ??
     (allowLocalRuntime ? LOCAL_RUNTIME_VALUE : NO_RUNTIME_VALUE)
-  const canMakeDefaultFromComputerCard =
-    canGeneratePairingUrl &&
-    allowLocalRuntime &&
-    activeValue !== LOCAL_RUNTIME_VALUE &&
-    environments.length > 0
   const isBusy =
     isSaving || switchingValue !== null || removingId !== null || disconnectingId !== null
   const removingActiveServer = pendingRemove
@@ -181,9 +176,6 @@ export function RuntimeEnvironmentsPane({
     setSwitchError(null)
     setPendingSwitchValue(value)
   }
-  const requestLocalDefault = (trigger: HTMLButtonElement | null): void => {
-    requestSwitch(LOCAL_RUNTIME_VALUE, trigger)
-  }
   const confirmRemove = (): void => {
     const environment = pendingRemove
     if (!environment) {
@@ -206,8 +198,6 @@ export function RuntimeEnvironmentsPane({
       {canGeneratePairingUrl ? (
         <RuntimeShareComputerSection
           isDefault={activeValue === LOCAL_RUNTIME_VALUE && environments.length > 0}
-          isBusy={isBusy}
-          onMakeDefault={canMakeDefaultFromComputerCard ? requestLocalDefault : undefined}
         />
       ) : null}
 
@@ -233,7 +223,9 @@ export function RuntimeEnvironmentsPane({
             setPendingRemove(environment)
           }}
           onMakeDefault={(environment, trigger) => requestSwitch(environment.id, trigger)}
-          onMakeLocalDefault={allowLocalRuntime ? requestLocalDefault : undefined}
+          onMakeLocalDefault={
+            allowLocalRuntime ? (trigger) => requestSwitch(LOCAL_RUNTIME_VALUE, trigger) : undefined
+          }
           onCheckForUpdates={(options, trigger) =>
             openRemoteServerUpdateDialog(
               () => (trigger?.isConnected ? trigger : addButtonRef.current),
@@ -248,12 +240,11 @@ export function RuntimeEnvironmentsPane({
           }}
         />
         <RuntimeDefaultHostFallback
+          allowLocalRuntime={allowLocalRuntime}
           activeValue={activeValue}
           environments={environments}
           isBusy={isBusy}
-          onUseThisComputer={
-            allowLocalRuntime && !canMakeDefaultFromComputerCard ? requestLocalDefault : undefined
-          }
+          onUseThisComputer={(trigger) => requestSwitch(LOCAL_RUNTIME_VALUE, trigger)}
         />
       </div>
 
@@ -333,7 +324,6 @@ export function RuntimeEnvironmentsPane({
         removingId={removingId}
         removeError={removeError}
         removingActiveServer={removingActiveServer}
-        allowLocalRuntime={allowLocalRuntime}
         onOpenChange={(open) => {
           if (!open && removingId === null) {
             setRemoveError(null)

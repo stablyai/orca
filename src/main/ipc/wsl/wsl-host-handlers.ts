@@ -263,7 +263,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   handle('wslHosts:remove', async (_event, request: { environmentId: string }) => {
     if (args.store.getSettings().activeRuntimeEnvironmentId === request.environmentId) {
       throw new Error(
-        'This server is the default host for new projects. In Settings → Remote Orca servers, select “Make default” on the This computer card or “Use this computer” below the server list. Then try again.'
+        'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before removing it.'
       )
     }
     return wsl.remove(request.environmentId)

@@ -21,7 +21,7 @@ export async function forgetWslHostEnvironment(
       verdict: 'live',
       code: 'orcad_forget_active_environment',
       reason:
-        'This server is the default host for new projects. In Settings → Remote Orca servers, select “Make default” on the This computer card or “Use this computer” below the server list. Then try again.'
+        'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before forgetting it.'
     }
   }
   assertWslHostReachable(environment)

@@ -81,7 +81,6 @@ export function RuntimeEnvironmentRemoveDialog({
   removingId,
   removeError,
   removingActiveServer,
-  allowLocalRuntime,
   onOpenChange,
   onCancel,
   onConfirm
@@ -90,7 +89,6 @@ export function RuntimeEnvironmentRemoveDialog({
   removingId: string | null
   removeError: string | null
   removingActiveServer: boolean
-  allowLocalRuntime: boolean
   onOpenChange: (open: boolean) => void
   onCancel: () => void
   onConfirm: () => void
@@ -107,15 +105,10 @@ export function RuntimeEnvironmentRemoveDialog({
             <div className="space-y-3">
               <p>
                 {removingActiveServer
-                  ? allowLocalRuntime
-                    ? t(
-                        'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerDesktopDescription',
-                        'This server is the default host for new projects. Choose Make default on the This computer card before removing it. Existing host sessions are left alone.'
-                      )
-                    : t(
-                        'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuDescription',
-                        'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.'
-                      )
+                  ? t(
+                      'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuDescription',
+                      'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.'
+                    )
                   : t(
                       'auto.components.settings.RuntimeEnvironmentsPane.ed3e3f069d',
                       'This removes the saved server from Orca. It does not change the default host for new projects.'
