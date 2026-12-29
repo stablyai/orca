@@ -125,14 +125,11 @@ function collectOrderedItems(lines: string[]): OrderedItem[] {
       const { number, prefix, content } = match
       // Shallower items stay siblings, as in right-aligned numbers (ueberdosis/tiptap#8445).
       let frame = open.at(-1)
-      while (frame && match.indent <= frame.siblings[0].indent) {
-        // A shallower sibling can have children at the first sibling's column.
-        if (
-          frame.item.indent < frame.siblings[0].indent &&
-          indent >= frame.item.markerContentColumn
-        ) {
-          break
-        }
+      while (
+        frame &&
+        indent < frame.item.markerContentColumn &&
+        (indent <= frame.siblings[0].indent || indent < frame.item.indent + 2)
+      ) {
         open.pop()
         frame = open.at(-1)
       }
@@ -145,7 +142,7 @@ function collectOrderedItems(lines: string[]): OrderedItem[] {
       const markerContentColumn = getItemContentIndent(marker, prefix.slice(marker.length))
       const shortfall = Math.max((parent?.markerContentColumn ?? 0) - indent, 0)
       const item: OrderedItem = {
-        indent: match.indent,
+        indent,
         number,
         markerContentColumn,
         contentColumn: Math.max(markerContentColumn - shortfall, indent + 1),

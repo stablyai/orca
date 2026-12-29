@@ -8401,6 +8401,7 @@
       "hostOffline": "{{bot}}’s computer is offline",
       "errors": {
         "notFound": "This webhook was deleted.",
+        "goneOrNotShared": "This webhook was deleted or isn’t shared with you.",
         "unavailable": "Webhooks aren’t available right now."
       },
       "calls": {

@@ -3,9 +3,9 @@ import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-ho
 import { splitAtProseUrlTerminators } from '../../text/prose-url-boundary'
 
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
-// Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation out.
+// Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation and bold or italic marks out.
 const HTTP_URL_IN_TEXT_RE =
-  /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}]/gi
+  /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}*_]/gi
 
 export type RepoSlug = {
   owner: string
