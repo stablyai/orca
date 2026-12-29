@@ -286,7 +286,10 @@ export const getCachedAuthoritativeCodexPaneRegistry = (): CodexPaneAccountRegis
 export async function reconcileCodexPaneAccountsWithLivePtys(
   listLive: () => Promise<string[] | null>
 ): Promise<string[] | null> {
-  // Startup has warmed the registry. A spawn during the read must keep its own account.
+  // Read again if the read at startup failed. A spawn during the read must keep its own account.
+  if (!cachedRegistry) {
+    await warmCodexPaneAccounts()
+  }
   const registry = cachedRegistry
   if (!registry) {
     return null
