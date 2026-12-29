@@ -6,7 +6,7 @@ import {
   readAgentSessionRecordStore
 } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
-import { orchestrationHostScopeOf } from '../../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
+import { probeAgentProcessPresence } from '#shared/agent-status/process/agent-process-presence-probe'
 import { selectLatestAgentStatusRow } from '../../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 
@@ -17,8 +17,6 @@ export type AuthorContext = Pick<
   RpcContext,
   'runtime' | 'caller' | 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'
 >
-
-type TerminalAsker = { paneKey: string; processIncarnation: string; hostScope: string }
 
 export async function authorOf(context: AuthorContext): Promise<OwnerMessageAuthor> {
   const session = sessionCallerOf(context.orchestrationCaller)
@@ -33,53 +31,38 @@ export async function authorOf(context: AuthorContext): Promise<OwnerMessageAuth
     }
   }
   const { runtime, orchestrationCompatibilityEvidence: evidence } = context
-  const proven = runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence, {
-    currentRuntimeLaunchSufficient: true
-  })
-  const asker: TerminalAsker | null = proven
-    ? {
-        paneKey: proven.paneKey,
-        processIncarnation: proven.processIncarnation,
-        hostScope: JSON.stringify(proven.hostScope)
-      }
-    : restoredAskerOf(runtime, evidence)
-  if (!asker) {
+  const proven = verifiedAskerOf(runtime, evidence)
+  if (!proven) {
     throw new InvalidArgumentError(AGENTS_ONLY)
   }
-  const identity = runtime.parts.agents.readPaneAgentIdentity(
-    evidence?.paneKey ?? asker.paneKey,
-    null
-  )
+  const identity = runtime.parts.agents.readPaneAgentIdentity(proven.paneKey, null)
+  const owner = identity && !identity.ended ? identity.sessionOwner : undefined
   return {
-    ...asker,
-    worktreeId: runtime.parts.records.getTerminalWorktreeIdForPaneKey(asker.paneKey),
+    paneKey: proven.paneKey,
+    processIncarnation: proven.processIncarnation,
+    hostScope: JSON.stringify(proven.hostScope),
+    worktreeId: runtime.parts.records.getTerminalWorktreeIdForPaneKey(proven.paneKey),
     orcaSessionId: null,
-    agentProcess: identity && !identity.ended ? (identity.sessionOwner ?? null) : null
+    agentProcess: owner && (await probeAgentProcessPresence(owner)) !== 'exited' ? owner : null
   }
 }
 
-function restoredAskerOf(
+function verifiedAskerOf(
   runtime: RpcContext['runtime'],
   evidence: OrchestrationCompatibilityEvidence | undefined
-): TerminalAsker | null {
+) {
+  const verify = (claim: OrchestrationCompatibilityEvidence | undefined) =>
+    runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(claim, {
+      currentRuntimeLaunchSufficient: true
+    })
   const paneKey = evidence?.paneKey?.trim()
-  if (!paneKey || !evidence?.terminalHandle || !evidence.launchToken) {
-    return null
-  }
-  const pty = runtime.parts.records.getPtyRecordForPaneKey(paneKey)
-  const scope = pty ? orchestrationHostScopeOf(pty) : null
-  const host = evidence.host
-  const sameHost =
-    scope?.kind === 'local'
-      ? host === undefined
-      : scope?.kind === 'wsl' && host?.kind === 'wsl' && host.distro === scope.distro
-  return pty?.incarnationId && scope && sameHost
-    ? {
-        paneKey,
-        processIncarnation: `${pty.ptyId}:${pty.incarnationId}`,
-        hostScope: JSON.stringify(scope)
-      }
-    : null
+  const handle = paneKey ? runtime.parts.records.getTerminalHandleForPaneKey(paneKey) : null
+  return (
+    verify(evidence) ??
+    (evidence && handle && handle !== evidence.terminalHandle
+      ? verify({ ...evidence, terminalHandle: handle })
+      : null)
+  )
 }
 
 export function writerOf(

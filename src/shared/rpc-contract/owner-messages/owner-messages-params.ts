@@ -4,7 +4,7 @@ import { toSafeDisplayLine } from '../../text/display-text-safety'
 import { OWNER_MESSAGE_KINDS, OWNER_MESSAGE_LIMITS } from '../../owner-messages/owner-message'
 import { requiredString } from '../rpc-param-primitives'
 
-const { title, body, clearBatch } = OWNER_MESSAGE_LIMITS
+const { title, body } = OWNER_MESSAGE_LIMITS
 const Kind = () => z.enum(OWNER_MESSAGE_KINDS)
 const MessageId = () => requiredString('Name the message by its id.')
 
@@ -35,12 +35,3 @@ export const OwnerMessagesAdd = lazyZodSchema(() =>
 export const OwnerMessagesList = lazyZodSchema(() => z.object({ kind: Kind() }))
 
 export const OwnerMessagesRemove = lazyZodSchema(() => z.object({ kind: Kind(), id: MessageId() }))
-
-export const OwnerMessagesOwnerClear = lazyZodSchema(() =>
-  z.object({
-    messages: z
-      .array(z.object({ id: MessageId() }))
-      .min(1)
-      .max(clearBatch)
-  })
-)
