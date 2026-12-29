@@ -55,7 +55,7 @@ export function buildRuntimeTerminalVisualLayouts(
         )
         .map((group) => [group.groupId, group])
     )
-    const root = buildGroupLayout(snapshot.tabGroupLayout, groupsById) ?? groups[0]
+    const root = spanRemainingGroups(buildGroupLayout(snapshot.tabGroupLayout, groupsById), groups)
     if (!root) {
       continue
     }
@@ -219,4 +219,34 @@ function buildGroupLayout(
     return { type: 'split', direction: node.direction, first, second }
   }
   return first ?? second
+}
+
+// A partial or missing tabGroupLayout must still list every surviving terminal group.
+function spanRemainingGroups(
+  laidOut: RuntimeTerminalVisualLayoutNode | null,
+  groups: readonly RuntimeTerminalVisualGroupNode[]
+): RuntimeTerminalVisualLayoutNode | null {
+  const root = laidOut ?? groups[0]
+  if (!root) {
+    return null
+  }
+  const included = new Set<string>()
+  collectVisualGroupIds(root, included)
+  return groups.reduce<RuntimeTerminalVisualLayoutNode>((tree, group) => {
+    if (group === root || (group.groupId && included.has(group.groupId))) {
+      return tree
+    }
+    return { type: 'split', direction: 'horizontal', first: tree, second: group }
+  }, root)
+}
+
+function collectVisualGroupIds(node: RuntimeTerminalVisualLayoutNode, ids: Set<string>): void {
+  if (node.type === 'group') {
+    if (node.groupId) {
+      ids.add(node.groupId)
+    }
+    return
+  }
+  collectVisualGroupIds(node.first, ids)
+  collectVisualGroupIds(node.second, ids)
 }
