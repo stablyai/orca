@@ -1,7 +1,7 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import { nextProviderRequestId } from '../requests/request-coordination'
 import {
@@ -265,7 +265,7 @@ export abstract class TaskRecordReads extends TaskRecordOwners {
       } catch (error) {
         const { hostId, repoId, fence } = binding.observation
         const entry = this.bindings.get(`${hostId}\0${repoId}`)
-        if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_3)) {
           // Only the connection that answered lacks the route; a late old answer says nothing new.
           if (entry && this.current(binding)) {
             entry.unsupported = connection(fence)

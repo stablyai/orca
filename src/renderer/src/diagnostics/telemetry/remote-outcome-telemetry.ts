@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { RemoteServerUpdaterStatusError } from '../../../../shared/remote-runtime/host-updates/remote-server-updater-polling'
 import type {
@@ -20,7 +21,6 @@ function readCode(e: unknown) {
   return undefined
 }
 const SENTINELS: Record<string, Reason> = {
-  method_not_found: 'status_unavailable',
   remote_update_status_unavailable: 'status_unavailable',
   remote_update_runtime_changed: 'runtime_changed',
   remote_update_version_mismatch: 'version_mismatch',
@@ -53,11 +53,11 @@ export function classifyRemoteServerUpdateErrorReason(e: unknown, p: Phase, mgd:
     if (e instanceof RemoteServerUpdaterStatusError && e.status.failurePhase) {
       return e.status.failurePhase === 'download' ? 'download_failed' : 'install_failed'
     }
-    if (readCode(e) === 'method_not_found') {
+    if (isMethodMissing(e, HOSTS_BEFORE.v1_4_153)) {
       return 'status_unavailable'
     }
     const msg = e instanceof Error && typeof e.message === 'string' ? e.message : ''
-    if (msg.startsWith('remote_update_') || msg === 'method_not_found') {
+    if (msg.startsWith('remote_update_')) {
       return Object.hasOwn(SENTINELS, msg) ? SENTINELS[msg] : 'other'
     }
   } catch {}

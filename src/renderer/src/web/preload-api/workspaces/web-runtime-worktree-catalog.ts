@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -71,7 +72,7 @@ export async function callRuntimeDetectedWorktrees(
       )
     }
   }
-  if (response.error.code !== 'method_not_found') {
+  if (!isMethodMissing(response.error, HOSTS_BEFORE.v1_4_22)) {
     throw new Error(response.error.message)
   }
 

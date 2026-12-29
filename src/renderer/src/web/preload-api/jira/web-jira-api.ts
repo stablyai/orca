@@ -1,7 +1,7 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { translate } from '@/i18n/i18n'
 import { readRuntimeJiraPayload } from '../../../runtime/jira/runtime-jira-payload-stream'
-import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
@@ -32,7 +32,7 @@ async function readJiraPayload<Method extends 'getIssue' | 'issueComments'>(
   try {
     return await readRuntimeJiraPayload<JiraReply<Method>>(target, `jira.${streamMethod}`, args)
   } catch (error) {
-    if (!(error instanceof RuntimeRpcCallError) || error.code !== 'method_not_found') {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_160)) {
       throw error
     }
     // Older servers lack payload streaming but return text-only details one-shot.

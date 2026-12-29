@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { AppMenuSelectionAction } from '../../../../../shared/ui-chrome/app-menu-selection-action'
 import { beginWebClipboardWrite, noteClipboardWrite } from '@/lib/clipboard/clipboard-copy-order'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
@@ -185,7 +186,7 @@ export async function saveClipboardImageAsTempFileInRuntime(
   )
   if (!startResponse.ok) {
     if (
-      startResponse.error.code === 'method_not_found' &&
+      isMethodMissing(startResponse.error, HOSTS_BEFORE.v1_4_36) &&
       contentBase64.length <= CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
     ) {
       return callRuntimeResult(
