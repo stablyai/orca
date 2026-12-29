@@ -13,7 +13,8 @@ export const BROWSER_PASSWORD_LOGIN_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BrowserPasswordLogins,
-    handler: async (params, { runtime }) => runtime.browserPasswordLogins(params)
+    handler: async (params, { runtime }) =>
+      runtime.parts.browser.edgeCommands.passwordLogins.browserPasswordLogins(params)
   }),
   defineMethod({
     name: 'browser.passwordLogin',
@@ -23,7 +24,7 @@ export const BROWSER_PASSWORD_LOGIN_METHODS = [
     params: BrowserPasswordLogin,
     // The token is checked here and goes no further: only the bot it names reaches the login.
     handler: async ({ botToken, ...params }, { runtime, pairedDeviceId }) =>
-      runtime.browserPasswordLogin(
+      runtime.parts.browser.edgeCommands.passwordLogins.browserPasswordLogin(
         params,
         browserPasswordAgentBotOf(runtime, botToken, pairedDeviceId)
       )
