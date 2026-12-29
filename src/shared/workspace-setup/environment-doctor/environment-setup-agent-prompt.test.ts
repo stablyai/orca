@@ -24,7 +24,7 @@ describe('buildEnvironmentSetupAgentPrompt', () => {
       recipeId: 'dev-vm',
       failure: {
         step: 'Provision VM',
-        error: `curl -H "x-api-key: ${anthropicKey}" failed with Bearer tok_live_abc123`,
+        error: `anthropic rejected ${anthropicKey} with x-api-key: opaque-key-123; failed with Bearer tok_live_abc123`,
         log: [
           `openai=${openaiKey}`,
           `gh auth failed using ${githubPat}`,
@@ -45,7 +45,8 @@ describe('buildEnvironmentSetupAgentPrompt', () => {
       awsStsKey,
       jwtToken,
       'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC',
-      'tok_live_abc123'
+      'tok_live_abc123',
+      'opaque-key-123'
     ]) {
       expect(prompt).not.toContain(secret)
     }
@@ -81,5 +82,20 @@ describe('buildEnvironmentSetupAgentPrompt', () => {
     expect(prompt).not.toContain('secret-header-val')
     expect(prompt).not.toContain('super-secret-value')
     expect(prompt).not.toContain('user:pass@')
+  })
+
+  it('redacts the whole value when an assignment or header holds more than one word', () => {
+    const prompt = buildEnvironmentSetupAgentPrompt({
+      failure: {
+        step: 'Run setup',
+        error: 'Authorization: Bearer 12|header-tail',
+        log: [`TLS_SECRET=${pemBlock}`, 'X_TOKEN: Bearer assigned-tail', 'done'].join('\n')
+      }
+    })
+
+    expect(prompt).not.toContain('header-tail')
+    expect(prompt).not.toContain('MIIEvQIBADANBgkqhkiG9w0BAQEFAASC')
+    expect(prompt).not.toContain('assigned-tail')
+    expect(prompt).toContain('done')
   })
 })
