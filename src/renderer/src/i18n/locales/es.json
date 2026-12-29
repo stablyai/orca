@@ -27750,7 +27750,6 @@
     "pathInstructions": "Elige carpetas del repositorio o escribe cualquier ruta relativa al repositorio.",
     "retryLoad": "Reintentar cargar los ajustes predefinidos",
     "fullCheckout": "Checkout completo",
-    "checkoutPreset": "Ajuste predefinido de checkout",
     "search": "Buscar un ajuste predefinido…",
     "noMatches": "No hay ajustes predefinidos que coincidan.",
     "allFiles": "Todos los archivos del repositorio",
