@@ -5,7 +5,7 @@ import type {
   ConnectorPluginClaim,
   ConnectorPluginRefusal
 } from '#shared/connector-bot-plugin-contract'
-import { pluginAccountId } from '#shared/connectors/plugin-chat-accounts'
+import { pluginAccountId, pluginAccountsOf } from '#shared/connectors/plugin-chat-accounts'
 import { errorMessage } from '#shared/errors/error-message'
 import type { ChatIncoming, ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { LocalConnectorHostService } from '../../connector-cloud/local-connector-host-lifecycle'
@@ -47,6 +47,11 @@ export type ChatAppAccountStatus = Omit<ChatAppAccount, 'login' | 'halted' | 'le
 /** Its id in the bot's record; null until it is known who it is. */
 const listedId = ({ me, ...row }: ChatAppAccount): string | null =>
   me ? pluginAccountId({ ...row, me }) : null
+
+const ownerOf = ({ id, name }: ChatIncoming['sender']): NonNullable<ChatAppAccount['owner']> => ({
+  id,
+  ...(name ? { name } : {})
+})
 
 function talker(record: ChatAppAccount): ChatAppInboxAccount | null {
   const { account: binding, botId, app, appName = app, me, owner } = record
@@ -163,30 +168,42 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         : { status: 'pending', accountId: id, code: this.claimCodes.current(row.account) }
   }
 
-  /** `id`: a new login for that account. When its login is lost it connects anew, but only the
-   *  same account and while the bot still lists it: a page left open must not bring back what was removed.
-   *  `owner`: who signed in, for an account that has none yet. */
+  /** Whether the bot has this account, of this chat app: a page left open must not bring back what was
+   *  removed, and no plugin gets the login of another one. */
+  isListed(input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId'>, id: string): boolean {
+    return (
+      id.startsWith(pluginAccountsOf(input)) &&
+      (this.listed(input.botId, id) !== undefined || this.inRecord(input.botId, id) !== undefined)
+    )
+  }
+
+  private inRecord(botId: string, id: string): BotPluginAccount | undefined {
+    const bot = this.deps.bot(botId)
+    return bot && botPluginAccounts(bot).find((account) => account.id === id)
+  }
+
+  /** `id`: a new login for that account. When its login is lost the same account connects anew, with
+   *  the owner that the bot's record has. `by`: who signed in, for an account that has no owner.
+   *  Nothing is saved once `signal` fired. */
   async connectListed(
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId' | 'login'>,
     id?: string,
-    owner?: ChatIncoming['sender']
+    { by, signal }: { by?: ChatIncoming['sender']; signal?: AbortSignal } = {}
   ): Promise<ConnectorPluginClaim | ConnectorPluginRefusal> {
-    const known = id === undefined ? undefined : this.listed(input.botId, id)
-    const bot = this.deps.bot(input.botId)
-    if (id && !known && !(bot && botPluginAccounts(bot).some((account) => account.id === id))) {
+    if (id !== undefined && !this.isListed(input, id)) {
       return { status: 'refused', reason: 'gone' }
     }
+    const known = id === undefined ? undefined : this.listed(input.botId, id)
+    const owner =
+      (id === undefined ? undefined : this.inRecord(input.botId, id)?.owner) ??
+      (by && !by.bot ? ownerOf(by) : undefined)
     const result = known
-      ? await this.signInAgain(known.account, input.login)
-      : await this.connect(input, id)
+      ? await this.signInAgain(known.account, input.login, { owner, signal })
+      : await this.connect(input, { listedAs: id, owner, signal })
     if (!result.ok) {
       return listedRefusal(result)
     }
     this.claimCodes.expire(result.account)
-    const record = this.deps.store.rows[result.account]
-    if (owner && record && !record.owner) {
-      await this.own(record, owner)
-    }
     const row = this.list().find(({ account }) => account === result.account)
     const claim = row && this.claimState(input.botId, row.listedId)
     return claim ?? { status: 'refused', reason: 'gone' }
@@ -203,14 +220,10 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     if (this.claimCodes.check(record.account, text) !== 'match') {
       return false
     }
-    await this.own(record, sender)
-    return true
-  }
-
-  private async own(record: ChatAppAccount, { id, name }: ChatIncoming['sender']): Promise<void> {
-    await this.deps.store.update(record.account, { owner: { id, ...(name ? { name } : {}) } })
+    await this.deps.store.update(record.account, { owner: ownerOf(sender) })
     await this.updateBot(record.botId)
     this.deps.onStateChanged?.()
+    return true
   }
 
   /** What an account signs in with today; its plugin may need it to sign in again. */
@@ -236,7 +249,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   /** The login is saved only once it has connected; until then there is a row without it. */
   async connect(
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId' | 'login'>,
-    listedAs?: string
+    more: Pick<Parameters<ChatAppLine['try']>[0], 'listedAs' | 'owner' | 'signal'> = {}
   ): Promise<ChatAppConnectResult> {
     const refusal = this.refusal(input)
     if (refusal) {
@@ -252,7 +265,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     }
     const line = this.createLine(row)
     // Before anything waits, so that the same login is not taken twice.
-    const result = line.try(login, listedAs)
+    const result = line.try({ login, ...more })
     try {
       await this.deps.store.change((rows) => ({ ...rows, [row.account]: row }))
     } catch (error) {
@@ -264,7 +277,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   }
 
   /** A new login for the same bot. The old one is closed meanwhile, and goes on if this one fails. */
-  async signInAgain(account: string, login: ChatLogin): Promise<ChatAppConnectResult> {
+  async signInAgain(
+    account: string,
+    login: ChatLogin,
+    more: Pick<Parameters<ChatAppLine['try']>[0], 'owner' | 'signal'> = {}
+  ): Promise<ChatAppConnectResult> {
     const line = this.lines.get(account)
     if (!line?.record || line.record.leaving) {
       return { ok: false, reason: 'gone' }
@@ -272,7 +289,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     if (line.attempt) {
       return { ok: false, reason: 'busy' }
     }
-    return this.refusal({ ...line.record, login }) ?? line.try(login)
+    return this.refusal({ ...line.record, login }) ?? line.try({ login, ...more })
   }
 
   /** The owner wants Orca to come back in, or not to wait for the next try. */

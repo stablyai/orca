@@ -281,8 +281,10 @@ declare module 'orca/chat' {
   // Sign in with a QR code, a link or a code. The fields of the entry come first, if it has any.
   // `show` replaces what was shown, `ask` waits for the person: with no fields only for "Continue".
   // Both may stand there at once; what comes first counts, and an open `ask` ends with `signIn`.
-  // After 15 minutes, or when the window closes, `signal` fires and nothing is saved. What it throws
-  // is shown. Everything in the login is secret, except a field of the entry that is not.
+  // A new `ask` ends the one before with an error. After 15 minutes, or when the window closes,
+  // `signal` fires and nothing is saved. What it throws is shown. Everything in the login is secret,
+  // except a field of the entry that is not: never show or log it. At most 16 values of 8,192
+  // characters.
 
   export interface ChatApp {
     signIn?(input: {
@@ -294,7 +296,9 @@ declare module 'orca/chat' {
       signal: AbortSignal
     }): Promise<{
       login: Login // what `connect` gets
-      owner?: Person // who signed in, with the id they have as a sender; else a code asks for it
+      // Who signed in, with the id they have as a sender, never the bot; else a code asks for it.
+      // Orca believes the plugin here, and takes it only for an account without an owner.
+      owner?: Omit<Person, 'bot'>
     }>
   }
   export interface SignInStep {
@@ -302,7 +306,7 @@ declare module 'orca/chat' {
     link?: string // a web address
     code?: string // to type in on the phone
     text?: string
-    until?: number // when it runs out, in milliseconds since 1970; then show a new one
+    until?: number // when it runs out, in milliseconds since 1970; then Orca hides it, so show a new one
   }
 
   // Orca does not call the parts below yet.

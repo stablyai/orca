@@ -13,6 +13,10 @@ export function pluginAccountId(account: {
   return [pluginKey, app, server, me.id].map(pluginIdPart).join('/')
 }
 
+/** What the ids of all accounts of a chat app begin with. */
+export const pluginAccountsOf = ({ pluginKey, app }: { pluginKey: string; app: string }): string =>
+  [pluginKey, app, ''].map(pluginIdPart).join('/')
+
 /** `direct`: a chat of two, and its threads. In a group a `thread` of the app, or a chain of
  *  `reply`, named by the message that began it. */
 export type PluginConversationKind = 'direct' | 'thread' | 'reply'

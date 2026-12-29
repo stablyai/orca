@@ -36,6 +36,9 @@ export function usePluginSignIn(
         tell(news.value)
         // Once it is over there is nothing more to read.
         isBusy = news.value.status !== 'signing-in'
+        if (line.current.answer) {
+          void read()
+        }
       } else {
         line.current.answer = line.current.answer ?? answer
         isBusy = false

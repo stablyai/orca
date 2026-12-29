@@ -1,71 +1,133 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { PluginChatSignInInput } from '../workers/parent-process/plugin-worker-chat-sign-ins'
 import { APP, chatAppTestWorld } from './chat-app-accounts.test-fixture'
 
 const world = chatAppTestWorld()
-const INPUT = { ...APP, botId: 'bot-1', login: { server: 'chat.example.com' } }
+const BOT = { ...APP, botId: 'bot-1' }
+const INPUT = { ...BOT, login: { server: 'chat.example.com' } }
 const MAYA = { id: 'maya', name: 'Maya' }
+const GONE = { status: 'refused', reason: 'gone' }
 
 /** A plugin that shows a code and then waits until it is scanned. */
 async function start() {
-  const scanned = Promise.withResolvers<ChatSignedIn>()
-  let input: PluginChatSignInInput | undefined
-  world.plugin.onSignIn = (given) => {
-    input = given
-    given.show({ qr: 'code-1', until: Date.now() - 1 })
-    return scanned.promise
+  const given: PluginChatSignInInput[] = []
+  const scans: PromiseWithResolvers<ChatSignedIn>[] = []
+  world.plugin.onSignIn = (input) => {
+    given.push(input)
+    input.show({ qr: 'code-1', until: Date.now() - 1 })
+    scans.push(Promise.withResolvers<ChatSignedIn>())
+    return scans.at(-1)!.promise
   }
   world.plugin.startAgain()
   const orca = await world.startOrca()
   const { ChatAppSignIns } = await import('./chat-app-sign-ins')
   const signIns = new ChatAppSignIns()
-  return { ...orca, signIns, scanned, given: () => input! }
+  const begin = () => {
+    const { signIn } = signIns.begin(
+      INPUT,
+      { by: '', name: 'Scout' },
+      ({ login, owner }, signal) =>
+        orca.keeper.connectListed({ ...BOT, login }, undefined, { by: owner, signal }),
+      (accountId) => void orca.keeper.disconnectListed('bot-1', accountId)
+    )!
+    return { botId: 'bot-1', by: '', signIn }
+  }
+  const scan = (token: string) => scans.at(-1)!.resolve({ login: { token }, owner: MAYA })
+  return { ...orca, signIns, begin, scan, given, saved: () => orca.keeper.accounts() }
 }
 
-it('gives a login only to the window that waits for it, and only once', async () => {
-  const { signIns, scanned, given } = await start()
-  const first = signIns.begin(INPUT, 'Scout')!.signIn
-  expect(signIns.read('bot-1', first)).toMatchObject({ step: { qr: 'code-1', leftMs: 0 } })
-  const asked = given().ask([{ key: 'digits', title: 'Digits' }])
-  const now = signIns.read('bot-1', first)
+it('connects the account for the window that waits for it, and for nobody else', async () => {
+  const { signIns, begin, scan, given, saved } = await start()
+  const first = begin()
+  expect(signIns.read(first)).toMatchObject({ step: { qr: 'code-1', leftMs: 0 } })
+  const older = given[0]!.ask([{ key: 'digits', title: 'Digits' }])
+  const asked = given[0]!.ask([{ key: 'digits', title: 'Digits' }])
+  await expect(older).rejects.toThrow('another question')
+  const now = signIns.read(first)
   const ask = now.status === 'signing-in' && now.ask ? now.ask.id : ''
-  signIns.read('bot-1', first, { ask: 'an older question', typed: { digits: '1' } })
-  signIns.read('bot-1', first, { ask, typed: { digits: '22', other: 'x' } })
+  signIns.read(first, { ask: 'an older question', typed: { digits: '1' } })
+  signIns.read({ ...first, by: 'ben' }, { ask, typed: { digits: '2' } })
+  signIns.read(first, { ask, typed: { digits: '22', other: 'x' } })
   expect(await asked).toEqual({ digits: '22' })
 
   // The window was opened anew, so the first scan is for nobody.
-  const before = given()
-  const second = signIns.begin(INPUT, 'Scout')!.signIn
-  expect(before.signal.aborted).toBe(true)
-  scanned.resolve({ login: { token: 'scanned' }, owner: MAYA })
+  const late = given[0]!.ask([])
+  const second = begin()
+  await expect(late).rejects.toThrow('over')
+  expect(given[0]!.signal.aborted).toBe(true)
+  scan('scanned')
+  await expect.poll(() => signIns.read(second)).toMatchObject({ status: 'claimed', owner: MAYA })
+  expect(signIns.read(first)).toEqual(GONE)
+  expect(signIns.read({ ...second, by: 'ben' })).toEqual(GONE)
+  // An answer that got lost can be read again, and holds no login.
+  expect(JSON.stringify(signIns.read(second))).not.toContain('scanned')
+  signIns.stop(second)
   await world.passed(0)
-  const gone = { status: 'refused', reason: 'gone' }
-  expect(signIns.read('bot-1', first)).toEqual(gone)
-  expect(signIns.read('bot-2', second)).toEqual(gone)
-  expect(signIns.read('bot-1', second)).toMatchObject({
-    status: 'signed-in',
-    input: { ...INPUT, login: { token: 'scanned' } },
-    owner: MAYA
-  })
-  expect(signIns.read('bot-1', second)).toEqual(gone)
+  expect(saved()).toHaveLength(1)
+})
+
+// Else an account stays connected that somebody cancelled.
+it('leaves no account behind when the window closes, however late', async () => {
+  const { signIns, begin, scan, saved } = await start()
+  const connecting = Promise.withResolvers<void>()
+  world.plugin.onConnect = () => connecting.promise
+  const first = begin()
+  scan('one')
+  await expect.poll(() => world.plugin.tries.length).toBe(1)
+  signIns.stop(first)
+  connecting.resolve()
+  await world.passed(0)
+  await expect.poll(() => world.plugin.last.closed).toBe(true)
+  expect(saved()).toEqual([])
+
+  // Already connected, but the window never heard of it.
+  const second = begin()
+  scan('two')
+  await expect.poll(() => saved().length).toBe(1)
+  await world.passed(0)
+  signIns.stop(second)
+  await expect.poll(saved).toEqual([])
 })
 
 // Else whoever scans a code later could take the assistant over.
-it('makes who signed in the owner of a new account, and never of one that has an owner', async () => {
+it('makes who signed in the owner of an account that has none, and of no other', async () => {
   const { keeper, store } = await start()
-  const login = { token: 'scanned' }
-  const claim = await keeper.connectListed({ ...INPUT, login }, undefined, MAYA)
+  const connect = (token: string, id?: string, by = MAYA) =>
+    keeper.connectListed({ ...BOT, login: { token } }, id, { by })
+  const claim = await connect('first')
   expect(claim).toMatchObject({ status: 'claimed', owner: MAYA })
-  const accountId = claim.status === 'claimed' ? claim.accountId : ''
-  const again = { ...INPUT, login: { token: 'second' } }
-  expect(await keeper.connectListed(again, accountId, { id: 'ben' })).toMatchObject({
-    status: 'claimed',
-    owner: MAYA
-  })
-  expect(keeper.loginOf('bot-1', accountId)).toEqual({ token: 'second' })
-  expect(keeper.loginOf('bot-2', accountId)).toBeUndefined()
+  const id = claim.status === 'claimed' ? claim.accountId : ''
+  const ben = { id: 'ben', name: 'Ben' }
+  expect(await connect('second', id, ben)).toMatchObject({ status: 'claimed', owner: MAYA })
+  expect(keeper.loginOf('bot-1', id)).toEqual({ token: 'second' })
+  // Cancelled while it connects: the old login stays.
+  const input = { ...BOT, login: { token: 'cancelled' } }
+  expect(await keeper.connectListed(input, id, { signal: AbortSignal.abort() })).toEqual(GONE)
+  expect(keeper.loginOf('bot-1', id)).toEqual({ token: 'second' })
+  // The login of an account is for its own plugin and its own bot.
+  expect(keeper.isListed({ ...BOT, pluginKey: 'acme.other' }, id)).toBe(false)
+  expect(keeper.isListed({ ...BOT, app: 'other' }, id)).toBe(false)
+  expect(keeper.isListed({ ...BOT, botId: 'bot-2' }, id)).toBe(false)
   await store.change((rows) => rows)
   expect(readFileSync(`${world.folder}/accounts.enc`, 'utf8')).not.toContain('second')
+
+  // The login is lost, but the bot's record still knows whose it is.
+  const account = { id, pluginKey: APP.pluginKey, appName: 'My App', owner: MAYA }
+  world.bot = makeTestBot({ id: 'bot-1', pluginAccounts: [account] })
+  await store.change(() => ({}))
+  await expect.poll(() => keeper.accounts()).toEqual([])
+  expect(await connect('third', id, ben)).toMatchObject({ status: 'claimed', owner: MAYA })
+})
+
+// Its own messages count for nothing, so nobody could ask any more.
+it('takes no bot for the owner', async () => {
+  const { keeper } = await start()
+  const connect = (by: ChatSignedIn['owner']) =>
+    keeper.connectListed({ ...BOT, login: { token: `${by?.id}` } }, undefined, { by })
+  expect(await connect({ id: world.plugin.me.id })).toMatchObject({ status: 'pending' })
+  world.plugin.me = { id: 'second', name: 'Second' }
+  expect(await connect({ ...MAYA, bot: true })).toMatchObject({ status: 'pending' })
 })

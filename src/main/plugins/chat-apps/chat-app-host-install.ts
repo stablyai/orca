@@ -32,7 +32,7 @@ export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnection
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>,
     listedAs?: string
   ) => Promise<ConnectorPluginRefusal | null>
-  signIns: ChatAppSignIns<ChatAppConnectInput>
+  signIns: ChatAppSignIns
   /** Something waits in the shared outbox. */
   repliesFilled: () => void
   filesTo: ChatAppOutbox['filesTo']
@@ -130,7 +130,7 @@ export function installChatAppHost(options: {
   )
   // Open pages ask again when a plugin brings, changes or takes a chat app.
   const stopWatching = onChatAppPluginsChanged(() => deps.onStateChanged?.())
-  const signIns = new ChatAppSignIns<ChatAppConnectInput>()
+  const signIns = new ChatAppSignIns()
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
