@@ -43,7 +43,10 @@ export function buildFolderWorkspaceStartupPayload({
             submitPastedPrompt: Boolean(startupPlan.followupPrompt)
           })
         },
-        ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
+        // For OpenCode these replace the planned command, which carries the note.
+        ...(startupPlan.sessionOptions && quickAgent !== 'opencode'
+          ? { sessionOptions: startupPlan.sessionOptions }
+          : {}),
         ...(startupPlan.draftPrompt ? { draftPrompt: startupPlan.draftPrompt } : {}),
         ...(startupPlan.startupCommandDelivery
           ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
