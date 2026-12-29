@@ -530,4 +530,53 @@ describe('multi-window ownership write gates and writer attribution', () => {
     expect(staleLocalPatch.rejectedForeignWrite).toBe(true)
     expect(staleLocalPatch.patch).toEqual({})
   })
+  it('keeps browser history that one window cleared away when another window saves late', async () => {
+    const visit = (name: string, lastVisitedAt: number) => {
+      const url = `https://docs.test/${name}`
+      return { url, normalizedUrl: url, title: name, lastVisitedAt, visitCount: 1 }
+    }
+    store = createStore()
+    store.parts.sessionSnapshots.patchWorkspaceSession({
+      browserUrlHistory: [visit('alpha', 20), visit('beta', 10)]
+    })
+    const main = registerWindow('main', MAIN_WINDOW_KEY, 101)
+    const other = registerWindow('bot', 'win-bot', 202)
+    const runtime = {
+      parts: {
+        window: {
+          windowOwnership: {
+            ready: Promise.resolve(),
+            ownerOf: () => MAIN_WINDOW_KEY,
+            hasSecondaryClaims: () => true,
+            getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
+            updateWindowView: () => {}
+          }
+        },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) }
+      }
+    }
+    registerSessionHandlers(
+      store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields the session handlers read.
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
+    const savedTitles = async (channel: string, event: unknown, change: unknown) => {
+      await invokeIpc(channel, event, change)
+      return store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)
+    }
+    const edit = 'session:edit-browser-history'
+
+    expect(await savedTitles(edit, main, { removed: { since: 0, at: 50 } })).toEqual([])
+    const lateSave = { browserUrlHistory: [visit('alpha', 20), visit('beta', 10)] }
+    expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
+    const entriesSave = { fields: lateSave, entries: {} }
+    expect(await savedTitles('session:patch-entries', other, entriesSave)).toEqual([])
+    const revisit = { browserUrlHistory: [visit('alpha', 60), visit('beta', 10)] }
+    expect(await savedTitles('session:patch', other, revisit)).toEqual(['alpha'])
+    const undo = { restored: { browserUrlHistory: [visit('alpha', 20)], workspaceDocHistory: [] } }
+    expect(await savedTitles(edit, main, undo)).toEqual(['alpha', 'beta'])
+    expect(await savedTitles('session:patch', other, lateSave)).toEqual(['alpha', 'beta'])
+  })
 })

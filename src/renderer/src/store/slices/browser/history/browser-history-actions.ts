@@ -1,3 +1,8 @@
+import {
+  filterBrowserHistory,
+  removalCovers,
+  type BrowserHistoryRemoval
+} from '#shared/workspace-session/browser-history-edit'
 import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
 import type { BrowserHistoryEntry } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserSlice, RemovedBrowserHistory } from '../browser-slice-contract'
@@ -29,6 +34,7 @@ export function createBrowserHistoryActions(
   | 'mergeBrowserHistoryEntries'
   | 'removeBrowserHistoryEntry'
   | 'restoreBrowserHistory'
+  | 'applyBrowserHistoryEdit'
   | 'removeWorkspaceDocHistoryEntry'
   | 'clearBrowserHistory'
   | 'setBrowserHistoryPageId'
@@ -43,6 +49,21 @@ export function createBrowserHistoryActions(
       const [oldest] = removedUrls
       removedUrls.delete(oldest)
     }
+  }
+  const takeOut = (removal: BrowserHistoryRemoval): RemovedBrowserHistory => {
+    const { browserUrlHistory, workspaceDocHistory } = get()
+    const history = { browserUrlHistory, workspaceDocHistory }
+    const removed = filterBrowserHistory(history, (row) => removalCovers(removal, row))
+    removed.browserUrlHistory.forEach((entry) => markRemoved(entry.normalizedUrl))
+    if (removed.browserUrlHistory.length > 0 || removed.workspaceDocHistory.length > 0) {
+      set(filterBrowserHistory(history, (row) => !removalCovers(removal, row)))
+    }
+    return removed
+  }
+  const remove = (removal: BrowserHistoryRemoval): RemovedBrowserHistory => {
+    void window.api.session?.editBrowserHistory?.({ removed: removal })
+    // This window drops every match, also one dated ahead because the clock was set back.
+    return takeOut({ ...removal, at: Infinity })
   }
   return {
     recordWorkspaceDocVisit: (docLocation, title, options) => {
@@ -229,19 +250,21 @@ export function createBrowserHistoryActions(
       return retainedImportedCount
     },
 
-    removeBrowserHistoryEntry: (normalizedUrl) => {
-      const removed =
-        get().browserUrlHistory.find((entry) => entry.normalizedUrl === normalizedUrl) ?? null
-      if (removed) {
-        markRemoved(removed.normalizedUrl)
-        set((s) => ({
-          browserUrlHistory: s.browserUrlHistory.filter((entry) => entry !== removed)
-        }))
+    removeBrowserHistoryEntry: (normalizedUrl) =>
+      remove({ normalizedUrl, at: Date.now() }).browserUrlHistory[0] ?? null,
+
+    applyBrowserHistoryEdit: (edit) => {
+      if ('removed' in edit) {
+        takeOut(edit.removed)
+      } else {
+        get().restoreBrowserHistory(edit.restored, { share: false })
       }
-      return removed
     },
 
-    restoreBrowserHistory: (removed) => {
+    restoreBrowserHistory: (removed, options) => {
+      if (options?.share ?? true) {
+        void window.api.session?.editBrowserHistory?.({ restored: removed })
+      }
       for (const entry of removed.browserUrlHistory) {
         removedUrls.delete(entry.normalizedUrl)
       }
@@ -266,29 +289,11 @@ export function createBrowserHistoryActions(
     },
 
     removeWorkspaceDocHistoryEntry: (docLocation) => {
-      set((s) => ({
-        workspaceDocHistory: s.workspaceDocHistory.filter(
-          (entry) => !browserPageDocLocationsEqual(entry.docLocation, docLocation)
-        )
-      }))
+      remove({ docLocation, at: Date.now() })
     },
 
     // One clear for both sources: the dropdown presents them as one history.
-    clearBrowserHistory: (since = -Infinity) => {
-      const { browserUrlHistory, workspaceDocHistory } = get()
-      const removed: RemovedBrowserHistory = {
-        browserUrlHistory: browserUrlHistory.filter((entry) => entry.lastVisitedAt >= since),
-        workspaceDocHistory: workspaceDocHistory.filter((entry) => entry.lastVisitedAt >= since)
-      }
-      for (const entry of removed.browserUrlHistory) {
-        markRemoved(entry.normalizedUrl)
-      }
-      set({
-        browserUrlHistory: browserUrlHistory.filter((entry) => entry.lastVisitedAt < since),
-        workspaceDocHistory: workspaceDocHistory.filter((entry) => entry.lastVisitedAt < since)
-      })
-      return removed
-    },
+    clearBrowserHistory: (since = 0) => remove({ since, at: Date.now() }),
 
     setBrowserHistoryPageId: (pageId) => set({ browserHistoryPageId: pageId })
   }
