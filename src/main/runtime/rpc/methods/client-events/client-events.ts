@@ -81,7 +81,7 @@ export const CLIENT_EVENT_METHODS = [
       const deliver = tracker ? tracker.orderedClientEvents(emit) : emit
       // The lists this caller's own tabs are: a teammate's in their agent's Home, else the host's.
       const tabLists = (list: string) =>
-        callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)
+        callerTakesTabList(runtime.parts.bots.records.list(), list, ctx.callerScope)
       await new Promise<void>((resolve) => {
         const legacyNeedsYou = !tracker && needsLegacyBotCounts(ctx)
         let lastBotNotice = Promise.resolve()

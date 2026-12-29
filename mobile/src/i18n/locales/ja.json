@@ -4792,6 +4792,7 @@
       "closeFailedPinned": "ここで閉じるには、まずコンピューターでこのタブの固定を解除してください。",
       "chatNameEmpty": "チャット名を空にすることはできません",
       "chatRenameChangedElsewhere": "チャット名は別の場所で変更されました。",
+      "terminalRenameNotConfirmed": "現在のターミナル名を確認してから、もう一度お試しください。",
       "chatRenameNotConfirmed": "もう一度お試しください。"
     },
     "useContentCreateActions": {
@@ -6945,6 +6946,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} は一時停止中です",
     "mobile": {
       "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。コンピュータで {{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 の場合は、先にコンピュータで変換してください: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。コンピュータで Windows ドライブのパスから開くか、Orca から削除してください。",
@@ -7658,6 +7660,11 @@
       "deleteTitle": "{{name}} を削除しますか?",
       "deleteDetail": "フォルダーはソウルとメモリーとともに {{path}} に残ります。",
       "deleteConfirm": "ボットを削除",
+      "useWorkers": "ワーカー Agent を使う",
+      "trackTasks": "タスクと質問を追跡する",
+      "onlyForBot": "{{name}} のみ",
+      "resetToDefault": "デフォルトに戻す",
+      "default": "デフォルト",
       "staleTitle": "項目を停滞とみなすまでの期間",
       "staleDetail": "この期間アクティビティがない場合。「予定」の項目はその 3 倍の期間になります。",
       "staleNever": "なし",
@@ -8726,6 +8733,7 @@
       "controlBriefIfAddedOnHost": "追加した人は誰でも {{computer}} 上であなたとして操作できます。",
       "yourComputer": "お使いのコンピュータ",
       "reachDiscord": "{{name}} として Discord に投稿",
+      "reachTeams": "{{name}} として Microsoft Teams に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
       "titleManyGroups": "{{count}} 個のグループに {{name}} へのアクセスを許可しますか？",
@@ -9132,6 +9140,15 @@
       "putBack": "{{reason}} {{name}} は元の場所に残りました。",
       "movedSince": "{{reason}} {{name}} は移動した場所に残ります。",
       "leftMoved": "{{reason}} {{name}} は現在 {{bot}} の下にあります。メニューから元に戻せます。"
+    },
+    "sendTask": {
+      "menu": "ボットに送信…",
+      "title": "新しいチャットでボットに送信",
+      "note": "ボットに何を依頼しますか？",
+      "send": "送信",
+      "moreWorkspaceActions": "ワークスペースのその他の操作",
+      "notSent": "{{bot}} に送信できませんでした。もう一度お試しください。",
+      "unavailable": "{{bot}} は現在このタスクを引き受けられません。別のボットを選択してください。"
     },
     "import": {
       "oldBot": "古いボット",
