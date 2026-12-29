@@ -117,11 +117,15 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     id: ProviderRateLimits['provider'],
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null => getVisibleUsageProvider(id, limits, usageSettings)
+  // Why: like detection, the switches describe this viewer, not a remote usage owner.
+  const disabledTuiAgents = remoteOwned ? undefined : settings?.disabledTuiAgents
   const cliUsage = (
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null =>
-    isStatusBarItemAvailable(id, detectedAgentIds) ? visibleUsage(id, limits) : null
+    isStatusBarItemAvailable(id, detectedAgentIds, limits, disabledTuiAgents)
+      ? visibleUsage(id, limits)
+      : null
   const visibleAntigravity = visibleUsage('antigravity', rateLimits.antigravity)
   const antigravityAvailable = isAntigravityStatusBarItemAvailable(
     detectedAgentIds,
@@ -175,7 +179,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const expectedUsageProviders = pendingUsageProviders.filter(
     (id) =>
       rosterProviders.some((p) => p.provider === id) ||
-      ((id === 'claude' || id === 'codex') && isStatusBarItemAvailable(id, detectedAgentIds))
+      ((id === 'claude' || id === 'codex') &&
+        isStatusBarItemAvailable(id, detectedAgentIds, null, disabledTuiAgents))
   )
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
@@ -263,6 +268,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     availableUsageProviders,
     canSignInFromUsageRow,
     detectedAgentIds,
+    disabledTuiAgents,
     expectedUsageProviders,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,

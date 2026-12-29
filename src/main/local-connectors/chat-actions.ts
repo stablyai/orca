@@ -30,6 +30,17 @@ export type LocalActionContext = {
   readonly signal?: AbortSignal
 }
 
+/** The app looked through all its places and has none by those words. */
+export class NoSuchLocalPlaceError extends Error {}
+
+/** A group a bot's results may go to, as its app names it. */
+export type LocalResultPlace = {
+  ref: string
+  label: string
+  /** Whether that person is in it; rejects when the app can't say. */
+  hasPerson(person: { workspaceId: string | null; userId: string }): Promise<boolean>
+}
+
 export type LocalChatActions = {
   readonly source: LocalConnectorSource
   /** Workspaces/accounts connected for this bot without calling Orca Cloud. */
@@ -43,6 +54,8 @@ export type LocalChatActions = {
     role: LocalTriggerRole,
     written: string
   ): Promise<LocalTriggerRef>
+  /** The group a name or ref means, once the bot may post there; throws, in words, when it may not. */
+  resultPlace(runtime: LocalChatActionRuntime, bot: Bot, written: string): Promise<LocalResultPlace>
   /** Why the app may keep these places' messages from the bot, or null; no places means anywhere. */
   hearingNote?(
     runtime: LocalChatActionRuntime,
@@ -98,7 +111,8 @@ export function createLazyLocalChatActions(
         throw new Error(`${source} messages can't start automations.`)
       }
       return find(runtime, bot, role, written)
-    }
+    },
+    resultPlace: async (...asked) => (await load()).resultPlace(...asked)
   }
 }
 

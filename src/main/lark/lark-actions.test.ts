@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
-import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { NoSuchLocalPlaceError, type LocalActionContext } from '../local-connectors/chat-actions'
 import { handleLarkAttach } from './lark-action-attach'
 import { LarkApiError } from './lark-http-transport'
 import { sendLarkFiles } from './lark-outbound-files'
@@ -15,6 +15,7 @@ import { tellNamesakesApart } from '#shared/bots/access/bot-people-found'
 import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
+import { clearLarkChatMembers } from './lark-chat-members'
 import { normalizeLarkEmoji } from './lark-emoji'
 
 const APP_ID = 'cli_test_app'
@@ -361,6 +362,63 @@ describe('Feishu / Lark local actions', () => {
         messages: [{ text: 'Please ask @Release Scout before release' }, { text: '@Scout' }]
       }
     })
+  })
+
+  it('says who is in a group results may go to, and refuses one the bot is not in', async () => {
+    clearLarkChatMembers(APP_ID)
+    const { context } = makeFakeRig({
+      authedGet: vi.fn(async () => ({
+        data: { users: [{ member_id: 'ou_nora', name: 'Nora' }], has_more: false }
+      }))
+    })
+    const find = (written: string) =>
+      larkChatActions.resultPlace(context.runtime, TEST_BOT, written)
+    const place = await find('Ops Group')
+    expect(place).toMatchObject({
+      ref: `lark:${APP_ID}:${CHAT_ID}`,
+      label: 'Ops Group (Lark group)'
+    })
+    expect((await find(`feishu:${CHAT_ID}`)).ref).toBe(place.ref)
+    expect(await place.hasPerson({ workspaceId: APP_ID, userId: 'ou_nora' })).toBe(true)
+    expect(await place.hasPerson({ workspaceId: APP_ID, userId: 'ou_alex' })).toBe(false)
+    // The same id in another app is another person.
+    expect(await place.hasPerson({ workspaceId: 'cli_other', userId: 'ou_nora' })).toBe(false)
+    await expect(find(`lark:${APP_ID}:oc_private`)).rejects.toThrow(
+      "isn't in the Feishu / Lark group"
+    )
+  })
+
+  it('never takes one of two groups of a name because the other is far down the list', async () => {
+    const pages = Array.from({ length: 7 }, (_, page) =>
+      Array.from({ length: 100 }, (__, i) => ({
+        chatId: `oc_${page}x${i}`,
+        name: `G ${page} ${i}`
+      }))
+    )
+    pages[0]![3]!.name = 'Launch'
+    pages[6]![3]!.name = 'Launch'
+    let last = pages.length
+    const listChats = vi.fn(async ({ pageToken }: { pageToken?: string }) => {
+      const page = Number(pageToken ?? 0)
+      if (page >= last) {
+        throw new Error('no answer')
+      }
+      const hasMore = page + 1 < pages.length
+      return { items: pages[page]!, hasMore, ...(hasMore ? { pageToken: String(page + 1) } : {}) }
+    })
+    const { context } = makeFakeRig({ listChats })
+    const find = (written: string) =>
+      larkChatActions.resultPlace(context.runtime, TEST_BOT, written)
+    await expect(find('Launch')).rejects.toThrow(`lark:${APP_ID}:oc_6x3`)
+    expect((await find('feishu:oc_6x9')).ref).toBe(`lark:${APP_ID}:oc_6x9`)
+    await expect(find('Lunch')).rejects.toBeInstanceOf(NoSuchLocalPlaceError)
+    // Not every group could be listed: that is no "no", and no lone match either.
+    last = 3
+    for (const written of ['Launch', 'Lunch']) {
+      const refused = find(written)
+      await expect(refused).rejects.toThrow('ref')
+      await expect(refused).rejects.not.toBeInstanceOf(NoSuchLocalPlaceError)
+    }
   })
 
   it('enforces own-message-only on edit and delete and supports emoji add/remove', async () => {
