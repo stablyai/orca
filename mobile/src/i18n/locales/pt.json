@@ -1283,9 +1283,9 @@
       "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
       "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco.",
       "folderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Nada foi alterado. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
-      "folderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito. Nada foi alterado.",
+      "folderChanged": "O Orca não consegue confirmar se este caminho ainda leva à pasta onde o snapshot foi feito. Nada foi alterado.",
       "unavailableFolderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
-      "unavailableFolderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito.",
+      "unavailableFolderChanged": "O Orca não consegue confirmar se este caminho ainda leva à pasta onde o snapshot foi feito.",
       "filesKeptAfterRewind": "Alguns arquivos foram mantidos porque o Orca não conseguiu determinar se eles já existiam antes desta mensagem.",
       "filesPartlyRestored": "O chat foi revertido, mas os arquivos em {{folder}} podem ter sido restaurados apenas parcialmente. Um backup dos seus arquivos anteriores foi mantido em {{backupDir}}."
     },
@@ -4920,6 +4920,7 @@
       "closeFailedPinned": "Desafixe esta aba no computador antes de fechá-la aqui.",
       "chatNameEmpty": "O nome do chat não pode ficar vazio",
       "chatRenameChangedElsewhere": "O chat foi renomeado em outro lugar.",
+      "terminalRenameNotConfirmed": "Confira o nome atual do terminal antes de tentar novamente.",
       "chatRenameNotConfirmed": "Tente novamente."
     },
     "useContentCreateActions": {
@@ -7820,7 +7821,8 @@
       "itemMissing": "Esse item não está neste computador."
     },
     "activity": {
-      "loading": "Carregando atividade…"
+      "loading": "Carregando atividade…",
+      "waitsOnBackground": "Aguardando a tarefa em segundo plano"
     },
     "settings": {
       "remove": "Remover",
@@ -7839,6 +7841,11 @@
       "deleteTitle": "Excluir {{name}}?",
       "deleteDetail": "A pasta dele continua em {{path}}, com a alma e a memória.",
       "deleteConfirm": "Excluir bot",
+      "useWorkers": "Usar agentes worker",
+      "trackTasks": "Acompanhar tarefas e perguntas",
+      "onlyForBot": "Apenas para {{name}}",
+      "resetToDefault": "Restaurar padrão",
+      "default": "Padrão",
       "staleTitle": "Marcar itens como parados após",
       "staleDetail": "Sem atividade por esse tempo. Itens planejados têm o triplo do tempo.",
       "staleNever": "Nunca",
@@ -8931,6 +8938,7 @@
       "controlBriefIfAddedOnHost": "Qualquer pessoa que você adicionar pode agir como você em {{computer}}.",
       "yourComputer": "seu computador",
       "reachDiscord": "Publicar no Discord como {{name}}",
+      "reachTeams": "Publicar no Microsoft Teams como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}",
       "titleManyGroups": "Conceder a {{count}} grupos acesso a {{name}}?",
@@ -9339,6 +9347,15 @@
       "putBack": "{{reason}} {{name}} ficou onde estava.",
       "movedSince": "{{reason}} {{name}} fica onde você o moveu.",
       "leftMoved": "{{reason}} {{name}} agora está em {{bot}}; mova de volta pelo menu dele."
+    },
+    "sendTask": {
+      "menu": "Enviar para um bot…",
+      "title": "Enviar para um bot em um novo chat",
+      "note": "O que o bot deve fazer?",
+      "send": "Enviar",
+      "moreWorkspaceActions": "Mais ações do espaço de trabalho",
+      "notSent": "Não foi possível enviar para {{bot}}. Tente novamente.",
+      "unavailable": "{{bot}} não pode assumir esta tarefa agora. Escolha outro bot."
     },
     "import": {
       "oldBot": "Bot antigo",

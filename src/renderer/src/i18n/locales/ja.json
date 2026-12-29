@@ -2430,6 +2430,22 @@
           "terminal": "ターミナル"
         }
       },
+      "animationOffload": {
+        "copy": "スピナーやパルスは、フレームごとにウィンドウ全体の処理を走らせることなく動き続けます。Agent の作業中に CPU とバッテリーの消費を抑えます。適用するには再起動してください。",
+        "killSwitched": "既知の問題のため、Orca がすべてのユーザー向けに一時停止しています。",
+        "paused": "グラフィックのクラッシュ後、このバージョンでは一時停止されています。オフにしてから再びオンにすると再試行できます。",
+        "active": "このセッションで有効です。",
+        "restartBanner": "変更を適用するには Orca を再起動してください。",
+        "restartNow": "今すぐ再起動",
+        "title": "ネイティブアニメーション",
+        "description": "スピナーやその他の読み込みアニメーションの CPU とバッテリー消費を抑えます。",
+        "kw": {
+          "spinner": "スピナー",
+          "animation": "アニメーション",
+          "battery": "バッテリー",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "統合サイドバー",
         "description": "スレッドとワークスペースを 1 つのサイドバーリストにまとめ、「新規」は作成ダイアログではなくスタートページを開きます。スレッドセクションを置き換えます。スレッド履歴はこのコンピュータに保存されます。",
@@ -4795,6 +4811,7 @@
         "5d2d835467": "並べ替え",
         "5659da12fc": "グループ化",
         "9c57663908": "表示",
+        "viewNoun": "ビュー",
         "af377b13b1": "{{value0}} ビュー",
         "d47248df4d": "Linear ビューモード",
         "f397d513e3": "戻る",
@@ -23359,7 +23376,7 @@
         "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
         "checkingSnapshot": "ファイルスナップショットを確認中…",
         "folderUnverified": "Orca はこのドライブの参照先を確認できませんでした。何も変更されていません。もう一度お試しください。繰り返し発生する場合は、Orca を再起動するか更新してください。",
-        "folderChanged": "このドライブ文字がスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。何も変更されていません。",
+        "folderChanged": "このパスがスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。何も変更されていません。",
         "checkpointUnavailable": "このメッセージのファイルスナップショットは利用できなくなっています。変更は行われていません。",
         "workspaceBusy": "このワークスペースで別のチャットが実行中です。ファイルを巻き戻すには先に停止するか、ファイル変更を保持してください。",
         "gitIndexLocked": "このワークスペースで Git が使用中です（.git/index.lock がロックされています）。他の Git 操作が完了してから、もう一度お試しください。",
@@ -23369,7 +23386,7 @@
         "unavailableCaptureFailed": "このメッセージのファイルスナップショットを保存できませんでした。",
         "unavailableNoCheckpoint": "このメッセージのファイルスナップショットは保存されていません。",
         "unavailableFolderUnverified": "Orca はこのドライブの参照先を確認できませんでした。もう一度お試しください。繰り返し発生する場合は、Orca を再起動するか更新してください。",
-        "unavailableFolderChanged": "このドライブ文字がスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。",
+        "unavailableFolderChanged": "このパスがスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。",
         "unavailableExpired": "このメッセージのファイルスナップショットは利用できなくなっています。",
         "filesRestoreFailedAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルを復元できませんでした。ディスク上のファイル変更は保持されています。",
         "filesKeptAfterRewind": "このメッセージより前から存在していたかを Orca が判断できなかったため、一部のファイルは残されています。",
@@ -24952,10 +24969,8 @@
         "equalizeSplitsDescription": "ペインを分割または閉じるときに、行または列のスペースを均等に共有します。",
         "balance": "均等",
         "equalizeSplitsFailed": "ターミナルの分割の均等化をオフにできませんでした。",
-        "equalizeSplitsNotice": "ターミナルの分割がスペースを均等に共有するようになりました。",
-        "equalizeSplitsNoticeBody": "ペインを分割または閉じると、Orca が行または列全体のバランスを取り直します。",
-        "equalizeSplitsDiagram": "以前は 1 つのペインが半分のスペースを使用し、2 つのペインはそれぞれ 4 分の 1 を使用していました。現在は各ペインに 3 分の 1 が割り当てられます。",
-        "settingsLink": "設定 › ターミナル",
+        "equalizeSplitsNotice": "ペインが均等なサイズになりました",
+        "equalizeSplitsNoticeBody": "分割や閉じる操作で残りも調整されます。",
         "turnOff": "オフにする",
         "copyTrimsGutterDescription": "選択した全行に共通する行頭の空白だけを除去します。",
         "copyOnSelectDescription": "ターミナルやチャットで選択したテキストを自動コピーします。",
@@ -28672,7 +28687,6 @@
       "noWsl": "このホストでは WSL を利用できません。",
       "order": "Claude、Codex、Antigravity のいずれかに保存済みアカウントが 2 つ以上ある場合、ドラッグで優先順位を設定できます。一時停止中のアカウントにも手動で切り替えられます。",
       "pending": "現在のサインインを完了またはキャンセルしてください。",
-      "reapply": "アカウントを再適用",
       "refresh": "Claude と Codex の使用量を更新",
       "restart": "対象のセッションは新しいアカウントで再起動され、進行中の作業は中断されます。",
       "restartAgy": "処理中のセッションは作業を停止して再起動します。保存済みチャットがないセッションでは、新規チャットが開始されます。",
@@ -29977,6 +29991,11 @@
       "title": "Orca をセーフグラフィックモードで再起動しますか？",
       "message": "Orca のグラフィックプロセスが繰り返しクラッシュしています。",
       "detail": "セーフグラフィックモードでは、この Orca バージョンのハードウェアアクセラレーションと WebGL が無効になります。ターミナルや 3D コンテンツの描画が遅くなる場合があります。「このまま実行」を選ぶと、グラフィック設定は変更されません。"
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "再起動",
+      "title": "ネイティブアニメーションをオフにして Orca を再起動しますか？",
+      "detail": "ネイティブアニメーションは実験的な機能で、原因になっている可能性があります。Orca が更新されるか、設定で再びオンにするまで、次回の起動時からオフのままになります。"
     }
   },
   "profileState": {
@@ -34035,7 +34054,8 @@
       "yourComputer": "自分のコンピュータ",
       "reachDiscord": "{{name}} として Discord に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
-      "reachLark": "{{name}} として Feishu / Lark に投稿"
+      "reachLark": "{{name}} として Feishu / Lark に投稿",
+      "reachTeams": "{{name}} として Microsoft Teams に投稿"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -35946,6 +35966,7 @@
         "retry": "再試行",
         "details": "詳細",
         "waiting": "ブラウザで Microsoft へのサインインを完了してください…",
+        "stoppedHelp": "職場のアカウントを使ってください。それでも Microsoft に止められる場合は、管理者にこのメッセージを送ってください。",
         "nothingNew": "Teams からの新しい情報はまだありません。"
       },
       "problem": {
@@ -36021,6 +36042,63 @@
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "unknownBot": "Orca Cloud はこのアシスタントを認識していません。1 分後にもう一度お試しください。",
         "otherHost": "このアシスタントは別のコンピューターのものです。そちらで接続してください。"
+      },
+      "status": {
+        "attention": "対応が必要",
+        "waitingAdmin": "管理者を待っています",
+        "making": "セットアップ中"
+      },
+      "connection": {
+        "stopped": "{{name}} は現在 Teams で応答できません。",
+        "connected": "接続済み",
+        "connectedByYou": "あなたが接続",
+        "waitingAdmin": "{{name}} が Teams で応答するには、会社の管理者による対応が必要です。",
+        "openSetup": "セットアップを開く",
+        "addCompany": "別の会社に追加",
+        "addCompanyShort": "会社を追加"
+      },
+      "whoCanAsk": {
+        "place": "{{name}} のチーム",
+        "noMatchDetail": "追加できるのは、あなたと {{name}} の両方がいるチームの人だけです。それ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。",
+        "outsiders": "{{company}} のそれ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。",
+        "outsidersUnnamed": "会社のそれ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。",
+        "notYet": "Teams で {{name}} に依頼できる人を選ぶには、先にセットアップを完了してください。"
+      },
+      "howToAsk": "参加しているチャネルで <code>@{{name}}</code> をメンションするか、ダイレクトメッセージを送ってください。",
+      "disconnect": {
+        "title": "{{name}} を {{company}} から切断しますか？",
+        "unfinished": "Teams での {{name}} のセットアップを終了します。",
+        "note": "{{name}} はすぐに Teams で応答しなくなります。管理者が削除するまで、会社の Teams アプリの一覧には残ります。",
+        "confirm": "切断",
+        "from": "{{company}} から切断…",
+        "menu": "切断…"
+      },
+      "left": {
+        "title": "{{name}} を切断しました",
+        "from": "{{company}} から",
+        "entries": "もう応答しません。{{company}} の管理者だけが削除できる項目が 2 つ残っています。",
+        "entriesUnnamed": "もう応答しません。会社の管理者だけが削除できる項目が 2 つ残っています。",
+        "message": "アシスタント {{name}} は Microsoft Teams で使われなくなりました。\nTeams 管理センターの「アプリを管理」でアプリを削除し、Microsoft Entra の ID も削除してください: {{link}}"
+      },
+      "itsMe": {
+        "title": "Microsoft アカウントを接続",
+        "why": "アシスタントが Teams であなたを認識できるように",
+        "which": "「It’s me」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
+        "again": "「It’s me」は 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
+        "goBack": "Teams に戻って、もう一度依頼してください。",
+        "done": "Microsoft アカウントを接続しました"
+      },
+      "update": {
+        "button": "Teams で更新",
+        "old": "Teams にはまだ {{name}} の古い名前または画像が表示されています。",
+        "title": "Teams で {{name}} を更新",
+        "how": "Teams にはまだ古い名前と画像が表示されています。Teams 管理者がこのファイルで更新します。",
+        "message": "Teams 管理センターでアシスタント {{name}} を更新してください。「アプリを管理」で開き、「ファイルのアップロード」を選んで、添付のファイルを指定してください。",
+        "addAgain": "更新後、各チームから {{name}} を削除して、もう一度追加してください。そうしないと、スレッドの以前のメッセージが見えなくなることがあります。"
+      },
+      "unreadable": {
+        "team": "{{name}} は {{team}} の以前のメッセージを読めません。チームの所有者が {{name}} をチームから削除して、もう一度追加すると直ります。",
+        "unnamed": "{{name}} はあるチームの以前のメッセージを読めません。チームの所有者が {{name}} をチームから削除して、もう一度追加すると直ります。"
       }
     }
   },
