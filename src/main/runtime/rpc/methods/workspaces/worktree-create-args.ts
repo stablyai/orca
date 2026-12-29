@@ -105,6 +105,9 @@ export function buildManagedWorktreeCreateArgs(
       defaultTarget: 'host'
     }),
     setupDecision: params.setupDecision,
+    ...(params.setupAgentStartupPolicy
+      ? { setupAgentStartupPolicy: params.setupAgentStartupPolicy }
+      : {}),
     ...pickApprovedSetupHashes(params),
     ...(params.setupOnly !== undefined ? { setupOnly: params.setupOnly } : {}),
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
