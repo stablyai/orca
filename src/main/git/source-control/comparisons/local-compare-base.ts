@@ -1,9 +1,9 @@
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import {
   EXACT_COMMIT_REF_FOR_EACH_FORMAT,
   exactForEachRefPattern,
   parseExactCommitRefLine
-} from '../../../../shared/worktree/base-refs/base-ref'
+} from '#shared/worktree/base-refs/base-ref'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   type GitRuntimeOptions,

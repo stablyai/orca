@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
   type OrcadTerminalCensus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'

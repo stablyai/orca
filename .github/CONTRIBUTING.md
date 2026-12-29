@@ -53,7 +53,7 @@ It runs the checks your changed files need. CI runs the full lint, typecheck, te
 
 Give each concept one file, up to 500 code lines, and keep a helper with a single user in the file that uses it.
 
-If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks.
+If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks. Local desktop builds reuse a target's output from any worktree of the clone when nothing it is built from changed; `ORCA_BUILD_OUTPUT_CACHE=0` forces a rebuild.
 
 While iterating, run only what you touched. For typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
 
@@ -68,6 +68,17 @@ CLI builds use tsrs on Apple Silicon and supported Linux hosts. Set `ORCA_CLI_BU
 Do not add tests by default, including for bug fixes: add one only for logic where a silent regression is costly (parsers, security boundaries, data integrity, concurrency invariants), never for UI behavior or wiring; see [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md). If your change affects UI or interaction behavior, verify it on the platforms it could impact.
 
 ### Targeting Local Tests
+
+`pnpm test:targets` previews the direct unit test files that `pnpm check:changed` would select for the current diff. It includes committed changes since the merge base, staged and unstaged edits, and untracked files. It starts no test workers and leaves the preflight cache alone.
+
+Pass repository-relative files to preview specific edits, even before changing them. Use `--base=HEAD` for just the working tree and index, or `--json` for a path array.
+
+The list follows preflight’s direct import and colocated test rules. It can include mobile tests for shared code. Mobile-only changes can return an empty list because they use separate CI jobs. Dynamic dependencies and transitive imports can also need additional tests.
+
+```bash
+pnpm test:targets src/shared/automations/scheduling/automation-schedule-parsing.ts
+pnpm test:targets --base=HEAD --json
+```
 
 Use `pnpm test`, not raw `vitest`: only it keeps the transform cache that makes repeat runs fast.
 

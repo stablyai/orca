@@ -61,6 +61,9 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, (t: Translate)
   },
   lark: {
     message: (t) => t('bots.events.lark.message', 'On a Feishu / Lark message')
+  },
+  telegram: {
+    message: (t) => t('bots.events.telegram.message', 'On a Telegram message')
   }
 }
 

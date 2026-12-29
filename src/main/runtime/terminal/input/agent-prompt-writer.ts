@@ -93,7 +93,8 @@ export class AgentPromptWriter {
     if (submits > 0 && !options.skipSubmitRetry && (!attempt.joinsPasteFrame || agent === 'omp')) {
       submits += await attempt.resubmitWhileHeld(baseline, agent)
     }
-    const bytesWritten = attempt.write.pasteByteLength * submission.pasteWrites + submits
+    const bytesWritten =
+      attempt.write.pasteByteLength * submission.pasteWrites + attempt.submitByteLength * submits
     if (bytesWritten > 0) {
       await options.afterWrite?.(ptyId)
     }

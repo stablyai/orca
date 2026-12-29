@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   buildCheckpointEnv,

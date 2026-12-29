@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react'
 import { useAppStore } from '../../../store/index'
 import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
-import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { filesToAskAboutOnClose } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
 import { restoreViewBeforeClosePrompts } from './view-before-close-prompts'
 import { appendUniqueOpenFileIds } from './unsaved-close-queue'
 import { isPinnedActiveEditorTab } from '../workbench/terminal-workspace-model'
@@ -121,7 +121,7 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
     }
     if (!nextFileId && pendingWindowClose) {
       closeTabIds.current.clear()
-      nextFileId = filesWithUnsavedEdits(useAppStore.getState())[0]?.id ?? null
+      nextFileId = filesToAskAboutOnClose(useAppStore.getState())[0]?.id ?? null
     }
     if (nextFileId) {
       const state = useAppStore.getState()

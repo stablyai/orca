@@ -3,13 +3,13 @@
 // socket: each stream is a connection of its own, its terminal bytes routed both ways as the RPC
 // server routes a socket's.
 import { randomUUID } from 'node:crypto'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
-import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
-import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { teammateViewKeyOf } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
+import { isEndResult } from '#shared/remote-runtime/control/remote-runtime-shared-control-protocol'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
 import {
   homeAnswerToView,
   isTeammateViewSelector,
@@ -19,6 +19,9 @@ import {
 } from '../../../bots/team-share/teammate-view-caller'
 import { teammateViewWindowMode } from '../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
+import type { SessionTabListsPart } from '../../session-tabs/publication/session-tab-lists-part'
 import type { RpcResponse } from '../../rpc/core'
 import type { RpcDispatcher } from '../../rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../rpc/dispatch/dispatcher-stream-options'
@@ -31,14 +34,13 @@ import { fingerprintAuthenticatedPairingCredential } from '../../rpc/server/pair
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 
 export type TeammateViewHost = {
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'bots'
-    | 'getRuntimeId'
-    | 'onBotsWritten'
-    | 'cleanupSubscriptionsForConnection'
-    | 'forgetClientNavigationState'
-  >
+  runtime: Pick<OrcaRuntimeService, 'onBotsWritten' | 'cleanupSubscriptionsForConnection'> & {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      host: Pick<RuntimeHostPart, 'getRuntimeId'>
+      tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'>
+    }
+  }
   dispatcher: Pick<RpcDispatcher, 'dispatch' | 'dispatchStreamingObjects'>
 }
 
@@ -83,11 +85,11 @@ export function setTeammateViewHost(next: TeammateViewHost | null): void {
 }
 
 function endViewsWithoutShare(current: TeammateViewHost): void {
-  const bots = current.runtime.bots.list()
+  const bots = current.runtime.parts.bots.records.list()
   for (const stream of openStreams) {
     if (!teammateViewCaller(stream.key, bots)) {
       stream.end()
-      current.runtime.forgetClientNavigationState(stream.deviceId)
+      current.runtime.parts.tabs.forgetClientNavigationState(stream.deviceId)
     }
   }
   const isActive = (selector: string): boolean => {
@@ -104,7 +106,8 @@ type ViewCall = { key: PersonWorkspaceKey; caller: TeammateViewCaller; current: 
 function resolveView(selector: string, fromWindow: boolean): ViewCall | null {
   const key = teammateViewKeyOf(selector)
   const current = host
-  const caller = key && current ? teammateViewCaller(key, current.runtime.bots.list()) : null
+  const caller =
+    key && current ? teammateViewCaller(key, current.runtime.parts.bots.records.list()) : null
   return key && current && caller && fromWindow ? { key, caller, current } : null
 }
 
@@ -118,7 +121,7 @@ export function answersTeammateViewHere(selector: string): boolean {
 export function refusal(id: string): RuntimeRpcResponse<unknown> {
   return mapRuntimeError(
     id,
-    { runtimeId: host?.runtime.getRuntimeId() ?? '' },
+    { runtimeId: host?.runtime.parts.host.getRuntimeId() ?? '' },
     new Error('unknown_tab_list_person')
   )
 }

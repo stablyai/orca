@@ -127,7 +127,7 @@ export function requireAutomationBot(
   // Every client creates or retargets an automation to a bot through here.
   assertHostBotsEnabled(store?.getSettings())
   const bots =
-    (pendingOfferBotId === target.botId && store?.getBotsIncludingPending?.()) || store?.getBots?.()
+    pendingOfferBotId === target.botId ? store?.getBotsIncludingPending() : store?.getBots()
   const bot = bots?.find((entry) => entry.id === target.botId)
   if (!bot) {
     throw new Error('bot_not_found')

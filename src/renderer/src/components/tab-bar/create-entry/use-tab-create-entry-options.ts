@@ -15,7 +15,7 @@ export function useTabCreateEntryOptions(args: {
   allowAbsolutePaths: boolean
   fileList: RuntimeFileListState
   hasMatchingMenuOptions: boolean
-  localPlatform: TabEntryLocalPlatform
+  localPlatform: TabEntryLocalPlatform | undefined
   query: string
   searchEngine: SearchEngine
   tabResults: TabSearchResults

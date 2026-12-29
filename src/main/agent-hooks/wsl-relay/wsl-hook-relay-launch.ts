@@ -9,7 +9,6 @@ import {
   WSL_GUEST_RUN_SCRIPT_PROBE_NAME
 } from '../../wsl/execution/wsl-guest-runtime-exec'
 
-import type { GuestHelperLaunch } from '../../wsl/guest-program/guest-program-launch'
 import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-transport-writer'
 import {
   MAX_STARTUP_BUFFER_BYTES,
@@ -96,21 +95,18 @@ export function buildGuestInstallScript(bundleJs: Buffer, version: string): stri
 export function spawnWslRelayProcess(
   distro: string,
   env: NodeJS.ProcessEnv,
-  version: string,
-  helper?: GuestHelperLaunch | null
+  version: string
 ): ChildProcessWithoutNullStreams {
   // --exec bypasses login-shell rewriting and passes $HOME verbatim for guest-side expansion.
   const command = `exec sh "${guestRelayDirExpr(version)}/launch.sh"`
-  const child = spawnProcess({
+  return spawnProcess({
     program: resolveWslExecutablePath(),
-    args: buildWslExecArgs(distro, ['sh', '-c', helper?.command(command) ?? command]),
+    args: buildWslExecArgs(distro, ['sh', '-c', command]),
     env,
     stdio: 'pipe',
     // Use a stable Windows cwd so deleting the current worktree cannot break later relay launches.
     cwd: resolveWslInteropSpawnCwd()
   })
-  helper?.watch(child)
-  return child
 }
 
 export async function runWslInstallProcess(
@@ -141,8 +137,6 @@ export type WslRelayLaunchIo = {
   runInstall: typeof runWslInstallProcess
   readBundle: (jsPath: string) => Buffer
   transientRetryDelayMs: number
-  /** Null, without a wait, unless this install runs its helpers on Bun. */
-  startGuestHelper?: (distro: string) => Promise<GuestHelperLaunch> | null
 }
 
 /** Reinstall once on startup failure, retry transient WSL failures, and report missing Node separately. */
@@ -163,8 +157,6 @@ export async function launchWslRelayWithInstall(options: {
   const { distro, env, bundleJsPath, version, io } = options
   let installTried = false
   let transientRetries = 0
-  const pendingHelper = io.startGuestHelper?.(distro)
-  const helper = pendingHelper ? await pendingHelper : null
   const stopped = async (): Promise<boolean> => {
     const blocked = await options.isBlocked()
     // The running list can take seconds; the relay may be torn down meanwhile.
@@ -181,11 +173,10 @@ export async function launchWslRelayWithInstall(options: {
     if (options.isDisposed()) {
       return
     }
-    const child = io.spawnRelay(distro, env, version, helper)
+    const child = io.spawnRelay(distro, env, version)
     options.onChild(child)
     try {
       const transport = await io.waitForSentinel(child)
-      helper?.ready()
       await options.connect(transport, child)
       return
     } catch (err) {
@@ -197,14 +188,7 @@ export async function launchWslRelayWithInstall(options: {
       if (!failure) {
         throw err
       }
-      if (helper?.fellBack(failure.code)) {
-        if (await stopped()) {
-          return
-        }
-        continue
-      }
       if (failure.code === WSL_HOOK_RELAY_NO_NODE_EXIT_CODE) {
-        helper?.noNode()
         options.onNoNode()
         return
       }

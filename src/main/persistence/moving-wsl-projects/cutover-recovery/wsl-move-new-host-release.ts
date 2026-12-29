@@ -8,15 +8,15 @@
  * silently. Every project left journaled that the host lacks is named to the user. Nothing is
  * stopped or reopened here, and no automation turns back on: there is no bridge bring-back.
  */
-import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   isWslMoveCutoverFinished,
   wslMoveJournalKey,
   type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveNewDistroProject } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveNewDistroProject } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { WslDistroRegistration } from '../../../wsl/discovery/wsl-distro-registry-id'
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
 import { beginWslMoveUndoRun, isWslMoveRunning } from '../orchestration/wsl-move-running-moves'

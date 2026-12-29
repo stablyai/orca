@@ -1,8 +1,8 @@
 import type { BigIntStats } from 'node:fs'
 import { chmod, lstat, readFile, stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import { whenSpawnWorkerReady } from '../../worker-thread-child-process/worker-thread-child-process'
 
 const SSSD_SOCKET = '/var/lib/sss/pipes/nss'

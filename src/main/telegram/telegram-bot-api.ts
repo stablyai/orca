@@ -2,6 +2,7 @@
 import {
   TelegramApiError,
   type TelegramBotFullInfo,
+  type TelegramChat,
   type TelegramChatMember,
   type TelegramChatType,
   type TelegramFile,
@@ -285,6 +286,16 @@ export class TelegramBotApiClient {
 
   downloadFile = (filePath: string, signal?: AbortSignal, maxBytes?: number): Promise<Uint8Array> =>
     this.transport.downloadFile(filePath, signal, maxBytes)
+
+  getChat = (chatId: number, signal?: AbortSignal): Promise<TelegramChat> =>
+    this.transport.callJson('getChat', { chat_id: chatId }, signal)
+
+  getChatMember = (
+    chatId: number,
+    userId: number,
+    signal?: AbortSignal
+  ): Promise<TelegramChatMember> =>
+    this.transport.callJson('getChatMember', { chat_id: chatId, user_id: userId }, signal)
 
   getChatAdministrators = (
     chatId: number | string,

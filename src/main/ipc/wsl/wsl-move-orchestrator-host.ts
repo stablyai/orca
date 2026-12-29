@@ -1,6 +1,6 @@
 /** The orchestrator's view of a distro's host: ready, or readied for an automatic step. */
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveHostReadiness } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { prepareWslMoveHost } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-host-readiness'
 import { wslHostAddRefusal } from '../../wsl/host-lifecycle/wsl-host-add-admission'
@@ -83,7 +83,7 @@ export function prepareWslMoveOrchestratorHost(
       // Re-checked here: a block learned after the step began must still stop the add.
       add: () =>
         wslHostsAcceptNewWork()
-          ? service.add({ distro, startIfStopped: false })
+          ? service.add({ distro, startIfStopped: false, noBoot: true })
           : Promise.resolve(wslHostAddRefusal('disabled', 'newWorkPaused'))
     },
     distro,

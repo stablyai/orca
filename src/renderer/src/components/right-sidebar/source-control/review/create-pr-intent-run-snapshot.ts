@@ -23,13 +23,13 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import type { SourceControlCreatePrIntentProbes } from './use-create-pr-intent-probes'
 import type { SourceControlBulkOperation } from '../commit/use-bulk-actions'
 
-type MemberMutation = 'fast-forward'
+type SnapshotMutation = 'fast-forward' | 'save'
 
 export type CreatePrIntentRunSnapshot = {
   abortIfStale: () => boolean
   readonly entries: GitStatusEntry[]
   memberProof?: MemberProof
-  refreshIntentSnapshot: (mutation?: MemberMutation) => Promise<boolean>
+  refreshIntentSnapshot: (mutation?: SnapshotMutation) => Promise<boolean>
   stageLatestIntentPaths: () => Promise<boolean>
   readonly upstreamStatus: SourceControlWorktreeContext['remoteStatus']
   wasAbortedByStaleTarget: () => boolean
@@ -71,7 +71,7 @@ export function createCreatePrIntentRunSnapshot({
     return true
   }
 
-  const refreshIntentSnapshot = async (mutation?: MemberMutation): Promise<boolean> => {
+  const refreshIntentSnapshot = async (mutation?: SnapshotMutation): Promise<boolean> => {
     const fastForward = mutation === 'fast-forward'
     const firstReview = firstRead ? memberProof : undefined
     const needsProofAfterUpdate =
@@ -119,6 +119,13 @@ export function createCreatePrIntentRunSnapshot({
     ) {
       throw memberReviewChangedError()
     }
+    if (mutation === 'save' && !listingIsCapped) {
+      const listed = new Set(latestStatusEntries.flatMap(({ path, oldPath }) => [path, oldPath]))
+      // A saved `.gitignore` can expose files the user never saw in the list.
+      if (refreshed.status.entries.some(({ path }) => !listed.has(path))) {
+        throw memberReviewChangedError()
+      }
+    }
     latestStatusEntries = refreshed.status.entries
     listingIsCapped = refreshed.status.didHitLimit === true
     latestUpstreamStatus = refreshed.upstreamStatus
@@ -133,7 +140,7 @@ export function createCreatePrIntentRunSnapshot({
     if (stagePaths.length === 0 && !listingIsCapped) {
       return true
     }
-    const operation = bulkOperation.begin(operationTarget.worktreeId)
+    const operation = bulkOperation.begin(operationTarget.worktreeId, 'stage')
     try {
       const context = operationGitContext(operationTarget)
       // A capped listing cannot name every change, so the host stages what it sees.

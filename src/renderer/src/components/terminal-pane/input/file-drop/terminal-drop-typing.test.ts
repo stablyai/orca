@@ -19,6 +19,7 @@ import type { ConnectPanePtySession } from '../../pty-connection/connect-pane-pt
 import { installTerminalInputActivity } from '../../pty-connection/input/terminal-input-activity'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { pasteTerminalPaneMenuClipboard } from '../paste/terminal-pane-menu-paste'
+import { getTerminalPaneSplitMountLeaseTabIds } from '../../layout/split/terminal-pane-split-request-routing'
 
 const TAB_ID = 'tab-1'
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
@@ -30,9 +31,10 @@ function openRemotePane() {
     getPtyId: () => 'remote:env-1@@pty-1',
     isConnected: () => true,
     getExecutionHostId: () => 'runtime:env-1',
-    sendInput: (data: string) => sent.push(data) > 0
+    getPtyIncarnationId: (): string | null => 'process-1',
+    sendInput: (data: string): boolean | Promise<boolean> => sent.push(data) > 0
   }
-  const drop = (name: string) => {
+  const drop = (...names: string[]) => {
     const upload = Promise.withResolvers<Staging>()
     mocks.stage.mockReturnValueOnce(upload.promise)
     const fakes = {
@@ -44,11 +46,16 @@ function openRemotePane() {
       pane
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drop only reads the pane and transport members faked above.
-    const delivered = captureNativeTerminalFileDrop(fakes as never)([`/Users/me/${name}`])
+    const delivered = captureNativeTerminalFileDrop(fakes as never)(
+      names.map((name) => `/Users/me/${name}`)
+    )
     return async () => {
-      const file = { sourcePath: `/Users/me/${name}`, hostPath: `/drops/${name}` }
+      const staged = names.map((name) => ({
+        sourcePath: `/Users/me/${name}`,
+        hostPath: `/drops/${name}`
+      }))
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drop only reads hostPath from staged files.
-      upload.resolve({ staged: [file], skipped: [], failed: [] } as never)
+      upload.resolve({ staged, skipped: [], failed: [] } as never)
       await delivered
     }
   }
@@ -138,6 +145,47 @@ it('never writes into a draft typed during the upload, even after a later drop p
     expect.any(String),
     expect.objectContaining({ description: '/drops/a.txt' })
   )
+})
+
+it('stops before the next path once the user types behind one held by a reconnect', async () => {
+  const { sent, drop, transport } = openRemotePane()
+  const reconnected = Promise.withResolvers<boolean>()
+  transport.sendInput = (data) => {
+    sent.push(data)
+    return reconnected.promise
+  }
+  const delivered = drop('a.txt', 'b.txt')()
+  await vi.waitFor(() => expect(sent).toEqual(['/drops/a.txt ']))
+  type()
+  reconnected.resolve(true)
+  await delivered
+  expect(sent).toEqual(['/drops/a.txt '])
+  expect(mocks.message).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ description: '/drops/b.txt' })
+  )
+})
+
+it('follows its process to a renamed PTY, never another process under the same name', async () => {
+  const renamed = openRemotePane()
+  const finishRenamed = renamed.drop('a.txt')
+  renamed.transport.getPtyId = () => 'remote:env-1@@pty-2'
+  await finishRenamed()
+  expect(renamed.sent).toEqual(['/drops/a.txt '])
+
+  const replaced = openRemotePane()
+  const finishReplaced = replaced.drop('b.txt')
+  replaced.transport.getPtyIncarnationId = () => 'process-2'
+  await finishReplaced()
+  expect(replaced.sent).toEqual([])
+})
+
+it('keeps a hidden pane mounted for its upload', async () => {
+  const { drop } = openRemotePane()
+  const finish = drop('a.txt')
+  expect([...getTerminalPaneSplitMountLeaseTabIds()]).toEqual([TAB_ID])
+  await finish()
+  expect([...getTerminalPaneSplitMountLeaseTabIds()]).toEqual([])
 })
 
 it('pastes overlapping screenshots, but never into a draft typed during the upload', async () => {

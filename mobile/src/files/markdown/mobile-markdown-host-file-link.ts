@@ -213,6 +213,7 @@ export async function resolveMobileMarkdownHostFileLink(
         worktree: `id:${params.worktreeId}`,
         pathText: request.requestPath,
         crossWorkspace: true,
+        forSave: false,
         ...(request.cwd ? { cwd: request.cwd } : {})
       },
       { timeoutMs: 10_000 }

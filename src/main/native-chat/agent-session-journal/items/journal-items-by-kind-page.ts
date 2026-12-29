@@ -3,7 +3,7 @@ import type Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalItemKindsSelection } from '../journal-reads'
 import { measureJournalStoredRow } from './journal-stored-output-rows'
 import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-stored-json-bounds'

@@ -1,13 +1,13 @@
 // An agent's waits: one that ends unrun says so as a card in the chat it would have run in (its
 // person's Home Chat when that is gone), and is deleted. One whose run started needs no card: its run row says so.
 // Either way, each item linking the wait records how it ended.
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { botAutomationFacts } from '../../../shared/bots/automations/bot-automation-rows'
+import type { Automation } from '#shared/automations/automation-definition'
+import { botAutomationFacts } from '#shared/bots/automations/bot-automation-rows'
 import {
   itemWaitEndedByRun,
   itemWaitFacts,
   type ItemWaitEnded
-} from '../../../shared/automations/item-wait-events'
+} from '#shared/automations/item-wait-events'
 import type { AutomationOnceEffects } from '../../automations/automation-trigger-runs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appendOrcaChatCard } from '../../runtime/orca-chat-card'
@@ -20,7 +20,8 @@ export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffe
   // Never fails the expiry it reports.
   const expiredCard = async (automation: Automation): Promise<void> => {
     const target = automation.bot
-    const bot = target && runtime.bots.list().find((entry) => entry.id === target.botId)
+    const bot =
+      target && runtime.parts.bots.records.list().find((entry) => entry.id === target.botId)
     if (!target || !bot) {
       return
     }

@@ -5,8 +5,8 @@ import {
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { sharedHostConnection } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { sharedHostConnection } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { fingerprintOrchestrationPeer } from '../../orchestration/federation/environment-transport'
 
 /** A digest of a paired server's persistent E2EE host key, safe to show the renderer or save. */

@@ -32,6 +32,8 @@ export const CONNECTOR_PATHS = {
   // PUT `…/default-bot` and `…/guilds/<id>/default-bot`; GET `…/guilds/<id>/people?q=`;
   // DELETE `…/guilds/<id>` disconnects.
   discord: '/v1/connector/discord',
+  // POST `${teams}/connect/redeem` ends the trip of a bot's `…/teams/setup`, which starts the making.
+  teams: '/v1/connector/teams',
   // GET lists pending access requests; POST `…/redeem` {v:1, token} opens one from
   // orca://bot/access-request?t=<token>; POST `…/<request id>/decision` {v:1, decision} closes one.
   accessRequests: '/v1/connector/access-requests',

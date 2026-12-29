@@ -178,6 +178,8 @@ export type BotItemWriteOutcome = {
   unchanged?: boolean
   /** It moved the item to Needs you. */
   asked?: true
+  /** What to tell the bot about the item it wrote on. */
+  advice?: { codes: string[]; tip: string }
 }
 
 const TEXT_LIMITS = {

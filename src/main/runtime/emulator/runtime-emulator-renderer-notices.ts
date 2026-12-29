@@ -1,6 +1,6 @@
 import type { EmulatorEndedSession } from '../../emulator/emulator-bridge'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
-import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
 import {
   sendEmulatorRendererFallback,
   type RuntimeEmulatorCommandHost

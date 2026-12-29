@@ -102,6 +102,7 @@ export function CombinedSearchResults({
         <div
           id={listboxId}
           role={listboxId ? 'listbox' : undefined}
+          data-focus-behavior="page"
           className="relative w-full"
           style={{ height: totalSize }}
         >

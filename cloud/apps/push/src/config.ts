@@ -35,10 +35,21 @@ const EnvSchema = z.object({
   ORCA_PUSH_FCM_PROJECT_ID: z.string().regex(/^[a-z0-9-]{4,64}$/),
   // How many proxies append to x-forwarded-for after the client. 0 is Cloud Run
   // alone; raise it to 1 when a load balancer fronts the service.
-  ORCA_PUSH_TRUSTED_PROXY_HOPS: z.coerce.number().int().nonnegative().max(8).default(0)
+  ORCA_PUSH_TRUSTED_PROXY_HOPS: z.coerce.number().int().nonnegative().max(8).default(0),
+  // Both or neither: the push edge (cloud/apps/push-edge) and the secret shared with it.
+  ORCA_PUSH_EDGE_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional()
+  ),
+  ORCA_PUSH_EDGE_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(32).optional()
+  )
 })
 
 export type ApnsCredentials = { keyPem: string; keyId: string; teamId: string }
+
+export type PushEdgeConfig = { origin: string; secret: string }
 
 export type PushConfig = {
   mode: 'active' | 'validation'
@@ -51,6 +62,7 @@ export type PushConfig = {
   apnsTopic: string
   fcmProjectId: string
   trustedProxyHops: number
+  edge?: PushEdgeConfig
 }
 
 function canonicalOrigin(value: string, name: string): string {
@@ -91,6 +103,17 @@ function readApnsCredentials(parsed: z.infer<typeof EnvSchema>): ApnsCredentials
   }
 }
 
+function readEdgeConfig(parsed: z.infer<typeof EnvSchema>): PushEdgeConfig | undefined {
+  const { ORCA_PUSH_EDGE_URL: origin, ORCA_PUSH_EDGE_SECRET: secret } = parsed
+  if (!origin && !secret) {
+    return undefined
+  }
+  if (!origin || !secret) {
+    throw new Error('ORCA_PUSH_EDGE_URL and ORCA_PUSH_EDGE_SECRET must be configured together')
+  }
+  return { origin: canonicalOrigin(origin, 'ORCA_PUSH_EDGE_URL'), secret }
+}
+
 export function loadPushConfig(env: NodeJS.ProcessEnv = process.env): PushConfig {
   const parsed = EnvSchema.parse(
     Object.fromEntries(
@@ -110,6 +133,7 @@ export function loadPushConfig(env: NodeJS.ProcessEnv = process.env): PushConfig
     apns: readApnsCredentials(parsed),
     apnsTopic: parsed.ORCA_PUSH_APNS_TOPIC,
     fcmProjectId: parsed.ORCA_PUSH_FCM_PROJECT_ID,
-    trustedProxyHops: parsed.ORCA_PUSH_TRUSTED_PROXY_HOPS
+    trustedProxyHops: parsed.ORCA_PUSH_TRUSTED_PROXY_HOPS,
+    edge: readEdgeConfig(parsed)
   }
 }

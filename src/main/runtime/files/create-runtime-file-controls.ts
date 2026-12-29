@@ -109,7 +109,7 @@ function createTabListFileOpen(
 ): TabListFileOpen {
   return new TabListFileOpen(
     {
-      getBots: () => host.store?.getBots?.() ?? [],
+      getBots: () => host.store?.getBots() ?? [],
       resolveWorkspace: (selector) => catalog.resolveWorkspaceSelector(selector),
       openInWindow: (selector, { relativePath, mode, oldPath }) =>
         mode === 'diff'

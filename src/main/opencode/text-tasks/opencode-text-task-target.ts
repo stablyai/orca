@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { acknowledgesOpenCodeV1Policy } from './opencode-text-task-policy'
 import type { OpenCodeTextTaskInput } from './opencode-text-task-input'
 import type { createOpenCodeTextTaskHttp } from './opencode-text-task-http'

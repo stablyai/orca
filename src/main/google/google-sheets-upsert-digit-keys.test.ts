@@ -26,9 +26,10 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
     if (text.startsWith("'")) {
       return text.slice(1)
     }
-    return /^[+-]?\d+(?:\.\d+)?(?:e\d+)?$/.test(text)
-      ? String(Number(Number(text).toPrecision(15)))
-      : text
+    if (/^[+-]?\d+e[+-]?\d+$/.test(text)) {
+      return Number(text).toExponential(2).toUpperCase()
+    }
+    return /^[+-]?\d+(?:\.\d+)?$/.test(text) ? String(Number(Number(text).toPrecision(15))) : text
   }
   const parsed = <T>(value: T | null): T => {
     if (value === null) {
@@ -72,7 +73,15 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
   }
 }
 
-it.each(['007', '1234567890123456789', 1234567890123456, '1.10', '+15551234567', '12345e7'])(
+it.each([
+  '007',
+  '1234567890123456789',
+  1234567890123456,
+  '1.10',
+  '+15551234567',
+  '12345e7',
+  '-1e-7'
+])(
   'updates one row on every run for the number-like key %s instead of adding duplicates',
   async (key) => {
     for (const plainText of [false, true]) {

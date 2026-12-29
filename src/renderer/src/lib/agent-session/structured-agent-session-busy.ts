@@ -15,13 +15,33 @@ import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/sessi
 import type { StructuredAgentSessionAdmission } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { structuredSessionBackgroundTasksHoldWork } from '../../../../shared/agent-session/view/structured-session-background-tasks-view'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionHistoryPage,
+  AgentSessionStatusSummary
+} from '../../../../shared/agent-session/agent-session-wire'
+import { structuredAgentSessionSendSwitchesAgent } from '#shared/agent-session/requests/structured-agent-session-send-delivery'
 
 function summaryBusy(summary: AgentSessionStatusSummary | null | undefined): boolean {
   return (
     summary?.status !== 'idle' ||
     summary.hostExecutionPhase === 'starting' ||
     agentChildWorkLiveness(summary.children ?? summary.backgroundTasks) !== null
+  )
+}
+
+/** An open worker task holds such a card, and the host then names no next message. */
+function holdsQueuedAgentSwitch(
+  cards: AgentSessionHistoryPage['queuedMessages'],
+  currentAgent: string | undefined
+): boolean {
+  return (
+    cards?.some(
+      (card) =>
+        card.state === 'waiting' &&
+        !card.paused &&
+        !card.queuePaused &&
+        structuredAgentSessionSendSwitchesAgent(card.targetAgent, currentAgent)
+    ) === true
   )
 }
 
@@ -87,6 +107,7 @@ function structuredAgentSessionBusyCheck(workspaceId: string, tab: Tab) {
       }
     )
     const page = result.page
+    const summary = getStructuredAgentSessionStatusFeed(target).getSnapshot().get(tab.entityId)
     if (
       !result.ok ||
       signal.aborted ||
@@ -94,6 +115,7 @@ function structuredAgentSessionBusyCheck(workspaceId: string, tab: Tab) {
       page.hasNewer ||
       structuredSessionBackgroundTasksHoldWork(page.backgroundTasks) ||
       page.nextQueuedMessageId != null ||
+      holdsQueuedAgentSwitch(page.queuedMessages, summary?.agent ?? tab.agentSessionAgent) ||
       page.latestTurn?.turn.state === 'running' ||
       page.latestTurn?.turn.state === 'unverifiable'
     ) {

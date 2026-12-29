@@ -221,6 +221,7 @@ async function requestWorktreeRemoval(
     {
       worktree: proof ? { selector, runtimeId: proof.runtimeId, receiptId } : selector,
       ...(proof ? { waitForBackgroundRemoval: true } : {}),
+      supportsManualBranchRetry: true,
       ...(effectiveHostId ? { hostId: effectiveHostId } : {}),
       force,
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,

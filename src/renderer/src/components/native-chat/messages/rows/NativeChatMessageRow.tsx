@@ -102,6 +102,8 @@ export type MessageRowProps = {
   inAutomationTurn?: boolean
   /** Its turn changed an item, posted or otherwise did something others see. */
   inActingTurn?: boolean
+  /** In a quiet turn Find brings back, whose reply draws as stored. */
+  quietTurnFound?: boolean
   /** In a turn: whether this row holds the response's actions (its last words, else its last images). */
   endsResponse?: boolean
   latestResponse?: boolean
@@ -159,7 +161,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   })
   const streamedMembers = useNativeChatWorkRunStreamed(workRun)
 
-  const { scrollToTop, returnToView } = useNativeChatRowNavigation(rowRef, onScrollMessageToTop)
+  const returnToView = useNativeChatRowNavigation(rowRef, onScrollMessageToTop)
 
   // Return after all hooks to preserve hook order when content disappears.
   if (run === undefined && !nativeChatRowRendersContent(blocks) && !isNativeChatOrcaCard(message)) {
@@ -386,13 +388,12 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
     )
   }
 
-  if (isReasoning && run === undefined) {
+  if (isReasoning && !run?.blocks.length) {
     return (
       <div ref={rowRef}>
         <NativeChatReasoningRow
-          message={message}
+          thoughts={workRun ?? [message]}
           turnIsWorking={activeTurnIsWorking}
-          markdown={markdown}
         />
       </div>
     )
@@ -400,13 +401,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
 
   return (
     <NativeChatWorkRunStreamedContext.Provider value={streamedMembers}>
-      <NativeChatAssistantMessageRow
-        props={props}
-        content={content}
-        run={run}
-        rowRef={rowRef}
-        scrollToTop={scrollToTop}
-      />
+      <NativeChatAssistantMessageRow props={props} content={content} run={run} rowRef={rowRef} />
     </NativeChatWorkRunStreamedContext.Provider>
   )
 }

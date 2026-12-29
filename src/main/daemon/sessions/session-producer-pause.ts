@@ -2,7 +2,7 @@ import type { SubprocessHandle } from './session-subprocess-handle'
 import {
   isUntypedTerminalInput,
   isTerminalPointerReportOnly
-} from '../../../shared/terminal/input/terminal-untyped-input'
+} from '#shared/terminal/input/terminal-untyped-input'
 
 /** 'input': typed input waited 2 s behind the pause; 'timeout': the 60 s no-progress deadline passed;
  *  'released': a detach, an attach or a failed termination, so the owner may pause afresh;

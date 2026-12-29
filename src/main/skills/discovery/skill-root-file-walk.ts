@@ -27,6 +27,8 @@ export type SkillFileWalkOptions = {
   stopAtSkillDirectories?: boolean
   /** Reject with SkillRootUnreadableError when the root fails to list for any reason but absence. */
   rejectUnreadableRoot?: boolean
+  /** Another path to a skill folder this walk already listed; its SKILL.md is not returned again. */
+  onRepeatedSkillFolder?: (dirPath: string, listedDirPath: string) => void
 }
 
 function entersDirectory(name: string, options: SkillFileWalkOptions): boolean {
@@ -75,7 +77,7 @@ export async function findSkillFiles(
   options: SkillFileWalkOptions = {}
 ): Promise<string[]> {
   const out: string[] = []
-  const visitedDirectoryPaths = new Set<string>()
+  const visitedDirectoryPaths = new Map<string, string>()
   const readAhead = createDirectoryReadAhead({
     signal,
     rejectUnreadableRoot: options.rejectUnreadableRoot,
@@ -86,11 +88,16 @@ export async function findSkillFiles(
     // Reject on abort; a cached truncated listing would falsely report skills removed.
     signal?.throwIfAborted()
     const { resolvedPath: resolvedDirPath, entries } = await readAhead.claim(dirPath, order)
-    if (resolvedDirPath === null || visitedDirectoryPaths.has(resolvedDirPath)) {
+    const listedDirPath =
+      resolvedDirPath === null ? undefined : visitedDirectoryPaths.get(resolvedDirPath)
+    if (resolvedDirPath === null || listedDirPath !== undefined) {
       readAhead.drop(dirPath)
+      if (listedDirPath !== undefined && entries && holdsSkillFile(entries)) {
+        options.onRepeatedSkillFolder?.(dirPath, listedDirPath)
+      }
       return
     }
-    visitedDirectoryPaths.add(resolvedDirPath)
+    visitedDirectoryPaths.set(resolvedDirPath, dirPath)
     if (!entries) {
       return
     }

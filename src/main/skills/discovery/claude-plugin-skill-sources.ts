@@ -2,8 +2,8 @@ import { basename, dirname, isAbsolute, join, relative, sep, type posix } from '
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
-import { parseJsonObject } from '../../../shared/workspace-setup/setup-script-import-parsers'
-import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
+import { parseJsonObject } from '#shared/workspace-setup/setup-script-import-parsers'
+import { skillSourceLabel } from '#shared/host-copy/host-copy'
 
 export type SkillDiscoveryPathApi = Pick<
   typeof posix,

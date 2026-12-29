@@ -1,6 +1,6 @@
 import { defineMethod } from '../../core'
-import { FileSearch } from '../../../../../shared/rpc-contract/filesystem/files-params'
-import { limitSearchResultToContentBudget } from '../../../../../shared/file-search/search-result-transport-budget'
+import { FileSearch } from '#shared/rpc-contract/filesystem/files-params'
+import { limitSearchResultToContentBudget } from '#shared/file-search/search-result-transport-budget'
 import { remoteFileContentBudget } from './files-remote-content-budget'
 import { claimMobileFileSearch } from './files-mobile-search-supersession'
 

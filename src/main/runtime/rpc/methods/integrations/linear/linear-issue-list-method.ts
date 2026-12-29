@@ -1,9 +1,6 @@
 import type { z } from 'zod'
 import { defineMethod } from '../../../core'
-import {
-  ListIssues,
-  McpListIssues
-} from '../../../../../../shared/rpc-contract/linear/linear-issue-list-params'
+import { ListIssues, McpListIssues } from '#shared/rpc-contract/linear/linear-issue-list-params'
 
 export const LINEAR_ISSUE_LIST_METHOD = defineMethod({
   name: 'linear.listIssues',

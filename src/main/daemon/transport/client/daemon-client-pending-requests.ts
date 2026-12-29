@@ -8,6 +8,7 @@ import {
   decodeDaemonResponseError
 } from '../../protocol/daemon-errors'
 import type { RpcResponse, RpcResponseError } from '../../protocol/daemon-rpc-contract'
+import { decodeDaemonConnectionError } from '../../protocol/daemon-connection-error'
 import { decodeProviderRelayError } from '../../protocol/provider-relay-error'
 
 import { addNodePtyRecoveryHint } from '../../pty-subprocess/node-pty-error-hints'
@@ -23,9 +24,11 @@ function responseFailure(response: RpcResponseError): Error {
   if (failure) {
     return terminalStartError(response.error, failure.cause, failure.incarnationId)
   }
-  const relayError = decodeProviderRelayError(response.error, response.relayErrorCode)
-  if (relayError) {
-    return relayError
+  const codedError =
+    decodeProviderRelayError(response.error, response.relayErrorCode) ??
+    decodeDaemonConnectionError(response.error, response.connectionErrorCode)
+  if (codedError) {
+    return codedError
   }
   const decoded = decodeDaemonResponseError(response.error)
   return decoded instanceof DaemonProtocolError

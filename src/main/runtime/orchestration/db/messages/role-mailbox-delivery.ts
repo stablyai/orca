@@ -12,7 +12,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { exposeDeliveryTimestamps, exposeMessageListTimestamps } from '../utc-timestamp'
 import { requireMailboxConsumer } from './mailbox-consumer'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
-import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import type { OrchestrationMessageSummary } from '#shared/orchestration/mailbox/orchestration-check-output'
 import { DELIVERY_COLUMN_LIST, MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import type { MailTaker } from './mail-taker'
 import {
@@ -48,7 +48,7 @@ export type MailboxDeliveryBatch = {
     runId: string
     dispatchId?: string
     deliveryId: string | null
-    messages: (object & { follow_up?: ReportFollowUpAction })[]
+    messages: OrchestrationMessageSummary[]
     count: number
     replayed: boolean
     deliveryAcknowledged?: boolean

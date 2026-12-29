@@ -14,7 +14,11 @@ type ConnectionDrop = { at: number; path: string; cause: string }
 function listConnectionDrops(entries: readonly ConnectionLogEntry[]): ConnectionDrop[] {
   const drops: ConnectionDrop[] = []
   let livePath: ConnectionLogEntry['path'] | null = null
-  for (const { code, path, relayCloseCode, ts, firstTs } of entries) {
+  for (const entry of entries) {
+    if (entry.verificationProbe) {
+      continue
+    }
+    const { code, path, relayCloseCode, ts, firstTs } = entry
     if (
       code === 'relay-connected' ||
       code === 'direct-adopted' ||

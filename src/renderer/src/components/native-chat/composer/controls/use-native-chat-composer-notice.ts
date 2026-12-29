@@ -65,7 +65,7 @@ export function useNativeChatComposerNotice(
   draft = ''
 ): {
   notices: readonly NativeChatComposerNotice[]
-  setNotice: (text: string | null, errorText?: string) => void
+  setNotice: (text: string | null, errorText?: string, mode?: 'if-empty') => void
 } {
   const [noticeState, setNoticeState] = useState<{
     scopeKey: string | undefined
@@ -73,11 +73,15 @@ export function useNativeChatComposerNotice(
   }>({ scopeKey, content: null })
   const notice = noticeState.scopeKey === scopeKey ? noticeState.content : null
   const setNotice = useCallback(
-    (text: string | null, errorText?: string) =>
-      setNoticeState({
-        scopeKey,
-        content: text === null ? null : { text, ...(errorText ? { errorText } : {}) }
-      }),
+    (text: string | null, errorText?: string, mode?: 'if-empty') =>
+      setNoticeState((current) =>
+        mode === 'if-empty' && current.scopeKey === scopeKey && current.content
+          ? current
+          : {
+              scopeKey,
+              content: text === null ? null : { text, ...(errorText ? { errorText } : {}) }
+            }
+      ),
     [scopeKey]
   )
   const notesNotice = useNativeChatNotesNotice(scopeKey)

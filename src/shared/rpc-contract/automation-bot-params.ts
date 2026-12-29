@@ -92,6 +92,13 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
             event: z.enum(AUTOMATION_EVENT_KINDS.lark)
           })
           .strict(),
+        z
+          .object({
+            ...EventTriggerFields,
+            source: z.literal('telegram'),
+            event: z.enum(AUTOMATION_EVENT_KINDS.telegram)
+          })
+          .strict(),
         // Checked on this host only; the store checks sizes and minutes.
         z
           .object({

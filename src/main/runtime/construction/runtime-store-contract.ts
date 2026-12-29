@@ -18,7 +18,7 @@ export type RuntimeStoreParts = {
   orcadStayedTabs?: Partial<StorePart<'orcadStayedTabs'>>
   layoutCommands?: Partial<StorePart<'layoutCommands'>>
   sparsePresets: StorePart<'sparsePresets'>
-  bots?: Partial<StorePart<'bots'>>
+  bots: StorePart<'bots'>
   metadata: StorePart<'metadata'>
   projects: StorePart<'projects'>
   mobileTabSelections?: Partial<StorePart<'mobileTabSelections'>>
@@ -124,12 +124,14 @@ export type RuntimeStore = {
   updateAutomation: Store['updateAutomation']
   updateAutomations: Store['updateAutomations']
   deleteAutomation: Store['deleteAutomation']
-  getBots?: Store['getBots']
-  getBotsIncludingPending?: Store['getBotsIncludingPending']
-  saveBot?: Store['saveBot']
-  removeBot?: Store['removeBot']
-  saveBotOfferDraft?: Store['saveBotOfferDraft']
+  getBots: Store['getBots']
+  getBotsIncludingPending: Store['getBotsIncludingPending']
+  saveBot: Store['saveBot']
+  removeBot: Store['removeBot']
+  saveBotOfferDraft: Store['saveBotOfferDraft']
   getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+    terminalEqualizeSplits?: boolean
+    terminalEqualizeSplitsNoticePending?: boolean
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -182,6 +184,7 @@ export type RuntimeStore = {
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
     theme?: GlobalSettings['theme']
+    agentDefaultSurface?: GlobalSettings['agentDefaultSurface']
     agentDefaultSurfaceChosen?: GlobalSettings['agentDefaultSurfaceChosen']
     nativeChatProviders?: GlobalSettings['nativeChatProviders']
     antigravityChatAuth?: GlobalSettings['antigravityChatAuth']
@@ -210,6 +213,9 @@ export type RuntimeStore = {
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
     nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
     botFollowUps?: GlobalSettings['botFollowUps']
+    botCodeWork?: GlobalSettings['botCodeWork']
+    botQuestions?: GlobalSettings['botQuestions']
+    botWorkIntro?: GlobalSettings['botWorkIntro']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']

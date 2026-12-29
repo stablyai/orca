@@ -18,7 +18,8 @@ import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-con
 
 type CloudRule = AutomationCloudEventTrigger | AutomationWebhookTrigger
 
-type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
+/** `account`: the Orca account whose cloud delivered it. */
+export type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }> & { account?: string }
 
 // Names are only for showing a rule here; the cloud matches by refs and ids.
 function withoutNames(trigger: CloudRule): CloudRule {
@@ -93,7 +94,7 @@ export function triggerRunEvent(
   automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[],
   bots: readonly Pick<Bot, 'id'>[],
   delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
-    Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
+    Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner' | 'account'>>
 ): AutomationRunEvent | null {
   // The PR's head is not part of the run's event.
   const { actorId, fromOwner, onOwnerMessage, webhook, pr: _head, ...event } = delivery.event
@@ -127,7 +128,7 @@ export function triggerRunEvent(
     ...(trigger.source === 'webhook' ? {} : { actorId, ...(fromOwner ? { fromOwner } : {}) })
   }
   // Only a conversation the cloud bound to the event's thread is one a run may answer in.
-  const { conversation, owner } = delivery
+  const { conversation, owner, account } = delivery
   if (
     trigger.source === 'webhook' ||
     !delivery.inThread ||
@@ -138,6 +139,7 @@ export function triggerRunEvent(
   return {
     ...run,
     conversation: { source: trigger.source, externalId: conversation.externalId },
+    ...(account ? { account } : {}),
     ...(owner?.conversation.source === trigger.source
       ? {
           threadOwner: {
