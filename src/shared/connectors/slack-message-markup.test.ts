@@ -193,9 +193,10 @@ describe('slackMarkupShownText', () => {
 })
 
 describe('Teams tags', () => {
-  const [ada, bo, cy] = ['1', '2', '3'].map(
-    (digit) => `${digit.repeat(8)}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
-  ) as [string, string, string]
+  const id = (digit: string) => `${digit.repeat(8)}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
+  const ada = id('1')
+  const bo = id('2')
+  const cy = id('3')
   const asked = (source: 'teams' | 'slack', name?: string) => {
     const asker: ConnectorAsker = {
       userId: ada,

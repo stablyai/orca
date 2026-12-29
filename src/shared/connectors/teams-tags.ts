@@ -32,8 +32,11 @@ export function teamsNamesOf(asker: TeamsAsker | undefined): readonly [string, s
     return null
   }
   const name = shownConnectorName(asker.name)
-  const people = asker.people ?? []
-  return name ? [...people, [asker.userId, name]] : people
+  const people = new Map(asker.people)
+  if (name && !people.has(asker.userId)) {
+    people.set(asker.userId, name)
+  }
+  return [...people]
 }
 
 /** An answer's Teams tags as names, for a preview or a notification. Only for a chat Teams asked in:
