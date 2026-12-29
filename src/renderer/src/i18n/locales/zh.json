@@ -2433,22 +2433,6 @@
           "terminal": "终端"
         }
       },
-      "animationOffload": {
-        "copy": "加载图标和脉冲动画会继续播放，无需为每一帧唤醒整个窗口。这样可在智能体工作时降低 CPU 占用和耗电量。重启后生效。",
-        "killSwitched": "由于已知问题，Orca 已为所有用户暂停此功能。",
-        "paused": "因图形进程反复崩溃，已在此版本中自动暂停。关闭后重新开启即可重试。",
-        "active": "已在当前会话中生效。",
-        "restartBanner": "重启 Orca 以应用更改。",
-        "restartNow": "立即重启",
-        "title": "原生动画",
-        "description": "降低加载图标和其他加载动画的 CPU 占用和耗电量。",
-        "kw": {
-          "spinner": "转圈",
-          "animation": "动画",
-          "battery": "电池",
-          "cpu": "CPU"
-        }
-      },
       "unifiedSidebar": {
         "title": "统一侧边栏",
         "description": "对话和工作区共用一个侧边栏列表，“新建”会打开起始页而不是创建对话框。替代“对话”分组。对话历史保留在此电脑上。",
@@ -3512,6 +3496,7 @@
         "provisioningVm": "正在预配虚拟机…",
         "settingUpWorkspace": "正在设置工作区…",
         "preparingWorkspace": "正在准备工作区…",
+        "creatingNewWorkspace": "正在创建新工作区",
         "creatingWorktree": "正在创建工作树…",
         "fetchingBaseBranch": "正在获取基础分支…",
         "checkingVmEnvironment": "正在检查虚拟机环境…",
@@ -3839,7 +3824,8 @@
           "branch": "原为 {{branch}}",
           "mr": "原为 MR !{{number}}",
           "pr": "原为 PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "设置脚本或其运行设置已在其他地方更改，请检查后重新创建"
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "无法上传拖放的文件",
@@ -24449,7 +24435,10 @@
         "updateHostToSwitchAgents": "切换智能体需要 {{host}} 更新到更高版本",
         "hostOff": "{{host}} 暂不支持切换智能体",
         "serverOff": "此服务器暂不支持切换智能体",
-        "hostUnreachable": "无法连接 {{host}}，暂时无法切换智能体"
+        "hostUnreachable": "无法连接 {{host}}，暂时无法切换智能体",
+        "clearUnconfirmed": "Orca 无法确认是否已取消待处理的智能体切换，请查看聊天",
+        "clearFailed": "未能取消待处理的智能体切换",
+        "saveFailed": "无法保存智能体切换，请重试"
       },
       "sharedHeld": {
         "waiting": "正在等待 {{owner}} 的电脑",
@@ -30102,11 +30091,6 @@
       "title": "以安全图形模式重新启动 Orca？",
       "message": "Orca 的图形进程反复崩溃",
       "detail": "安全图形模式会为此 Orca 版本停用硬件加速和 WebGL。终端和 3D 内容的渲染可能会变慢。选择“继续运行”不会更改图形设置"
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "重启",
-      "title": "关闭原生动画并重新启动 Orca？",
-      "detail": "原生动画是实验性功能，可能是导致崩溃的原因。从下次启动起，原生动画会保持关闭，直到 Orca 更新或你在“设置”中重新开启。"
     }
   },
   "profileState": {

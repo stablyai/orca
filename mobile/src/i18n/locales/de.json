@@ -2481,6 +2481,9 @@
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
+      "reasoning": "Denkprozess",
+      "thought": "Nachgedacht",
+      "thoughtForDuration": "{{duration}} nachgedacht",
       "botRuns": {
         "today": "Heute",
         "yesterday": "Gestern",

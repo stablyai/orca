@@ -1,5 +1,5 @@
 import { createRef, useId, useMemo, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { ArrowUp, LoaderCircle } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -37,6 +37,7 @@ import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { ContactPicture, useStartPageContactChoices } from './start-page-contact-choices'
 import { StartPageNotices } from './StartPageNotices'
+import { MovableElementSlot, useMovableElement } from './MovableElementSlot'
 import { StartPageAddButton } from './StartPageAddButton'
 import { useStartPageSourceMenu } from './use-start-page-source-menu'
 import './start-page.css'
@@ -205,7 +206,9 @@ export function StartPageComposer({
     }
   })
   const [stepEffortRef] = useState(() => createRef<StepEffort>())
-  const agentPicker = (
+  const pickerElement = useMovableElement()
+  const agentPicker = <MovableElementSlot element={pickerElement} />
+  const agentPickerContent = createPortal(
     <div
       // As a block the picker's inline button would hang on a text baseline.
       className="flex min-w-0 items-center text-chat-foreground-faint [&>div]:flex [&>div]:min-w-0"
@@ -222,7 +225,8 @@ export function StartPageComposer({
         contacts={contactChoices}
         contact={picture}
       />
-    </div>
+    </div>,
+    pickerElement
   )
   const canFindSources =
     source !== null && smartNameSelection === null && !props.selectedRepoRequiresConnection
@@ -281,6 +285,7 @@ export function StartPageComposer({
         onKeyDownCapture={sources.onKeyDownCapture}
         className="@container rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs"
       >
+        {agentPickerContent}
         {showsName ? (
           <div
             ref={nameRow}
