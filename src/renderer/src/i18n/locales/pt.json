@@ -664,7 +664,7 @@
     },
     "revealCurrent": {
       "label": "Mostrar atual",
-      "projectsHidden": "Mostrar Projetos para exibir este espaço de trabalho",
+      "projectsHidden": "Mostrar {{section}} para exibir este espaço de trabalho",
       "noWorkspace": "Nada está aberto",
       "fullPageView": "Esta página não tem linha na barra lateral",
       "archived": "Espaços de trabalho arquivados não aparecem na barra lateral",
@@ -1014,7 +1014,23 @@
       "filter": "Filtro",
       "doneThreads": "Threads marcadas como concluídas",
       "plainTerminals": "Terminais simples",
-      "closedThreads": "Threads fechadas"
+      "closedThreads": "Threads fechadas",
+      "intro": {
+        "title": "Comece em qualquer lugar, acompanhe em Threads",
+        "body": "Digite uma tarefa e escolha onde executá-la. A nova visualização de Threads lista os chats de todos os seus espaços de trabalho.",
+        "task": "Corrigir o bug do checkout",
+        "workspace": "checkout-fix",
+        "otherTask": "Mostrar a quantidade do carrinho",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "Novo: visualização de Threads",
+        "threadsBody": "Todos os seus chats em uma só lista.",
+        "seeThreads": "Mostrar threads",
+        "backTitle": "Volte quando quiser",
+        "settingPath": "Configurações › Experimental › Barra lateral unificada",
+        "close": "Fechar",
+        "failed": "Não foi possível salvar a nova barra lateral. Tente novamente.",
+        "laterTitle": "Experimente Threads quando quiser"
+      }
     }
   },
   "tray": {
@@ -2674,8 +2690,8 @@
       "open": "Configurações da barra lateral",
       "intro": {
         "title": "Deixe a barra lateral do seu jeito",
-        "body": "Mostre apenas as seções que você usa: Projetos, Bots ou a nova visualização de Threads.",
-        "bodyWithoutThreads": "Mostre apenas as seções que você usa: Projetos ou Bots.",
+        "body": "Mostre apenas as seções que você usa. Experimente a nova visualização de Threads.",
+        "bodyWithoutThreads": "Mostre apenas as seções que você usa.",
         "notNow": "Agora não",
         "preview": "Experimentar",
         "previewTitle": "Escolha suas seções",
@@ -3928,7 +3944,12 @@
       "signInFailedDetail": "O navegador abriu o console mesmo assim. Entre lá para continuar."
     },
     "mobile": {
-      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN."
+      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN.",
+      "viewsBanner": {
+        "title": "Threads chega em breve ao app móvel",
+        "body": "Espaços de Trabalho e Bots já funcionam no app móvel. Threads chega na próxima atualização.",
+        "eta": "Previsão: {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "O Uso do Computador foi desativado pela sua equipe."
@@ -13873,7 +13894,6 @@
             "panel": {
               "content": {
                 "755be805f6": "Nenhum comentário",
-                "751f7c6e5c": "Mostrando os primeiros 100 comentários por origem",
                 "94557d68e2": "Comentários",
                 "3fff651d32": "Adicionar um comentário de PR",
                 "ea9fd5ed6a": "Iniciar conversa...",
@@ -13888,7 +13908,6 @@
                 "d3923d18fe": "Ir para o comentário",
                 "1abb17aac9": "Mais",
                 "74c6885b8a": "Mais ações de comentário",
-                "cbcc4ab3db": "Mostrando as primeiras 100 verificações",
                 "0dca6bfab5": "Abrir detalhes da verificação",
                 "991f50c7e4": "Nenhuma verificação configurada",
                 "checksUnresolvedStripHint": "Estas verificações terminaram sem um veredito de aprovação ou falha.",
@@ -28526,6 +28545,18 @@
           "body": "Use a aba na borda da barra para ativar ou desativar a ocultação automática. Depois do tour, aponte para a borda esquerda da janela para mostrar a barra oculta.",
           "action": "Concluído"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Escolha a visualização da barra lateral",
+          "threads": "Lista simples de agentes",
+          "workspaces": "Agentes agrupados por worktree do git",
+          "example": "Exemplo",
+          "exampleRedirectTask": "Corrigir o loop de redirecionamento",
+          "exampleTestsTask": "Adicionar testes de login",
+          "exampleThemeTask": "Atualizar as cores do tema",
+          "done": "Concluir"
+        }
       }
     },
     "orchestrationCrew": {
@@ -31265,6 +31296,9 @@
       "processRunning": "Pare o programa (por exemplo, um servidor de desenvolvimento ou editor) e verifique novamente.",
       "agentNotResumable": "Saia do agente no terminal dele e verifique novamente.",
       "unverifiable": "Aguarde um momento e verifique novamente. Nada é interrompido para que a movimentação aconteça.",
+      "closeTerminal": "Feche este terminal e verifique novamente.",
+      "closeTerminals": "Feche estes terminais e verifique novamente.",
+      "endTerminalsNoTab": "Abra o Gerenciador de Recursos na barra de status, encerre os terminais destes projetos que não têm aba e verifique novamente.",
       "wait": "Aguarde até que termine e verifique novamente.",
       "scrollbackTooLarge": "Limpe a saída desses terminais e verifique novamente."
     },
@@ -37716,6 +37750,7 @@
     "openElsewhere": "Este espaço de trabalho está aberto em outra janela. Inicie a thread nela.",
     "loading": "Aguarde o carregamento das configurações e tente novamente.",
     "host": "Threads sem projeto não estão disponíveis neste host. Comece em um espaço de trabalho aberto.",
+    "hostPending": "Aguarde o Orca verificar este host e tente novamente.",
     "homeError": "Não foi possível iniciar uma thread sem projeto.",
     "noAgent": "Para iniciar uma thread, escolha um agente padrão disponível nas Configurações.",
     "moved": "O host do espaço de trabalho mudou. Tente novamente.",
@@ -37728,6 +37763,29 @@
     "status": "Indicador de status",
     "limited": "Limitado",
     "unconfirmed": "Não confirmado",
+    "snooze": {
+      "until": "Adiar até",
+      "time": "Horário",
+      "pickLater": "Escolha um horário posterior",
+      "untilTime": "Adiar até {{time}}",
+      "action": "Adiar thread",
+      "menu": "Adiar",
+      "pick": "Escolher horário…",
+      "forHours_one": "{{count}} hora",
+      "forHours_other": "{{count}} horas",
+      "forHours_many": "{{count}} horas",
+      "tomorrow": "Amanhã",
+      "nextWeek": "Próxima semana",
+      "now": "agora",
+      "inMinutes": "em {{minutes}} min",
+      "inHours": "em {{hours}} h",
+      "inDays": "em {{days}} d",
+      "wake": "Reativar thread",
+      "woke": "Reativada",
+      "section": "Adiadas",
+      "wokeFrom": "Reativada após adiamento",
+      "quarterHour": "15 minutos"
+    },
     "newChat": "Novo chat",
     "options": "Opções de threads",
     "optionsActiveFilters_one": "Opções de threads ({{count}} filtro ativo)",
@@ -38008,6 +38066,10 @@
     "showClosedIssues": "Mostrar issues fechadas",
     "showClosedPullRequests": "Mostrar mesclados e fechados",
     "noTypedSources": "Nenhuma issue ou pull request ainda",
+    "hostNeedsProject": "Precisa de um projeto",
+    "hostChanged": "Este host mudou. Escolha um host novamente antes de enviar.",
+    "chooseDraftHost": "Escolha um host para este rascunho antes de enviar.",
+    "hostUnavailable": "Este host não está disponível. Escolha outro host.",
     "hostUpdate": {
       "updateAndSend": "Atualizar e enviar",
       "updateAndStart": "Atualizar e iniciar",
@@ -38057,6 +38119,9 @@
     "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
-    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host."
+    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
+    "menuItem": "Mover para Espaço de Trabalho…",
+    "title": "Mover Aba para Espaço de Trabalho",
+    "description": "Escolha um espaço de trabalho do mesmo host."
   }
 }
