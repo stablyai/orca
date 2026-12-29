@@ -271,6 +271,116 @@ describe('cgroup v1 container sampling', () => {
     })
   })
 
+  it.each([
+    '/kubepods/pod1234/0123456789abcdef',
+    '/kubepods/burstable/pod1234/0123456789abcdef',
+    '/kubepods.slice/kubepods-pod1234_5678.slice/0123456789abcdef',
+    '/kubepods.slice/kubepods-guaranteed.slice',
+    '/kubepods/burstable'
+  ])(
+    'fails closed for marked private v1 mounts at / when PID 1 sits in unverified kubepods path %s',
+    async (pid1Path) => {
+      const files = {
+        '/proc/1/cgroup': `7:cpu,cpuacct:${pid1Path}\n3:cpuset:${pid1Path}\n`,
+        '/proc/1/environ': 'container=oci\0',
+        '/proc/1/ns/cgroup': 'cgroup:[4026532213]\n',
+        '/proc/self/ns/cgroup': 'cgroup:[4026532213]\n',
+        '/proc/self/mountinfo': v1Mountinfo,
+        [`${ROOT}/cpu,cpuacct/cpuacct.usage`]: '1000000000\n',
+        [`${ROOT}/cpu,cpuacct/cpu.cfs_quota_us`]: '200000\n',
+        [`${ROOT}/cpu,cpuacct/cpu.cfs_period_us`]: '100000\n',
+        [`${ROOT}/cpuset/cpuset.effective_cpus`]: '0-3\n'
+      }
+      const after = {
+        ...files,
+        [`${ROOT}/cpu,cpuacct/cpuacct.usage`]: '1500000000\n'
+      }
+      expect(await sampleWith(files, after)).toEqual({
+        containerCpuUsagePercent: null,
+        containerCpuLimitCores: null,
+        containerCpuLimitBasis: 'unavailable'
+      })
+    }
+  )
+
+  it.each([
+    '/kubepods/pod1234/docker-abc.scope',
+    '/kubepods/burstable/pod1234/docker-abc.scope',
+    '/kubepods.slice/kubepods-pod1234_5678.slice/cri-containerd-abcdef.scope',
+    '/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1.slice/cri-containerd-abcdef.scope'
+  ])(
+    'measures recognized v1 Kubernetes container leaf %s for active and idle zero',
+    async (leaf) => {
+      const files = {
+        '/proc/1/cgroup': `7:cpu,cpuacct:${leaf}\n3:cpuset:${leaf}\n`,
+        '/proc/1/environ': 'container=oci\0',
+        '/proc/1/ns/cgroup': 'cgroup:[4026532213]\n',
+        '/proc/self/ns/cgroup': 'cgroup:[4026532213]\n',
+        '/proc/self/mountinfo': v1Mountinfo,
+        [`${ROOT}/cpu,cpuacct${leaf}/cpuacct.usage`]: '1000000000\n',
+        [`${ROOT}/cpu,cpuacct${leaf}/cpu.cfs_quota_us`]: '200000\n',
+        [`${ROOT}/cpu,cpuacct${leaf}/cpu.cfs_period_us`]: '100000\n',
+        [`${ROOT}/cpuset${leaf}/cpuset.effective_cpus`]: '0-3\n'
+      }
+      const activeAfter = {
+        ...files,
+        [`${ROOT}/cpu,cpuacct${leaf}/cpuacct.usage`]: '1500000000\n'
+      }
+      expect(await sampleWith(files, activeAfter)).toEqual({
+        containerCpuUsagePercent: 25,
+        containerCpuLimitCores: 2,
+        containerCpuLimitBasis: 'cgroup-v1-quota'
+      })
+      expect(await sampleWith(files, files)).toEqual({
+        containerCpuUsagePercent: 0,
+        containerCpuLimitCores: 2,
+        containerCpuLimitBasis: 'cgroup-v1-quota'
+      })
+    }
+  )
+
+  it('keeps Podman and LXC v1 guests working with root and runtime boundary paths', async () => {
+    const podmanRoot = {
+      '/proc/1/cgroup': '7:cpu,cpuacct:/\n3:cpuset:/\n',
+      '/proc/1/environ': 'container=podman\0',
+      '/proc/1/ns/cgroup': 'cgroup:[4026532213]\n',
+      '/proc/self/ns/cgroup': 'cgroup:[4026532213]\n',
+      '/proc/self/mountinfo': v1Mountinfo,
+      [`${ROOT}/cpu,cpuacct/cpuacct.usage`]: '1000000000\n',
+      [`${ROOT}/cpu,cpuacct/cpu.cfs_quota_us`]: '200000\n',
+      [`${ROOT}/cpu,cpuacct/cpu.cfs_period_us`]: '100000\n',
+      [`${ROOT}/cpuset/cpuset.effective_cpus`]: '0-3\n'
+    }
+    const podmanAfter = {
+      ...podmanRoot,
+      [`${ROOT}/cpu,cpuacct/cpuacct.usage`]: '1500000000\n'
+    }
+    expect(await sampleWith(podmanRoot, podmanAfter)).toEqual({
+      containerCpuUsagePercent: 25,
+      containerCpuLimitCores: 2,
+      containerCpuLimitBasis: 'cgroup-v1-quota'
+    })
+
+    const lxcBoundary = {
+      '/proc/1/cgroup': '7:cpu,cpuacct:/lxc/demo\n3:cpuset:/lxc/demo\n',
+      '/proc/1/environ': 'PATH=/usr/bin\0',
+      '/proc/self/mountinfo': v1Mountinfo,
+      [`${ROOT}/cpu,cpuacct/lxc/demo/cpuacct.usage`]: '1000000000\n',
+      [`${ROOT}/cpu,cpuacct/lxc/demo/cpu.cfs_quota_us`]: '200000\n',
+      [`${ROOT}/cpu,cpuacct/lxc/demo/cpu.cfs_period_us`]: '100000\n',
+      [`${ROOT}/cpuset/lxc/demo/cpuset.effective_cpus`]: '0-3\n'
+    }
+    const lxcAfter = {
+      ...lxcBoundary,
+      [`${ROOT}/cpu,cpuacct/lxc/demo/cpuacct.usage`]: '1500000000\n'
+    }
+    expect(await sampleWith(lxcBoundary, lxcAfter)).toEqual({
+      containerCpuUsagePercent: 25,
+      containerCpuLimitCores: 2,
+      containerCpuLimitBasis: 'cgroup-v1-quota'
+    })
+  })
+
   it('fails closed instead of inflating usage when the final v1 counter read is slow', async () => {
     // Constant 25% of 2 cores over a 100ms window. A late end read returns a counter that
     // covers more wall time than the timestamp taken before it (100ms late would read 50%).

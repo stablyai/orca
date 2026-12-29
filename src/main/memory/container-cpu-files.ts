@@ -312,6 +312,10 @@ async function detectV2Scope(
     const guestRoot = mountRelativePath(mount, boundary)
     return guestRoot === null ? { kind: 'unknown' } : { kind: 'v2', guestRoot, mount }
   }
+  if (pid1Path !== undefined && hasKubepodsSegment(pid1Path)) {
+    // Unrecognized kubepods path with no verified container leaf: fail closed before fallbacks.
+    return { kind: 'unknown' }
+  }
   // A non-root mount root is gated by the same rules as PID 1: aggregates fail closed, verified
   // container boundaries are guest roots, bare slices need a marked private namespace.
   if (mount.root !== '/') {
@@ -360,6 +364,10 @@ function resolveV1Controller(
   }
   if (boundary !== null) {
     return { path: boundary, mount }
+  }
+  if (hasKubepodsSegment(path)) {
+    // Unrecognized kubepods path with no verified container leaf: fail closed before fallbacks.
+    return { kind: 'unknown' }
   }
   // A non-root mount root is classified BEFORE any "PID 1 at /" shortcut: a marked private
   // namespace never licenses an aggregate/slice mount root (e.g. /kubepods/burstable).

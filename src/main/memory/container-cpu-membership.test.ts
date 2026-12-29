@@ -53,8 +53,12 @@ function nonRootGuest(overrides: Files = {}): Files {
   }
 }
 
-/** Runs a 1s window in which `usageDir` burns 0.5 core-seconds (25% of the 2-core quota). */
-async function measure(files: Files, usageDir = ROOT): Promise<ContainerCpuSample | undefined> {
+/** Runs a 1s window in which `usageDir` burns `usageUsec` µs (default 500000 = 25% of 2 cores). */
+async function measure(
+  files: Files,
+  usageDir = ROOT,
+  usageUsec = 500_000
+): Promise<ContainerCpuSample | undefined> {
   let finishing = false
   const read = (filePath: string): string => {
     const content = files[filePath]
@@ -64,7 +68,7 @@ async function measure(files: Files, usageDir = ROOT): Promise<ContainerCpuSampl
     if (content === undefined) {
       throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
     }
-    return finishing && filePath === `${usageDir}/cpu.stat` ? 'usage_usec 500000\n' : content
+    return finishing && filePath === `${usageDir}/cpu.stat` ? `usage_usec ${usageUsec}\n` : content
   }
   const deps: ContainerCpuDeps = {
     platform: 'linux',
@@ -186,5 +190,106 @@ describe('Kubernetes Guaranteed QoS pods', () => {
       ...cgroupDir(`${ROOT}${LEAF}`)
     })
     expect(await measure(files, `${ROOT}${LEAF}`)).toEqual(QUARTER_OF_TWO_CORES)
+  })
+
+  it.each([
+    '/kubepods/pod1234/0123456789abcdef',
+    '/kubepods/burstable/pod1234/0123456789abcdef',
+    `${POD}/0123456789abcdef`,
+    '/kubepods.slice/kubepods-guaranteed.slice',
+    '/kubepods/burstable'
+  ])(
+    'fails closed for marked private v2 mount at / when PID 1 sits in unverified kubepods path %s',
+    async (pid1Path) => {
+      const files = nonRootGuest({
+        '/proc/1/cgroup': `0::${pid1Path}\n`,
+        '/proc/1/environ': 'container=oci\0',
+        '/proc/1/ns/cgroup': PRIVATE_NS,
+        '/proc/self/ns/cgroup': PRIVATE_NS,
+        '/proc/self/mountinfo': mountedAt('/')
+      })
+      expect(await measure(files)).toEqual(UNAVAILABLE)
+    }
+  )
+
+  it('fails closed when PID 1 sits in an unverified kubepods path under a slice mount', async () => {
+    const sliceMount = nonRootGuest({
+      '/proc/1/cgroup': '0::/kubepods/pod1234/0123456789abcdef\n',
+      '/proc/1/environ': 'container=oci\0',
+      '/proc/1/ns/cgroup': PRIVATE_NS,
+      '/proc/self/ns/cgroup': PRIVATE_NS,
+      '/proc/self/mountinfo': mountedAt('/system.slice')
+    })
+    expect(await measure(sliceMount)).toEqual(UNAVAILABLE)
+  })
+
+  it('fails closed when PID 1 sits in an unverified kubepods path under the host namespace', async () => {
+    const hostNs = nonRootGuest({
+      '/proc/1/cgroup': '0::/kubepods/pod1234/0123456789abcdef\n',
+      '/proc/1/environ': 'PATH=/usr/bin\0',
+      '/proc/1/ns/cgroup': INIT_NS,
+      '/proc/self/ns/cgroup': INIT_NS,
+      '/proc/self/mountinfo': mountedAt('/')
+    })
+    expect(await measure(hostNs)).toEqual(UNAVAILABLE)
+  })
+
+  it.each<[string, string[]]>([
+    ['/kubepods/pod1234/docker-abc.scope', ['/kubepods', '/kubepods/pod1234']],
+    [
+      '/kubepods/burstable/pod1234/docker-abc.scope',
+      ['/kubepods', '/kubepods/burstable', '/kubepods/burstable/pod1234']
+    ],
+    [LEAF, ['/kubepods.slice', POD]],
+    [
+      '/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1.slice/cri-containerd-abcdef.scope',
+      [
+        '/kubepods.slice',
+        '/kubepods.slice/kubepods-burstable.slice',
+        '/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1.slice'
+      ]
+    ]
+  ])(
+    'measures recognized v2 Kubernetes leaf %s for active usage and idle zero',
+    async (leaf, ancestors) => {
+      const ancestorMax: Files = {}
+      for (const ancestor of ancestors) {
+        ancestorMax[`${ROOT}${ancestor}/cpu.max`] = 'max 100000\n'
+      }
+      const files = nonRootGuest({
+        '/proc/1/cgroup': `0::${leaf}\n`,
+        '/proc/1/environ': 'container=oci\0',
+        '/proc/1/ns/cgroup': PRIVATE_NS,
+        '/proc/self/ns/cgroup': PRIVATE_NS,
+        '/proc/self/mountinfo': mountedAt('/'),
+        ...ancestorMax,
+        ...cgroupDir(`${ROOT}${leaf}`)
+      })
+      expect(await measure(files, `${ROOT}${leaf}`, 500_000)).toEqual(QUARTER_OF_TWO_CORES)
+      expect(await measure(files, `${ROOT}${leaf}`, 0)).toEqual({
+        containerCpuUsagePercent: 0,
+        containerCpuLimitCores: 2,
+        containerCpuLimitBasis: 'cgroup-v2-quota'
+      })
+    }
+  )
+
+  it('preserves Podman systemd /init.scope and LXC/Podman runtime boundary measurement', async () => {
+    const podmanInitScope = nonRootGuest({
+      '/proc/1/cgroup': '0::/init.scope\n',
+      '/run/.containerenv': ''
+    })
+    expect(await measure(podmanInitScope)).toEqual(QUARTER_OF_TWO_CORES)
+
+    const podmanScopeLeaf = '/machine.slice/libpod-abcdef123456.scope'
+    const podmanHostNs = nonRootGuest({
+      '/proc/1/cgroup': `0::${podmanScopeLeaf}/init.scope\n`,
+      '/proc/1/environ': 'PATH=/usr/bin\0',
+      '/proc/1/ns/cgroup': INIT_NS,
+      '/proc/self/ns/cgroup': INIT_NS,
+      [`${ROOT}/machine.slice/cpu.max`]: 'max 100000\n',
+      ...cgroupDir(`${ROOT}${podmanScopeLeaf}`)
+    })
+    expect(await measure(podmanHostNs, `${ROOT}${podmanScopeLeaf}`)).toEqual(QUARTER_OF_TWO_CORES)
   })
 })
