@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 
@@ -26,14 +27,12 @@ export function listWorkingTreeFiles(root, pathspecs) {
   return listFiles(root, [...untrackedToo, ...pathspecs])
 }
 
-/** Tracked files with their text; one deleted in the working tree is skipped. */
+// The readers below take new files too. Without them, an unstaged rename looks like a deleted file, and a check
+// would advise dropping the old path from a list without saying that the new path is missing from it.
+
+/** Files with their text; one deleted in the working tree is skipped. */
 export function readTrackedSources(root, pathspecs, include) {
   return new Map(trackedSourceEntries(root, pathspecs, include))
-}
-
-function trackedPaths(root, pathspecs, include) {
-  // An unmerged path appears once per index stage, but has one working-tree version.
-  return new Set(listTrackedFiles(root, pathspecs).filter(include))
 }
 
 /** Stream repeat passes only when every file is in the snapshot. Otherwise hold one working-tree read. */
@@ -42,22 +41,14 @@ export function repeatableTrackedSources(root, pathspecs, include = () => true) 
   if (!snapshot) {
     return readTrackedSources(root, pathspecs, include)
   }
-  const files = trackedPaths(root, pathspecs, include)
-  return [...files].every(snapshot.has)
+  const files = listWorkingTreeFiles(root, pathspecs).filter(include)
+  return files.every(snapshot.has)
     ? { [Symbol.iterator]: () => snapshot.entries(files) }
     : snapshot.read(files)
 }
 
-export function trackedSourceEntries(root, pathspecs, include = () => true, needles) {
-  return sourceEntries(root, trackedPaths(root, pathspecs, include), needles)
-}
-
-/** `trackedSourceEntries` with new files too, for a check that an unstaged rename would mislead. */
-export function workingTreeSourceEntries(root, pathspecs, include) {
-  return sourceEntries(root, listWorkingTreeFiles(root, pathspecs).filter(include))
-}
-
-function* sourceEntries(root, files, needles) {
+export function* trackedSourceEntries(root, pathspecs, include = () => true, needles) {
+  const files = listWorkingTreeFiles(root, pathspecs).filter(include)
   const snapshot = openTreeSnapshot(root)
   if (snapshot) {
     yield* snapshot.entries(files, needles)
@@ -81,7 +72,7 @@ const CONCURRENT_READS = 64
 
 /** `readTrackedSources` for whole trees: same files, order and text, with overlapping reads. */
 export async function readTrackedSourcesConcurrently(root, pathspecs, include = () => true) {
-  const files = listTrackedFiles(root, pathspecs).filter(include)
+  const files = listWorkingTreeFiles(root, pathspecs).filter(include)
   const snapshot = openTreeSnapshot(root)
   if (snapshot) {
     return snapshot.read(files)
@@ -104,7 +95,7 @@ export async function readTrackedSourcesConcurrently(root, pathspecs, include = 
   )
 }
 
-/** Tracked files containing any literal string in `needles`. */
+/** Files containing any literal string in `needles`. */
 export function readTrackedSourcesMatching(root, pathspecs, needles, include = () => true) {
   const uniqueNeedles = [...new Set(needles)].filter(Boolean)
   if (uniqueNeedles.length === 0) {
@@ -112,10 +103,10 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
   }
   const snapshot = openTreeSnapshot(root)
   if (snapshot) {
-    return snapshot.read(listTrackedFiles(root, pathspecs).filter(include), uniqueNeedles)
+    return snapshot.read(listWorkingTreeFiles(root, pathspecs).filter(include), uniqueNeedles)
   }
   // A developer's color.grep=always would put colour codes in the paths, so none could be read.
-  const args = ['grep', '--no-color', '-l', '-F', '-z', '-a']
+  const args = ['grep', '--no-color', '--untracked', '-l', '-F', '-z', '-a']
   for (const needle of uniqueNeedles) {
     args.push('-e', needle)
   }
@@ -309,6 +300,25 @@ export function totalCount(counts) {
   return [...counts.values()].reduce((sum, count) => sum + count, 0)
 }
 
+/** A copy of the index that also knows new files, because `git diff` finds no rename to an untracked one. */
+function withNewFilesInIndex(root, run) {
+  const git = (args, options) => execFileSync('git', args, { cwd: root, ...options })
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'orca-ratchet-index-'))
+  try {
+    const index = path.join(directory, 'index')
+    const ownIndex = git(['rev-parse', '--git-path', 'index'], { encoding: 'utf8' }).trim()
+    fs.copyFileSync(path.resolve(root, ownIndex), index)
+    const env = { ...process.env, GIT_INDEX_FILE: index, GIT_LITERAL_PATHSPECS: '1' }
+    const input = git(['ls-files', '--others', '--exclude-standard', '-z'])
+    if (input.length > 0) {
+      git(['add', '-N', '--pathspec-from-file=-', '--pathspec-file-nul'], { env, input })
+    }
+    return run(env)
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+}
+
 /** Files renamed since the change's base (ORCA_CODE_QUALITY_BASE, else the merge base with origin/main). */
 function renamedSinceBase(root) {
   try {
@@ -318,13 +328,12 @@ function renamedSinceBase(root) {
         cwd: root,
         encoding: 'utf8'
       }).trim()
-    const fields = execFileSync(
-      'git',
-      ['diff', '-M', '--name-status', '-z', '--diff-filter=R', base],
-      {
+    const fields = withNewFilesInIndex(root, (env) =>
+      execFileSync('git', ['diff', '-M', '--name-status', '-z', '--diff-filter=R', base], {
         cwd: root,
-        encoding: 'utf8'
-      }
+        encoding: 'utf8',
+        env
+      })
     )
       .split('\0')
       .filter(Boolean)
