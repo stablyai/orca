@@ -609,6 +609,29 @@ describe('Everyone on the team', () => {
     expect(r.start().roles.teamOf('scout')).toBeUndefined()
   })
 
+  it('counts whoever is on the list as on the team only while they are, invited or declined too', async () => {
+    const invite: BotShare = {
+      kind: 'invite',
+      shareId: 'hand-ben',
+      email: 'ben@acme.example',
+      addedAt: 1
+    }
+    const r = rig([byHand('lea'), byHand('zoe'), { ...byHand('kim'), declinedAt: 2 }, invite])
+    const host = r.start()
+    const roles = async () => (await host.everyone.view('scout', true))?.roles
+    r.state.answer = listOf(MAYA, member('lea'), member('kim'), member('ben', 'admin'))
+    await host.everyone.set('scout', SEEN, true)
+    expect(await roles()).toEqual({
+      'hand-lea': 'member',
+      'hand-kim': 'member',
+      'hand-ben': 'admin'
+    })
+    // Off the team, Lea has all the access given by hand: the owner must see that share listed.
+    r.later()
+    r.state.answer = listOf(MAYA, member('kim'))
+    expect([await roles(), host.access('lea')]).toEqual([{ 'hand-kim': 'member' }, 'full'])
+  })
+
   it('keeps somebody added by hand under another address when the switch goes off', async () => {
     const invite: BotShare = {
       kind: 'invite',
