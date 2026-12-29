@@ -46,6 +46,7 @@ const ADDITIVE_COLUMNS = [
   ['journal_items', 'output_blob', 'BLOB'],
   ['journal_items', 'wire_blob', 'BLOB'],
   ['journal_items', 'item_owner_json', 'TEXT'],
+  ['journal_items', 'kimi_compacted_through', 'INTEGER'],
   ['journal_queue_cards', 'item_owner_json', 'TEXT']
 ] as const
 

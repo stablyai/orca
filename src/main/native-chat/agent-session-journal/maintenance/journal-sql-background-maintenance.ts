@@ -24,6 +24,7 @@ export class JournalSqlBackgroundMaintenance {
   /** Resumed when compressed writes turn back on. */
   readonly storedOutput = new JournalStoredOutputPass()
   private readonly derivedJsonCleanup = new JournalDerivedJsonCleanupPass()
+  private kimiCompactionPending = true
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -167,6 +168,9 @@ export class JournalSqlBackgroundMaintenance {
         )
         await this.storedOutput.tick(this)
         await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
+        if (this.kimiCompactionPending && !this.activity.active) {
+          this.kimiCompactionPending = await this.pages({ kind: 'kimi-reasoning-compaction' }, 128)
+        }
         // Reuse the writer's empty snapshot only for this tick, with no intervening writes.
         const unchanged = generation !== undefined && generation === this.writer.mutationGeneration
         if (empty && unchanged && this.retiredThrough === null) {
@@ -262,7 +266,10 @@ export class JournalSqlBackgroundMaintenance {
     // True while pages remain past `limit` or a stop cut the run short.
     for (let unit = 0; unit < limit && !this.stopped.signal.aborted; unit++) {
       await setImmediate()
-      if (this.stopped.signal.aborted) {
+      if (
+        this.stopped.signal.aborted ||
+        (operation.kind === 'kimi-reasoning-compaction' && this.activity.active)
+      ) {
         return true
       }
       const started = performance.now()

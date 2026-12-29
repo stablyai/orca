@@ -236,6 +236,25 @@ function readHistory(
   if (cursor && cursor.sequence > head.cursor.sequence) {
     return reset('cursor_ahead')
   }
+  // An older page may already contain the suffix now folded into the preceding item.
+  if (cursor) {
+    const previous =
+      db.prepare(`SELECT kimi_compacted_through FROM journal_items INDEXED BY journal_items_visible_position
+      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence<?
+      ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`)
+    for (const boundary of [cursor.sequence, request.fromSequence]) {
+      if (boundary === undefined) {
+        continue
+      }
+      const prior = previous.get(head.sessionId, head.epoch, boundary)
+      if (
+        typeof prior?.kimi_compacted_through === 'number' &&
+        prior.kimi_compacted_through >= boundary
+      ) {
+        return reset('cursor_compacted')
+      }
+    }
+  }
   return { ok: true, page: historyPage(db, head, request, reader) }
 }
 

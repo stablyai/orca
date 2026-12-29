@@ -7,6 +7,7 @@ import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import type { AcpDialect, AcpDialectNotification, AcpRequestPresentation } from './acp-dialect'
+import { kimiMessageRowId } from './kimi-message-row-id'
 
 const SHELL_FAILURE = /^(?:([\s\S]*)\n)?Command failed with exit code: (-?\d+)\.$/u
 const SHELL_SILENT_SUCCESS = 'Command executed successfully.'
@@ -54,9 +55,6 @@ function kimiNotification(method: string, params: unknown): AcpDialectNotificati
     ? { disposition: 'map', opensWakeTurn: false }
     : undefined
 }
-
-/** `thought_<turn>_<step>[_<retry>]_<block>`: some providers open a new block for every delta. */
-const THOUGHT_BLOCK = /((?:^|:)thought_\d+_\d+(?:_\d+)?)_\d+$/
 
 // Kimi's Bash result is one string: output, then a failure line on a non-zero exit.
 function shellResult(
@@ -137,7 +135,7 @@ export const KIMI_ACP_DIALECT: AcpDialect = {
   probesModelEfforts: 'on-demand',
   // Without forms, Kimi drops every question after the first and offers no free-text answer.
   clientCapabilities: { elicitation: { form: {} } },
-  messageRowId: (messageId) => messageId.replace(THOUGHT_BLOCK, '$1'),
+  messageRowId: kimiMessageRowId,
   normalizeToolUpdate,
   // Kimi can forward an empty reasoning field beside each answer delta.
   notification: kimiNotification,

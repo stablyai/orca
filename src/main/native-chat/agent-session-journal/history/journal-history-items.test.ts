@@ -15,6 +15,8 @@ import type { JournalSqlPointRead } from '../journal-sql-point-read-types'
 import { journalSqlFailure, restoreJournalSqlFailure } from '../journal-sql-failure'
 import type { JournalHistoryItem } from './journal-history-items'
 import { readJournalDomainHistoryPage } from './journal-domain-history-page'
+import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const MiB = 2 ** 20
@@ -270,6 +272,71 @@ function openSequencedDb(rows: readonly SequencedRow[]): Database.Database {
 }
 
 describe('history window crossing sequence groups', () => {
+  it('keeps legacy Kimi reasoning in order across retries and resets cursors inside a folded step', () => {
+    const key = (recordId: string) =>
+      agentJournalItemKey({ provider: 'legacy', agent: 'kimi', sessionId: 'chat', recordId })
+    const turnItemId = key('turn-lifecycle:p:k:prompt')
+    const thought = (id: string, text: string): Row => ({
+      itemId: key(
+        `item:p:k:k/${encodeURIComponent(`message:${JSON.stringify([id, 'reasoning'])}`)}`
+      ),
+      turnScope: inTurn(turnItemId),
+      body: { kind: 'message', role: 'reasoning', blocks: [{ type: 'text', text }] }
+    })
+    const db = openDb([
+      user('u'),
+      {
+        itemId: turnItemId,
+        turnScope: THREAD,
+        body: {
+          kind: 'turn',
+          turnId: 'p:k:prompt',
+          state: 'completed',
+          userItemId: 'u',
+          completedAt: 20
+        }
+      },
+      thought('relay:r-1:15:thought_1_2_9', 'first '),
+      thought('relay:r-1:16:thought_1_2_10', '思考'),
+      thought('relay:r-1:17:thought_1_2_1_0', 'retry'),
+      thought('relay:r-1:18:thought_1_2_1_1', ' again'),
+      thought('relay:r-1:19:thought_1_3_0', 'next')
+    ])
+    try {
+      const page = () =>
+        readJournalDomainHistoryPage(db, { sessionId: 'chat', direction: 'hydrate' }).page
+      const before = page()
+      runJournalTransaction(db, () =>
+        applyJournalSqlMaintenance(db, { kind: 'kimi-reasoning-compaction' })
+      )
+      expect(
+        page()
+          .items.slice(2)
+          .map(({ body }) => body.kind === 'message' && body.blocks)
+      ).toEqual([
+        [{ type: 'text', text: 'first 思考' }],
+        [{ type: 'text', text: 'retry again' }],
+        [{ type: 'text', text: 'next' }]
+      ])
+      expect(
+        readJournalDomainHistoryPage(db, {
+          sessionId: 'chat',
+          direction: 'before',
+          cursor: { epoch: 'epoch', sequence: 4 }
+        })
+      ).toMatchObject({ ok: false, reset: 'cursor_compacted' })
+      expect(
+        readJournalDomainHistoryPage(db, {
+          sessionId: 'chat',
+          direction: 'after',
+          cursor: before.liveCursor
+        })
+      ).toMatchObject({ ok: false, reset: 'cursor_compacted' })
+    } finally {
+      db.close()
+    }
+  })
+
   it('keeps a 114-row crossing sequence group on hydrate after newer rows and pages older cleanly', () => {
     const olderRows: SequencedRow[] = Array.from({ length: 5 }, (_, i) => ({
       ...user(`old-${i}`),
