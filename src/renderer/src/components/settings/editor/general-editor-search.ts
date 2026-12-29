@@ -9,6 +9,7 @@ import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
 import { getEditorKeybindingsSearchEntry } from './EditorKeybindingsSetting'
+import { getEditorGuideSearchEntries } from './EditorGuideSettings'
 import { getJsonSchemasSearchEntry } from './EditorJsonSchemasSetting'
 import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
 
@@ -129,6 +130,18 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.a0014961ae', 'scroll']
     ])
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.bracketColors, getEditorGuideSearchEntries().colors),
+  generalSetting(GENERAL_SETTING_ANCHORS.indentGuides, getEditorGuideSearchEntries().indent),
+  generalSetting(GENERAL_SETTING_ANCHORS.bracketGuides, getEditorGuideSearchEntries().guides),
+  generalSetting(
+    GENERAL_SETTING_ANCHORS.horizontalBracketGuides,
+    getEditorGuideSearchEntries().horizontal
+  ),
+  generalSetting(
+    GENERAL_SETTING_ANCHORS.activeBracketPair,
+    getEditorGuideSearchEntries().highlight
+  ),
+  generalSetting(GENERAL_SETTING_ANCHORS.rulers, getEditorGuideSearchEntries().rulers),
   generalSetting(GENERAL_SETTING_ANCHORS.jsonSchemas, getJsonSchemasSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.inlineBlame, {
     title: translate('settings.general.inlineBlameTitle', 'Inline Git blame'),

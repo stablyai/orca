@@ -13,6 +13,8 @@ import { useContextualCopySetup } from '../contextual-copy/useContextualCopySetu
 import { MonacoGutterContextMenu } from './MonacoGutterContextMenu'
 import { isLinuxUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { MAX_TOKENIZATION_LINE_LENGTH } from '@/lib/monaco-languages/monarch-embed-entry-budget'
+import { useEditorBracketColorOptions } from './editor-bracket-color-options'
+import { useFileEditorGuideOptions } from './file-editor-guide-options'
 import { buildFileEditorWordWrapOptions } from './file-editor-word-wrap-options'
 import { resolveFileEditorMinimapEnabled } from '../../../../../shared/editor/editor-typography'
 import { toEditorModelUri } from '@/lib/editor/monaco/editor-model-uri'
@@ -125,6 +127,8 @@ export default function MonacoEditor({
   const contentSyncModeRef = useRef<MonacoContentSyncMode>(contentSyncMode)
 
   const unicodeHighlight = useEditorUnicodeHighlightOptions(language)
+  const bracketColorOptions = useEditorBracketColorOptions()
+  const guideOptions = useFileEditorGuideOptions()
   const editorWordWrap = useAppStoreKey('settings', (s) => s?.editorWordWrap)
   const minimapEnabled = useAppStoreKey('settings', resolveFileEditorMinimapEnabled)
   const inlineBlameEnabled = useAppStoreKey('settings', (s) => s?.editorInlineBlame === true)
@@ -340,6 +344,8 @@ export default function MonacoEditor({
       minimap: { enabled: minimapEnabled },
       scrollBeyondLastLine: false,
       ...PLUGIN_SYNTAX_EDITOR_OPTIONS,
+      ...bracketColorOptions,
+      ...guideOptions,
       ...buildFileEditorWordWrapOptions(editorWordWrap),
       ...typographyOptions,
       lineNumbers: 'on' as const,
@@ -366,6 +372,8 @@ export default function MonacoEditor({
     [
       autoHeight,
       autoHeightUsesInternalScroll,
+      bracketColorOptions,
+      guideOptions,
       editorWordWrap,
       unicodeHighlight,
       minimapEnabled,

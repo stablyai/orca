@@ -72,6 +72,12 @@ export function buildDefaultSettings(args: {
     editorMinimapEnabled: false,
     editorInlineBlame: false,
     editorHighlightAmbiguousCharacters: true,
+    editorBracketPairColors: true,
+    editorBracketPairGuides: 'off',
+    editorHorizontalBracketGuides: 'active',
+    editorHighlightActiveBracketPair: true,
+    editorIndentGuides: true,
+    editorRulers: [],
     // Why empty: the editor keeps following the terminal font unless the user opts in.
     editorFontFamily: '',
     editorWordWrap: true,

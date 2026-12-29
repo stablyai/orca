@@ -23,6 +23,7 @@ import type { IpynbEditingCell } from '../document/useIpynbEditingCell'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
 import { useMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
+import { useEditorBracketColorOptions } from '../../monaco/editor-bracket-color-options'
 import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
@@ -219,6 +220,7 @@ function IpynbSourceEditor({
   const syncingSourceRef = useRef(false)
   const fitHeightRef = useRef<(() => void) | null>(null)
   // The mount-once fit closure must cap height with the live line height, which typography can change.
+  const bracketColorOptions = useEditorBracketColorOptions()
   const lineHeightRef = useRef(typographyOptions.lineHeight)
 
   useLayoutEffect(() => {
@@ -373,6 +375,7 @@ function IpynbSourceEditor({
     }
     lineHeightRef.current = typographyOptions.lineHeight
     editorInstance.updateOptions({
+      ...bracketColorOptions,
       ...typographyOptions,
       readOnly: !cell.editable,
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
@@ -384,7 +387,15 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, cell.editable, typographyOptions, editorRef])
+  }, [
+    source,
+    cell.language,
+    cell.kind,
+    cell.editable,
+    typographyOptions,
+    bracketColorOptions,
+    editorRef
+  ])
 
   return <div ref={containerRef} />
 }

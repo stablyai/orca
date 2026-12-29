@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../global-settings-types'
+import { isEditorRulers } from '../../editor/editor-rulers'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { normalizeUiLanguage } from '../../i18n/ui-language'
 
@@ -165,6 +166,18 @@ const PORTABLE_SETTINGS = {
   editorInlineBlame: setting('editor.inlineBlame', bool),
   editorHighlightAmbiguousCharacters: setting('editor.highlightAmbiguousCharacters', bool),
   editorWordWrap: setting('editor.wordWrap', bool),
+  editorBracketPairColors: setting('editor.bracketPairColors', bool),
+  editorBracketPairGuides: setting(
+    'editor.bracketPairGuides',
+    oneOf('editorBracketPairGuides')('off', 'active', 'all')
+  ),
+  editorHorizontalBracketGuides: setting(
+    'editor.horizontalBracketGuides',
+    oneOf('editorHorizontalBracketGuides')('off', 'active', 'all')
+  ),
+  editorHighlightActiveBracketPair: setting('editor.highlightActiveBracketPair', bool),
+  editorIndentGuides: setting('editor.indentGuides', bool),
+  editorRulers: setting('editor.rulers', isEditorRulers),
   editorPreviewTabsEnabled: setting('editor.previewTabs', bool),
   richMarkdownSpellcheckEnabled: setting('markdown.spellcheck', bool),
   markdownDefaultViewMode: setting(

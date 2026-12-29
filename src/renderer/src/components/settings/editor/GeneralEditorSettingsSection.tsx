@@ -10,6 +10,7 @@ import { MarkdownDefaultViewSetting } from './MarkdownDefaultViewSetting'
 import { DiffFileEncodingSettings } from './DiffFileEncodingSettings'
 import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
 import { EditorAmbiguousCharactersSetting } from './EditorAmbiguousCharactersSetting'
+import { EditorGuideSettings } from './EditorGuideSettings'
 import { EditorWordWrapSetting } from './EditorWordWrapSetting'
 import { EditorKeybindingsSetting } from './EditorKeybindingsSetting'
 import { EditorJsonSchemasSetting } from './EditorJsonSchemasSetting'
@@ -62,6 +63,7 @@ export function GeneralEditorSettingsSection({
         <EditorKeybindingsSetting settings={settings} updateSettings={updateSettings} />
         <EditorAmbiguousCharactersSetting settings={settings} updateSettings={updateSettings} />
         <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />
+        <EditorGuideSettings settings={settings} updateSettings={updateSettings} />
         <EditorJsonSchemasSetting settings={settings} updateSettings={updateSettings} />
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.minimap}
