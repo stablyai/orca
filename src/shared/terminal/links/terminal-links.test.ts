@@ -70,6 +70,16 @@ describe('terminal path helpers', () => {
       ['file:///tmp/test.md:11-13', '/tmp/test.md', 11, null],
       ['file:///tmp/2026-12-28T10:30:00-0500', '/tmp/2026-12-28T10:30:00-0500', null, null]
     ])
+    expect(readingsAt('src/my file.ts:12-20', 8)).toContainEqual({
+      pathText: 'src/my file.ts',
+      line: 12,
+      column: null
+    })
+    expect(readingsAt('src/my file.ts:12:5-18:10', 8)).toContainEqual({
+      pathText: 'src/my file.ts',
+      line: 12,
+      column: 5
+    })
     expect(
       links('logs/app.log:2026-12-29 started, src/a.ts:12:5-18:10text src/a.ts:12-20.txt')
     ).toEqual([
