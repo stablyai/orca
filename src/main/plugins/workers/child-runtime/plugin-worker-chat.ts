@@ -207,16 +207,7 @@ export function createPluginWorkerChat(
     [CHAT_WORKER_METHODS.send, sendPost],
     [
       CHAT_SIGN_IN_METHOD,
-      (params, signal) =>
-        runPluginSignIn(
-          params,
-          signal,
-          (id) => {
-            const app = apps.get(id)
-            return hasFunction(app, 'signIn') ? (input) => app.signIn(input) : null
-          },
-          hostCalls
-        )
+      (params, signal) => runPluginSignIn(params, signal, (id) => signInOf(apps.get(id)), hostCalls)
     ],
     ...CHAT_OPTIONAL_CALLS.map((name) => [CHAT_WORKER_METHODS[name], optional(name)] as const),
     [
@@ -273,6 +264,10 @@ export function createPluginWorkerChat(
       await Promise.allSettled([...attempts.keys()].map(close))
     }
   }
+}
+
+function signInOf(app: unknown): ((input: unknown) => unknown) | null {
+  return hasFunction(app, 'signIn') ? (input) => app.signIn(input) : null
 }
 
 async function closeAttempt({ stop, opened, isOpen }: Attempt): Promise<void> {

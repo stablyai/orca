@@ -38,7 +38,7 @@ export function usePluginSignIn(
       if (news.ok) {
         tell(news.value)
       } else {
-        line.current.answer ??= answer
+        line.current.answer = line.current.answer ?? answer
       }
       if (alive && !(news.ok && news.value.status !== 'signing-in')) {
         timer = setTimeout(() => void read(), news.ok && line.current.answer ? 0 : POLL_MS)
