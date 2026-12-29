@@ -6,6 +6,7 @@ import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recov
 import {
   coldRestorePayloadFromInfo,
   ColdRestorePayloadCache,
+  coldRestoreWithShellPosition,
   type ColdRestorePayload
 } from '../../history/restoration/cold-restore-payload-cache'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
@@ -68,6 +69,8 @@ export class DaemonPtyColdRestores {
         // Its first full save replaces the damaged files.
       } else if (historyRecovery.unreadableSessionId === sessionId) {
         this.parts.historyManager.suspendSession(sessionId, recoveryFreeze)
+        const screen = cached.kind === 'cold' ? cached.payload : undefined
+        this.saveOnceReadable(sessionId, result, historyRecovery, size, screen)
       } else {
         this.parts.historyManager.reopenSession(sessionId, recoveryFreeze)
         if (result.isNew) {
@@ -113,13 +116,15 @@ export class DaemonPtyColdRestores {
   /** An app that died before the first save left this shell unsaved on its damaged files. */
   saveRunningShell(
     sessionId: string,
-    result: Pick<CreateOrAttachResult, 'historySeeded'>,
+    result: Pick<CreateOrAttachResult, 'historySeeded' | 'historySeedShellPosition'>,
     historyRecovery: HistoryRecoveryContext,
     old: ColdRestoreInfo | null,
     size: Omit<SessionSize, 'cwd'> & { cwd: string | undefined }
   ): void {
     const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-    const screen = old && coldRestorePayloadFromInfo(old)
+    const recovered = old && coldRestorePayloadFromInfo(old)
+    const screen =
+      recovered && coldRestoreWithShellPosition(recovered, result.historySeedShellPosition)
     if (
       !this.saveOnDamagedFiles(sessionId, result, historyRecovery, recoveryFreeze, screen, {
         ...size,
@@ -128,6 +133,32 @@ export class DaemonPtyColdRestores {
     ) {
       // The daemon retains seed failure across adapters; do not promote a fresh-only snapshot after restart.
       this.parts.historyManager?.suspendSession(sessionId, recoveryFreeze)
+    }
+  }
+
+  /** Leaves old files alone that can be neither read nor set aside now; a later save adds to them. */
+  saveOnceReadable(
+    sessionId: string,
+    result: Pick<CreateOrAttachResult, 'isNew' | 'historySeeded'>,
+    historyRecovery: HistoryRecoveryContext,
+    size: SessionSize,
+    wholeScreen?: ColdRestorePayload
+  ): void {
+    const { historyManager, needs, markSessionDirty } = this.parts
+    if (
+      historyManager &&
+      result.isNew &&
+      historyRecovery.unreadableSessionId === sessionId &&
+      !historyRecovery.damaged &&
+      !historyManager.hasWriter(sessionId)
+    ) {
+      historyManager.suspendSession(sessionId)
+      const seeded = result.historySeeded === true
+      needs.heldFiles.set(sessionId, { ...size, seeded })
+      if (seeded && wholeScreen) {
+        needs.sleptScreens.set(sessionId, sleptScreenOf(wholeScreen))
+      }
+      markSessionDirty(sessionId)
     }
   }
 

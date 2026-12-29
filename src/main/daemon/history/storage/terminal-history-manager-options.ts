@@ -6,6 +6,8 @@ export type OpenSessionOptions = {
   rows: number
   recoveryFreeze?: HistoryRecoveryFreeze
   quarantineUnreadableRecovery?: boolean
+  /** The files could not be read now (locked, no access): if they can't be moved either, they stay usable. */
+  filesHeld?: boolean
 }
 
 export type HistoryManagerOptions = {

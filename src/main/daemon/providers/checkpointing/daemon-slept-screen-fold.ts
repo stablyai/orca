@@ -6,6 +6,8 @@ import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pt
 import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { buildFreshShellViewportBlankingSequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
+import type { HeldFilesShell } from './daemon-checkpoint-needs'
 import {
   rebaseLiveOnReplay,
   rebaseOnOlderRows,
@@ -30,6 +32,16 @@ export function sleptScreenOf(payload: ColdRestorePayload): SleptScreen {
     cwd: payload.cwd,
     seq: 0
   }
+}
+
+/** A shell that started without its old rows has them all above it; one that got some repeats those. */
+export function sleptScreenOfHeldFiles(
+  old: ColdRestorePayload | null,
+  shell: HeldFilesShell
+): SleptScreen {
+  const screen = old ?? { ...shell, scrollback: '' }
+  const shellPositionAnsi = buildFreshShellViewportBlankingSequence(screen.rows)
+  return { ...sleptScreenOf({ ...screen, shellPositionAnsi }), seq: shell.seeded ? -1 : 0 }
 }
 
 /** What an unwritten save held, for the next one: its output has already left the daemon. */

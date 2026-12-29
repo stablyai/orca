@@ -38,7 +38,7 @@ type SpawnResultParts = {
   recovery: Pick<DaemonPtyDaemonRecovery, 'clearSessionAwaitingRecovery'>
   coldRestores: Pick<
     DaemonPtyColdRestores,
-    'keep' | 'recoverForSpawn' | 'saveOnDamagedFiles' | 'saveRunningShell'
+    'keep' | 'recoverForSpawn' | 'saveOnDamagedFiles' | 'saveOnceReadable' | 'saveRunningShell'
   >
   pendingSpawns: Pick<DaemonPtyPendingSpawns, 'resultForExitBeforeSpawnReply'>
   requests: Pick<DaemonPtySpawnRequest, 'createOrAttachSpawn'>
@@ -243,12 +243,15 @@ export class DaemonPtySpawnResult {
           await historyManager.openSession(sessionId, {
             ...size,
             ...(recoveryFreeze ? { recoveryFreeze } : {}),
-            quarantineUnreadableRecovery: true
+            quarantineUnreadableRecovery: true,
+            filesHeld: !historyRecovery.damaged
           })
           if (historyManager.hasWriter(sessionId)) {
             needs.full.add(sessionId)
             needs.live.add(sessionId)
             needs.lastFullAt.delete(sessionId)
+          } else {
+            coldRestores.saveOnceReadable(sessionId, result, historyRecovery, size)
           }
         } else if (canReanchorHistory) {
           historyManager.registerWriter(sessionId, recoveryFreeze)
@@ -277,15 +280,15 @@ export class DaemonPtySpawnResult {
     const seededFromMemory = isMemoryHistorySeeded(restoreInfo, context, result)
     if (historyManager && !historyRecovery.identityChanged && result.isNew) {
       const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
+      const size = { cwd: effectiveCwd ?? '', cols: effectiveCols, rows: effectiveRows }
       await historyManager.openSession(sessionId, {
-        cwd: effectiveCwd ?? '',
-        cols: effectiveCols,
-        rows: effectiveRows,
+        ...size,
         ...(recoveryFreeze ? { recoveryFreeze } : {}),
         ...(historyRecovery.unreadableSessionId === sessionId
-          ? { quarantineUnreadableRecovery: true }
+          ? { quarantineUnreadableRecovery: true, filesHeld: !historyRecovery.damaged }
           : {})
       })
+      coldRestores.saveOnceReadable(sessionId, result, historyRecovery, size)
       if (seededFromMemory) {
         markMemorySeededForCheckpoint(sessionId, needs.full, needs.lastFullAt, (id) =>
           this.parts.markSessionDirty(id)

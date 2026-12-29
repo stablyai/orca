@@ -5,6 +5,7 @@ import { getHistorySessionDirName } from './history-paths'
 import { ensurePrivateDir } from '../../endpoint/publication/daemon-private-file-modes'
 import { clearReplayableTerminalHistorySessionFiles } from './terminal-history-session-files'
 import {
+  clearTerminalHistoryRecoveryProtectionAsync,
   fingerprintTerminalHistorySession,
   hasTerminalHistoryRecoveryProtection,
   quarantineTerminalHistorySession,
@@ -91,6 +92,9 @@ export class HistoryManager {
       if (recoveryFreeze) {
         this.abandonRecoveryFreeze(recoveryFreeze)
       }
+      if (opts.filesHeld) {
+        await clearTerminalHistoryRecoveryProtectionAsync(this.sessionDir(sessionId))
+      }
       this.handleWriteError(sessionId, err)
     }
   }
@@ -171,7 +175,7 @@ export class HistoryManager {
   /** Saves a tab again whose files are damaged; its first full save replaces them. */
   replaceDamagedSession(
     sessionId: string,
-    recoveryFreeze: HistoryRecoveryFreeze,
+    recoveryFreeze: HistoryRecoveryFreeze | undefined,
     opts: Pick<SessionMeta, 'cwd' | 'cols' | 'rows'>
   ): void {
     this.disabledSessions.delete(sessionId)
