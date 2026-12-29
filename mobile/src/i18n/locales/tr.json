@@ -4728,6 +4728,7 @@
       "closeFailedPinned": "Bu sekmeyi burada kapatmak için önce bilgisayarınızda sabitlemeyi kaldırın.",
       "chatNameEmpty": "Sohbet adı boş olamaz",
       "chatRenameChangedElsewhere": "Sohbet başka bir yerde yeniden adlandırıldı.",
+      "terminalRenameNotConfirmed": "Tekrar denemeden önce terminalin geçerli adını kontrol edin.",
       "chatRenameNotConfirmed": "Tekrar deneyin."
     },
     "useContentCreateActions": {
@@ -6659,7 +6660,8 @@
       "closeIssueTitle": "Sorunu Kapat",
       "closeIssueConfirm": "Sorun #{{number}} kapatılsın mı?",
       "reopenIssueTitle": "Sorunu Yeniden Aç",
-      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?"
+      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?",
+      "detailsNotLoaded": "Ayrıntılar henüz yüklenmedi."
     },
     "repositories": {
       "count_one": "{{count}} depo",
@@ -6880,6 +6882,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} duraklatıldı",
     "mobile": {
       "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bilgisayarınızda bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce onu bilgisayarınızda dönüştürün: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bilgisayarınızda bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
@@ -7581,6 +7584,7 @@
       "controlBriefIfAddedOnHost": "Eklediğiniz herkes {{computer}} üzerinde sizin adınıza işlem yapabilir.",
       "yourComputer": "bilgisayarınız",
       "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
+      "reachTeams": "Microsoft Teams’te {{name}} olarak gönder",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
       "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
       "titleManyGroups": "{{count}} gruba {{name}} botuna erişim izni verilsin mi?",
@@ -8149,6 +8153,11 @@
       "deleteTitle": "{{name}} silinsin mi?",
       "deleteDetail": "Klasörü ruhu ve belleğiyle birlikte {{path}} konumunda kalır.",
       "deleteConfirm": "Botu sil",
+      "useWorkers": "Worker ajanları kullan",
+      "trackTasks": "Görevleri ve soruları takip et",
+      "onlyForBot": "Yalnızca {{name}} için",
+      "resetToDefault": "Varsayılana sıfırla",
+      "default": "Varsayılan",
       "staleTitle": "Öğeleri şu süreden sonra eskimiş say",
       "staleDetail": "Bu süre boyunca etkinlik olmazsa. Planlanan öğelere üç kat süre tanınır.",
       "staleNever": "Hiçbir zaman",
@@ -9521,6 +9530,15 @@
       "putBack": "{{reason}} {{name}} olduğu yerde kaldı.",
       "movedSince": "{{reason}} {{name}} taşıdığınız yerde kalır.",
       "leftMoved": "{{reason}} {{name}} artık {{bot}} altında; menüsünden geri taşıyabilirsiniz."
+    },
+    "sendTask": {
+      "menu": "Bota gönder…",
+      "title": "Yeni bir sohbette bota gönder",
+      "note": "Bot ne yapmalı?",
+      "send": "Gönder",
+      "moreWorkspaceActions": "Diğer çalışma alanı işlemleri",
+      "notSent": "{{bot}} adlı bota gönderilemedi. Tekrar deneyin.",
+      "unavailable": "{{bot}} şu anda bu görevi üstlenemiyor. Başka bir bot seçin."
     },
     "import": {
       "oldBot": "Eski bot",

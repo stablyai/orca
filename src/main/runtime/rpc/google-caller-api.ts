@@ -99,7 +99,7 @@ async function readGoogleWriteTurn(
   if (
     bot.kind !== 'bot' ||
     !sessionId ||
-    botOfSession(context.runtime.bots, sessionId)?.id !== bot.bot.id
+    botOfSession(context.runtime.parts.bots.records, sessionId)?.id !== bot.bot.id
   ) {
     return null
   }

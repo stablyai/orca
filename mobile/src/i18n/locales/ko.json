@@ -4798,6 +4798,7 @@
       "closeFailedPinned": "여기서 이 탭을 닫으려면 먼저 컴퓨터에서 탭 고정을 해제하세요.",
       "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다",
       "chatRenameChangedElsewhere": "채팅 이름이 다른 곳에서 변경되었습니다.",
+      "terminalRenameNotConfirmed": "현재 터미널 이름을 확인한 후 다시 시도하세요.",
       "chatRenameNotConfirmed": "다시 시도하세요."
     },
     "useContentCreateActions": {
@@ -6729,7 +6730,8 @@
       "closeIssueTitle": "이슈 닫기",
       "closeIssueConfirm": "이슈 #{{number}}을(를) 닫으시겠습니까?",
       "reopenIssueTitle": "이슈 다시 열기",
-      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?"
+      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?",
+      "detailsNotLoaded": "세부 정보가 아직 로드되지 않았습니다."
     },
     "repositories": {
       "count_one": "저장소 {{count}}개",
@@ -6950,6 +6952,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}}이(가) 일시 중지되었습니다",
     "mobile": {
       "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. 컴퓨터에서 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. {{distro}}에서 WSL 1을 사용한다면 먼저 컴퓨터에서 변환하세요: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}}을(를) 통해 연 Windows 드라이브 프로젝트는 오프라인입니다. 컴퓨터에서 Windows 드라이브 경로로 열거나 Orca에서 제거하세요.",
@@ -8161,6 +8164,11 @@
       "deleteTitle": "{{name}}을(를) 삭제할까요?",
       "deleteDetail": "폴더는 소울과 메모리와 함께 {{path}}에 남습니다.",
       "deleteConfirm": "봇 삭제",
+      "useWorkers": "워커 에이전트 사용",
+      "trackTasks": "작업 및 질문 추적",
+      "onlyForBot": "{{name}}에만 적용",
+      "resetToDefault": "기본값으로 재설정",
+      "default": "기본값",
       "staleTitle": "항목을 오래됨으로 표시하는 기간",
       "staleDetail": "이 기간 동안 활동이 없으면 적용됩니다. 계획된 항목은 3배의 기간이 주어집니다.",
       "staleNever": "없음",
@@ -9238,6 +9246,7 @@
       "controlBriefIfAddedOnHost": "추가하는 사람은 누구나 {{computer}}에서 나를 대신해 작업할 수 있습니다.",
       "yourComputer": "내 컴퓨터",
       "reachDiscord": "{{name}} 이름으로 Discord에 게시",
+      "reachTeams": "{{name}}(으)로 Microsoft Teams에 게시",
       "reachTelegram": "{{name}} 이름으로 Telegram에 게시",
       "reachLark": "{{name}} 이름으로 Feishu / Lark에 게시",
       "titleManyGroups": "그룹 {{count}}개에 {{name}}에 대한 접근 권한을 줄까요?",
@@ -9675,6 +9684,15 @@
       "putBack": "{{reason}} {{name}}은(는) 원래 자리에 남았습니다.",
       "movedSince": "{{reason}} {{name}}은(는) 옮긴 곳에 그대로 있습니다.",
       "leftMoved": "{{reason}} {{name}}은(는) 이제 {{bot}} 아래에 있습니다. 메뉴에서 다시 옮길 수 있습니다."
+    },
+    "sendTask": {
+      "menu": "봇에 보내기…",
+      "title": "새 채팅에서 봇에 보내기",
+      "note": "봇에 어떤 작업을 맡길까요?",
+      "send": "보내기",
+      "moreWorkspaceActions": "워크스페이스 추가 작업",
+      "notSent": "{{bot}}에 보내지 못했습니다. 다시 시도하세요.",
+      "unavailable": "지금은 {{bot}}에게 이 작업을 맡길 수 없습니다. 다른 봇을 선택하세요."
     },
     "import": {
       "oldBot": "이전 봇",
