@@ -16,7 +16,7 @@ import {
 import { forwardedLabel } from './telegram-quoted-message'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
-/** Kept beside the others, so a bot that posts a lot pushes out no one else's. */
+/** Kept beside the others, so a bot that posts a lot pushes out no one else's there. */
 const MAX_OVERHEARD_MESSAGES = 10
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
 export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 2000
@@ -194,21 +194,23 @@ export class TelegramRecentContext {
       return localConnectorContextItem(
         {
           userId: m.senderId,
-          // The agent's prompt keeps this ending as Orca's own, whatever a sender's name says.
+          // The agent's prompt shows this ending; a bot's own name can't remove it.
           name: m.fromBot ? `${m.senderName} (bot)` : m.senderName,
           text: [m.text, files].filter(Boolean).join('\n\n')
         },
         mayAsk ? 'member' : null
       )
     })
-    if (!list.some((m) => m.messageId === afterMessageId)) {
-      const gone = list[0]?.previousIds ?? []
-      const unread = afterMessageId ? gone.slice(gone.indexOf(afterMessageId) + 1) : gone
-      if (following && unread.some((id) => id !== quotedId)) {
+    const kept = new Set(list.map((m) => m.messageId))
+    if (following) {
+      const before = newer.flatMap(({ previousIds: ids = [] }) =>
+        afterMessageId ? ids.slice(ids.indexOf(afterMessageId) + 1) : ids
+      )
+      if (before.some((id) => id !== quotedId && !kept.has(id))) {
         items.unshift({ kind: 'more' })
-      } else if (!following && afterMessageId !== undefined) {
-        items.unshift({ kind: 'unreadable' })
       }
+    } else if (afterMessageId !== undefined && !kept.has(afterMessageId)) {
+      items.unshift({ kind: 'unreadable' })
     }
     return items
   }

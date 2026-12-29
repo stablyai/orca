@@ -502,7 +502,7 @@ describe('TelegramRouter', () => {
   })
 
   it('keeps every message of people it kept before when another bot posts a lot', async () => {
-    const { maya, rex, say, seen } = withOtherBots()
+    const { chat, maya, rex, say, seen } = withOtherBots()
     for (let i = 1; i <= 19; i += 1) {
       await say(maya, `person ${i}`)
     }
@@ -513,5 +513,21 @@ describe('TelegramRouter', () => {
     expect(context).toHaveLength(29)
     expect(context[0]).toBe('earlier Maya: person 1')
     expect(context[19]).toBe('no_access Rex (bot): log 21')
+
+    // A followed topic says that some are missing, though its last request is still kept.
+    const topic = {
+      chat: { ...chat, is_forum: true },
+      is_topic_message: true,
+      message_thread_id: 7
+    }
+    await seen(topic)
+    for (let i = 1; i <= 10; i += 1) {
+      await say(rex, `log ${i}`, topic)
+    }
+    expect((await seen(topic))[0]).toBe('no_access Rex (bot): log 1')
+    for (let i = 1; i <= 11; i += 1) {
+      await say(rex, `log ${i}`, topic)
+    }
+    expect((await seen(topic)).slice(0, 2)).toEqual(['more', 'no_access Rex (bot): log 2'])
   })
 })
