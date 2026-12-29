@@ -464,6 +464,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
     let lastCharX: number;
     let range: [number, number];
     let isCursorRow: boolean;
+    let firstCharCode: number;
     let isIndic: boolean;
     let inPhrase = false;
     let isPhraseSpace = false;
@@ -614,7 +615,8 @@ export class WebglRenderer extends Disposable implements IRenderer {
 
         // Orca: an Indic phrase is placed cell by cell and then fitted to its cells as a whole. Other
         // text, two spaces, a new background, blinking and the cursor end it, so letters stay on their colors.
-        isIndic = chars >= '\u0900' && chars < '\u0E00';
+        firstCharCode = chars.charCodeAt(0);
+        isIndic = firstCharCode >= 0x0900 && firstCharCode < 0x0E00;
         if (isIndic || inPhrase && cell.getWidth() > 0) {
           // The painted background is the foreground color when inverse.
           const color = cell.isInverse() ? (cell.fg & PHRASE_COLOR_MASK) | PHRASE_INVERSE : cell.bg & PHRASE_COLOR_MASK;
