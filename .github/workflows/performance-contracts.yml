@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare the entry audit with full syntax trees and Electron builds
+run-name: Verify nested loaders and compare the entry audit to full parsing
 on:
   workflow_dispatch:
 
@@ -39,8 +39,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 816dd6f32cc4c28c526b7f979ba4f9337146cf6a
-          fetch-depth: 2
+          ref: e9bc807fe88dbe6e666515a4df62f1817cda256e
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -50,9 +50,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 816dd6f32cc4c28c526b7f979ba4f9337146cf6a
-          test "$(git rev-parse HEAD^)" = c335b39d7c0626dcac935c17b9e30ec6079a4157
-          export RUNDIR="$RUNNER_TEMP/entry-audit"
+          test "$(git rev-parse HEAD)" = e9bc807fe88dbe6e666515a4df62f1817cda256e
+          test "$(git rev-parse HEAD~2)" = c335b39d7c0626dcac935c17b9e30ec6079a4157
+          export RUNDIR="$RUNNER_TEMP/nested-entries"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -149,7 +149,47 @@ jobs:
           writeFileSync(path.join(dir,'chunks/main-startup-forbidden.js'),'module.exports=1')
           writeFileSync(path.join(dir,'nested.js'),'require("./chunks/main-startup-forbidden")')
           const re='const pattern = /(?:createRequire\\([^)]*\\)|require|import)\\s*\\(/;'
+          writeFileSync(path.join(dir,"it\'s.js"),'require("./chunks/main-startup-forbidden")')
+          writeFileSync(path.join(dir,"ti`ck.js"),'require("./chunks/main-startup-forbidden")')
           const tests=[
+           ['source phase','import.source("./nested")',true],
+           ['deferred phase','import.defer("./nested")',true],
+           ['spaced phase','import . defer("./nested")',true],
+           ['commented phase','import. /* x */ source("./nested")',true],
+           ['commented phase gap','import.source /*x*/ ("./nested")',true],
+           ['phase with escaped request','import.defer("\\x2e/nested")',true],
+           ['export namespace','export * as mod from "./nested"',true],
+           ['phase syntax for module','import defer * as dep from "./nested"',true],
+           ['dynamic template','let a = "name";require(`./${a}.js`)',false],
+           ['deferred star import','import source dep from "./nested"',true],
+           ['commented static import','import /* abc */ "./nested"',true],
+           ['newlines','import \n "./nested"',true],
+           ['multiline phase','import.\nsource("./nested")',true],
+           ['Meta URL unrelated','export const x = import.meta.url',false],
+           ['meta url for creation','const a= m.createRequire(import.meta.url);a("./nested")',true],
+           ['commented parens','(module . require) /* c */ ("./nested")',true],
+           ['multibyte escapes','modu\\u006Ce.\\u{72}equire("./nested")',true],
+           ['overlap comment','/* require("./other */ require("./nested")',true],
+           ['quote path', 'require("./it\'s")',true],
+           ['tick path', 'require("./ti`ck.js")',true],
+           ['template quote','require(`./it\'s.js`)',true],
+           ['URL uppercase','import('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href.replace(/^file:/,'FILE:'))+')',true],
+           ['URL title','require('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href.replace(/^file:/,'File:'))+')',true],
+           ['dynamic nested request','require(`./${require("./nested")}`)',true],
+           ['dynamic nested factory','require(`./${createRequire(__filename)("./nested")}`)',true],
+           ['static export single quote','export {x} from "./it\'s"',true],
+           ['single quote in query','require("./nested.js?x=\'")',true],
+           ['fake edge overlap','/* import "./ */ import "./nested"',true],
+           ['nothing quoted','let a = 42; require(a)',false],
+           ['commented from','export* from /* star **/ "./nested"',true],
+           ['encoded parent','import "./a/%2e%2e/nested"',true],
+           ['spaced inline percent','import( "%2E%2Fnested" )',true],
+           ['comma with require','(1,require("./nested"))',true],
+           ['line before comment','require\n /*line comment*/ ("./nested")',true],
+           ['escaped import-attribute','export * from "./ne\\x73ted" with {type:"js"}',true],
+           ['line-continuation require','require( "./nes\\\r\nted.js")',true],
+           ['member with spaces','module . require ("./nested")',true],
+           ['unusual comment or arithmetic','let q = /createRequire\\(/;const t=`require("electron")`;let b=3/2',false],
            ['nested parentheses','(((require)))("./nested")',true],
            ['deep comment','require (/* stars ** and / */ "./nested")',true],
            ['factory in member','const dep = (0,m.createRequire)(import.meta.url); dep("./nested")',true],
@@ -252,12 +292,12 @@ jobs:
           set -euo pipefail
           d="$RUNDIR"
           file=config/build-plugins/built-main-entry-isolation.ts
-          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          test "$(git diff --name-only HEAD~2 HEAD)" = "$file"
           trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
           if [[ "$PAIR" = head-first ]]; then a=after;b=before;else a=before;b=after;fi
           select_revision(){
            local rev=HEAD
-           if [[ "$1" = before ]];then rev=HEAD^;fi
+           if [[ "$1" = before ]];then rev=HEAD~2;fi
            git restore --source="$rev" --worktree -- "$file"
           }
           for version in "$a" "$b";do
