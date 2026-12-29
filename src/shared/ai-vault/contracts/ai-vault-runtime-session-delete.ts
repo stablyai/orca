@@ -7,6 +7,7 @@ import {
   type AiVaultDeleteSessionResult
 } from './ai-vault-session-deletion'
 import type { RuntimeRpcResponse } from '../../remote-runtime/rpc/runtime-rpc-envelope'
+import { HOSTS_BEFORE, isMethodMissing } from '../../older-versions/hosts-before'
 
 const AiVaultDeleteSessionResultSchema = lazyZodSchema(() =>
   z.union([
@@ -39,7 +40,7 @@ export function readRuntimeAiVaultDeleteSessionResponse(
 ): AiVaultDeleteSessionResult {
   if (response.ok !== true) {
     // Match this exact RPC so a missing method elsewhere on the route is not misread as an old host.
-    return response.error.code === 'method_not_found' &&
+    return isMethodMissing(response.error, HOSTS_BEFORE.v1_4_242) &&
       response.error.message === 'Unknown method: aiVault.deleteSession'
       ? { outcome: 'rejected', agent, reason: 'host-update-required' }
       : { outcome: 'failed', agent, error: response.error.message }

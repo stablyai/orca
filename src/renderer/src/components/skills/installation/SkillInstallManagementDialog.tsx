@@ -45,6 +45,7 @@ export function SkillInstallManagementDialog({
   const [bundleResult, setBundleResult] = useState<SkillBundleInstallResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [installingSkills, setInstallingSkills] = useState<string[]>([])
   const installProgress = useSkillInstallProgress(open)
   const loadGeneration = useRef(0)
   const detailGeneration = useRef(0)
@@ -55,6 +56,10 @@ export function SkillInstallManagementDialog({
     [groups, selectedKey]
   )
   const selectedInstall = selected?.installs[0] ?? null
+  // Not the row's key: an upgrade changes the version in it and can split the row while it runs.
+  const selectedSkills = (selected?.installs ?? []).map((install) =>
+    JSON.stringify([environmentId, install.destinationIdentity, install.packageId, install.name])
+  )
 
   const load = useCallback(async (): Promise<void> => {
     const generation = ++loadGeneration.current
@@ -164,6 +169,7 @@ export function SkillInstallManagementDialog({
     setError(null)
     setNotice(null)
     const operationId = createBrowserUuid()
+    setInstallingSkills(selectedSkills)
     installProgress.begin(operationId)
     try {
       const version = details?.versions.find((candidate) => candidate.versionId === versionId)
@@ -369,7 +375,10 @@ export function SkillInstallManagementDialog({
         error={error}
         groups={groups}
         installs={installs}
-        installActive={Boolean(installProgress.activeOperationId)}
+        installActive={
+          Boolean(installProgress.activeOperationId) &&
+          selectedSkills.some((skill) => installingSkills.includes(skill))
+        }
         notice={notice}
         progressLabel={installProgress.phaseLabel}
         result={result}
