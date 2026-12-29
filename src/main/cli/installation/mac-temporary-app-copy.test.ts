@@ -96,7 +96,7 @@ describe.skipIf(process.platform === 'win32')(
       await installer(temporary).install()
       expect(readlinkSync(commandPath)).toBe(other)
 
-      unlinkSync(other)
+      chmodSync(other, 0o644)
       expect((await installer(temporary).getStatus()).state).toBe('stale')
     })
 

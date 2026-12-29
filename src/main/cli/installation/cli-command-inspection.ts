@@ -14,7 +14,7 @@ import {
   isWindowsPackagedBundledCommand,
   type CliInstallEnvironment
 } from './cli-install-environment'
-import { isPathInsideOrEqual } from '../command-paths/cli-install-path-format'
+import { isExecutableFile, isPathInsideOrEqual } from '../command-paths/cli-install-path-format'
 import { extractLegacyAppImageCliWrapperTarget } from '../appimage/legacy-appimage-cli-wrapper'
 import { isFileMissing } from '../../../shared/errors/errno-code'
 
@@ -99,9 +99,9 @@ export class CliCommandInspection {
       const resolvedCurrentTarget = resolve(dirname(commandPath), currentTarget)
       const resolvedLauncher = resolve(launcherPath)
       const isInstalled =
-        (resolvedCurrentTarget === resolvedLauncher ||
-          this.isOtherInstalledMacApp(resolvedCurrentTarget, launcherPath)) &&
-        existsSync(resolvedCurrentTarget)
+        (resolvedCurrentTarget === resolvedLauncher && existsSync(resolvedLauncher)) ||
+        (this.isOtherInstalledMacApp(resolvedCurrentTarget, launcherPath) &&
+          (await isExecutableFile(resolvedCurrentTarget)))
       const isManagedStaleTarget =
         !isInstalled &&
         (resolvedCurrentTarget === resolvedLauncher ||
