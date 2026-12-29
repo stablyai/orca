@@ -50,11 +50,11 @@ const FULL_LENGTH_KEY = new RegExp(
 )
 // A URL's query and sign-in part (user:pass@) often carry its key, as MCP addresses do.
 const URL_QUERY = /\b([a-z][a-z0-9+.-]*:\/\/)(?:[^\s/@"'`<>]+@)?([^\s?#"'`<>]*)\?[^\s#"'`<>]*/gi
-// Passwords docs write in place of a real one: `$TOKEN`, `${TOKEN}`, `%TOKEN%`, `{pass}`, `[REDACTED]`, `***`, `YOUR_TOKEN`.
-const PLACEHOLDER_PASSWORD = String.raw`\$[a-z_]\w*|\$?\{+[\w.-]+\}+|%\w+%|\[[\w.-]+\]|\*+|x+|your[-_][\w-]+|pass(?:word|wd)?|token|secret`
+// Passwords docs write in place of a real one: `$TOKEN`, `$env:TOKEN`, `${TOKEN}`, `%TOKEN%`, `{pass}`, `[REDACTED]`, `***`, `YOUR_TOKEN`.
+const PLACEHOLDER_PASSWORD = String.raw`\$(?:env:)?[a-z_]\w*|\$?\{+(?:env:)?[\w.-]+\}+|\$\([^()]*\)|%\w+%|%s|\.{3}|…|\[[\w.-]+\]|\*+|x+|your[-_][\w-]+|pass(?:word|wd)?|token|secret|api[-_]?key`
 // `://user:pass@host` or `://:pass@host`, but not `docker://image:tag@sha256:…`. No scheme: matching it is quadratic.
 const URL_CREDENTIALS = new RegExp(
-  `://[^/\\s@"'\`<>?#:]*:(?!(?:${PLACEHOLDER_PASSWORD})@)[^/\\s@"'\`<>?#]+@(?!sha\\d+:)[^/\\s@"'\`<>?#]`,
+  `://(?:\\$\\{?env:\\w+\\}?|(?!\\$\\{?env:)[^/\\s@"'\`<>?#:]*):(?!(?:${PLACEHOLDER_PASSWORD})@)[^/\\s@"'\`<>?#]+@(?!sha\\d+:)[^/\\s@"'\`<>?#]`,
   'i'
 )
 const KEY_BLOCK_START = /-----BEGIN [A-Z0-9 ]+-----/

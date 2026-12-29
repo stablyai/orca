@@ -196,7 +196,9 @@ describe('flags on bot text', () => {
       `{"url":"https://user:${pass}@api.example.com/mcp"}`,
       `See [MCP](https://user:${pass}@api.example.com/mcp).`,
       `From https://user:$TOKEN@example.com to https://user:${pass}@example.com`,
-      `Default https://user:\${TOKEN:-${pass}}@example.com`
+      `Default https://user:\${TOKEN:-${pass}}@example.com`,
+      `Clone https://$env:U:${pass}@example.com`,
+      `Clone https://user:$env:T-${pass}@example.com`
     ]) {
       expect(kindsOn(line), line).toEqual([['secret', 2]])
     }
@@ -208,6 +210,13 @@ describe('flags on bot text', () => {
       `Clone https://\${USER}:\${TOKEN}@example.com/repo.git`,
       `Clone https://x-access-token:\${{secrets.TOKEN}}@example.com/repo.git`,
       'Clone https://%USER%:%TOKEN%@example.com/repo.git',
+      'Clone https://user:$env:TOKEN@example.com',
+      'Clone https://$env:GH_USER:$env:GH_TOKEN@example.com',
+      `Clone https://\${env:U}:\${env:T}@example.com`,
+      'Clone https://user:$(get-token)@example.com',
+      'Use https://user:...@example.com',
+      'Use https://user:API_KEY@example.com',
+      'Connect to postgres://%s:%s@%s/db',
       'Use https://{user}:{pass}@example.com/mcp',
       'Use https://user:***@example.com/mcp',
       'Clone https://x-access-token:[REDACTED]@example.com/repo.git',
