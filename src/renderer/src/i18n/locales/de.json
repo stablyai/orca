@@ -35117,6 +35117,7 @@
       "discardTitleOne": "Einladung verwerfen?",
       "discardTitleMany": "{{count}} Einladungen verwerfen?",
       "removeAccess": {
+        "stillTeam": "{{firstName}} kann {{agent}} über das Team wieder bekommen.",
         "title": "Zugriff von {{name}} entfernen?",
         "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf deinem Computer wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten.",
         "confirm": "Zugriff entfernen"
@@ -35137,11 +35138,12 @@
         "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer."
       },
       "teammate": "Teammitglied",
-      "accessWarningTeam": "Team-Admins und Personen, die du selbst hinzufügst, können {{host}} und deine Konten genauso nutzen wie du.",
+      "accessWarningTeam": "Team-Admins und Personen, die nicht zum Team gehören, können {{host}} und deine Konten genauso nutzen wie du.",
       "everyone": {
         "title": "Alle im Team",
         "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} geteilt werden.",
         "paused": "Pausiert, weil Orca gerade nicht prüfen kann, wer zu {{team}} gehört.",
+        "unreadable": "Orca kann gerade nicht lesen, wer {{agent}} über das Team hat.",
         "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
         "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
         "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen."

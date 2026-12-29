@@ -35174,6 +35174,7 @@
       "discardTitleOne": "要放弃邀请吗？",
       "discardTitleMany": "要放弃 {{count}} 个邀请吗？",
       "removeAccess": {
+        "stillTeam": "{{firstName}} 仍可通过团队再次获得 {{agent}}。",
         "title": "要移除 {{name}} 的访问权限吗？",
         "body": "{{firstName}} 将失去对 {{agent}} 的访问权限，其设备也会与该智能体断开连接。对方在你电脑上的工作区及其中的终端将关闭，为对方创建的自动化将暂停。对方的聊天会保留。",
         "confirm": "移除访问权限"
@@ -35194,11 +35195,12 @@
         "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
       },
       "teammate": "队友",
-      "accessWarningTeam": "团队管理员和你自己添加的人对{{host}}和你的账户拥有与你相同的访问权限。",
+      "accessWarningTeam": "团队管理员和团队以外的人对{{host}}和你的账户拥有与你相同的访问权限。",
       "everyone": {
         "title": "团队所有人",
         "tooMany": "{{team}} 的人数过多。一个机器人最多可与 {{max}} 人共享。",
         "paused": "已暂停，因为 Orca 目前无法确认 {{team}} 中有哪些人。",
+        "unreadable": "Orca 目前无法读取哪些人通过团队拥有 {{agent}}。",
         "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
         "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
         "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用{{host}}。"

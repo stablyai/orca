@@ -93,39 +93,45 @@ export function TeamShareEveryoneRow({
   hostName: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { teamName: team, on, paused, saving, onSwitch } = everyone
+  const { teamName: team, on, readable, paused, saving, onSwitch } = everyone
   const leftOut = everyone.leftOut ?? 0
   const tooMany = !on && leftOut > 0
   const title = t('bots.teamShare.everyone.title', 'Everyone on the team')
-  const subline = tooMany
+  const subline = !readable
     ? t(
-        'bots.teamShare.everyone.tooMany',
-        '{{team}} has too many people. A bot can be shared with up to {{max}}.',
-        { team, max: BOT_MAX_SHARES }
+        'bots.teamShare.everyone.unreadable',
+        'Orca can’t read who has {{agent}} through the team right now.',
+        { agent }
       )
-    : paused
+    : tooMany
       ? t(
-          'bots.teamShare.everyone.paused',
-          'Paused, because Orca can’t check who is on {{team}} right now.',
-          { team }
+          'bots.teamShare.everyone.tooMany',
+          '{{team}} has too many people. A bot can be shared with up to {{max}}.',
+          { team, max: BOT_MAX_SHARES }
         )
-      : leftOut === 1
+      : paused
         ? t(
-            'bots.teamShare.everyone.leftOutOne',
-            '1 person on {{team}} doesn’t have {{agent}} yet. A bot can be shared with up to {{max}}.',
-            { team, agent, max: BOT_MAX_SHARES }
+            'bots.teamShare.everyone.paused',
+            'Paused, because Orca can’t check who is on {{team}} right now.',
+            { team }
           )
-        : leftOut > 1
+        : leftOut === 1
           ? t(
-              'bots.teamShare.everyone.leftOutMany',
-              '{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.',
-              { people: leftOut, team, agent, max: BOT_MAX_SHARES }
+              'bots.teamShare.everyone.leftOutOne',
+              '1 person on {{team}} doesn’t have {{agent}} yet. A bot can be shared with up to {{max}}.',
+              { team, agent, max: BOT_MAX_SHARES }
             )
-          : t(
-              'bots.teamShare.everyone.what',
-              'Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}.',
-              { team, agent, host: hostName }
-            )
+          : leftOut > 1
+            ? t(
+                'bots.teamShare.everyone.leftOutMany',
+                '{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.',
+                { people: leftOut, team, agent, max: BOT_MAX_SHARES }
+              )
+            : t(
+                'bots.teamShare.everyone.what',
+                'Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}.',
+                { team, agent, host: hostName }
+              )
   return (
     <RowShell
       avatar={
@@ -139,7 +145,7 @@ export function TeamShareEveryoneRow({
       trailing={
         <Switch
           checked={on}
-          disabled={saving || tooMany}
+          disabled={saving || tooMany || !readable}
           pending={saving ? 'saving' : undefined}
           onCheckedChange={onSwitch}
           aria-label={title}

@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { botErrorMessage } from '../core/bot-presentation'
 import {
   teamSharePeople,
@@ -78,7 +79,8 @@ export function useBotTeamShareList(
   const [staged, setStaged] = useState<TeamShareSuggestion[]>([])
   const [sharing, setSharing] = useState(false)
   const account = useBotHostOrcaAccount(bot.hostId)
-  const removal = useRemoveTeammateAccess(bot)
+  const everyone = useBotTeamEveryone(bot, readsTeam)
+  const removal = useRemoveTeammateAccess(bot, everyone?.roles)
   const owner =
     account?.state === 'signed-in' && account.email
       ? { name: botAccountDisplayName(account) ?? account.email, email: account.email }
@@ -142,11 +144,13 @@ export function useBotTeamShareList(
     }
     return saved
   }
-  const everyone = useBotTeamEveryone(bot, readsTeam)
   const people = teamSharePeople(bot.shares).flatMap((person) =>
-    everyone?.teamShareIds.includes(person.key)
+    // Who declined is listed, to be asked again.
+    everyone &&
+    isTeamShareId(person.key) &&
+    !(person.kind === 'account' && person.answer === 'declined')
       ? []
-      : person.kind === 'account' && everyone?.memberShareIds.includes(person.key)
+      : person.kind === 'account' && everyone?.roles[person.key] === 'member'
         ? { ...person, member: true }
         : person
   )

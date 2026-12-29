@@ -44,6 +44,7 @@ import {
   TeamShareRowsInset
 } from '../team-share/BotTeamShareRows'
 import { teamShareWarning } from '../team-share/team-share-warning'
+import { useBotTeamEveryone } from '../team-share/use-bot-team-everyone'
 import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
@@ -64,16 +65,23 @@ export function BotSharingGroup({
   const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   // Sharing off: the row tells only of the link, whatever share list is stored.
   const shares = useTeamSharingOffered() ? bot.shares : undefined
+  const everyone = useBotTeamEveryone(bot, false)?.on === true
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
   return (
     <SettingsInsetGroup>
       <SettingsInsetRow
-        icon={state.teammates.length > 0 ? <Users /> : state.link ? <Link2 /> : <Share2 />}
+        icon={
+          everyone || state.teammates.length > 0 ? <Users /> : state.link ? <Link2 /> : <Share2 />
+        }
         title={t('bots.settingsView.sharing', 'Sharing')}
-        value={botSharingValue(state, {
-          on: t('bots.settingsView.sharingOn', 'On'),
-          off: t('bots.settingsPage.off', 'Off')
-        })}
+        value={
+          everyone
+            ? t('bots.settingsView.sharingOn', 'On')
+            : botSharingValue(state, {
+                on: t('bots.settingsView.sharingOn', 'On'),
+                off: t('bots.settingsPage.off', 'Off')
+              })
+        }
         page="sharing"
         onOpen={() => open('sharing')}
       />

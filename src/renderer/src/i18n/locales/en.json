@@ -35241,6 +35241,7 @@
       "discardTitleMany": "Discard {{count}} invites?",
       "shareWithTeammates": "Share with teammates…",
       "removeAccess": {
+        "stillTeam": "{{firstName}} can get {{agent}} again through the team.",
         "title": "Remove {{name}}’s access?",
         "body": "{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.",
         "confirm": "Remove access"
@@ -35265,11 +35266,12 @@
         "title": "Everyone on the team",
         "tooMany": "{{team}} has too many people. A bot can be shared with up to {{max}}.",
         "paused": "Paused, because Orca can’t check who is on {{team}} right now.",
+        "unreadable": "Orca can’t read who has {{agent}} through the team right now.",
         "leftOutOne": "1 person on {{team}} doesn’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
         "leftOutMany": "{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
         "what": "Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}."
       },
-      "accessWarningTeam": "Team admins and people you add yourself have the same access to {{host}} and your accounts as you.",
+      "accessWarningTeam": "Team admins and people from outside the team have the same access to {{host}} and your accounts as you.",
       "member": "Member"
     },
     "sharingPage": {

@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import type { Bot } from '#shared/bot-types'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import { botRefKey } from '@/lib/bot-hosts'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botErrorMessage } from '../core/bot-presentation'
 import { callBotTeamEveryone } from './bot-team-share-rpc'
 import { NewestAnswer } from './newest-answer'
@@ -21,15 +22,18 @@ export function useBotTeamEveryone(bot: Bot, readsTeam: boolean): BotTeamEveryon
   const [answers] = useState(() => new NewestAnswer())
   const { id, hostId } = bot
   const key = botRefKey(bot)
-  // Who has the bot changed: which of them the team brings may have too.
-  const people = (bot.shares ?? []).map((share) => share.shareId).join()
   useEffect(() => {
-    const mayShow = answers.ask()
-    callBotTeamEveryone({ id, hostId }, {}).then(
-      (view) => mayShow() && setShown({ of: key, view }),
-      () => mayShow() && setShown({ of: key, view: null })
-    )
-  }, [answers, id, hostId, key, people])
+    const read = (): void => {
+      const mayShow = answers.ask()
+      callBotTeamEveryone({ id, hostId }, {}).then(
+        (view) => mayShow() && setShown({ of: key, view }),
+        () => mayShow() && setShown({ of: key, view: null })
+      )
+    }
+    read()
+    // Switched in another window, a new list, a pause: the host says so, and has the answer itself.
+    return onBotsChanged(read, hostId, { botId: id, kinds: ['bot'] })
+  }, [answers, id, hostId, key])
   useEffect(() => {
     if (readsTeam) {
       const mayShow = answers.ask()
@@ -50,7 +54,7 @@ export function useBotTeamEveryone(bot: Bot, readsTeam: boolean): BotTeamEveryon
     void callBotTeamEveryone({ id, hostId }, { on, team: { orgId, ownerId } })
       .then((next) => {
         answers.changed()
-        setShown({ of: key, view: next })
+        setShown((now) => (now?.of === key ? { of: key, view: next } : now))
       })
       .catch((error) => toast.error(botErrorMessage(error)))
       .finally(() => setSaving(false))

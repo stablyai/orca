@@ -23,6 +23,7 @@ import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
   teamSharePersonName,
@@ -236,7 +237,6 @@ function PeopleList({
       : teammates.find((person) => person.key === activeWorktreeId)?.key
   const waiting = manage?.waiting ?? []
   const everyone = manage?.list.everyone
-  const fromTeam = new Set(everyone?.teamShareIds)
   if (teammates.length === 0 && waiting.length === 0 && !owner) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
@@ -334,7 +334,7 @@ function PeopleList({
               name={person.name}
               description={
                 [
-                  person.shareId && everyone?.memberShareIds.includes(person.shareId)
+                  person.shareId && everyone?.roles[person.shareId] === 'member'
                     ? t('bots.teamShare.member', 'Member')
                     : '',
                   person.name === person.email ? '' : person.email
@@ -354,7 +354,7 @@ function PeopleList({
                   onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
                 },
                 // The team gives it to them: nothing to take away here.
-                ...(manage && person.shareId && !fromTeam.has(person.shareId)
+                ...(manage && person.shareId && !(everyone && isTeamShareId(person.shareId))
                   ? [
                       {
                         key: 'remove',
