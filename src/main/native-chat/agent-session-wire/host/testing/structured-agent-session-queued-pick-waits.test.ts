@@ -52,10 +52,9 @@ it('keeps a claimed pick on the card a restart returns its send to', async () =>
   })
 })
 
-it('names a switch held by an open worker task only while background work runs, then sends the queue in order', async () => {
-  let taskOpen = true
+it('holds a queued switch with an open worker task only while background work runs, then sends the queue in order', async () => {
   let childWork: ReturnType<typeof childRecord>[] = []
-  const hasOpenDispatch = vi.fn(() => taskOpen)
+  const hasOpenDispatch = vi.fn(() => true)
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
@@ -87,11 +86,28 @@ it('names a switch held by an open worker task only while background work runs, 
       : null
   }
   const running = await current.workingSend()
-  await current.settleAccepted(running, 'running')
+  const handle = { idKind: 'task_id', id: 'bg-1' } as const
+  childWork = [childRecord({ id: 'bg-1', kind: 'command', providerId: 'bg-1', stoppable: true })]
+  current.host.publishChildWorkEvidence(SESSION, [
+    {
+      type: 'live',
+      observedAt: 1,
+      child: {
+        handle,
+        kind: 'command',
+        residency: 'background',
+        state: 'working',
+        stoppable: true
+      }
+    }
+  ])
   await queue('first', 'codex')
   await queue('second')
+  await current.settleAccepted(running, 'running')
   await current.host.queued.refresh.andDeliver(SESSION)
-  expect(await published()).toEqual([null, [expect.any(String), expect.any(String)]])
+  const first = (await published())?.[1]?.[0]
+  expect(first).toEqual(expect.any(String))
+  expect(await published()).toEqual([first, [first, expect.any(String)]])
   expect(current.dispatch).toHaveBeenCalledTimes(1)
 
   const latestNext: Record<string, string | null | undefined> = {}
@@ -110,34 +126,13 @@ it('names a switch held by an open worker task only while background work runs, 
     })
   await subscribe('current', {})
   await subscribe('older', { projectJournalEvent: queuedImageReaderEvent })
-  await eventually(() => expect(latestNext).toEqual({ current: null, older: null }))
-  const handle = { idKind: 'task_id', id: 'bg-1' } as const
-  childWork = [childRecord({ id: 'bg-1', kind: 'command', providerId: 'bg-1', stoppable: true })]
-  current.host.publishChildWorkEvidence(SESSION, [
-    {
-      type: 'live',
-      observedAt: 1,
-      child: {
-        handle,
-        kind: 'command',
-        residency: 'background',
-        state: 'working',
-        stoppable: true
-      }
-    }
-  ])
-  const first = (await published())?.[1]?.[0]
   await eventually(() => expect(latestNext).toEqual({ current: first, older: first }))
-  expect(await published()).toEqual([first, [first, expect.any(String)]])
+
+  // Ending background work unblocks the switch immediately even though the worker task stays open.
   childWork = []
   current.host.publishChildWorkEvidence(SESSION, [
     { type: 'ended', observedAt: 2, handle, outcome: 'succeeded' }
   ])
-  await eventually(() => expect(latestNext).toEqual({ current: null, older: null }))
-  expect(current.dispatch).toHaveBeenCalledTimes(1)
-
-  taskOpen = false
-  current.host.queued.onWorkerTaskChanged(SESSION)
   await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
   await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'first')
   await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(3))
@@ -145,4 +140,5 @@ it('names a switch held by an open worker task only while background work runs, 
   expect(sent[0]).toContain('first')
   expect(sent[1]).toContain('second')
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  expect(hasOpenDispatch()).toBe(true)
 })

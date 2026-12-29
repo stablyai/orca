@@ -111,9 +111,11 @@ export async function beginSubmissionHandover(
       await ctx.clearProviderHandoff?.()
       needsHandoff = false
     }
+    const openWorkerTaskHandoff =
+      needsHandoff && rec ? (ctx.readOpenWorkerTaskHandoff?.(rec) ?? null) : null
     providerHandoffPending = needsHandoff
     providerHandoffText = needsHandoff
-      ? await buildHandoffText(ctx.journal, clientMessageId, ctx.fence)
+      ? await buildHandoffText(ctx.journal, clientMessageId, ctx.fence, openWorkerTaskHandoff)
       : null
     noteChatSwitchHandover(ctx.sessionId, submission, needsHandoff && !providerHandoffText)
   }

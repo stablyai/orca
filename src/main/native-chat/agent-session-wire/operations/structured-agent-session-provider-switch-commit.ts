@@ -73,24 +73,15 @@ export function hostSupportsTargetAgent(
   )
 }
 
-export type ProviderSwitchOwedWorkBlock = 'workerTaskOpen' | 'backgroundTasksRunning'
-
-const hasOpenDispatch = (context: ProviderSwitchHostContext, sessionId: string) => {
-  const record = context.deps.store.getConversation(sessionId)
-  return record !== null && context.deps.hasOpenDispatch?.(record) === true
-}
+export type ProviderSwitchOwedWorkBlock = 'backgroundTasksRunning'
 
 /** Persistent work on the outgoing agent that would park handover past turn end. */
 export async function sessionProviderSwitchOwedWorkBlock(
   context: ProviderSwitchHostContext,
   sessionId: string,
-  session: StructuredAgentSessionHostSession | undefined,
-  options?: { skipChildWork?: boolean }
+  session: StructuredAgentSessionHostSession | undefined
 ): Promise<ProviderSwitchOwedWorkBlock | null> {
-  if (hasOpenDispatch(context, sessionId)) {
-    return 'workerTaskOpen'
-  }
-  if (options?.skipChildWork || !session) {
+  if (!session) {
     return null
   }
   if (await childWorkOpenForProviderSwitch(context, sessionId, session)) {
@@ -144,7 +135,6 @@ export async function sessionOwesWorkForProviderSwitch(
   const childWorkBlocks = await childWorkOpenForProviderSwitch(context, sessionId, session)
   const reads = {
     childWorkOpen: () => childWorkBlocks,
-    hasOpenDispatch: () => hasOpenDispatch(context, sessionId),
     providerHoldsDispatch: () =>
       context.deps.adapter.holdsDispatch?.(sessionId) === true ||
       (session.child?.heldSends?.()?.size ?? 0) > 0
@@ -205,8 +195,12 @@ async function commitProviderSwitchRecord(
     target.accountHome
   )
   const switchBoundaryOperationId = `switch:${now}:${target.provider}`
+  const hasOpenWorkerTask =
+    !hasHistory &&
+    !restorePrevious &&
+    Boolean(context.deps.readOpenWorkerTaskHandoff?.({ ...record, provider: target.provider }))
   const handoff =
-    hasHistory && !restorePrevious
+    (hasHistory || hasOpenWorkerTask) && !restorePrevious
       ? buildProviderSwitchHandoff({
           record,
           previousHandoff,

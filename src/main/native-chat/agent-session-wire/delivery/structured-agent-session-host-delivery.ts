@@ -208,6 +208,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     childOnOtherAccount: (id, next) => otherAccount(deps, sessions, id, next),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
+    ...(deps.readOpenWorkerTaskHandoff
+      ? { readOpenWorkerTaskHandoff: deps.readOpenWorkerTaskHandoff }
+      : {}),
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     immediatePermission: (sessionId) => {
       const record = deps.store.getRecord(sessionId)

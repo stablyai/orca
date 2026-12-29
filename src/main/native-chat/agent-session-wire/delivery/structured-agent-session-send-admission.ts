@@ -185,10 +185,8 @@ export async function admitStructuredAgentSessionSend(
   const session = switchesAgent && !queueOnly ? context.sessions.get(ctx.sessionId) : undefined
   // Queue a cross-agent send when persistent owed work would park handover past turn end.
   const switchOwesWork =
-    switchesAgent && !queueOnly && record
-      ? session
-        ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
-        : context.deps.hasOpenDispatch?.(record) === true
+    switchesAgent && !queueOnly && record && session
+      ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
       : false
   // Never steer a message meant for a newly selected harness into the old harness's running turn.
   const requested = structuredAgentSessionSendDelivery({

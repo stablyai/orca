@@ -53,6 +53,7 @@ function storageDeps({ host, orchestration, chats, commands, agents }: Structure
       host.accounts.getCommitMessageAgentEnvironment(),
     openedDb: () => orchestration.openedDb,
     getExistingOrchestrationDb: () => orchestration.getExistingOrchestrationDb(),
+    getNestedWorkerMaxDepth: () => orchestration.getNestedWorkerMaxDepth(),
     withOrchestrationDb: (write) => orchestration.withOrchestrationDb(write),
     readWorkerDockSource: (source) => orchestration.openedDb?.workerDockSources.read(source),
     readOrchestrationForPaneKey: (paneKey) =>

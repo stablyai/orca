@@ -23,10 +23,7 @@ import { codexRunningTurnOptions } from '../../../../shared/agent-session/option
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { providerDisplayName } from '../operations/structured-agent-session-provider-handoff'
-import {
-  sessionProviderSwitchOwedWorkBlock,
-  type ProviderSwitchOwedWorkBlock
-} from '../operations/structured-agent-session-provider-switch-commit'
+import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
@@ -99,22 +96,16 @@ export function callerReadsAgentRefusal(
   return null
 }
 
-function owedSwitchWorkRefusal(block: ProviderSwitchOwedWorkBlock): AgentSessionWireRefusal {
-  return block === 'workerTaskOpen'
-    ? refuse(
-        'agent_session_operation_invalid',
-        { reason: 'workerTaskOpen' },
-        `${AGENT_SESSION_WRITE_NOTICE_COPY.workerTaskOpen} ${AGENT_SESSION_WRITE_NOTICE_COPY.waitForWorkerTask}`
-      )
-    : refuse(
-        'agent_session_operation_invalid',
-        { reason: 'backgroundTasksRunning' },
-        `${AGENT_SESSION_WRITE_NOTICE_COPY.backgroundTasksRunning} ${AGENT_SESSION_WRITE_NOTICE_COPY.waitForBackgroundTasks}`
-      )
+function owedSwitchWorkRefusal(): AgentSessionWireRefusal {
+  return refuse(
+    'agent_session_operation_invalid',
+    { reason: 'backgroundTasksRunning' },
+    `${AGENT_SESSION_WRITE_NOTICE_COPY.backgroundTasksRunning} ${AGENT_SESSION_WRITE_NOTICE_COPY.waitForBackgroundTasks}`
+  )
 }
 
-/** Why a manual Send of a pick can't go: unsupported device, open worker task, or background
- *  child work still owed on the outgoing agent. */
+/** Why a manual Send of a pick can't go: unsupported device or background child work still owed
+ *  on the outgoing agent. */
 async function queuedSendPickRefusal(
   context: StructuredAgentSessionMutationContext,
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
@@ -126,15 +117,15 @@ async function queuedSendPickRefusal(
   if (deviceRefusal) {
     return deviceRefusal
   }
-  const busy = queuedSendBusy(work)
-  // Check open worker tasks even while busy so manual Send never interrupts a turn for a blocked switch.
+  if (queuedSendBusy(work)) {
+    return null
+  }
   const block = await sessionProviderSwitchOwedWorkBlock(
     context,
     sessionId,
-    context.sessions.get(sessionId),
-    { skipChildWork: busy }
+    context.sessions.get(sessionId)
   )
-  return block ? owedSwitchWorkRefusal(block) : null
+  return block ? owedSwitchWorkRefusal() : null
 }
 
 /** Guard Send all when Run 0 switches agents so handover never strands a pending submission. */
@@ -153,7 +144,7 @@ export async function queuedSendAllPickRefusal(
     sessionId,
     context.sessions.get(sessionId)
   )
-  return block ? owedSwitchWorkRefusal(block) : null
+  return block ? owedSwitchWorkRefusal() : null
 }
 
 /** How the chat could take this card now, read without changing it. `join`: on the running turn's
