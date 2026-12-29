@@ -60,6 +60,7 @@ export type GithubWorkItemApi = {
   issue: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo

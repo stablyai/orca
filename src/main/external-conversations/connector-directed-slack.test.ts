@@ -36,6 +36,7 @@ import {
   submissionOf,
   target
 } from './connector-reply-matrix.test-fixture'
+import { noClientBrowserPages } from '../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 installReplyMatrix()
 
@@ -147,13 +148,20 @@ function installBotRuntime(
     }
   } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
   return {
-    getRuntimeId: () => 'test-runtime',
-    bots: {
-      enabled: () => true,
-      list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
+        }
+      },
+      host: {
+        getRuntimeId: () => 'test-runtime',
+        servesWithoutWindow: () => false
+      },
+      browser: noClientBrowserPages
     },
     lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-    servesWithoutWindow: () => false,
     getConnectorCloud: () => cloud,
     getExternalConversationSeam: () => ({
       replyTarget: () => ({

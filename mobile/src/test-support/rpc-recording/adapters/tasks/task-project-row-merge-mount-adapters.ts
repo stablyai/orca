@@ -1,4 +1,5 @@
 import type * as UseMobileTasksProjectFileMergeActionsModule from '../../../../tasks/project-board/use-mobile-tasks-project-file-merge-actions'
+import type * as UseMobileTasksGitlabGithubStatusActionsModule from '../../../../tasks/item-detail/use-mobile-tasks-gitlab-github-status-actions'
 import {
   useTaskActionMountOwners,
   type TaskActionObservedField
@@ -214,8 +215,16 @@ export function taskProjectRowMergeMountAdapters(
     const useActions = modules.load<typeof UseMobileTasksProjectFileMergeActionsModule>(
       'mobile/src/tasks/project-board/use-mobile-tasks-project-file-merge-actions.tsx'
     ).useMobileTasksProjectFileMergeActions
+    const useStatusActions = modules.load<typeof UseMobileTasksGitlabGithubStatusActionsModule>(
+      'mobile/src/tasks/item-detail/use-mobile-tasks-gitlab-github-status-actions.tsx'
+    ).useMobileTasksGitlabGithubStatusActions
     return mountModelHook(modules, context, {
-      useHook: (model: Parameters<typeof useActions>[0]) => useActions(model),
+      useHook: (
+        model: Parameters<typeof useActions>[0] & Parameters<typeof useStatusActions>[0]
+      ) => ({
+        ...useActions(model),
+        toggleGitHubStatus: useStatusActions(model).toggleGitHubStatus
+      }),
       observedFields: [
         'expandedPrFilePath',
         'prFileContents',
@@ -250,7 +259,11 @@ export function taskProjectRowMergeMountAdapters(
             12
           ),
         merge: () =>
-          actions().mergeProjectGitHubPullRequest(mountFixture(PR_ROW), mountFixture('squash')),
+          actions().mergeProjectGitHubPullRequest(
+            mountFixture(PR_ROW),
+            mountFixture('squash'),
+            'head-sha'
+          ),
         // Drive item open/close too; the same hook selects its method by item type.
         'issue-state': () => actions().toggleGitHubStatus(mountFixture(GITHUB_ISSUE_ITEM)),
         'pr-state': () => actions().toggleGitHubStatus(mountFixture(GITHUB_PR_ITEM))

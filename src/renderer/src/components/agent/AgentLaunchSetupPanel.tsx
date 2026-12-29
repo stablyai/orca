@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
+import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import {
   agentLaunchSetupModelFilter,
@@ -168,7 +169,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         key={model.id}
         value={model.id}
         label={model.label}
-        detail={modelRows.details.get(model.id)}
+        detail={piModelProviderDetail(entry, model) ?? modelRows.details.get(model.id)}
         legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={modelPicksDisabled}

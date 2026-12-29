@@ -683,8 +683,7 @@ it('continues the stopped turn, not its mail, when the account switches in the p
   }
   expect(switched).toBe(true)
   await eventually(async () => expect(await chat.hostContinues()).toHaveLength(1))
-  // The continue is still settling, so one read of the chat can be refused.
-  await eventually(async () => expect(await chat.current.handoff(mail)).toBeUndefined())
+  expect(await chat.current.handoff(mail)).toBeUndefined()
 })
 
 it('keeps mail behind a limit that names no reset when the end of its turn is unknown', async () => {

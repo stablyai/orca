@@ -17,6 +17,7 @@ import { setStructuredAgentSessionHost } from '../../../src/main/native-chat/age
 import type { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { CONNECTOR_METHODS } from '../../../src/main/runtime/rpc/methods/connectors/connector'
+import { noClientBrowserPages } from '../../../src/main/runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 const SESSION = '55555555-5555-4555-8555-555555555555'
 const PRIVATE_PATH = ['', 'Users', 'example', 'project', 'file.ts'].join('/')
@@ -72,8 +73,13 @@ function slackThread({
   const bytes: Buffer[] = []
   const posts: ConnectorActionArgs[] = []
   const runtime = {
-    getRuntimeId: () => 'test-runtime',
-    bots: { enabled: () => true, list: () => [bot] },
+    parts: {
+      bots: { records: { enabled: () => true, list: () => [bot] } },
+      host: {
+        getRuntimeId: () => 'test-runtime'
+      },
+      browser: noClientBrowserPages
+    },
     getExternalConversationSeam: () => ({
       replyTarget: () => ({
         key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },

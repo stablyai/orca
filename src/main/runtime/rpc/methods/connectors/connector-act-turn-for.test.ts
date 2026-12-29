@@ -105,7 +105,6 @@ function context(callerSessionId?: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an action reaches the cloud reading only these runtime fields.
   return {
     runtime: {
-      bots: { enabled: () => true },
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
       getConnectorCloud: () => ({
         cloudFeatures: () => new Set(['actions']),
@@ -117,8 +116,13 @@ function context(callerSessionId?: string) {
           turnId: 2
         })
       }),
-      getOrchestrationDb: () => actsForDb,
-      getExistingOrchestrationDb: () => actsForDb,
+      parts: {
+        bots: { records: { enabled: () => true } },
+        orchestration: {
+          getOrchestrationDb: () => actsForDb,
+          getExistingOrchestrationDb: () => actsForDb
+        }
+      },
       listAutomationRuns: () => []
     },
     ...(callerSessionId

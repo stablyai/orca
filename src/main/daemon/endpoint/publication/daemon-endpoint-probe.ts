@@ -1,6 +1,7 @@
 import { connect } from 'node:net'
 import { lstat } from 'node:fs/promises'
 import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { daemonSocketConnectPath } from './daemon-socket-endpoint-path'
 
 const ENDPOINT_PROBE_TIMEOUT_MS = 500
 
@@ -24,7 +25,7 @@ export async function probeSocketConnect(socketPath: string): Promise<SocketProb
     }
   }
   return await new Promise((resolve) => {
-    const sock = connect({ path: socketPath })
+    const sock = connect({ path: daemonSocketConnectPath(socketPath) })
     let settled = false
     const cleanup = (): void => {
       clearTimeout(timer)

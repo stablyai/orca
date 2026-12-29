@@ -1,3 +1,4 @@
+import type { AgentSessionQueuedSendReceipt } from '#shared/agent-session/agent-session-wire'
 import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -9,7 +10,9 @@ import type { AgentSessionWriteFailure } from '../../../../../../shared/agent-se
 import { dispatchWasWithdrawn } from '../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
+import { journalUnconfirmed as journalUnconfirmedNativeChatDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { nativeChatRewindOutcomeUnknownCopy } from '@/lib/agent-session/failure-text/native-chat-rewind-outcome-unknown-copy'
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
 import {
@@ -88,9 +91,11 @@ export function stopStructuredAgentSessionPendingSend(
 }
 
 let sendTeardownInstalled = false
+let retryDraftJournal = false
 
 /** Messages waiting on an upload, a host check or a previous send only exist in this window. */
 function returnUnissuedStructuredAgentSessionSends(): void {
+  retryDraftJournal = false
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
     for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
       if (entry.returnOnPageHide && !entry.issued) {
@@ -101,6 +106,10 @@ function returnUnissuedStructuredAgentSessionSends(): void {
         }
       }
     }
+  }
+  // The shared close-time save may have run before these last additions.
+  if (retryDraftJournal) {
+    journalUnconfirmedNativeChatDrafts()
   }
 }
 
@@ -150,15 +159,18 @@ function returnToComposer(
   expiredUploadIds?: ReadonlySet<string>
 ): boolean {
   try {
-    handBackStructuredAgentSessionMessage(
+    return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,
       entry.body,
       entry.imageConnectionIds,
       expiredUploadIds,
-      entry.replyCustody?.()
+      {
+        replyCustody: entry.replyCustody?.(),
+        // Each unissued chat send has its own slot, even when the words match.
+        independent: entry.returnOnPageHide === true && !entry.issued
+      }
     )
-    return true
   } catch (error) {
     console.error('[native-chat-send] a message could not be put back in the composer', error)
     return false
@@ -174,10 +186,11 @@ export function handBack(
     if (entry.callerKeepsText) {
       return
     }
-    const parts: readonly AgentSessionWriteNoticePart[] | null = returnToComposer(
-      entry,
-      expiredUploadIds
-    )
+    const saved = returnToComposer(entry, expiredUploadIds)
+    if (!saved && entry.returnOnPageHide && !entry.issued) {
+      retryDraftJournal = true
+    }
+    const parts: readonly AgentSessionWriteNoticePart[] | null = saved
       ? notice
       : [...(notice ?? []), 'messageNotSaved']
     if (parts?.length) {
@@ -199,14 +212,19 @@ export function retainUnconfirmed(entry: StructuredAgentSessionPendingSend): voi
 export function settleRecorded(
   entry: StructuredAgentSessionPendingSend,
   submission: AgentJournalSubmission | null,
-  from: 'reply' | 'journal',
-  cursor?: AgentJournalCursor | null
+  reply?: {
+    target: RuntimeClientTarget
+    cursor?: AgentJournalCursor | null
+    queuedState?: AgentSessionQueuedSendReceipt['state'] | null
+  }
 ): void {
   const disposition: StructuredAgentSessionSendDisposition = submission ? 'dispatched' : 'queued'
-  // Stop-withdrawn messages stay in host history; otherwise retain recorded echoes until rows catch up with replies.
+  // Stop-withdrawn messages stay in host history; a replayed withdrawn or dispatched card has already left the queue.
   const keep =
-    from === 'reply' &&
+    reply &&
     !(submission && dispatchWasWithdrawn(submission)) &&
+    reply.queuedState !== 'withdrawn' &&
+    reply.queuedState !== 'dispatched' &&
     structuredAgentSessionSendsWatched(entry.sessionId)
   finish(
     entry,
@@ -216,7 +234,17 @@ export function settleRecorded(
           phase: 'recorded',
           recordedDisposition: disposition,
           issued: true,
-          ...(cursor ? { recordedCursor: cursor } : {})
+          // Queuing never advances the journal, so only a newer queue list can supersede a queued echo.
+          ...(disposition === 'queued'
+            ? {
+                recordedQueue: findStructuredAgentSessionReadOwner(
+                  entry.sessionId,
+                  reply.target
+                )?.getSnapshot().state.queuedMessages
+              }
+            : reply.cursor
+              ? { recordedCursor: reply.cursor }
+              : {})
         }
       : undefined,
     disposition

@@ -131,7 +131,7 @@ describe('teammate view tabs', () => {
 
   it('refuses the list of someone who declined the share', async () => {
     const r = await rig()
-    const bot = r.runtime.bots.list()[0]!
+    const bot = r.runtime.parts.bots.records.list()[0]!
     r.profile.saveBot({
       ...bot,
       shares: bot.shares?.map((share) =>
@@ -286,7 +286,7 @@ describe('teammate home first', () => {
     )
     let unstick = (): void => {}
     const stuck = new Promise<void>((resolve) => (unstick = resolve))
-    const assertEnabled = vi.spyOn(r.runtime.bots, 'assertEnabled')
+    const assertEnabled = vi.spyOn(r.runtime.parts.bots.records, 'assertEnabled')
     vi.spyOn(r.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockImplementationOnce(
       async () => {
         await stuck
@@ -709,7 +709,7 @@ describe('teammate window boundary', () => {
   it("keeps a teammate's live tabs, files included, through the owner's window graph", async () => {
     const { r, K, probe } = await besideOwnerWindow()
     try {
-      await r.runtime.listMobileSessionTabs(`id:${K}`)
+      await r.runtime.parts.tabs.listMobileSessionTabs(`id:${K}`)
       const live = r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)
       expect(live?.tabs.some((tab) => tab.type !== 'terminal')).toBe(true)
 

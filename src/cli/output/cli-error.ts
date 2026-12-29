@@ -154,6 +154,9 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
 // Streaming commands print one JSON object per line with --json, so their failure is one line too.
 const JSON_LINES_COMMANDS = new Set(['plugin dev watch'])
 
+// Pages and links can choose words in these commands' errors, such as one thrown by `browser eval`.
+const BROWSER_COMMANDS = new Set(['browser', 'open-url'])
+
 export function reportCliError(error: unknown, json: boolean, context: CliErrorContext = {}): void {
   const selector = contextRecovery(error, context)
   const concise = context.conciseOrchestration
@@ -178,8 +181,9 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
     console.error(formatOrchestrationErrorLine(cliErrorCode(error) ?? 'runtime_error', first))
   } else {
     const text = formatCliError(error, context)
-    // A page can word its own errors, such as one thrown by `browser eval`.
-    console.error(context.commandPath?.[0] === 'browser' ? browserTextForTerminal(text) : text)
+    console.error(
+      BROWSER_COMMANDS.has(context.commandPath?.[0] ?? '') ? browserTextForTerminal(text) : text
+    )
   }
 }
 
