@@ -237,6 +237,7 @@ function hasNonLatinLetters(text: string): boolean {
 }
 
 function needsIssueIdentity(subject: string, seedName: string): boolean {
+  // A label and one Latin word (`[Bug]: Ошибка API` -> bug-api) can't tell two issues apart.
   const unlabeled = subject.replace(LEADING_TITLE_LABELS, '')
   if (!/[a-z]/i.test(foldLatinAccents(unlabeled)) && /\p{L}/u.test(unlabeled)) {
     return true
