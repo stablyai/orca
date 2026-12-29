@@ -1,12 +1,9 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { createServer } from 'node:http'
+import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -14,178 +11,27 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  buildFixtureTarball,
+  cleanupFixtures,
+  isLinux,
+  LINUX_X64_SHIMS,
+  makeLnCollisionShims,
+  makeNoCurlBin,
+  makeSandbox,
+  makeWgetShim,
+  readVersion,
+  runSh,
+  SCRIPT,
+  spawnSh,
+  startFixtureServer,
+  waitForClose,
+  writeShim
+} from './install-orca-server-fixture-harness.mjs'
 
-const SCRIPT = resolve(import.meta.dirname, 'install-orca-server.sh')
-const dirs = []
-const servers = []
-
-afterEach(async () => {
-  for (const server of servers.splice(0)) {
-    await new Promise((done) => server.close(done))
-  }
-  for (const dir of dirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-const LINUX_X64_SHIMS = {
-  id: 'if [ "${1:-}" = "-u" ]; then echo 1000; else /usr/bin/id "$@"; fi',
-  uname: 'if [ "${1:-}" = "-s" ]; then echo Linux; else echo x86_64; fi',
-  getconf: 'echo "glibc 2.39"',
-  ldd: 'echo "ldd (GNU libc) 2.39"'
-}
-
-const isLinux = process.platform === 'linux'
-
-function makeSandbox(prefix = 'orca-server-installer-') {
-  const dir = mkdtempSync(join(tmpdir(), prefix))
-  dirs.push(dir)
-  return dir
-}
-
-function readVersion(wrapper) {
-  return execFileSync(wrapper, ['--version'], { encoding: 'utf8' }).trim()
-}
-
-function buildFixtureTarball(sandbox, version, arch, banner = `orca-ide ${version}-${arch}`) {
-  const stage = join(sandbox, `tar-stage-${version}-${arch}`)
-  const topDir = `orca-server-${version}-linux-${arch}`
-  const binDir = join(stage, topDir, 'bin')
-  mkdirSync(binDir, { recursive: true })
-  writeFileSync(
-    join(binDir, 'orca-ide'),
-    `#!/bin/sh\nif [ "\${1:-}" = "--version" ]; then\n  printf '%s\\n' '${banner}'\n  exit 0\nfi\nprintf 'args:%s\\n' "$*"\n`,
-    { mode: 0o755 }
-  )
-  const archiveName = `orca-server-linux-${arch}.tar.gz`
-  const archivePath = join(sandbox, `${version}-${archiveName}`)
-  execFileSync('tar', ['-czf', archivePath, '-C', stage, topDir])
-  const bytes = readFileSync(archivePath)
-  const sha256 = createHash('sha256').update(bytes).digest('hex')
-  return { archiveName, bytes, sha256 }
-}
-
-async function startFixtureServer({ latestTag, releases, checksumOverride = null }) {
-  const requests = []
-  const server = createServer((req, res) => {
-    const url = req.url ?? '/'
-    requests.push(`${req.method} ${url}`)
-    if (url === '/releases/latest') {
-      res.writeHead(302, { Location: `/releases/tag/${latestTag}` })
-      res.end()
-      return
-    }
-    if (url === `/releases/tag/${latestTag}`) {
-      res.writeHead(200)
-      res.end()
-      return
-    }
-    const match = /^\/releases\/download\/([^/]+)\/([^/]+)$/.exec(url)
-    if (match) {
-      const [, tag, file] = match
-      const rel = releases[tag]
-      if (!rel) {
-        res.writeHead(404)
-        res.end('not found')
-        return
-      }
-      if (file === 'orca-server-sha256sums.txt') {
-        const body =
-          checksumOverride ??
-          Object.values(rel)
-            .map((entry) => `${entry.sha256}  ${entry.archiveName}\n`)
-            .join('')
-        res.writeHead(200, { 'Content-Type': 'text/plain' })
-        res.end(body)
-        return
-      }
-      const artifact = Object.values(rel).find((entry) => entry.archiveName === file)
-      if (artifact) {
-        res.writeHead(200, { 'Content-Type': 'application/gzip' })
-        res.end(artifact.bytes)
-        return
-      }
-    }
-    res.writeHead(404)
-    res.end('not found')
-  })
-  servers.push(server)
-  await new Promise((done) => server.listen(0, '127.0.0.1', done))
-  return { baseUrl: `http://127.0.0.1:${server.address().port}/releases`, requests }
-}
-
-function writeShim(dir, name, body) {
-  const file = join(dir, name)
-  writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
-  chmodSync(file, 0o755)
-}
-
-function runSh(sandbox, baseUrl, args = [], opts = {}) {
-  const { shims = LINUX_X64_SHIMS, extraEnv = {}, cwd, pathOverride } = opts
-  const home = join(sandbox, 'home')
-  const xdgData = join(sandbox, 'xdg-data')
-  const shimDir = join(sandbox, 'shims')
-  mkdirSync(home, { recursive: true })
-  mkdirSync(xdgData, { recursive: true })
-  mkdirSync(shimDir, { recursive: true })
-  for (const [name, body] of Object.entries(shims)) {
-    writeShim(shimDir, name, body)
-  }
-  return new Promise((resolveRun, rejectRun) => {
-    const child = spawn('/bin/sh', [SCRIPT, ...args], {
-      cwd,
-      env: {
-        HOME: home,
-        XDG_DATA_HOME: xdgData,
-        PATH: pathOverride ?? `${shimDir}:/usr/bin:/bin`,
-        ORCA_RELEASE_BASE_URL: baseUrl,
-        ...extraEnv
-      },
-      stdio: ['ignore', 'pipe', 'pipe']
-    })
-    let stdout = ''
-    let stderr = ''
-    child.stdout.on('data', (c) => (stdout += c.toString('utf8')))
-    child.stderr.on('data', (c) => (stderr += c.toString('utf8')))
-    child.on('error', rejectRun)
-    child.on('close', (status) => resolveRun({ status, stdout, stderr, home, xdgData }))
-  })
-}
-
-function makeNoCurlBin(sandbox) {
-  const dir = join(sandbox, 'bin')
-  mkdirSync(dir, { recursive: true })
-  const tools =
-    'tar gzip sha256sum mktemp chmod mv rm ln mkdir sed grep tr cut head tail wc cat readlink'.split(
-      ' '
-    )
-  for (const tool of tools) {
-    const real = spawnSync('which', [tool], { encoding: 'utf8' }).stdout.trim()
-    if (real) {
-      writeShim(dir, tool, `exec '${real}' "$@"`)
-    }
-  }
-  for (const [name, body] of Object.entries(LINUX_X64_SHIMS)) {
-    writeShim(dir, name, body)
-  }
-  return dir
-}
-
-function makeWgetShim(logFile, cases) {
-  return `if [ "\${1:-}" = "--help" ]; then echo "  --max-redirect=NUMBER  maximum redirections allowed"; exit 0; fi
-printf '%s\\n' "$*" >> '${logFile}'
-out="" url=""
-while [ "$#" -gt 0 ]; do
-  case "$1" in -O) out="$2"; shift 2 ;; https://* | http://*) url="$1"; shift ;; *) shift ;; esac
-done
-case "$url" in
-${cases}
-  *) printf '  HTTP/1.1 500 Unexpected\\r\\n' >&2; exit 8 ;;
-esac`
-}
+afterEach(cleanupFixtures)
 
 describe('install-orca-server.sh', () => {
   it('passes POSIX sh syntax validation and avoids bash/python3/sudo dependencies', () => {
@@ -637,6 +483,167 @@ describe('install-orca-server.sh', () => {
       expect(readVersion(join(okInstall.home, '.local', 'bin', 'orca-ide'))).toBe(
         'orca-ide 1.9.0-x64'
       )
+    }
+  )
+
+  it.skipIf(!isLinux)(
+    'keeps current on v1 when bin_dir is read-only during a v2 upgrade',
+    async () => {
+      const sandbox = makeSandbox()
+      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
+      const v2 = buildFixtureTarball(sandbox, '1.9.1', 'x64')
+      const server = await startFixtureServer({
+        latestTag: 'v1.9.1',
+        releases: { 'v1.9.0': { x64: v1 }, 'v1.9.1': { x64: v2 } }
+      })
+
+      const first = await runSh(sandbox, server.baseUrl, ['--version', 'v1.9.0'])
+      expect(first.status, first.stderr).toBe(0)
+      const installRoot = join(first.xdgData, 'orca-server')
+      const binDir = join(first.home, '.local', 'bin')
+      const wrapper = join(binDir, 'orca-ide')
+
+      chmodSync(binDir, 0o555)
+      try {
+        const upgrade = await runSh(sandbox, server.baseUrl, ['--version', 'v1.9.1'])
+        expect(upgrade.status).not.toBe(0)
+        expect(readlinkSync(join(installRoot, 'current'))).toBe('versions/1.9.0')
+        expect(readVersion(wrapper)).toBe('orca-ide 1.9.0-x64')
+      } finally {
+        chmodSync(binDir, 0o755)
+      }
+    }
+  )
+
+  it.skipIf(!isLinux)(
+    'handles concurrent fresh installs colliding on launcher creation while still refusing foreign files',
+    async () => {
+      const sandbox = makeSandbox()
+      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
+      const server = await startFixtureServer({
+        latestTag: 'v1.9.0',
+        releases: { 'v1.9.0': { x64: v1 } },
+        archiveBarrierCount: 2
+      })
+      const installDir = join(sandbox, 'root')
+      const binDir = join(sandbox, 'bin')
+      mkdirSync(installDir, { recursive: true })
+      mkdirSync(binDir, { recursive: true })
+      const args = ['--version', 'v1.9.0', '--install-dir', installDir, '--bin-dir', binDir]
+      const [resA, resB] = await Promise.all([
+        runSh(sandbox, server.baseUrl, args),
+        runSh(sandbox, server.baseUrl, args)
+      ])
+      expect(resA.status, resA.stderr).toBe(0)
+      expect(resB.status, resB.stderr).toBe(0)
+      expect(readVersion(join(binDir, 'orca-ide'))).toBe('orca-ide 1.9.0-x64')
+      expect(readdirSync(binDir)).toEqual(['orca-ide'])
+
+      const single = await startFixtureServer({
+        latestTag: 'v1.9.0',
+        releases: { 'v1.9.0': { x64: v1 } }
+      })
+      const raceOwned = await runSh(
+        makeSandbox('orca-ln-race-'),
+        single.baseUrl,
+        ['--version', 'v1.9.0'],
+        { shims: makeLnCollisionShims('cp "$1" "$2" && chmod 755 "$2"') }
+      )
+      expect(raceOwned.status, raceOwned.stderr).toBe(0)
+      expect(readVersion(join(raceOwned.home, '.local', 'bin', 'orca-ide'))).toBe(
+        'orca-ide 1.9.0-x64'
+      )
+
+      const foreignRace = await runSh(
+        makeSandbox('orca-ln-foreign-'),
+        single.baseUrl,
+        ['--version', 'v1.9.0'],
+        {
+          shims: makeLnCollisionShims(
+            'printf \'#!/bin/sh\\necho foreign\\n\' > "$2" && chmod 755 "$2"'
+          )
+        }
+      )
+      expect(foreignRace.status).not.toBe(0)
+      expect(readFileSync(join(foreignRace.home, '.local', 'bin', 'orca-ide'), 'utf8')).toBe(
+        '#!/bin/sh\necho foreign\n'
+      )
+      expect(existsSync(join(foreignRace.xdgData, 'orca-server', 'current'))).toBe(false)
+    }
+  )
+
+  it.skipIf(!isLinux)('cleans up download temp and staging directories on SIGHUP', async () => {
+    const sandbox = makeSandbox('orca-sighup-')
+    const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
+    const server = await startFixtureServer({
+      latestTag: 'v1.9.0',
+      releases: { 'v1.9.0': { x64: v1 } }
+    })
+    const tmpDir = join(sandbox, 'tmp')
+    const readyFile = join(sandbox, 'tar-started')
+    mkdirSync(tmpDir, { recursive: true })
+    const { child, xdgData } = spawnSh(sandbox, server.baseUrl, ['--version', 'v1.9.0'], {
+      detached: true,
+      shims: { ...LINUX_X64_SHIMS, tar: `printf ready > '${readyFile}'\nexec sleep 30` },
+      extraEnv: { TMPDIR: tmpDir }
+    })
+
+    try {
+      const deadline = Date.now() + 10_000
+      while (!existsSync(readyFile) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25))
+      }
+      const versionsDir = join(xdgData, 'orca-server', 'versions')
+      expect(existsSync(readyFile)).toBe(true)
+      expect(readdirSync(tmpDir).length).toBeGreaterThan(0)
+      expect(readdirSync(versionsDir).filter((n) => n.startsWith('.staging-')).length).toBe(1)
+
+      process.kill(-child.pid, 'SIGHUP')
+      expect(await waitForClose(child)).toEqual({ status: 129, signal: null })
+      expect(readdirSync(tmpDir)).toEqual([])
+      expect(readdirSync(versionsDir).filter((n) => n.startsWith('.staging-'))).toEqual([])
+    } finally {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        // already exited
+      }
+    }
+  })
+
+  it.skipIf(!isLinux)(
+    'allows @ in release URL path and safely shell-escapes special characters in PATH hint',
+    async () => {
+      const sandbox = makeSandbox('orca-hygiene-')
+      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
+      const server = await startFixtureServer({
+        latestTag: 'v1.9.0',
+        releases: { 'v1.9.0': { x64: v1 } },
+        prefix: '/@orca/releases'
+      })
+      const marker = join(sandbox, 'should-not-exist')
+      const weirdBin = join(sandbox, `odd's $(touch ${marker}) "bin"`)
+      const res = await runSh(sandbox, server.baseUrl, [
+        '--version',
+        'v1.9.0',
+        '--bin-dir',
+        weirdBin
+      ])
+      expect(res.status, res.stderr).toBe(0)
+      expect(readVersion(join(weirdBin, 'orca-ide'))).toBe('orca-ide 1.9.0-x64')
+
+      const exportLine = res.stdout
+        .split('\n')
+        .map((l) => l.trim())
+        .find((l) => l.startsWith('export PATH='))
+      expect(exportLine).toBeTruthy()
+      const evalRes = spawnSync('/bin/sh', ['-c', `${exportLine}\nprintf '%s' "$PATH"`], {
+        env: { HOME: res.home, PATH: '/usr/bin:/bin' },
+        encoding: 'utf8'
+      })
+      expect(evalRes.status, evalRes.stderr).toBe(0)
+      expect(evalRes.stdout).toBe(`${weirdBin}:/usr/bin:/bin`)
+      expect(existsSync(marker)).toBe(false)
     }
   )
 })

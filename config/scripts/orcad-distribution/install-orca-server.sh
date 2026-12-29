@@ -17,6 +17,7 @@ cleanup() {
   [ -z "$current_tmp_dir" ] || rm -rf "$current_tmp_dir"
 }
 trap 'cleanup' EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -61,9 +62,15 @@ bin_dir="$(normalize_dir "${bin_dir:-${HOME}/.local/bin}")"
 [ "$install_root" != / ] && [ "$bin_dir" != / ] || fail "Refusing / as install or bin directory."
 
 while [ "${releases_base%/}" != "$releases_base" ]; do releases_base="${releases_base%/}"; done
-case "$releases_base" in *@*) fail "Refusing release base URL with embedded credentials." ;; esac
 case "$releases_base" in
-  https://*) https_only=true ;;
+  *://*)
+    releases_rest="${releases_base#*://}"
+    releases_auth="${releases_rest%%[/?#]*}"
+    case "$releases_auth" in *@*) fail "Refusing release base URL with embedded credentials." ;; esac
+    ;;
+esac
+case "$releases_base" in
+  https://[!/?#]*) https_only=true ;;
   http://127.0.0.1/* | http://127.0.0.1:* | http://localhost/* | http://localhost:* | http://\[::1\]/* | http://\[::1\]:*)
     https_only=false ;;
   *) fail "Refusing non-HTTPS release base URL: ${releases_base}" ;;
@@ -145,9 +152,22 @@ nl='
 wrapper_head="#!/bin/sh${nl}# Managed by Orca server installer${nl}exec '"
 wrapper_tail="' \"\$@\"${nl}"
 
+shell_quote() {
+  quoted_val="$(printf '%sx' "$1" | sed "s/'/'\\\\''/g")"
+  printf "'%s'" "${quoted_val%x}"
+}
+
 render_wrapper() {
   quoted_path="$(printf '%sx' "$1" | sed "s/'/'\\\\''/g")"
   printf '%s%s%s' "$wrapper_head" "${quoted_path%x}" "$wrapper_tail"
+}
+
+is_current_managed_wrapper() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ] && [ -x "$1" ] || return 1
+  [ "$(wc -c < "$1" | tr -d '[:space:]')" -le 4096 ] || return 1
+  expected_wrapper="$(render_wrapper "${current_link}/bin/orca-ide"; printf x)"
+  actual_wrapper="$(cat "$1"; printf x)"
+  [ "$actual_wrapper" = "$expected_wrapper" ]
 }
 
 matches_owned_root() {
@@ -554,13 +574,6 @@ else
   staging=""
 fi
 
-current_tmp_dir="$(mktemp -d "${install_root}/.current-XXXXXX")"
-chmod 700 "$current_tmp_dir"
-ln -s "versions/${slot_name}" "${current_tmp_dir}/current"
-mv -Tf "${current_tmp_dir}/current" "$current_link" || fail "Could not atomically update ${current_link}."
-rm -rf "$current_tmp_dir"
-current_tmp_dir=""
-
 mkdir -p "$bin_dir"
 slot_empty=true
 if [ -e "$wrapper_path" ] || [ -L "$wrapper_path" ]; then
@@ -571,19 +584,39 @@ launcher_tmp="$(mktemp "${bin_dir}/.orca-ide.XXXXXX")"
 render_wrapper "${current_link}/bin/orca-ide" > "$launcher_tmp"
 chmod 755 "$launcher_tmp"
 if "$slot_empty"; then
-  ln "$launcher_tmp" "$wrapper_path" || fail "Could not write ${wrapper_path}; another file appeared at that path."
+  if ! ln "$launcher_tmp" "$wrapper_path" 2>/dev/null; then
+    is_current_managed_wrapper "$wrapper_path" \
+      || fail "Could not write ${wrapper_path}; another file appeared at that path."
+  fi
   rm -f "$launcher_tmp"
 else
   mv -f "$launcher_tmp" "$wrapper_path"
 fi
 launcher_tmp=""
 
+current_tmp_dir="$(mktemp -d "${install_root}/.current-XXXXXX")"
+chmod 700 "$current_tmp_dir"
+ln -s "versions/${slot_name}" "${current_tmp_dir}/current"
+mv -Tf "${current_tmp_dir}/current" "$current_link" || fail "Could not atomically update ${current_link}."
+rm -rf "$current_tmp_dir"
+current_tmp_dir=""
+
 printf '\nInstalled Orca Server %s to %s\nLauncher: %s\n' "$version" "$target_dir" "$wrapper_path"
 case ":${PATH:-}:" in
   *":${bin_dir}:"* | *":${bin_dir}/:"*) ;;
   *)
-    display_bin="$bin_dir"
-    case "$bin_dir" in "${HOME}"/*) display_bin="\$HOME${bin_dir#"$HOME"}" ;; esac
-    printf '\n%s is not on your PATH. Add it in your shell profile, for example:\n  export PATH="%s:$PATH"\n' "$bin_dir" "$display_bin" ;;
+    case "$bin_dir" in
+      "${HOME}"/*)
+        home_rel="${bin_dir#"$HOME"}"
+        case "$home_rel" in
+          *[!A-Za-z0-9_./+-]*) path_expr="\"\$HOME\"$(shell_quote "$home_rel"):\"\$PATH\"" ;;
+          *) path_expr="\"\$HOME${home_rel}:\$PATH\"" ;;
+        esac
+        ;;
+      *)
+        path_expr="$(shell_quote "$bin_dir"):\"\$PATH\""
+        ;;
+    esac
+    printf '\n%s is not on your PATH. Add it in your shell profile, for example:\n  export PATH=%s\n' "$bin_dir" "$path_expr" ;;
 esac
 printf '\nNext steps:\n  orca-ide serve service install\n  orca-ide pair --address <tailscale-ip-or-hostname>\n\nOr run without systemd:\n  orca-ide serve --supervise --pairing-address <tailscale-ip-or-hostname>\n'
