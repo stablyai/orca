@@ -14,8 +14,9 @@ import {
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
 
+// Git keeps the format of a copied index even when a fresh checkout would use a different one.
 const CHECKOUT_CONFIG_REGEXP =
-  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
+  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|index\\.(version|skiphash)|feature\\.manyfiles|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
 const CONFIG_FINGERPRINT_TIMEOUT_MS = 5_000
 
 let machineIdentityInFlight: Promise<string | null> | null = null
