@@ -74,7 +74,7 @@ function mapMRFile(raw: RawMRFile): GitLabMRFile {
 // Same cap as GitHub pull request files.
 const MAX_MR_FILES = 300
 const MR_FILES_PAGE_SIZE = 100
-// Phones and web clients drop the whole details reply after 30 s.
+// Counted from the first page: phones and web clients drop the whole details reply after 30 s.
 const MR_EXTRA_FILES_BUDGET_MS = 10_000
 // Stock GitLab clamps oversized per_page; some customized deployments reject values above its default 20.
 const MR_FILES_FALLBACK_PAGE_SIZE = 20
@@ -103,18 +103,17 @@ export async function fetchMRFiles(
     )
   const readDiffs = async (pageSize: number): Promise<RawMRFile[]> => {
     const files: RawMRFile[] = []
-    let extraFilesSignal: AbortSignal | undefined
+    const extraFilesSignal = AbortSignal.timeout(MR_EXTRA_FILES_BUDGET_MS)
     for (let page = 1; page <= MR_FILES_MAX_PAGES && files.length < MAX_MR_FILES; page += 1) {
       // A host that clamps per_page=100 names more pages before 100 files are read.
-      if (page > 1 && (pageSize === MR_FILES_PAGE_SIZE || files.length >= MR_FILES_PAGE_SIZE)) {
-        extraFilesSignal ??= AbortSignal.timeout(MR_EXTRA_FILES_BUDGET_MS)
-      }
+      const extraPage =
+        page > 1 && (pageSize === MR_FILES_PAGE_SIZE || files.length >= MR_FILES_PAGE_SIZE)
       let rows: RawMRFile[]
       let nextPage: string | undefined
       try {
         const { body, headers } = await read(
           `diffs?per_page=${pageSize}&page=${page}`,
-          extraFilesSignal
+          extraPage ? extraFilesSignal : undefined
         )
         rows = parseGlabJsonList<RawMRFile>(body)
         nextPage = headers['x-next-page']
