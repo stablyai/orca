@@ -138,6 +138,14 @@ export function hostModelCatalogAgentGeneration(
   )
 }
 
+/** Changes whenever a chat or picker records a listed workspace-scoped answer for this host and agent. */
+export function hostModelCatalogAgentAnswerRevision(
+  target: RuntimeClientTarget,
+  agent: string
+): number {
+  return chatAnswers.get(snapshotKey(structuredAgentSessionHostKey(target), agent)) ?? 0
+}
+
 /** Changes only when this host's catalog for `agent` (or the whole host) was explicitly refreshed. */
 export function hostModelCatalogRefreshGeneration(
   target: RuntimeClientTarget,
