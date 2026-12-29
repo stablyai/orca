@@ -9,6 +9,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import {
   isClaudeToolUseContent,
   isClaudeToolResultContent,
+  claudeToolReferenceName,
   claudeToolResultText,
   claudeToolResultFailed
 } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
@@ -57,7 +58,10 @@ export function toolResultOutput(value: unknown): string {
       continue
     }
     const record = asRecord(item)
-    const text = contentString(record?.text) ?? contentString(record?.content)
+    const text =
+      claudeToolReferenceName(record) ??
+      contentString(record?.text) ??
+      contentString(record?.content)
     if (text) {
       parts.push(text)
     }

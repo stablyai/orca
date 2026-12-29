@@ -30,6 +30,7 @@ export function useNativeChatStandaloneMenu({
             nativeChat={{ sessionId: source.sessionId, agent: source.agent }}
             leadingSeparator={false}
             menuKind="dropdown"
+            iconClassName="size-[15px]"
             onComplete={close}
           />
         </>

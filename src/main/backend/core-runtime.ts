@@ -24,8 +24,6 @@ export type BackendCoreHost = {
   supervised: boolean
   /** Only a real `orca serve`: this core also runs as the desktop app's backend. */
   startedByOrcaServe?: boolean
-  /** Desktop only: a server's new profile must not gain a project folder. */
-  initializeHomeWorkspace?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
   options: OrcadOptions
@@ -38,7 +36,10 @@ export type BackendCoreHost = {
   ): void
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
-  prepareFirstRunEducation?(store: Store): Promise<void> | void
+  prepareFirstRunEducation?(
+    store: Store,
+    startup: { teamCapabilitiesKnown: boolean }
+  ): Promise<void> | void
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void

@@ -9,7 +9,6 @@ import {
   getRealReply,
   isBotAddressed,
   parseTelegramCallbackDecision,
-  stripMention,
   telegramConversationExternalId,
   telegramGreetingNotice,
   telegramGroupBinding,
@@ -120,8 +119,10 @@ export class TelegramRouter {
     const newId = msg.migrate_to_chat_id ?? msg.chat.id
     if (oldId !== newId) {
       const moved = await this.deps.stateStore.migrateChat(botId, oldId, newId)
-      this.deps.recentContext.migrateChat(botId, oldId, newId)
-      moved.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
+      if (moved) {
+        this.deps.recentContext.migrateChat(botId, oldId, newId)
+      }
+      moved?.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
       return IGNORE
     }
     const author = await this.senderToHear(botRef, bot, msg, now)
@@ -261,7 +262,7 @@ export class TelegramRouter {
     }
     const own = splitForwardedText(msg, text)
     if (!msg.forward_origin) {
-      own.text = stripMention(text, botRef.botUsername) || (hasMedia ? '' : text)
+      own.text = telegramTextWithLinks(msg, botRef.botUsername) || (hasMedia ? '' : text)
     }
     const routed: TelegramRoutedMessage = {
       kind: 'message',

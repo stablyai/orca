@@ -13,12 +13,12 @@ import { projectIdentityRows, toIdentityRow } from './windows-process-identity-r
 
 /** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. */
 
-/** PID/parent/name identity, with native creation time when available. */
+/** PID/parent/name identity, with creation time when available. */
 export type WindowsProcessIdentityRow = {
   pid: number
   ppid: number
   name: string
-  /** Process creation time in Unix milliseconds, when the native snapshot provides it. */
+  /** Process creation time in Unix milliseconds, when the snapshot provides it. */
   creationTimeMs?: number
 }
 
@@ -54,15 +54,18 @@ type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
   getAllProcesses: (callback: (processes: NativeProcessSnapshot) => void, flags?: number) => void
 }
 
-const requireFromMain = installSiblingRequire(__filename)
-
 /** `resolve` is optional so a test can inject a bare function for the require alone. */
 type NativeRequire = ((specifier: string) => unknown) & {
   resolve?: (specifier: string) => string
 }
 
-// createRequire bypasses vi.mock; inject actual resolution so relay specifiers are tested.
-let requireNative: NativeRequire = requireFromMain
+// Lazily initialized so non-Windows runtimes never touch createRequire at module load.
+let cachedRequireNative: NativeRequire | undefined
+
+function getRequireNative(): NativeRequire {
+  cachedRequireNative ??= installSiblingRequire(__filename)
+  return cachedRequireNative
+}
 
 /** Bare relay addon has no queue; nativeReadGate must serialize it to prevent concurrent native snapshots. The npm wrapper adds its own coalescing queue. */
 type WindowsProcessTreeAddon = {
@@ -84,7 +87,7 @@ const FLAGGED_ADDON_IMPORT = 'ReadProcessMemory'
 /** Reject staged addons importing ReadProcessMemory: independently deployed old binaries can load yet restore EDR-flagged PEB reads. Match the build inspector without importing its node-gyp/child_process dependencies; fall back to CIM. */
 function stagedRelayAddonIsUnpatched(): boolean {
   // Missing resolver denotes a test double; production resolves the binary it just loaded.
-  const addonPath = requireNative.resolve?.(RELAY_ADDON_FILENAME)
+  const addonPath = getRequireNative().resolve?.(RELAY_ADDON_FILENAME)
   if (!addonPath) {
     return false
   }
@@ -124,13 +127,15 @@ function loadWindowsProcessTree(): WindowsProcessTreeModule | null {
     return cachedModule
   }
   try {
-    cachedModule = requireNative('@vscode/windows-process-tree') as WindowsProcessTreeModule
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: @vscode/windows-process-tree exports the WindowsProcessTreeModule surface.
+    cachedModule = getRequireNative()('@vscode/windows-process-tree') as WindowsProcessTreeModule
     return cachedModule
   } catch {
     // Relays lack the npm package; try their staged addon.
   }
   try {
-    const addon = requireNative(RELAY_ADDON_FILENAME) as WindowsProcessTreeAddon
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The staged relay addon shape is verified immediately via getProcessList below.
+    const addon = getRequireNative()(RELAY_ADDON_FILENAME) as WindowsProcessTreeAddon
     // Reject unusable shapes so an invalid addon can fall back to CIM.
     if (typeof addon?.getProcessList !== 'function') {
       /* v8 ignore next 2 */
