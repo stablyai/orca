@@ -4795,6 +4795,7 @@
         "5d2d835467": "정렬 순서",
         "5659da12fc": "그룹화",
         "9c57663908": "보기",
+        "viewNoun": "뷰",
         "af377b13b1": "{{value0}} 보기",
         "d47248df4d": "Linear 보기 모드",
         "f397d513e3": "뒤로",
@@ -23350,7 +23351,7 @@
         "restoreFilesDescription": "이 턴 이후에 에이전트와 사용자가 직접 수정한 파일 변경 사항을 모두 되돌립니다.",
         "checkingSnapshot": "파일 스냅샷 확인 중...",
         "folderUnverified": "Orca가 이 드라이브가 가리키는 위치를 확인하지 못했습니다. 변경된 사항은 없습니다. 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하거나 업데이트하세요.",
-        "folderChanged": "Orca가 이 드라이브 문자가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다. 변경된 사항은 없습니다.",
+        "folderChanged": "Orca가 이 경로가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다. 변경된 사항은 없습니다.",
         "checkpointUnavailable": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다. 변경된 사항은 없습니다.",
         "workspaceBusy": "이 워크스페이스에서 다른 채팅이 실행 중입니다. 파일을 되돌리려면 먼저 해당 채팅을 중지하거나 파일 변경 사항을 유지하세요.",
         "gitIndexLocked": "이 워크스페이스에서 Git이 작업 중입니다(.git/index.lock 잠김). 다른 Git 작업이 완료될 때까지 기다린 후 다시 시도하세요.",
@@ -23360,7 +23361,7 @@
         "unavailableCaptureFailed": "이 메시지의 파일 스냅샷을 저장하지 못했습니다.",
         "unavailableNoCheckpoint": "이 메시지에 저장된 파일 스냅샷이 없습니다.",
         "unavailableFolderUnverified": "Orca가 이 드라이브가 가리키는 위치를 확인하지 못했습니다. 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하거나 업데이트하세요.",
-        "unavailableFolderChanged": "Orca가 이 드라이브 문자가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다.",
+        "unavailableFolderChanged": "Orca가 이 경로가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다.",
         "unavailableExpired": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다.",
         "filesRestoreFailedAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일을 복원하지 못했습니다. 디스크의 파일 변경 사항은 유지되었습니다.",
         "filesKeptAfterRewind": "이 메시지 이전부터 있던 파일인지 Orca가 확인할 수 없어 일부 파일을 그대로 두었습니다.",
@@ -24957,8 +24958,6 @@
         "balance": "균형",
         "equalizeSplitsFailed": "터미널 분할 균등화를 끌 수 없습니다.",
         "equalizeSplitsNoticeBody": "창을 분할하거나 닫으면 Orca가 해당 행 또는 열 전체의 공간을 균등하게 나눕니다.",
-        "equalizeSplitsDiagram": "이전에는 한 창이 절반을 차지하고 두 창이 각각 4분의 1을 차지했습니다. 이제 각 창이 3분의 1씩 차지합니다.",
-        "settingsLink": "설정 › 터미널",
         "equalizeSplitsNotice": "이제 터미널 분할이 공간을 균등하게 공유합니다.",
         "turnOff": "끄기",
         "copyTrimsGutterDescription": "선택한 모든 줄에 공통된 앞쪽 공백만 제거합니다.",
@@ -33788,6 +33787,9 @@
       "orca": {
         "only": "{{name}}만 연결",
         "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "first": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요. 한 번만 하면 됩니다.",
+        "unopened": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요.",
+        "declined": "Slack에서 Orca가 승인되지 않았습니다.",
         "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
@@ -36019,6 +36021,26 @@
         "entries": "더 이상 답하지 않습니다. {{company}} 관리자만 삭제할 수 있는 항목이 두 개 남아 있습니다.",
         "entriesUnnamed": "더 이상 답하지 않습니다. 회사 관리자만 삭제할 수 있는 항목이 두 개 남아 있습니다.",
         "message": "어시스턴트 {{name}}은(는) 이제 Microsoft Teams에서 사용하지 않습니다.\nTeams 관리 센터의 앱 관리에서 삭제하고 Microsoft Entra의 ID도 삭제해 주세요: {{link}}"
+      },
+      "itsMe": {
+        "title": "Microsoft 계정 연결",
+        "why": "어시스턴트가 Teams에서 나를 알아볼 수 있도록",
+        "which": "“It’s me”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
+        "again": "“It’s me”는 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
+        "goBack": "Teams로 돌아가 다시 요청하세요.",
+        "done": "Microsoft 계정이 연결되었습니다"
+      },
+      "update": {
+        "button": "Teams에서 업데이트",
+        "old": "Teams에 아직 {{name}}의 이전 이름이나 사진이 표시됩니다.",
+        "title": "Teams에서 {{name}} 업데이트",
+        "how": "Teams에 아직 이전 이름과 사진이 표시됩니다. Teams 관리자가 이 파일로 업데이트합니다.",
+        "message": "Teams 관리 센터에서 어시스턴트 {{name}}을(를) 업데이트해 주세요. 앱 관리에서 열고 파일 업로드를 선택한 다음 첨부된 파일을 고르세요.",
+        "addAgain": "업데이트한 뒤 각 팀에서 {{name}}을(를) 제거하고 다시 추가하세요. 그러지 않으면 스레드의 이전 메시지를 보지 못할 수 있습니다."
+      },
+      "unreadable": {
+        "team": "{{name}}이(가) {{team}}의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다.",
+        "unnamed": "{{name}}이(가) 한 팀의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다."
       }
     }
   },

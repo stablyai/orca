@@ -16,7 +16,14 @@ import {
 
 export { CORE_CHAT_VERBS, type CoreChatVerb } from './connector-action-metadata'
 
-export const CHAT_APP_SOURCES = ['slack', 'discord', 'lark', 'telegram', 'imessage'] as const
+export const CHAT_APP_SOURCES = [
+  'slack',
+  'discord',
+  'lark',
+  'telegram',
+  'imessage',
+  'teams'
+] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
 
 export type ChatAppDescriptor = {
@@ -60,7 +67,9 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     label: CONNECTOR_SOURCE_NAMES.imessage,
     command: null,
     ownerOnly: true
-  }
+  },
+  // The bot answers where it was asked; it has no command of its own.
+  teams: { source: 'teams', label: CONNECTOR_SOURCE_NAMES.teams, command: null }
 }
 
 const CHAT_APP_SET: ReadonlySet<string> = new Set(CHAT_APP_SOURCES)
@@ -181,13 +190,22 @@ export function wrongSourceRefusal(
 }
 
 export type BotChatAppLinks = Partial<
-  Pick<Bot, 'id' | 'slack' | 'slackApps' | 'discordServers' | 'larkApps' | 'telegramBots'>
+  Pick<
+    Bot,
+    'id' | 'slack' | 'slackApps' | 'discordServers' | 'larkApps' | 'telegramBots' | 'teamsCompanies'
+  >
 >
+
+/** Whether people can ask the bot in Teams, as last saved here. */
+export const botIsInTeams = (bot: Partial<Pick<Bot, 'teamsCompanies'>>): boolean =>
+  (bot.teamsCompanies ?? []).some(({ state }) => state === 'installed' || state === 'published')
 
 /** Connected chat apps for one bot from synchronous trusted host metadata (zero network calls). */
 export function botConnectedChatApps(
   bot: BotChatAppLinks,
-  options?: { imessageBotId?: string | null }
+  /** What the host knows beside the record. A company stays saved when Teams is switched off again, so
+   *  it counts only while the cloud lists Teams. */
+  options?: { imessageBotId?: string | null; cloudHasTeams?: boolean }
 ): ChatAppSource[] {
   const connected: ChatAppSource[] = []
   if (botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0) {
@@ -201,6 +219,9 @@ export function botConnectedChatApps(
   }
   if (botTelegramBots({ telegramBots: bot.telegramBots }).length > 0) {
     connected.push('telegram')
+  }
+  if (options?.cloudHasTeams && botIsInTeams(bot)) {
+    connected.push('teams')
   }
   if (options?.imessageBotId && bot.id && options.imessageBotId === bot.id) {
     connected.push('imessage')
