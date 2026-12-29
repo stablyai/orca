@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { sharedCacheDirectory } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
 
+const BTRFS_SUPER_MAGIC = 0x9123683e
 const CACHE_NAME = 'desktop-build-v2'
 const MAX_OUTPUTS_PER_TARGET = 6
 const MAX_AGE_MS = 3 * 24 * 60 * 60_000
@@ -187,9 +188,14 @@ function regularFilesOnly(directory) {
     )
 }
 
-// Node's recursive copy on Linux can write every byte despite COPYFILE_FICLONE.
+// On Btrfs, Node's recursive copy writes every byte despite COPYFILE_FICLONE.
 function copyTree(from, to) {
-  if (process.platform === 'linux' && fs.lstatSync(from).isDirectory() && regularFilesOnly(from)) {
+  if (
+    process.platform === 'linux' &&
+    fs.lstatSync(from).isDirectory() &&
+    fs.statfsSync(from).type === BTRFS_SUPER_MAGIC &&
+    regularFilesOnly(from)
+  ) {
     fs.mkdirSync(path.dirname(to), { recursive: true })
     try {
       execFileSync('/bin/cp', ['--reflink=auto', '--preserve=mode', '-RT', '--', from, to], {
