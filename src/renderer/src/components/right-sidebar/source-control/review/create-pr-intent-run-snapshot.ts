@@ -42,16 +42,16 @@ async function readListedIgnoreRules(
   target: SourceControlOperationTarget,
   entries: readonly GitStatusEntry[]
 ): Promise<string> {
-  const rules: string[] = []
+  const rules: (string | null)[] = []
   for (const entry of entries) {
-    if (
-      /(^|\/)\.gitignore$/.test(entry.path) &&
-      isStageableStatusEntry(entry) &&
-      entry.status !== 'deleted'
-    ) {
+    if (/(^|\/)\.gitignore$/.test(entry.path) && isStageableStatusEntry(entry)) {
       const filePath = joinGitFilePath(target.worktreePath, entry.path)
-      const { content } = await readWorktreeFileContent(operationGitContext(target), filePath)
-      rules.push(entry.path, content)
+      const text = await readWorktreeFileContent(operationGitContext(target), filePath).then(
+        ({ content }) => content,
+        // Deleted, or a link to nothing: a save would make it readable, so staying so is no change.
+        () => null
+      )
+      rules.push(entry.path, text)
     }
   }
   return JSON.stringify(rules)
