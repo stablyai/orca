@@ -11,6 +11,10 @@ export function mergeBrowserScreencastFrameBudgets(
           quality: Math.min(merged.quality, budget.quality),
           maxWidth: Math.min(merged.maxWidth, budget.maxWidth),
           maxHeight: Math.min(merged.maxHeight, budget.maxHeight),
+          maxStillFrameBytes: Math.min(
+            merged.maxStillFrameBytes ?? 0,
+            budget.maxStillFrameBytes ?? 0
+          ),
           everyNthFrame: Math.min(merged.everyNthFrame, budget.everyNthFrame),
           minFrameIntervalMs: Math.max(merged.minFrameIntervalMs, budget.minFrameIntervalMs)
         }
@@ -19,7 +23,7 @@ export function mergeBrowserScreencastFrameBudgets(
   return merged
 }
 
-export function browserScreencastFrameBudgetsEqual(
+export function screencastEncoderSettingsEqual(
   a: BrowserScreencastFrameBudget,
   b: BrowserScreencastFrameBudget
 ): boolean {
@@ -27,7 +31,17 @@ export function browserScreencastFrameBudgetsEqual(
     a.quality === b.quality &&
     a.maxWidth === b.maxWidth &&
     a.maxHeight === b.maxHeight &&
-    a.everyNthFrame === b.everyNthFrame &&
+    a.everyNthFrame === b.everyNthFrame
+  )
+}
+
+export function browserScreencastFrameBudgetsEqual(
+  a: BrowserScreencastFrameBudget,
+  b: BrowserScreencastFrameBudget
+): boolean {
+  return (
+    screencastEncoderSettingsEqual(a, b) &&
+    (a.maxStillFrameBytes ?? 0) === (b.maxStillFrameBytes ?? 0) &&
     a.minFrameIntervalMs === b.minFrameIntervalMs
   )
 }

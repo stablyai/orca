@@ -78,6 +78,7 @@ export type BotAccessConnector =
   | 'slack'
   | 'github'
   | 'discord'
+  | 'teams'
   | 'telegram'
   | 'lark'
   | 'plugin'
@@ -154,6 +155,7 @@ export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> =
   slack: 'reachSlack',
   github: 'reachGitHub',
   discord: 'reachDiscord',
+  teams: 'reachTeams',
   telegram: 'reachTelegram',
   lark: 'reachLark',
   plugin: 'reachChatApp'

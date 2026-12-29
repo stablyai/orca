@@ -11,7 +11,6 @@ import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
 } from '../../../../../shared/bot-runtime-capabilities'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -26,9 +25,10 @@ import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-pa
 import {
   BotRemoteOfferCreateParams,
   type BotOfferKey,
-  type BotOfferSourceState,
-  type BotRemoteOfferReceipt
+  type BotOfferSourceState
 } from '../../../../../shared/rpc-contract/bot-remote-offer-params'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
 export type BotOfferRoute = {
   hostId: ExecutionHostId
@@ -106,6 +106,8 @@ function requireOfferRoute(route: BotOfferRoute): void {
   }
 }
 
+type BotOfferMethod = Extract<TypedReplyMethod, 'bots.agentChoices' | `bots.offer.${string}`>
+
 function routeOptions(route: BotOfferRoute) {
   return {
     expectedEnvironmentPairingRevision: route.revision,
@@ -113,18 +115,18 @@ function routeOptions(route: BotOfferRoute) {
   }
 }
 
-function offerRpc<T>(
+function offerRpc<Method extends BotOfferMethod, Shape = unknown>(
   route: BotOfferRoute,
-  method: RpcMethodName,
-  params: unknown,
+  method: Method,
+  params: RpcSendParams<Method>,
   background = false
 ) {
   requireOfferRoute(route)
-  return callBotRpc<T>(route, method, params, { ...routeOptions(route), background })
+  return callBotRpc<Method, Shape>(route, method, params, { ...routeOptions(route), background })
 }
 
 export async function readBotOfferAcceptance(source: BotOfferRoute, offer: BotOfferKey) {
-  return offerRpc<BotOfferSourceState | null>(source, 'bots.offer.reservation', offer, true)
+  return offerRpc(source, 'bots.offer.reservation', offer, true)
 }
 
 export async function acceptBotOffer(
@@ -142,17 +144,18 @@ export async function acceptBotOffer(
     throw botOfferHostError(destination.label)
   }
   const create = BotRemoteOfferCreateParams.parse(params)
-  const choices = await offerRpc<{
-    agents: string[]
-    unavailable?: Record<string, string>
-    offer?: { botsEnabled: boolean; nameTaken: boolean; accountReady: boolean }
-  }>(destination, 'bots.agentChoices', { proposedName: create.name })
+  // A window is the host's owner, never the teammate who may not see the agents.
+  const choices = await offerRpc<'bots.agentChoices', { agents: string[] }>(
+    destination,
+    'bots.agentChoices',
+    { proposedName: create.name }
+  )
   const { offer: ready, agents, unavailable } = choices
   const agentReady = create.agent && agents.includes(create.agent) && !unavailable?.[create.agent]
   if (!ready?.botsEnabled || !ready.accountReady || ready.nameTaken || !agentReady) {
     throw botOfferHostError(destination.label)
   }
-  const state = await offerRpc<BotOfferSourceState>(source, 'bots.offer.reserve', {
+  const state = await offerRpc(source, 'bots.offer.reserve', {
     offer,
     destinationInstallationId,
     create
@@ -160,11 +163,11 @@ export async function acceptBotOffer(
   if (state.result) {
     return state
   }
-  const receipt = await offerRpc<BotRemoteOfferReceipt>(destination, 'bots.offer.create', {
+  const receipt = await offerRpc(destination, 'bots.offer.create', {
     reservation: state.reservation,
     create
   })
-  return offerRpc<BotOfferSourceState | null>(source, 'bots.offer.settle', receipt)
+  return offerRpc(source, 'bots.offer.settle', receipt)
 }
 
 export async function recoverBotOffer(
@@ -174,13 +177,9 @@ export async function recoverBotOffer(
 ) {
   const { reservation } = state
   const receipt =
-    (await offerRpc<BotRemoteOfferReceipt | null>(destination, 'bots.offer.lookup', reservation)) ??
-    (state.result
-      ? null
-      : await offerRpc<BotRemoteOfferReceipt>(destination, 'bots.offer.abandon', reservation))
-  return receipt
-    ? offerRpc<BotOfferSourceState | null>(source, 'bots.offer.settle', receipt)
-    : state
+    (await offerRpc(destination, 'bots.offer.lookup', reservation)) ??
+    (state.result ? null : await offerRpc(destination, 'bots.offer.abandon', reservation))
+  return receipt ? offerRpc(source, 'bots.offer.settle', receipt) : state
 }
 
 export function botOfferReceiptRef(
