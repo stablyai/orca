@@ -52,7 +52,7 @@ function returnToSavedPosition(
     ({ journalItems, catchUp }: Shown) =>
       useNativeChatNavigation({
         request: useNativeChatNavigationRequest([], TRANSCRIPT, true),
-        rail: { items: [], onActivate: NOOP },
+        rail: { items: [], onActivate: NOOP, stopGlide: NOOP },
         slots: [],
         waitingSlots: [],
         conversation: [],

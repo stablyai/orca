@@ -13,31 +13,44 @@ export function useNativeChatRailGlide(scrollRef: React.RefObject<HTMLElement | 
   /** Notes where the view came to rest, which is where the next pick starts from. */
   rest: () => void
   glide: () => void
+  /** Puts the rows where they stand, for a landing that measures them. */
+  stop: () => void
 } {
   const scrolls = useNativeChatRailSetting('railMotion') === 'scroll'
   const restingTop = useRef(0)
+  const running = useRef<Animation[]>([])
   const rest = useCallback(() => {
     restingTop.current = scrollRef.current?.scrollTop ?? 0
   }, [scrollRef])
+  const stop = useCallback(() => {
+    running.current.forEach((animation) => animation.cancel())
+    running.current = []
+  }, [])
   const glide = useCallback(() => {
     const scroller = scrollRef.current
+    const from = restingTop.current
+    // The next pick starts here, even one made before the view is read at rest.
+    rest()
     if (!scrolls || !scroller || readPrefersReducedMotion()) {
       return
     }
     const column = scroller.querySelector('[data-native-chat-transcript-column]')
-    const travel = scroller.scrollTop - restingTop.current
+    const travel = scroller.scrollTop - from
     const distance = Math.min(Math.abs(travel), scroller.clientHeight * GLIDE_PANE_SHARE)
     if (!column || distance < 1) {
       return
     }
-    // Rows drawn below the column's end would lengthen the scroll and shift a landing at the end.
-    column.animate?.({ overflowY: ['clip', 'clip'] }, GLIDE_MS)
-    for (const part of column.children) {
-      part.animate?.(
-        { transform: [`translateY(${Math.sign(travel) * distance}px)`, 'none'] },
-        { duration: GLIDE_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    stop()
+    running.current = [
+      // Rows drawn below the column's end would lengthen the scroll and shift a landing at the end.
+      column.animate({ overflowY: ['clip', 'clip'] }, GLIDE_MS),
+      ...Array.from(column.children, (part) =>
+        part.animate(
+          { transform: [`translateY(${Math.sign(travel) * distance}px)`, 'none'] },
+          { duration: GLIDE_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        )
       )
-    }
-  }, [scrollRef, scrolls])
-  return { rest, glide }
+    ]
+  }, [rest, scrollRef, scrolls, stop])
+  return { rest, glide, stop }
 }

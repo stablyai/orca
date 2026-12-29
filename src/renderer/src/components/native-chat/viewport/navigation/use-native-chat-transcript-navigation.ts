@@ -8,6 +8,7 @@ import type { NativeChatDiffTarget } from '../../../../../../shared/native-chat/
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
+import type { NativeChatMessageRailState } from '../rail/use-native-chat-message-rail'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 import type { NativeChatCatchUp } from '../history/native-chat-catch-up'
 import type { NativeChatOlderHistoryAutoload } from '../history/use-native-chat-older-history-autoload'
@@ -71,7 +72,7 @@ export function useNativeChatNavigation({
   expandFoldedItem
 }: {
   request: NativeChatNavigationRequest
-  rail: { items: readonly NativeChatRailItem[]; onActivate: (id: string) => void }
+  rail: Pick<NativeChatMessageRailState, 'items' | 'onActivate' | 'stopGlide'>
   slots: readonly NativeChatTranscriptSlot[]
   /** Rows held behind the running turn, drawn after the window. */
   waitingSlots: readonly NativeChatTranscriptSlot[]
@@ -309,7 +310,12 @@ export function useNativeChatNavigation({
     isVisible,
     scrollMessageToTop,
     onActivate: rail.onActivate,
-    onScroll: request.railJump?.fromLink ? readerLeavesEnd : undefined,
+    onScroll: () => {
+      rail.stopGlide()
+      if (request.railJump?.fromLink) {
+        readerLeavesEnd()
+      }
+    },
     release: issue
   })
   return {

@@ -51,7 +51,6 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   const isDots = railStyle === 'dots'
   const interactive = useNativeChatTranscriptInteractive()
   const enabled = rail.visible && listEnabled && interactive
-  const rootRef = useRef<HTMLDivElement | null>(null)
   const railRef = useRef<HTMLDivElement | null>(null)
   const focusRequest = useRef<string | null>(null)
   const marksRef = useRef<HTMLDivElement | null>(null)
@@ -206,7 +205,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   }
   // A list that a resting pointer opened never had the focus, unless its filter was clicked.
   const isPeeking = (): boolean =>
-    search?.hover === true && !rootRef.current?.contains(document.activeElement)
+    search?.hover === true && !document.getElementById(panelId)?.contains(document.activeElement)
   const pick = (item: NativeChatRailItem): void => {
     if (isPeeking()) {
       endSearch()
@@ -220,7 +219,6 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
 
   return (
     <div
-      ref={rootRef}
       className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
       onPointerLeave={() => (isPeeking() ? endSearch() : close())}
       onWheel={browse}
