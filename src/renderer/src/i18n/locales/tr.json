@@ -2445,6 +2445,12 @@
       "keywordSupplyChain": "tedarik zinciri"
     },
     "bots": {
+      "useWorkers": "İşçi ajanları kullan",
+      "useWorkersDescription": "Botlar kod işini diğer ajanlara devreder, böylece birkaç görev aynı anda çalışabilir. Kapalıyken işi kendileri yapar.",
+      "trackTasks": "Görevleri ve soruları takip et",
+      "defaultSaveFailed": "Bu ayar botlarınız için kaydedilemedi.",
+      "trackTasksDescription": "Botlar bunları “Sizi bekliyor” ve “Devam ediyor” altında listeler. Kapalıyken yalnızca sohbette görünürler.",
+      "onlyForBot": "Yalnızca {{name}} için",
       "permissionDefaultTooltipTeamDisabled": "Ekibiniz “{{configured}}” modunu kapattığı için bot “{{mode}}” modunda başlar.",
       "tidyUp": {
         "readChats_one": "{{count}} sohbet okundu",
@@ -5944,7 +5950,8 @@
         "7f3f7b4c18": "Açıklama (isteğe bağlı, markdown)",
         "d3d0998b7d": "Yeni GitHub sorunu",
         "6244a02f46": "Linear'da aç",
-        "606a85c774": "Aç",
+        "606a85c774": "Açık",
+        "openAction": "Aç",
         "592a55611b": "Daha fazla takım seçmeyi veya yenilemeyi deneyin; takım filtreleri şu ana kadar yüklenen sorunlara uygulanır.",
         "618107fab3": "Getirilen sorunlardan hiçbiri seçili takımlarla eşleşmiyor",
         "903c7af49f": "Linear sorunu bulunamadı",
@@ -24308,6 +24315,7 @@
         "unavailableFolderChanged": "Orca bu sürücü harfinin hâlâ anlık görüntünün alındığı klasöre yönlendirdiğini doğrulayamıyor.",
         "unavailableExpired": "Bu mesajın dosya anlık görüntüsü artık kullanılamıyor.",
         "filesRestoreFailedAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyaları geri yüklenemedi. Diskteki dosya değişiklikleri korundu.",
+        "filesKeptAfterRewind": "Orca, bu mesajdan önce var olup olmadıklarını belirleyemediği için bazı dosyalar korundu.",
         "filesPartlyRestored": "Sohbet geri alındı, ancak {{folder}} içindeki dosyalar yalnızca kısmen geri yüklenmiş olabilir. Önceki dosyalarınızın bir yedeği {{backupDir}} konumunda tutuldu.",
         "filesRestorePartialAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyalarının geri yüklenmesi ve geri alma işlemi düzgün tamamlanmadı. Önceki dosyalarınızın yedeği diskte korundu."
       },
@@ -25013,7 +25021,8 @@
         "questionNotSent": "{{agent}} sorunuzu almadı",
         "questionNotSentDetail": "Sorunuz hâlâ bu sohbette. Yeniden denemek için /btw komutunu tekrar gönderin.",
         "questionUnconfirmed": "{{agent}}, yan sohbetin sorunuzu aldığını doğrulayamadı",
-        "questionUnconfirmedDetail": "Yeniden sormadan önce yan sohbeti kontrol edin. Sorunuz hâlâ bu sohbette."
+        "questionUnconfirmedDetail": "Yeniden sormadan önce yan sohbeti kontrol edin. Sorunuz hâlâ bu sohbette.",
+        "pendingSwitch": "Yan sohbetler {{target}} kullanıyor. Önce geri dönün veya normal bir mesaj göndererek ajanı değiştirin."
       },
       "urlRequest": {
         "title": "Oturum açmanız istendi",
@@ -26114,6 +26123,9 @@
         "balance": "dengele",
         "equalizeSplitsFailed": "Terminal bölmelerini eşitleme özelliği kapatılamadı.",
         "equalizeSplitsNotice": "Terminal bölmeleri artık alanı eşit olarak paylaşıyor.",
+        "equalizeSplitsNoticeBody": "Bir bölmeyi böldüğünüzde veya kapattığınızda Orca tüm satırı veya sütunu yeniden dengeler.",
+        "equalizeSplitsDiagram": "Bir bölme eskiden alanın yarısını, diğer iki bölmenin her biri ise dörtte birini kaplıyordu. Artık her bölme üçte birini alıyor.",
+        "settingsLink": "Ayarlar › Terminal",
         "turnOff": "Kapat",
         "copyTrimsGutterDescription": "Yalnızca seçili tüm satırların başındaki ortak boşlukları kaldırın.",
         "copyOnSelectDescription": "Terminal ve sohbetlerde seçilen metni otomatik kopyalayın.",
@@ -30826,6 +30838,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} duraklatıldı",
     "runFailures": {
       "botProviderErrorNotSaved": "Botun turu başarısız oldu ancak bu çalıştırmada sağlayıcının hatası kaydedilmedi. Asıl sohbette daha fazla ayrıntı olabilir.",
       "providerDetail": "Hata: {{detail}}",
@@ -31529,7 +31542,8 @@
       "addAnotherServer": "Başka bir sunucu ekle",
       "telegram": "Telegram gruplarından, forum konularından ve doğrudan mesajlardan botla sohbet edin.",
       "lark": "Feishu veya Lark gruplarından ve doğrudan mesajlardan botla sohbet edin.",
-      "title": "Bağlayıcılar"
+      "title": "Bağlayıcılar",
+      "teams": "Microsoft Teams kanallarında, yazışmalarında ve doğrudan mesajlarda asistanla sohbet edin."
     },
     "files": {
       "tab": "Dosyalar"
@@ -32229,7 +32243,8 @@
         "intercom": "Konuşmalarda, kişilerde ve makalelerde ara",
         "discord": "Kanallar, ileti dizileri ve doğrudan mesajlar",
         "telegram": "Gruplar, konular ve doğrudan mesajlar",
-        "lark": "Gruplar, ileti dizileri ve doğrudan mesajlar"
+        "lark": "Gruplar, ileti dizileri ve doğrudan mesajlar",
+        "teams": "Kanallar, ileti dizileri ve doğrudan mesajlar"
       },
       "composioLine": {
         "outlook": "Posta, takvim ve kişiler",
@@ -32886,7 +32901,8 @@
       "yourComputer": "bilgisayarınız",
       "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
-      "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap"
+      "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
+      "reachTeams": "Microsoft Teams’te {{name}} olarak gönder"
     },
     "automations": {
       "failed": "Başarısız",
@@ -32974,7 +32990,8 @@
       "continue": "Devam et",
       "webhooksChat": "Webhook oluşturmak için Orca Cloud oturumu gerekir. Oturum açtığınızda oluşturacağım.",
       "eventsChat": "{{source}} olayları için Orca Cloud oturumu gerekir. Oturum açtığınızda bu kuralı kaydedeceğim.",
-      "discord": "Discord, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın."
+      "discord": "Discord, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın.",
+      "teams": "Microsoft Teams, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın."
     },
     "errors": {
       "unsavedDrafts": "Klasöründe kaydedilmemiş düzenleyici değişiklikleri var. Bunları kaydedin veya kapatın, ardından silmeyi tekrar deneyin.",
@@ -33750,7 +33767,7 @@
       "toolNameTakenByCodexStdio": "Codex’te {{name}} adlı bir araç zaten var. Bu botun {{name}} aracını yeniden adlandırın.",
       "toolNotUpdated": "Araç güncellenmedi.",
       "toolSignInAddressIncomplete": "Oturum açma sayfasının sonlandığı adresin tamamını yapıştırın.",
-      "toolSignInAddressWrong": "Bu oturum açmanın sona erdiği adres bu değil. Bağlan ile yeniden başlatın, oturum açın ve tarayıcınızın gösterdiği adresi yapıştırın.",
+      "toolSignInAddressWrong": "Bu adres, bu oturum açma işlemiyle eşleşmiyor. Oturum açtıktan sonra tarayıcınızın gösterdiği son adresi yapıştırın veya oturum açma işlemini yeniden başlatın.",
       "toolSignInEnded": "Oturum açma zaten sona ermiş veya zaman aşımına uğramıştı. Bağlan ile yeniden başlatın.",
       "toolNotFound": "Bu botta {{name}} adlı bir araç yok.",
       "toolNeedsNoSignIn": "{{name}} kayıtlı değerlerini kullanır ve oturum açması gerekmez.",
@@ -35422,6 +35439,16 @@
         "expired": "Bu oturum açma işleminin süresi doldu. Orca’da yeniden başlatın."
       }
     },
+    "workIntro": {
+      "title": "İşçi ajanlar ve görev takibi artık isteğe bağlı",
+      "body": "Botlarınız işi kendileri de yapabilir ve görevlerle soruları yalnızca sohbette tutabilir.",
+      "openSettings": "Ayarları aç",
+      "keep": "Olduğu gibi bırak",
+      "exampleRequest": "Giriş hatasını düzelt",
+      "exampleTask": "Nedeni bul ve düzelt",
+      "exampleWorker": "Giriş düzeltmesi",
+      "exampleQuestion": "Node 18 kaldırılsın mı?"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor."
@@ -35619,6 +35646,131 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
       "defaultStays": "{{name}} için varsayılan ajan {{agent}} olarak kalır. Değiştirmek için Ana sohbette geçiş yapın."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Teams kontrol ediliyor…",
+        "continue": "Microsoft ile devam et",
+        "signedInAt": "oturum açılan yer: {{company}}",
+        "title": "Microsoft Teams’i bağla",
+        "close": "Kapat",
+        "retry": "Yeniden deneyin",
+        "details": "Ayrıntılar",
+        "waiting": "Microsoft oturumunu açma işlemini tarayıcınızda tamamlayın…",
+        "stoppedHelp": "İş hesabınızı kullanın. Microsoft sizi yine de durdurursa yöneticinize bu mesajı gönderin.",
+        "nothingNew": "Teams’ten henüz yeni bir şey yok."
+      },
+      "problem": {
+        "signInNext": "İş hesabınızı kullanın. Kullandıysanız yöneticiniz Orca’yı belirli kişilerle sınırlamış olabilir: sizi eklemesini isteyin.",
+        "notTheMaker": "{{company}} içinde {{name}} kurulumunu başka biri başlattı.",
+        "notTheMakerUnnamed": "Şirketinizde {{name}} kurulumunu başka biri başlattı.",
+        "notTheMakerNext": "Microsoft yalnızca o kişinin bitirmesine izin veriyor. Ondan isteyin veya başladığınız hesapla oturum açın.",
+        "anotherAccount": "Başka hesap kullan",
+        "signIn": "Microsoft oturumu açma işlemi tamamlanmadı.",
+        "blocked": "{{name}}, {{company}} içinde Teams’te engellendi veya kaldırıldı.",
+        "blockedUnnamed": "{{name}}, Teams’te engellendi veya kaldırıldı.",
+        "blockedNext": "Buna yalnızca Teams yöneticiniz yeniden izin verebilir.",
+        "blockedMessage": "Lütfen {{name}} asistanına Teams yönetim merkezinde, Uygulamaları yönet bölümünde yeniden izin verin.",
+        "broken": "{{name}} için {{company}} içindeki kimlik silinmiş veya artık Orca’ya güvenmiyor.",
+        "brokenUnnamed": "{{name}} için Microsoft’taki kimlik silinmiş veya artık Orca’ya güvenmiyor.",
+        "brokenNext": "Biri bunu Microsoft Entra’da değiştirdi. Düzeltmek için {{name}} kurulumunu yeniden yapın.",
+        "setUpAgain": "Yeniden kur",
+        "failed": "{{name}} oluşturulurken Microsoft yanıt vermedi.",
+        "failedNext": "Hiçbir şey kaybolmadı. Kaldığı yerden devam etmek için yeniden deneyin. Sorun sürerse bağlantıyı kesip {{name}} kurulumunu yeniden yapın."
+      },
+      "prepare": {
+        "seen": "İnsanlar onu Teams’te böyle görür.",
+        "check": "Önce adı ve resmi kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
+      },
+      "done": {
+        "title": "{{name}} artık Teams’te",
+        "at": "{{company}}",
+        "tryIt": "Bulunduğu herhangi bir kanalda @{{name}} yazarak ondan bahsedin",
+        "example": "@{{name}} bu ileti dizisini özetle",
+        "direct": "Doğrudan mesajda ondan bahsetmeniz gerekmez.",
+        "open": "Teams’i aç",
+        "finish": "Tamam"
+      },
+      "admin": {
+        "comeBack": "Bu pencereyi kapatabilir, işlem tamamlanınca buraya dönebilirsiniz.",
+        "message": "Yöneticiniz için mesaj",
+        "copy": "Mesajı kopyala"
+      },
+      "consent": {
+        "ask": "{{company}} içindeki bir Microsoft yöneticisinin, herkes için Orca’ya bir kez izin vermesi gerekiyor.",
+        "askUnnamed": "Şirketinizdeki bir Microsoft yöneticisinin, herkes için Orca’ya bir kez izin vermesi gerekiyor.",
+        "message": "Orca, yapay zekâ asistanları için bir uygulama. Kendi asistanımı, {{name}}, Teams’imizde kullanmak istiyorum.\nLütfen şirketimiz için Orca’ya bir kez izin verin: {{link}}\nBundan sonra Orca, asistanları onaya hazırlayabilir ama mesajları okuyamaz."
+      },
+      "allowed": {
+        "signIn": "Orca’ya {{company}} içinde izin verildi. {{name}} oluşturmak için bir kez daha oturum açın.",
+        "signInUnnamed": "Şirketiniz Orca’ya izin veriyor. {{name}} oluşturmak için bir kez daha oturum açın."
+      },
+      "making": "{{name}} Teams’te oluşturuluyor…",
+      "review": {
+        "waiting": "Teams yöneticiniz bekleniyor…",
+        "message": "Lütfen {{name}} asistanını Microsoft Teams için yayımlayın: {{link}}\nŞirketimiz yeni uygulamaları engelliyorsa lütfen kişilerin kullanımına da açın.\nYalnızca eklendiği ekiplerdeki ve sohbetlerdeki mesajları okur."
+      },
+      "upload": {
+        "send": "{{company}}, uygulamaları doğrudan kişilerden kabul etmiyor. Bu dosyayı Teams yöneticinize gönderin; o da Uygulamaları yönet bölümünde yükler.",
+        "sendUnnamed": "Şirketiniz uygulamaları doğrudan kişilerden kabul etmiyor. Bu dosyayı Teams yöneticinize gönderin; o da Uygulamaları yönet bölümünde yükler.",
+        "message": "Lütfen ekteki uygulamayı, {{name}} asistanını, Teams yönetim merkezinde Uygulamaları yönet bölümünden yükleyin.\nArdından kişilerin ekleyebilmesi için yayımlayın.\nYalnızca eklendiği ekiplerdeki ve sohbetlerdeki mesajları okur."
+      },
+      "published": {
+        "add": "{{name}} yayımlandı. Bir ekibe ekleyin veya doğrudan ona yazın.",
+        "cantAdd": "Bulamıyor veya ekleyemiyor musunuz? Teams yöneticinizin {{name}} asistanını kişilerin kullanımına açması gerekir; bazı şirketlerde yalnızca ekip sahibi uygulama ekleyebilir."
+      },
+      "openInTeams": "Teams’te aç",
+      "unknown": "Orca, {{name}} asistanını Teams’te kontrol edemiyor.",
+      "file": {
+        "failed": "Dosya kaydedilemedi. Yeniden deneyin.",
+        "save": "Dosyayı kaydet"
+      },
+      "errors": {
+        "off": "Microsoft Teams bu Orca hesabı için kullanılamıyor.",
+        "unanswered": "Microsoft yanıt vermedi. Yeniden deneyin.",
+        "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
+        "signedOut": "Microsoft Teams’ı bağlamak için Orca Cloud’da oturum açın.",
+        "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+        "unknownBot": "Orca Cloud bu asistanı tanımıyor. Bir dakika sonra yeniden deneyin.",
+        "otherHost": "Bu asistan başka bir bilgisayara ait. Bağlantıyı orada kurun."
+      },
+      "status": {
+        "attention": "İlgilenilmesi gerekiyor",
+        "waitingAdmin": "Yönetici bekleniyor",
+        "making": "Kuruluyor"
+      },
+      "connection": {
+        "stopped": "{{name}} şu anda Teams’te yanıt veremiyor.",
+        "connected": "bağlı",
+        "connectedByYou": "sizin tarafınızdan bağlandı",
+        "waitingAdmin": "{{name}} Teams’te yanıt verebilmeden önce şirketin bir yöneticisinin işlem yapması gerekiyor.",
+        "openSetup": "Kurulumu aç",
+        "addCompany": "Başka bir şirkete ekle",
+        "addCompanyShort": "Şirket ekle"
+      },
+      "whoCanAsk": {
+        "place": "{{name}} ekipleri",
+        "noMatchDetail": "Yalnızca {{name}} ile ortak olduğunuz bir ekipteki kişiler eklenebilir. Diğer herkes size sormasını söyleyen özel bir not alır.",
+        "outsiders": "{{company}} içindeki diğer herkes size sormasını söyleyen özel bir not alır.",
+        "outsidersUnnamed": "Şirketinizdeki diğer herkes size sormasını söyleyen özel bir not alır.",
+        "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın."
+      },
+      "howToAsk": "Bulunduğu bir kanalda <code>@{{name}}</code> etiketleyin veya ona doğrudan mesaj gönderin.",
+      "disconnect": {
+        "title": "{{name}} ile {{company}} bağlantısı kesilsin mi?",
+        "unfinished": "Bu, {{name}} asistanının Teams kurulumunu sonlandırır.",
+        "note": "{{name}} Teams’te yanıt vermeyi hemen bırakır. Bir yönetici oradan kaldırana kadar şirketinizin Teams uygulamaları listesinde kalır.",
+        "confirm": "Bağlantıyı kes",
+        "from": "{{company}} bağlantısını kes…",
+        "menu": "Bağlantıyı kes…"
+      },
+      "left": {
+        "title": "{{name}} bağlantısı kesildi",
+        "from": "{{company}}",
+        "entries": "Artık yanıt vermiyor. Yalnızca bir {{company}} yöneticisinin silebileceği iki kayıt kaldı.",
+        "entriesUnnamed": "Artık yanıt vermiyor. Yalnızca şirketinizin bir yöneticisinin silebileceği iki kayıt kaldı.",
+        "message": "{{name}} asistanı artık Microsoft Teams’te kullanılmıyor.\nLütfen Teams yönetim merkezinde Uygulamaları yönet altından ve Microsoft Entra’daki kimliğini silin: {{link}}"
+      }
     }
   },
   "plugins": {
@@ -35934,6 +36086,7 @@
     "retry": "Yeniden dene",
     "request": "Dil isteğinde bulun",
     "byPublisher": "Yayımlayan: {{publisher}}",
+    "orcaOfficial": "Resmî Orca",
     "deviceTag": "cihazınız",
     "get": "Edin",
     "didNotLoad": "Yüklenemedi",

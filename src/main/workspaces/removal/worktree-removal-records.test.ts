@@ -75,6 +75,14 @@ describe('worktree removal records group-commit persistence', () => {
     expect(await readWorktreeRemovalRecords(dir)).toEqual([record])
   })
 
+  it('keeps the phone protection across a restart, and leaves it off older records', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-companion-'))
+    createdDirs.push(dir)
+    const records = [makeRecord(1, { keepCompanionChanges: true }), makeRecord(2)]
+    await writeWorktreeRemovalRecords(dir, () => records)
+    expect(await readWorktreeRemovalRecords(dir)).toEqual(records)
+  })
+
   it('keeps an unreadable journal aside when a later removal is admitted', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-removal-unreadable-'))
     createdDirs.push(dir)
