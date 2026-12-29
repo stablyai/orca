@@ -24411,7 +24411,6 @@
         "paused": "目標已暫停",
         "blocked": "目標受阻",
         "limited": "目標受限",
-        "attachmentsUnsupported": "在設定目標之前刪除附件。",
         "checks_other": "{{count}} 次檢查",
         "last-check": "最近一次目標檢查",
         "checks_one": "{{count}} 次檢查"
@@ -31705,7 +31704,7 @@
       "telegram": "在 Telegram 群組、論壇主題與私訊中與 bot 聊天。",
       "lark": "在 Feishu 或 Lark 群組與私訊中與 bot 聊天。",
       "title": "連接器",
-      "teams": "在 Microsoft Teams 頻道、討論串和私訊中與助理聊天。"
+      "teams": "在 Microsoft Teams 頻道、討論串和私訊中與 bot 聊天。"
     },
     "files": {
       "tab": "檔案"
@@ -35816,8 +35815,12 @@
         "rateLimited": "嘗試次數過多。請等待一分鐘，然後重試。",
         "signedOut": "請登入 Orca Cloud 以連線 Microsoft Teams。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
-        "unknownBot": "Orca Cloud 不認識這個助理。請一分鐘後再試。",
-        "otherHost": "這個助理屬於另一台電腦。請在那台電腦上連線。"
+        "unknownBot": "Orca Cloud 不認識這個 bot。請一分鐘後再試。",
+        "otherHost": "這個 bot 屬於另一台電腦。請在那台電腦上連線。",
+        "ownerSetsUp": "目前只有這個 bot 的擁有者可以在 Teams 中設定它。",
+        "signInBusy": "其他人正在這個 bot 擁有者的電腦上登入。請幾分鐘後再試。",
+        "ownerUpdates": "這個 bot 的擁有者需要先更新 Orca。",
+        "signInReplaced": "由於這位擁有者的 bot 開始了另一次登入，你的登入已結束。請幾分鐘後再試。"
       },
       "status": {
         "attention": "需要處理",
@@ -35858,7 +35861,7 @@
       },
       "itsMe": {
         "title": "連結你的 Microsoft 帳號",
-        "why": "讓你的助理在 Teams 中認得你",
+        "why": "讓你的 bot 在 Teams 中認得你",
         "which": "請使用你在按下「It’s me」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
         "again": "每個「It’s me」只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
         "goBack": "回到 Teams，再問一次。",
@@ -35875,6 +35878,12 @@
       "unreadable": {
         "team": "{{name}} 無法讀取 {{team}} 中較早的訊息。團隊擁有者可以解決：將 {{name}} 從該團隊移除，再重新新增。",
         "unnamed": "{{name}} 無法讀取某個團隊中較早的訊息。團隊擁有者可以解決：將 {{name}} 從該團隊移除，再重新新增。"
+      },
+      "owner": {
+        "signIn": "請登入一次 Microsoft，讓 {{name}} 可以回答。",
+        "hasTo": "{{owner}} 需要登入一次 Microsoft。",
+        "ask": "請讓 {{owner}} 登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。",
+        "unnamed": "這個 bot 的擁有者需要登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。"
       }
     }
   },
@@ -35991,6 +36000,7 @@
     "contactBot": "bot",
     "reasoning": "推理",
     "openInTerminal": "在終端機中開啟",
+    "terminalIgnoresModel": "{{agent}} 在終端機中使用自己的模型。你的選擇僅適用於聊天。",
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜尋 Bots 與模型",

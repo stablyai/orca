@@ -23576,7 +23576,6 @@
         "paused": "Objetivo en pausa",
         "blocked": "Objetivo bloqueado",
         "limited": "Objetivo limitado",
-        "attachmentsUnsupported": "Quita los adjuntos antes de establecer un objetivo.",
         "checks_one": "{{count}} comprobación",
         "checks_other": "{{count}} comprobaciones",
         "checks_many": "{{count}} comprobaciones",
@@ -31178,6 +31177,7 @@
     "contactBot": "Bot",
     "reasoning": "Razonamiento",
     "openInTerminal": "Abrir en terminal",
+    "terminalIgnoresModel": "{{agent}} usa su propio modelo en la terminal. Tu selección se aplica a los chats.",
     "bots": "Bots",
     "models": "Modelos",
     "searchBotsAndModels": "Buscar bots y modelos",
@@ -32399,7 +32399,7 @@
       "telegram": "Chatea con el bot desde grupos de Telegram, temas de foros y mensajes directos.",
       "lark": "Chatea con el bot desde grupos y mensajes directos de Feishu o Lark.",
       "title": "Conectores",
-      "teams": "Chatea con el asistente desde canales, hilos y mensajes directos de Microsoft Teams."
+      "teams": "Chatea con el bot desde canales, hilos y mensajes directos de Microsoft Teams."
     },
     "files": {
       "tab": "Archivos"
@@ -36598,8 +36598,12 @@
         "rateLimited": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
         "signedOut": "Inicia sesión en Orca Cloud para conectar Microsoft Teams.",
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
-        "unknownBot": "Orca Cloud no conoce este asistente. Inténtalo de nuevo en un minuto.",
-        "otherHost": "Este asistente pertenece a otro ordenador. Conéctalo allí."
+        "unknownBot": "Orca Cloud no conoce este bot. Inténtalo de nuevo en un minuto.",
+        "otherHost": "Este bot pertenece a otro ordenador. Conéctalo allí.",
+        "ownerSetsUp": "Por ahora, solo el propietario de este bot puede configurarlo en Teams.",
+        "signInBusy": "Otra persona está iniciando sesión en el ordenador del propietario de este bot. Inténtalo de nuevo en unos minutos.",
+        "ownerUpdates": "El propietario de este bot tiene que actualizar Orca primero.",
+        "signInReplaced": "Tu inicio de sesión terminó porque empezó otro para un bot de este propietario. Inténtalo de nuevo en unos minutos."
       },
       "status": {
         "attention": "Requiere atención",
@@ -36640,7 +36644,7 @@
       },
       "itsMe": {
         "title": "Conecta tu cuenta de Microsoft",
-        "why": "para que tus asistentes te reconozcan en Teams",
+        "why": "para que tus bots te reconozcan en Teams",
         "which": "Inicia sesión con la cuenta que usas en Teams en la empresa donde pulsaste «It’s me». Se vinculará a tu cuenta de Orca.",
         "again": "Cada «It’s me» sirve una vez y durante diez minutos. Vuelve a pulsarlo en Teams.",
         "goBack": "Vuelve a Teams y pregunta de nuevo.",
@@ -36657,6 +36661,12 @@
       "unreadable": {
         "team": "{{name}} no puede leer los mensajes anteriores en {{team}}. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo.",
         "unnamed": "{{name}} no puede leer los mensajes anteriores en un equipo. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo."
+      },
+      "owner": {
+        "signIn": "Inicia sesión en Microsoft una vez para que {{name}} pueda responder.",
+        "hasTo": "{{owner}} tiene que iniciar sesión en Microsoft una vez.",
+        "ask": "Pide a {{owner}} que inicie sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams.",
+        "unnamed": "El propietario de este bot tiene que iniciar sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams."
       }
     }
   },
