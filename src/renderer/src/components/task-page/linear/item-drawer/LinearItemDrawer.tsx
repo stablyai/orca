@@ -10,7 +10,7 @@ import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-works
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import type { LinearComment } from '../../../../../../shared/linear/issue-types'
 import { linearIssueComments } from '@/runtime/linear/runtime-linear-issue-client'
@@ -30,7 +30,6 @@ export default function LinearItemDrawer({
   sourceContext
 }: LinearItemDrawerProps): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const scope = getLinearSourceScope(providerSettings)
@@ -186,7 +185,6 @@ export default function LinearItemDrawer({
       handleOpenOrUseIssue,
       onUse
     },
-    t,
-    intlLocale
+    t
   )
 }

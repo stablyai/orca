@@ -26,7 +26,7 @@ import { LinearIssueEditSection } from '@/components/task-page/linear/item-drawe
 import { LinearIssueCommentFooter } from '@/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import type { LinearComment, LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -36,10 +36,6 @@ import type {
 } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { LinearIcon } from '@/components/icons/LinearIcon'
-
-function formatRelativeTime(input: string, intlLocale?: string): string {
-  return formatUiRelativeTimeFromDate(input, undefined, intlLocale)
-}
 
 type LinearItemDrawerSheetProps = {
   issue: LinearIssue | null
@@ -71,8 +67,7 @@ export function renderLinearItemDrawerSheet(
     handleOpenOrUseIssue,
     onUse
   }: LinearItemDrawerSheetProps,
-  t: Translate = translate,
-  intlLocale?: string
+  t: Translate = translate
 ): React.JSX.Element {
   return (
     <Sheet open={issue !== null} onOpenChange={(open) => !open && onClose()}>
@@ -118,7 +113,9 @@ export function renderLinearItemDrawerSheet(
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
                     {displayed.workspaceName && <span>{displayed.workspaceName}</span>}
                     {displayed.team?.name && <span>{displayed.team.name}</span>}
-                    <span>· {formatRelativeTime(displayed.updatedAt, intlLocale)}</span>
+                    <span>
+                      · <RelativeTimeLabel at={displayed.updatedAt} />
+                    </span>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
@@ -220,7 +217,7 @@ export function renderLinearItemDrawerSheet(
                               t('auto.components.LinearItemDrawer.48e17e8cbd', 'Unknown')}
                           </span>
                           <span className="text-[12px] text-muted-foreground">
-                            · {formatRelativeTime(comment.createdAt, intlLocale)}
+                            · <RelativeTimeLabel at={comment.createdAt} />
                           </span>
                         </div>
                         <div className="px-3 py-2">
