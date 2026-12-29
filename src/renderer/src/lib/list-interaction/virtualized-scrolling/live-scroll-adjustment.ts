@@ -125,14 +125,23 @@ export function readerScrollOffset(instance: ScrollVirtualizer): number {
   return offset - (unmeasuredInnerGrowth(instance)?.moved ?? 0)
 }
 
-/** Whether a resize of this row moves everything the reader sees, and nothing scrolled for it yet. */
-export function isRowAboveReader(item: VirtualItem, instance: ScrollVirtualizer): boolean {
-  // At the very top, the last older row ends inside the space above the first row the reader had.
-  const isOlderRowLanding = unwrittenShift(instance) !== 0 && !instance.itemSizeCache.has(item.key)
-  return (
-    (isOlderRowLanding ? item.start : item.end) <= readerScrollOffset(instance) &&
-    unmeasuredInnerGrowth(instance)?.key !== item.key
-  )
+/**
+ * Whether a resize of this row moves everything the reader sees. A row's height difference moves the
+ * view exactly once, against the height its position was computed with.
+ */
+export function isRowAboveReader(
+  item: VirtualItem,
+  instance: ScrollVirtualizer,
+  /** The row is above one a jump holds in place, wherever the view's top is. */
+  isAboveHeld = false
+): boolean {
+  if (unmeasuredInnerGrowth(instance)?.key === item.key) {
+    return false
+  }
+  const reader = readerScrollOffset(instance)
+  // Only guessed so far, a row crossing the view's top was placed by its guess, all of it above.
+  const isAbove = instance.itemSizeCache.has(item.key) ? item.end <= reader : item.start < reader
+  return isAboveHeld || isAbove
 }
 
 /** Scrolls for growth inside the row being read. */

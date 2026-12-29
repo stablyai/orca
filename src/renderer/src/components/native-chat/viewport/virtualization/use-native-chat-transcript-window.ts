@@ -4,7 +4,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import {
   observeLiveOffset,
-  readerScrollOffset,
   createLiveScrollToFn,
   isRowAboveReader,
   markLayoutCommitted,
@@ -192,17 +191,12 @@ export function useNativeChatTranscriptWindow({
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     // First: it notes how far the reader scrolled before any correction moves the offset.
     const isReaderAway = readerMovedBeforeCommit(instance)
-    if (pinsGrowth(item, instance)) {
-      return true
-    }
-    if (isReaderAway) {
+    const isAboveHeld = pinsGrowth(item, instance)
+    const isJumpTarget = item.index === revealIndex && !instance.itemSizeCache.has(item.key)
+    if (!isAboveHeld && (isReaderAway || isJumpTarget)) {
       return false
     }
-    if (instance.itemSizeCache.has(item.key)) {
-      return isRowAboveReader(item, instance)
-    }
-    // Only guessed so far, so nobody has read it: one crossing the view's top moves what is below it.
-    return item.index !== revealIndex && item.start < readerScrollOffset(instance)
+    return isRowAboveReader(item, instance, isAboveHeld)
   }
 
   const hasSlots = slots.length > 0

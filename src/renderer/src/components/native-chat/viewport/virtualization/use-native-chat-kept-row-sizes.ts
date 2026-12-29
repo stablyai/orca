@@ -182,6 +182,24 @@ export function syncVirtualizerKeptRowSizesOnSwap(
   }
 }
 
+/** Unverified heights give way to estimates as resizes, so the view follows and measured rows keep theirs. */
+function dropUnverifiedSeeds(virtualizer: VirtualizerHandle): void {
+  const pending = pendingSeededWidths.get(virtualizer)
+  pendingSeededWidths.delete(virtualizer)
+  if (!pending) {
+    return
+  }
+  const { count, estimateSize, getItemKey } = virtualizer.options
+  for (let index = 0; index < count; index += 1) {
+    if (pending.has(getItemKey(index))) {
+      virtualizer.resizeItem(index, estimateSize(index))
+    }
+  }
+  for (const key of pending.keys()) {
+    virtualizer.itemSizeCache.delete(key)
+  }
+}
+
 export function useNativeChatWindowRange(
   count: number,
   revealIndex: number,
@@ -277,8 +295,7 @@ export function useNativeChatKeptRowSizesEffects({
       virtualizer.scrollRect?.width !== kept.width ||
       kept.rows.some((item) => !mounted.has(item.key))
     ) {
-      pendingSeededWidths.delete(virtualizer)
-      virtualizer.measure()
+      dropUnverifiedSeeds(virtualizer)
     }
   }, [kept, transcriptKey, virtualizer])
 
@@ -294,20 +311,8 @@ export function useNativeChatKeptRowSizesEffects({
       return
     }
     const mounted = new Set(virtualItems.map((item) => item.key))
-    let dropped = false
-    for (const key of pending.keys()) {
-      if (!mounted.has(key)) {
-        virtualizer.itemSizeCache.delete(key)
-        pending.delete(key)
-        dropped = true
-      }
-    }
-    if (dropped) {
-      for (const key of pending.keys()) {
-        virtualizer.itemSizeCache.delete(key)
-      }
-      pending.clear()
-      virtualizer.measure()
+    if ([...pending.keys()].some((key) => !mounted.has(key))) {
+      dropUnverifiedSeeds(virtualizer)
     }
   }, [virtualItems, virtualizer])
 

@@ -54,6 +54,8 @@ type HeldAlign = (
   | { offset: number }
 ) & {
   arrived: boolean
+  /** The held row's index in the list with these keys, looked up once per list. */
+  place?: { getItemKey: (index: number) => VirtualItem['key']; at: number }
 }
 
 export function useNativeChatViewportAlign({
@@ -251,12 +253,18 @@ export function useNativeChatViewportAlign({
     if (held.edge !== 'end' && instance.itemSizeCache.has(item.key)) {
       return false
     }
-    // One read while the row stays put; scan only until the commit re-aims or releases the jump.
-    const measurements = instance.measurementsCache
-    const at =
-      measurements[held.index]?.key === held.key
-        ? held.index
-        : measurements.findIndex((row) => row.key === held.key)
+    const { count, getItemKey } = instance.options
+    if (held.place?.getItemKey !== getItemKey) {
+      let at = held.index
+      if (at >= count || getItemKey(at) !== held.key) {
+        at = count - 1
+        while (at >= 0 && getItemKey(at) !== held.key) {
+          at -= 1
+        }
+      }
+      held.place = { getItemKey, at }
+    }
+    const { at } = held.place
     return at !== -1 && (held.edge === 'end' ? item.index <= at : item.index < at)
   }, [])
   const releaseEndPin = useCallback(() => {
