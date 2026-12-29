@@ -73,16 +73,23 @@ export function useAppPageFacts(
     return () => change.remove()
   }, [])
   const update = undismissedAppUpdate(useAppUpdateState())
-  const reads = useRef(0)
-  const reread = useRef(async (): Promise<BridgeAppComputer[] | null> => {
-    const read = ++reads.current
+  const latestRead = useRef<Promise<BridgeAppComputer[] | null> | null>(null)
+  const reread = useRef((): Promise<BridgeAppComputer[] | null> => {
     // A failed read proves nothing about the computers, so the ones already shown stay.
-    const next = await loadHostCatalog().catch(() => null)
-    // One that waited on the keystore may come back after a computer it still names was removed.
-    if (next !== null && read === reads.current) {
-      setCatalog(next)
-    }
-    return next && shownNow(next).map((entry) => appComputer(entry, canRemoveNow(entry)))
+    const read: Promise<BridgeAppComputer[] | null> = loadHostCatalog()
+      .catch(() => null)
+      .then((next) => {
+        // One that waited on the keystore may come back after a computer it still names was removed.
+        if (latestRead.current !== read) {
+          return latestRead.current
+        }
+        if (next !== null) {
+          setCatalog(next)
+        }
+        return next && shownNow(next).map((entry) => appComputer(entry, canRemoveNow(entry)))
+      })
+    latestRead.current = read
+    return read
   }).current
 
   useEffect(() => {
