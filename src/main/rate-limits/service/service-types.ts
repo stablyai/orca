@@ -20,7 +20,7 @@ export { MIN_REFETCH_MS, type FullFetchOptions }
 
 export type InactiveCodexHome =
   | { kind: 'ready'; managedHomePath: string; backendUsageOnly?: boolean }
-  | { kind: 'skip' }
+  | { kind: 'skip'; stoppedReason?: string }
 
 export type InactiveCodexAccountInfo = {
   id: string

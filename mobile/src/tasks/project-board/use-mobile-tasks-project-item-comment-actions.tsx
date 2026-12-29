@@ -50,7 +50,9 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
         )
         return
       }
-      const syncTaskLists = captureProjectBoardTaskSync()
+      const repo = findProjectRowRepo(row, activeGitHubProjectHost)
+      const task = projectRowTaskItem(row, repo, type, activeGitHubProjectHost)
+      const syncTaskLists = captureProjectBoardTaskSync(task, repo?.id)
       setProjectMutating(true)
       try {
         // Keep host selection on each typed provider send; source checks verify Project calls route to their owning host.
@@ -93,12 +95,6 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
         const stateChanged =
           (updates.state === 'closed' && priorState !== 'CLOSED' && priorState !== 'MERGED') ||
           (updates.state === 'open' && priorState === 'CLOSED')
-        const task = projectRowTaskItem(
-          row,
-          findProjectRowRepo(row, activeGitHubProjectHost),
-          type,
-          activeGitHubProjectHost
-        )
         syncTaskLists(stateChanged ? { removed: task, mutatedItem: task } : { mutatedItem: task })
         setProjectRowItem((current) => {
           if (!current || current.id !== row.id) {

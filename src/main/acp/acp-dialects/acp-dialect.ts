@@ -466,4 +466,6 @@ export type AcpDialect = AcpDialectBase & {
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
 
-export const GENERIC_ACP_DIALECT: AcpDialect = {}
+export const GENERIC_ACP_DIALECT: AcpDialect = {
+  clientCapabilities: { elicitation: { form: {} } }
+}

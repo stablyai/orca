@@ -302,7 +302,8 @@ it('lists, reads and resumes earlier-format Vibe sessions per account without to
       embedCwd: false
     })
     const env = await resolveVibeHistoryResumeEnv({ ...startup.env }, true)
-    applyManagedDataAccountEnvironment(env, { launchAgent: session.agent })
+    expect(session.agent).toBe('mistral-vibe')
+    applyManagedDataAccountEnvironment(env, { launchAgent: 'mistral-vibe' })
     const output = execSync(startup.command, {
       cwd: startup.cwd,
       env,

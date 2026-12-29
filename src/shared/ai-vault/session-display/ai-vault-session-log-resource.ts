@@ -1,4 +1,8 @@
-import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
+import {
+  isBuiltInAiVaultAgent,
+  type AiVaultSession,
+  type BuiltInAiVaultAgent
+} from '../contracts/ai-vault-types'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { isOrcaJournalSessionPath } from './orca-journal-session-path'
 
@@ -81,13 +85,13 @@ const logFileResolvers = {
     getRuntimePathBasename(filePath) === 'meta.json'
       ? replaceSessionFileName(filePath, 'messages.jsonl')
       : null
-} satisfies Record<AiVaultAgent, LogFileResolver>
+} satisfies Record<BuiltInAiVaultAgent, LogFileResolver>
 
 export function aiVaultSessionLogFilePath(
   session: Pick<AiVaultSession, 'agent' | 'filePath'>
 ): string | null {
   const filePath = session.filePath.trim()
-  if (!filePath || isOrcaJournalSessionPath(filePath)) {
+  if (!filePath || isOrcaJournalSessionPath(filePath) || !isBuiltInAiVaultAgent(session.agent)) {
     return null
   }
   return logFileResolvers[session.agent](filePath)

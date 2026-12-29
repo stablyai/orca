@@ -58,6 +58,7 @@ export function buildProcessExitSessionEndEvent(args: {
   hookPayload: Record<string, unknown>
   paneKey: string
   source: AgentHookSource
+  agentType?: string
   launchToken?: string
   tabId?: string
   worktreeId?: string
@@ -67,7 +68,11 @@ export function buildProcessExitSessionEndEvent(args: {
 }): AgentHookEventPayload | null {
   const payload =
     args.previousPayload ??
-    normalizeAgentStatusPayload({ state: 'done', prompt: '', agentType: args.source })
+    normalizeAgentStatusPayload({
+      state: 'done',
+      prompt: '',
+      agentType: args.agentType ?? args.source
+    })
   if (!payload) {
     return null
   }

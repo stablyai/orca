@@ -130,7 +130,8 @@ it.each(['default', 'absolute', 'relative'])(
         embedCwd: false
       })
       const env = await resolveVibeHistoryResumeEnv({ ...startup.env }, true, startup.cwd)
-      applyManagedDataAccountEnvironment(env, { launchAgent: session.agent })
+      expect(session.agent).toBe('mistral-vibe')
+      applyManagedDataAccountEnvironment(env, { launchAgent: 'mistral-vibe' })
       const output = execSync(startup.command, {
         cwd: startup.cwd,
         env,
