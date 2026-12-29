@@ -18,22 +18,33 @@ import { useTerminalAgentExit, type TerminalAgentExit } from './use-terminal-age
 /** Offers a terminal's exited agent back in place: asks after a crash or kill, one quiet line after a clean exit. */
 export function TerminalAgentExitBanner({
   tabId,
-  leafId
+  leafId,
+  hidden
 }: {
   tabId: string
   leafId: string
+  /** Shows nothing but keeps watching, so the agent it saw is still known when the banner shows again. */
+  hidden: boolean
 }): React.JSX.Element | null {
   const enabled = useAppStoreKey(
     'settings',
     (settings) => settings?.terminalAgentExitResumePrompt !== false
   )
-  return enabled ? <TerminalAgentExitWatch paneKey={makePaneKey(tabId, leafId)} /> : null
+  return enabled ? (
+    <TerminalAgentExitWatch paneKey={makePaneKey(tabId, leafId)} hidden={hidden} />
+  ) : null
 }
 
-function TerminalAgentExitWatch({ paneKey }: { paneKey: string }): React.JSX.Element | null {
+function TerminalAgentExitWatch({
+  paneKey,
+  hidden
+}: {
+  paneKey: string
+  hidden: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const exited = useTerminalAgentExit(paneKey)
-  if (!exited) {
+  if (!exited || hidden) {
     return null
   }
   const { agent, exit, restart, dismiss } = exited

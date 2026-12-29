@@ -87,14 +87,13 @@ export function TerminalPaneCodexRestartPortals({
               leafId={pane.leafId}
               container={pane.container}
             />
-            {pane.leafId === chatPane?.leafId ? null : (
+            <TerminalAgentExitBanner
+              key={`agent-exit-${pane.id}`}
+              tabId={tabId}
+              leafId={pane.leafId}
               // A chat over this pane shows its own exit notice.
-              <TerminalAgentExitBanner
-                key={`agent-exit-${pane.id}`}
-                tabId={tabId}
-                leafId={pane.leafId}
-              />
-            )}
+              hidden={pane.leafId === chatPane?.leafId}
+            />
             <WorkerAutoCloseBanner
               key={`worker-auto-close-${pane.id}`}
               tabId={tabId}
