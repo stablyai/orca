@@ -63,6 +63,8 @@ import {
 import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 
+import { nativeChatUnsettledTurnKey } from '#shared/native-chat/tools/native-chat-turn-diffs'
+import { NativeChatTurnHistoryScope } from './tools/diffs/NativeChatTurnHistory'
 import { useNativeChatTurnDiffs } from './tools/diffs/use-native-chat-turn-diffs'
 import { useNativeChatTurnOpenedPullRequests } from './tools/pull-requests/use-native-chat-turn-opened-pull-requests'
 import { NativeChatPullRequestChangeContext } from './tools/pull-requests/NativeChatOpenedPullRequestCard'
@@ -465,7 +467,24 @@ export function NativeChatMessageList({
   )
   return (
     <NativeChatLoadedMessagesContext value={saved}>
-      <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+      <NativeChatLiveStepScope step={transcript.liveStep}>
+        <NativeChatTurnHistoryScope
+          transcriptKey={transcriptKey}
+          visible={isVisible && showTurnDiffs}
+          rows={turns}
+          diffs={turnDiffs}
+          unsettled={nativeChatUnsettledTurnKey(
+            liveTurnKey,
+            displayWorking || session.transcriptLifecycle?.state === 'working',
+            parentQueueSendsNext(subagentId, queueSendsNext)
+          )}
+          earlier={showOlderHistory ? olderHistory.loadEarlierManually : undefined}
+          loading={paging}
+          failed={olderHistory.loadFailed}
+        >
+          {list}
+        </NativeChatTurnHistoryScope>
+      </NativeChatLiveStepScope>
     </NativeChatLoadedMessagesContext>
   )
 }

@@ -1,4 +1,7 @@
-import { ChevronRight } from 'lucide-react'
+import { useContext } from 'react'
+import { OpenTurnHistory } from './NativeChatTurnHistory'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ChevronRight, History } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -107,8 +110,10 @@ function TurnDiffFileRow({
 }
 
 export function NativeChatTurnDiffRollup({
-  diff
+  diff,
+  turnKey
 }: {
+  turnKey?: string
   diff: NativeChatTurnDiff
 }): React.JSX.Element {
   const t = useTranslate()
@@ -120,15 +125,37 @@ export function NativeChatTurnDiffRollup({
     diff.files,
     showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_SHOWN_FILES
   )
+  const openHistory = useContext(OpenTurnHistory)
+  const historyLabel = t('nativeChat.turnHistory.title', 'Turn history')
   const hideButton = (
-    <NativeChatCardHideButton
-      updates={{ nativeChatTurnDiffSummary: false }}
-      settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
-      hiddenMessage={t(
-        'components.native-chat.turnDiff.hidden',
-        "Orca won't show turn diffs anymore"
+    <div className="ml-auto flex shrink-0 items-center">
+      {openHistory && turnKey && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="-my-1"
+              aria-label={historyLabel}
+              onClick={() => openHistory(turnKey)}
+            >
+              <History aria-hidden className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {historyLabel}
+          </TooltipContent>
+        </Tooltip>
       )}
-    />
+      <NativeChatCardHideButton
+        updates={{ nativeChatTurnDiffSummary: false }}
+        settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
+        hiddenMessage={t(
+          'components.native-chat.turnDiff.hidden',
+          "Orca won't show turn diffs anymore"
+        )}
+      />
+    </div>
   )
   // One whole file is its own summary: the row alone, one line tall, carries the Hide button.
   const single = diff.files.length === 1 && !diff.truncated
