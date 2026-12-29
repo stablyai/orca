@@ -134,7 +134,6 @@ process-query-protocol.ts STATUS_ERROR
 process-query-protocol.ts isProcessQueryError
 project-cloud-target-adapter.ts resolveCloudBotProjectPolicy
 project-config-resolution.ts resolveProjectConfig
-project-worktree-companion-members.ts assertCompanionMembersCleanForRemoval
 project-worktree-companion-members.ts assertStoredWorktreeCompanionsClean
 project-worktree-companion-members.ts cleanupStoredWorktreeCompanions
 react-commit-cascade-telemetry.ts recordReactCommit

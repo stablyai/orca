@@ -3834,6 +3834,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "Pronto",
+      "unconfirmed": "Não foi possível confirmar o espaço de trabalho"
+    },
     "loadingDrawer": {
       "downloadProgress": "Baixando… {{progress}}",
       "downloading": "Baixando",
@@ -3842,6 +3846,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Aprovado. Atualize o Orca no host do espaço de trabalho para executar a configuração em um espaço de trabalho existente.",
       "changedAgain": "A configuração não foi executada: o orca.yaml deste espaço de trabalho mudou novamente desde a sua revisão.",
+      "changedAfterClose": "A configuração não foi executada: o orca.yaml deste espaço de trabalho é diferente do que você aprovou.",
       "runFailed": "Não foi possível iniciar a configuração."
     },
     "groupProjects_one": "Grupo · {{count}} projeto",
@@ -3860,9 +3865,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configurados"
-    },
-    "hostPicker": {
-      "startOn": "Iniciar em"
     },
     "launcher": {
       "draftLoadFailed": "Não foi possível carregar seu rascunho",
@@ -3892,6 +3894,8 @@
       "gitlab": "Issues e MRs do GitLab",
       "branches": "Branches",
       "attachmentHostChanged": "Estes arquivos estão em outro computador. Volte ao anterior ou remova os anexos e anexe-os novamente.",
+      "filesStayed": "Os arquivos continuam em {{name}}.",
+      "machine": "Computador: {{name}}",
       "agent": "Agente e modelo: {{name}}",
       "setupAsk": "Executar o script de configuração?",
       "setupRun": "Executar",
@@ -3910,7 +3914,12 @@
       "threadNeedsNewerOrca": "Iniciar um agente em um espaço de trabalho existente requer uma versão mais recente.",
       "botGone": "Esse bot não está mais disponível. Escolha quem deve fazer isso.",
       "mayHaveOpened": "Pode ter sido aberta. Verifique esse espaço de trabalho antes de tentar novamente.",
-      "start": "Iniciar"
+      "start": "Iniciar",
+      "noProject": "Sem projeto",
+      "noProjectNeedsNewerOrca": "Para começar sem projeto, é necessária uma versão mais recente.",
+      "noProjectNeedsUpdate": "Atualize o Orca",
+      "startWithoutProject": "Começar sem projeto",
+      "updateForNoProject": "Atualize o Orca nesse computador para começar sem projeto."
     }
   },
   "notifications": {
