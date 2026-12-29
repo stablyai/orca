@@ -38,23 +38,28 @@ type ClaudeHostCatalogSettings = Partial<
   >
 >
 
-/** True when structured Claude sessions apply settings overrides that commit/PR generation omits. */
-export function hasStructuredClaudeEnvOverlay(settings: ClaudeHostCatalogSettings): boolean {
+/** True when structured Claude sessions apply settings overrides that the caller omits. */
+export function hasStructuredClaudeEnvOverlay(
+  settings: ClaudeHostCatalogSettings,
+  forTextGeneration: boolean
+): boolean {
   return Boolean(
     settings.httpProxyUrl?.trim() ||
     settings.agentCmdOverrides?.claude?.trim() ||
-    settings.agentDefaultArgs?.claude?.trim() ||
+    // Terminal sessions start with these Arguments too, so only generation differs.
+    (forTextGeneration && settings.agentDefaultArgs?.claude?.trim()) ||
     Object.keys(settings.agentDefaultEnv?.claude ?? {}).length > 0
   )
 }
 
-/** Reuse the host's persistent Claude model catalog (agent-model-catalog.db) when its env matches generation. */
+/** Reuse the host's persistent Claude model catalog (agent-model-catalog.db) when its launch settings match the caller's. */
 export async function discoverClaudeModelsFromHostCatalog(
   getCatalog: () => Promise<AgentModelCatalogService | undefined>,
   workspacePath: string,
-  settings: ClaudeHostCatalogSettings
+  settings: ClaudeHostCatalogSettings,
+  forTextGeneration: boolean
 ): Promise<DiscoverCommitMessageModelsResult | null> {
-  if (hasStructuredClaudeEnvOverlay(settings)) {
+  if (hasStructuredClaudeEnvOverlay(settings, forTextGeneration)) {
     return null
   }
   const spec = getAgentModelProbeSpec('claude')
