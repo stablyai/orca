@@ -1,3 +1,4 @@
+import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
 import { expect, it } from 'vitest'
 import {
   trackTerminalSpawnDispatch,
@@ -127,4 +128,25 @@ it('records a hook failure bounded and without terminal controls', () => {
   const message = agentLaunchFailureMessage(error, 'create-worktree')
   expect(message).toMatch(/^hook failed\nrun lintx+$/)
   expect(message?.length).toBeLessThanOrEqual(4224)
+})
+
+it('returns a typed pre-launch refusal for a missing agent copy', async () => {
+  const context = contextOf({
+    parts: {
+      host: { requireStore: () => ({ getSettings: () => ({ agentCopies: [] }) }) },
+      catalog: { showTerminalWorkspaceLaunchScope: async () => ({ id: 'repo::wt' }) }
+    }
+  })
+  const failure = await resolveUnlaunchedIntent(
+    {
+      target: { kind: 'existing', worktree: 'repo::wt' },
+      agent: 'claude',
+      sessionOptions: { agentCopy: 'claude.nope' }
+    },
+    context.runtime,
+    null
+  ).catch((error: unknown) => error)
+  expect(mapRuntimeError('1', { runtimeId: 'host' }, failure)).toMatchObject({
+    error: { code: 'agent_unconfigured', message: 'Unknown agent copy "claude.nope".' }
+  })
 })
