@@ -32,7 +32,6 @@ import {
   type TelegramTurnUi
 } from './telegram-bridge-slots'
 import { buildTelegramStartInput, prepareInboundTelegramText } from './telegram-media'
-import { telegramPostsBefore } from './telegram-own-posts'
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
@@ -154,7 +153,7 @@ export class TelegramBridge {
     if (seam.receipts.known(key, deliveryId)) {
       return
     }
-    const sentBefore = telegramPostsBefore(this.deps.stateStore, telegramBotId, message)
+    const sentBefore = this.deps.stateStore.postsBefore(telegramBotId, target.chatId, msgId)
     const ack = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))

@@ -41,13 +41,13 @@ export async function notePostsInChat(
     const { journal } = await host.conversation(chat.sessionId)
     const { items } = await journal.reads.automationResultNotes()
     const noted = new Set(items.map(({ body }) => automationResultNoteOf(body)?.runId))
-    for (const { id, text, at, readWith } of owed.filter((p) => p.readWith || !noted.has(p.id))) {
+    for (const { id, text, at } of owed.filter((post) => !noted.has(post.id))) {
       const note = makeSentPostNote(source, bot.name, id, redactPostText(text), at)
       await writeStructuredAgentSessionOrcaNote(
         host,
         chat.sessionId,
         automationResultNoteClientMessageId(id),
-        automationResultNoteBody({ ...note, readWith })
+        automationResultNoteBody(note)
       )
     }
   } catch (error) {
