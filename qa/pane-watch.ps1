@@ -25,7 +25,10 @@ while ($true) {
     $o = New-Object System.Collections.ArrayList; $done = @{}; $owners = @{}
     function Walk($p, $d) { if ($done[[int]$p.ProcessId] -or $d -gt 8) { return }; $done[[int]$p.ProcessId] = 1; [void]$o.Add((& $line $p $d)); foreach ($k in @($kids["$($p.ProcessId)"])) { if ($k) { Walk $k ($d + 1) } } }
     # the test's own wsl.exe calls are left out: they are not under an Orca process
-    foreach ($p in $all | ? { $_.Name -eq 'wsl.exe' }) { $a = $by[[int]$p.ParentProcessId]; if ($a -and $a.Name -notmatch '^(node|powershell|bash|cmd|wsl)\.exe$') { $owners[[int]$a.ProcessId] = 1; [void]$o.Add("owner $($a.ProcessId) $($a.Name)"); Walk $p 1 } }
+    # after a handover the terminal's first host is gone: such a wsl.exe is kept as "owner gone", and every terminal host and Orca is asked for its jobs
+    foreach ($p in $all | ? { $_.Name -match '^(orca-terminal-host|Orca|electron)\.exe$' }) { $owners[[int]$p.ProcessId] = 1; if ($p.Name -eq 'orca-terminal-host.exe') { [void]$o.Add("host $($p.ProcessId) $($p.CreationDate.ToUniversalTime().ToString('HH:mm:ss.fff'))") } }
+    foreach ($p in $all | ? { $_.Name -eq 'wsl.exe' }) { $a = $by[[int]$p.ParentProcessId]; if ($a -and $a.CreationDate -gt $p.CreationDate) { $a = $null }
+      if (!$a) { [void]$o.Add("owner gone, was $($p.ParentProcessId)"); Walk $p 1 } elseif ($a.Name -notmatch '^(node|powershell|bash|cmd|wsl)\.exe$') { $owners[[int]$a.ProcessId] = 1; [void]$o.Add("owner $($a.ProcessId) $($a.Name)"); Walk $p 1 } }
     if ($owners.Count) { [PaneJobs]::Of([int[]]@($owners.Keys)) | % { [void]$o.Add($_) } }
     $t = $o -join "`r`n"; $at = [DateTime]::UtcNow.ToString('HH:mm:ss.fff'); if ($t -ne $last) { Add-Content -LiteralPath $Out -Encoding utf8 "== $at`r`n$t"; $last = $t } else { Add-Content -LiteralPath $Out -Encoding utf8 "== $at same" }
   } catch { Add-Content -LiteralPath $Out -Encoding utf8 "== ERROR $_" }
