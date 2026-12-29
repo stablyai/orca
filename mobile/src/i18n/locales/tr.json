@@ -3675,6 +3675,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "Hazır",
+      "unconfirmed": "Çalışma alanı doğrulanamadı"
+    },
     "loadingDrawer": {
       "downloadProgress": "İndiriliyor… {{progress}}",
       "downloading": "İndiriliyor",
@@ -3683,6 +3687,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Onaylandı. Mevcut çalışma alanında kurulumu çalıştırmak için alanın bulunduğu bilgisayarda Orca’yı güncelleyin.",
       "changedAgain": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, siz inceledikten sonra yeniden değişti.",
+      "changedAfterClose": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, onayladığınızdan farklı.",
       "runFailed": "Kurulum başlatılamadı."
     },
     "groupProjects_one": "Grup · {{count}} proje",
@@ -3700,9 +3705,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} ana makine yapılandırıldı"
-    },
-    "hostPicker": {
-      "startOn": "Başlatılacak yer"
     },
     "launcher": {
       "draftLoadFailed": "Taslağınız yüklenemedi",
@@ -3732,6 +3734,8 @@
       "gitlab": "GitLab issue'ları ve MR'ları",
       "branches": "Branch'ler",
       "attachmentHostChanged": "Bu dosyalar başka bir bilgisayarda. Önceki bilgisayara dönün veya ekleri kaldırıp yeniden ekleyin.",
+      "filesStayed": "Dosyalar hâlâ {{name}} üzerinde.",
+      "machine": "Bilgisayar: {{name}}",
       "agent": "Ajan ve model: {{name}}",
       "setupAsk": "Kurulum betiği çalıştırılsın mı?",
       "setupRun": "Çalıştır",
@@ -3750,7 +3754,12 @@
       "threadNeedsNewerOrca": "Mevcut bir çalışma alanında ajan başlatmak daha yeni bir sürüm gerektirir.",
       "botGone": "Bu bot artık kullanılamıyor. Bunu kimin yapacağını seçin.",
       "mayHaveOpened": "Açılmış olabilir. Yeniden denemeden önce o çalışma alanını kontrol edin.",
-      "start": "Başlat"
+      "start": "Başlat",
+      "noProject": "Proje yok",
+      "noProjectNeedsNewerOrca": "Projesiz başlamak için daha yeni bir sürüm gerekir.",
+      "noProjectNeedsUpdate": "Orca’yı güncelle",
+      "startWithoutProject": "Projesiz başla",
+      "updateForNoProject": "Projesiz başlamak için o bilgisayardaki Orca’yı güncelleyin."
     }
   },
   "notifications": {
