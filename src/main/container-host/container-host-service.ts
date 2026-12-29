@@ -12,6 +12,7 @@ import {
   saveContainerHost,
   type ContainerHostRecord
 } from './container-host-store'
+import { passGithubSignIn } from './container-github-sign-in'
 import { ensureContainerImage } from './container-image'
 import { CONTAINER_READY_FILE, containerRunArgs, containerVolume } from './container-run-args'
 import { readContainerServer } from './container-server'
@@ -47,7 +48,13 @@ export async function ensureContainerHostRunning(environmentId: string): Promise
   const record = (await readContainerHosts(userData())).find(
     (host) => host.environmentId === environmentId
   )
-  return record ? once(starting, record.containerName, () => ensureRunning(record)) : false
+  return record
+    ? once(starting, record.containerName, async () => {
+        const started = await ensureRunning(record)
+        await passGithubSignIn(record.containerName)
+        return started
+      })
+    : false
 }
 
 async function ensureRunning(record: ContainerHostRecord): Promise<boolean> {

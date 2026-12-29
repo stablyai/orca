@@ -38,6 +38,7 @@ import {
   resolveProjectFolders
 } from '../container-host/container-project-folders'
 import { projectMounts } from '../container-host/container-run-args'
+import { passGithubSignIn } from '../container-host/container-github-sign-in'
 import { ensureContainerService, readContainerHostSupport } from '../container-host/container-tool'
 
 type ServerRepo = { id: string; path: string }
@@ -103,6 +104,7 @@ export async function createContainerHost(
       gitConfig: await readGitAuthor(path)
     }
     const { build, readiness } = await runNewContainer({ ...record, environmentId: '', build: '' })
+    await passGithubSignIn(containerName)
     const environment = await addEnvironmentFromPairingCode(userDataPath, {
       name: `Container ${workspaceName}`,
       pairingCode: tunneledOrcadPairingCode(readiness, record.port),

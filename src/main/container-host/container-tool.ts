@@ -22,9 +22,10 @@ export function pathExists(path: string): Promise<boolean> {
 /** Runs Apple's `container` tool and returns its output. Throws with the end of its error text. */
 export async function runContainerTool(
   args: readonly string[],
-  timeoutMs = 60_000
+  timeoutMs = 60_000,
+  input?: string
 ): Promise<string> {
-  const result = await runProcess({ program: CONTAINER_TOOL, args, timeoutMs })
+  const result = await runProcess({ program: CONTAINER_TOOL, args, timeoutMs, input })
   if (result.code !== 0) {
     const reason = result.timedOut ? 'It took too long.' : result.stderr.trim().slice(-1500)
     throw new Error(`container ${args[0]} failed: ${reason}`)

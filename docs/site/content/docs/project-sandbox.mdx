@@ -51,13 +51,17 @@ scripts:
 
 The first time, sign in to Claude in a terminal of the workspace. All containers share this sign-in, so you do it once. Chats and all other data stay separate.
 
-Sign in to other agents and tools in each container. For GitHub, run `gh auth login` there.
+If the [GitHub CLI](https://cli.github.com) (`gh`) on your Mac is signed in to github.com, Orca passes that sign-in to each container. Push and **Create PR** then work for repos with an `https://` address. Orca does this when a container starts and when you open its workspace. An account that you sign in to with `gh auth login` in a container stays.
+
+If you sign out on your Mac, the containers keep the sign-in. To remove it, delete the workspace, or revoke the sign-in in the settings of your GitHub account.
+
+Repos with a `git@github.com:` address need an SSH key, and Orca does not pass your keys to a container. Sign in to other agents and tools in each container.
 
 ## What the container can access
 
 - **Files:** all repos and folders of the project, and the worktrees of this workspace. It does not see the files of your other worktrees.
 - **Network:** the full internet. An agent can upload your code.
-- **Sign-ins:** the shared Claude sign-in, and the accounts that you sign in to in the container. Orca keeps the Claude sign-in as a file in its data folder on your Mac. An agent in a container can read it.
+- **Sign-ins:** the shared Claude sign-in, the GitHub sign-in of your Mac, and the accounts that you sign in to in the container. An agent can use the GitHub sign-in for all repos that your account can access, not only for this project. Orca keeps the Claude sign-in as a file in its data folder on your Mac. An agent in a container can read it.
 
 <Callout title="The git settings are shared">
   An agent in the container can change the git settings and hooks of the repo. Orca and you use the
