@@ -58,7 +58,8 @@ async function holdsUnsavedWork(
   const execution = { cwd, wslDistro, signal, admissionTier, env: offlineGitEnv() }
   const prints = async (...args: string[]): Promise<boolean> =>
     (await gitExecFileAsync([...GIT_ARGS, ...args], execution)).stdout.trim() !== ''
-  if (await prints('status', '--porcelain', '--untracked-files=normal', '--no-renames')) {
+  const status = ['status', '--porcelain', '--untracked-files=normal', '--no-renames']
+  if (await prints(...status, '--ignore-submodules=none')) {
     return true
   }
   signal.throwIfAborted()

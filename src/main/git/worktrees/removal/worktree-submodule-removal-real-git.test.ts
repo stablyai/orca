@@ -434,3 +434,15 @@ it('refuses to lose unpushed commits kept in a separate Git directory inside the
     stdout: '?? vendor/parser/'
   })
 })
+
+it('refuses to lose submodule edits that a nested clone hides from its status', async () => {
+  await writeFile(join(repo, '.git', 'info', 'exclude'), 'vendor/\n')
+  const clone = join(worktree, 'vendor', 'lib')
+  git(['clone', '-q', '--recurse-submodules', join(scratch, 'lib-origin'), clone], scratch)
+  git(['config', 'submodule.deep/nested.ignore', 'all'], clone)
+  await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
+  await writeFile(join(clone, 'deep', 'nested', 'draft.txt'), 'draft')
+  await expect(assertWorktreeCleanForRemoval(worktree)).rejects.toMatchObject({
+    stdout: '?? vendor/lib/'
+  })
+})
