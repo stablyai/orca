@@ -30,7 +30,7 @@ const isComputerVerb = (verb: BridgeNativeVerb): verb is (typeof COMPUTER_VERBS)
 export function useAppPageVerbs(args: {
   sessionId: string | null
   readFacts: () => BridgeAppFacts
-  rereadComputers: () => Promise<void>
+  rereadComputers: () => Promise<BridgeAppComputer[] | null>
   keepLaunchPicture: () => void
   filled: () => void
 }): (verb: BridgeNativeVerb, verbParams: unknown) => Promise<unknown> {
