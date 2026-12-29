@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -295,6 +295,12 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     })
     await g.push(APP_SCOUT, { id: 'om_slow', text: '@_user_1 count' })
     await vi.waitFor(() => expect(g.fake.turns).toHaveLength(1))
+    // One refused beside it leaves the first still starting.
+    const send = vi
+      .spyOn(g.fake.seam, 'send')
+      .mockResolvedValue({ outcome: 'refused', reason: 'conversation_cancelled' })
+    await g.push(APP_SCOUT, { id: 'om_more', text: '@_user_1 twice', rootId: 'om_slow' })
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
     await g.say({
       id: 'om_stop',
       text: 'Stop.',
@@ -477,10 +483,28 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
       { externalId: chatOf('om_picture'), deliveryId: 'om_picture' },
       { externalId: chatOf('om_picture'), deliveryId: 'om_quoting' }
     ])
+
+    // One of the next two quotes an answer that Lark sent without its quote.
+    const chain = g.stateStore.findThread(APP_SCOUT, { threadId: 'om_picture' })!
+    g.stateStore.upsertThread({ ...chain, unquotedIds: ['om_loose'] })
+    const reloading = new Promise<void>((resolve) => (loaded = resolve))
+    download.mockImplementation(async () => {
+      await reloading
+      throw new Error('gone')
+    })
+    const place = { message_id: 'om_third', root_id: 'om_picture', parent_id: 'om_picture' }
+    question.message = Object.assign({}, question.message, place)
+    void g.server.pushEvent(APP_SCOUT, 'im.message.receive_v1', question)
+    await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(2))
+    await g.push(APP_SCOUT, { id: 'om_fourth', text: '@_user_1 and?', rootId: 'om_loose' })
+    loaded()
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(4))
+    expect(g.fake.turns.slice(2).map((turn) => turn.deliveryId)).toEqual(['om_third', 'om_fourth'])
   })
 
   it('leaves a thread on a post alone that a chain only quoted, not one on its question', async () => {
     const g = await group({
+      quietMs: 60_000,
       messagesById: { om_post: messageBy('om_post', LIN, 'user', 'Party on Friday.') }
     })
     await g.ask('om_ada', { rootId: 'om_post', parentId: 'om_post' })
@@ -489,12 +513,17 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     await inThread('om_to_lin', 'omt_lin', 'om_post')
     await inThread('om_to_ada', 'omt_ada', 'om_ada')
     await vi.waitFor(() => expect(g.fake.turns.at(-1)!.deliveryId).toBe('om_to_ada'))
+    // The card of a mention there must not open a thread on Lin's post.
+    const thread = { threadId: 'omt_ada', rootId: 'om_ada' }
+    await g.push(APP_SCOUT, { id: 'om_tagged', text: '@_user_1 really?', ...thread })
+    await vi.waitFor(() => expect(g.posted().map(({ to }) => to)).toEqual(['om_tagged']))
     await g.ask('om_own')
     await inThread('om_to_scout', 'omt_scout', 'om_own')
     await vi.waitFor(() => expect(g.fake.turns.at(-1)!.deliveryId).toBe('om_to_scout'))
     expect(g.fake.turns.map((turn) => turn.deliveryId)).toEqual([
       'om_ada',
       'om_to_ada',
+      'om_tagged',
       'om_own',
       'om_to_scout'
     ])
@@ -591,6 +620,18 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     expect(kinds).toContain('quoted')
     expect(kinds).not.toContain('more')
     expect(g.posted().filter(({ words }) => words.includes('Skipped'))).toEqual([])
+  })
+
+  it('sends a file under the request it is for, not one that waits', async () => {
+    const g = await group()
+    await g.ask('om_menu')
+    await g.push(APP_SCOUT, { id: 'om_waits', text: '@_user_1 and?', rootId: 'om_menu' })
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(2))
+    const path = join(g.dir, 'menu.txt')
+    writeFileSync(path, 'Fern tea')
+    const file = { path, name: 'menu.txt', isImage: false }
+    await g.service.bridge.sendFiles(chatOf('om_menu'), 'reply_1', [file])
+    expect(g.posted().map(({ to }) => to)).toEqual(['om_menu'])
   })
 
   it('starts a new chain from the last group messages, and without them when it may not read', async () => {

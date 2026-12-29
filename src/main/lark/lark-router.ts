@@ -131,7 +131,9 @@ export class LarkRouter {
   ): Promise<void> {
     const { appId, chatId, chatType, threadId, rootId, messageId } = event
     // A chain of quotes goes by the message all its quotes name as their first.
-    const key = threadId || (chatType === 'p2p' ? chatId : rootId || messageId)
+    const chain = (): string =>
+      findLarkGroupThread(this.deps.stateStore, event)?.rootMessageId ?? (rootId || messageId)
+    const key = threadId || (chatType === 'p2p' ? chatId : chain())
     // A topic never releases early: its next message looks for the chat this one opens.
     return runSerializedByKey(this.topicQueues, `${appId}:${key}`, (release) =>
       run(threadId ? undefined : release)

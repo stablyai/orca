@@ -70,7 +70,9 @@ export async function openOrReuseLarkContainer(params: {
   let rootMessageId: string | undefined
   if (routed.isGroup && routed.existingThreadId) {
     containerId = routed.existingThreadId
-    rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
+    rootMessageId = routed.existingRootMessageId ?? messageId
+    // A chain's first message can be a post it only quoted, where a card would open another thread.
+    replyToMessageId = containerId.startsWith('om_') ? messageId : rootMessageId
   } else if (routed.isGroup) {
     // In the stream the reaction says the assistant is on it.
     statusMessageId =

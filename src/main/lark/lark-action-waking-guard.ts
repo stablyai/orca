@@ -51,14 +51,14 @@ export async function checkNotLarkWaking(
   }
   if (
     dest.kind === 'thread' &&
-    !wakingIsThread &&
+    (!wakingIsThread || parsed.containerId.startsWith('om_')) &&
     !parseLarkOwnerOpenIdContainer(parsed.containerId)
   ) {
     const known =
       host.stateStore.findThread(dest.appId, { threadId: dest.threadId }) ??
       host.stateStore.findThread(parsed.appId, { threadId: dest.threadId })
     if (known?.chatId) {
-      return known.chatId === parsed.containerId
+      return known.chatId === parsed.containerId || known.rootMessageId === parsed.containerId
         ? { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
         : null
     }

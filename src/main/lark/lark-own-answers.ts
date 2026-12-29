@@ -51,6 +51,10 @@ export function noteLarkReport({
   }
 }
 
+/** The request the newest turn began with, which a file it sends is for. */
+export const larkTurnRequest = (externalId: string): readonly string[] =>
+  turnsOf(externalId).at(-1)?.[1].slice(0, 1) ?? []
+
 const turnsOf = (externalId: string) =>
   [...turns].filter(([key]) => key.startsWith(`${externalId}\0`))
 
