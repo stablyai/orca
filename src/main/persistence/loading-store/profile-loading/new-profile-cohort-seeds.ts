@@ -38,7 +38,6 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   sidebarSectionsIntro: 'new',
   // For people who knew the old sidebar; an update never makes a new profile eligible.
   unifiedSidebarIntro: 'dismissed',
-  experimentalNewAgentLoader: true,
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,
