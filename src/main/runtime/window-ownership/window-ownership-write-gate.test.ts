@@ -587,7 +587,9 @@ describe('multi-window ownership write gates and writer attribution', () => {
     expect(await savedTitles(edit, main, { removed: { id: 'all', since: 0, at: 50 } })).toEqual([])
     // The second Clear reaches the window only after it checkpoints for reload.
     const reload = { ...store.getWorkspaceSession(), browserUrlHistory: [reimport] }
-    await checkpoint.stage({ sessions: [{ state: reload }], ui: {} }, 'win-delayed').durable
+    const reloading = checkpoint.stage({ sessions: [{ state: reload }], ui: {} }, 'win-delayed')
+    expect(reloading.staged.ok).toBe(true)
+    expect((await reloading.durable).ok).toBe(true)
     const lateSave = { browserUrlHistory: [visit('alpha', 20), visit('beta', 10)] }
     expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
     const entriesSave = { fields: lateSave, entries: {} }
@@ -605,10 +607,14 @@ describe('multi-window ownership write gates and writer attribution', () => {
     await savedTitles(edit, other, { captured: { removalId: 'all', ...pending } })
     const imported = visit('imported', 5)
     await savedTitles(edit, other, { imported: [[imported.normalizedUrl, imported.lastVisitedAt]] })
+    await savedTitles(edit, delayed, { imported: [[imported.normalizedUrl, 9]] })
     const revisit = {
       browserUrlHistory: [visit('alpha', 60), visit('beta', 10), imported]
     }
     expect(await savedTitles('session:patch', other, revisit)).toEqual(['alpha', 'imported'])
+    // The window still awaiting Clear cannot overwrite a peer's post-clear import.
+    await savedTitles('session:patch', delayed, { browserUrlHistory: [visit('imported', 9)] })
+    expect(store.getWorkspaceSession().browserUrlHistory?.at(-1)).toEqual(imported)
     const undoOf = (removalId: string) => ({
       restored: { removalId, browserUrlHistory: [visit('alpha', 20)], workspaceDocHistory: [] }
     })
@@ -657,7 +663,9 @@ describe('multi-window ownership write gates and writer attribution', () => {
     expect(await savedTitles('session:patch', main, lateSave)).toEqual(['alpha'])
 
     const state = { ...store.getWorkspaceSession(), ...lateSave }
-    await checkpoint.stage({ sessions: [{ state }], ui: {} }, MAIN_WINDOW_KEY).durable
+    const last = checkpoint.stage({ sessions: [{ state }], ui: {} }, MAIN_WINDOW_KEY)
+    expect(last.staged.ok).toBe(true)
+    expect((await last.durable).ok).toBe(true)
     expect(store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)).toEqual([
       'alpha'
     ])

@@ -103,11 +103,11 @@ function replayCapture(
   return restored
 }
 
-type ImportedVisits = Map<string, { at: number; windowKey: string }>
+type ImportedVisits = Map<string, number>
 
 function createVisitFilter(
   others: RecentRemoval[],
-  imported: ImportedVisits,
+  imported: ImportedVisits | undefined,
   checkpoint: string | null
 ) {
   const now = Date.now()
@@ -134,7 +134,7 @@ function createVisitFilter(
       }
       if (
         !others.some(removes) ||
-        ('normalizedUrl' in row && imported.get(row.normalizedUrl)?.at === row.lastVisitedAt)
+        ('normalizedUrl' in row && imported?.get(row.normalizedUrl) === row.lastVisitedAt)
       ) {
         kept.push(row)
         continue
@@ -173,6 +173,7 @@ function createVisitFilter(
 
 function historyReaders(resolveSender: SessionSenderResolver, removals: () => RecentRemoval[]) {
   const readers = new Set<string>()
+  const imports = new Map<string, ImportedVisits>()
   const readSender: SessionSenderResolver = (event) => {
     const sender = resolveSender(event)
     const key = sender?.windowKey
@@ -185,6 +186,7 @@ function historyReaders(resolveSender: SessionSenderResolver, removals: () => Re
         contents.off?.('did-navigate', retire)
         contents.off?.('render-process-gone', retire)
         readers.delete(key)
+        imports.delete(key)
         for (const entry of removals()) {
           entry.awaiting?.delete(key)
           if (entry.windowKey === key) {
@@ -198,7 +200,7 @@ function historyReaders(resolveSender: SessionSenderResolver, removals: () => Re
     }
     return sender
   }
-  return { readers, readSender }
+  return { readers, readSender, imports }
 }
 
 /** Carries one window's history removals and undos into the saved session and the other windows. */
@@ -210,8 +212,7 @@ export function registerBrowserHistoryEdits(
   save: (windowKey: string, rows: BrowserHistoryRows) => void
 ) {
   let recent: RecentRemoval[] = []
-  const { readers, readSender } = historyReaders(resolveSender, () => recent)
-  let imported: ImportedVisits = new Map()
+  const { readers, readSender, imports } = historyReaders(resolveSender, () => recent)
   const isRecent = ({ receivedAt }: RecentRemoval): boolean =>
     Date.now() - receivedAt < LATE_SAVE_MS
   const active = (entry: RecentRemoval): boolean =>
@@ -233,38 +234,6 @@ export function registerBrowserHistoryEdits(
     broadcastToFullWindowsOrFallback(null, 'session:browser-history-edited', edit)
   }
 
-  // A peer can import and save a visit while the Clear broadcast is still in transit.
-  const forgetCapturedImports = (
-    windowKey: string,
-    entry: RecentRemoval,
-    rows: BrowserHistoryRows
-  ): void => {
-    if (!imported.size) {
-      return
-    }
-    const removed = new Map<string, number>()
-    for (const row of rows.browserUrlHistory) {
-      const source = imported.get(row.normalizedUrl)
-      if (
-        source?.windowKey === windowKey &&
-        source.at === row.lastVisitedAt &&
-        removalCovers(entry.removal, row)
-      ) {
-        imported.delete(row.normalizedUrl)
-        removed.set(row.normalizedUrl, row.lastVisitedAt)
-      }
-    }
-    if (removed.size) {
-      const saved = savedHistory()
-      const kept = saved.browserUrlHistory.filter(
-        (row) => removed.get(row.normalizedUrl) !== row.lastVisitedAt
-      )
-      if (kept.length !== saved.browserUrlHistory.length) {
-        save(windowKey, { ...saved, browserUrlHistory: kept })
-      }
-    }
-  }
-
   ipc.handle('session:edit-browser-history', (event, request: BrowserHistoryRequest) => {
     const windowKey = readSender(event)?.windowKey
     if (!windowKey || isFenced()) {
@@ -283,7 +252,6 @@ export function registerBrowserHistoryEdits(
       }
       if (!entry.undone) {
         capture(entry, captured)
-        forgetCapturedImports(windowKey, entry, captured)
         return
       }
       // A peer's pre-clear save can arrive on either side of its delayed capture.
@@ -296,13 +264,22 @@ export function registerBrowserHistoryEdits(
     }
     if ('imported' in edit) {
       if (recent.length) {
+        const visits = imports.get(windowKey) ?? new Map<string, number>()
+        // Until this window applies a Clear, its old imports still belong to that Clear.
+        const pending = recent.flatMap(({ removal, awaiting, undone }) =>
+          !undone && awaiting?.has(windowKey) && 'since' in removal ? [removal] : []
+        )
         for (const [url, at] of edit.imported) {
-          imported.set(url, { at, windowKey })
+          if (!pending.some((range) => at >= range.since && at <= range.at)) {
+            visits.set(url, at)
+          }
         }
-        if (imported.size > MAX_BROWSER_HISTORY_ENTRIES) {
-          const newest = [...imported].sort((a, b) => b[1].at - a[1].at)
-          imported = new Map(newest.slice(0, MAX_BROWSER_HISTORY_ENTRIES))
-        }
+        imports.set(
+          windowKey,
+          visits.size > MAX_BROWSER_HISTORY_ENTRIES
+            ? new Map([...visits].sort((a, b) => b[1] - a[1]).slice(0, MAX_BROWSER_HISTORY_ENTRIES))
+            : visits
+        )
       }
       return
     }
@@ -313,13 +290,17 @@ export function registerBrowserHistoryEdits(
       if ('since' in removal) {
         awaiting = new Set(readers)
         awaiting.delete(windowKey)
-        for (const [url, { at }] of imported) {
-          if (at >= removal.since && at <= removal.at) {
-            imported.delete(url)
+        for (const visits of imports.values()) {
+          for (const [url, at] of visits) {
+            if (at >= removal.since && at <= removal.at) {
+              visits.delete(url)
+            }
           }
         }
       } else if ('normalizedUrl' in removal) {
-        imported.delete(removal.normalizedUrl)
+        for (const visits of imports.values()) {
+          visits.delete(removal.normalizedUrl)
+        }
       }
       const dropped = filterBrowserHistory(saved, (row) => removalCovers(removal, row))
       const replayFrom = firstReplayRemoval()
@@ -402,7 +383,11 @@ export function registerBrowserHistoryEdits(
         return patch
       }
       const { browserUrlHistory: urls, workspaceDocHistory: docs } = patch
-      const keepVisits = createVisitFilter(others, imported, checkpoint ? windowKey : null)
+      const keepVisits = createVisitFilter(
+        others,
+        windowKey ? imports.get(windowKey) : undefined,
+        checkpoint ? windowKey : null
+      )
       return {
         ...patch,
         ...(urls && {
