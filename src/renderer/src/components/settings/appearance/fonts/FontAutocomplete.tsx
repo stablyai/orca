@@ -67,6 +67,7 @@ export function FontAutocomplete({
   const [isFilteringQuery, setIsFilteringQuery] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const listViewportRef = useRef<HTMLDivElement | null>(null)
   const lastCommittedValueRef = useRef(value)
   const previewFontFamilyRef = useRef(onPreviewFontFamily)
   const listboxId = useId()
@@ -226,6 +227,10 @@ export function FontAutocomplete({
                 requestSuggestions()
                 setQuery(next)
                 setIsFilteringQuery(true)
+                if (!next.trim()) {
+                  // Nothing is highlighted now, so the list would stay wherever the old pick was.
+                  listViewportRef.current?.scrollTo({ top: 0 })
+                }
                 if (commitMode === 'change') {
                   onChange(next)
                 }
@@ -377,6 +382,7 @@ export function FontAutocomplete({
           <ScrollArea
             className={renderedSuggestions.length > 8 ? 'h-64' : undefined}
             style={popoverAvailableHeightStyle}
+            viewportRef={listViewportRef}
             viewportProps={{ style: popoverAvailableHeightStyle }}
           >
             <div id={listboxId} role="listbox" className="p-1">
