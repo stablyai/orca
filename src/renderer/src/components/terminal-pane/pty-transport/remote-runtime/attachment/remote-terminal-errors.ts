@@ -1,10 +1,12 @@
 import { runtimeTerminalErrorMessage } from '@/runtime/hosted-terminals/streams/runtime-terminal-error-message'
+import { isPairingRefusedError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   isRuntimeRpcQueueOverloadError,
   toRemoteRuntimeClientErrorLike
 } from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { isSshSignInPendingTerminalError } from '../../../errors/terminal-ssh-sign-in-error'
 
 export function isRemoteTerminalStaleMessage(message: string): boolean {
@@ -32,6 +34,13 @@ export function isRetryableUnboundAttachError(error: unknown): boolean {
     isRecoverableRemoteRuntimeConnectionError(clientError) ||
     isRuntimeRpcQueueOverloadError(clientError) ||
     isRemoteTerminalStaleMessage(runtimeTerminalErrorMessage(error))
+  )
+}
+
+/** Retrying cannot help until the user acts: pairs again, or connects a server they disconnected. */
+export function isRefusedUntilUserReconnects(error: unknown): boolean {
+  return (
+    isPairingRefusedError(error) || hasRuntimeRpcErrorCode(error, 'runtime_manually_disconnected')
   )
 }
 

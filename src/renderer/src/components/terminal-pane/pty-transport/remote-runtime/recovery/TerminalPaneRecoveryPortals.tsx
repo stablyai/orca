@@ -46,7 +46,7 @@ const WslHostSetAsideCard = lazy(() =>
   }))
 )
 
-/** Reconnect connects first a server that refused pairing or a WSL host waiting on the user's
+/** Reconnect connects first a server that refused pairing or one waiting on the user's
  *  Connect, signs in SSH hosts awaiting credentials, or otherwise retries the pane. */
 export function createPaneRecoveryReconnect(
   getTransport: () => PtyTransport | undefined,
@@ -128,6 +128,10 @@ export function TerminalPaneRecoveryPortals({
     null
   )
   const awaitingConnect = waitFor === 'connect'
+  // Main refuses all calls to a server the user disconnected, so a pane retry alone does nothing.
+  const disconnectedByUser = useAppStoreKey('runtimeStatusByEnvironmentId', (statuses) =>
+    ownerEnvironmentId ? statuses.get(ownerEnvironmentId)?.snapshot?.retired === true : false
+  )
   // Even while Connect is running or has failed, refused panes wait for Ready.
   const refusingUntilReady = waitFor !== null
   const { setTerminalError, setTerminalErrorsByPaneId } = controller
@@ -232,7 +236,8 @@ export function TerminalPaneRecoveryPortals({
         )
         const onReconnect = createPaneRecoveryReconnect(
           () => paneTransportsRef.current.get(pane.id),
-          pairingRefusedEnvironmentId ?? (awaitingConnect ? ownerEnvironmentId : null),
+          pairingRefusedEnvironmentId ??
+            (awaitingConnect || disconnectedByUser ? ownerEnvironmentId : null),
           awaitingSignIn
         )
         // Why with or without a recovery: a stopped distro's pane is dead either way, and only Start revives it.

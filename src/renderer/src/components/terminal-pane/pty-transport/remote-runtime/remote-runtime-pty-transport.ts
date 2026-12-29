@@ -17,6 +17,7 @@ import { ExecutionHost, type ExecutionHostFacts } from './attachment/execution-h
 import { PaneOpenings } from './attachment/pane-openings'
 import {
   isRecoverablePaneBindingError,
+  isRefusedUntilUserReconnects,
   isRemoteTerminalGoneMessage,
   isRemoteTerminalStaleMessage,
   isRetryableUnboundAttachError
@@ -60,7 +61,10 @@ import type {
 } from '../pty-transport-types'
 import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
-import { isPairingRefusedError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
+import {
+  isPairingRefusedError,
+  isRuntimeRequestUnsent
+} from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   getRemoteRuntimePtyEnvironmentId,
   getRemoteRuntimeTerminalHandle
@@ -495,8 +499,8 @@ export function createRemoteRuntimePtyTransport(
     }
   }
 
-  /** Nothing retries until the user pairs again; the parked replay lets that, or Reconnect, reopen it. */
-  function stopConnectOnPairingRefusal(): void {
+  /** Stops until the user pairs or connects again; that, or Reconnect, runs the parked replay. */
+  function stopConnectUntilUserReconnects(): void {
     bound.stopOpening()
     setAwaitingSshSignIn(false)
     recovery.markDisconnected()
@@ -1508,8 +1512,8 @@ export function createRemoteRuntimePtyTransport(
             if (!runtimeTerminalErrorMessage(error).includes(ownerChanged)) {
               recovery.markDisconnected()
             }
-            // The pane's card gives the reason; an error over it would outlive pairing again.
-            if (isPairingRefusedError(error)) {
+            // The pane's card gives the reason; an error over it would outlive the reconnect.
+            if (isRefusedUntilUserReconnects(error)) {
               return
             }
             // Central error routing preserves stale/gone/SSH-expired lifecycle handling; direct surfacing would bypass recovery.
@@ -1964,8 +1968,8 @@ export function createRemoteRuntimePtyTransport(
         return
       }
       claimGatedInput.abandon()
-      if (isPairingRefusedError(error)) {
-        stopConnectOnPairingRefusal()
+      if (isRefusedUntilUserReconnects(error)) {
+        stopConnectUntilUserReconnects()
         return
       }
       if (!bound.connected && isRetryableUnboundAttachError(error)) {
@@ -2181,8 +2185,12 @@ export function createRemoteRuntimePtyTransport(
           return await reconcilePaneOwner(options, connectLifecycleEpoch)
         }
         const deferral = readTerminalSpawnDeferral(error)
-        if (isPairingRefusedError(error)) {
-          stopConnectOnPairingRefusal()
+        // Why unsent: a create the host may have run would start a second terminal on the replay.
+        if (
+          isPairingRefusedError(error) ||
+          (isRefusedUntilUserReconnects(error) && isRuntimeRequestUnsent(error))
+        ) {
+          stopConnectUntilUserReconnects()
         } else if (deferral) {
           // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
           creation.forgetReplay()
