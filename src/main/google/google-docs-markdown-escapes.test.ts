@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import { appendRequests, markdownToDocText } from './google-docs-markdown'
 
+it.each(['Check src/*.ts and lib/*.js', 'Budget: $100*2 and $200*3'])(
+  'keeps the stars of file patterns and sums: %s',
+  async (markdown) => {
+    expect(await markdownToDocText(markdown)).toMatchObject({ text: markdown, spans: [] })
+  }
+)
+
 it('preserves escaped punctuation and keeps Docs style ranges on the decoded text', async () => {
   const markdown = [
     String.raw`😀 \*literal\* **a\**b** _x\_y_ [a\]b](https://example.test/a\(b\)) `,
