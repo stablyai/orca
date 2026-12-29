@@ -119,7 +119,7 @@ export async function runBrowserDataImport(args: {
     ...(args.sites && args.categoriesToRun.cookies ? { sites: [...args.sites] } : {})
   })
   if (!response.ok) {
-    throw new Error(response.reason)
+    throw new Error(browserCookieImportFailureText(response))
   }
 
   if (response.categories.passwords) {

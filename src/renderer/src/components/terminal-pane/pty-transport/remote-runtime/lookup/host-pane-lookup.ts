@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalResolvePane,
@@ -9,7 +10,6 @@ import {
 } from '#shared/workspace-layout/terminal-surface-id'
 import type { TabActivationIntent } from '#shared/workspace-layout/tab-groups/tab-activation-intent'
 import { runtimeTerminalErrorMessage } from '@/runtime/hosted-terminals/streams/runtime-terminal-error-message'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import {
   listRemoteRuntimeSessionTabsAfterCurrentInFlight,
@@ -121,7 +121,7 @@ export class HostPaneLookup {
       // Why: wire data; an answer without a pane must read as unresolved, not throw past this catch.
       return resolved.terminal ?? null
     } catch (error) {
-      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_82)) {
         this.cannotResolve = true
       }
       return null
@@ -144,16 +144,13 @@ export class HostPaneLookup {
       terminal = resolved.terminal
     } catch (error) {
       const message = runtimeTerminalErrorMessage(error)
-      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_82)) {
         this.cannotResolve = true
         return { kind: 'unavailable' }
       }
       if (message.includes('terminal_not_found')) {
         // Why: the host's own pane registry answered, so this is removal evidence, not lost contact.
         return { kind: 'absent' }
-      }
-      if (message.includes('method_not_found')) {
-        return { kind: 'unavailable' }
       }
       throw error
     }
