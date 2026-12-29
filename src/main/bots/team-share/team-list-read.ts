@@ -119,7 +119,10 @@ export class TeamLists {
     const asOwner = () => this.deps.account() === ownerId
     const answer = asOwner()
       ? await this.deps.ask(orgId).catch((error: unknown) => {
-          console.warn('[bots] could not read the team:', error instanceof Error ? error.message : error)
+          console.warn(
+            '[bots] could not read the team:',
+            error instanceof Error ? error.message : error
+          )
           return null
         })
       : null

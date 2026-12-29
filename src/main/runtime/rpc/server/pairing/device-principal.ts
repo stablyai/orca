@@ -84,7 +84,7 @@ export function botShareCallerScopeOf(
     botId: device.botId,
     accountId: device.accountId,
     ...(access === 'full' ? {} : { member: true as const }),
-    ...(access === 'none' ? { paused: true as const } : {}),
+    ...(access === 'full' || access === 'member' ? {} : { paused: true as const }),
     ...(device.accountPhone
       ? { chatOnly: true as const }
       : clientCapabilities?.includes(BOTS_SHARE_WORKSPACES_CAPABILITY)

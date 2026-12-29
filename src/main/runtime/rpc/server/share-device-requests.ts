@@ -51,7 +51,8 @@ export class ShareDeviceRequests {
       socket.device.deviceId,
       share
     )
-    if (!shareDevice) {
+    const { shareRoles } = this.host.runtime.parts.bots.records
+    if (!shareDevice || shareRoles.accessOf(shareDevice) === 'none') {
       reply(JSON.stringify(this.host.buildError(request.id, 'unauthorized', 'Invalid device')))
       return
     }
@@ -60,7 +61,6 @@ export class ShareDeviceRequests {
       reply(JSON.stringify(this.host.buildError(request.id, 'phone_pass_required', 'No pass')))
       return
     }
-    const { shareRoles } = this.host.runtime.parts.bots.records
     if (shareRoles.accessOf(shareDevice) !== 'full') {
       // Their list and refusals name the owner, whose sign-in a desktop loads on first use.
       await resolveOrcaServerSignIn().catch(() => null)
@@ -147,6 +147,10 @@ export class ShareDeviceRequests {
   /** One call as a share device with no socket (its held message), admitted as its socket's calls
    *  are: the share allowlist and guard, then the handler. */
   async callAs(device: BotShareDevice, method: string, params: unknown): Promise<unknown> {
+    const access = this.host.runtime.parts.bots.records.shareRoles.accessOf(device)
+    if (access === 'none') {
+      throw new Error('Invalid device')
+    }
     const principal = botSharePrincipalOf(device)
     const clientCapabilities = remoteRuntimeClientCapabilities(
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
@@ -161,11 +165,7 @@ export class ShareDeviceRequests {
         // As the teammate's desktop would send it live: its handshake's capabilities, which take a
         // send's answer at acceptance.
         clientKind: 'runtime',
-        callerScope: botShareCallerScopeOf(
-          device,
-          clientCapabilities,
-          this.host.runtime.parts.bots.records.shareRoles.accessOf(device)
-        ),
+        callerScope: botShareCallerScopeOf(device, clientCapabilities, access),
         clientCapabilities
       }
     )

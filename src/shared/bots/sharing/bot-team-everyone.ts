@@ -11,4 +11,6 @@ export type BotTeamEveryoneView = {
   paused: boolean
   /** Shares that come from the team alone. */
   teamShareIds: string[]
+  /** Shares made by hand whose person has only a Member's access, as their team role says. */
+  memberShareIds: string[]
 }

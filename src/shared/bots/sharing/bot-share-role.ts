@@ -7,33 +7,41 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const TEAM_ROLES = ['owner', 'admin', 'member'] as const
 export type TeamRole = (typeof TEAM_ROLES)[number]
 
-/** Where a share comes from. A share with none saved was made by hand. */
-export const BotShareOriginSchema = lazyZodSchema(() =>
+/** "Everyone on the team" for one bot, while it is on. */
+export const BotTeamSchema = lazyZodSchema(() =>
   z.object({
-    from: z.literal('team'),
-    orgId: z.string().min(1).max(128),
-    // A role this Orca doesn't know allows the least.
-    role: z.enum(TEAM_ROLES).catch('member'),
-    /** The person had this share by hand first: when the team's sharing ends it stays, without this
-     *  entry, and gives what it gave before. */
-    byHandBefore: z.literal(true).optional(),
-    /** The team's list can't be read, so nobody knows whether they are still in it: no access until
-     *  it can. Someone shared by hand first keeps their last role, never more. */
-    paused: z.literal(true).optional()
+    /** Makes the ids of this team's shares, so a later one never takes up an earlier one's. */
+    key: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    orgId: z.string().min(1),
+    teamName: z.string(),
+    /** The bot's owner: another account signed in here says nothing about their team. */
+    ownerId: z.string().min(1),
+    /** When `people` was read. */
+    readAt: z.number(),
+    /** When the team first said its owner isn't on it; absent after a good read. */
+    notOnItSince: z.number().optional(),
+    /** Everybody on it but the owner, as last read. */
+    people: z.array(
+      z.object({
+        accountId: z.string().min(1),
+        /** Absent when it is none a share could hold. */
+        email: z.string().optional(),
+        name: z.string().optional(),
+        // A role this Orca doesn't know allows the least.
+        role: z.enum(TEAM_ROLES).catch('member')
+      })
+    )
   })
 )
-export type BotShareOrigin = z.infer<typeof BotShareOriginSchema>
+export type BotTeam = z.infer<typeof BotTeamSchema>
+
+/** A share a person has through the team alone, by its id: it gives nothing without that team's entry. */
+export const isTeamShareId = (shareId: string): boolean => shareId.startsWith('team-')
+export const teamShareIdPrefix = (teamKey: string): string => `team-${teamKey}-`
 
 /** `full`: use the bot and change it, as every share could before roles. `member`: use it only.
- *  `none`: nothing. */
-export type BotShareAccess = 'full' | 'member' | 'none'
-
-export function botShareAccessOf(origin: BotShareOrigin | undefined): BotShareAccess {
-  if (origin?.paused && !origin.byHandBefore) {
-    return 'none'
-  }
-  return origin?.role === 'member' ? 'member' : 'full'
-}
+ *  `paused`: nothing until the team's list can be read again. `none`: nothing. */
+export type BotShareAccess = 'full' | 'member' | 'paused' | 'none'
 
 /** The viewer's part of a shared bot (`Bot.shareViewer`); an older host sends neither, and gives full access. */
 export const BotShareViewerRoleFields = {

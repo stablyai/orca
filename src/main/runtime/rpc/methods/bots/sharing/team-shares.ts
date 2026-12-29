@@ -44,7 +44,7 @@ async function emailInvites(
   const emailed: string[] = []
   for (const invite of invites) {
     const email = { to: invite.email, agentName: bot.name, ...(mascot ? { mascot } : {}) }
-    if (await sendBotInviteEmail(context.runtime.botCloudAuth, email)) {
+    if (await sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email)) {
       emailed.push(invite.shareId)
     }
   }

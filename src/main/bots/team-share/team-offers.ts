@@ -2,11 +2,7 @@
 // of their own only when they answer; until then Orca Cloud is told of the one they would get.
 import { createHash, randomUUID } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
-import {
-  teamShareIdPrefix,
-  type BotTeam,
-  type TeamRole
-} from '#shared/bots/sharing/bot-share-role'
+import { teamShareIdPrefix, type BotTeam, type TeamRole } from '#shared/bots/sharing/bot-share-role'
 import {
   BOT_MAX_SHARES,
   type BotAccountShare,
@@ -70,7 +66,10 @@ const ROLE_ORDER: Record<TeamRole, number> = { owner: 0, admin: 1, member: 2 }
 
 /** The new list in the old one's order, so whoever has a place among the 50 keeps it; newcomers after,
  *  owners and admins first. */
-export function teamInOrder(before: readonly TeamPerson[], now: readonly TeamPerson[]): TeamPerson[] {
+export function teamInOrder(
+  before: readonly TeamPerson[],
+  now: readonly TeamPerson[]
+): TeamPerson[] {
   const place = new Map(before.map((person, index) => [person.accountId, index]))
   const placeOf = (person: TeamPerson) => place.get(person.accountId) ?? before.length
   return now.toSorted(
