@@ -4,6 +4,7 @@ import {
   UNVERIFIED_PROCESS_EXIT_CODE,
   type TerminalExitCause
 } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isSystemSessionEnding } from '../../../crash-reporting/process-exits/expected-teardown-state'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
@@ -43,6 +44,24 @@ function isUnrequestedExit({ code, cause }: Omit<DaemonPtyRouterExitEvent, 'id'>
 function isCleanExit({ code, cause }: Omit<DaemonPtyRouterExitEvent, 'id'>): boolean {
   const reported = cause ?? resolveUnreportedExitCause(code)
   return reported.kind === 'exited' && reported.exitCode === 0
+}
+
+/**
+ * DBG_TERMINATE_PROCESS: Windows ends console programs with it at shutdown, restart and sign-out,
+ * seconds before it tells Orca. Ctrl+C, a closed console, taskkill and wsl.exe give other codes.
+ */
+const WINDOWS_SESSION_END_EXIT_CODE = 0x40010004
+
+function isEndedByWindows(exit: Omit<DaemonPtyRouterExitEvent, 'id'>): boolean {
+  return (
+    exit.code === WINDOWS_SESSION_END_EXIT_CODE &&
+    // The user's own `exit` in a guest shell that Windows then cut off.
+    !(exit.cause?.kind === 'exited' && exit.cause.wslShellReportedExit)
+  )
+}
+
+function isHostGoingDown(exit: Omit<DaemonPtyRouterExitEvent, 'id'>): boolean {
+  return isHostShuttingDown() || isSystemSessionEnding() || isEndedByWindows(exit)
 }
 
 /** Settles sessions that ended on their own: state first, then everyone listening. */
@@ -119,8 +138,9 @@ export class DaemonPtySessionExits {
       return
     }
     // A clean exit is nearly always the user's own, so it closes at once instead of asking systemd.
-    if (isHostShuttingDown() || isCleanExit(exit) || !this.parts.readHostStopping) {
-      finish(isHostShuttingDown())
+    const isGoingDown = isHostGoingDown(exit)
+    if (isGoingDown || isCleanExit(exit) || !this.parts.readHostStopping) {
+      finish(isGoingDown)
       return
     }
     const claimExit = this.holdExit(sessionId, exit)
@@ -151,6 +171,11 @@ export class DaemonPtySessionExits {
     wslDistro: string,
     exitAt: number
   ): Promise<void> {
+    // Asking a WSL that Windows is stopping takes seconds, and it may still list the distro.
+    if (isUnrequestedExit(exit) && isHostGoingDown(exit)) {
+      this.finishObservedExit(sessionId, exit)
+      return
+    }
     const claimExit = this.holdExit(sessionId, exit)
     const verdict = await classifyWslPaneExit(
       wslDistro,
