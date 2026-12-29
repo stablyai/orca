@@ -213,6 +213,9 @@ export function isSnoozeOf(
   )
 }
 
+/** A hook can answer a question, and work resume after a failure, before an alert would go out for it. */
+export const SNOOZE_NEWS_STANDS_MS = 3000
+
 /** What a thread's saved snooze comes to now. `row`: its agent's current status, if it still has one. */
 export function threadSnoozeState(
   saved: ThreadNotificationSnooze | number | undefined,
@@ -237,9 +240,12 @@ export function threadSnoozeState(
     const news = agentRowNews(row)
     const baseline = sinceSnoozed(saved, row, news)
     if (!isQuietThreadFinish(baseline, news)) {
-      return hasNewThreadMessage(baseline, news)
-        ? undefined
-        : back(Math.min(row.receivedAt, saved.until))
+      if (hasNewThreadMessage(baseline, news)) {
+        return undefined
+      }
+      if (now - row.stateStartedAt >= SNOOZE_NEWS_STANDS_MS) {
+        return back(Math.min(row.receivedAt, saved.until))
+      }
     }
   }
   return saved.until > now ? { until: saved.until } : back(saved.until)
@@ -266,27 +272,32 @@ function sinceSnoozed(
   }
 }
 
-/** Ends the pane's snooze for good once its agent has news, which a later status may no longer show. */
-export function endThreadSnoozeOnNews(store: Store, row: ThreadRow): void {
-  const { paneKey, agentType, providerSession } = row
+/**
+ * Ends the pane's snooze for good on the person's own message, or on news of its agent that has `stood`, which a
+ * later status may no longer show. Answers whether there is news that has yet to stand.
+ */
+export function endThreadSnoozeOnNews(store: Store, row: ThreadRow, stood = false): boolean {
+  const { paneKey, agentType: agent, providerSession } = row
   const saved = threadSnoozes(store)?.[paneKey]
   const now = Date.now()
-  if (!validRow(saved) || 'cleared' in saved || saved.until <= now || !agentType) {
-    return
+  if (!validRow(saved) || 'cleared' in saved || saved.until <= now || !agent) {
+    return false
   }
-  if (!isSnoozeOf(saved, { agent: agentType, provider: providerSession?.id })) {
-    return
+  const thread = { agent, provider: providerSession?.id }
+  // An agent that has not said its session yet may be another one in this pane.
+  if (!isSnoozeOf(saved, thread) || (saved.provider && !thread.provider)) {
+    return false
   }
-  const state = threadSnoozeState(
-    saved,
-    { agent: agentType, provider: providerSession?.id },
-    row,
-    now
-  )
-  if (!state || 'returnedAt' in state) {
-    const { revision } = saved
-    setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.returnedAt)
+  const state = threadSnoozeState(saved, thread, row, now + SNOOZE_NEWS_STANDS_MS)
+  if (state && ('until' in state || state.returnedAt >= saved.until)) {
+    return false
   }
+  if (state && !stood) {
+    return true
+  }
+  const { revision } = saved
+  setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.returnedAt)
+  return false
 }
 
 /** Opening or reading a thread that woke ends its Woke mark. */

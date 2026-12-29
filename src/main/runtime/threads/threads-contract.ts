@@ -6,7 +6,6 @@ import type { PaneAgents } from '../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { AgentMail } from '../orchestration/mailbox/agent-mail-contract'
-import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
 import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
 import type { RuntimeWorktreeAgentSource } from '../workspaces/process-listing/runtime-worktree-agent-source'
@@ -34,7 +33,6 @@ export type Threads = {
 
 export type ThreadsDeps = {
   host: RuntimeHost
-  orchestration: RuntimeOrchestration
   records: TerminalRecords
   catalog: WorkspaceLookups
   events: RuntimeEvents

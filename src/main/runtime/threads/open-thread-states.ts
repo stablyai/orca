@@ -106,9 +106,9 @@ export function openThreadState(
   const turn = threadTurn(status)
   const { at, title } = closedLook(record, status) ?? {}
   const past = at === undefined ? {} : { at, title }
-  // Done clears a snooze, so one that is still there came later.
+  // Done ends a snooze and its Woke mark, so either still there came later.
   if (
-    !(snooze && 'until' in snooze) &&
+    !(snooze && ('until' in snooze || !snooze.seen)) &&
     !running &&
     choice?.state === 'done' &&
     choiceHolds(choice, turn)

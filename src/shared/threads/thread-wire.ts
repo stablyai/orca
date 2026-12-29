@@ -34,6 +34,7 @@ export type ClosedThread = Pick<
   providerSessionId?: string
   title: string
   at: number
+  pullRequest?: { number: number; state: string }
 }
 
 export type ThreadsListResult =

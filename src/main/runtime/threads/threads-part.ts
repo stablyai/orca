@@ -18,10 +18,10 @@ import type { ThreadsListResult } from '#shared/threads/thread-wire'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { isStructuredWorkerChat } from '../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import {
   endThreadSnoozeOnNews,
-  markThreadsSeen
+  markThreadsSeen,
+  SNOOZE_NEWS_STANDS_MS
 } from '../push/notifications/thread-notification-snoozes'
 import { contentSnapshotId } from '../rpc/workspace-client-views/content-snapshot-id'
 import { withoutCountdowns } from '../rpc/workspace-client-views/worktree-catalog-snapshot'
@@ -43,6 +43,9 @@ import type { Threads, ThreadsDeps } from './threads-contract'
 
 const MAX_TITLE_CHARS = 200
 
+/** At least as loose as any host compares paths; the summary lookup decides. */
+const loosePath = (workspace: string): string => workspace.replaceAll('\\', '/').toLowerCase()
+
 type NamedRow = Pick<
   AgentStatusIpcPayload,
   'paneKey' | 'worktreeId' | 'agentType' | 'providerSession'
@@ -58,6 +61,7 @@ export class ThreadsPart implements Threads {
   private readonly store: ThreadRecordStore
   /** By pane: a tab takes its name with it when it closes, before its agent's row goes. */
   private readonly lastSeen = new Map<string, { title: string | null; worker: boolean }>()
+  private readonly waiting = new Map<string, NodeJS.Timeout>()
 
   constructor(private readonly deps: ThreadsDeps) {
     this.store = new ThreadRecordStore(deps.host)
@@ -87,9 +91,30 @@ export class ThreadsPart implements Threads {
   }
 
   agentRowChanged(row: AgentStatusIpcPayload): void {
-    if (this.deps.host.store && this.store.hasSnooze(row.paneKey)) {
-      endThreadSnoozeOnNews(this.deps.host.store, withChatFacts(row))
+    const { host } = this.deps
+    if (
+      host.store &&
+      this.store.hasSnooze(row.paneKey) &&
+      endThreadSnoozeOnNews(host.store, withChatFacts(row))
+    ) {
+      this.lookAgain(row.paneKey)
     }
+  }
+
+  /** News ends a snooze only if it is still there after the wait an alert would give it. */
+  private lookAgain(pane: string): void {
+    if (this.waiting.has(pane)) {
+      return
+    }
+    const timer = setTimeout(() => {
+      this.waiting.delete(pane)
+      const [row] = this.deps.agents.readAgentStatusOfPanes([pane])
+      if (row && this.deps.host.store) {
+        endThreadSnoozeOnNews(this.deps.host.store, withChatFacts(row), true)
+      }
+    }, SNOOZE_NEWS_STANDS_MS)
+    timer.unref()
+    this.waiting.set(pane, timer)
   }
 
   noteRead(paneKeys: readonly string[]): void {
@@ -129,6 +154,7 @@ export class ThreadsPart implements Threads {
     if (!records.some(({ closed }) => closed)) {
       return { revision: 'none', ...(revision === 'none' ? { unchanged: true } : { threads: [] }) }
     }
+    const named = new Set(records.map(({ workspace }) => loosePath(workspace)))
     const { worktrees, platformByRepoId } = catalog.visibleResolvedWorktreeSnapshot(
       await catalog.listResolvedWorktreeSnapshot(),
       true,
@@ -138,7 +164,10 @@ export class ThreadsPart implements Threads {
       await import('../workspaces/process-listing/runtime-worktree-ps-summaries')
     const summaries = buildRuntimeWorktreePsSummaries({
       store: host.store,
-      resolvedWorktrees: worktrees.filter((worktree) => !worktree.orchestrationProvenance),
+      // Only the workspaces these threads name: a phone asks often, and most hosts have hundreds.
+      resolvedWorktrees: worktrees.filter(
+        (worktree) => !worktree.orchestrationProvenance && named.has(loosePath(worktree.id))
+      ),
       platformByRepoId
     })
     const summaryOf = createRuntimeWorktreePsSummaryLookup(summaries, () =>
@@ -193,12 +222,7 @@ export class ThreadsPart implements Threads {
         chat: sessionId,
         pane: chatPaneKey(sessionId)
       }
-      if (
-        !thread ||
-        !chat.lastTurn ||
-        open.has(threadKey(thread)) ||
-        isStructuredWorkerChat(this.deps.orchestration.openedDb, chat)
-      ) {
+      if (!thread || !chat.lastTurn || open.has(threadKey(thread)) || this.isWorker(thread.pane)) {
         return []
       }
       const { at, prompt } = chat.lastTurn
@@ -218,14 +242,20 @@ export class ThreadsPart implements Threads {
     return (
       !!identity &&
       !identity.ended &&
-      identity.status.providerSession?.id === provider &&
+      // A Claude that moved to the background goes on as another session, which the pane only shows.
+      (identity.status.providerSession?.id === provider || identity.executionHost === 'shared') &&
       records.hasLiveTerminalForPaneKey(pane)
     )
   }
 
+  /** As worktree.ps nests its rows. */
+  private isWorker(paneKey: string): boolean {
+    return this.deps.bots.agentOrchestrationByPaneKey()?.[paneKey] !== undefined
+  }
+
   private captureChat(sessionId: string, row: LastRow): void {
     const chat = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
-    if (chat && !isStructuredWorkerChat(this.deps.orchestration.openedDb, chat)) {
+    if (chat && !this.isWorker(row.paneKey)) {
       this.noteSeen(row)
       this.capture(row)
     }
