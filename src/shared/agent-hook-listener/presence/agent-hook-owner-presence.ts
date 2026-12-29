@@ -162,7 +162,7 @@ function readHookPaneOwner(
   env: string,
   agentTypeOverride?: string
 ) {
-  const envelope = parseHookEnvelope(state, source, body, env)
+  const envelope = parseHookEnvelope(state, source, body, env, false, agentTypeOverride)
   if (!envelope) {
     return undefined
   }
