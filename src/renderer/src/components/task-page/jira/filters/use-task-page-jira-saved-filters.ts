@@ -111,7 +111,15 @@ export function useTaskPageJiraSavedFilters(
           setLoading(false)
           // On failure the clear stays recorded, so the next search edit retries it.
           const cleared = await mutateJiraSavedFilters(target, { kind: 'select', id: null }).catch(
-            () => null
+            (reason: unknown) => {
+              if (isCurrent()) {
+                setError(
+                  readIpcErrorDetail(reason) ??
+                    translate('jira.savedFilters.saveFailed', 'Could not save Jira filters.')
+                )
+              }
+              return null
+            }
           )
           if (!isCurrent() || !cleared) {
             return
