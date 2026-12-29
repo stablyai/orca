@@ -5,10 +5,15 @@ import type { LinearIssueTextField } from './linear-issue-text-save-plan'
 
 type LinearIssueTextDraftSource = Pick<LinearIssue, 'description' | 'title'>
 type LinearIssueText = Record<LinearIssueTextField, string>
-/** What the description draft was typed over, for the merge with what others wrote since. */
-type LinearDescriptionEdit = Required<
+/** What an edit started from, for the merge with what others wrote since. */
+type LinearDescriptionStart = Required<
   Pick<LinearIssueUpdate, 'baseDescription' | 'unconfirmedDescriptions'>
 >
+type LinearDescriptionEdit = {
+  typedOver: string
+  /** Pending while that text is still being saved, so every open editor learns how the save ended. */
+  start: Promise<LinearDescriptionStart>
+}
 
 export type LinearIssueTextDraftState = LinearIssueText & {
   draftKey: string
@@ -43,7 +48,11 @@ type LinearIssueTextSave = {
   draftKey: string
   field: LinearIssueTextField
   text: string
-  descriptionEdit: LinearDescriptionEdit
+  /** Pending until the save before this one has ended. */
+  start: Promise<LinearDescriptionStart>
+  /** What the next edit starts from once this save has ended. */
+  next: Promise<LinearDescriptionStart>
+  settle: (stored: boolean) => void
 }
 // Saves can settle out of order; only the last one started for a field may bring its text back.
 const latestSaves = new Map<string, LinearIssueTextSave>()
@@ -56,23 +65,16 @@ function getLinearIssueText(issue: LinearIssueTextDraftSource): LinearIssueText 
   return { title: issue.title, description: issue.description ?? '' }
 }
 
-/** Starts the edit from newly stored text; text of an unconfirmed save may not be stored. */
-function editFromStored(edit: LinearDescriptionEdit, stored: string): LinearDescriptionEdit {
-  return stored === edit.baseDescription || edit.unconfirmedDescriptions.includes(stored)
-    ? edit
-    : { baseDescription: stored, unconfirmedDescriptions: [] }
-}
-
-function withUnconfirmedSave({
-  descriptionEdit,
-  field,
-  text
-}: LinearIssueTextSave): LinearDescriptionEdit {
-  const sent = text.trimEnd()
-  const earlier = descriptionEdit.unconfirmedDescriptions.filter((other) => other !== sent)
-  return field === 'description'
-    ? { ...descriptionEdit, unconfirmedDescriptions: [...earlier, sent] }
-    : descriptionEdit
+/** The text shown for an issue can be a save on its way, which Linear may still refuse. */
+function editOver(draftKey: string, description: string): LinearDescriptionEdit {
+  const save = latestSaves.get(latestSaveKey({ draftKey, field: 'description' }))
+  return {
+    typedOver: description,
+    start:
+      save?.text.trimEnd() === description.trimEnd()
+        ? save.next
+        : Promise.resolve({ baseDescription: description, unconfirmedDescriptions: [] })
+  }
 }
 
 export function createLinearIssueTextDraftState(
@@ -82,10 +84,7 @@ export function createLinearIssueTextDraftState(
   const source = getLinearIssueText(issue)
   const kept = refusedAfterClose.get(draftKey)
   const refused: Partial<LinearIssueText> = {}
-  let descriptionEdit: LinearDescriptionEdit = {
-    baseDescription: source.description,
-    unconfirmedDescriptions: []
-  }
+  let descriptionEdit = editOver(draftKey, source.description)
   for (const field of textFields) {
     if (kept?.[field]?.typedOver === source[field]) {
       refused[field] = kept[field].text
@@ -117,7 +116,7 @@ export function resolveLinearIssueTextDraftState(
     if (state[field] === state.source[field] || state[field] === state.refused[field]) {
       next[field] = source[field]
       if (field === 'description') {
-        next.descriptionEdit = editFromStored(state.descriptionEdit, source.description)
+        next.descriptionEdit = editOver(draftKey, source.description)
       }
     }
     delete next.refused[field]
@@ -129,13 +128,14 @@ export function editLinearDescription(
   state: LinearIssueTextDraftState,
   description: string
 ): LinearIssueTextDraftState {
-  const isStored = description.trimEnd() === state.source.description.trimEnd()
+  const { draftKey, source, descriptionEdit } = state
+  const isBackToNewerText =
+    source.description !== descriptionEdit.typedOver &&
+    description.trimEnd() === source.description.trimEnd()
   return {
     ...state,
     description,
-    descriptionEdit: isStored
-      ? editFromStored(state.descriptionEdit, state.source.description)
-      : state.descriptionEdit
+    descriptionEdit: isBackToNewerText ? editOver(draftKey, source.description) : descriptionEdit
   }
 }
 
@@ -144,23 +144,7 @@ export function withSentLinearIssueText(
   save: LinearIssueTextSave
 ): LinearIssueTextDraftState {
   return state.draftKey === save.draftKey && save.field === 'description'
-    ? { ...state, descriptionEdit: withUnconfirmedSave(save) }
-    : state
-}
-
-/** A confirmed save is what the next edit starts from, unless newer stored text has replaced it. */
-export function confirmLinearIssueText(
-  state: LinearIssueTextDraftState,
-  { draftKey, field, text }: LinearIssueTextSave
-): LinearIssueTextDraftState {
-  const baseDescription = text.trimEnd()
-  const sent = state.descriptionEdit.unconfirmedDescriptions
-  const index = sent.indexOf(baseDescription)
-  return state.draftKey === draftKey && field === 'description' && index !== -1
-    ? {
-        ...state,
-        descriptionEdit: { baseDescription, unconfirmedDescriptions: sent.slice(index + 1) }
-      }
+    ? { ...state, descriptionEdit: { ...state.descriptionEdit, start: save.next } }
     : state
 }
 
@@ -177,8 +161,12 @@ export function restoreRefusedLinearIssueText(
   }
   const source = { ...state.source, [field]: getLinearIssueText(issue)[field] }
   return {
-    ...withSentLinearIssueText(state, save),
+    ...state,
     source,
+    descriptionEdit:
+      field === 'description'
+        ? { typedOver: source.description, start: save.next }
+        : state.descriptionEdit,
     refused: { ...state.refused, [field]: text },
     [field]: text
   }
@@ -191,11 +179,27 @@ export function startLinearIssueTextSave(
   text: string,
   descriptionEdit: LinearDescriptionEdit
 ): LinearIssueTextSave | null {
-  const save = { draftKey, field, text, descriptionEdit }
-  if (latestSaves.get(latestSaveKey(save))?.text === text) {
+  const key = latestSaveKey({ draftKey, field })
+  const previous = latestSaves.get(key)
+  if (previous?.text === text) {
     return null
   }
-  latestSaves.set(latestSaveKey(save), save)
+  const start = previous ? previous.next.then(() => descriptionEdit.start) : descriptionEdit.start
+  const { promise: stored, resolve: settle } = Promise.withResolvers<boolean>()
+  const sent = text.trimEnd()
+  const next = Promise.all([start, stored]).then(([from, isStored]) =>
+    isStored
+      ? { baseDescription: sent, unconfirmedDescriptions: [] }
+      : {
+          ...from,
+          unconfirmedDescriptions: [
+            ...from.unconfirmedDescriptions.filter((other) => other !== sent),
+            sent
+          ]
+        }
+  )
+  const save = { draftKey, field, text, start, next, settle }
+  latestSaves.set(key, save)
   delete refusedAfterClose.get(draftKey)?.[field]
   return save
 }
@@ -218,7 +222,7 @@ export function keepRefusedLinearIssueText(
   const typedOver = getLinearIssueText(issue)[field]
   refusedAfterClose.set(draftKey, {
     ...refusedAfterClose.get(draftKey),
-    [field]: { text, typedOver, descriptionEdit: withUnconfirmedSave(save) }
+    [field]: { text, typedOver, descriptionEdit: { typedOver, start: save.next } }
   })
 }
 

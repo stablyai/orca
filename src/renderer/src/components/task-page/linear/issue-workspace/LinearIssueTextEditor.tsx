@@ -27,7 +27,6 @@ import {
   type LinearIssueTextField
 } from './linear-issue-text-save-plan'
 import {
-  confirmLinearIssueText,
   createLinearIssueTextDraftState,
   editLinearDescription,
   endLinearIssueTextSave,
@@ -167,19 +166,20 @@ export function LinearIssueTextEditor({
       setDraftState((current) => withSentLinearIssueText(current, save))
       setSavingField(field)
       try {
-        const result = await writeLinearIssue(issue, patch, providerSettings, () =>
+        const result = await writeLinearIssue(issue, patch, providerSettings, async () =>
           linearUpdateIssue(
             providerSettings,
             issue.id,
-            field === 'description' ? { ...patch, ...descriptionEdit } : patch,
+            field === 'description' ? { ...patch, ...(await save.start) } : patch,
             issue.workspaceId
           )
         )
         if (!result.ok) {
           throw new Error(taskProviderErrorMessage(result))
         }
-        setDraftState((current) => confirmLinearIssueText(current, save))
+        save.settle(true)
       } catch (error) {
+        save.settle(false)
         if (isLatestLinearIssueTextSave(save)) {
           if (mountedRef.current && isShownDraft(draftKey)) {
             setDraftState((current) => restoreRefusedLinearIssueText(current, issue, save))

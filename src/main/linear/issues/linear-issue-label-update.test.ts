@@ -51,21 +51,15 @@ function serveDescription(stored: string): () => string {
   return () => stored
 }
 
-it('keeps what others wrote in a description, and an edit that is still being saved', async () => {
-  const onLinear = serveDescription('* cart (ana: done)\n* total\n* tax\n\nCause (ana): rounding.')
+it('keeps what others wrote in a description since the edit started', async () => {
+  const onLinear = serveDescription('* cart (ana: done)\n* total\n\nCause (ana): rounding.')
 
-  await Promise.all([
-    updateIssue('issue-1', {
-      baseDescription: '* cart\n* total\n* tax',
-      description: '* cart\n* total twice\n* tax'
-    }),
-    updateIssue('issue-1', {
-      baseDescription: '* cart\n* total twice\n* tax',
-      description: '* cart\n* total twice\n* tax 19%'
-    })
-  ])
+  await updateIssue('issue-1', {
+    baseDescription: '* cart\n* total',
+    description: '* cart\n* total twice'
+  })
 
-  expect(onLinear()).toBe('* cart (ana: done)\n* total twice\n* tax 19%\n\nCause (ana): rounding.')
+  expect(onLinear()).toBe('* cart (ana: done)\n* total twice\n\nCause (ana): rounding.')
 })
 
 it.each([
