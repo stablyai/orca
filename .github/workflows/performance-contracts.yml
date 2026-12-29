@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify all plural category subsets and measure mobile localization checks
+run-name: Compare repeat and edited catalog checks on Linux
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Mobile plural checks on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Repeat mobile and desktop checks on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,14 +17,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: head-first
+            order: parent-first
           - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
             order: head-first
-          - os: windows-2022
-            order: parent-first
-    timeout-minutes: 26
+    timeout-minutes: 22
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,19 +35,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 4222b041fdaf26a83613b3792c1ee92c7940710a
+          ref: be38b7f3899d06469f8002f4ca6ddd841cc11e6d
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare 640 plural cases and 11 catalogs on Node and Bun with full command timings on Linux
+      - name: Confirm pass reuse and required rescan after each edit
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 4222b041fdaf26a83613b3792c1ee92c7940710a
-          test "$(git rev-parse HEAD~1)" = 95334d8f1fe5174b9a9e4150b7ba6ed5f92ae846
+          test "$(git rev-parse HEAD)" = be38b7f3899d06469f8002f4ca6ddd841cc11e6d
+          test "$(git rev-parse HEAD~1)" = dd12b145fc871149840f4dd837d1103ceef7f65e
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/scope.sh" <<'PROBE'
@@ -147,63 +143,6 @@ jobs:
           print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/exact.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import assert from 'node:assert/strict'
-          import {pathToFileURL}from'node:url'
-          export const file='config/scripts/localization/catalog-validation/verify-mobile-localization.mjs'
-          export const dir='mobile/src/i18n/locales'
-          const source=fs.readFileSync(file,'utf8')
-          const flattenCatalog=Function(source.slice(source.indexOf('function flattenCatalog('),source.indexOf('\n}',source.indexOf('function flattenCatalog('))+2)+'\nreturn flattenCatalog')()
-          export const catalogs=new Map(fs.readdirSync(dir).filter(f=>f.endsWith('.json')).sort().map(name=>[name.slice(0,-5),flattenCatalog(JSON.parse(fs.readFileSync(path.join(dir,name),'utf8')))]))
-          export const english=catalogs.get('en')
-          catalogs.delete('en')
-          export const {collectIncompletePluralFamilies:check}=await import(pathToFileURL(path.resolve(file)))
-          if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-           for(const [locale,entries]of catalogs)assert.deepEqual(check(english,entries,locale),[])
-           console.log('Checked',catalogs.size,'languages against',english.size,'English entries')
-          }
-          PROBE
-          cat > "$RUNDIR/proof.mjs" <<'PROBE'
-          import {execFileSync}from'node:child_process'
-          import assert from 'node:assert/strict'
-          import {file,catalogs,english,check}from'./exact.mjs'
-          const src=execFileSync('git',['show',(process.argv[2]||'HEAD^')+':'+file],{encoding:'utf8',timeout:20000})
-          const pattern=src.match(/^const PLURAL_SUFFIX_RE = .*$/m)[0]
-          const start=src.indexOf('function collectIncompletePluralFamilies('),end=src.indexOf('function functionName(')
-          assert.ok(start>0&&end>start)
-          const old=Function(pattern+'\n'+src.slice(start,end)+'\nreturn collectIncompletePluralFamilies')()
-          const variations=['zero','one','two','few','many','other']
-          const map=keys=>new Map(keys.map(key=>[key,'text']))
-          const base=map(['z_other','z_one','z','a.something_one','a.something_other','a.something_one_one','t_zero','_one','other','a.b_one','p_q.r_two','foo_baz','has\nline_one'])
-          let n=0
-          for(const locale of ['en','de','fr','ja','ru','ar','pt-BR','zh-Hant','cy','sl']){
-           for(let mask=0;mask<64;mask++){
-            const keys=variations.flatMap((tag,i)=>((mask>>i)&1)?['z_'+tag,'t_'+tag,'_'+tag,'a.something_'+tag,'p_q.r_'+tag]:['extra_'+tag])
-            const entries=map([...keys,'other.b_one','a.something_one_other','a.b_ZERO','a.b_zero','foo_baz_other','has\nline_other'])
-            assert.deepEqual(check(base,entries,locale),old(base,entries,locale))
-            n++
-           }
-           assert.deepEqual(check(base,new Map(),locale),[])
-          }
-          assert.throws(()=>check(base,base,'en-?'),RangeError)
-          assert.deepEqual(check(map(['x_one']),map(['x_zero']),'en'),['x: missing _one, _other'])
-          assert.deepEqual(check(map(['x_one']),map(['y_one']),'en'),[])
-          let previous=0,current=0,keysBefore=0,keysAfter=0
-          for(const [locale,entries]of catalogs){
-           const measured=(validator,before)=>{
-             const proxy={has:key=>entries.has(key),keys:()=>{if(before){previous++;keysBefore+=entries.size}else{current++;keysAfter+=entries.size}return entries.keys()}}
-             return validator(english,proxy,locale)
-           }
-           const previousResults=measured(old,true)
-           assert.deepEqual(measured(check,false),previousResults)
-           assert.deepEqual(previousResults,[])
-          }
-          assert.equal(current,catalogs.size)
-          assert.ok(previous>=100*current)
-          console.log('PASS',process.versions.bun?'Bun':'Node',n,'subset cases, locales',catalogs.size,'English entries',english.size,'key scans',previous,'to',current,'key visits',keysBefore,'to',keysAfter)
-          PROBE
           cat > "$RUNDIR/driver.mjs" <<'PROBE'
           import {spawnSync}from'node:child_process'
           import path from'node:path'
@@ -213,11 +152,6 @@ jobs:
           const {resolvePinnedBunExecutable}=await import(pathToFileURL(path.resolve('config/scripts/tool-invocation/pinned-bun-executable.mjs')))
           const bun=resolvePinnedBunExecutable(process.cwd())
           assert.ok(bun)
-          for(const program of [process.execPath,bun]){
-           const p=spawnSync(program,[path.join(d,'proof.mjs')],{stdio:'inherit',timeout:96000,windowsHide:true})
-           if(p.error)throw p.error
-           assert.equal(p.status,0)
-          }
           if(process.platform==='linux'){
            const p=spawnSync('python3',['-u',path.join(d,'compare.py'),process.execPath,bun],{stdio:'inherit',timeout:1280000})
            if(p.error)throw p.error
@@ -243,7 +177,8 @@ jobs:
           for k in ['CI','GITHUB_ACTIONS']:local.pop(k,None)
           folder='config/scripts/localization/catalog-validation/'
           mobile=folder+'verify-mobile-localization.mjs'
-          cases=[('plurals-node',node,d/'exact.mjs',env),('plurals-bun',bun,d/'exact.mjs',env),('mobile-ci',node,mobile,env),('mobile-local',bun,mobile,local)]
+          desktop=folder+'verify-localization-catalogs.mjs'
+          cases=[('desktop-local',bun,desktop,local),('mobile-local',bun,mobile,local)]
           def move(a,b):
            if a.exists():
             assert not b.exists()
@@ -252,7 +187,7 @@ jobs:
           move(cache,d/'initial')
           evidence={}
           try:
-           for i in range(3):
+           for i in range(9):
             for kind,sha in revs:
              git('switch','--detach',sha)
              assert not git('status','--porcelain')
@@ -260,40 +195,33 @@ jobs:
              for name,exe,script,subenv in cases:
               label=name+'-'+str(i)
               print('RUN',kind,label,flush=True)
-              p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,label,exe,script],text=True,stdout=sp.PIPE,stderr=sp.STDOUT,env=subenv,timeout=165,errors='replace')
+              catalog=Path(('mobile' if name.startswith('mobile')else 'src/renderer')+'/src/i18n/locales/de.json')
+              text=catalog.read_bytes()
+              if i>=5:
+               catalog.write_bytes(text+b' '*i)
+              try:
+               p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,label,exe,script],text=True,stdout=sp.PIPE,stderr=sp.STDOUT,env=subenv,timeout=165,errors='replace')
+              finally:
+               if i>=5:catalog.write_bytes(text)
               if p.returncode:
                print('ERROR',kind,label,p.returncode,p.stdout[-780:],flush=True)
                p.check_returncode()
               content='\n'.join(l for l in p.stdout.splitlines()if not l.startswith("{'kind':")).strip()
               assert content,(kind,label)
+              if name.startswith('desktop'):
+               assert ('already passed' in content)==(1<=i<=4),(i,content[-184:])
               print('PROOF',kind,label,repr(content[-173:]),flush=True)
               assert evidence.setdefault(label,content)==content,(kind,label,repr(evidence[label][-250:]),repr(content[-250:]))
              move(cache,d/('cache-'+kind))
              assert not git('status','--porcelain')
             revs.reverse()
-           failures=[]
-           for kind,sha in revs:
-            git('switch','--detach',sha)
-            dest=Path('mobile/src/i18n/locales/de.json')
-            original=dest.read_bytes()
-            try:
-             text=original.decode()
-             patched,n=re.subn(r'^ +"skipped_one": [^\n]+,\r?\n','',text,count=1,flags=re.MULTILINE)
-             assert n==1
-             dest.write_bytes(patched.encode())
-             p=sp.run([node,mobile],env=env,text=True,stdout=sp.PIPE,stderr=sp.STDOUT,timeout=145)
-             assert p.returncode==1 and 'skipped: missing _one' in p.stdout and 'de.json plural families' in p.stdout,(p.returncode,p.stdout[-380:])
-             failures.append(p.stdout)
-            finally:dest.write_bytes(original)
-           assert failures[0]==failures[1]
-           print('PASS deliberately missing German singular rejected with identical full output')
           finally:git('switch','--detach',head)
           rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==6*len(cases)
+          assert len(rows)==18*len(cases)
           for m in rows: print('Metric',json.dumps(m))
-          out=['### Check plurals with both Node and Bun','','Linux user scopes measure anonymous memory, shared memory and swap. Plural-only timings include module load and reading all 11 mobile catalogs. Node CI runs always read all inputs. Local Bun checks have separate checkout caches per version and both first and repeat timings.','','| Case | Revision | Samples | Wall s | CPU s | Group peak MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          out=['### Repeat checkouts with Bun','','Linux user scopes measure anonymous memory, shared memory and swap. Every edit adds new whitespace to de.json without changing translations. Local Bun checks have separate checkout caches per version and both first and repeat timings.','','| Case | Revision | Samples | Wall s | CPU s | Group peak MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
           for name,*_ in cases:
-           for phase,indices in ([('first',[0]),('warm',[1,2])]if 'local' in name else [('full',[0,1,2])]):
+           for phase,indices in ([('first',[0]),('warm',[1,2,3,4]),('catalog edit',[5,6,7,8])]if 'local' in name else [('full',[0,1,2])]):
             for k in ['before','after']:
              ms=[m for m in rows if m['kind']==k and m['label']in[name+'-'+str(i)for i in indices]]
              assert len(ms)==len(indices)
@@ -309,7 +237,7 @@ jobs:
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1340s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1100s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
