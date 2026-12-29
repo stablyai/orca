@@ -193,16 +193,20 @@ export class TerminalOscColorOverrideTracker {
     if (ident === '104') {
       if (params.length === 0 || (params.length === 1 && params[0] === '')) {
         this.palette.clear()
+        return
       }
       for (const param of params) {
-        this.palette.delete(Number(param))
+        const index = parsePaletteIndex(param)
+        if (index !== -1) {
+          this.palette.delete(index)
+        }
       }
       return
     }
     for (let i = 0; i + 1 < params.length; i += 2) {
-      const index = /^\d+$/.test(params[i]) ? Number(params[i]) : -1
+      const index = parsePaletteIndex(params[i])
       const rgb = parseXColorSpec(params[i + 1])
-      if (index >= 0 && index < TERMINAL_VIEW_ANSI_COLOR_COUNT && rgb) {
+      if (index !== -1 && rgb) {
         this.rebase(currentBase)
         this.palette.set(index, rgb)
       }
@@ -215,6 +219,14 @@ export class TerminalOscColorOverrideTracker {
     this.resolve(base)
     this.overridesBase = baseKey(base)
   }
+}
+
+function parsePaletteIndex(param: string): number {
+  if (!/^\d+$/.test(param)) {
+    return -1
+  }
+  const index = Number(param)
+  return index < TERMINAL_VIEW_ANSI_COLOR_COUNT ? index : -1
 }
 
 function baseKey(colors: TerminalOscColorQueryReplyColors): string {

@@ -1,4 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+import {
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { recomputeOn } from '@/lib/recompute-on'
 import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
@@ -23,6 +28,7 @@ import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/proje
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
 import type { ComposerChoices } from '../composer-choices'
+import { useComposerProjectOptions, useStartPageProjects } from './use-composer-project-options'
 
 /** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
 export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
@@ -32,7 +38,10 @@ export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 export type ComposerSubmitOutcome = 'creating' | 'created' | 'elsewhere' | 'sending' | 'unsent'
 
 export type ComposerStateInput = {
+  preferRecentProject?: boolean
   initialRepoId?: string
+  /** A saved workspace draft chose a host before it chose a project. */
+  awaitingProjectChoice?: boolean
   initialEphemeralVmRecipeId?: string
   initialProjectGroupId?: string
   initialName?: string
@@ -131,13 +140,22 @@ export function useComposerTargetStore(options: ComposerStateInput) {
 
   const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
 
+  // A distro can stop or appear without a status update from the paired machine.
+  const relayedWslHosts = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
+
   const eligibleRepos = useMemo(() => getNewWorkspaceDialogEligibleRepos(repos), [repos])
 
   const hostOptions = useMemo(
     () =>
-      buildComposerHosts(
-        { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
-        runtimeStatusByEnvironmentId
+      recomputeOn([relayedWslHosts], () =>
+        buildComposerHosts(
+          { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
+          runtimeStatusByEnvironmentId
+        )
       ),
     [
       repos,
@@ -145,7 +163,8 @@ export function useComposerTargetStore(options: ComposerStateInput) {
       sshConnectionStates,
       sshTargetLabels,
       runtimeEnvironments,
-      runtimeStatusByEnvironmentId
+      runtimeStatusByEnvironmentId,
+      relayedWslHosts
     ]
   )
 
@@ -177,6 +196,20 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     [repos, eligibleRepos, effectiveActiveRepoId, runtimeEnvironments]
   )
 
+  const projectPicker = useComposerProjectOptions({
+    projects,
+    projectHostSetups,
+    eligibleRepos,
+    projectGroups,
+    hosts: hostOptions,
+    settings
+  })
+  const projectChips = useStartPageProjects(
+    Boolean(draftScopeKey),
+    projectPicker.listed,
+    seedActiveRepoId
+  )
+
   const resolvedInitialWorkspaceTarget = useMemo(() => {
     if (initialWorkspaceTarget || initialRepoId || !projectWindowClaim) {
       return initialWorkspaceTarget
@@ -192,7 +225,11 @@ export function useComposerTargetStore(options: ComposerStateInput) {
   }, [initialWorkspaceTarget, initialRepoId, projectWindowClaim, repos, projectHostSetups])
 
   return {
+    projectPicker,
+    projectChips,
+    preferRecentProject: options.preferRecentProject && !resolvedInitialWorkspaceTarget,
     initialRepoId,
+    awaitingProjectChoice: options.awaitingProjectChoice,
     initialEphemeralVmRecipeId,
     initialName,
     initialNote,

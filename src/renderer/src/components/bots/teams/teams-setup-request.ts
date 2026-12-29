@@ -23,9 +23,6 @@ export const openTeamsUpdate = (bot: Bot, companyId: string): number =>
 export const openTeamsLeftover = (bot: Bot, left: NonNullable<TeamsRequest['left']>): number =>
   teamsSetup.open(bot, { left })
 
-// Whoever signs in counts as the owner in Teams, so a teammate can't set it up.
-export const maySetUpTeams = (bot: Pick<Bot, 'shareViewer'>): boolean => !bot.shareViewer
-
 /** Whether a record keeps another company; the host saves none past it. */
 export const hasTeamsRoom = (bot: Bot): boolean =>
   botTeamsCompanies(bot).length < BOT_MAX_CONNECTOR_WORKSPACES
