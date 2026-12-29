@@ -1,5 +1,5 @@
 import { translate } from '../../i18n/mobile-i18n'
-import type { ItemDetailMetadataEffectsModel as ItemDetailLoadingModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
+import type { ListAndDetailEffectsModel as ItemDetailLoadingModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { useEffect, useLayoutEffect } from 'react'
 import type { OpenProjectRow } from './use-open-project-row'
 import type { ProjectBoard } from './use-project-board'

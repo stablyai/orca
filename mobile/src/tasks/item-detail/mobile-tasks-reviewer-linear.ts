@@ -216,13 +216,6 @@ export function reconcileTeamSelection(teams: LinearTeam[], saved: unknown): Set
   return next.size === 0 ? new Set(teams.map((team) => team.id)) : next
 }
 
-export function splitCommaList(value: string): string[] {
-  return value
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-}
-
 export function splitReviewerList(value: string): string[] {
   return value
     .split(/[\s,]+/)
