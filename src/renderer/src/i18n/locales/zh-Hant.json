@@ -4658,6 +4658,7 @@
         "provisioningVm": "正在佈建虛擬機器…",
         "settingUpWorkspace": "正在設定工作區…",
         "preparingWorkspace": "正在準備工作區…",
+        "creatingNewWorkspace": "正在建立新工作區",
         "creatingWorktree": "正在建立工作樹…",
         "fetchingBaseBranch": "正在擷取基礎分支…",
         "checkingVmEnvironment": "正在檢查虛擬機器環境…",
@@ -4978,7 +4979,8 @@
           "branch": "原本為 {{branch}}",
           "mr": "原本為 MR !{{number}}",
           "pr": "原本為 PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "設定指令碼或其執行設定已在其他地方變更。請檢查後再建立一次。"
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "無法上傳拖放的檔案。",
@@ -25696,7 +25698,10 @@
         "updateHostToSwitchAgents": "需要更新 {{host}} 上的 Orca 才能切換",
         "hostOff": "{{host}} 目前尚無法切換代理程式",
         "serverOff": "此伺服器目前尚無法切換代理程式",
-        "hostUnreachable": "無法連線至 {{host}}，暫時無法切換代理程式"
+        "hostUnreachable": "無法連線至 {{host}}，暫時無法切換代理程式",
+        "clearUnconfirmed": "Orca 無法確認是否已取消尚未生效的代理程式切換。請檢查聊天。",
+        "clearFailed": "無法取消尚未生效的代理程式切換。",
+        "saveFailed": "無法儲存代理程式切換。請再試一次。"
       },
       "attachment": {
         "preview": "預覽附件"
