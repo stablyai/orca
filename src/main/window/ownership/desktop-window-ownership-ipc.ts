@@ -218,6 +218,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
         groupPostId?: string
         portUrl?: string
         revealFolderPath?: string
+        providesInitialSurface?: boolean
       }
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
@@ -257,7 +258,8 @@ export function installDesktopWindowOwnershipIpc(deps: {
         ...(tabId ? { tabId } : {}),
         ...(tabId && typeof options?.groupPostId === 'string' && options.groupPostId.length <= 512
           ? { groupPostId: options.groupPostId }
-          : {})
+          : {}),
+        ...(options?.providesInitialSurface === true ? { providesInitialSurface: true } : {})
       })
       return { ok }
     }

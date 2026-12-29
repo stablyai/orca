@@ -60,6 +60,7 @@ export type WindowOwnershipApi = {
       groupPostId?: string
       portUrl?: string
       revealFolderPath?: string
+      providesInitialSurface?: boolean
     }
   ) => Promise<{ ok: boolean }>
   openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
