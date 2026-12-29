@@ -4685,6 +4685,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Indicadores e pulsos continuam se movendo sem despertar a janela inteira a cada quadro. Isso usa menos CPU e bateria enquanto os agentes trabalham. Reinicie para aplicar.",
+        "killSwitched": "Pausado pelo Orca para todos os usuários devido a um problema conhecido.",
+        "paused": "Pausado para esta versão após falhas de gráfico. Desative e ative novamente para tentar de novo.",
+        "active": "Ativo nesta sessão.",
+        "restartBanner": "Reinicie o Orca para aplicar a alteração.",
+        "restartNow": "Reiniciar agora",
+        "title": "Animações nativas",
+        "description": "Usa menos CPU e bateria para indicadores e outras animações de carregamento.",
+        "kw": {
+          "spinner": "indicador",
+          "animation": "animação",
+          "battery": "bateria",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Threads e espaços de trabalho compartilham uma única lista na barra lateral, e Novo abre uma página inicial em vez da caixa de diálogo de criação. Substitui a seção Threads. O histórico de threads fica neste computador.",
@@ -30564,6 +30580,11 @@
       "title": "Reiniciar o Orca no modo gráfico seguro?",
       "message": "O processo gráfico do Orca falhou repetidamente.",
       "detail": "O modo gráfico seguro desativa a aceleração por hardware e o WebGL nesta versão do Orca. Terminais e conteúdo 3D podem ser renderizados mais lentamente. \"Continuar executando\" não altera as configurações gráficas."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Reiniciar",
+      "title": "Reiniciar o Orca sem as animações nativas?",
+      "detail": "As animações nativas são experimentais e podem ser a causa. Elas permanecem desativadas a partir da próxima inicialização até que o Orca seja atualizado ou você as reative nas Configurações."
     }
   },
   "localBuild": {
