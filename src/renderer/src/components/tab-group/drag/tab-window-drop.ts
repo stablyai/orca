@@ -12,7 +12,14 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { planTabDrop } from '../../../../../shared/window-ownership/tab-window-destinations'
-import type { WindowDropTab } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  TabWorkspaceSpot,
+  WindowDropTab
+} from '../../../../../shared/window-ownership/window-ownership-contracts'
+import {
+  moveTabToWorkspace,
+  workspaceTabCanLeave
+} from '@/lib/workspace/tab-moves/move-tab-to-workspace'
 import { isTabDragData, type TabDragItemData } from './tab-drag-data'
 
 /** Null for a tab no window can take: a bot's Home, or one closed while it was dragged. */
@@ -23,7 +30,13 @@ function describeDraggedTab(data: TabDragItemData): WindowDropTab | null {
     return null
   }
   const movable = findMovableTabOrGroup({ scope: 'tab', worktreeId, groupId, tabId })
-  return movable && { ...movable.workspace, canMoveToNewWindow: movable.canMoveToNewWindow }
+  return (
+    movable && {
+      ...movable.workspace,
+      canMoveToNewWindow: movable.canMoveToNewWindow,
+      ...(workspaceTabCanLeave(worktreeId, tabId) ? { canChangeWorkspace: true as const } : {})
+    }
+  )
 }
 
 /** Main draws the outline from this with the same plan the drop uses. */
@@ -42,18 +55,69 @@ export function dropTabOutsideWindow(event: PointerEvent, data: unknown): false 
   if (!isTabDragData(data)) {
     return false
   }
-  return dropOutsideWindow(event, (target, point) => {
-    const tab = describeDraggedTab(data)
-    if (!tab) {
-      return
+  return dropOnOtherWindow(
+    event,
+    data.worktreeId,
+    () => describeDraggedTab(data),
+    () => Promise.resolve(data.unifiedTabId)
+  )
+}
+
+/** Into another workspace that window shows, else among the windows of its own, else a new one. */
+export function dropOnOtherWindow(
+  event: PointerEvent,
+  worktreeId: string,
+  describe: () => WindowDropTab | null,
+  /** A pane has no tab until it is known to go somewhere. */
+  takeTab: () => Promise<string | null>,
+  /** The tab taken stayed in this window. */
+  putBack?: () => void
+): false | WindowDrop {
+  let spot: TabWorkspaceSpot | null = null
+  return dropOutsideWindow(
+    event,
+    (target, point, deadline) => {
+      const tab = describe()
+      if (!tab) {
+        return
+      }
+      const workspace = { hostId: tab.hostId, workspaceKey: tab.workspaceKey }
+      const plan = planTabDrop(getWindowOwnershipSnapshot(), tab, currentWindowKey(), target)
+      if (!spot && plan === 'nothing') {
+        return
+      }
+      const landing = spot
+      return takeTab().then(async (tabId) => {
+        if (!tabId || deadline.aborted) {
+          putBack?.()
+          return false
+        }
+        if (landing) {
+          // It reports its own refusals.
+          if (!(await moveTabToWorkspace(worktreeId, tabId, landing, true))) {
+            putBack?.()
+          }
+          return true
+        }
+        const moved = await (
+          target !== null
+            ? moveTabsToWindow(workspace, [tabId], target)
+            : moveTabToNewWindow(workspace, tabId, point)
+        ).catch((error: unknown) => {
+          putBack?.()
+          throw error
+        })
+        if (!moved.ok) {
+          putBack?.()
+        }
+        return moved
+      })
+    },
+    async (_target, point) => {
+      const tab = describe()
+      if (tab?.canChangeWorkspace) {
+        spot = (await window.api?.ownership?.tabSpot?.(point.x, point.y, tab)) ?? null
+      }
     }
-    const workspace = { hostId: tab.hostId, workspaceKey: tab.workspaceKey }
-    const plan = planTabDrop(getWindowOwnershipSnapshot(), tab, currentWindowKey(), target)
-    if (plan === 'move' && target !== null) {
-      return moveTabsToWindow(workspace, [data.unifiedTabId], target)
-    }
-    return plan === 'new-window'
-      ? moveTabToNewWindow(workspace, data.unifiedTabId, point)
-      : undefined
-  })
+  )
 }

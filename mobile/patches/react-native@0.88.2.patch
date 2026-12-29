@@ -42,6 +42,91 @@ index 064b48bb372074df29f961ff8d79e7caba8520c5..b0b73ecba1f42a7789ede064aa83f4ae
  - (void)dictationRecordingDidEnd
  {
    _dictationRecognizing = YES;
+diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..f9bede5327bcb7d99e658f43da77334161f0c7a7 100644
+--- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+@@ -124,6 +124,10 @@ RCTSendScrollEventForNativeAnimations_DEPRECATED(UIScrollView *scrollView, NSInt
+   // to prevent conflicts between immediate content offset updates and visible content position logic
+   BOOL _avoidAdjustmentForMaintainVisibleContentPosition;
+ 
++  // Orca: how far down a status-bar tap scrolled up from, for the next tap to go back to.
++  CGFloat _placeBeforeScrollToTop;
++  BOOL _isScrollingToTop;
++
+   RCTVirtualViewContainerState *_virtualViewContainerState;
+ }
+ 
+@@ -693,6 +697,8 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+ 
+   const auto &props = static_cast<const ScrollViewProps &>(*_props);
+   _scrollView.contentOffset = RCTCGPointFromPoint(props.contentOffset);
++  _placeBeforeScrollToTop = 0;
++  _isScrollingToTop = NO;
+   // Reset zoom scale to default
+   _scrollView.zoomScale = 1.0;
+   // Invalidate cached content size so that updateState: recalculates the
+@@ -747,6 +753,11 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+ 
+ - (void)scrollViewDidScroll:(UIScrollView *)scrollView
+ {
++  // More than a screen from the top, the reader is reading somewhere new: there is no place to go back to.
++  if (_placeBeforeScrollToTop > 0 && !_isScrollingToTop &&
++      scrollView.contentOffset.y + scrollView.adjustedContentInset.top > scrollView.bounds.size.height) {
++    _placeBeforeScrollToTop = 0;
++  }
+   auto scrollMetrics = [self _scrollViewMetrics];
+ 
+   [self _updateStateWithContentOffset];
+@@ -771,12 +782,38 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+ 
+ - (BOOL)scrollViewShouldScrollToTop:(UIScrollView *)scrollView
+ {
+-  _isUserTriggeredScrolling = YES;
+-  return YES;
++  const UIEdgeInsets inset = scrollView.adjustedContentInset;
++  const CGFloat above = scrollView.contentOffset.y + inset.top;
++  if (_placeBeforeScrollToTop <= 0) {
++    if (above <= 1) {
++      return NO;
++    }
++    _placeBeforeScrollToTop = above;
++    _isScrollingToTop = YES;
++    _isUserTriggeredScrolling = YES;
++    return YES;
++  }
++  const CGFloat end = scrollView.contentSize.height + inset.top + inset.bottom - scrollView.bounds.size.height;
++  const CGFloat back = MIN(_placeBeforeScrollToTop, end);
++  _placeBeforeScrollToTop = 0;
++  _isScrollingToTop = NO;
++  // Orca's own scroll from here, as in scrollToOffset:animated:.
++  _isUserTriggeredScrolling = NO;
++  if (back > 1) {
++    [self _forceDispatchNextScrollEvent];
++    [scrollView setContentOffset:CGPointMake(scrollView.contentOffset.x, back - inset.top) animated:YES];
++  }
++  return NO;
+ }
+ 
+ - (void)scrollViewDidScrollToTop:(UIScrollView *)scrollView
+ {
++  _isScrollingToTop = NO;
++  if (_placeBeforeScrollToTop > 0) {
++    // iOS does not ask a list already at its top, so rest one pixel short of it to hear the next tap.
++    const CGFloat pixel = 1 / scrollView.traitCollection.displayScale;
++    scrollView.contentOffset = CGPointMake(scrollView.contentOffset.x, pixel - scrollView.adjustedContentInset.top);
++  }
+   if (!_eventEmitter) {
+     return;
+   }
+@@ -788,6 +825,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+ 
+ - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
+ {
++  _isScrollingToTop = NO;
+   [self _forceDispatchNextScrollEvent];
+ 
+   if (!_eventEmitter) {
 diff --git a/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm b/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
 index 228ec0d2a28feeee886e1105f4b1e6cd18649b42..c50f79b48e0d4ae0fcdcfb49d0b9db949f55f5d7 100644
 --- a/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
