@@ -30590,6 +30590,8 @@
     "contactBot": "ボット",
     "reasoning": "推論",
     "openInTerminal": "ターミナルで開く",
+    "commandNotRunnable": "コマンドを実行できません",
+    "otherAgents": "その他の Agent",
     "terminalIgnoresModel": "{{agent}} はターミナルでは独自のモデルを使用します。選択したモデルはチャットに適用されます。",
     "bots": "ボット",
     "models": "モデル",
