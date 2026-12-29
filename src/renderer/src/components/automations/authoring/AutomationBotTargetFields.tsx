@@ -1,7 +1,7 @@
 import { botTargetError } from './automation-validation'
 import { useFieldError } from '@/components/ui/field-error'
 import { useId } from 'react'
-import { MessageSquare } from 'lucide-react'
+import { MessageSquare, MessageSquarePlus } from 'lucide-react'
 import { Collapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -19,7 +19,7 @@ import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page
 import { botResultsPlace } from '../../../../../shared/automation-bot-target'
 import {
   botResultsToChoice,
-  botResultsToOf,
+  botResultsOf,
   withBotResultsPlace,
   type BotResultsToChoice
 } from '../../../../../shared/automations/bot-automation-target-edit'
@@ -54,7 +54,7 @@ export function AutomationBotTargetFields({
   const threadReady = threadReplies && hasEventThread && target.runsIn === 'new'
   const botName = bot?.name ?? ''
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
-  const choice = botResultsToChoice(target.resultsTo)
+  const choice = botResultsToChoice(target)
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   const placeField = useFieldError(attempted ? botTargetError(target) : null)
   const reactId = useId()
@@ -99,7 +99,7 @@ export function AutomationBotTargetFields({
           <Select
             value={choice}
             onValueChange={(next: BotResultsToChoice) =>
-              onChange({ ...target, resultsTo: botResultsToOf(next) })
+              onChange({ ...target, ...botResultsOf(next) })
             }
           >
             <SelectTrigger aria-label={resultsToLabel} className="w-full">
@@ -110,6 +110,14 @@ export function AutomationBotTargetFields({
                 <MessageSquare className="size-3.5" />
                 {chatLabel}
               </SelectItem>
+              {target.runsIn === 'new' ? (
+                <SelectItem value="new-chat">
+                  <MessageSquarePlus className="size-3.5" />
+                  {t('automations.botTarget.resultsToNewChat', 'A new chat in {{name}}', {
+                    name: botName
+                  })}
+                </SelectItem>
+              ) : null}
               {/* A thread answer needs its own conversation each run, and an event that has a thread. */}
               <SelectItem value="thread" disabled={!threadReady && choice !== 'thread'}>
                 {threadReady

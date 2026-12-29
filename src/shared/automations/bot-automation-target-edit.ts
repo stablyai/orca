@@ -24,26 +24,52 @@ export function withBotResultsPlace(resultsTo: PostedResultsTo, place: string): 
   return 'channel' in resultsTo ? { channel: place } : { linearIssue: place }
 }
 
-export type BotResultsToChoice = 'chat' | 'thread' | 'owner' | 'channel' | 'linear' | 'none'
+export type BotResultsToChoice =
+  | 'chat'
+  | 'new-chat'
+  | 'thread'
+  | 'owner'
+  | 'channel'
+  | 'linear'
+  | 'none'
 
-export function botResultsToChoice(resultsTo: AutomationBotResultsTo): BotResultsToChoice {
+/** The part of a target that says where its results go. */
+export type BotResultsTarget = Pick<AutomationBotTarget, 'resultsTo' | 'showRunChat'>
+
+/** Whether each run's own chat is listed under the bot; a run in a chat has none of its own. */
+export function showsRunChat(
+  target: BotResultsTarget & Pick<AutomationBotTarget, 'runsIn'>
+): boolean {
+  return target.showRunChat === true && target.resultsTo === 'none' && target.runsIn === 'new'
+}
+
+export function botResultsToChoice(
+  target: BotResultsTarget & Pick<AutomationBotTarget, 'runsIn'>
+): BotResultsToChoice {
+  const { resultsTo } = target
+  if (showsRunChat(target)) {
+    return 'new-chat'
+  }
   if (typeof resultsTo !== 'object') {
     return resultsTo
   }
   return 'channel' in resultsTo ? 'channel' : 'linear'
 }
 
-export function botResultsToOf(choice: BotResultsToChoice): AutomationBotResultsTo {
+/** What a choice saves; showRunChat is always set, so spreading it over a target clears the last one. */
+export function botResultsOf(choice: BotResultsToChoice): BotResultsTarget {
   switch (choice) {
+    case 'new-chat':
+      return { resultsTo: 'none', showRunChat: true }
     case 'channel':
-      return { channel: '' }
+      return { resultsTo: { channel: '' }, showRunChat: undefined }
     case 'linear':
-      return { linearIssue: '' }
+      return { resultsTo: { linearIssue: '' }, showRunChat: undefined }
     case 'chat':
     case 'thread':
     case 'owner':
     case 'none':
-      return choice
+      return { resultsTo: choice, showRunChat: undefined }
   }
 }
 
@@ -105,6 +131,7 @@ export function isSameBotTarget(
     left.chat?.sessionId === right.chat?.sessionId &&
     resultsKey(left) === resultsKey(right) &&
     Boolean(left.letBotReact) === Boolean(right.letBotReact) &&
+    Boolean(left.showRunChat) === Boolean(right.showRunChat) &&
     sameBotAgentSetup(left.agentSetup, right.agentSetup)
   )
 }

@@ -5,13 +5,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
 import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import { AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
 import {
   hostAnswersThreads,
   type AutomationEventSource
 } from '../../../src/shared/automation-event-triggers'
 import {
   botEventsHaveThreads,
-  missingBotResultsPlace
+  missingBotResultsPlace,
+  showsRunChat
 } from '../../../src/shared/automations/bot-automation-target-edit'
 import type { BotAgent } from '../../../src/shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
@@ -22,6 +24,11 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import {
+  hostStatusProbe,
+  readProbedHostCapabilities
+} from '../transport/connection/host-status-probe-operations'
+import { useRuntimeCapability } from '../transport/connection/use-runtime-capability'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
@@ -97,6 +104,11 @@ export function BotAutomationEditor(props: {
     []
   )
   const { client, automationId, expectedOwner } = props
+  const listsRunChats = useRuntimeCapability(
+    client,
+    props.online,
+    AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY
+  )
 
   useEffect(() => {
     if (!client) {
@@ -187,14 +199,30 @@ export function BotAutomationEditor(props: {
       )
       return
     }
+    const updates = botAutomationUpdates(saved, draft, Date.now())
     setBusy(true)
     try {
+      // Asked again now: the host can have reconnected on an older Orca, which drops the choice.
+      if (updates.bot && showsRunChat(updates.bot)) {
+        const capabilities = readProbedHostCapabilities(
+          await hostStatusProbe.request(client, undefined, { failWhenDisconnected: true })
+        )
+        if (!capabilities?.includes(AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY)) {
+          setError(
+            t(
+              'automations.mobile.newChatHostOutdated',
+              "This host's Orca is too old to list each run's new chat. Update Orca on that host, or send results somewhere else."
+            )
+          )
+          return
+        }
+      }
       const { automation } = automationUpdateWrite.interpret(
         await automationUpdateWrite.request(
           client,
           {
             id: saved.id,
-            updates: botAutomationUpdates(saved, draft, Date.now()),
+            updates,
             ...(expectedOwner ? { expectedOwner } : {})
           },
           { failWhenDisconnected: true }
@@ -281,7 +309,8 @@ export function BotAutomationEditor(props: {
               botId,
               runsIn: target.runsIn,
               resultsTo: target.resultsTo,
-              ...(target.letBotReact ? { letBotReact: true } : {})
+              ...(target.letBotReact ? { letBotReact: true } : {}),
+              ...(target.showRunChat ? { showRunChat: true } : {})
             }
           })
         }
@@ -396,6 +425,7 @@ export function BotAutomationEditor(props: {
             botRow={botRow}
             agents={agents}
             threadReplies={props.threadReplies || hostAnswersThreads(events)}
+            listsRunChats={listsRunChats}
             hasEventThread={botEventsHaveThreads(draft.eventsOnly, events)}
             present={props.present}
             disabled={disabled}
