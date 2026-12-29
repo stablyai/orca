@@ -1,6 +1,6 @@
 // A bot whose owner has no Slack person linked: its Slack page and the end of its setup, for the
 // owner and a teammate, and the sign-in itself, from Slack and from Microsoft Teams.
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'

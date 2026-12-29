@@ -162,6 +162,13 @@ it('ends a named trip only while no newer one took its place', async () => {
   const older = await start()
   await start()
   await call('bots.connect.cancel', { source: 'github', tripId: older })
+  const other = await call('bots.connect.start', {
+    source: 'linear',
+    switchAccount: false,
+    returnTo: 'client'
+  })
+  const linear = other.ok ? other.value.tripId : ''
+  await call('bots.connect.cancel', { source: 'github', tripId: linear })
   expect(await redeem()).toEqual({ ok: true, value: LINKED })
 
   await call('bots.connect.cancel', { source: 'github', tripId: await start() })

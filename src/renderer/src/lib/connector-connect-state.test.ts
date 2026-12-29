@@ -623,7 +623,11 @@ it('ends a sign-in cancelled before the computer had begun it, and opens no page
     }
     return method === 'bots.connect.start' ? started.promise : {}
   })
-  const start = startConnectorConnect('local', 'slack', { destination: 'regular', owner: 'a' })
+  const start = startConnectorConnect('local', 'slack', {
+    destination: 'regular',
+    owner: 'a',
+    slackLink: { slackPerson: { teamId: 'T1' }, expectedAccountId: 'maya' }
+  })
   cancelConnectorConnect('local', 'slack', 'a')
   // Nothing to end there yet.
   expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel'])

@@ -150,7 +150,7 @@ export const BOT_CONNECT_METHODS = [
       context
     ): Promise<RpcResultByMethod['bots.connect.cancel']> => {
       assertConnectSourceAllowed(source, context)
-      if (tripId === undefined || isNewestConnectorTrip(tripId)) {
+      if (tripId === undefined || isNewestConnectorTrip(source, tripId)) {
         cancelConnectorConnect(source)
       }
       return { cancelled: true }

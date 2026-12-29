@@ -206,7 +206,8 @@ async function startTrip(
   if (request !== trip.latest) {
     loopback?.cancel()
     // Cancelled before the host had begun it, which it then did; a newer start replaces it by itself.
-    if (trip.view.status !== 'waiting') {
+    // Only a computer that takes `slackLink` surely ends this one trip, not another window's newer one.
+    if (options.slackLink && trip.view.status !== 'waiting') {
       void calls.cancel(started.value.tripId)
     }
     return

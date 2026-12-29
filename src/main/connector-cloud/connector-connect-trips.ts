@@ -95,7 +95,8 @@ export async function startConnectorTrip(
 }
 
 /** Whether no newer trip of its source took its place. */
-export const isNewestConnectorTrip = (tripId: string): boolean => trips.has(tripId)
+export const isNewestConnectorTrip = (source: ConnectorConnectSource, tripId: string): boolean =>
+  trips.get(tripId)?.source === source
 
 /** Waits a slice for the trip to end; a replaced or unknown one, or somebody else's, has expired. */
 export async function waitConnectorTrip(
