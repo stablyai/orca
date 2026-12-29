@@ -54,6 +54,9 @@ export function splitAnchorOf(command: GroupLayoutCommand): string | undefined {
   if (command.type === 'createEmptyGroup') {
     return command.split.besideGroupId
   }
+  if (command.type === 'moveTabToWorkspace') {
+    return command.splitSide && command.groupId
+  }
   return 'split' in command && command.split && 'besideGroupId' in command.split
     ? command.split.besideGroupId
     : undefined
@@ -64,7 +67,7 @@ function newGroupIdOf(
   command: GroupLayoutCommand,
   result: LayoutCommandResult | null
 ): string | undefined {
-  if (command.type === 'splitGroup') {
+  if (command.type === 'splitGroup' || command.type === 'moveTabToWorkspace') {
     return result?.groupId
   }
   return splitAnchorOf(command) !== undefined && 'groupId' in command ? command.groupId : undefined
@@ -95,7 +98,7 @@ export function routeFoldedRemoteMoveTab(
   )
   // Pass undefined visibility so canonical coordinates are not re-translated as visible gaps.
   return foldedMove
-    ? executeSplitWorkspaceCommand(ctx, ws, foldedMove.command, undefined, false, foldedMove)
+    ? executeSplitWorkspaceCommand(ctx, ws, foldedMove.command, undefined, false, ws, foldedMove)
     : null
 }
 
@@ -112,18 +115,20 @@ export async function executeSplitWorkspaceCommand(
   command: GroupLayoutCommand,
   visibility: LayoutClientVisibility | undefined,
   crossesOwners: boolean,
+  /** Another workspace than `ws` for a tab moving there. */
+  anchorWs: WorkspaceIdentity = ws,
   foldedMove?: FoldedRemoteMove
 ): Promise<LayoutApplyReply> {
   if (crossesOwners && command.type === 'movePaneToTab') {
     return { ok: false, code: 'window_not_owned' }
   }
   const { state, ports } = ctx
-  if (state.isTransferring(ws)) {
+  if (state.isTransferring(ws) || state.isTransferring(anchorWs)) {
     return BUSY
   }
   const anchorOf = () => {
     const anchorId = splitAnchorOf(command)
-    const holder = anchorId ? state.appliedGroups.get(ws)?.get(anchorId) : undefined
+    const holder = anchorId ? state.appliedGroups.get(anchorWs)?.get(anchorId) : undefined
     return holder
       ? claimedGroupsOf(state, holder).find((claim) => claim.groupId === anchorId)
       : undefined
@@ -131,7 +136,7 @@ export async function executeSplitWorkspaceCommand(
   // The window the command gives tabs to; it must outlive the quiesce.
   const destinationOf = (): string | undefined => {
     const groupId = 'toGroupId' in command ? command.toGroupId : splitAnchorOf(command)
-    const holder = groupId ? state.appliedGroups.get(ws)?.get(groupId) : undefined
+    const holder = groupId ? state.appliedGroups.get(anchorWs)?.get(groupId) : undefined
     return holder ?? undefined
   }
   const destination = destinationOf()

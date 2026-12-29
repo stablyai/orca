@@ -127,7 +127,6 @@ export function useThreadListRows(
             archivedLabel: lanes
               ? t('sidebar.unified.doneThreads', 'Threads marked done')
               : t('threads.done', 'Done'),
-            noProjectLabel: t('startPage.noProject', 'No project'),
             groupBy: threadGroupBy,
             lanes,
             folded: folds,

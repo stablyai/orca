@@ -1,7 +1,4 @@
-import type {
-  ORCHESTRATION_WORKER_READ_SOURCES,
-  OrchestrationWorkerReadResult
-} from '#shared/orchestration/workers/orchestration-worker-output'
+import type { ORCHESTRATION_WORKER_READ_SOURCES } from '#shared/orchestration/workers/orchestration-worker-output'
 import { ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
@@ -10,6 +7,7 @@ import type { FederatedDispatchRow } from '../db/orchestration-records'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { readLegacyFederatedTerminal } from './worker-legacy-federated-read'
 import type { resolvePinnedFederatedServer } from './pinned-federated-server'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 export async function readFederatedWorkerOutput(args: {
   runtime: OrcaRuntimeService
@@ -47,8 +45,7 @@ export async function readFederatedWorkerOutput(args: {
     return legacy
   }
   try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationReadOutput answers this shape.
-    const remote = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
+    const remote = await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
       args.server.environmentId,
       'orchestration.federationReadOutput',
       {
@@ -60,7 +57,7 @@ export async function readFederatedWorkerOutput(args: {
       15_000,
       undefined,
       { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-    )) as { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
+    )
     capabilities.remember(
       args.federated.peer_fingerprint,
       remote.runtimeEpoch,
@@ -75,7 +72,7 @@ export async function readFederatedWorkerOutput(args: {
       remoteRuntimeEpoch: remote.runtimeEpoch
     }
   } catch (error) {
-    if (!(error instanceof OrchestrationError) || error.code !== 'method_not_found') {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_162)) {
       throw error
     }
     const legacy = await readLegacy(args)

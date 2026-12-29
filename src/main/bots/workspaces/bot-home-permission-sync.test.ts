@@ -90,18 +90,22 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         return saved
       }
       const runtime = {
-        bots: {
-          list: () => [saved],
-          workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
-          update,
-          setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
-            const changes = byBot.get(saved.id)
-            saved = changes
-              ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
-              : saved
-          }
-        },
         parts: {
+          bots: {
+            records: {
+              list: () => [saved],
+              workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
+              update,
+              setHomePermissionFollowed: async (
+                byBot: ReadonlyMap<string, BotHomeFollowChanges>
+              ) => {
+                const changes = byBot.get(saved.id)
+                saved = changes
+                  ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+                  : saved
+              }
+            }
+          },
           host: {
             requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
           },
@@ -151,16 +155,20 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       homeBot('bot-ask', 'home-ask', 'ask')
     ]
     const runtime = {
-      bots: {
-        list: () => bots,
-        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
-          bots = bots.map((bot) => {
-            const changes = byBot.get(bot.id)
-            return changes ? { ...bot, homePermissionFollowed: homesFollowed(bot, changes) } : bot
-          })
-        }
-      },
       parts: {
+        bots: {
+          records: {
+            list: () => bots,
+            setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+              bots = bots.map((bot) => {
+                const changes = byBot.get(bot.id)
+                return changes
+                  ? { ...bot, homePermissionFollowed: homesFollowed(bot, changes) }
+                  : bot
+              })
+            }
+          }
+        },
         host: {
           requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
         },
@@ -246,22 +254,27 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       threads: [{ id: 'thread', createdAt: 1, members: [member(unseenDefault)] }]
     })
     const runtime = {
-      bots: {
-        list: () => [saved],
-        workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
-        update: async (_id: string, edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)) => {
-          const u = typeof edit === 'function' ? edit(saved) : edit
-          saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
-          return saved
-        },
-        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
-          const changes = byBot.get(saved.id)
-          saved = changes
-            ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
-            : saved
-        }
-      },
       parts: {
+        bots: {
+          records: {
+            list: () => [saved],
+            workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
+            update: async (
+              _id: string,
+              edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
+            ) => {
+              const u = typeof edit === 'function' ? edit(saved) : edit
+              saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
+              return saved
+            },
+            setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+              const changes = byBot.get(saved.id)
+              saved = changes
+                ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+                : saved
+            }
+          }
+        },
         host: {
           requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
         },

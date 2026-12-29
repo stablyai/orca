@@ -27,14 +27,16 @@ const ANCHOR_TAG_NAME_PATTERN = /^a[\t\n\f\r />]/i
 const LEADING_EMBEDDED_PATTERN = /[A-Za-z0-9_./#&-]/
 const TRAILING_CONTINUATION_PATTERN = /[A-Za-z0-9_#]/
 const DIGIT_PATTERN = /[0-9]/
-const INLINE_PHRASING_WRAPPERS = new Set(['emphasis', 'strong', 'delete'])
-const INLINE_CONTAINERS = new Set([
-  'paragraph',
-  'heading',
-  'tableCell',
+export const INLINE_PHRASING_WRAPPERS: ReadonlySet<string> = new Set([
   'emphasis',
   'strong',
   'delete'
+])
+export const INLINE_CONTAINERS: ReadonlySet<string> = new Set([
+  'paragraph',
+  'heading',
+  'tableCell',
+  ...INLINE_PHRASING_WRAPPERS
 ])
 
 export function githubReferenceRepo(identityKey: string | null): GitHubRepoReference | null {
@@ -140,7 +142,7 @@ function scanRawTag(
 }
 
 // One pass: an unclosed comment or tag runs to the end, so nothing after it is scanned again.
-function endsInsideRawAnchor(html: string, inside: boolean): boolean {
+export function endsInsideRawAnchor(html: string, inside: boolean): boolean {
   let insideAnchor = inside
   let start = html.indexOf('<')
   while (start !== -1) {

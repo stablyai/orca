@@ -11,6 +11,7 @@ import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
 import {
   collectSymbolCaptures,
   isCommonJsExportName,
+  isEcmascriptMember,
   nodeToSite,
   withParsedTree,
   type SymbolDefinitionSite
@@ -62,9 +63,6 @@ const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<st
   python: new Set(['function_definition', 'class_definition']),
   go: new Set(['block'])
 }
-
-const ECMASCRIPT_MEMBER_TYPE =
-  /^(?:method_definition|abstract_method_signature|public_field_definition|field_definition)$/
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
@@ -138,8 +136,16 @@ export async function scanSameFileDefinitions(
         return unavailable
       }
       const { importNodes } = captures
+      // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
+      const isCppType =
+        grammarId === 'cpp' &&
+        /^(?:type|namespace)_identifier$/.test(
+          findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
+        )
       const definitionNodes = captures.definitionNodes.filter(
-        (node) => !nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)
+        (node) =>
+          (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
+          !(isCppType && isNestedCppFunctionName(node))
       )
       const needsReceiver = scopeTypes
         ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
@@ -160,7 +166,7 @@ export async function scanSameFileDefinitions(
         grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
       // Only TypeScript, JavaScript and Python have function scopes here.
       const moduleQualifier =
-        scopeTypes && sites.length > 0
+        !moduleScopeOnly && scopeTypes && importNodes.length > 0
           ? findModuleQualifier(
               tree,
               grammarId,
@@ -208,6 +214,10 @@ function findMembersOutOfReach(
   return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
 }
 
+function isNestedCppFunctionName(node: Node): boolean {
+  return node.type === 'identifier' && node.parent?.parent?.type === 'qualified_identifier'
+}
+
 function isPlainName(node: Node): boolean {
   const { parent } = node
   return (
@@ -219,7 +229,7 @@ function isPlainName(node: Node): boolean {
 
 function isMemberHiddenFrom(user: Node): (nameNode: Node) => boolean {
   return ({ parent: declaration }) => {
-    if (!declaration || ECMASCRIPT_MEMBER_TYPE.test(declaration.type)) {
+    if (!declaration || isEcmascriptMember(declaration)) {
       return declaration !== null
     }
     const scope = findScope(declaration)

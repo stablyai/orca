@@ -28,8 +28,10 @@ import { chatWorkPerson, type WorkPerson } from './chat-work-person'
 export { chatWorkPerson, type WorkPerson }
 
 export type WorkPersonSources = BotConversationActsForSources & {
-  bots: { list: () => readonly Pick<Bot, 'shares'>[] }
-  parts: { records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'> }
+  parts: {
+    bots: { records: { list: () => readonly Pick<Bot, 'shares'>[] } }
+    records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'>
+  }
 }
 
 /** A Run's person, by its Dispatch's `starter_person`: `account:<id>` a teammate, anything else (the
@@ -48,8 +50,10 @@ export function isWorkOf(person: WorkPerson, reader: BotHomeOf): boolean {
 
 export const isOwnerWork = (person: WorkPerson): boolean => isWorkOf(person, 'owner')
 
-function hasAccountShare(sources: Pick<WorkPersonSources, 'bots'>): boolean {
-  return sources.bots.list().some((bot) => bot.shares?.some((share) => share.kind === 'account'))
+function hasAccountShare(sources: { parts: Pick<WorkPersonSources['parts'], 'bots'> }): boolean {
+  return sources.parts.bots.records
+    .list()
+    .some((bot) => bot.shares?.some((share) => share.kind === 'account'))
 }
 
 /** Whose work a structured session is: its worker Dispatch's starter, else its acts-for stamp, else the owner. */

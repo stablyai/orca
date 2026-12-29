@@ -8,12 +8,13 @@ import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './li
 import { normalizeBotFolderMirror } from '../../../../../../shared/bots/folders/bot-folder-mirror'
 import { normalizeBotSidebarView } from '../../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 export const BOT_LIST_METHOD = defineMethod({
   name: 'bots.list',
   permission: 'workspace',
   share: SHARE_SCOPED,
-  callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
   params: null,
   // webhooks: whether this host's Orca Cloud takes them, so a bot can be offered webhook.call;
   // threadReplies: whether it binds an event's run to its thread, for --results-to thread.
@@ -29,11 +30,11 @@ export const BOT_LIST_METHOD = defineMethod({
   // null with a window (an older host omits it, so the CLI can't tell which).
   handler: async (_params, context) => {
     const { runtime } = context
-    const listing = runtime.bots.listing()
+    const listing = runtime.parts.bots.records.listing()
     const share = botShareScopedView(context)
     const scope = botShareScopeOf(context)
     const legacy = needsLegacyBotCounts(context)
-    const workChoiceDefaults = runtime.bots.workChoices(null)
+    const workChoiceDefaults = runtime.parts.bots.records.workChoices(null)
     if (share && scope) {
       // None of this host's own state; the teammate's own Needs you count.
       return {
@@ -44,7 +45,7 @@ export const BOT_LIST_METHOD = defineMethod({
     }
     const ui = runtime.parts.commands.getUIState()
     const viewer = itemsViewerOf(context)
-    const webhooks = runtime.getWebhooks()
+    const webhooks = runtime.parts.commands.automations.getWebhooks()
     const signInServer = orcaSignInServer(runtime.parts.host)
     return {
       ...listing,
@@ -61,7 +62,7 @@ export const BOT_LIST_METHOD = defineMethod({
       workIntro: await decideBotWorkIntro(runtime, listing.bots),
       ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
-      ...(runtime.getConnectorCloud()?.botListFacts() ?? {
+      ...(runtime.parts.bots.getConnectorCloud()?.botListFacts() ?? {
         threadReplies: false,
         githubEvents2: false,
         githubWorkflows: false,
