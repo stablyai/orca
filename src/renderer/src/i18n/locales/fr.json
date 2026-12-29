@@ -4232,6 +4232,7 @@
         "provisioningVm": "Provisionnement de la VM…",
         "settingUpWorkspace": "Configuration de votre espace de travail…",
         "preparingWorkspace": "Préparation de l'espace de travail…",
+        "creatingNewWorkspace": "Création d’un nouvel espace de travail",
         "creatingWorktree": "Création du worktree…",
         "fetchingBaseBranch": "Récupération de la branche de base…",
         "checkingVmEnvironment": "Vérification de l'environnement de la VM…",
@@ -25483,7 +25484,10 @@
         "updateHostToSwitchAgents": "Le changement d’agent nécessite une version plus récente sur {{host}}",
         "hostOff": "Le changement d’agent n’est pas encore possible sur {{host}}",
         "serverOff": "Le changement d’agent n’est pas encore possible sur ce serveur",
-        "hostUnreachable": "Impossible de joindre {{host}}, le changement d’agent est donc indisponible pour le moment"
+        "hostUnreachable": "Impossible de joindre {{host}}, le changement d’agent est donc indisponible pour le moment",
+        "clearUnconfirmed": "Orca n’a pas pu confirmer que le changement d’agent en attente avait été effacé. Vérifiez le chat.",
+        "clearFailed": "Le changement d’agent en attente n’a pas été effacé.",
+        "saveFailed": "Impossible d’enregistrer le changement d’agent. Réessayez."
       },
       "attachment": {
         "preview": "Prévisualiser la pièce jointe"
