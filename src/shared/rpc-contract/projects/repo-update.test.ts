@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { RepoUpdate } from './repo-params'
 import { REPO_UPDATE_CHECKS, sanitizeRepoUpdate } from './repo-update'
 
 const UNCHECKED = [
@@ -17,6 +18,12 @@ const sanitizeEveryField = (value: unknown): Record<string, unknown> => {
   const { editorFormatter: _throwsWhenMalformed, ...fields } = REPO_UPDATE_CHECKS
   return sanitizeRepoUpdate(all(Object.keys(fields), value))
 }
+
+it('preserves an explicit empty display name in a repo update RPC', () => {
+  // Why: the RPC dropped '' so clearing a paired project's name kept its last character.
+  const { updates } = RepoUpdate.parse({ repo: 'id:app', updates: { displayName: '' } })
+  expect(updates.displayName).toBe('')
+})
 
 // A field kept as undefined or null here deletes the saved value.
 describe('which project fields an update may clear', () => {
