@@ -1,5 +1,5 @@
 /** WSL bash wrapper readiness: one marker per pane, and one even when a profile execs another shell (#62268). */
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -130,7 +130,13 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
 
     expect(resumeIn(join(home, '.codex'))).toContain('ARGS:resume abc:')
     const forced = 'ARGS:-c cli_auth_credentials_store=file resume abc:'
-    expect(resumeIn(join(home, 'orca data', 'codex-accounts', 'a1', 'home'))).toContain(forced)
-    expect(resumeIn('C:\\Users\\dev\\orca\\codex-accounts\\a1\\home')).toContain(forced)
+    // An accounts folder behind a symlink is stored under its resolved name.
+    const account = join(home, 'my logins', 'a1', 'home')
+    mkdirSync(account, { recursive: true })
+    expect(resumeIn(account)).toContain('ARGS:resume abc:')
+    writeFileSync(join(account, '.orca-managed-home'), 'a1\n')
+    expect(resumeIn(account)).toContain(forced)
+    renameSync(join(account, '.orca-managed-home'), join(account, '.orca-managed-home-linked'))
+    expect(resumeIn(account)).toContain(forced)
   })
 })

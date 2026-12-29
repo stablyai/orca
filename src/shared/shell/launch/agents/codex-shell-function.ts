@@ -29,10 +29,8 @@ export const CODEX_COMMAND_IDENTITY_ENV_KEYS = [
 const CLEAR_SSH_MARKER_ARG = "shell_environment_policy.set.SSH_CONNECTION=''"
 // Managed homes own auth.json; force file store inside the isolate gate (-c opts out of shared daemon, which reads config.toml).
 const MANAGED_HOME_FILE_AUTH_STORE_ARG = 'cli_auth_credentials_store=file'
-// Same homes as isPerAccountManagedCodexHome: Orca also pins homes that use the user's own login, maybe from the system keychain.
-const MANAGED_HOME_POSIX_GLOB = '*[/\\\\]codex-accounts[/\\\\]*[/\\\\]home'
-// \W for either separator: fish and PowerShell read a doubled backslash differently.
-const MANAGED_HOME_PATTERN = '\\Wcodex-accounts\\W.+\\Whome$'
+// The marker names an Orca account home at any path; Orca also pins homes that use the user's own login, maybe from the system keychain.
+const ACCOUNT_HOME_MARKER = '.orca-managed-home'
 
 // Skip apostrophes: TOML literals cannot hold them and Codex parse fallback may truncate paths; missing identity is safer than wrong identity.
 const identitySetArg = (key: string, value: string): string =>
@@ -67,7 +65,7 @@ if ! typeset -f codex >/dev/null 2>&1 && [[ -n "\${__orca_codex_binary:-}" && -x
     if [[ "$__orca_codex_identity" != 0 ]]; then
 ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      [[ -z "\${${key}:-}" || "\${${key}}" == *"'"* ]] || set -- -c "${identitySetArg(key, `\${${key}}`)}" "$@"`).join('\n')}
       [[ "\${SSH_CONNECTION:-}" != '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' ]] || set -- -c "${CLEAR_SSH_MARKER_ARG}" "$@"
-      case "\${ORCA_CODEX_HOME:-}" in ${MANAGED_HOME_POSIX_GLOB}) set -- -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" "$@" ;; esac
+      [[ ! -f "\${ORCA_CODEX_HOME:-}/${ACCOUNT_HOME_MARKER}" && ! -f "\${ORCA_CODEX_HOME:-}/${ACCOUNT_HOME_MARKER}-linked" ]] || set -- -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" "$@"
     fi
     # Why probe every launch: a cached answer goes stale across an upgrade, and 0.155 and older exit 2 on the flag.
     if [[ "$__orca_codex_isolate" != 0 ]]; then
@@ -100,7 +98,7 @@ ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      test -n "$${key}"; and not
       if test "$SSH_CONNECTION" = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}'; or begin; test "$${REMOTE_VIEWER_CLIPBOARD_ENV}" = 1; and not set -q SSH_CONNECTION; and not set -q SSH_TTY; end
         set argv -c "${CLEAR_SSH_MARKER_ARG}" $argv
       end
-      string match -qr -- '${MANAGED_HOME_PATTERN}' "$ORCA_CODEX_HOME"; and set argv -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" $argv
+      begin; test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}"; or test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}-linked"; end; and set argv -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" $argv
     end
     if test "$ORCA_CODEX_ISOLATE" != 0; and not string match -qr -- '${CODEX_NO_DAEMON_SKIP_ARG_PATTERN}' $argv; and command codex --help 2>/dev/null </dev/null | string match -q -- '*--no-daemon*'
       set argv --no-daemon $argv
@@ -157,7 +155,7 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
         if ($isolate) {
             foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and -not $v.Contains("'")) { $cfg += '-c', "${identitySetArg('$k', '$v')}" } }
             if ($remoteClip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $cfg += '-c', "${CLEAR_SSH_MARKER_ARG}" }
-            if ($env:ORCA_CODEX_HOME -match '${MANAGED_HOME_PATTERN}') { $cfg += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
+            if (Test-Path "$env:ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}*") { $cfg += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
         }
         $argv = @(__OrcaEscapeNativeArgs $exe ($cfg + @($args)))
         if ($remoteClip) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
