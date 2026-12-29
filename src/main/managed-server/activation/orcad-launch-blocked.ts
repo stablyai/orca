@@ -1,4 +1,8 @@
 // A launch the slot guard refused spawned nothing and changed nothing; name which check refused.
+import {
+  isOrcadStaleLockLaunchCheck,
+  ORCAD_RECLAIM_STALE_LOCK_FLAG
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import {
   ORCAD_LAUNCH_BLOCKED_MARKER,
@@ -181,7 +185,7 @@ export function describeOrcadLaunchBlocked(
   reason: string,
   retried = true,
   context: OrcadLaunchBlockedContext = 'recovery',
-  os?: string
+  os = 'linux'
 ): string {
   const transient = orcadLaunchBlockClearsItself(reason, os)
   const since = context === 'recovery' ? 'a recovery' : 'a successful start'
@@ -195,8 +199,11 @@ export function describeOrcadLaunchBlocked(
   const advice =
     transient && retried
       ? `This usually clears by itself; connect again in a moment. If it keeps happening, restart the host (${RESTART_WSL}).`
-      : // wsl --terminate keeps the WSL VM and its boot, so the same check refuses again; --shutdown restarts it.
-        `${repeated}Stop any orcad process left running on the host, or restart the host (${RESTART_WSL}), ${then}`
+      : os === 'linux' && isOrcadStaleLockLaunchCheck(reason)
+        ? `${repeated}An old Orca server lock can remain after a container is replaced or a server in another PID namespace exits. ` +
+          `Use Recover server… in SSH settings if available, or run the active Orca server with ${ORCAD_RECLAIM_STALE_LOCK_FLAG} on the host to check the lock.`
+        : // wsl --terminate keeps the WSL VM and its boot, so the same check refuses again; --shutdown restarts it.
+          `${repeated}Stop any orcad process left running on the host, or restart the host (${RESTART_WSL}), ${then}`
   const lead =
     context === 'recovery'
       ? 'The interrupted activation could not be finished: the server did not start because'

@@ -2,10 +2,15 @@ import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { OrcadManagedStaleLockReclaimResult } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
+  hasOrcadStaleLockLaunchCheck,
   ORCAD_RECLAIM_STALE_LOCK_FLAG,
+  ORCAD_STALE_LOCK_DATA_ROOT_FLAG,
   type OrcadStaleLockEvidence
-} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
-import type { SshManagedServerStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+import type {
+  SshManagedServerStatus,
+  SshRemotePlatform
+} from '#shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { quotePosixShellUnlessPlain } from '../../../../../../shared/shell/launch/shell-argument-quoting'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -31,13 +36,18 @@ import {
 import { Label } from '../../../ui/label'
 import { getManagedOrcadApi } from '../../../../runtime/hosts/installation/managed-orcad-api-availability'
 
-/** Offered only when the slot's own refusal named the command, so that build supports it. */
-export function canRecoverSshHostServer(status: SshManagedServerStatus | undefined): boolean {
+/** The dialog checks support and eligibility before offering to clear anything. */
+export function canRecoverSshHostServer(
+  status: SshManagedServerStatus | undefined,
+  remotePlatform?: SshRemotePlatform
+): boolean {
   return Boolean(
     getManagedOrcadApi() &&
+    (remotePlatform === undefined || remotePlatform === 'linux') &&
     status?.kind === 'managed' &&
     status.serving?.state === 'unverifiable' &&
-    status.serving.detail.includes(ORCAD_RECLAIM_STALE_LOCK_FLAG)
+    (status.serving.detail.includes(ORCAD_RECLAIM_STALE_LOCK_FLAG) ||
+      hasOrcadStaleLockLaunchCheck(status.serving.detail))
   )
 }
 
@@ -51,7 +61,7 @@ export function staleLockReclaimCommandFrom(detail: string): string | null {
   )
 }
 
-/** Reclaim refused instance locks after host checks; only the user can exclude another machine sharing the home (#32177). */
+/** Reclaim refused instance locks after host checks and explicit confirmation. */
 export function SshHostRecoverServerDialog({
   status,
   open,
@@ -149,9 +159,11 @@ function OpenRecoverServerDialog({
     }
   }
   const eligible = check?.status === 'eligible'
+  const evidence = eligible ? check.evidence : undefined
   // Pin confirmation to the evidence nonce the user reviewed.
-  const approvedNonce = eligible ? check.evidence?.nonce : undefined
-  const host = eligible ? check.evidence?.host : undefined
+  const approvedNonce = evidence?.nonce
+  const host = evidence?.host
+  const holderExited = evidence && evidence.bootId === evidence.currentBootId
   return (
     <Dialog open onOpenChange={(next) => !next && onOpenChange(false)}>
       <DialogContent size="confirm" surface="security" busy={busy} initialFocus="cancel" scrollable>
@@ -168,10 +180,20 @@ function OpenRecoverServerDialog({
               : t('components.settings.recoverServer.titleGeneric', 'Clear the old lock?')}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'components.settings.recoverServer.summary',
-              'An earlier run left a lock, so Orca’s server can’t start.'
-            )}
+            {holderExited
+              ? t(
+                  'components.settings.recoverServer.exitedHolderSummary',
+                  'The lock came from a different PID namespace, such as a previous container. Orca checked its socket and found no listener.'
+                )
+              : eligible
+                ? t(
+                    'components.settings.recoverServer.summary',
+                    'An earlier run left a lock, so Orca’s server can’t start.'
+                  )
+                : t(
+                    'components.settings.recoverServer.checkSummary',
+                    'Orca checks whether the server’s lock can be cleared safely.'
+                  )}
           </DialogDescription>
         </DialogHeader>
         {!check && !error ? (
@@ -190,14 +212,19 @@ function OpenRecoverServerDialog({
               onCheckedChange={(next) => setConfirmed(next === true)}
             />
             <Label htmlFor="ssh-host-recover-server-confirm" variant="dialog">
-              {t(
-                'components.settings.recoverServer.confirmCheckHomeFolder',
-                'No other machine sharing this home folder is running Orca'
-              )}
+              {holderExited
+                ? t(
+                    'components.settings.recoverServer.confirmExitedHolder',
+                    'I want to clear the previous server instance’s lock'
+                  )
+                : t(
+                    'components.settings.recoverServer.confirmCheckHomeFolder',
+                    'No other machine sharing this home folder is running Orca'
+                  )}
             </Label>
           </div>
         ) : null}
-        {eligible && check.evidence && !error ? <EligibleLock evidence={check.evidence} /> : null}
+        {evidence && !error ? <EligibleLock evidence={evidence} /> : null}
         {check && !eligible ? <CheckOutcome check={check} detail={detail} /> : null}
         {error ? (
           <>
@@ -205,7 +232,7 @@ function OpenRecoverServerDialog({
             {/* Why one disclosure: the lock evidence and the manual fallback read as one set of details. */}
             <DialogDisclosure label={t('components.settings.recoverServer.details', 'Details')}>
               <div className="space-y-2">
-                {eligible && check.evidence ? <LockEvidence evidence={check.evidence} /> : null}
+                {evidence ? <LockEvidence evidence={evidence} /> : null}
                 <ManualReclaim detail={detail} />
               </div>
             </DialogDisclosure>
@@ -250,10 +277,14 @@ function LockEvidence({ evidence }: { evidence: OrcadStaleLockEvidence }): React
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
       <dt>{t('auto.components.settings.recoverServer.host', 'Host')}</dt>
       <dd className="font-mono text-foreground">{evidence.host}</dd>
-      <dt>{t('auto.components.settings.recoverServer.lockBoot', 'Written during boot')}</dt>
-      <dd className="font-mono break-all text-foreground">{evidence.bootId}</dd>
-      <dt>{t('auto.components.settings.recoverServer.currentBoot', 'Current boot')}</dt>
-      <dd className="font-mono break-all text-foreground">{evidence.currentBootId}</dd>
+      {evidence.bootId !== evidence.currentBootId ? (
+        <>
+          <dt>{t('auto.components.settings.recoverServer.lockBoot', 'Written during boot')}</dt>
+          <dd className="font-mono break-all text-foreground">{evidence.bootId}</dd>
+          <dt>{t('auto.components.settings.recoverServer.currentBoot', 'Current boot')}</dt>
+          <dd className="font-mono break-all text-foreground">{evidence.currentBootId}</dd>
+        </>
+      ) : null}
       <dt>{t('auto.components.settings.recoverServer.written', 'Written')}</dt>
       <dd className="text-foreground">
         {formatUiRelativeTime(-evidence.ageMinutes * 60_000, intlLocale)}
@@ -293,13 +324,13 @@ function CheckOutcome({
       </p>
     )
   }
-  // Prefer the host’s own reclaim command; offer rm only when unsupported.
+  // Preserve the legacy manual deletion path only when the server itself reported a lock.
   const manual =
     check.status === 'refused' ||
     check.status === 'no-answer' ||
     (check.status === 'unsupported' && check.reclaimWithoutPin) ? (
       <ManualReclaim detail={detail} />
-    ) : check.status === 'unsupported' ? (
+    ) : check.status === 'unsupported' && staleLockReclaimCommandFrom(detail) ? (
       <ManualLockDelete lockPath={check.lockPath} />
     ) : null
   return (
@@ -318,7 +349,15 @@ function ManualReclaim({ detail }: { detail: string }): React.JSX.Element {
   const t = useTranslate()
   const command = staleLockReclaimCommandFrom(detail)
   if (!command) {
-    return <ManualLockDelete lockPath={undefined} />
+    return (
+      <p>
+        {t(
+          'components.settings.recoverServer.manualCheckHint',
+          'On the host, run the active Orca server with {{flag}} and use {{dataRootFlag}} to specify its data folder.',
+          { flag: ORCAD_RECLAIM_STALE_LOCK_FLAG, dataRootFlag: ORCAD_STALE_LOCK_DATA_ROOT_FLAG }
+        )}
+      </p>
+    )
   }
   return (
     <div className="space-y-1.5">

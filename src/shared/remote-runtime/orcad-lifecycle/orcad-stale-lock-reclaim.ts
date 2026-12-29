@@ -8,6 +8,19 @@ export const ORCAD_STALE_LOCK_DATA_ROOT_FLAG = '--data-root'
 /** Pin confirmation to dry-run evidence. Clients probe this flag in bundles; reclaim alone cannot confirm safely. */
 export const ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG = '--expect-nonce'
 
+/** These guard refusals may need a reclaim check. The code alone says nothing about lock eligibility. */
+export function isOrcadStaleLockLaunchCheck(reason: string): boolean {
+  return /^(?:F:(?:REFUSED|MISSING_SOCK|BAD_META):11|U:(?:REFUSED|MISSING_SOCK|BAD_META(?::LOCK)?))$/u.test(
+    reason
+  )
+}
+
+/** Managed SSH status carries the guard code in the failure detail, including in a failed-start note. */
+export function hasOrcadStaleLockLaunchCheck(detail: string): boolean {
+  const reason = /\(launch check ([A-Z0-9_:]+)\)/u.exec(detail)?.[1]
+  return reason !== undefined && isOrcadStaleLockLaunchCheck(reason)
+}
+
 /** `--json` prints one of these; the exit code names the status too. */
 export type OrcadStaleLockReclaimStatus = 'none' | 'eligible' | 'refused' | 'reclaimed'
 
@@ -15,6 +28,7 @@ export type OrcadStaleLockEvidence = {
   pid: number
   host: string
   bootId: string
+  /** An eligible lock with matching boot IDs had a different PID namespace and a verified dead socket. */
   currentBootId: string
   ageMinutes: number
   /** The record's own nonce, for `--expect-nonce`; absent from builds before the pin. */

@@ -26843,7 +26843,11 @@
         "titleOnHost": "Clear the old lock on {{host}}?",
         "titleGeneric": "Clear the old lock?",
         "summary": "An earlier run left a lock, so Orca’s server can’t start.",
+        "checkSummary": "Orca checks whether the server’s lock can be cleared safely.",
+        "exitedHolderSummary": "The lock came from a different PID namespace, such as a previous container. Orca checked its socket and found no listener.",
         "confirmCheckHomeFolder": "No other machine sharing this home folder is running Orca",
+        "confirmExitedHolder": "I want to clear the previous server instance’s lock",
+        "manualCheckHint": "On the host, run the active Orca server with {{flag}} and use {{dataRootFlag}} to specify its data folder.",
         "details": "Details",
         "clearing": "Clearing…"
       },
