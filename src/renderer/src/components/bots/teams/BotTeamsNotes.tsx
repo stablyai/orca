@@ -1,18 +1,15 @@
 // What a company's page says over its sections: what is left to do, an old name, and teams it can't read.
 import React from 'react'
-import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
-import { BotConnectorSection } from '../connectors/bot-connector-people'
+import { BotConnectorNotes, type BotConnectorNote } from '../connectors/BotConnectorNotes'
 import { teamsAddAgainNote } from './bot-teams-copy'
-
-type TeamsNote = { key: string; text: string; button?: { label: string; onClick: () => void } }
 
 /** One line per team Microsoft last refused, said without a word about the others. */
 function useUnreadableTeams(
   name: string,
   teams: ConnectorBotTeamsCompany['unreadableTeams']
-): TeamsNote[] {
+): BotConnectorNote[] {
   const t = useTranslate()
   const named = (teams ?? []).filter((team) => team.name !== undefined)
   const lines = named.map(({ id, name: team }) => ({
@@ -47,18 +44,18 @@ export function BotTeamsNotes({
   unreadableTeams
 }: {
   name: string
-  problem: Omit<TeamsNote, 'key'> | null
+  problem: Omit<BotConnectorNote, 'key'> | null
   /** What the bot's owner has to do before it answers anybody. */
-  ownerNote: Omit<TeamsNote, 'key'> | null
+  ownerNote: Omit<BotConnectorNote, 'key'> | null
   /** Its button, while Teams shows an old name. */
-  oldName: TeamsNote['button'] | null
+  oldName: BotConnectorNote['button'] | null
   /** Set once Teams shows the new name; called when that was read. */
   onUpdated: (() => void) | null
   unreadableTeams: ConnectorBotTeamsCompany['unreadableTeams']
 }): React.JSX.Element | null {
   const t = useTranslate()
   const unreadable = useUnreadableTeams(name, unreadableTeams)
-  const notes: TeamsNote[] = [
+  const notes: BotConnectorNote[] = [
     ...(problem ? [{ key: 'problem', ...problem }] : []),
     ...(ownerNote ? [{ key: 'owner', ...ownerNote }] : []),
     ...(oldName
@@ -83,18 +80,5 @@ export function BotTeamsNotes({
       : []),
     ...unreadable
   ]
-  return notes.length === 0 ? null : (
-    <>
-      {notes.map(({ key, text, button }) => (
-        <BotConnectorSection key={key}>
-          <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{text}</p>
-          {button ? (
-            <Button size="xs" variant="outline" className="mt-2" onClick={button.onClick}>
-              {button.label}
-            </Button>
-          ) : null}
-        </BotConnectorSection>
-      ))}
-    </>
-  )
+  return <BotConnectorNotes notes={notes} />
 }

@@ -9937,6 +9937,11 @@
         "check": "Erneut prüfen",
         "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
         "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
+      },
+      "owner": {
+        "signIn": "Melde dich einmal bei Slack an, damit {{name}} dich in {{place}} erkennt.",
+        "hasTo": "{{owner}} muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} seinen Eigentümer in {{place}} nicht.",
+        "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} ihn in {{place}} nicht."
       }
     },
     "cloudSignIn": {

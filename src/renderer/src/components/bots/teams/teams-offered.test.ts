@@ -15,7 +15,7 @@ import {
 } from '@/lib/bot-teams-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { useBotConnectorState } from '../connectors/bot-connectors'
-import { closeTeamsItsMe, openTeamsItsMe, useTeamsItsMe } from './teams-its-me-open'
+import { closeAccountLink, openAccountLink, useAccountLink } from '../connectors/account-link-open'
 
 const host = vi.hoisted(() => {
   const asked: string[] = []
@@ -123,8 +123,8 @@ it('offers Teams only once the cloud lists it for this account', async () => {
 })
 
 it('shows a link from Teams only to an account that surely has Teams', async () => {
-  const { result } = renderHook(() => useTeamsItsMe())
-  const press = (pressed: string) => act(() => openTeamsItsMe(pressed))
+  const { result } = renderHook(() => useAccountLink())
+  const press = (pressed: string) => act(() => openAccountLink('teams', pressed))
   host.offered = { ok: false, error: 'teams_off' }
   await press('off')
   expect(result.current).toBeNull()
@@ -135,7 +135,7 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
   expect(result.current).toBeNull()
   host.offered = { ok: true, value: undefined }
   await press('again')
-  expect(result.current).toBe('again')
+  expect(result.current).toMatchObject({ pressed: 'again' })
   // It was confirmed for this account only.
   const { orcaProfileAuthStatus: status } = useAppStore.getState()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the account's id is read.
@@ -161,14 +161,14 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
   const slow = Promise.withResolvers<object>()
   host.offered = slow.promise
   vi.setSystemTime(Date.now() + 6 * 60_000)
-  const older = openTeamsItsMe('older')
+  const older = openAccountLink('teams', 'older')
   host.state = Promise.resolve({ ok: true, value: { companies: [] } })
   await act(() => refreshBotTeams({ hostId: 'local', id: 'newer' }))
   await press('newer')
   await act(async () => slow.resolve({ ok: true, value: undefined }))
   await older
-  expect(result.current).toBe('newer')
-  act(() => closeTeamsItsMe())
+  expect(result.current).toMatchObject({ pressed: 'newer' })
+  act(() => closeAccountLink())
   // Nothing waits behind an open setup.
   const setup = renderHook(() => useConnectorSetupOpen('teams', true))
   await press('behind')

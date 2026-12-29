@@ -32097,6 +32097,26 @@
         "check": "Check again",
         "denied": "Slack didn’t allow this. Only your Slack admin can change that.",
         "noAnswer": "Your Slack admin hasn’t answered yet."
+      },
+      "link": {
+        "title": "Connect your Slack account",
+        "why": "so your bots know you in Slack",
+        "which": "Sign in with the account you use in the workspace where you pressed Link Orca account.",
+        "whichIn": "Sign in with the account you use in {{place}}.",
+        "to": "It is linked to your Orca account.",
+        "toNamed": "It is linked to your Orca account {{email}}.",
+        "continue": "Continue with Slack",
+        "waiting": "Finish signing in to Slack in your browser…",
+        "stopped": "The Slack sign-in didn’t finish.",
+        "again": "Each Link Orca account button works once. Ask your bot again in Slack to get a new one.",
+        "goBack": "Go back to Slack and ask again.",
+        "done": "Your Slack account is connected"
+      },
+      "owner": {
+        "signIn": "Sign in to Slack once, so that {{name}} knows you in {{place}}.",
+        "button": "Sign in to Slack",
+        "hasTo": "{{owner}} has to sign in to Slack once. Until then {{name}} doesn’t know its owner in {{place}}.",
+        "unnamed": "The owner of this bot has to sign in to Slack once. Until then {{name}} doesn’t know them in {{place}}."
       }
     },
     "whoCanAsk": {
@@ -35982,8 +36002,8 @@
         "unnamed": "{{name}} can’t read earlier messages in a team. A team owner can fix it: remove {{name}} from the team and add it again."
       },
       "itsMe": {
-        "which": "Sign in with the account you use in Teams at the company where you pressed It’s me. It is linked to your Orca account.",
-        "again": "Each It’s me works once and for ten minutes. Press it again in Teams.",
+        "which": "Sign in with the account you use in Teams at the company where you pressed Link Orca account. It is linked to your Orca account.",
+        "again": "Each Link Orca account button works once and for ten minutes. Press it again in Teams.",
         "goBack": "Go back to Teams and ask again.",
         "done": "Your Microsoft account is connected",
         "why": "so your bots know you in Teams",

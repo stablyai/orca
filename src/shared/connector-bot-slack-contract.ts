@@ -117,7 +117,9 @@ export const ConnectorBotSlackState = lazyZodSchema(() =>
       // What each choice shows as: the bot's account's Slack name and picture (left out without its
       // Slack link) and the computer's name as Orca shows it.
       poster: z.object({ name: z.string(), avatarUrl: optionalConnectorAvatarUrl }).optional(),
-      computerName: z.string().optional()
+      computerName: z.string().optional(),
+      /** The bot's account has no Slack person linked there, so the bot doesn't know its owner. */
+      needsOwner: z.literal(true).optional().catch(undefined)
     })
   ])
 )

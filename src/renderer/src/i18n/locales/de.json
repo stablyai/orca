@@ -33527,6 +33527,26 @@
         "check": "Erneut prüfen",
         "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
         "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
+      },
+      "link": {
+        "title": "Verbinde dein Slack-Konto",
+        "why": "damit deine Bots dich in Slack erkennen",
+        "which": "Melde dich mit dem Konto an, das du in dem Workspace nutzt, in dem du auf „Link Orca account“ gedrückt hast.",
+        "whichIn": "Melde dich mit dem Konto an, das du in {{place}} nutzt.",
+        "to": "Es wird mit deinem Orca-Konto verknüpft.",
+        "toNamed": "Es wird mit deinem Orca-Konto {{email}} verknüpft.",
+        "continue": "Weiter mit Slack",
+        "waiting": "Schließe die Anmeldung bei Slack in deinem Browser ab…",
+        "stopped": "Die Anmeldung bei Slack wurde nicht abgeschlossen.",
+        "again": "Jede Schaltfläche „Link Orca account“ gilt einmal. Frag deinen Bot in Slack noch einmal, um eine neue zu bekommen.",
+        "goBack": "Geh zurück zu Slack und frag noch einmal.",
+        "done": "Dein Slack-Konto ist verbunden"
+      },
+      "owner": {
+        "signIn": "Melde dich einmal bei Slack an, damit {{name}} dich in {{place}} erkennt.",
+        "button": "Bei Slack anmelden",
+        "hasTo": "{{owner}} muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} seinen Eigentümer in {{place}} nicht.",
+        "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} ihn in {{place}} nicht."
       }
     },
     "whoCanAsk": {
@@ -35867,8 +35887,8 @@
       "itsMe": {
         "title": "Verbinde dein Microsoft-Konto",
         "why": "damit deine Bots dich in Teams erkennen",
-        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
-        "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
+        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „Link Orca account“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
+        "again": "Jede Schaltfläche „Link Orca account“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
         "goBack": "Geh zurück zu Teams und frag noch einmal.",
         "done": "Dein Microsoft-Konto ist verbunden"
       },

@@ -22,6 +22,7 @@ import {
   connectorSetupFor
 } from '../connectors/connector-connect-parts'
 import { SlackOpenAppButton } from './SlackOpenAppButton'
+import { SlackOwnerNote } from './SlackOwnerNote'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { SlackTeamName } from './SlackWorkspacesSettings'
 import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
@@ -362,6 +363,7 @@ function BotSlackSetupFlow({
             {installedState?.state === 'installed' ? (
               <BotSlackPostAs bot={bot} slack={installedState} setupState={step.setupState} />
             ) : null}
+            <SlackOwnerNote bot={bot} slack={installedState} onSignIn={onClose} />
             <DialogFooter>
               <SlackOpenAppButton bot={bot} slack={installedState} />
               <Button autoFocus onClick={onClose}>

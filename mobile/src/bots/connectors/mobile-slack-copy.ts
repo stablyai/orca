@@ -8,6 +8,7 @@ import {
   type SlackErrorSource
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { slackOrcaLimit, slackOrcaWorkspace } from '../../../../src/shared/bots/slack-orca-setup'
+import type { PhoneBot } from '../core/host-bots-operations'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 
 export type SlackRowFace = {
@@ -95,6 +96,34 @@ export function slackErrorMessage(
       return code && code !== BOT_SLACK_DESKTOP_ERRORS.failed ? `${generic} (${code})` : generic
     }
   }
+}
+
+/** What the bot waits for from its owner there; the sign-in itself is the desktop's. */
+export function slackOwnerNote(
+  { name, shareViewer }: Pick<PhoneBot, 'name' | 'shareViewer'>,
+  slack: { teamId: string; teamName?: string },
+  t: Translate
+): string {
+  const place = slack.teamName ?? slack.teamId
+  if (!shareViewer) {
+    return t(
+      'bots.slack.owner.signIn',
+      'Sign in to Slack once, so that {{name}} knows you in {{place}}.',
+      { name, place }
+    )
+  }
+  const owner = shareViewer.ownerName
+  return owner
+    ? t(
+        'bots.slack.owner.hasTo',
+        '{{owner}} has to sign in to Slack once. Until then {{name}} doesn’t know its owner in {{place}}.',
+        { owner, name, place }
+      )
+    : t(
+        'bots.slack.owner.unnamed',
+        'The owner of this bot has to sign in to Slack once. Until then {{name}} doesn’t know them in {{place}}.',
+        { name, place }
+      )
 }
 
 export function slackRowFace(

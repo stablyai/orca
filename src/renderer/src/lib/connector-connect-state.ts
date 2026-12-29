@@ -42,6 +42,7 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '#shared/connectors/connector-return-link-url'
+import type { SlackPerson } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 import {
@@ -96,6 +97,8 @@ type StartConnectOptions = {
   onOpened?: (destination: HttpLinkDestination) => void
   /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
   addAccess?: { workspace?: string }
+  /** Slack: whom alone the trip may link. */
+  slackPerson?: SlackPerson
   /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
   onOlderHost?: () => void
 }
@@ -112,7 +115,8 @@ export function startConnectorConnect(
   return startTrip(
     hostId,
     source,
-    (pairingRevision) => connectorTripCalls(hostId, source, pairingRevision).start,
+    (pairingRevision) =>
+      connectorTripCalls(hostId, source, pairingRevision, options.slackPerson).start,
     options
   )
 }
@@ -131,7 +135,7 @@ export function startTeamsSetup(
   )
 }
 
-/** Starts the sign-in "It's me" in Teams asks for, which links that person to this computer's account. */
+/** Starts the sign-in "Link Orca account" in Teams asks for, which links that person to this computer's account. */
 export function startTeamsLinkMe(pressed: string, owner: string): Promise<void> {
   return startTrip(
     LOCAL_EXECUTION_HOST_ID,

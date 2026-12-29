@@ -33787,6 +33787,26 @@
         "check": "다시 확인",
         "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다.",
         "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
+      },
+      "link": {
+        "title": "Slack 계정 연결",
+        "why": "봇이 Slack에서 나를 알아볼 수 있도록",
+        "which": "“Link Orca account”를 누른 워크스페이스에서 사용하는 계정으로 로그인하세요.",
+        "whichIn": "{{place}}에서 사용하는 계정으로 로그인하세요.",
+        "to": "Orca 계정에 연결됩니다.",
+        "toNamed": "Orca 계정 {{email}}에 연결됩니다.",
+        "continue": "Slack으로 계속",
+        "waiting": "브라우저에서 Slack 로그인을 마무리하세요…",
+        "stopped": "Slack 로그인이 완료되지 않았습니다.",
+        "again": "“Link Orca account” 버튼은 한 번만 쓸 수 있습니다. Slack에서 봇에게 다시 요청하면 새 버튼을 받습니다.",
+        "goBack": "Slack으로 돌아가 다시 요청하세요.",
+        "done": "Slack 계정이 연결되었습니다"
+      },
+      "owner": {
+        "signIn": "{{name}}이(가) {{place}}에서 나를 알아볼 수 있도록 Slack에 한 번 로그인하세요.",
+        "button": "Slack에 로그인",
+        "hasTo": "{{owner}} 님이 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다.",
+        "unnamed": "이 봇의 소유자가 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다."
       }
     },
     "whoCanAsk": {
@@ -36011,8 +36031,8 @@
       "itsMe": {
         "title": "Microsoft 계정 연결",
         "why": "봇이 Teams에서 나를 알아볼 수 있도록",
-        "which": "“It’s me”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
-        "again": "“It’s me”는 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
+        "which": "“Link Orca account”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
+        "again": "“Link Orca account” 버튼은 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
         "goBack": "Teams로 돌아가 다시 요청하세요.",
         "done": "Microsoft 계정이 연결되었습니다"
       },

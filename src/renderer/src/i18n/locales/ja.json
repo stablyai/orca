@@ -33828,6 +33828,26 @@
         "check": "再確認",
         "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。",
         "noAnswer": "Slack の管理者からまだ回答がありません。"
+      },
+      "link": {
+        "title": "Slack アカウントを接続",
+        "why": "ボットが Slack であなたを認識できるように",
+        "which": "「Link Orca account」を押したワークスペースで使っているアカウントでサインインしてください。",
+        "whichIn": "{{place}} で使っているアカウントでサインインしてください。",
+        "to": "Orca アカウントにリンクされます。",
+        "toNamed": "Orca アカウント {{email}} にリンクされます。",
+        "continue": "Slack で続ける",
+        "waiting": "ブラウザで Slack へのサインインを完了してください…",
+        "stopped": "Slack へのサインインが完了しませんでした。",
+        "again": "「Link Orca account」ボタンは 1 回だけ有効です。Slack でボットにもう一度依頼すると、新しいボタンが届きます。",
+        "goBack": "Slack に戻って、もう一度依頼してください。",
+        "done": "Slack アカウントを接続しました"
+      },
+      "owner": {
+        "signIn": "{{name}} が {{place}} であなたを認識できるように、Slack に一度サインインしてください。",
+        "button": "Slack にサインイン",
+        "hasTo": "{{owner}} さんが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} で自分のオーナーを認識できません。",
+        "unnamed": "このボットのオーナーが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} でオーナーを認識できません。"
       }
     },
     "whoCanAsk": {
@@ -36051,8 +36071,8 @@
       "itsMe": {
         "title": "Microsoft アカウントを接続",
         "why": "ボットが Teams であなたを認識できるように",
-        "which": "「It’s me」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
-        "again": "「It’s me」は 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
+        "which": "「Link Orca account」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
+        "again": "「Link Orca account」ボタンは 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
         "goBack": "Teams に戻って、もう一度依頼してください。",
         "done": "Microsoft アカウントを接続しました"
       },

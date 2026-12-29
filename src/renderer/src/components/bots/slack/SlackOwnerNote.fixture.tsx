@@ -1,0 +1,116 @@
+// A bot whose owner has no Slack person linked: its Slack page and the end of its setup, for the
+// owner and a teammate, and the sign-in itself, from Slack and from Microsoft Teams.
+import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
+import { useAppStore } from '@/store'
+import type { Bot } from '#shared/bot-types'
+import { AccountLinkMount } from '../connectors/AccountLinkMount'
+import { closeAccountLink, openAccountLink } from '../connectors/account-link-open'
+import {
+  clickWhenShown,
+  empty,
+  named,
+  Panel,
+  settle,
+  stub
+} from '../connectors/bot-connectors-host-fixture'
+import { BotSlackSetupDialog } from './BotSlackSetupDialog'
+
+const scout: Bot = { ...empty, id: 'bot-scout', slack: { appId: 'A1', teamId: 'T1' } }
+const shared: Bot = {
+  ...scout,
+  shareViewer: { accountId: 'ben', ownerName: 'Maya', teammates: [] }
+}
+const installed = {
+  state: 'installed',
+  teamId: 'T1',
+  teamName: 'Acme',
+  appId: 'A1',
+  botUserId: 'UB',
+  installerUserId: 'U-ben',
+  installerName: 'Ben Park',
+  postAs: 'person',
+  poster: { name: 'Ben Park' },
+  computerName: 'Studio Mac',
+  needsOwner: true
+}
+
+type Trip = 'waiting' | 'linked' | 'failed'
+function host(bot: Bot, trip: Trip = 'waiting'): void {
+  stub({ linearLinked: false, composio: false, bots: [bot] })
+  closeAccountLink()
+  openBotConnectorPage(null)
+  const identity = { userId: 'U-maya', name: 'Maya Chen', handle: 'maya' }
+  Reflect.set(window.api, 'botSlack', {
+    members: async () => ({ ok: false, error: 'fixture' }),
+    state: async () => ({ ok: true, value: installed }),
+    ownerSignInOffered: async () => ({ ok: true }),
+    connect: () =>
+      trip === 'waiting'
+        ? new Promise(() => {})
+        : trip === 'linked'
+          ? { ok: true, value: { identity, install: 'none' } }
+          : { ok: false, error: 'expired' }
+  })
+  withBotConnectorRuntime(window.api)
+  const call = window.api.runtime.call
+  window.api.runtime.call = async (args) =>
+    args.method === 'bots.teams.offered'
+      ? { id: 'teams', ok: true, _meta: { runtimeId: 'fixture' }, result: { ok: true } }
+      : call(args)
+  publishBots([bot])
+}
+
+const page = (bot: Bot) =>
+  defineFixture({
+    width: 400,
+    setup: () => host(bot),
+    render: () => <Panel bot={bot} width={360} />,
+    interact: async () => {
+      await clickWhenShown((button) => button.textContent?.startsWith('Slack') === true)
+      await settle(300)
+    }
+  })
+export const ownerPage = page(scout)
+export const teammatePage = page(shared)
+
+const setupEnd = (bot: Bot) =>
+  defineFixture({
+    width: 700,
+    setup: () => host(bot),
+    render: () => (
+      <ConfirmationDialogProvider>
+        <BotSlackSetupDialog bot={bot} teamId="T1" open onOpenChange={() => {}} />
+      </ConfirmationDialogProvider>
+    )
+  })
+export const ownerSetupEnd = setupEnd(scout)
+export const teammateSetupEnd = setupEnd(shared)
+
+const signIn = (source: 'slack' | 'teams', trip?: Trip) =>
+  defineFixture({
+    width: 700,
+    setup: () => {
+      host(scout, trip)
+      const { orcaProfileAuthStatus: status } = useAppStore.getState()
+      const cloud = { userId: 'maya', email: 'maya@acme.example' }
+      Reflect.apply(useAppStore.setState, null, [{ orcaProfileAuthStatus: { ...status, cloud } }])
+    },
+    render: () => <AccountLinkMount />,
+    interact: async () => {
+      await openAccountLink(source, 'sealed')
+      await settle(300)
+      if (trip) {
+        await clickWhenShown(named('Continue with Slack'))
+        await settle(300)
+      }
+    }
+  })
+export const slackSignIn = signIn('slack')
+export const slackSignInWaiting = signIn('slack', 'waiting')
+export const slackSignInDone = signIn('slack', 'linked')
+export const slackSignInFailed = signIn('slack', 'failed')
+export const teamsSignIn = signIn('teams')

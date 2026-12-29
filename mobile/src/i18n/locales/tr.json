@@ -7759,6 +7759,11 @@
         "check": "Yeniden kontrol et",
         "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
         "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
+      },
+      "owner": {
+        "signIn": "{{name}} sizi {{place}} içinde tanısın diye Slack’te bir kez oturum açın.",
+        "hasTo": "{{owner}} Slack’te bir kez oturum açmalı. O zamana kadar {{name}}, {{place}} içinde sahibini tanımaz.",
+        "unnamed": "Bu botun sahibi Slack’te bir kez oturum açmalı. O zamana kadar {{name}}, {{place}} içinde sahibini tanımaz."
       }
     },
     "cloudSignIn": {

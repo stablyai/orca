@@ -10136,6 +10136,11 @@
         "check": "Verificar de nuevo",
         "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
         "noAnswer": "Tu administrador de Slack aún no ha respondido."
+      },
+      "owner": {
+        "signIn": "Inicia sesión en Slack una vez para que {{name}} te reconozca en {{place}}.",
+        "hasTo": "{{owner}} tiene que iniciar sesión en Slack una vez. Hasta entonces, {{name}} no sabe quién es su propietario en {{place}}.",
+        "unnamed": "El propietario de este bot tiene que iniciar sesión en Slack una vez. Hasta entonces, {{name}} no lo reconoce en {{place}}."
       }
     },
     "cloudSignIn": {

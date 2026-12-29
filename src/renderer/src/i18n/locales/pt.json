@@ -34242,6 +34242,26 @@
         "check": "Verificar novamente",
         "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso.",
         "noAnswer": "Seu admin do Slack ainda não respondeu."
+      },
+      "link": {
+        "title": "Conecte sua conta do Slack",
+        "why": "para que seus bots reconheçam você no Slack",
+        "which": "Entre com a conta que você usa no workspace em que tocou em “Link Orca account”.",
+        "whichIn": "Entre com a conta que você usa em {{place}}.",
+        "to": "Ela será vinculada à sua conta do Orca.",
+        "toNamed": "Ela será vinculada à sua conta do Orca {{email}}.",
+        "continue": "Continuar com o Slack",
+        "waiting": "Conclua o login no Slack no seu navegador…",
+        "stopped": "O login no Slack não foi concluído.",
+        "again": "Cada botão “Link Orca account” vale uma vez. Pergunte de novo ao seu bot no Slack para receber outro.",
+        "goBack": "Volte ao Slack e pergunte de novo.",
+        "done": "Sua conta do Slack está conectada"
+      },
+      "owner": {
+        "signIn": "Entre no Slack uma vez para que {{name}} reconheça você em {{place}}.",
+        "button": "Entrar no Slack",
+        "hasTo": "{{owner}} precisa entrar no Slack uma vez. Até lá, {{name}} não sabe quem é seu proprietário em {{place}}.",
+        "unnamed": "O proprietário deste bot precisa entrar no Slack uma vez. Até lá, {{name}} não o reconhece em {{place}}."
       }
     },
     "groups": {
@@ -36552,8 +36572,8 @@
       "itsMe": {
         "title": "Conecte sua conta da Microsoft",
         "why": "para que seus bots reconheçam você no Teams",
-        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “It’s me”. Ela será vinculada à sua conta do Orca.",
-        "again": "Cada “It’s me” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
+        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “Link Orca account”. Ela será vinculada à sua conta do Orca.",
+        "again": "Cada botão “Link Orca account” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
         "goBack": "Volte ao Teams e pergunte de novo.",
         "done": "Sua conta da Microsoft está conectada"
       },

@@ -86,7 +86,8 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
         poster: state.poster
           ? { name: state.poster.name, avatarUrl: state.poster.avatarUrl }
           : undefined,
-        computerName: state.computerName
+        computerName: state.computerName,
+        needsOwner: state.needsOwner
       }
   }
 }

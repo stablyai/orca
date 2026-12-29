@@ -23,7 +23,7 @@ import type { PhoneBot } from '../core/host-bots-operations'
 import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { slackCall, slackRemove } from './bot-slack-operations'
-import { slackErrorMessage, slackRowFace } from './mobile-slack-copy'
+import { slackErrorMessage, slackOwnerNote, slackRowFace } from './mobile-slack-copy'
 import {
   BOT_SLACK_REMOVE_TIMEOUT_MS,
   slackTeamState
@@ -229,6 +229,9 @@ export function MobileBotSlackPage(props: {
         </SettingsNote>
       ) : teamId !== undefined ? (
         <SettingsNote>{face.description}</SettingsNote>
+      ) : null}
+      {installed?.needsOwner ? (
+        <SettingsNote>{slackOwnerNote(bot, installed, t)}</SettingsNote>
       ) : null}
       {fixLabel && teamId !== undefined ? (
         <SettingsSection>

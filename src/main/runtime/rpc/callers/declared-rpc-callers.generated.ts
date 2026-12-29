@@ -443,6 +443,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.slack.forgetGrant': CALLERS_11,
   'bots.slack.handOff': CALLERS_8,
   'bots.slack.members': CALLERS_8,
+  'bots.slack.ownerSignInOffered': CALLERS_12,
   'bots.slack.remove': CALLERS_8,
   'bots.slack.saveGrant': CALLERS_11,
   'bots.slack.setPostAs': CALLERS_8,

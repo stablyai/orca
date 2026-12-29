@@ -59,7 +59,7 @@ async function call<Name extends Method['name']>(
   )!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `method` parses these params itself, as the server does before its handler runs.
   const handler = method.handler as (parsed: unknown, context: RpcContext) => Promise<never>
-  return handler(method.params.parse(params), context)
+  return handler(method.params?.parse(params), context)
 }
 
 afterEach(async () => {

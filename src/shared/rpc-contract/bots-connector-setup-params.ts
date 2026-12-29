@@ -141,6 +141,16 @@ const ConnectReturn = lazyZodSchema(() =>
   })
 )
 
+/** Whom a Slack sign-in may link: whom the link of "Link Orca account" was made for (`pressed`), or
+ *  anybody of one workspace. */
+const SlackPerson = lazyZodSchema(() =>
+  z.union([
+    z.object({ pressed: z.string().min(1).max(1_024) }).strict(),
+    z.object({ teamId: Id }).strict()
+  ])
+)
+export type SlackPerson = z.infer<typeof SlackPerson>
+
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):
  *  the trip adds access, for `workspace` if named; a host that has it answers `addAccess: true`. */
 export const ConnectorConnectStart = lazyZodSchema(() =>
@@ -148,7 +158,10 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
     // Teams starts only with a bot, at `bots.teams.setUp`.
     source: z.enum(CONNECTOR_CONNECT_SOURCES),
     switchAccount: z.boolean(),
-    addAccess: z.object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() }).optional()
+    addAccess: z
+      .object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() })
+      .optional(),
+    slackPerson: SlackPerson.optional()
   })
 )
 export const BotTeamsSetUp = lazyZodSchema(() =>
@@ -158,7 +171,7 @@ export const BotTeamsRedeem = lazyZodSchema(() =>
   BotTeamsBot.extend({ result: z.string().regex(CONNECTOR_CONNECT_CODE_PATTERN) })
 )
 export const BotTeamsWait = lazyZodSchema(() => BotTeamsBot.extend({ tripId: z.uuid() }))
-/** `pressed`: what the link of "It's me" in Teams carries; the cloud checks it. */
+/** `pressed`: what the link of "Link Orca account" in Teams carries; the cloud checks it. */
 export const BotTeamsLinkMe = lazyZodSchema(() =>
   ConnectReturn.extend({ pressed: z.string().min(1).max(1_024) })
 )

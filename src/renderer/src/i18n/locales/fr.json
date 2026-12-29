@@ -35646,6 +35646,26 @@
         "check": "Revérifier",
         "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
         "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
+      },
+      "link": {
+        "title": "Connectez votre compte Slack",
+        "why": "pour que vos bots vous reconnaissent dans Slack",
+        "which": "Connectez-vous avec le compte que vous utilisez dans l’espace de travail où vous avez appuyé sur « Link Orca account ».",
+        "whichIn": "Connectez-vous avec le compte que vous utilisez dans {{place}}.",
+        "to": "Il est associé à votre compte Orca.",
+        "toNamed": "Il est associé à votre compte Orca {{email}}.",
+        "continue": "Continuer avec Slack",
+        "waiting": "Terminez la connexion à Slack dans votre navigateur…",
+        "stopped": "La connexion à Slack n’a pas abouti.",
+        "again": "Chaque bouton « Link Orca account » ne sert qu’une fois. Posez de nouveau votre question à votre bot dans Slack pour en recevoir un autre.",
+        "goBack": "Retournez dans Slack et posez de nouveau votre question.",
+        "done": "Votre compte Slack est connecté"
+      },
+      "owner": {
+        "signIn": "Connectez-vous une fois à Slack pour que {{name}} vous reconnaisse dans {{place}}.",
+        "button": "Se connecter à Slack",
+        "hasTo": "{{owner}} doit se connecter une fois à Slack. D’ici là, {{name}} ne connaît pas son propriétaire dans {{place}}.",
+        "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Slack. D’ici là, {{name}} ne le reconnaît pas dans {{place}}."
       }
     },
     "whoCanAsk": {
@@ -36651,8 +36671,8 @@
       "itsMe": {
         "title": "Connectez votre compte Microsoft",
         "why": "pour que vos bots vous reconnaissent dans Teams",
-        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « It’s me ». Il est associé à votre compte Orca.",
-        "again": "Chaque « It’s me » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
+        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « Link Orca account ». Il est associé à votre compte Orca.",
+        "again": "Chaque bouton « Link Orca account » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
         "goBack": "Retournez dans Teams et posez de nouveau votre question.",
         "done": "Votre compte Microsoft est connecté"
       },

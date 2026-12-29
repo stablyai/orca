@@ -9284,6 +9284,11 @@
         "check": "重新检查",
         "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。",
         "noAnswer": "你的 Slack 管理员尚未答复。"
+      },
+      "owner": {
+        "signIn": "请登录一次 Slack，让 {{name}} 在 {{place}} 中认出你。",
+        "hasTo": "{{owner}} 需要登录一次 Slack。在此之前，{{name}} 不知道自己在 {{place}} 中的所有者是谁。",
+        "unnamed": "这个 bot 的所有者需要登录一次 Slack。在此之前，{{name}} 无法在 {{place}} 中认出所有者。"
       }
     },
     "cloudSignIn": {

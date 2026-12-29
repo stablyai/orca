@@ -33586,6 +33586,26 @@
         "check": "重新檢查",
         "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。",
         "noAnswer": "你的 Slack 管理員尚未答覆。"
+      },
+      "link": {
+        "title": "連結你的 Slack 帳號",
+        "why": "讓你的 bot 在 Slack 中認得你",
+        "which": "請使用你在按下「Link Orca account」的那個工作區中所用的帳號登入。",
+        "whichIn": "請使用你在 {{place}} 中所用的帳號登入。",
+        "to": "它會連結到你的 Orca 帳號。",
+        "toNamed": "它會連結到你的 Orca 帳號 {{email}}。",
+        "continue": "使用 Slack 繼續",
+        "waiting": "請在瀏覽器中完成 Slack 登入…",
+        "stopped": "Slack 登入未完成。",
+        "again": "每個「Link Orca account」按鈕只能使用一次。請在 Slack 中再問一次你的 bot，以取得新的按鈕。",
+        "goBack": "回到 Slack，再問一次。",
+        "done": "你的 Slack 帳號已連結"
+      },
+      "owner": {
+        "signIn": "請登入一次 Slack，讓 {{name}} 在 {{place}} 中認得你。",
+        "button": "登入 Slack",
+        "hasTo": "{{owner}} 需要登入一次 Slack。在此之前，{{name}} 不知道自己在 {{place}} 中的擁有者是誰。",
+        "unnamed": "這個 bot 的擁有者需要登入一次 Slack。在此之前，{{name}} 無法在 {{place}} 中認得擁有者。"
       }
     },
     "automations": {
@@ -35866,8 +35886,8 @@
       "itsMe": {
         "title": "連結你的 Microsoft 帳號",
         "why": "讓你的 bot 在 Teams 中認得你",
-        "which": "請使用你在按下「It’s me」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
-        "again": "每個「It’s me」只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
+        "which": "請使用你在按下「Link Orca account」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
+        "again": "每個「Link Orca account」按鈕只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
         "goBack": "回到 Teams，再問一次。",
         "done": "你的 Microsoft 帳號已連結"
       },

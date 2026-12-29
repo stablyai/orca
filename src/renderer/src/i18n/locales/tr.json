@@ -34252,6 +34252,26 @@
         "check": "Yeniden kontrol et",
         "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
         "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
+      },
+      "link": {
+        "title": "Slack hesabınızı bağlayın",
+        "why": "botlarınız sizi Slack’te tanısın diye",
+        "which": "“Link Orca account” düğmesine bastığınız çalışma alanında kullandığınız hesapla oturum açın.",
+        "whichIn": "{{place}} içinde kullandığınız hesapla oturum açın.",
+        "to": "Hesap, Orca hesabınıza bağlanır.",
+        "toNamed": "Hesap, {{email}} Orca hesabınıza bağlanır.",
+        "continue": "Slack ile devam et",
+        "waiting": "Slack oturumunu açma işlemini tarayıcınızda tamamlayın…",
+        "stopped": "Slack oturumu açılamadı.",
+        "again": "Her “Link Orca account” düğmesi bir kez geçerlidir. Yenisini almak için Slack’te botunuza yeniden sorun.",
+        "goBack": "Slack’e dönüp yeniden sorun.",
+        "done": "Slack hesabınız bağlandı"
+      },
+      "owner": {
+        "signIn": "{{name}} sizi {{place}} içinde tanısın diye Slack’te bir kez oturum açın.",
+        "button": "Slack’te oturum aç",
+        "hasTo": "{{owner}} Slack’te bir kez oturum açmalı. O zamana kadar {{name}}, {{place}} içinde sahibini tanımaz.",
+        "unnamed": "Bu botun sahibi Slack’te bir kez oturum açmalı. O zamana kadar {{name}}, {{place}} içinde sahibini tanımaz."
       }
     },
     "whoCanAsk": {
@@ -35758,8 +35778,8 @@
       "itsMe": {
         "title": "Microsoft hesabınızı bağlayın",
         "why": "botlarınız sizi Teams’te tanısın diye",
-        "which": "“It’s me” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanır.",
-        "again": "Her “It’s me” bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
+        "which": "“Link Orca account” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanır.",
+        "again": "Her “Link Orca account” düğmesi bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
         "goBack": "Teams’e dönüp yeniden sorun.",
         "done": "Microsoft hesabınız bağlandı"
       },

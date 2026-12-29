@@ -17,6 +17,7 @@ import { botSlackErrorMessage, slackHowToAsk } from './bot-slack-copy'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useOwnedSlackSetup } from './slack-setup-request'
 import { BotSlackSection } from './BotSlackSection'
+import { SlackOwnerNote } from './SlackOwnerNote'
 import { useSlackWhoCanAsk } from './use-slack-who-can-ask'
 import { slackCardFace, type SlackCardFace } from './bot-slack-card-face'
 
@@ -116,6 +117,7 @@ export function BotSlackCard({
       bot={bot}
       howToAsk={slackHowToAsk(bot)}
       people={people}
+      lead={<SlackOwnerNote bot={bot} slack={installed} />}
       body={installed ? <BotSlackSection bot={bot} slack={installed} /> : undefined}
       defaultOpen={defaultOpen}
       add={

@@ -9327,6 +9327,11 @@
         "check": "重新檢查",
         "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。",
         "noAnswer": "你的 Slack 管理員尚未答覆。"
+      },
+      "owner": {
+        "signIn": "請登入一次 Slack，讓 {{name}} 在 {{place}} 中認得你。",
+        "hasTo": "{{owner}} 需要登入一次 Slack。在此之前，{{name}} 不知道自己在 {{place}} 中的擁有者是誰。",
+        "unnamed": "這個 bot 的擁有者需要登入一次 Slack。在此之前，{{name}} 無法在 {{place}} 中認得擁有者。"
       }
     },
     "cloudSignIn": {
