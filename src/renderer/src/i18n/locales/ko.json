@@ -35691,14 +35691,10 @@
       }
     },
     "workIntro": {
-      "title": "이제 워커 에이전트 사용과 작업 추적을 선택할 수 있습니다",
-      "body": "봇이 직접 작업을 처리하고 작업과 질문을 채팅에만 남길 수도 있습니다.",
-      "openSettings": "설정 열기",
-      "keep": "그대로 유지",
-      "exampleRequest": "로그인 버그 수정해 줘",
-      "exampleTask": "원인을 찾아 수정하기",
-      "exampleWorker": "로그인 오류 수정",
-      "exampleQuestion": "Node 18 지원을 중단할까요?"
+      "eyebrow": "Bots 새 기능",
+      "title": "봇의 워커 에이전트를 이제 끌 수 있습니다",
+      "body": "봇이 코딩 작업을 직접 처리할 수 있습니다. 작업 추적도 끌 수 있습니다.",
+      "openSettings": "설정 열기"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",

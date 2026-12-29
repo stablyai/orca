@@ -36344,14 +36344,10 @@
       }
     },
     "workIntro": {
-      "title": "Los agentes trabajadores y el seguimiento de tareas ahora son opcionales",
-      "body": "Tus bots también pueden hacer el trabajo ellos mismos y mantener las tareas y preguntas solo en el chat.",
-      "openSettings": "Abrir ajustes",
-      "keep": "Mantener como está",
-      "exampleRequest": "Corregir el error de inicio de sesión",
-      "exampleTask": "Encontrar y corregir la causa",
-      "exampleWorker": "Corrección de inicio de sesión",
-      "exampleQuestion": "¿Eliminar Node 18?"
+      "eyebrow": "Novedad en Bots",
+      "title": "Los agentes trabajadores de los bots ahora son opcionales",
+      "body": "Tus bots pueden encargarse del código ellos mismos. El seguimiento de tareas también es opcional.",
+      "openSettings": "Abrir ajustes"
     },
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
