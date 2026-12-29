@@ -75,7 +75,8 @@ type AutomationWrite = {
   automationId?: string
   callerSessionId?: string
   bot?: AutomationBotTarget
-  updates?: { bot?: AutomationBotTarget }
+  precheck?: object | null
+  updates?: { bot?: AutomationBotTarget; precheck?: object | null }
 }
 
 /** Whether to refuse a command a bot's chat runs in a Member's turn; false, with nothing read, for a
@@ -105,6 +106,10 @@ export function memberTurnRefuses(
       const savedId = write.id ?? write.automationId
       if (!wrote || !isAutomationWrite(method)) {
         return wrote !== null
+      }
+      // Nor one with a check command, which would not run (`botPrecheckHomeOf`).
+      if (write.precheck || write.updates?.precheck) {
+        return true
       }
       if (savedId === undefined) {
         // One made here for this bot is saved as theirs, or not at all (`withCallerHome`).

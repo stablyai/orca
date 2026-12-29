@@ -246,6 +246,8 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   expect(await withHome(RANGER_THREAD)).toEqual({ ...bot, home: 'lea' })
   expect(await refusedAutomation('automation.create', RANGER_THREAD, { bot })).toBe(false)
   expect(await refusedAutomation('automation.create', RANGER_THREAD, {})).toBe(true)
+  const precheck = { command: 'true', timeoutSeconds: 1 }
+  expect(await refusedAutomation('automation.create', RANGER_THREAD, { bot, precheck })).toBe(true)
   const removes = (automation: object) => {
     saved = { bot, ...automation }
     return refusedAutomation('automation.delete', RANGER_THREAD, { id: 'a1' })
@@ -260,6 +262,8 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
       updates: { bot: { ...bot, botId } }
     })
   expect(await moved('ranger')).toBe(false)
+  const checked = { id: 'a1', updates: { precheck } }
+  expect(await refusedAutomation('automation.update', RANGER_THREAD, checked)).toBe(true)
   expect(await moved('other')).toBe(true)
   const wait = { once: { by: 1 }, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } }
   expect(await removes(wait)).toBe(true)

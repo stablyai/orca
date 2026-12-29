@@ -85,7 +85,17 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
   )
   const botPrecheckHomeOf: BotPrecheckHomeOf = (bot, target) => {
     assertAutomationPersonHasBot(runtime, bot, target)
-    return recordedAutomationHome(runtime, bot, target)
+    const home = recordedAutomationHome(runtime, bot, target)
+    const { shareRoles } = runtime.parts.bots.records
+    // The command runs as its chat, where Orca can't tell it is the Member's and not the owner's.
+    if (
+      home &&
+      home !== 'owner' &&
+      shareRoles.accessOf({ botId: bot.id, accountId: home.accountId }) === 'member'
+    ) {
+      throw new Error('A Member’s automation may not run a check command.')
+    }
+    return home
   }
   return {
     botDispatcher,

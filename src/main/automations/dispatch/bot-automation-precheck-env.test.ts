@@ -7,10 +7,10 @@ import { recordedAutomationHome } from '../../bots/access/bot-conversation-acts-
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { assertAutomationPersonHasBot } from '../../bots/runs/bot-automation-sessions'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
+import { botAutomationServiceOptions } from '../bot-automation-service-wiring'
 import { runAutomationRequestPrecheck } from './automation-dispatch-request'
 import { botAutomationPrecheckEnv } from './bot-automation-precheck-env'
 
@@ -101,14 +101,14 @@ describe('the chat a bot automation precheck runs as', () => {
       precheckSession(NAMED, { bot: { ...BOT, shares: [] }, actsFor: [ALICE] })
     ).toBeUndefined()
   })
-  it('runs no check command once the person the automation is for lost the bot', async () => {
+  it('runs no check command for a person who lost the bot, nor a Member’s', async () => {
     hostWithNamedChatIn('own-folder')
     const target = { ...NAMED, home: 'acc-alice' }
     const automation = {
       id: 'a1',
       bot: target,
       executionTargetType: 'local',
-      precheck: { command: 'echo ran', timeoutSeconds: 20 }
+      precheck: { command: `node -p 'process.env.ORCA_AGENT_SESSION_ID'`, timeoutSeconds: 20 }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these reads are reached.
     const store = {
@@ -132,16 +132,18 @@ describe('the chat a bot automation precheck runs as', () => {
         'r1',
         () => resolved,
         new AbortController().signal,
-        (bot, of) => {
-          assertAutomationPersonHasBot(runtime, bot, of)
-          return 'owner'
-        }
+        botAutomationServiceOptions(runtime).botPrecheckHomeOf
       )
     }
-    expect((await check('member'))?.stdout).toContain('ran')
+    // It runs as the chat it is for, whoever's that is.
+    expect((await check('full'))?.stdout).toContain('named-chat')
     expect(await check('none')).toMatchObject({
       stdout: '',
       error: 'The person this automation is for no longer has this bot.'
+    })
+    expect(await check('member')).toMatchObject({
+      stdout: '',
+      error: 'A Member’s automation may not run a check command.'
     })
   })
 })
