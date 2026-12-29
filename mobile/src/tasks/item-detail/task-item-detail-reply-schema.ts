@@ -26,6 +26,7 @@ export const githubWorkItemDetailSchema = z
     body: prText('body'),
     bodyUnavailable: prFlag('bodyUnavailable'),
     comments: salvagedOptional('comments', detailCommentListSchema),
+    commentsLoaded: prFlag('commentsLoaded'),
     item: salvagedOptional(
       'item',
       z.looseObject({
