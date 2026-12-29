@@ -20,7 +20,7 @@ export abstract class ProviderRelaySpoolState {
   protected clientAcked = 0
   protected keeping = false
   protected heldSpill: 'off' | 'memory' | 'file' = 'off'
-  /** Held bytes when close began, so close drain allows its allowance past an already-oversized line. */
+  /** Held bytes when the close drain began, so its allowance extends past an already-oversized line. */
   protected closeDrainHeld: number | null = null
   truncatedThrough = 0
   protected disposed = false

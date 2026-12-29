@@ -296,7 +296,10 @@ describe('provider relay exit and inherited pipe lifetime', () => {
   })
 
   // A line already above the memory cap plus close allowance must not stall EOF and exit delivery.
-  it('closes after a single line larger than the memory cap plus close allowance drains', async () => {
+  it.each([
+    ['before the close', false],
+    ['between the close and the exit', true]
+  ])('closes after a line over the close allowance arrives %s', async (_when, duringClose) => {
     const stdout = new PassThrough()
     const stderr = new PassThrough()
     const { managed, child } = spawnFakeManaged(stdout, stderr)
@@ -343,11 +346,19 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     await host.attach('app-1', { socket: clientSocket }, relayId, 0)
 
     // One line above the 1 MiB cap and 2 MiB close allowance, below the 4 MiB line spill threshold.
-    stdout.write(`${'x'.repeat(3 * 1024 * 1024 + 1024)}\n`)
-    await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
-    stdout.write('unread-tail-after-large-line\n')
+    const writeLargeLine = async (): Promise<void> => {
+      stdout.write(`${'x'.repeat(3 * 1024 * 1024 + 1024)}\n`)
+      await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
+      stdout.write('unread-tail-after-large-line\n')
+    }
+    if (!duringClose) {
+      await writeLargeLine()
+    }
 
-    child.stdin.once('finish', () => {
+    child.stdin.once('finish', async () => {
+      if (duringClose) {
+        await writeLargeLine()
+      }
       child.exitCode = 0
       child.emit('exit', 0, null)
       stdout.end()
