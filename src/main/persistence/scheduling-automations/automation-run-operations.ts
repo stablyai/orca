@@ -13,7 +13,8 @@ import {
   type AutomationRun,
   type AutomationRunStarter,
   type AutomationRunTrigger,
-  type ReadonlyAutomationRun
+  type ReadonlyAutomationRun,
+  type SentAutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
@@ -179,8 +180,9 @@ export function createAutomationRun(
           }
         }
       : {}),
+    ...(automation.bot?.resultsTo ? { resultsTo: automation.bot.resultsTo } : {}),
     ...(startedBy ? { startedBy } : {})
-  }
+  } satisfies SentAutomationRun
   const prev = operations.state.automationRuns
   const next = pruneAutomationRuns([...(prev ?? []), run])
   operations.state.automationRuns = next
