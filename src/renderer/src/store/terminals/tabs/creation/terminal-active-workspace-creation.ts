@@ -8,6 +8,8 @@ import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/w
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
 import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import { resolveTerminalCreatedShell } from './terminal-created-shell'
+import { translate } from '@/i18n/i18n'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -25,6 +27,40 @@ export function createActiveWorkspaceTerminalActions(
   }
 }
 
+function unavailableChatWorkspace(): Error {
+  return new Error(
+    translate('components.native-chat.commandHostUnavailable', 'The chat workspace is unavailable.')
+  )
+}
+
+function terminalEnvironmentForWorkspace(
+  state: ReturnType<AppStoreGet>,
+  worktreeId: string,
+  chat?: { environmentId: string | null }
+): string | null | undefined {
+  const workspaceScope = parseWorkspaceKey(worktreeId)
+  const worktreeRoute =
+    worktreeId === FLOATING_TERMINAL_WORKTREE_ID || workspaceScope?.type === 'folder'
+      ? null
+      : resolveWorktreeOperationRouteResult(state, worktreeId)
+  if (worktreeRoute && worktreeRoute.kind !== 'resolved') {
+    if (chat) {
+      throw unavailableChatWorkspace()
+    }
+    return undefined
+  }
+  const runtimeEnvironmentId =
+    worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+      ? null
+      : worktreeRoute
+        ? worktreeRoute.route.runtimeEnvironmentId
+        : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+  if (chat && chat.environmentId !== runtimeEnvironmentId) {
+    throw unavailableChatWorkspace()
+  }
+  return runtimeEnvironmentId
+}
+
 export async function openNewTerminalTabInWorkspace(
   get: AppStoreGet,
   worktreeId: string,
@@ -33,29 +69,24 @@ export async function openNewTerminalTabInWorkspace(
     split?: TabSplitTarget
     shell?: string
     command?: string
+    chat?: {
+      env: Record<string, string>
+      cwd: string
+      environmentId: string | null
+    }
     /** Told once a terminal opened, so a refused one leaves the caller its command. */
     onOpened?: () => void
   } = {}
 ): Promise<void> {
-  const { split, shell, command, onOpened } = options
+  const { split, shell, command, chat, onOpened } = options
   const state = get()
   if (workspaceMemberReason(state, worktreeId)) {
     return
   }
-  const workspaceScope = parseWorkspaceKey(worktreeId)
-  const worktreeRoute =
-    worktreeId === FLOATING_TERMINAL_WORKTREE_ID || workspaceScope?.type === 'folder'
-      ? null
-      : resolveWorktreeOperationRouteResult(state, worktreeId)
-  if (worktreeRoute && worktreeRoute.kind !== 'resolved') {
+  const runtimeEnvironmentId = terminalEnvironmentForWorkspace(state, worktreeId, chat)
+  if (runtimeEnvironmentId === undefined) {
     return
   }
-  const runtimeEnvironmentId =
-    worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-      ? null
-      : worktreeRoute
-        ? worktreeRoute.route.runtimeEnvironmentId
-        : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   if (runtimeEnvironmentId) {
     const splitGroupId = split
       ? state.createEmptySplitGroup(worktreeId, split.sourceGroupId, split.splitDirection)
@@ -79,7 +110,13 @@ export async function openNewTerminalTabInWorkspace(
           shell,
           ...(command ? { command } : {}),
           activate: true,
-          selectWorktree: !split
+          ...(chat && {
+            env: chat.env,
+            requireSelectedShell: Boolean(shell),
+            cwd: chat.cwd,
+            viewMode: 'terminal'
+          }),
+          selectWorktree: !split && !chat
         },
         { userAct: true }
       )
@@ -95,12 +132,29 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
+  if (
+    chat &&
+    shell &&
+    resolveTerminalCreatedShell(state, worktreeId, shell, undefined, undefined)
+      .createdShellOverride !== shell
+  ) {
+    throw new Error(
+      translate(
+        'components.native-chat.commandShellUnavailable',
+        'This host cannot open the requested shell.'
+      )
+    )
+  }
   const terminal = get().createTab(
     worktreeId,
     groupId,
     shell,
     split || command
-      ? { ...(split ? { split } : {}), ...(command ? { pendingStartup: { command } } : {}) }
+      ? {
+          ...(split ? { split } : {}),
+          ...(chat && { initialCwd: chat.cwd, viewMode: 'terminal' }),
+          ...(command && { pendingStartup: { command, ...(chat && { env: chat.env }) } })
+        }
       : undefined
   )
   // Main-first creation selects and focuses once main's frame draws the tab.

@@ -328,6 +328,7 @@ const CommentMarkdown = React.memo(
                       fadeSettled={!held && index < blocks.length - 1}
                       fadeBase={block.start}
                       authoredCodeFenceSource={trackCodeFences ? block.text : undefined}
+                      settledCodeFence={!growing}
                       {...(held
                         ? {
                             fadeHoldFrom: fadeHold.from - block.start,
