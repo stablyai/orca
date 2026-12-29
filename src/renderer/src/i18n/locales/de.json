@@ -2861,7 +2861,12 @@
       "signInFailedDetail": "Der Browser hat sie trotzdem geöffnet. Dort anmelden, um fortzufahren."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden."
+      "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden.",
+      "viewsBanner": {
+        "title": "Threads kommen bald auf Mobilgeräte",
+        "body": "Arbeitsbereiche und Bots funktionieren schon heute mobil. Threads kommen mit dem nächsten App-Update.",
+        "eta": "Voraussichtlich {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Dein Team hat die Computersteuerung deaktiviert."
