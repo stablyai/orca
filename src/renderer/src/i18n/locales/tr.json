@@ -447,7 +447,23 @@
       "filter": "Filtre",
       "doneThreads": "Tamamlandı olarak işaretlenen ileti dizileri",
       "plainTerminals": "Düz terminaller",
-      "closedThreads": "Kapatılan ileti dizileri"
+      "closedThreads": "Kapatılan ileti dizileri",
+      "intro": {
+        "title": "Her yerden başlatın, İleti dizilerinde izleyin",
+        "body": "Bir görev yazın ve nerede çalışacağını seçin. Yeni İleti dizileri görünümü tüm çalışma alanlarınızdan sohbetlerinizi tek listede gösterir.",
+        "task": "Checkout hatasını düzelt",
+        "workspace": "checkout-fix",
+        "otherTask": "Sepet adedini göster",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "Yeni: İleti dizileri görünümü",
+        "threadsBody": "Tüm sohbetleriniz tek bir listede.",
+        "seeThreads": "İleti dizilerini göster",
+        "backTitle": "İstediğiniz zaman geri dönün",
+        "settingPath": "Ayarlar › Deneysel › Birleşik kenar çubuğu",
+        "close": "Kapat",
+        "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
+        "laterTitle": "İstediğiniz zaman deneyin"
+      }
     }
   },
   "app": {
@@ -37087,7 +37103,30 @@
     "running": "Çalışıyor",
     "fewer": "Daha az göster",
     "showMore": "Daha fazla göster",
-    "moreInHistory": "Oturum Geçmişi'nde {{count}} tane daha"
+    "moreInHistory": "Oturum Geçmişi'nde {{count}} tane daha",
+    "hostPending": "Orca’nın bu sunucuyu doğrulamasını bekleyin, sonra yeniden deneyin.",
+    "snooze": {
+      "until": "Şu zamana kadar ertele",
+      "time": "Saat",
+      "pickLater": "Daha ileri bir zaman seçin",
+      "untilTime": "{{time}} zamanına kadar ertele",
+      "action": "İleti dizisini ertele",
+      "menu": "Ertele",
+      "pick": "Saat seçin…",
+      "forHours_one": "{{count}} saat",
+      "forHours_other": "{{count}} saat",
+      "tomorrow": "Yarın",
+      "nextWeek": "Gelecek hafta",
+      "now": "şimdi",
+      "inMinutes": "{{minutes}} dk içinde",
+      "inHours": "{{hours}} saat içinde",
+      "inDays": "{{days}} gün içinde",
+      "wake": "İleti dizisini uyandır",
+      "woke": "Uyandırıldı",
+      "section": "Ertelenenler",
+      "wokeFrom": "Ertelemeden uyandırıldı",
+      "quarterHour": "15 dakika"
+    }
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",
@@ -37383,7 +37422,11 @@
       "notSent": "{{host}} üzerindeki Orca güncellendi, ancak göreviniz gönderilmedi. Altındaki seçenekleri kontrol edip gönderin."
     },
     "alwaysStartNew": "Her zaman yeni bir çalışma alanında başlansın mı?",
-    "alwaysStartLast": "Her zaman son çalışma alanında başlansın mı?"
+    "alwaysStartLast": "Her zaman son çalışma alanında başlansın mı?",
+    "chooseDraftHost": "Bu taslağı göndermeden önce bir sunucu seçin.",
+    "hostChanged": "Bu sunucu değişti. Göndermeden önce yeniden bir sunucu seçin.",
+    "hostNeedsProject": "Proje gerekli",
+    "hostUnavailable": "Bu sunucu kullanılamıyor. Başka bir sunucu seçin."
   },
   "tabMove": {
     "busy": "Bu sekme hâlâ başlatılıyor. Birazdan yeniden deneyin.",
