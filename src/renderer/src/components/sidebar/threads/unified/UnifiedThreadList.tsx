@@ -59,7 +59,7 @@ const HEADING_HEIGHT_PX = 30
 const LINE_HEIGHT_PX = {
   gap: 8,
   more: 28,
-  pending: 54,
+  pending: 38,
   header: HEADING_HEIGHT_PX,
   workspace: HEADING_HEIGHT_PX
 }
@@ -236,6 +236,7 @@ function Threads({
         return (
           <div className={cn('pb-1', view.threadGroupBy !== 'none' && 'pl-2.5')}>
             <PendingWorktreeRow
+              layout="threads"
               creationId={row.creationId}
               repoName={repoMap.get(row.repoId)?.displayName ?? null}
             />
