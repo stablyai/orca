@@ -39,6 +39,9 @@ export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching'
 
 export type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
 
+/** What every host answers a create whose project asks and that carries no choice; it has no code. */
+export const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'
+
 /** Session-only creation intent, including script checks and compatibility planning retained for Retry. */
 export type WorktreeCreationRequest = {
   repoId: string
@@ -90,6 +93,8 @@ export type WorktreeCreationRequest = {
       artifactUrl: string | null
     }
   }
+  /** What the prepared issue command was made from, to check it again. */
+  issueCommandSource?: NonNullable<WorktreeCreationRequest['hookPreparation']>['issueCommand']
   sparseCheckout?: CreateSparseCheckoutRequest
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number
@@ -373,4 +378,13 @@ export function getCreationProgressLabel(
   return entry.phase === 'creating'
     ? t('auto.lib.pendingWorktreeCreation.creatingWorktree', 'Creating worktree…')
     : t('auto.lib.pendingWorktreeCreation.fetchingBaseBranch', 'Fetching base branch…')
+}
+
+/** The host refused for a missing Run/Skip. */
+export function needsSetupDecision(entry: PendingWorktreeCreation): boolean {
+  return (
+    entry.status === 'error' &&
+    entry.error === SETUP_DECISION_REQUIRED &&
+    !entry.request.ephemeralVmRecipe
+  )
 }

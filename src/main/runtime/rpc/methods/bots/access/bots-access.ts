@@ -20,7 +20,7 @@ export const BOT_ACCESS_METHODS = [
     params: null,
     // From the host's store, so every window's and phone's re-read on botsChanged costs no cloud call.
     handler: async (_params, { runtime }) =>
-      runtime.bots.enabled()
+      runtime.parts.bots.records.enabled()
         ? (runtime.botAccessWatch?.list() ?? listHostAccessRequests(accessHost(runtime)))
         : { ok: true as const, value: [] }
   }),
@@ -53,7 +53,7 @@ export const BOT_ACCESS_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotAccessRedeem,
     handler: async (params, { runtime }) => {
-      runtime.bots.assertEnabled()
+      runtime.parts.bots.records.assertEnabled()
       return redeemHostAccessRequest(accessHost(runtime), params)
     }
   })
