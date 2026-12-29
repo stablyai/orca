@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { WorkspaceSetupSection } from '../setup/WorkspaceSetupSection'
 import { selectWorkspaceSetupCopy } from '../setup/workspace-setup-section-model'
 import {
@@ -76,10 +76,12 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'repoId'
   | 'sparsePresets'
   | 'sparseSelectedPresetId'
+  | 'sparseSelectedPresetName'
   | 'onSparseSelectPreset'
   | 'canUseSparseCheckout'
 > & {
   sparseDraftState?: SparsePresetDraftState
+  ownsSparseSave: (draft: SparsePresetDraft, selected: string | null, savedId?: string) => boolean
   sparseDraft: SparsePresetDraft | null
   onSparseDraftChange: (draft: SparsePresetDraft | null) => void
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
@@ -96,6 +98,7 @@ export function NewWorkspaceComposerAdvancedSection({
   onSetupChoiceRevealed,
   sparseDraftState = 'idle',
   sparseDraft,
+  ownsSparseSave,
   onSparseDraftChange,
   onSparseDraftStateChange,
   smartNameSelection,
@@ -129,6 +132,7 @@ export function NewWorkspaceComposerAdvancedSection({
   repoId,
   sparsePresets,
   sparseSelectedPresetId,
+  sparseSelectedPresetName,
   onSparseSelectPreset,
   canUseSparseCheckout,
   flat = false
@@ -363,15 +367,16 @@ export function NewWorkspaceComposerAdvancedSection({
                               key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
                               repoId={repoId}
                               hostId={selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID}
+                              ownsSparseSave={ownsSparseSave}
                               draft={sparseDraft}
                               onDraftChange={onSparseDraftChange}
                               onDraftStateChange={onSparseDraftStateChange}
                               presets={sparsePresets}
                               selectedPresetId={sparseSelectedPresetId}
+                              selectedPresetName={sparseSelectedPresetName}
                               onSelectPreset={onSparseSelectPreset}
                               disabled={!canUseSparseCheckout}
                               labelId={checkoutLabelId}
-                              compact
                             />
                           </React.Suspense>
                         </div>

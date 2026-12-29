@@ -27,7 +27,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
@@ -80,12 +80,15 @@ export function getBotAgentSetupEdit(
     }
     return { kind: 'clear' }
   }
-  if (agent !== undefined && !isBotAgent(agent)) {
-    const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === agent)
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Bots can't run on ${agent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
-    )
+  if (agent !== undefined) {
+    const rawAgent: string = agent
+    if (!isBotAgent(agent)) {
+      const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === rawAgent)
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Bots can't run on ${rawAgent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
+      )
+    }
   }
   return { kind: 'set', ...(agent ? { agent } : {}), model, effort }
 }
