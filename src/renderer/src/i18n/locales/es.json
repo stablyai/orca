@@ -28205,7 +28205,6 @@
       "notSignedIn": "{{agent}} alcanzó su límite de uso. Tienes que volver a iniciar sesión en tus otras cuentas para que Orca pueda cambiar.",
       "couldNotCheck": "No se pudieron comprobar las otras cuentas de {{agent}}, así que este chat sigue en la cuenta actual.",
       "historyCannotMove": "{{agent}} alcanzó su límite de uso, pero este chat no puede continuar en otra cuenta. Inicia un chat nuevo para usar otra.",
-      "onwardMoved": "{{from}} tiene la sesión cerrada. Se cambió a {{to}}.",
       "onwardStopped": "{{from}} tiene la sesión cerrada y no hay otra cuenta de {{agent}} lista. Inicia sesión en {{from}} para continuar.",
       "staysOnProfile": "Este chat permanece en {{from}}. Los chats nuevos usan {{to}}."
     },
