@@ -178,6 +178,31 @@ describe('mergeDiffCommentMutation', () => {
     expect([merged.body, merged.aiReview?.also]).toEqual(['my words', [c]])
   })
 
+  it('keeps a finding withdrawn on the host out of a writer’s replaced tag', () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const joined = (reviewerId: string) =>
+      ({
+        reviewerId,
+        reviewerLabel: reviewerId,
+        severity: 'nit',
+        title: 'u',
+        body: reviewerId
+      }) as const
+    const base = [note({ aiReview: { ...tag, also: [joined('y'), joined('z')] } })]
+    const host = [note({ aiReview: { ...tag, also: [joined('z')] } })]
+    const requested = [
+      note({ body: 'my words', updatedAt: 5, aiReview: { ...tag, also: [joined('y')] } })
+    ]
+    const [merged] = mergeDiffCommentMutation(base, host, requested)
+    expect([merged.body, merged.aiReview]).toEqual(['my words', tag])
+  })
+
   it('keeps only the host’s rerun of a reviewer a writer’s stale tag still carries', () => {
     const tag: AiReviewNoteTag = {
       runId: 'r',
