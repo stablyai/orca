@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { Image, Pressable, StyleSheet, Text } from 'react-native'
+import { BoundedMap } from '../../../../../src/shared/collections/bounded-map'
 import { ImageFadeIn } from '../../motion/ImageFadeIn'
 import { MobileImageViewer } from '../../../files/media/presentation/MobileImageViewer'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'
@@ -9,6 +10,9 @@ import { pressedStyle } from '../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
 type Size = { width: number; height: number }
+
+// A remounted image starts at its own shape, so the text under it doesn't jump again.
+const knownSizes = new BoundedMap<string, Size>({ maxEntries: 256 })
 
 /** An https image in GitHub text (PR bodies, comments, Tasks), at its authored width or its own,
  *  never wider than the text. Table thumbnails zoom, failed images stay links. */
@@ -27,7 +31,7 @@ export function MobileMarkdownRemoteImage({
   const inTable = useContext(MarkdownTableContext)
   const [expanded, setExpanded] = useState(false)
   const markdownStyles = useThemedStyles(stylesSheet)
-  const [size, setSize] = useState<Size | 'failed' | null>(null)
+  const [size, setSize] = useState<Size | 'failed' | null>(() => knownSizes.get(href) ?? null)
   const [refusedUri, setRefusedUri] = useState<string | null>(null)
   const source = refusedUri === uri ? href : uri
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
@@ -35,8 +39,12 @@ export function MobileMarkdownRemoteImage({
     let live = true
     Image.getSize(
       source,
-      (naturalWidth, naturalHeight) =>
-        live && setSize({ width: naturalWidth, height: naturalHeight }),
+      (width, height) => {
+        knownSizes.set(href, { width, height })
+        if (live) {
+          setSize({ width, height })
+        }
+      },
       () => live && (source === href ? setSize('failed') : setRefusedUri(source))
     )
     return () => {
