@@ -144,5 +144,3 @@ export function useProjectBoardChoices(
     browseGitHubProjects
   }
 }
-
-export type ProjectBoardChoices = ReturnType<typeof useProjectBoardChoices>
