@@ -89,9 +89,9 @@ it('reads the files of a reopened tab again, which nobody watched while it was c
     view: {
       entrySignature: '',
       gitStatusSignature: '',
-      sections: [loadedSection('changed.ts')],
+      sections: [loadedSection('changed.ts'), loadedSection('draft.ts', { dirty: true })],
       sectionHeights: {},
-      loadedIndices: [0]
+      loadedIndices: [0, 1]
     }
   })
   releaseCombinedDiffView(closed)
@@ -99,7 +99,10 @@ it('reads the files of a reopened tab again, which nobody watched while it was c
   const reopened = claimCombinedDiffView('next', 'worktree', scope('next'))
   expect(readCombinedDiffViewMemory('next')).toMatchObject({
     scrollTop: 40,
-    view: { sections: [{ path: 'changed.ts' }], loadedIndices: [] }
+    view: {
+      sections: [{ path: 'changed.ts' }, { path: 'draft.ts', dirty: true, baselineStale: true }],
+      loadedIndices: []
+    }
   })
   releaseCombinedDiffView(reopened)
 })

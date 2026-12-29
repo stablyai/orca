@@ -127,8 +127,14 @@ export function claimCombinedDiffView(
       'claim'
     )
     if (source) {
-      // Nobody reported file changes for a closed tab, so its shown text is read again.
-      const view = source.view && { ...source.view, loadedIndices: [] }
+      // Nobody reported file changes for a closed tab: clean text is read again, a draft's once it is gone.
+      const view = source.view && {
+        ...source.view,
+        sections: source.view.sections.map<DiffSection>((section) =>
+          hasUnsavedEdit(section) ? { ...section, baselineStale: true } : section
+        ),
+        loadedIndices: []
+      }
       writeViewMemory(viewKey, { ...source, view, succession: tag })
     }
   }
