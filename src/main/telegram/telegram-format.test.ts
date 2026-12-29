@@ -9,6 +9,11 @@ import {
 } from './telegram-format'
 
 describe('telegram-format', () => {
+  it('keeps both quoted recursive globs in a search command', () => {
+    const command = 'rg --glob "**/*.ts" --glob "**/*.tsx"'
+    expect(markdownToTelegramHtml(command)).toBe(command)
+  })
+
   it('escapes HTML, formats inline markdown, rejects unsafe URL schemes, and converts tables into phone cards', () => {
     expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
       '&lt;script&gt;&amp;"test"&lt;/script&gt;'
