@@ -28,9 +28,10 @@ import type {
 import { structuredAgentSessionConversationFence } from '../../host/structured-agent-session-provider-child'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../history/agent-session-history-page-bounds'
 import {
+  commandDetailsAvailableEqual,
   commandDetailTupleOf,
   type AgentSessionCommandDetailTuple
-} from '../../../../../shared/agent-session/background-tasks/agent-session-command-details'
+} from '#shared/agent-session/background-tasks/agent-session-command-details'
 import type { StructuredCommandDetailRecord } from '../../observations/structured-agent-session-status-ownership'
 import { eligibleStructuredCommandDetail } from '../../command-details/structured-command-detail-eligibility'
 import type { BackgroundTaskLaneRead } from './agent-session-subscriber-frame-fields'
@@ -82,11 +83,11 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     this.expirations.clear()
   }
 
-  private finishedRuns(
+  private visibleFinishedRuns(
     sessionId: string,
-    all: readonly AgentChildWorkView[]
+    finished: AgentChildWorkView[],
+    retained = false
   ): AgentChildWorkView[] {
-    const finished = finishedChildWork(all)
     const scheduled = this.expirations.get(sessionId)
     if (!finished.length && !scheduled) {
       return finished
@@ -105,8 +106,8 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       return true
     })
 
-    // A quiet chat may never get another record change to refresh the strip.
-    if (scheduled?.at === next) {
+    // Each evicted reader may retain a different subset. Keep the earliest deadline.
+    if (scheduled && (scheduled.at === next || (retained && scheduled.at < next))) {
       return visible
     }
     if (scheduled) {
@@ -117,7 +118,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       const timer = setTimeout(
         () => {
           this.expirations.delete(sessionId)
-          this.publish(sessionId)
+          this.subscribers.republishBackgroundTasks(sessionId)
         },
         Math.min(next - now, FINISHED_AGENT_RETENTION_MS)
       )
@@ -227,8 +228,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     })
   }
 
-  /** With the conversation gone, credited readers still get an availability-only replacement;
-   *  nothing reopens, installs or attaches it. */
+  /** Only expiry wakes uncredited readers after eviction. */
   publish(sessionId: string, creditedOnly = false): void {
     this.subscribers.republishBackgroundTasks(
       sessionId,
@@ -244,9 +244,34 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     }
     const detail = this.commandDetailReader(sessionId)
     return {
-      kind: 'availability',
+      kind: 'retained',
       fence,
-      keep: (tuples) => tuples.filter((tuple) => detail(tuple) !== null)
+      refresh: (state) => {
+        const { commandDetailsAvailable, finishedRuns, lastSendAt, ...rows } = state
+        const kept = commandDetailsAvailable?.filter((tuple) => detail(tuple) !== null)
+        const visible = finishedRuns && this.visibleFinishedRuns(sessionId, finishedRuns, true)
+        if (
+          commandDetailsAvailableEqual(kept, commandDetailsAvailable) &&
+          visible?.length === finishedRuns?.length
+        ) {
+          return state
+        }
+        if (
+          !visible?.length &&
+          !rows.children?.length &&
+          !rows.incomplete &&
+          !rows.workerDock &&
+          !rows.tasks?.length &&
+          !rows.settledTasks?.length
+        ) {
+          return null
+        }
+        return {
+          ...rows,
+          ...(visible?.length ? { finishedRuns: visible, lastSendAt } : {}),
+          ...(kept?.length ? { commandDetailsAvailable: kept } : {})
+        }
+      }
     }
   }
 
@@ -296,7 +321,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     const workerDock = this.deps.readWorkerDockPresence?.(sessionId)
     const all = (session && this.readChildWork(sessionId)) ?? []
     const views = structuredRunningChildWork(all)
-    const finishedRuns = this.finishedRuns(sessionId, all)
+    const finishedRuns = session ? this.visibleFinishedRuns(sessionId, finishedChildWork(all)) : []
     const lastSendAt = this.childWork.lastSendAt?.(sessionId)
     // Untracked work still needs a visible Stop.
     const incomplete = this.childWorkIncomplete(sessionId)

@@ -8,7 +8,6 @@ import type {
   AgentSessionSubscribeEvent
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type { AgentSessionCommandDetailTuple } from '../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
 import { boundedFrames } from '../history/agent-session-bounded-frames'
 import { rememberSubscriberHostWork } from './agent-session-subscriber-live-text'
@@ -39,8 +38,8 @@ export type SubscriberFieldState = {
   ) => AgentSessionBackgroundTaskState | null
   /** The last roster sent carried at least one exact-command tuple. Set only at emission. */
   detailCredit?: boolean
-  /** That roster as sent (projected), kept while it holds credit. */
-  creditedRoster?: AgentSessionBackgroundTaskState
+  /** Keep the projected roster while command credit or finished rows need updates after eviction. */
+  retainedRoster?: AgentSessionBackgroundTaskState
   /** The fence on the frame that carried it. */
   creditedFence?: number
 }
@@ -49,10 +48,9 @@ export type SubscriberFieldState = {
 export type BackgroundTaskLaneRead =
   | { kind: 'roster'; fence: number; state: AgentSessionBackgroundTaskState | null }
   | {
-      kind: 'availability'
+      kind: 'retained'
       fence: number
-      /** Re-checks credited tuples against current authority; never reopens the conversation. */
-      keep: (tuples: readonly AgentSessionCommandDetailTuple[]) => AgentSessionCommandDetailTuple[]
+      refresh: (state: AgentSessionBackgroundTaskState) => AgentSessionBackgroundTaskState | null
     }
 
 export type SubscriberFieldHooks = {
@@ -69,7 +67,7 @@ export type SubscriberFieldHooks = {
   ) => QueuePublication | null | undefined | Promise<QueuePublication | null | undefined>
   /** Read expensive child-derived rosters only when a frame owes them. */
   readBackgroundTasks?: (sessionId: string) => AgentSessionBackgroundTaskState | null
-  /** The fence and roster (or, without a conversation, availability) a lane entry sends. */
+  /** The fence and roster (or, without a conversation, retained rows) a lane entry sends. */
   readBackgroundTaskLane?: (sessionId: string) => BackgroundTaskLaneRead | undefined
 }
 
@@ -199,19 +197,19 @@ function subscriberBackgroundTasks(
     : subscriber.projectBackgroundTasks(state)
 }
 
-/** Credit, the credited roster and its fence move together, only after a roster was sent. */
-function recordDetailCredit(
+/** Only retain rows and grant credit after successful emission. */
+function recordSentRoster(
   subscriber: SubscriberFieldState & { fence: number },
   state: AgentSessionBackgroundTaskState | null,
   fence: number
 ): void {
+  subscriber.retainedRoster =
+    state?.commandDetailsAvailable?.length || state?.finishedRuns?.length ? state : undefined
   if (state?.commandDetailsAvailable?.length) {
-    subscriber.creditedRoster = state
     subscriber.detailCredit = true
     subscriber.creditedFence = fence
     return
   }
-  subscriber.creditedRoster = undefined
   subscriber.detailCredit = false
   subscriber.creditedFence = undefined
 }
@@ -281,7 +279,7 @@ export async function emitSubscriberFrame(
     // The one place credit is set, for every roster-bearing frame kind.
     if (built.backgroundTaskState !== undefined) {
       const fence = event.type !== 'end' ? (event.fence ?? subscriber.fence) : subscriber.fence
-      recordDetailCredit(subscriber, built.backgroundTaskState, fence)
+      recordSentRoster(subscriber, built.backgroundTaskState, fence)
     }
   }
   rememberSubscriberHostWork(subscriber, event)
