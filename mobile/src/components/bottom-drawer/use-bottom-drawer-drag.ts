@@ -81,6 +81,8 @@ export function hideDrawer(
 ): void {
   'worklet'
   if (reducedMotion) {
+    // A page open still running would keep the dim up while the sheet fades.
+    stopDrawerProgress(progress)
     fadeTo(fade, 0, REDUCED_MOTION_FADE_MS, onDone)
     return
   }
