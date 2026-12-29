@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { ThreadCard, ThreadDoneButton } from './ThreadCard'
 import { ThreadMenu } from './ThreadMenu'
 import type { SidebarThread, useThreadHistory } from './thread-history'
@@ -42,6 +43,12 @@ export const ThreadRow = memo(function ThreadRow({
       toast.error(t('threads.doneError', 'Could not save the thread status.'))
     }
   }
+  // Only activity events carry read state, including a running turn.
+  const markable = !done && !thread.saved && (thread.unread || thread.latestEvent !== null)
+  const toggleRead = () =>
+    thread.unread
+      ? appStoreActions.acknowledgeAgents([thread.paneKey], undefined, 'explicit')
+      : appStoreActions.unacknowledgeAgents([thread.paneKey])
   const card = (
     <ThreadCard
       thread={thread}
@@ -69,6 +76,8 @@ export const ThreadRow = memo(function ThreadRow({
     <ThreadMenu
       done={done}
       action={action}
+      unread={thread.unread}
+      onToggleRead={markable ? toggleRead : undefined}
       onToggle={canToggle ? toggleDone : undefined}
       disabled={deleteDisabled}
       onDelete={() => void deleteThread(thread)}

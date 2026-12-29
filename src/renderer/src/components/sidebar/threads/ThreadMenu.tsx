@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Check, RotateCcw, Trash2 } from 'lucide-react'
+import { Bell, BellOff, Check, RotateCcw, Trash2 } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -14,6 +14,8 @@ export function ThreadMenu({
   children,
   done,
   action,
+  unread,
+  onToggleRead,
   onToggle,
   onDelete
 }: {
@@ -21,6 +23,8 @@ export function ThreadMenu({
   children: ReactNode
   done: boolean
   action: string
+  unread?: boolean
+  onToggleRead?: () => void
   onToggle?: () => void
   onDelete: () => void
 }) {
@@ -32,15 +36,21 @@ export function ThreadMenu({
         <div>{children}</div>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        {onToggle && (
-          <>
-            <ContextMenuItem onSelect={onToggle}>
-              <Icon />
-              {action}
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-          </>
+        {onToggleRead && (
+          <ContextMenuItem onSelect={onToggleRead}>
+            {unread ? <BellOff /> : <Bell />}
+            {unread
+              ? t('threads.markRead', 'Mark as read')
+              : t('threads.markUnread', 'Mark as unread')}
+          </ContextMenuItem>
         )}
+        {onToggle && (
+          <ContextMenuItem onSelect={onToggle}>
+            <Icon />
+            {action}
+          </ContextMenuItem>
+        )}
+        {(onToggleRead || onToggle) && <ContextMenuSeparator />}
         <ContextMenuItem disabled={disabled} variant="destructive" onSelect={onDelete}>
           <Trash2 />
           {t('threads.delete', 'Delete thread')}
