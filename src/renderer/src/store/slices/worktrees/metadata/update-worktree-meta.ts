@@ -141,6 +141,15 @@ export function createUpdateWorktreeMeta(
       if (shouldApply && !didApply) {
         return { ok: true }
       }
+    } else if (mutation.workspaceStatus !== undefined && 'manualOrder' in mutation) {
+      // Apply the rank once, like a standalone reorder. A later drag can supersede it before status saves.
+      set((s) =>
+        buildWorktreeMetaStateUpdate(s, {
+          worktreeId,
+          executionHostId,
+          updates: { manualOrder: mutation.manualOrder }
+        })
+      )
     }
     if (hasHostedReviewLinkUpdates(plan.updates)) {
       bumpHostedReviewLinkMutationGeneration(worktreeId, worktree)
@@ -173,6 +182,7 @@ export function createUpdateWorktreeMeta(
           worktree?.identity?.key
         )
         if (mutation.workspaceStatus !== undefined) {
+          delete plan.updates.manualOrder
           Object.assign(plan.updates, confirmedStatus(saved, worktree, mutation.workspaceStatus))
         }
       }

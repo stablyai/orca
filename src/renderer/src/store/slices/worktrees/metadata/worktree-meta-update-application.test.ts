@@ -88,6 +88,38 @@ it('adopts the owner revision after another window writes and ignores an older a
   }
 })
 
+it('keeps a later reorder back to the original rank when a drop is acknowledged', async () => {
+  const store = createTestStore()
+  const row = makeWorktree({
+    id: 'repo1::/tmp/wt',
+    repoId: 'repo1',
+    hostId: 'local',
+    workspaceStatus: 'todo',
+    manualOrder: 200
+  })
+  seedStore(store, { worktreesByRepo: { repo1: [row] } })
+  const drop = Promise.withResolvers<Worktree>()
+  const updateMeta = vi.fn().mockReturnValueOnce(drop.promise).mockResolvedValueOnce(row)
+  vi.stubGlobal('window', { api: { worktrees: { updateMeta } } })
+  try {
+    const { updateWorktreeMeta, updateWorktreesMeta, getKnownWorktreeById } = store.getState()
+    const changes = { workspaceStatus: 'completed', manualOrder: 100 }
+    const target = { worktreeId: row.id, executionHostId: 'local' } as const
+    const saving = updateWorktreeMeta(row.id, changes, target)
+    await updateWorktreesMeta([{ ...target, updates: { manualOrder: 200 } }])
+    expect(getKnownWorktreeById(row.id, 'local')?.workspaceStatus).toBe('todo')
+    drop.resolve({ ...row, ...changes, workspaceStatusRevision: 1 })
+    await saving
+    expect(getKnownWorktreeById(row.id, 'local')).toMatchObject({
+      workspaceStatus: 'completed',
+      workspaceStatusRevision: 1,
+      manualOrder: 200
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 describe('applyWorktreeUpdates & applyDetectedWorktreeUpdates', () => {
   it('applies a batch in order, to the matching host copy only, and keeps untouched repos', () => {
     const local = makeWorktree({ manualOrder: 1 })

@@ -144,7 +144,8 @@ function mergeFetchedFolderWorkspacesForHost({
     const index = fetchedIndices.get(getFolderWorkspaceHostIdentity(workspace, resolveHostId))
     if (
       index !== undefined &&
-      (workspace.connectionResolved !== false || fetched[index].connectionResolved === false) &&
+      workspace.connectionResolved !== false &&
+      fetched[index].connectionResolved !== false &&
       workspace.createdAt === fetched[index].createdAt &&
       (workspace.workspaceStatusRevision ?? 0) > (fetched[index].workspaceStatusRevision ?? 0)
     ) {

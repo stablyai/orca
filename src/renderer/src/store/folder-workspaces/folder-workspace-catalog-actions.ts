@@ -106,7 +106,8 @@ async function publishPairedFolders(
     current.projectGroups.some((group) => group.executionHostId === hostId) ||
     new Set(folderWorkspaces.map((row) => row.id)).size !== folderWorkspaces.length
   ) {
-    return (await groups).ok && applyCatalog(catalog, fence)
+    await groups
+    return applyCatalog(catalog, fence)
   }
   const applied = applyCatalog(catalog, fence)
   if (applied && (await groups).ok && isHostCatalogFenceCurrent(get, fence)) {

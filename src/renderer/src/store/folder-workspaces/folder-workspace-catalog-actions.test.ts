@@ -526,6 +526,36 @@ it('settles a read that a newer read fenced out only once the newer rows are in 
   await refreshing
 })
 
+it('publishes folders after a failed group refresh without borrowing the cached host', async () => {
+  const host = 'runtime:env-remote'
+  const home = makeFolderWorkspace({ connectionId: null, connectionResolved: true })
+  const previous = makeFolderWorkspace({
+    connectionId: 'box',
+    executionHostId: host,
+    workspaceStatusRevision: 4
+  })
+  useAppStore.setState({
+    projectGroups: [makeGroup({ executionHostId: host, connectionId: 'box' })],
+    folderWorkspaces: [previous, { ...previous, id: 'legacy' }]
+  })
+  const folders = [home, makeFolderWorkspace({ id: 'legacy', workspaceStatus: 'todo' })]
+  callRuntimeRpcMock.mockImplementation(async (_target, method) => {
+    if (method === 'projectGroup.list') {
+      throw new Error('groups offline')
+    }
+    return { folderWorkspaces: folders }
+  })
+  const { fetchFolderWorkspaces, getKnownWorktreeById } = useAppStore.getState()
+  await expect(
+    fetchFolderWorkspaces({ ...SERVER, withGroups: true, requireAuthoritative: true })
+  ).rejects.toThrow('Could not confirm the folder workspace catalog')
+  expect(getKnownWorktreeById('folder:folder-1', host)?.pairedFolderHostId).toBe('local')
+  expect(getKnownWorktreeById('folder:legacy', host)).toMatchObject({
+    pairedFolderHostId: null,
+    workspaceStatus: 'todo'
+  })
+})
+
 it('keeps a folder created while paired project groups are still loading', async () => {
   const groupsRead = deferred<{ groups: ProjectGroup[] }>()
   const foldersRead = deferred<Answer>()
