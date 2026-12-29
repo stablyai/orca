@@ -12,6 +12,15 @@ import { projectHostCountLabel } from '../../host-picker/project-host-count-labe
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { TaskProjectPickerGroup } from '../../../../../shared/work-items/task-repo-selection'
 import {
+  getSelectedTaskRepoOrganization,
+  getTaskRepoOrganizations,
+  type TaskRepoOrganization
+} from '#shared/work-items/task-repo-organizations'
+import {
+  searchTaskOrganizations,
+  TaskProjectOrganizationSection
+} from './task-project-organization-section'
+import {
   getSelectedTaskProjectSource,
   hasMultipleTaskProjectHosts,
   hasMultipleTaskProjectHostsInGroup,
@@ -38,6 +47,7 @@ type TaskProjectSourceComboboxProps = {
 function renderTriggerLabel(
   groups: readonly TaskProjectPickerGroup[],
   selected: ReadonlySet<string>,
+  selectedOrganization: TaskRepoOrganization | null,
   t: Translate = translate
 ): React.JSX.Element {
   if (groups.length === 0) {
@@ -54,6 +64,9 @@ function renderTriggerLabel(
         {t('auto.components.task.project.source.combobox.allProjects', 'All projects')}
       </span>
     )
+  }
+  if (selectedOrganization && selectedProjectGroups.length > 1) {
+    return <span className="min-w-0 truncate">{selectedOrganization.label}</span>
   }
   const [first, second, ...rest] = selectedProjectGroups
   return (
@@ -135,6 +148,13 @@ export default function TaskProjectSourceCombobox({
     }
     return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
   }, [groups, query])
+  // Each group's repo is the checkout already chosen for that project, so picking keeps it.
+  const organizations = useMemo(
+    () => getTaskRepoOrganizations(groups.map((group) => group.repo)),
+    [groups]
+  )
+  const selectedOrganization = getSelectedTaskRepoOrganization(organizations, selected)
+  const filteredOrganizations = searchTaskOrganizations(organizations, query)
   const showHostLabels = useMemo(() => hasMultipleTaskProjectHosts(groups), [groups])
   const allSelected =
     groups.length > 0 && selectedTaskProjectGroups(groups, selected).length === groups.length
@@ -229,6 +249,14 @@ export default function TaskProjectSourceCombobox({
     onSelectAll()
   }, [allSelected, groups, onChange, onSelectAll])
 
+  const toggleOrganization = (organization: TaskRepoOrganization): void => {
+    if (organization.key === selectedOrganization?.key) {
+      onSelectAll()
+      return
+    }
+    onChange(new Set(organization.repos.map((repo) => repo.id)))
+  }
+
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
@@ -240,7 +268,7 @@ export default function TaskProjectSourceCombobox({
           aria-label={projectsLabel}
           className={cn('h-8 w-full justify-between px-3 text-xs font-normal', triggerClassName)}
         >
-          {renderTriggerLabel(groups, selected, t)}
+          {renderTriggerLabel(groups, selected, selectedOrganization, t)}
           <ChevronsUpDown className="size-3.5 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -279,7 +307,7 @@ export default function TaskProjectSourceCombobox({
             </button>
           </div>
           <CommandList>
-            {filteredGroups.length === 0 ? (
+            {filteredGroups.length === 0 && filteredOrganizations.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-muted-foreground">
                 {t(
                   'auto.components.task.project.source.combobox.noMatches',
@@ -287,6 +315,11 @@ export default function TaskProjectSourceCombobox({
                 )}
               </div>
             ) : null}
+            <TaskProjectOrganizationSection
+              organizations={filteredOrganizations}
+              selectedKey={selectedOrganization?.key}
+              onToggle={toggleOrganization}
+            />
             {filteredGroups.map((group) => {
               const selectedProject = isTaskProjectGroupSelected(group, selected)
               const selectedSource = getSelectedTaskProjectSource(group, selected)

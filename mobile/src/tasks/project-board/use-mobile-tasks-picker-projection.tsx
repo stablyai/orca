@@ -1,3 +1,7 @@
+import {
+  getSelectedTaskRepoOrganization,
+  getTaskRepoOrganizations
+} from '../../../../src/shared/work-items/task-repo-organizations'
 import type { DetailCommentRenderersModel } from '../item-detail/use-mobile-tasks-detail-comment-renderers'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import { View } from 'react-native'
@@ -153,13 +157,17 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
             : githubIssueSourceRows[0]!.sources.upstreamCandidate
         )
       : sourceCountLabel(githubIssueSourceRows.length, t)
+  const selectedOrganization = useMemo(
+    () => getSelectedTaskRepoOrganization(getTaskRepoOrganizations(hostedRepos), effectiveRepoIds),
+    [effectiveRepoIds, hostedRepos]
+  )
   const repoPickerLabel =
     // Count what was ticked: reads drop a ticked twin, but the picker still shows it.
     effectiveRepoIds.size === 0 || effectiveRepoIds.size === hostedRepos.length
       ? t('tasks.pickerProjection.allRepos', 'All repos')
       : effectiveRepoIds.size === 1 && selectedHostedRepos[0]
         ? selectedHostedRepos[0].displayName
-        : repoCountLabel(effectiveRepoIds.size, t)
+        : (selectedOrganization?.label ?? repoCountLabel(effectiveRepoIds.size, t))
   const displayedEntries = useMemo<TaskListEntry[]>(() => {
     if (tasksView === 'board') {
       return []

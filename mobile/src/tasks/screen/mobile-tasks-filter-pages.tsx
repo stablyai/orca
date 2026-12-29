@@ -17,6 +17,10 @@ import {
   sortOptions
 } from '../task-list/mobile-tasks-options'
 import {
+  getSelectedTaskRepoOrganization,
+  getTaskRepoOrganizations
+} from '../../../../src/shared/work-items/task-repo-organizations'
+import {
   repositoryCount,
   getTaskRepoDetail
 } from '../repositories/mobile-tasks-repository-presentation'
@@ -133,32 +137,49 @@ function ReposPage({ model }: { model: ConnectionPresentationModel }) {
   const t = useMobileTranslation()
   const { hostedRepos, effectiveRepoIds, repoHostLabels } = model
   const all = effectiveRepoIds.size === 0 || effectiveRepoIds.size === hostedRepos.length
+  const organizations = getTaskRepoOrganizations(hostedRepos)
+  const selectedOrganization = getSelectedTaskRepoOrganization(organizations, effectiveRepoIds)
+  const select = (selection: Set<string>) => {
+    model.setSelectedRepoIds(selection)
+    model.persistRepoSelection(selection, hostedRepos)
+  }
+  const allRow = {
+    key: ALL_KEY,
+    title: t('tasks.providerPickers.allRepositories', 'All repositories'),
+    subtitle: repositoryCount(hostedRepos.length, t),
+    checked: all
+  }
+  const repoRows = hostedRepos.map((repo) => ({
+    key: repo.id,
+    title: repo.displayName,
+    subtitle: getTaskRepoDetail(repo, repoHostLabels),
+    checked: !all && effectiveRepoIds.has(repo.id)
+  }))
+  const toggleRepo = (key: string) =>
+    key === ALL_KEY ? select(new Set()) : model.toggleRepoSelection(key)
+  if (organizations.length === 0) {
+    return <CheckRows rows={[allRow, ...repoRows]} onToggle={toggleRepo} />
+  }
   return (
-    <CheckRows
-      rows={[
-        {
-          key: ALL_KEY,
-          title: t('tasks.providerPickers.allRepositories', 'All repositories'),
-          subtitle: repositoryCount(hostedRepos.length, t),
-          checked: all
-        },
-        ...hostedRepos.map((repo) => ({
-          key: repo.id,
-          title: repo.displayName,
-          subtitle: getTaskRepoDetail(repo, repoHostLabels),
-          checked: !all && effectiveRepoIds.has(repo.id)
-        }))
-      ]}
-      onToggle={(key) => {
-        if (key !== ALL_KEY) {
-          model.toggleRepoSelection(key)
-          return
-        }
-        const allSelection = new Set<string>()
-        model.setSelectedRepoIds(allSelection)
-        model.persistRepoSelection(allSelection, hostedRepos)
-      }}
-    />
+    <>
+      <CheckRows rows={[allRow]} onToggle={toggleRepo} />
+      <SectionHeader title={t('tasks.filterSheet.organizations', 'Organizations')} />
+      <CheckRows
+        rows={organizations.map(({ key, label, repos }) => ({
+          key,
+          title: label,
+          subtitle: repositoryCount(repos.length, t),
+          checked: key === selectedOrganization?.key
+        }))}
+        onToggle={(key) => {
+          const picked = organizations.find((organization) => organization.key === key)
+          const clear = !picked || key === selectedOrganization?.key
+          select(new Set(clear ? [] : picked.repos.map((repo) => repo.id)))
+        }}
+      />
+      <SectionHeader title={t('tasks.filterSheet.repositories', 'Repositories')} />
+      <CheckRows rows={repoRows} onToggle={toggleRepo} />
+    </>
   )
 }
 

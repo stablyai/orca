@@ -6671,6 +6671,7 @@
       "teams": "Teams",
       "site": "Site",
       "backToFilter": "Back to Filter",
+      "organizations": "Organizations",
       "gitlabInbox": "Inbox source",
       "gitlabInboxDefault": "Default checkout",
       "gitlabInboxScope": "All todos for the selected account",

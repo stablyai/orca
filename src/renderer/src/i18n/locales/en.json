@@ -22266,6 +22266,7 @@
               "searchProjects": "Search projects...",
               "noMatches": "No projects match your search.",
               "chooseSource": "Choose task source",
+              "organizations": "Organizations",
               "hostCount_other": "{{count}} hosts",
               "hostCount_one": "{{count}} host",
               "hostCount": "{{value0}} hosts"
