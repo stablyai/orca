@@ -71,7 +71,7 @@ import { appWindowList } from '../window/window-list/app-window-list-coordinator
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import { createBackendJiraImageReader } from '../jira/attachments/backend-image-reader'
 import { applyElectronProxySettings } from '../network/proxy-settings'
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { startBackendDesktop } from './desktop-start-shared'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
@@ -135,8 +135,7 @@ export async function initializeBackendOwnedMainProcessReady(
     app.dock?.setBadge('')
   }
   updateGpuAccelerationAboutPanel()
-  const profile = ensureActiveOrcaProfile()
-  state.activeOrcaProfile = profile
+  const profile = await startBackendDesktop(canonicalUserDataPath)
   await Promise.all([
     startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile),
     initializeBrowserClientHostId(profile.profileDirectory)
