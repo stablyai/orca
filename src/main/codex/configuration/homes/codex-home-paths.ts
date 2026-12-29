@@ -213,8 +213,9 @@ function linkSystemCodexResource(
       )
       return
     } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-        // Another launch is setting this up; clearing it could reach the folder it is linking to.
+      const exists = error instanceof Error && 'code' in error && error.code === 'EEXIST'
+      if (exists && entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
+        // Another launch is setting this folder up; clearing it could reach the one it is linking to.
         return
       }
       symlinkError = error
