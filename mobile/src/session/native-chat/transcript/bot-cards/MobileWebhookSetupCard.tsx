@@ -45,6 +45,8 @@ type Hook = {
 // Hooks whose URL was copied here this session, so Copied survives the row scrolling away.
 const copiedHooks = new Set<string>()
 
+const holdTimerReads = (): Promise<void> => new Promise(() => {})
+
 export function MobileWebhookSetupCard({
   hookId,
   name,
@@ -119,6 +121,7 @@ export function MobileWebhookSetupCard({
             if (current && ticket === asked) {
               setReadFailed(true)
             }
+            return gone ? holdTimerReads() : undefined
           }
         )
     }
