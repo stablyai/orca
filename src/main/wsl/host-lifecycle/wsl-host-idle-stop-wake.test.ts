@@ -75,6 +75,23 @@ describe('waking a WSL host Orca stopped idle', () => {
     expect(isWslHostIdleStopped(ENVIRONMENT_ID)).toBe(false)
   })
 
+  it("tells a call that only joined a failed wake that the host is still idle, not the wake's error", async () => {
+    noteWslHostIdleStop(ENVIRONMENT_ID)
+    withWslHostIdleStop(DISTRO, null, { state: 'idle', terminals: 'unverifiable' })
+    const connects = { count: 0 }
+    const boot = Promise.withResolvers<void>()
+    const port = portFor(connects, boot.promise)
+    const click = ensureWslHostForRuntimeCall(ENVIRONMENT_ID, port({ wake: true }))
+    await vi.waitFor(() => expect(connects.count).toBe(1))
+    const joined = ensureWslHostForRuntimeCall(ENVIRONMENT_ID, port({}))
+
+    boot.reject(new Error('distro start failed'))
+    const [clicked, waited] = await Promise.allSettled([click, joined])
+    expect(clicked).toMatchObject({ reason: { code: 'remote_runtime_unavailable' } })
+    expect(waited).toMatchObject({ reason: { code: 'runtime_idle_stopped' } })
+    expect(connects.count).toBe(1)
+  })
+
   it('never boots for a call without the user behind it', async () => {
     noteWslHostIdleStop(ENVIRONMENT_ID)
     const connects = { count: 0 }
