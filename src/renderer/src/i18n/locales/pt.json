@@ -26656,6 +26656,10 @@
       },
       "workerDock": {
         "commandOutputPending": "Ainda sem saída.",
+        "copyFailed": "Não foi possível copiar",
+        "loadingCommand": "Carregando comando",
+        "output": "Saída",
+        "preview": "Prévia",
         "notNow": "Agora não",
         "retry": "Tentar novamente",
         "dismiss": "Dispensar",
@@ -26740,6 +26744,7 @@
         "elsewhereSpoken_many": "{{count}} workers em execução em outros chats",
         "otherChats": "Outros chats",
         "untitledChat": "Chat sem título",
+        "commandUnavailable": "Comando indisponível",
         "copyCommand": "Copiar comando",
         "subagentResultUnavailable": "Resultado do subagente indisponível",
         "subagentsRegion": "Subagentes",
@@ -27624,6 +27629,7 @@
         "bareGitHubReferencesSearchPreview": "pré-visualização"
       },
       "voice": {
+        "setupFailed": "Não foi possível configurar o ditado.",
         "dictationLanguage": {
           "unsupported": "{{model}} não suporta {{language}}, por isso detecta o idioma sozinho.",
           "auto": "Detectar automaticamente",
@@ -27830,7 +27836,8 @@
         "localOnlyNotice": "Configurações de compatibilidade valem apenas para este computador. {{host}} mantém suas próprias configurações."
       },
       "repositoryHooks": {
-        "availableEnvVars": "Variáveis de ambiente disponíveis"
+        "availableEnvVars": "Variáveis de ambiente disponíveis",
+        "saveFailed": "As configurações de hook de {{name}} podem não ter sido salvas. Verifique-as e tente novamente."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Aprovar",
@@ -29990,6 +29997,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Aguardando a conclusão da atualização da CLI do agente local"
+    },
     "releaseNotReady": {
       "title": "Ainda sem atualização"
     },
@@ -34912,6 +34922,7 @@
       "hostNeedsUpdate": "Seu Orca precisa de uma atualização antes que {{bot}} possa fazer isso.",
       "errors": {
         "notFound": "Este webhook foi excluído.",
+        "goneOrNotShared": "Este webhook foi excluído ou não foi compartilhado com você.",
         "unavailable": "Webhooks não estão disponíveis no momento.",
         "signedOut": "Pausado enquanto desconectado do Orca."
       },
@@ -36577,6 +36588,11 @@
       "installTooltip": "Download único · {{size}} MB",
       "downloading": "Configurando o ditado",
       "downloadingTooltip": "{{done}} de {{size}} MB",
+      "english": "Inglês",
+      "european": "25 idiomas europeus",
+      "cjk": "CJK + inglês",
+      "allLanguages": "Todos os ~100 idiomas",
+      "advanced": "Configurações → Voz · Nuvem e avançado",
       "ready": "O ditado está pronto. Pressione <kbd></kbd>",
       "readyNoShortcut": "O ditado está pronto.",
       "failed": "O download parou. Verifique sua conexão.",
@@ -38000,6 +38016,46 @@
     "showClosedIssues": "Mostrar issues fechadas",
     "showClosedPullRequests": "Mostrar mesclados e fechados",
     "noTypedSources": "Nenhuma issue ou pull request ainda",
+    "hostUpdate": {
+      "updateAndSend": "Atualizar e enviar",
+      "updateAndStart": "Atualizar e iniciar",
+      "retry": "Tentar atualização novamente",
+      "gettingReady": "Preparando",
+      "restarting": "Reiniciando",
+      "updating": "Atualizando",
+      "updatingProgress": "Atualizando {{percent}}%",
+      "stepDownload": "Em {{host}}, abra {{url}}",
+      "stepInstall": "Instale o Orca sobre a versão antiga",
+      "stepOpen": "Abra o Orca novamente",
+      "hostRestarting": "Reiniciando o Orca em {{host}}",
+      "hostUpdating": "Atualizando o Orca em {{host}}",
+      "checking": "Verificando atualizações para {{host}}…",
+      "checkFailed": "Não foi possível verificar atualizações para {{host}}",
+      "failed": "Não foi possível atualizar o Orca em {{host}}",
+      "chat": "Abre em um terminal em {{host}}",
+      "tooOld": "O Orca em {{host}} está muito desatualizado",
+      "dontSend": "Não enviar",
+      "sendsAfter": "Fique aqui para enviar quando {{host}} voltar",
+      "review": "Atualizar…",
+      "firstDisconnects_one": "Pode desconectar {{count}} terminal em {{host}}",
+      "firstDisconnects_many": "Pode desconectar {{count}} terminais em {{host}}",
+      "firstDisconnects_other": "Pode desconectar {{count}} terminais em {{host}}",
+      "first": "Atualiza o Orca em {{host}} primeiro",
+      "updateForChat": "Atualizar para conversar",
+      "update": "Atualizar",
+      "byHand": "Atualizar manualmente",
+      "details": "Detalhes",
+      "showSteps": "Mostrar etapas",
+      "title": "Atualizar o Orca em {{host}}",
+      "disconnects_one": "O Orca reinicia lá, o que pode desconectar {{count}} terminal aberto por um momento.",
+      "disconnects_many": "O Orca reinicia lá, o que pode desconectar {{count}} terminais abertos por um momento.",
+      "disconnects_other": "O Orca reinicia lá, o que pode desconectar {{count}} terminais abertos por um momento.",
+      "updateAnyway": "Atualizar mesmo assim",
+      "copyFailed": "Não foi possível copiar as etapas.",
+      "copied": "Copiado",
+      "copySteps": "Copiar etapas",
+      "notSent": "O Orca em {{host}} foi atualizado, mas sua tarefa não foi enviada. Verifique as opções abaixo da tarefa e envie-a."
+    },
     "alwaysStartNew": "Sempre começar em um novo espaço de trabalho?",
     "alwaysStartLast": "Sempre começar no último espaço de trabalho?"
   },
