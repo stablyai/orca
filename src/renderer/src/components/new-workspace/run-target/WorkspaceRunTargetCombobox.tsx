@@ -124,7 +124,7 @@ export default function WorkspaceRunTargetCombobox({
     }
   })
   if (newContainer) {
-    const needs = t('containerHost.needsGitRepo', 'Needs a single git repo')
+    const needs = t('containerHost.needsProject', 'Pick another project')
     options.push({
       id: 'new-container',
       hostId: LOCAL_EXECUTION_HOST_ID,

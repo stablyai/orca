@@ -41,6 +41,7 @@ import {
   RepositoryFormatterSection,
   getRepositoryFormatterSearchEntry
 } from './RepositoryFormatterSection'
+import { isHomeProject } from '@/runtime/hosts/container/move-project-to-container'
 import { useContainerHostsAvailable } from '@/runtime/hosts/container/use-container-hosts-available'
 import { appStoreActions } from '@/store/actions'
 
@@ -111,7 +112,7 @@ export function RepositoryPane({
   const canRunInContainer =
     containerHostsAvailable &&
     project !== null &&
-    !isFolder &&
+    !isHomeProject(repo) &&
     selectedHostId === LOCAL_EXECUTION_HOST_ID
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const settings = useAppStoreKey('settings')

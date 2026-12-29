@@ -7,6 +7,13 @@ import {
   toRuntimeExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { ProjectHostSetup } from '#shared/project/project-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+
+/** shortcut: only the icon marks Home, add a saved mark when another folder needs the House icon. */
+export function isHomeProject(repo: Pick<Repo, 'kind' | 'repoIcon'>): boolean {
+  return isFolderRepo(repo) && repo.repoIcon?.type === 'lucide' && repo.repoIcon.name === 'House'
+}
 
 export function localProjectSetups(
   setups: readonly ProjectHostSetup[],
@@ -51,12 +58,13 @@ async function moveProject(projectId: string): Promise<string> {
   const hostId = toRuntimeExecutionHostId(created.environmentId)
   const setups = localProjectSetups(useAppStore.getState().projectHostSetups, projectId)
   let repoId = ''
+  const addedIds = new Map<string, string>()
   try {
     await refreshServers()
-    for (const { setupId, path } of created.repos) {
+    for (const { setupId, path, kind } of created.repos) {
       const setup = setups.find((entry) => entry.id === setupId)
       // Not linked to the project id: without a GitHub remote, each host has its own id.
-      const added = await useAppStore.getState().addRepoPath(path, 'git', {
+      const added = await useAppStore.getState().addRepoPath(path, kind, {
         runtimeEnvironmentId: created.environmentId,
         displayName: setup?.displayName
       })
@@ -69,14 +77,29 @@ async function moveProject(projectId: string): Promise<string> {
           { hostId }
         ))
       if (!updated) {
-        throw new Error(
-          translate('containerHost.addFailed', 'Orca could not add {{path}} to the container.', {
-            path
-          })
-        )
+        throw addFailed(path)
       }
       await useAppStore.getState().fetchWorktrees(added.id, { executionHostId: hostId })
       repoId = added.id
+      if (setup) {
+        addedIds.set(setup.repoId, added.id)
+      }
+    }
+    if (created.members.length > 0) {
+      const project = useAppStore
+        .getState()
+        .projectHostSetups.find((entry) => entry.repoId === repoId && entry.hostId === hostId)
+      const members = created.members.map(({ repoId: localId = '', ...member }) => ({
+        ...member,
+        // The server does not know a repo that is also a project of its own on this Mac.
+        ...(addedIds.has(localId) ? { repoId: addedIds.get(localId) } : { sourceHostId: hostId })
+      }))
+      if (
+        !project ||
+        !(await useAppStore.getState().updateProject(project.projectId, { members }, hostId))
+      ) {
+        throw addFailed(created.members.map((member) => member.displayName).join(', '))
+      }
     }
     // The first start takes minutes, so a terminal can be open again.
     if (projectHasOpenTerminals(useAppStore.getState(), projectId)) {
@@ -106,6 +129,12 @@ async function moveProject(projectId: string): Promise<string> {
     )
   }
   return repoId
+}
+
+function addFailed(path: string): Error {
+  return new Error(
+    translate('containerHost.addFailed', 'Orca could not add {{path}} to the container.', { path })
+  )
 }
 
 async function refreshServers(): Promise<void> {

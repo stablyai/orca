@@ -10,7 +10,7 @@ import {
   addEnvironmentFromPairingCode,
   removeEnvironment
 } from '#shared/remote-runtime/host-store/runtime-environment-store'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { parseOrcadReadinessOutput } from '../managed-server/install/orcad-remote-launch'
 import { tunneledOrcadPairingCode } from '../managed-server/lifecycle/orcad-tunneled-pairing'
@@ -23,7 +23,7 @@ import {
   type ContainerHostRecord
 } from './container-host-store'
 import { ensureContainerImage } from './container-image'
-import { readGitAuthor, readProjectFolders } from './container-project-folders'
+import { readGitAuthor, readMembers, readProjectFolders } from './container-project-folders'
 import { CONTAINER_READY_FILE, containerRunArgs, projectMounts } from './container-run-args'
 import { readContainerServer } from './container-server'
 import {
@@ -54,16 +54,16 @@ function userData(): string {
   return getAppEnvironment().getPath('userData')
 }
 
-/** Starts a container for the git repos that the project has on this Mac, and saves its server. */
+/** Starts a container for the repos and folders that the project has on this Mac, and saves its server. */
 export function createContainerHost(
-  store: Pick<Store, 'getProjects' | 'getProjectHostSetups' | 'getSettings'>,
+  store: Pick<Store, 'getProjects' | 'getProjectHostSetups' | 'getRepos' | 'getSettings'>,
   projectId: string
 ): Promise<ContainerHostCreateResult> {
   return once(creating, projectId, () => create(store, projectId))
 }
 
 async function create(
-  store: Pick<Store, 'getProjects' | 'getProjectHostSetups' | 'getSettings'>,
+  store: Pick<Store, 'getProjects' | 'getProjectHostSetups' | 'getRepos' | 'getSettings'>,
   projectId: string
 ): Promise<ContainerHostCreateResult> {
   if (!(await containerHostsAvailable())) {
@@ -76,16 +76,15 @@ async function create(
   if (!project || setups.length === 0) {
     throw new Error('This project has no repos on this Mac.')
   }
-  if (project.members && project.members.length > 1) {
-    throw new Error('A project with more than one repository or folder cannot run in a container.')
-  }
-  const folder = setups.find(isFolderRepo)
-  if (folder) {
-    throw new Error(`Only git repos can run in a container. ${folder.path} is a plain folder.`)
-  }
   const repos = await Promise.all(
-    setups.map(async (setup) => ({ setupId: setup.id, path: await realpath(setup.path) }))
+    setups.map(async (setup) => ({
+      setupId: setup.id,
+      path: await realpath(setup.path),
+      kind: getRepoKind(setup)
+    }))
   )
+  const members = await readMembers(store, project)
+  const folders = [...repos, ...members.map(({ sourcePath, kind }) => ({ path: sourcePath, kind }))]
   // A project id can change when the user adds the repo again; the path finds the old volume.
   // Another Orca profile gets its own container.
   const id = createHash('sha256').update(`${userData()}\0${repos[0].path}`).digest('hex')
@@ -101,11 +100,11 @@ async function create(
     containerName,
     port: await freePort(),
     projectFolders: projectMounts(
-      [...(await readProjectFolders(repos.map((repo) => repo.path))), worktreeFolder],
+      [...(await readProjectFolders(folders)), worktreeFolder],
       homedir()
     ),
     worktreeFolder,
-    gitConfig: await readGitAuthor(repos[0].path),
+    gitConfig: await readGitAuthor((folders.find(({ kind }) => kind === 'git') ?? repos[0]).path),
     build: ''
   }
   await ensureContainerService()
@@ -119,7 +118,7 @@ async function create(
     })
     environmentId = environment.id
     await saveContainerHost(userData(), { ...record, environmentId, build })
-    return { environmentId, worktreeFolder, repos }
+    return { environmentId, worktreeFolder, repos, members }
   } catch (error) {
     await deleteContainer(containerName).catch((cause: unknown) =>
       console.warn(`[container-hosts] Could not delete ${containerName}:`, cause)

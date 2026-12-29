@@ -11,13 +11,15 @@ import { moveProjectToContainer, projectHasOpenTerminals } from './move-project-
 /** `move` asks first and shows the result. It returns the id of the repo in the container, or null. */
 export function useMoveProjectToContainer(): {
   moving: boolean
-  move: (project: Pick<Project, 'id' | 'displayName'>) => Promise<string | null>
+  move: (project: Pick<Project, 'id' | 'displayName' | 'kind'>) => Promise<string | null>
 } {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const [moving, setMoving] = useState(false)
 
-  const move = async (project: Pick<Project, 'id' | 'displayName'>): Promise<string | null> => {
+  const move = async (
+    project: Pick<Project, 'id' | 'displayName' | 'kind'>
+  ): Promise<string | null> => {
     const name = project.displayName
     if (projectHasOpenTerminals(useAppStore.getState(), project.id)) {
       toast.error(t('containerHost.failed', 'Could not run the project in a container'), {
@@ -29,12 +31,17 @@ export function useMoveProjectToContainer(): {
       })
       return null
     }
+    const description = t(
+      'containerHost.confirmDescription',
+      'Your files stay where they are. Claude, terminals and git run in the container. Open tabs, chat history, workspace details, project settings and agent sign-ins start new there. Agents can change all files of this project and use the internet.'
+    )
+    const oldWorkspaces = t(
+      'containerHost.confirmOldWorkspaces',
+      'Orca does not show the old workspaces there, but their files and branches stay.'
+    )
     const confirmed = await confirm({
       title: t('containerHost.confirmTitle', 'Run {{name}} in a container?', { name }),
-      description: t(
-        'containerHost.confirmDescription',
-        'Open tabs, chat history, workspace details and project settings do not move. Your files, branches and worktrees stay. Agents in the container can change the files of this project and use the internet.'
-      ),
+      description: project.kind === 'folder' ? `${description} ${oldWorkspaces}` : description,
       confirmLabel: t('containerHost.move', 'Run in container')
     })
     if (!confirmed) {

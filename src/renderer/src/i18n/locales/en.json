@@ -37865,7 +37865,7 @@
   },
   "containerHost": {
     "confirmTitle": "Run {{name}} in a container?",
-    "confirmDescription": "Open tabs, chat history, workspace details and project settings do not move. Your files, branches and worktrees stay. Agents in the container can change the files of this project and use the internet.",
+    "confirmDescription": "Your files stay where they are. Claude, terminals and git run in the container. Open tabs, chat history, workspace details, project settings and agent sign-ins start new there. Agents can change all files of this project and use the internet.",
     "move": "Run in container",
     "moved": "{{name}} runs in a container now.",
     "failed": "Could not run the project in a container",
@@ -37880,6 +37880,7 @@
     "composerMoving": "Starting the container. The first start takes a few minutes. Then you can create the workspace.",
     "newContainer": "New container",
     "newContainerDetail": "Runs this project in a Linux container that sees only the files of this project.",
-    "needsGitRepo": "Needs a single git repo"
+    "needsProject": "Pick another project",
+    "confirmOldWorkspaces": "Orca does not show the old workspaces there, but their files and branches stay."
   }
 }

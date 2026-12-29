@@ -10,7 +10,7 @@ Orca can run a project in a Linux container on your Mac. Git, terminals and agen
 
 <Callout title="Requirements">
   You need a Mac with Apple silicon and Apple's [`container`](https://github.com/apple/container)
-  tool. The project must be one git repo.
+  tool.
 </Callout>
 
 ## Run a project in a container
@@ -21,15 +21,17 @@ Orca can run a project in a Linux container on your Mac. Git, terminals and agen
 
 You can also do this when you create a workspace. In **Run on**, select **New container**.
 
-The first start takes a few minutes, because Orca builds the container image. The project then moves to a new server in **Settings → Remote hosts**.
+The first start takes a few minutes, because Orca builds the container image. The project then has its own server in **Settings → Remote hosts**.
 
-Your files, branches and worktrees stay in the same folders. Open tabs, chat history, workspace details and project settings do not move.
+Your files stay where they are. The container uses the same folders. Open tabs, chat history, workspace details and project settings start new in the container.
+
+A project can be a git repo, a plain folder, or a folder with several repos. All its repos and folders are in one container. For a plain folder and a project with several repos, Orca does not show the old workspaces in the container. Their files and branches stay.
 
 Sign in to your agents again in a terminal of the project. For GitHub, run `gh auth login` there.
 
 ## What the container can access
 
-- **Files:** the repo of the project and its worktrees. New worktrees go in one folder for this container.
+- **Files:** all repos and folders of the project, and the worktrees of the repos. New worktrees go in one folder for this container.
 - **Network:** the full internet. An agent can upload your code.
 - **Sign-ins:** only the accounts that you sign in to in the container.
 
@@ -50,4 +52,5 @@ To stop using the container, remove its server in **Settings → Remote hosts**.
 
 - The container does not see a file change that you make in an app on your Mac until Orca reads the file again.
 - Xcode projects do not build in a Linux container.
-- Projects with more than one repository or folder cannot run in a container.
+- **Home** and project groups cannot run in a container. The projects in a group can, each in its own container.
+- The container does not see a repo that you add to the project later.
