@@ -34,6 +34,7 @@ import type { TabSplitDirection, TabSplitTarget } from '../tabs/tabs-slice-contr
 import type { RuntimeBrowserPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
 
 export type CreateBrowserTabOptions = {
+  isCurrentRequest?: (browserTabId: string) => boolean
   /** Link-only guard, checked before records and again at the unified-tab mutation. */
   validateLinkPlacement?: (state: AppState) => void
   activate?: boolean

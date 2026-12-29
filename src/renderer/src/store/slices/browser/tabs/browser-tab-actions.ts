@@ -19,6 +19,8 @@ import {
   getRegisteredPairedBrowserTabCreator,
   loadPairedBrowserTabCreator
 } from './paired-browser-tab-creator'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { selectFrontTab } from '../../tabs/active-tab-selection'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
 import { browserTabOpenView } from './browser-tab-open-view'
@@ -95,6 +97,8 @@ export function createBrowserTabActions(
       }
 
       const drawHere = (): void => {
+        const shouldActivate =
+          (options?.activate ?? true) && options?.isCurrentRequest?.(browserTab.id) !== false
         set((s) => {
           options?.validateLinkPlacement?.(s)
           return {
@@ -106,7 +110,13 @@ export function createBrowserTabActions(
               ...s.browserPagesByWorkspace,
               [workspaceId]: [page]
             },
-            ...browserTabOpenView(s, worktreeId, browserTab, page, options)
+            ...browserTabOpenView(
+              s,
+              worktreeId,
+              browserTab,
+              page,
+              shouldActivate ? options : { ...options, activate: false }
+            )
           }
         })
 
@@ -115,7 +125,6 @@ export function createBrowserTabActions(
           (t) => t.contentType === 'browser' && t.entityId === workspaceId
         )
         if (!alreadyHasUnifiedTab) {
-          const shouldActivate = options?.activate ?? true
           let created
           try {
             created = state.createUnifiedTab(worktreeId, 'browser', {
@@ -153,8 +162,16 @@ export function createBrowserTabActions(
           browserTab,
           page,
           options,
-          showView: () => {
-            set((s) => browserTabOpenView(s, worktreeId, browserTab, page, options))
+          showView: (activate) => {
+            set((s) =>
+              browserTabOpenView(
+                s,
+                worktreeId,
+                browserTab,
+                page,
+                activate ? options : { ...options, activate: false }
+              )
+            )
             admitLinkPageMount()
           },
           drawHere
@@ -232,12 +249,31 @@ export function createBrowserTabActions(
         }
         throw new Error('The paired runtime could not create a managed browser tab.')
       }
-      get().createBrowserTab(worktreeId, defaultUrl, {
+      const current = options?.isCurrentRequest
+      const previous = current ? selectFrontTab(state)?.id : undefined
+      const browser = get().createBrowserTab(worktreeId, defaultUrl, {
+        isCurrentRequest: current
+          ? (browserTabId) => {
+              const front = selectFrontTab(get())
+              return current() && (front?.id === previous || front?.entityId === browserTabId)
+            }
+          : undefined,
         title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
         focusAddressBar: true,
         browserRuntimeEnvironmentId: null,
         ...(split ? { split } : { targetGroupId: target.groupId })
       })
+      if (current) {
+        await new Promise<void>((resolve) =>
+          afterPendingEntityTabs(worktreeId, browser.id, resolve)
+        )
+        if (!current()) {
+          return
+        }
+        if (!get().browserTabsByWorktree[worktreeId]?.some((tab) => tab.id === browser.id)) {
+          throw new Error('The browser tab could not be opened.')
+        }
+      }
       get().recordFeatureInteraction('browser-tab-created')
     },
 
