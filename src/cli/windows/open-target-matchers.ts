@@ -17,8 +17,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 
 export function normalizePathKey(rawPath: string): string {
-  const normalized = path.resolve(rawPath).replace(/[/\\]+$/, '')
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  const normalized = path.resolve(rawPath)
+  return process.platform === 'win32' ? normalized.replace(/[/\\]+$/, '').toLowerCase() : normalized
 }
 
 export function maybeResolveLocalPath(raw: string, cwd: string): string | null {
