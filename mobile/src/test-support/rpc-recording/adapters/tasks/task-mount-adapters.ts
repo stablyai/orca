@@ -140,7 +140,6 @@ export function taskMountAdapters(
         clientRef: { current: context.client },
         hostId: 'host-1',
         taskUiReady: true,
-        githubProjectFieldVisibilityScope: null,
         taskResumeRef: { current: {} },
         trustedOrcaHooks: {},
         repos: []

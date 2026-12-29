@@ -18686,8 +18686,7 @@
             "fileCount_other": "{{value0}} Dateien",
             "databaseCount_one": "{{value0}} Datenbank",
             "databaseCount_other": "{{value0}} Datenbanken",
-            "scanning": "{{value0}} wird durchsucht",
-            "checking": "{{value0}} wird geprüft",
+            "loadingSessions": "Sitzungen werden geladen: {{value0}}",
             "agentCheckedCount_one": "{{agent}}: {{settled}} von {{total}} möglichem Verlaufseintrag geprüft",
             "agentCheckedCount_other": "{{agent}}: {{settled}} von {{total}} möglichen Verlaufseinträgen geprüft",
             "historyRefreshed": "Verlauf aktualisiert"
@@ -20886,8 +20885,6 @@
           "912e136cd9": "Senden",
           "a743da52ff": "Details ausklappen",
           "a41fb5376e": "Details einklappen",
-          "5ae84475cc": "Ausblenden",
-          "b06e13fcf7": "Agenten ausblenden",
           "0272969e28": "An diesen Agenten senden",
           "justNow": "gerade eben",
           "timeAgo": "vor {{duration}}",
@@ -24414,7 +24411,6 @@
         "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
         "limited": "Ziel: Limit erreicht",
-        "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
         "last-check": "Letzte Zielprüfung"
@@ -27398,6 +27394,12 @@
         "addedCount_other": "{{count}} Dateien hinzugefügt",
         "moreFailures": "…und {{count}} weitere"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Schließen",
+        "closeAgent": "Agenten schließen"
+      }
     }
   },
   "dashboardPopout": {
@@ -28136,6 +28138,7 @@
       "sortResultsAriaLabel": "Ergebnisse sortieren: {{value0}}",
       "remoteDisabled": "Die Suche ist auf diesem Computer deaktiviert. Dort die Indexierung von Transkripten aktivieren, um seine Sitzungen zu durchsuchen.",
       "titleOnly": "Die Volltextsuche ist auf diesem Computer deaktiviert. Daher werden nur Sitzungstitel durchsucht.",
+      "listIncomplete": "Die Sitzungsliste wird geladen; die Ergebnisse sind möglicherweise unvollständig.",
       "notReady": "Der Suchindex ist noch nicht bereit. In Kürze erneut versuchen.",
       "noService": "Die Suche ist auf diesem Computer nicht verfügbar. Möglicherweise ist ein Orca-Update oder eine Laufzeitumgebung mit Suchunterstützung erforderlich.",
       "unsupportedAgent": "Dieser Computer unterstützt die Verlaufssuche für den ausgewählten Agenten nicht. Orca dort aktualisieren oder einen anderen Agenten auswählen.",
@@ -35090,7 +35093,7 @@
       "shareWithTeammates": "Mit Teammitgliedern teilen…",
       "addLabel": "Personen hinzufügen",
       "done": "Fertig",
-      "emailNotSent": "E-Mail noch nicht gesendet",
+      "emailNotSent": "E-Mail nicht gesendet",
       "invite": "{{email}} einladen",
       "inviteActions": "Einladungsaktionen für {{name}}",
       "invited": "Eingeladen",
@@ -36000,6 +36003,7 @@
     "contactBot": "Bot",
     "reasoning": "Denkprozess",
     "openInTerminal": "Im Terminal öffnen",
+    "terminalIgnoresModel": "{{agent}} verwendet im Terminal ein eigenes Modell. Deine Auswahl gilt für Chats.",
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",

@@ -17516,8 +17516,7 @@
             "fileCount_other": "{{value0}} 个文件",
             "databaseCount_one": "{{value0}} 个数据库",
             "databaseCount_other": "{{value0}} 个数据库",
-            "scanning": "正在扫描 {{value0}}",
-            "checking": "正在检查 {{value0}}",
+            "loadingSessions": "正在加载会话：{{value0}}",
             "agentCheckedCount_other": "{{agent}}：已检查 {{settled}} / {{total}} 个历史记录候选项",
             "historyRefreshed": "历史记录已刷新",
             "agentCheckedCount_one": "{{agent}}：已检查 {{settled}} / {{total}} 个历史候选项"
@@ -19716,8 +19715,6 @@
           "912e136cd9": "发送",
           "a743da52ff": "展开详情",
           "a41fb5376e": "折叠详情",
-          "5ae84475cc": "关闭",
-          "b06e13fcf7": "关闭智能体",
           "0272969e28": "发送给该智能体",
           "justNow": "刚刚",
           "timeAgo": "{{duration}} 前",
@@ -23099,7 +23096,6 @@
         "paused": "目标已暂停",
         "blocked": "目标受阻",
         "limited": "目标受限",
-        "attachmentsUnsupported": "在设定目标之前删除附件",
         "checks_other": "{{count}} 次检查",
         "last-check": "上次目标检查",
         "set": "目标",
@@ -26242,6 +26238,12 @@
         "addedCount_other": "已添加 {{count}} 个文件",
         "moreFailures": "…还有 {{count}} 个"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "关闭",
+        "closeAgent": "关闭 Agent"
+      }
     }
   },
   "dashboardPopout": {
@@ -28073,6 +28075,7 @@
       "sortResultsAriaLabel": "结果排序：{{value0}}",
       "remoteDisabled": "此计算机上的搜索已关闭，请在该计算机上启用会话记录索引，才能搜索其会话",
       "titleOnly": "此计算机上的全文搜索已关闭，因此仅匹配会话标题",
+      "listIncomplete": "会话列表正在加载，结果可能不完整",
       "notReady": "搜索索引尚未就绪，请稍后重试",
       "noService": "此计算机无法使用搜索，可能需要更新 Orca，或使用支持搜索的运行时",
       "failed": "无法搜索此计算机，请检查连接后重试",
@@ -30502,6 +30505,7 @@
     "contactBot": "Bot",
     "reasoning": "推理",
     "openInTerminal": "在终端中打开",
+    "terminalIgnoresModel": "{{agent}} 在终端中使用自己的模型。你的选择仅适用于聊天。",
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜索 Bots 和模型",
@@ -35146,7 +35150,7 @@
       "shareWithTeammates": "与队友分享…",
       "addLabel": "添加成员",
       "done": "完成",
-      "emailNotSent": "邀请邮件尚未发送",
+      "emailNotSent": "邀请邮件未发送",
       "invite": "邀请 {{email}}",
       "inviteActions": "{{name}} 的邀请操作",
       "invited": "已邀请",

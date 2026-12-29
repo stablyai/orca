@@ -1,5 +1,5 @@
 import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import {
   broadcastToFullWindowsOrFallback,
   type BroadcastableWindow
@@ -7,11 +7,9 @@ import {
 import { wakeFolderRepoGitUpgradeWatch } from '../../workspaces/catalog/folder-repo-git-upgrade-wake'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 
-type RepoRemoteClientNotifier = Pick<
-  OrcaRuntimeService,
-  'notifyProjectBoundBotMcpScopesChanged'
-> & {
+type RepoRemoteClientNotifier = {
   parts: {
+    bots: Pick<RuntimeBotsPart, 'notifyProjectBoundBotMcpScopesChanged'>
     events: Pick<
       RuntimeEventsPart,
       'notifyReposChangedForRemoteClients' | 'notifyAutomationsChanged'
@@ -43,7 +41,7 @@ export function notifyReposChanged(
   }
   // Project-bound bots derive host MCP scope and checklist exclusions from the project's local repos.
   broadcast('bot-mcp-scope', () =>
-    repoRemoteClientNotifier?.notifyProjectBoundBotMcpScopesChanged()
+    repoRemoteClientNotifier?.parts.bots.notifyProjectBoundBotMcpScopesChanged()
   )
   scheduleCurrentWorktreeBaseDirectoryWatcherSync()
 }

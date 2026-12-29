@@ -84,9 +84,16 @@ function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
 }
 
 /** Why a `pause_failed` move could not pause; nothing for any other refusal. */
-export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'pause_reason'> {
+export function wslMovePauseReasonProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'pause_reason' | 'missing_workspace_reason'> {
   return refusal.code === 'wsl_move_pause_failed'
-    ? { pause_reason: refusal.pauseReason ?? 'other' }
+    ? {
+        pause_reason: refusal.pauseReason ?? 'other',
+        ...(refusal.missingWorkspaceReason
+          ? { missing_workspace_reason: refusal.missingWorkspaceReason }
+          : {})
+      }
     : {}
 }
 
