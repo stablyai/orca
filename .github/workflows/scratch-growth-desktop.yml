@@ -34,6 +34,7 @@ jobs:
       VERSION: 1.4.326-hourly.202612291500
       ACT: ${{ matrix.job.act }}
       CLIENTS: ${{ matrix.job.clients }}
+      MINUTE: ${{ matrix.job.minute || '60000' }}
       ORCA_BACKGROUND_LAUNCH: '1'
       ORCA_TELEMETRY_DISABLED: '1'
       DO_NOT_TRACK: '1'

@@ -1,0 +1,11 @@
+{
+  "app": 52539463323,
+  "count": 1,
+  "atOnce": 3,
+  "cells": [
+    { "act": "chat", "clients": 5, "minute": 20000 },
+    { "act": "many", "clients": 1, "minute": 20000 },
+    { "act": "steady", "clients": 2, "minute": 20000 },
+    { "act": "bursts", "clients": 1, "minute": 8000 }
+  ]
+}
