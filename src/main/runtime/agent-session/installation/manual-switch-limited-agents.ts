@@ -234,7 +234,7 @@ export async function usageLimitedAgents(
   }
   const changed = choice ? new Set<string | null>() : undefined
   const { changedPtys } = paneMover.holders
-  const off = changed && runtime.watchPtyChanges((id) => changed.add(id))
+  const off = changed && runtime.parts.records.watchPtyChanges((id) => changed.add(id))
   try {
     if (changed) {
       changedPtys.set(provider, changed)

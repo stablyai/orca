@@ -117,7 +117,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const targetHost = getOptionalStringFlag(flags, 'target-host')?.trim() || undefined
-    const response = await client.call<{ opened: boolean; host: string }>(
+    const response = await client.call(
       'desktop.openMobilePairing',
       targetHost ? { environmentId: targetHost } : {}
     )

@@ -48,7 +48,7 @@ export async function triggerOmissions(
     return {}
   }
   try {
-    const omitted = await context.runtime.getConnectorCloud()?.omittedTriggers()
+    const omitted = await context.runtime.parts.bots.getConnectorCloud()?.omittedTriggers()
     if (!omitted?.length) {
       return {}
     }
@@ -85,7 +85,7 @@ export async function hearingNotes(
   if (!isAgentRpcCaller(caller) || !enabled) {
     return {}
   }
-  const bot = target && runtime.bots.list().find((entry) => entry.id === target.botId)
+  const bot = target && runtime.parts.bots.records.list().find((entry) => entry.id === target.botId)
   const notes = bot
     ? await Promise.all(
         (on ?? []).filter(isLocalChatTrigger).map(async ({ source, subject, in: places = [] }) => {

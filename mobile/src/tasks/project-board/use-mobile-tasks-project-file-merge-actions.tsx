@@ -202,7 +202,11 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectRowEditorsMo
   )
 
   const mergeProjectGitHubPullRequest = useCallback(
-    async (row: GitHubProjectRow, method: HostedReviewMergeMethod): Promise<void> => {
+    async (
+      row: GitHubProjectRow,
+      method: HostedReviewMergeMethod,
+      expectedHeadSha: string | undefined
+    ): Promise<void> => {
       const repo = findProjectRowRepo(row)
       if (
         !client ||
@@ -228,8 +232,7 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectRowEditorsMo
             prNumber: row.content.number,
             prRepo: projectRowGitHubRepository(row, activeGitHubProjectHost),
             method,
-            expectedHeadSha:
-              projectRowDetail?.provider === 'github' ? projectRowDetail.headSha : undefined
+            expectedHeadSha
           },
           { timeoutMs: 60_000 }
         )
@@ -264,8 +267,7 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectRowEditorsMo
       captureProjectBoardTaskSync,
       client,
       findProjectRowRepo,
-      projectMutating,
-      projectRowDetail
+      projectMutating
     ]
   )
   return {

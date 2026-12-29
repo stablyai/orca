@@ -31,6 +31,7 @@ export function ComposerAgentPicker({
   onSetDefaultAgent,
   onOpenAgentSettings,
   onPicked,
+  disabled,
   modelPill,
   contacts = NO_CONTACTS,
   contact,
@@ -53,6 +54,7 @@ export function ComposerAgentPicker({
     /** Takes the focus once the menu closes, instead of the field itself. */
     onPicked?: () => void
     /** The model and options a new chat starts with, in place of the agent's name. */
+    disabled?: boolean
     modelPill?: { model: string; options: string }
     /** Bots and groups listed under the agents. */
     contacts?: readonly AgentPickerChoice[]
@@ -130,8 +132,10 @@ export function ComposerAgentPicker({
   const create = useLatestHandler(onCreate)
   const picker = (
     <AgentLaunchPicker
+      disabled={disabled}
       inline={inline}
       modelPicker={inline === 'chip'}
+      agentsLoading={pending && agentSurfaceRows !== undefined}
       seedSource={inline === 'chip' ? 'chat' : 'configured'}
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}

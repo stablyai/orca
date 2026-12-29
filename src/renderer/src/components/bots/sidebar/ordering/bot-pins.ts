@@ -151,11 +151,11 @@ export function arrangePins<T extends { id: string; kind: string }>(
     ...entries.map(({ id }) => id),
     ...layout.folders.map(({ id }) => botFolderKey(id))
   ])
-  const listed = keys.filter((key) => available.has(key))
-  if (!listed.length) {
+  const own = new Set(keys.filter((key) => available.has(key)))
+  if (!own.size) {
     return null
   }
-  const own = new Set(listed)
+  const listed = [...own]
   const parent = indexBotFolders(layout.folders).byKey
   const members = new Map<string, T[]>()
   for (const entry of entries) {
@@ -177,21 +177,24 @@ export function arrangePins<T extends { id: string; kind: string }>(
     ? withRootOrder(folders, [...rootOrder(layout), ...promoted])
     : { ...layout, folders }
   const { rows, byKey, depthById } = arrangeFolders(entries, shownLayout, manual)
-  const branches = new Map<string, (T | FolderRow<T>)[]>(listed.map((id) => [id, []]))
+  type Branch = { rows: (T | FolderRow<T>)[]; reached: T[] }
+  const branches = new Map<string, Branch>(listed.map((id) => [id, { rows: [], reached: [] }]))
   const loose: (T | FolderRow<T>)[] = []
-  const reached: T[] = []
-  let branch: (T | FolderRow<T>)[] | undefined
+  let branch: Branch | undefined
   for (const row of rows) {
     if (!depthById.get(row.id)) {
       branch = branches.get(row.id)
       if (branch) {
-        reached.push(...(isFolder(row) ? row.members : [row]))
+        // The preview follows the filtered tree, before restoring full folder counts.
+        branch.reached = isFolder(row) ? row.members : [row]
       }
     }
-    const section = branch ?? loose
+    const section = branch?.rows ?? loose
     section.push(isFolder(row) ? { ...row, members: members.get(row.folder.id) ?? [] } : row)
   }
-  const top = folded ? [] : listed.flatMap((id) => branches.get(id) ?? [])
+  const pinned = [...branches.values()]
+  const reached = pinned.flatMap((pin) => pin.reached)
+  const top = folded ? [] : pinned.flatMap((pin) => pin.rows)
   const shown = [...top, ...loose]
   return {
     listed,

@@ -230,6 +230,7 @@ export function SidebarBotsSectionContent({
             collapseAll={collapseAll && { ...collapseAll, toggle: toggleAll }}
             searchOpen={searchOpen}
             facts={facts}
+            pinned={list.pinned?.reached}
             onOpenBot={onOpenBot}
             onRenameBot={handleRenameEntry}
             hasEntries={hasEntries}

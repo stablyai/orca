@@ -26,10 +26,13 @@ export const BOT_TOOLS_HOST_MCP_METHODS = [
         throw new InvalidArgumentError('Change which servers a bot gets in Orca.')
       }
       let changed = false
-      const bot = await context.runtime.bots.update(targetBot(params, context).id, (current) => {
-        changed = (current.hostMcpServers === true) !== params.enabled
-        return { hostMcpServers: params.enabled ? true : undefined }
-      })
+      const bot = await context.runtime.parts.bots.records.update(
+        targetBot(params, context).id,
+        (current) => {
+          changed = (current.hostMcpServers === true) !== params.enabled
+          return { hostMcpServers: params.enabled ? true : undefined }
+        }
+      )
       // A tools change: the bot's running chats relaunch with it on their next turn.
       if (changed) {
         const home = botHomeFolder(bot)

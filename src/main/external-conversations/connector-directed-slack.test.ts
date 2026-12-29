@@ -149,27 +149,29 @@ function installBotRuntime(
   } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
   return {
     parts: {
+      bots: {
+        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        getConnectorCloud: () => cloud,
+        getExternalConversationSeam: () => ({
+          replyTarget: () => ({
+            key: { source: 'slack', externalId: CHANNEL },
+            turnId: NOW,
+            worktreeId: folderWorkspaceKey('workspace'),
+            bot: { kind: 'bot' as const, botId: 'bot' },
+            place: 'Slack'
+          })
+        }),
+        records: {
+          enabled: () => true,
+          list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
+        }
+      },
       host: {
         getRuntimeId: () => 'test-runtime',
         servesWithoutWindow: () => false
       },
       browser: noClientBrowserPages
-    },
-    bots: {
-      enabled: () => true,
-      list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
-    },
-    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-    getConnectorCloud: () => cloud,
-    getExternalConversationSeam: () => ({
-      replyTarget: () => ({
-        key: { source: 'slack', externalId: CHANNEL },
-        turnId: NOW,
-        worktreeId: folderWorkspaceKey('workspace'),
-        bot: { kind: 'bot' as const, botId: 'bot' },
-        place: 'Slack'
-      })
-    })
+    }
   }
 }
 

@@ -138,8 +138,16 @@ export async function scanSameFileDefinitions(
         return unavailable
       }
       const { importNodes } = captures
+      // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
+      const isCppType =
+        grammarId === 'cpp' &&
+        /^(?:type|namespace)_identifier$/.test(
+          findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
+        )
       const definitionNodes = captures.definitionNodes.filter(
-        (node) => !nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)
+        (node) =>
+          (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
+          !(isCppType && isNestedCppFunctionName(node))
       )
       const needsReceiver = scopeTypes
         ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
@@ -206,6 +214,10 @@ function findMembersOutOfReach(
     members.length > 0 &&
     findNameBindings(sourceText, symbolName, user).some((node) => !definitionIds.has(node.id))
   return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
+}
+
+function isNestedCppFunctionName(node: Node): boolean {
+  return node.type === 'identifier' && node.parent?.parent?.type === 'qualified_identifier'
 }
 
 function isPlainName(node: Node): boolean {
