@@ -36558,6 +36558,26 @@
         "entries": "Ele não responde mais. Restam dois itens que só um administrador de {{company}} pode excluir.",
         "entriesUnnamed": "Ele não responde mais. Restam dois itens que só um administrador da sua empresa pode excluir.",
         "message": "O assistente {{name}} não é mais usado no Microsoft Teams.\nExclua-o no centro de administração do Teams, em Gerenciar aplicativos, e exclua a identidade dele no Microsoft Entra: {{link}}"
+      },
+      "itsMe": {
+        "title": "Conecte sua conta da Microsoft",
+        "why": "para que seus assistentes reconheçam você no Teams",
+        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “It’s me”. Ela será vinculada à sua conta do Orca.",
+        "again": "Cada “It’s me” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
+        "goBack": "Volte ao Teams e pergunte de novo.",
+        "done": "Sua conta da Microsoft está conectada"
+      },
+      "update": {
+        "button": "Atualizar no Teams",
+        "old": "O Teams ainda mostra o nome ou a imagem antiga de {{name}}.",
+        "title": "Atualizar {{name}} no Teams",
+        "how": "O Teams ainda mostra o nome e a imagem antigos. Seu administrador do Teams os atualiza com este arquivo.",
+        "message": "Atualize o assistente {{name}} no centro de administração do Teams: abra-o em Gerenciar aplicativos, escolha Carregar arquivo e selecione o arquivo anexado.",
+        "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas."
+      },
+      "unreadable": {
+        "team": "{{name}} não consegue ler mensagens anteriores em {{team}}. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo.",
+        "unnamed": "{{name}} não consegue ler mensagens anteriores em uma equipe. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo."
       }
     }
   },

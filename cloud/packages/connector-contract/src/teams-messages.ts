@@ -60,7 +60,12 @@ export const ConnectorBotTeamsCompanySchema = z.object({
   // An unreadable one is dropped alone: a redeem it came with has already spent its code.
   actionUrl: z.string().url().optional().catch(undefined),
   // When it got to this state.
-  since: EpochMsSchema
+  since: EpochMsSchema,
+  // Teams where Microsoft last refused the assistant earlier messages, as an update of its app can cause;
+  // no other team is said to be fine. No name when Microsoft doesn't say it in time.
+  unreadableTeams: z
+    .array(z.object({ id: z.string().min(1), name: z.string().trim().min(1).optional() }))
+    .optional()
 })
 
 // GET `${bots}/<bot id>/teams`: each company the assistant is in or being set up in, oldest first.
