@@ -221,7 +221,9 @@ describe.skipIf(process.platform !== 'linux')('reclaim tool on a replaced contai
 
   function containerRoot({ startedAfterLockMs = 1_000 } = {}): string {
     const root = makeRoot()
-    const holder = holderRecord({ linuxPidNs: '[111]' })
+    // Killed seconds ago: a dead socket needs no waiting time.
+    const acquiredAt = new Date(Date.now() - 20_000).toISOString()
+    const holder = holderRecord({ linuxPidNs: '[111]', acquiredAt })
     writeLock(root, holder)
     writeFileSync(
       join(root, 'orca-runtime.json'),

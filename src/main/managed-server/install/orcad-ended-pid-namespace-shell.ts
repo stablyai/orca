@@ -1,3 +1,7 @@
+import {
+  ORCAD_RECLAIM_STALE_LOCK_FLAG,
+  ORCAD_STALE_LOCK_DATA_ROOT_FLAG
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 /**
@@ -50,22 +54,18 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
 }
 
 /**
- * `orcad_lk_sock_dead`: the guard's half of `orcadLockHolderSocketIsDead`, for a same-boot lock on a
- * local disk from another PID namespace (a killed container). REFUSED means the published socket file
- * is there with no listener; one kernel answers for it from any namespace, even for a paused holder.
- * The record must be the holder's own: containers repeat PIDs, so it must not predate the lock.
+ * `orcad_lk_reclaimed`: the slot's own server proved that a same-boot lock's holder in another PID
+ * namespace (a killed container) is dead, and cleared exactly the lock it checked. The guard asks it
+ * instead of judging, so both agree, and no launch marker changes before that answer. Only a REFUSED
+ * socket is worth asking about, and a Node slot without the command would start serving.
  */
-export function posixDeadHolderSocketShellFunction(host: RemoteHostPlatform): string[] {
-  if (host.os === 'darwin') {
-    return []
-  }
-  return [
-    'orcad_jnum() { sed -n \'s/.*"\'"$1"\'"[[:space:]]*:[[:space:]]*\\([1-9][0-9]*\\).*/\\1/p\' "$2" 2>/dev/null | head -n 1; }; ' +
-      'orcad_lk_sock_dead() { [ "${orcad_leg_probe:-$orcad_ns_probe}" = REFUSED ] || return 1; ' +
-      'orcad_hs_pid=$(orcad_jnum pid "$orcad_inst_lock"); [ -n "$orcad_hs_pid" ] && [ "$orcad_hs_pid" = "$(orcad_jnum pid "$orcad_meta_file")" ] || return 1; ' +
-      'orcad_hs_at=$(orcad_jstr acquiredAt "$orcad_inst_lock"); orcad_hs_ms=$(orcad_jnum startedAt "$orcad_meta_file"); ' +
-      'case "$orcad_hs_at:$orcad_hs_ms" in ????-??-??T??:??:??.*Z:?????????????) ;; *) return 1 ;; esac; ' +
-      'orcad_hs_iso=$(date -u -d "@${orcad_hs_ms%???}" +%Y-%m-%dT%H:%M:%S 2>/dev/null) && [ -n "$orcad_hs_iso" ] && ' +
-      'expr "$orcad_hs_iso" ">=" "${orcad_hs_at%.*}" >/dev/null; };'
-  ]
+export function posixReclaimEndedHolderShellFunction(host: RemoteHostPlatform): string[] {
+  const reclaim = `${ORCAD_RECLAIM_STALE_LOCK_FLAG} ${ORCAD_STALE_LOCK_DATA_ROOT_FLAG} "$orcad_ud" --yes`
+  return host.os === 'darwin'
+    ? []
+    : [
+        'orcad_lk_reclaimed() { [ "${orcad_leg_probe:-$orcad_ns_probe}" = REFUSED ] || return 1; ' +
+          `( unset BUN_BE_BUN BUN_OPTIONS; if [ -x "$orcad_standalone" ]; then "$orcad_standalone" ${reclaim}; ` +
+          `else grep -qF -- ${ORCAD_RECLAIM_STALE_LOCK_FLAG} "$orcad_server" && orcad_pick_rt && "$orcad_runtime" "$orcad_launcher" ${reclaim}; fi ) >/dev/null 2>&1 </dev/null; };`
+      ]
 }
