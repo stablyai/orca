@@ -174,7 +174,10 @@ export async function launchMacDaemonJob(
       await removeUnreadyMacDaemonPidFile(options.pidPath, options.launchNonce)
     }
     macBundle.releaseMacDaemonCopy(bundle.directory)
-    void bundleRetire.retireUnusedMacDaemonCopy(bundle.directory)
+    // A late job without its program would hold the label; with it, it sees the taken endpoint and exits.
+    if (!isBootstrapTimedOut) {
+      void bundleRetire.retireUnusedMacDaemonCopy(bundle.directory)
+    }
     return fallBack(reason, error)
   }
 
