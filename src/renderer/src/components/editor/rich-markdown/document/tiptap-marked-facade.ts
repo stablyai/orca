@@ -86,7 +86,7 @@ const countVisible = (source: string): number => source.replace(/\s/g, '').lengt
 
 class RichMarkdownTokenizer extends Tokenizer {
   private paragraphEnd: ParagraphEnd | undefined
-  private findingTaskTextEnd = false
+  private taskTextSearch: string | undefined
   private readonly envelopePrefix: string
   private readonly targetEnvelope: RegExp
   private readonly urlBeforeEnvelope: RegExp
@@ -134,7 +134,11 @@ class RichMarkdownTokenizer extends Tokenizer {
   private joinWrappedTaskText(raw: string): string {
     const [taskLine, ...nextLines] = raw.split('\n')
     // The end is searched per task, so searching again inside nested lists would double the work at each level.
-    if (this.findingTaskTextEnd || !TASK_MARKER.test(taskLine) || !nextLines[0]?.trim()) {
+    if (this.taskTextSearch !== undefined || !TASK_MARKER.test(taskLine) || !nextLines[0]?.trim()) {
+      return raw
+    }
+    // Tiptap opens a numbered list here whatever its first number, as it does in a list of only tasks.
+    if (TIPTAP_LIST_ITEM.test(nextLines[0])) {
       return raw
     }
     const taskText = taskLine.replace(TASK_MARKER, '')
@@ -154,7 +158,7 @@ class RichMarkdownTokenizer extends Tokenizer {
       nextLines[0].trimStart(),
       ...nextLines.slice(1).map((line) => line.slice(sharedIndent))
     ]
-    const paragraph = this.readFirstBlock(lines.join('\n'))
+    const paragraph = this.readFirstBlock(`${lines.join('\n')}\n`)
     if (paragraph?.type !== 'paragraph') {
       return raw
     }
@@ -168,17 +172,22 @@ class RichMarkdownTokenizer extends Tokenizer {
     return raw.replace(/\n/g, (lineBreak) => (breaks-- > 0 ? WRAPPED_TASK_LINE : lineBreak))
   }
 
+  /** The search reads only the first top-level block, so lexing nested ones would add a pass per level. */
+  isNestedInTaskTextSearch(source: string): boolean {
+    return this.taskTextSearch !== undefined && this.taskTextSearch !== source
+  }
+
   // Lexes with the registered extensions, such as math, and drops what that queues or defines.
   private readFirstBlock(source: string): Token | undefined {
     const { inlineQueue, tokens } = this.lexer
     const { links } = tokens
-    this.findingTaskTextEnd = true
+    this.taskTextSearch = source
     this.lexer.inlineQueue = []
     tokens.links = {}
     try {
       return this.lexer.blockTokens(source, [])[0]
     } finally {
-      this.findingTaskTextEnd = false
+      this.taskTextSearch = undefined
       this.lexer.inlineQueue = inlineQueue
       tokens.links = links
     }
@@ -311,9 +320,12 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[] {
       const { tokenizer } = this.options
       const run = () => this.blockTokensWithCursors(source, tokens, lastParagraphClipped)
-      return tokenizer instanceof RichMarkdownTokenizer
-        ? tokenizer.withFreshParagraphEnd(run)
-        : run()
+      if (!(tokenizer instanceof RichMarkdownTokenizer)) {
+        return run()
+      }
+      return tokenizer.isNestedInTaskTextSearch(source)
+        ? (tokens ?? [])
+        : tokenizer.withFreshParagraphEnd(run)
     }
 
     private blockTokensWithCursors(
