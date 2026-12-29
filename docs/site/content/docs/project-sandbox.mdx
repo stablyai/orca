@@ -27,6 +27,12 @@ Each workspace gets its own new container. The project stays on your Mac, and it
 
 Your files stay where they are. The container uses the same folders. A project can be a git repo, a plain folder, or a folder with several repos.
 
+## Add a repo
+
+Open the project settings, then **Repositories & folders**, and click **Add**. New workspaces include the repo, on your Mac and in a container. An existing workspace does not get it.
+
+If the project is one plain folder, you can also clone a repo into that folder. Existing workspaces that use the folder see it immediately.
+
 ## Sign in
 
 The first time, sign in to Claude in a terminal of the workspace. All containers share this sign-in, so you do it once. Chats and all other data stay separate.
@@ -58,5 +64,10 @@ When you delete the workspace, Orca also deletes its container, with the chats i
 - The container does not see a file change that you make in an app on your Mac until Orca reads the file again.
 - Xcode projects do not build in a Linux container.
 - **Home** and project groups cannot run in a container. The projects in a group can.
-- The container does not see a repo that you add to the project later.
 - Do not run `git worktree prune` in a container. Git then forgets the worktrees that the container does not see. Their files and branches stay, but git does not work in these folders anymore.
+
+## Related
+
+- [WSL hosts](/docs/wsl-hosts): run a project in Linux on Windows.
+- [Remote Orca Servers](/docs/remote-servers): run projects on another computer.
+- [Ways to run Orca](/docs/ways-to-run): compare all options.
