@@ -16,7 +16,7 @@ export function deleteFolderWorkspaceUnlessUnsaved(
   executionHostId?: ExecutionHostId,
   options?: Pick<
     FolderWorkspaceDeleteOptions,
-    'remove' | 'allowFailedArchiveHook' | 'confirmedDiscards'
+    'remove' | 'allowFailedArchiveHook' | 'confirmedDiscards' | 'threadDelete'
   >
 ): Promise<boolean | null> {
   const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
@@ -37,11 +37,13 @@ export function deleteFolderWorkspaceUnlessUnsaved(
   // An offline folder can't be saved to, so its dialog lists them and passes `confirmedDiscards`.
   const blocking = options?.confirmedDiscards
     ? Promise.resolve(false)
-    : blockRemovalForUnsavedFilesInAnyWindow(
-        getState,
-        [{ id: workspaceKey, hostId: ownerHostId }],
-        name
-      )
+    : options?.threadDelete
+      ? options.threadDelete.blocked()
+      : blockRemovalForUnsavedFilesInAnyWindow(
+          getState,
+          [{ id: workspaceKey, hostId: ownerHostId }],
+          name
+        )
   const deletion = blocking
     .then(async (blocked) => {
       if (blocked) {
@@ -51,6 +53,7 @@ export function deleteFolderWorkspaceUnlessUnsaved(
         executionHostId,
         ...(options?.remove ? { remove: options.remove } : {}),
         ...(options?.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
+        ...(options?.threadDelete ? { threadDelete: options.threadDelete } : {}),
         ...(options?.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {})
       })
       const current = getState()

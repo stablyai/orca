@@ -58,6 +58,7 @@ async function createBotHarness(initial: Bot) {
     botAgentChanged: (next) => agentChangedCalls.push(next),
     botsRoot: () => botsRoot,
     slackIconsRoot: () => join(botsRoot, 'icons'),
+    shareRolesFile: () => join(botsRoot, 'bot-share-roles.json'),
     filesystem: localBotHomeFilesystem
   })
   const rootBySession = new Map<string, string>()

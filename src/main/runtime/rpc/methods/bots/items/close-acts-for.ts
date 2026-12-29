@@ -11,8 +11,11 @@ import { readFirstMessageActsFor } from '../../orchestration/messaging/bot-first
  *  is already open (never opening one); unknown, never the owner, when none says. */
 export async function closingChatActsFor(
   context: {
-    runtime: { parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> } } & {
-      botItems: { store: () => Pick<BotItemsRemote, 'madeActsFor'> }
+    runtime: {
+      parts: {
+        orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+        bots: { botItems: { store: () => Pick<BotItemsRemote, 'madeActsFor'> } }
+      }
     }
   },
   writer: { actor: Pick<BotItemWriter['actor'], 'chatId'> },
@@ -20,7 +23,7 @@ export async function closingChatActsFor(
 ): Promise<BotRequestAsker[]> {
   try {
     // An unreadable item falls back to the chat, as before Orca kept it.
-    const saved = await context.runtime.botItems
+    const saved = await context.runtime.parts.bots.botItems
       .store()
       .madeActsFor(uid)
       .catch(() => null)
