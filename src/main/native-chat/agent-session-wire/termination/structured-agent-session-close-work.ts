@@ -73,7 +73,7 @@ export async function admitClosingStructuredAgentSession(
             journalSqlReads(deps.journalDatabase.readers, sessionId),
             keepPersonInputAfter
           ))
-        if (stillUnloadedAndIdle()) {
+        if (!(await deps.recoveryCapsule?.holds(sessionId)) && stillUnloadedAndIdle()) {
           state = newer ? 'busy' : 'idle'
         }
       } catch (error) {
