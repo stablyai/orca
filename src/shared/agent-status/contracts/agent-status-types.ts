@@ -224,8 +224,8 @@ export type AgentStatusPayload = {
    *  `stateStartedAt` stays pinned for that whole working run, so this is the per-turn identity.
    *  Present on the gated `working` row and that turn's later all-clear `done`. Event-only — not stored on AgentStatusEntry. */
   turnCompletedAt?: number
-  /** On a `done` that still shows an older reply (a bot's quiet answer): that reply's turn end, which unread is
-   *  judged by through `agentAttentionTurnAt`. Absent when it is `stateStartedAt`, and from older hosts. */
+  /** On a `done` where only a bot's quiet turns followed the shown reply: that reply's turn end, which unread is
+   *  judged by through `agentAttentionTurnAt`. Absent otherwise, and from older hosts. */
   attentionTurnAt?: number
   /** Live in-process children of the reporting session. See AgentStatusEntry. */
   subagents?: AgentSubagentSnapshot[]

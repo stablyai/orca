@@ -24,13 +24,12 @@ import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlOrcaStopCut } from '../journal-sql-status-cuts'
 import {
   readJournalSqlRequestStatus,
-  readJournalSqlTurnFailure,
-  type JournalRequestStatus
+  readJournalSqlTurnFailure
 } from './journal-sql-status-requests'
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
 import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
 import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import { turnEndedAt } from '#shared/agent-session/requests/structured-agent-session-latest-request'
+import { readJournalSqlQuietReplyEndedAt } from './journal-sql-quiet-answer'
 
 import type { JournalStatusState } from './journal-status-state'
 import { readJournalDomainPersonSentAt } from './journal-domain-status-inputs'
@@ -120,11 +119,9 @@ export function readJournalSqlStatusState(
     currentFence,
     request
   )
-  const shownReplyAt =
-    turnOutcome === 'success' ? quietFallbackStartedAt(state, requests) : undefined
   const attentionTurnAt =
-    shownReplyAt !== undefined && statusStartedAt !== undefined && shownReplyAt < statusStartedAt
-      ? shownReplyAt
+    turnOutcome === 'success'
+      ? readJournalSqlQuietReplyEndedAt(state, floor, requests.quietFallback, statusStartedAt)
       : undefined
   const personSentAt = readJournalDomainPersonSentAt(
     state.scope,
@@ -176,21 +173,4 @@ export function readJournalSqlStatusState(
       ...awaited
     }
   }
-}
-
-/** When the turn of the older reply that a quiet answer still shows ended. */
-function quietFallbackStartedAt(
-  state: JournalSqlStatusContext,
-  {
-    fallbackAssistantRow,
-    withoutAssistantMessage
-  }: Pick<JournalRequestStatus, 'fallbackAssistantRow' | 'withoutAssistantMessage'>
-): number | undefined {
-  if (!fallbackAssistantRow || withoutAssistantMessage) {
-    return undefined
-  }
-  const { turnScope, observedAt } = fallbackAssistantRow.item
-  const turnItem = turnScope?.kind === 'turn' ? state.displayed(turnScope.turnItemId) : null
-  const turn = readAgentJournalTurn(turnItem?.body)
-  return turnItem && turn ? turnEndedAt(turnItem, turn) : observedAt
 }

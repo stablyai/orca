@@ -320,7 +320,7 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
-  /** The turn end unread is judged by, when a quiet answer still shows an older reply. Absent when it is `statusStartedAt`, and from older hosts. */
+  /** The shown reply's turn end, which unread is judged by, when only quiet turns followed it. Absent otherwise, and from older hosts. */
   attentionTurnAt?: number
   /** When a person last sent a message, queued ones included. Zero means none. Older hosts omit it. */
   personSentAt?: number

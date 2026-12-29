@@ -359,6 +359,30 @@ it('preserves a newer failed or interrupted turn clock after an earlier quiet tu
         kind: 'turn',
         turnId: 'turn-4',
         userItemId: 'turn-4',
+        state: 'completed',
+        outcome: 'success',
+        completedAt: 350
+      },
+      350
+    )
+    write('reply-4', message('assistant', 'NO_REPLY'), 350, 'turn-4')
+
+    const quietAfterFailure = readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1,
+      undefined,
+      true
+    )
+    expect(quietAfterFailure.quietAnswer).toBe(true)
+    expect(quietAfterFailure.summary.statusStartedAt).toBe(350)
+    expect(quietAfterFailure.summary.attentionTurnAt).toBeUndefined()
+
+    write(
+      'turn-5',
+      {
+        kind: 'turn',
+        turnId: 'turn-5',
+        userItemId: 'turn-5',
         state: 'interrupted',
         completedAt: 400
       },
