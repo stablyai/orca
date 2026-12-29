@@ -30,7 +30,7 @@ import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
-import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
+import { accountDistroKey as claudeAccountDistroKey } from '#shared/agent-accounts/runtime-selection'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
 /** Muted state for an account whose usage read is in flight. */

@@ -3502,7 +3502,8 @@
       "composerCreateHandoff": {
         "reopen": "再度開く",
         "preparationTimedOut": "ワークツリーの準備がタイムアウトしました。",
-        "needsInput": "追加の入力が必要なため、ワークツリーは作成されませんでした。"
+        "needsInput": "追加の入力が必要なため、ワークツリーは作成されませんでした。",
+        "needsSetupChoice": "{{project}} のワークスペースは作成されませんでした。もう一度選択して、セットアップを実行するかどうかを選んでください。"
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "ファイルをチェックアウト中… {{percent}}%",
@@ -9682,7 +9683,6 @@
         "AgentsPane": {
           "d83834f5e6": "インストールされている Agent を検出しています…",
           "024bd95089": "Agent",
-          "e8da2af684": "インストール可能",
           "ed3e110e61": "検出済み",
           "02e0143be5": "インストール済み",
           "f9f127d664": "実行ファイル、起動引数、環境をカスタマイズします。",
@@ -31076,6 +31076,7 @@
       "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
       "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
+      "mailSenderNotConfirmed": "新着メールがこのルールに一致しましたが、Orca は Gmail の確認結果から送信者を確認できなかったため、スキップしました。",
       "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
@@ -31134,6 +31135,7 @@
       "resultsToThreadUnsupported": "イベントのスレッド（Orca Cloud はまだ対応していません）",
       "resultsToNone": "送信しない",
       "channelPlaceholder": "#チャンネルまたは Slack のリンク",
+      "anyChannelPlaceholder": "チャンネルまたはグループの名前",
       "channelLabel": "チャンネル",
       "prompt": "何をさせますか？",
       "when": "タイミング",

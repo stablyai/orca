@@ -33,6 +33,9 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   // iOS only: a left-edge swipe fires onBackEdgeSwipe instead of reaching the page. Android has the hardware key.
   backEdgeSwipe?: boolean
   onBackEdgeSwipe?: () => void
+  // iOS only: the page follows that swipe, so the view posts each step to it as a backSwipe frame
+  // and the page goes Back itself; onBackEdgeSwipe then fires only for a page that missed the end.
+  backSwipeProgress?: boolean
   // iOS only: the focused chat composer's height, and the transcript a keyboard drag may start in, in CSS px. Null when none is focused.
   chatDismissZone?: {
     readonly composerHeight: number
