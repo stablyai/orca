@@ -258,21 +258,24 @@ export function announceHeldAccountSessions(args: {
   })
 }
 
+export type PairedHostNotice = { hostId: ExecutionHostId; noticeId: string }
+
 /** An agent stayed on its account because a restart could discard the text in its prompt.
- *  `sourceHostId`: the paired host that said so; without it, this window's own terminal. */
+ *  `from`: the paired host that said so; without it, this window's own terminal. */
 export function announceAgentHeldForUnsentText(
   { agent, worktreeId }: AgentHeldForUnsentTextEvent,
-  sourceHostId?: ExecutionHostId
+  from?: PairedHostNotice
 ): void {
   const state = useAppStore.getState()
-  const workspace = sourceHostId
-    ? workspaceNameOnHost(state, worktreeId, sourceHostId)
+  const workspace = from
+    ? workspaceNameOnHost(state, worktreeId, from.hostId)
     : getNotificationWorkspaceLabels(state, worktreeId).worktreeLabel
   toast.warning(
     translate('accounts.heldForUnsentText.title', "{{agent}} wasn't moved to the new account", {
       agent: tuiAgentDisplayName(agent) ?? agent
     }),
     {
+      id: from?.noticeId,
       description: workspace
         ? translate(
             'accounts.heldForUnsentText.description',

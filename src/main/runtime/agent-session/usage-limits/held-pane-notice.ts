@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { AgentHeldForUnsentTextEvent } from '#shared/agent-accounts/usage-limited-switch'
 import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
 
@@ -8,5 +9,9 @@ export function tellPaneHeld(
   held: AgentHeldForUnsentTextEvent
 ): void {
   window.notifier?.agentHeldForUnsentText(ptyId, held)
-  events.emitClientEvent({ type: 'agentHeldForUnsentText', ...held })
+  events.emitClientEvent({
+    type: 'agentHeldForUnsentText',
+    noticeId: randomUUID(),
+    ...held
+  })
 }

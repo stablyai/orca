@@ -6,24 +6,17 @@ import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/se
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
-import {
-  parseExecutionHostId,
-  toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
 import { wakeSessionMirrorsForAgentAttention } from '@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake'
-import { directHostByRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-direct-hosts'
-import { useAppStore } from '@/store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
 
 /** Routes a server's events that renderer pages and catalogs follow: window events, change notes,
  *  and a paired machine's relay-host-list re-read; true when handled. */
 export function emitRuntimeClientWindowEvent(
   environmentId: string,
-  event: RuntimeClientEvent,
-  isStreamReady: (environmentId: string) => boolean
+  event: RuntimeClientEvent
 ): boolean {
   if (event.type === 'settingsChanged') {
     if (event.keys.includes('disabledTuiAgents')) {
@@ -65,10 +58,10 @@ export function emitRuntimeClientWindowEvent(
     return true
   }
   if (event.type === 'agentHeldForUnsentText') {
-    // A WSL host paired directly and through its Windows machine sends it on both routes.
-    if (!directRouteDelivers(environmentId, isStreamReady)) {
-      announceHeldTerminal(event, toRuntimeExecutionHostId(environmentId))
-    }
+    announceHeldTerminal(event, {
+      hostId: toRuntimeExecutionHostId(environmentId),
+      noticeId: event.noticeId
+    })
     return true
   }
   if (event.type === 'workspaceCleanupRunFinished') {
@@ -76,16 +69,4 @@ export function emitRuntimeClientWindowEvent(
     return true
   }
   return relistOnRelayHostsChanged(environmentId, event)
-}
-
-/** Whether this is a relayed host whose direct pairing's stream is open; a link still opening delivers nothing yet. */
-function directRouteDelivers(
-  environmentId: string,
-  isStreamReady: (environmentId: string) => boolean
-): boolean {
-  const direct = directHostByRelayedWslHost(useAppStore.getState(), readRuntimeStatuses()).get(
-    toRuntimeExecutionHostId(environmentId)
-  )
-  const host = direct && parseExecutionHostId(direct)
-  return host?.kind === 'runtime' && isStreamReady(host.environmentId)
 }
