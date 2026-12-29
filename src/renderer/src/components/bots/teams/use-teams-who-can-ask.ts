@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
-import { useBotTeams } from '@/lib/bot-teams-state'
+import { askOfTeams, useBotTeams } from '@/lib/bot-teams-state'
 import { teamsPeopleFound } from '#shared/bots/access/bot-people-found'
 import { teamsMembersOf, type Bot, type BotTeamsLink } from '#shared/bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
@@ -36,7 +36,9 @@ export function useTeamsWhoCanAsk(bot: Bot, link: BotTeamsLink): BotWhoCanAskSer
       stamp: { source: 'teams', workspaceId: companyId },
       max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
       search: async (query) => {
-        const found = await botTeamsCalls(hostId).people({ botId, companyId, query })
+        const found = await askOfTeams(hostId, () =>
+          botTeamsCalls(hostId).people({ botId, companyId, query })
+        )
         return found.ok ? { ok: true, value: teamsPeopleFound(found.value) } : found
       },
       errorMessage: (code) => botTeamsErrorMessage(code, hostName),

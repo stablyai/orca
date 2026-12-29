@@ -43,7 +43,7 @@ export function teamsCardFace(
     status: null,
     problem: null,
     ...said,
-    next: (ready && said.next) || null,
+    next: ready || said.next === 'retry' ? (said.next ?? null) : null,
     reachable: ready && said.reachable === true,
     needsOwner: said.next === 'finish' || said.status?.tone === 'attention',
     ready,

@@ -14,11 +14,8 @@ import type {
 import { mapSettledWithConcurrency } from '../../../../../../src/shared/concurrency/map-with-concurrency'
 import type {
   AgentSessionQueuedMessage,
-  AgentSessionQueuedMessageDeleteResult,
-  AgentSessionQueuedMessagesResumeResult,
   AgentSessionQueuePause
 } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import type { AgentSessionSendResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { queuedMessagesQueuePause } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { createWaitingAgentMailRows } from '../../../../../../src/shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -187,11 +184,9 @@ export function useMobileStructuredQueuedMessageControls(args: {
     async (messageId: string): Promise<boolean> =>
       resolved(
         (
-          await mutate<AgentSessionSendResult>(
-            'agentSession.queuedMessageSend',
-            'agentSession.queuedMessageSend',
-            { messageId }
-          )
+          await mutate('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
+            messageId
+          })
         ).status === 'accepted'
       ),
     [mutate, resolved]
@@ -204,7 +199,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   })
   const deleteQueued = useCallback(
     async (messageId: string, copied: boolean): Promise<boolean> => {
-      const result = await mutate<AgentSessionQueuedMessageDeleteResult>(
+      const result = await mutate(
         'agentSession.queuedMessageDelete',
         'agentSession.queuedMessageDelete',
         { messageId }
@@ -234,11 +229,9 @@ export function useMobileStructuredQueuedMessageControls(args: {
         messageIds,
         CLEAR_DELETE_CONCURRENCY,
         (messageId) =>
-          mutate<AgentSessionQueuedMessageDeleteResult>(
-            'agentSession.queuedMessageDelete',
-            'agentSession.queuedMessageDelete',
-            { messageId }
-          )
+          mutate('agentSession.queuedMessageDelete', 'agentSession.queuedMessageDelete', {
+            messageId
+          })
       )
       const dispatched = results.some(
         (result) =>
@@ -290,13 +283,8 @@ export function useMobileStructuredQueuedMessageControls(args: {
   const resume = useCallback(
     async (): Promise<boolean> =>
       resolved(
-        (
-          await mutate<AgentSessionQueuedMessagesResumeResult>(
-            'agentSession.queuedMessagesResume',
-            'agentSession.queuedMessagesResume',
-            {}
-          )
-        ).status === 'accepted'
+        (await mutate('agentSession.queuedMessagesResume', 'agentSession.queuedMessagesResume', {}))
+          .status === 'accepted'
       ),
     [mutate, resolved]
   )
