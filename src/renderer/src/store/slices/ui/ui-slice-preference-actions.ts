@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { DEFAULT_SHOW_SLEEPING_WORKSPACES } from '../../../../../shared/workspace-view/sleeping-workspace-visibility'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../../shared/status-bar/status-bar-defaults'
+import { toggleHiddenStatusBarPluginUsageProvider } from '#shared/status-bar/status-bar-plugin-usage-visibility'
 import {
   DEFAULT_WORKTREE_CARD_PROPERTIES,
   getWorktreeCardModeUpdates,
@@ -268,6 +269,13 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
         // Pass the state at click time, which names the focused host.
         void syncRemoteAntigravityToggle(get, persisted, enabled, get()).catch(console.error)
       }
+    },
+    hiddenStatusBarPluginUsageProviders: [],
+    toggleStatusBarPluginUsageProvider: (providerId) => {
+      const current = get().hiddenStatusBarPluginUsageProviders ?? []
+      const updated = toggleHiddenStatusBarPluginUsageProvider(current, providerId)
+      set({ hiddenStatusBarPluginUsageProviders: updated })
+      window.api.ui.set({ hiddenStatusBarPluginUsageProviders: updated }).catch(console.error)
     },
 
     agentDashboardDrawerOpen: false,

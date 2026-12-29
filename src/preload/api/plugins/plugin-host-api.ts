@@ -44,6 +44,7 @@ import type { PluginGitSourceResolution } from '../../../shared/plugins/installa
 
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
 import type { PluginStatusBarOverrides } from '../../../shared/plugins/contributions/plugin-status-bar-state'
+import type { PluginUsageProviderOverrides } from '#shared/plugins/contributions/plugin-usage-provider-state'
 import type { PluginDeclaredSettingsSnapshot } from '../../../shared/plugins/contributions/plugin-settings-values'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
 
@@ -289,6 +290,11 @@ export type PluginsApi = {
     text: string
   }) => Promise<EditorSaveHookDecision>
   onStatusBarChanged?: (callback: (overrides: PluginStatusBarOverrides) => void) => () => void
+  /** What workers set with `usageProvider.update`. Desktop only; older hosts reject. */
+  usageProvidersState?: () => Promise<PluginUsageProviderOverrides>
+  onUsageProvidersChanged?: (
+    callback: (overrides: PluginUsageProviderOverrides) => void
+  ) => () => void
 }
 
 export type PluginAutoUpdateEvent = {

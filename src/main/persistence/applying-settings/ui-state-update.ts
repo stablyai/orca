@@ -12,6 +12,7 @@ import {
 } from '../../../shared/workspace/status/workspace-statuses'
 import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/display/usage-percentage-display'
 import { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../shared/status-bar/status-bar-defaults'
+import { normalizeHiddenStatusBarPluginUsageProviders } from '#shared/status-bar/status-bar-plugin-usage-visibility'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
@@ -126,6 +127,12 @@ export function updatePersistedUI(
     ...currentUI,
     ...durableUpdates,
     ...(durableUpdates.statusBarItems !== undefined ? DEFAULT_ON_STATUS_BAR_FLAGS : {}),
+    hiddenStatusBarPluginUsageProviders:
+      sanitizedUpdates.hiddenStatusBarPluginUsageProviders !== undefined
+        ? normalizeHiddenStatusBarPluginUsageProviders(
+            sanitizedUpdates.hiddenStatusBarPluginUsageProviders
+          )
+        : previousUI.hiddenStatusBarPluginUsageProviders,
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       currentUI.workspaceCleanup,
       durableUpdates.workspaceCleanup

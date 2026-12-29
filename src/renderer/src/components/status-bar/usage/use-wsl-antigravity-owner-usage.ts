@@ -75,12 +75,11 @@ export function useWslAntigravityOwnerUsage(
   triggerRefresh: () => void
 } {
   const enabled = useAppStoreFields(
-    ['statusBarVisible', 'settings', 'statusBarItems'],
+    ['statusBarVisible', 'settings'],
     (s) =>
       active &&
       s.statusBarVisible !== false &&
-      isTuiAgentEnabled('antigravity', s.settings?.disabledTuiAgents) &&
-      (s.statusBarItems ? s.statusBarItems.includes('antigravity') : true)
+      isTuiAgentEnabled('antigravity', s.settings?.disabledTuiAgents)
   )
   const live = distro !== null && isAntigravityDistroTarget(local, distro)
   const key = distro && !live && enabled ? wslAntigravityOwnerKey(distro) : null

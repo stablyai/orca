@@ -39,7 +39,9 @@ const AUTHORITY_POINTS = PLUGIN_CONTRIBUTION_POINTS.filter(
 const DISPLAY_ONLY_FIELDS: Partial<Record<PluginContributionPoint, readonly string[]>> = {
   settings: ['title', 'description', 'enumLabels', 'placeholder'],
   // Why these: a worker may change them at runtime with `statusBar.update`; `alignment` only picks a side.
-  statusBarItems: [...Object.keys(pluginStatusBarItemDisplayFields), 'alignment']
+  statusBarItems: [...Object.keys(pluginStatusBarItemDisplayFields), 'alignment'],
+  // Why these: display labels and icons only change how the usage row reads.
+  usageProviders: ['name', 'icon', 'estimated']
 }
 
 /** What counts as the same entry. Why ids for panels: their code may change like any worker's;

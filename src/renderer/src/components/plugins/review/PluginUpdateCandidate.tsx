@@ -92,6 +92,9 @@ const contributionGrowthLabel = (point: PluginContributionPoint, t: Translate): 
   if (point === 'statusBarItems') {
     return t('auto.components.settings.PluginUpdateAllDialog.newStatusBarItems', 'Status bar items')
   }
+  if (point === 'usageProviders') {
+    return t('auto.components.settings.PluginUpdateAllDialog.newUsageProviders', 'Usage providers')
+  }
   return t(
     'auto.components.settings.PluginUpdateAllDialog.newContributions',
     'Features that act for you'

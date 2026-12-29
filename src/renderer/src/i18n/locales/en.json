@@ -7769,7 +7769,8 @@
             "resetMinuteSuffix": "m",
             "resetHourSuffix": "h",
             "resetDaySuffix": "d",
-            "mistralVibeUsageMenu": "Mistral Vibe Usage"
+            "mistralVibeUsageMenu": "Mistral Vibe Usage",
+            "pluginUsageMenu": "{{provider}} Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -8019,7 +8020,9 @@
                 "label": "Run Vibe to refresh",
                 "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
               }
-            }
+            },
+            "pluginEstimatedSource": "Plugin: {{pluginName}} · Estimated",
+            "pluginSource": "Plugin: {{pluginName}}"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -8057,7 +8060,10 @@
             "refreshing": "Refreshing…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API key · est.",
-            "apiSpendToday": "today {{value}}"
+            "apiSpendToday": "today {{value}}",
+            "pluginProvidedBy": "Provided by plugin {{pluginName}}",
+            "pluginEstimatedBadge": "Plugin · est.",
+            "pluginBadge": "Plugin"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -8259,7 +8265,8 @@
             "machine": "Machine",
             "unreachable": "Can’t reach",
             "show": "Show",
-            "view": "View"
+            "view": "View",
+            "statusBar": "Status bar"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Active",
@@ -16687,7 +16694,8 @@
           "readyToUpdate": "Ready to update",
           "movedRepository": "Comes from a different repository",
           "readsRawBytes": "Can now read and change non-text files it opens, such as images",
-          "changesContentKind": "Now handles the files it opens differently"
+          "changesContentKind": "Now handles the files it opens differently",
+          "newUsageProviders": "Usage providers"
         },
         "PluginAuthor": {
           "publisher": "Publisher",
@@ -16728,7 +16736,8 @@
           "editorReplacesViewer": "Opens {{value0}} instead of Orca’s viewer",
           "editorMayReplaceViewer": "May open {{value0}} instead of Orca’s viewer",
           "statusBar": "Status bar",
-          "font": "Font for the terminal, editor or interface"
+          "font": "Font for the terminal, editor or interface",
+          "usageProvider": "Usage provider"
         },
         "PluginCardAction": {
           "installed": "Installed",

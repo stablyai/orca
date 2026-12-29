@@ -10,7 +10,7 @@ import {
 } from '../accounts/CodexResetCredits'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
-  getProviderDisplayName,
+  getProviderDisplayLabel,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
@@ -102,6 +102,50 @@ function ProviderRateLimitWindowSection({
   )
 }
 
+function PluginAttributionNote({ text }: { text: string | null }): React.JSX.Element | null {
+  return text ? (
+    <div className="mt-0.5 text-[11px] text-muted-foreground/80" data-usage-plugin-attribution="">
+      {text}
+    </div>
+  ) : null
+}
+
+function PluginDetailNote({
+  text,
+  className
+}: {
+  text: string | null
+  className: string
+}): React.JSX.Element | null {
+  return text ? (
+    <div className={`text-[11px] ${className}`} data-usage-plugin-detail="">
+      {text}
+    </div>
+  ) : null
+}
+
+function getPluginPresentation(
+  p: ProviderRateLimits,
+  t: ReturnType<typeof useTranslate>
+): { icon?: string; attribution: string | null; detail: string | null } {
+  const plugin = p.pluginProvider
+  return {
+    icon: plugin?.icon,
+    attribution: plugin
+      ? plugin.estimated
+        ? t(
+            'auto.components.status.bar.tooltip.pluginEstimatedSource',
+            'Plugin: {{pluginName}} · Estimated',
+            { pluginName: plugin.pluginName }
+          )
+        : t('auto.components.status.bar.tooltip.pluginSource', 'Plugin: {{pluginName}}', {
+            pluginName: plugin.pluginName
+          })
+      : null,
+    detail: plugin?.detail ?? null
+  }
+}
+
 function UsageUpdatedAge({ updatedAt }: { updatedAt: number }): React.JSX.Element {
   const t = useTranslate()
   const time = useNowSnapshot(60_000, () => formatTimeAgo(updatedAt, t))
@@ -156,22 +200,26 @@ export function ProviderPanel({
     )
   }
 
-  const name = getProviderDisplayName(p.provider)
+  const name = getProviderDisplayLabel(p)
+  const plugin = getPluginPresentation(p, t)
+  const pluginIcon = plugin.icon
 
   if (p.status === 'unavailable') {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
           <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-            <ProviderIcon provider={p.provider} />
+            <ProviderIcon provider={p.provider} pluginIcon={pluginIcon} />
             {name}
           </div>
         )}
-        <div className={mutedClass}>
+        <PluginAttributionNote text={plugin.attribution} />
+        <div className={`${embedded ? mutedClass : 'mt-1.5'} ${mutedClass}`}>
           {antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)?.detail ||
             formatRateLimitUserFacingError(p.error, t) ||
             t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
         </div>
+        <PluginDetailNote text={plugin.detail} className={faintClass} />
       </div>
     )
   }
@@ -182,12 +230,13 @@ export function ProviderPanel({
         {embedded ? null : (
           <div className="flex items-center justify-between gap-2">
             <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
+              <ProviderIcon provider={p.provider} pluginIcon={pluginIcon} />
               {name}
             </div>
             {refreshButton}
           </div>
         )}
+        <PluginAttributionNote text={plugin.attribution} />
         <div className={embedded ? undefined : 'mt-2'}>
           <ProviderUsageErrorMessage
             label={getProviderUsageStatusLabel(p, t)}
@@ -195,6 +244,7 @@ export function ProviderPanel({
             detail={signInRequired ? (p.error ?? undefined) : undefined}
             inverted={inverted}
           />
+          <PluginDetailNote text={plugin.detail} className={faintClass} />
         </div>
       </div>
     )
@@ -227,11 +277,12 @@ export function ProviderPanel({
         <div>
           <div className="flex items-center justify-between gap-2">
             <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
+              <ProviderIcon provider={p.provider} pluginIcon={pluginIcon} />
               {name}
             </div>
             {headerAction}
           </div>
+          <PluginAttributionNote text={plugin.attribution} />
           <div className={`flex items-center gap-1 ${faintClass}`}>
             {getEarlierReadingLabel(p, t, intlLocale) ??
               (p.updatedAt ? (
@@ -299,6 +350,8 @@ export function ProviderPanel({
           faintClass={faintClass}
         />
       ) : null}
+
+      <PluginDetailNote text={plugin.detail} className={mutedClass} />
 
       {p.error ? (
         <ProviderUsageErrorMessage

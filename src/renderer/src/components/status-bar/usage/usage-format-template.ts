@@ -10,7 +10,7 @@ import {
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { getProviderDisplayLabel } from '#shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
@@ -143,7 +143,7 @@ export function buildUsageFormatValues(
 ): UsageFormatValues {
   const now = options.now ?? Date.now()
   const values: UsageFormatValues = {
-    provider: getProviderDisplayName(p.provider),
+    provider: getProviderDisplayLabel(p),
     plan: formatPlanLabel(p.planType, p.provider) ?? ''
   }
   for (const [key, minutes, pick] of WINDOW_KEYS) {

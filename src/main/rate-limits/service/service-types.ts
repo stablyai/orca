@@ -1,4 +1,5 @@
 import type {
+  BuiltInUsageProviderId,
   ProviderRateLimits,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -97,7 +98,7 @@ export type DeepSeekConfigResolver = () =>
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
-export type GatedUsageProvider = ProviderRateLimits['provider']
+export type GatedUsageProvider = BuiltInUsageProviderId
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
 export type ProviderUsagePolicyContext = {
   hasPairedViewer: boolean
@@ -107,7 +108,7 @@ export type ProviderUsagePolicyResolver = (
   provider: GatedUsageProvider,
   context: ProviderUsagePolicyContext
 ) => ProviderUsagePolicy
-export type ActiveRateLimitProvider = ProviderRateLimits['provider']
+export type ActiveRateLimitProvider = BuiltInUsageProviderId
 export type ActiveProviderState = {
   provider: ActiveRateLimitProvider
   limits: ProviderRateLimits | null

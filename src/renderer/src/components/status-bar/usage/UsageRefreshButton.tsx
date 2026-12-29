@@ -5,9 +5,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { runWithFinally } from '@/lib/run-with-finally'
-import type {
-  ProviderRateLimits,
-  RuntimeTargetUsageProvider
+import {
+  isPluginUsageProviderId,
+  type PluginUsageProviderId,
+  type ProviderRateLimits,
+  type RuntimeTargetUsageProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { canRefreshProviderUsage } from './usage-row-actions'
 
@@ -64,12 +66,14 @@ export function useProviderUsageRefresh({
   canRefresh,
   isAllRefreshing,
   refreshRemote,
-  refreshLocal
+  refreshLocal,
+  refreshPluginProvider
 }: {
   canRefresh: boolean
   isAllRefreshing: boolean
   refreshRemote: RemoteRefresh | null
   refreshLocal: (provider: ProviderId) => Promise<void>
+  refreshPluginProvider?: (provider: PluginUsageProviderId) => Promise<void>
 }) {
   const mountedRef = useRef(true)
   const [refreshingProviders, setRefreshingProviders] = useState<ReadonlySet<ProviderId>>(
@@ -82,12 +86,25 @@ export function useProviderUsageRefresh({
     }
   }, [])
   const handleRefreshProvider = async (provider: ProviderId): Promise<void> => {
-    if (!canRefresh || refreshingProviders.has(provider) || !canRefreshProviderUsage(provider)) {
+    if (!canRefresh || refreshingProviders.has(provider)) {
+      return
+    }
+    const isPlugin = isPluginUsageProviderId(provider)
+    if (isPlugin) {
+      if (!refreshPluginProvider) {
+        return
+      }
+    } else if (!canRefreshProviderUsage(provider)) {
       return
     }
     setRefreshingProviders((current) => new Set(current).add(provider))
     const accounts = provider === 'claude' || provider === 'codex' ? [provider] : undefined
-    const run = () => (refreshRemote ? refreshRemote(accounts, provider) : refreshLocal(provider))
+    const run = () =>
+      isPlugin
+        ? refreshPluginProvider!(provider)
+        : refreshRemote
+          ? refreshRemote(accounts, provider)
+          : refreshLocal(provider)
     await runWithFinally(
       () =>
         Promise.resolve(run()).catch((error) => {

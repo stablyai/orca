@@ -12,6 +12,10 @@ import {
   type PluginStatusBarOverrides
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import {
+  PLUGIN_USAGE_PROVIDERS_CHANGED_CHANNEL,
+  type PluginUsageProviderOverrides
+} from '#shared/plugins/contributions/plugin-usage-provider-state'
+import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
@@ -132,6 +136,7 @@ export const pluginsApi = {
     }
   },
   statusBarState: () => ipcRenderer.invoke('plugins:statusBarState'),
+  usageProvidersState: () => ipcRenderer.invoke('plugins:usageProvidersState'),
   editorSaveHook: (event) => ipcRenderer.invoke('plugins:editorSaveHook', event),
   onStatusBarChanged: (callback): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, overrides: PluginStatusBarOverrides) =>
@@ -139,6 +144,14 @@ export const pluginsApi = {
     ipcRenderer.on(PLUGIN_STATUS_BAR_CHANGED_CHANNEL, listener)
     return () => {
       ipcRenderer.removeListener(PLUGIN_STATUS_BAR_CHANGED_CHANNEL, listener)
+    }
+  },
+  onUsageProvidersChanged: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, overrides: PluginUsageProviderOverrides) =>
+      callback(overrides)
+    ipcRenderer.on(PLUGIN_USAGE_PROVIDERS_CHANGED_CHANNEL, listener)
+    return () => {
+      ipcRenderer.removeListener(PLUGIN_USAGE_PROVIDERS_CHANGED_CHANNEL, listener)
     }
   },
   onAutoUpdateChanged: (callback): (() => void) => {

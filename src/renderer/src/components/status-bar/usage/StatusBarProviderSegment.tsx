@@ -9,9 +9,10 @@ import { AlertTriangle } from 'lucide-react'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import React from 'react'
 import { useSectionOnScreen } from '../../right-sidebar/source-control/panel/section-viewport-presence'
-import type {
-  ProviderRateLimits,
-  RateLimitWindow
+import {
+  isPluginUsageProviderId,
+  type ProviderRateLimits,
+  type RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   type UsagePercentageDisplay,
@@ -20,7 +21,7 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
-  getProviderDisplayName,
+  getProviderDisplayLabel,
   isSpendWithoutLimit,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -119,7 +120,7 @@ export function ProviderLetterBadge({ p }: { p: ProviderRateLimits }): React.JSX
       <span
         className={`inline-block h-2 w-2 rounded-full ${hasData ? 'bg-muted-foreground/60' : 'bg-muted-foreground/30'}`}
       />
-      {getProviderLetter(p.provider)}
+      {getProviderLetter(p)}
     </span>
   )
 }
@@ -133,8 +134,12 @@ export function isUsageUrgent(p: ProviderRateLimits): boolean {
   return tightest !== null && clampUsedPercent(tightest.window.usedPercent) >= USAGE_WARNING_PERCENT
 }
 
-function getProviderLetter(provider: ProviderRateLimits['provider']): string {
-  switch (provider) {
+function getProviderLetter(p: ProviderRateLimits): string {
+  if (isPluginUsageProviderId(p.provider)) {
+    const first = p.pluginProvider?.displayName.trim().charAt(0)
+    return first ? first.toUpperCase() : 'P'
+  }
+  switch (p.provider) {
     case 'claude':
       return 'C'
     case 'gemini':
@@ -275,12 +280,13 @@ export function ProviderSegment({
     ? 'inline-flex items-center gap-[5px]'
     : 'inline-flex items-center gap-1.5'
   const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) : false
+  const pluginIcon = p?.pluginProvider?.icon
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
   if (!p || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {
     return (
       <span className={`${chipClass} text-muted-foreground`}>
-        <ProviderIcon provider={provider} size={12} />
+        <ProviderIcon provider={provider} pluginIcon={pluginIcon} size={12} />
         <span>{provider === 'antigravity' ? '--' : '···'}</span>
       </span>
     )
@@ -307,10 +313,10 @@ export function ProviderSegment({
 
   const chatBilling = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
   if (chatBilling) {
-    const title = [`${getProviderDisplayName(provider)} · ${chatBilling.label}`, hostLabel]
+    const title = [`${getProviderDisplayLabel(p)} · ${chatBilling.label}`, hostLabel]
     return (
       <span className={chipClass} title={measuring ? undefined : title.filter(Boolean).join('\n')}>
-        <ProviderIcon provider={provider} size={12} />
+        <ProviderIcon provider={provider} pluginIcon={pluginIcon} size={12} />
         <span>{compact ? chatBilling.short : chatBilling.name}</span>
       </span>
     )
@@ -319,7 +325,7 @@ export function ProviderSegment({
   if (p.status === 'unavailable') {
     return (
       <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
-        <ProviderIcon provider={provider} size={12} />
+        <ProviderIcon provider={provider} pluginIcon={pluginIcon} size={12} />
         <span>--</span>
       </span>
     )
@@ -330,14 +336,14 @@ export function ProviderSegment({
     if (isUsageStatusNotice(p)) {
       return (
         <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
-          <ProviderIcon provider={provider} size={12} />
+          <ProviderIcon provider={provider} pluginIcon={pluginIcon} size={12} />
           <span>--</span>
         </span>
       )
     }
     return (
       <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
-        <ProviderIcon provider={provider} size={12} />
+        <ProviderIcon provider={provider} pluginIcon={pluginIcon} size={12} />
         <UsageErrorAlert label={description} />
       </span>
     )
@@ -347,7 +353,7 @@ export function ProviderSegment({
   if (p.status === 'error' && !hasData) {
     return (
       <span className={`${chipClass} text-muted-foreground`}>
-        <ProviderIcon provider={provider} size={12} />
+        <ProviderIcon provider={provider} pluginIcon={pluginIcon} size={12} />
         {!compact && <span className="text-[11px] font-medium">{statusLabel}</span>}
       </span>
     )
@@ -382,7 +388,7 @@ export function ProviderSegment({
 
   return (
     <span className={chipClass} title={compactTitle}>
-      <ProviderIcon provider={provider} size={12} />
+      <ProviderIcon provider={provider} pluginIcon={pluginIcon} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
         // Why plain: usage is colored only inside a provider's details card, never in the status bar.
         <UsageBar

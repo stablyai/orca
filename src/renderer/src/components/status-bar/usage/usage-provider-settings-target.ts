@@ -1,9 +1,15 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  isPluginUsageProviderId,
+  type ProviderRateLimits
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 export function getUsageProviderAccountsSectionId(
   provider: ProviderRateLimits['provider']
 ): string | null {
+  if (isPluginUsageProviderId(provider)) {
+    return null
+  }
   switch (provider) {
     case 'claude':
       return 'accounts-claude'

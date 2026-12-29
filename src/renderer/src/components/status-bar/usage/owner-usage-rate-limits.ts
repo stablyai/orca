@@ -1,4 +1,5 @@
 import type {
+  BuiltInUsageProviderId,
   OwnerNotSetUpPlaceholder,
   ProviderRateLimits,
   RateLimitState,
@@ -41,7 +42,7 @@ type UsageProviderKey = {
 }[keyof RateLimitState]
 
 // Why a Record: a new provider is a compile error here, not a silent leak of local numbers.
-const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider']> = {
+const USAGE_PROVIDER_IDS: Record<UsageProviderKey, BuiltInUsageProviderId> = {
   claude: 'claude',
   codex: 'codex',
   gemini: 'gemini',
@@ -67,9 +68,7 @@ export const isFirstReadingPending = (reading: ProviderRateLimits | null | undef
   reading?.updatedAt === 0 && isProviderSnapshotPending(reading)
 
 /** Providers a machine has yet to read for the first time, from its own snapshot. */
-export function pendingFirstReadings(
-  published: Partial<RateLimitState>
-): ProviderRateLimits['provider'][] {
+export function pendingFirstReadings(published: Partial<RateLimitState>): BuiltInUsageProviderId[] {
   const readings = USAGE_PROVIDER_KEYS.map((key) => published[key])
   // Why: a provider the machine skips, such as Codex in a stopped distro, stays null after its first read.
   const hasRead = readings.some((p) => p && p.updatedAt > 0 && p.status !== 'idle')

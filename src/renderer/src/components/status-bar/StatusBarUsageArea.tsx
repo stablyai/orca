@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useRef } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { RefreshCw } from 'lucide-react'
+import { Gauge, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -244,10 +244,14 @@ export function StatusBarUsageArea({
                     </span>
                   ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
-                  {/* A picked machine with no usage still needs something to click. */}
+                  {/* A picked machine or an all-hidden status bar still needs a compact Usage entry. */}
                   {allChips.length === 0 ? (
-                    <span className="text-muted-foreground">
-                      {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                    <span
+                      data-usage-compact-entry=""
+                      className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      <Gauge size={11} className="shrink-0" />
+                      <span>{t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}</span>
                     </span>
                   ) : null}
                   {shownProviders.map((p) => (

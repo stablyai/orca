@@ -2,6 +2,7 @@ import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/work
 import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
+import type { PluginUsageProviderState } from '../../usage-providers/plugin-usage-provider-state'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
 import type { PluginWslHosts } from './plugin-wsl-hosts'
@@ -62,11 +63,15 @@ export function bindPluginHostServices(input: {
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
   declaredSettings?: readonly PluginSettingContribution[]
   statusBar?: PluginStatusBarState | null
+  usageProviders?: PluginUsageProviderState | null
   appearance?: PluginAppearanceService | null
   editorTypography?: PluginEditorTypographySource | null
   /** Ids of the calling plugin's `contributes.statusBarItems`, and its install's revision. */
   declaredStatusBarItemIds?: readonly string[]
   statusBarRevision?: string
+  /** Ids of the calling plugin's `contributes.usageProviders`, and its install's revision. */
+  declaredUsageProviderIds?: readonly string[]
+  usageProviderRevision?: string
 }): PluginHostServices {
   const declared = new Map((input.declaredSettings ?? []).map((setting) => [setting.key, setting]))
   const { delegate, pluginsDataDir } = input
@@ -78,6 +83,13 @@ export function bindPluginHostServices(input: {
     panels: input.panels ?? null,
     statusBar: input.statusBar
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
+      : null,
+    usageProviders: input.usageProviders
+      ? usageProviderServices(
+          input.usageProviders,
+          input.declaredUsageProviderIds,
+          input.usageProviderRevision
+        )
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
@@ -160,6 +172,23 @@ function statusBarServices(
         return false
       }
       state.update(pluginKey, revision, itemId, patch)
+      return true
+    }
+  }
+}
+
+function usageProviderServices(
+  state: PluginUsageProviderState,
+  declaredIds: readonly string[] = [],
+  revision = ''
+): NonNullable<PluginHostServices['usageProviders']> {
+  const declared = new Set(declaredIds)
+  return {
+    update: (pluginKey, providerId, patch) => {
+      if (!declared.has(providerId)) {
+        return false
+      }
+      state.update(pluginKey, revision, providerId, patch)
       return true
     }
   }

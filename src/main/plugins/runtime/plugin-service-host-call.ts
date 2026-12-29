@@ -19,6 +19,7 @@ import type { PluginLinkClick } from '../../../shared/plugins/view/plugin-view-p
 import type { PluginPanelBridgeServices } from '../workers/host-api/plugin-host-panel-method-bindings'
 import type { PluginPanelBridge } from '../panels/plugin-panel-bridge'
 import { pluginStatusBarRevision } from '../status-bar/plugin-status-bar-state'
+import { pluginUsageProviderRevision } from '../usage-providers/plugin-usage-provider-state'
 import type {
   PluginHostCallOutcome,
   PluginSurface
@@ -116,7 +117,10 @@ export function resolvePluginServiceHostCallPolicy(input: {
   desktop: PluginDesktopFrameServices | null | undefined
   panels: PluginPanelBridgeServices | null
   /** The service's desktop sinks; each is absent where this Orca has none. */
-  sinks: Pick<PluginServiceOptions, 'statusBar' | 'appearance' | 'editorTypography'>
+  sinks: Pick<
+    PluginServiceOptions,
+    'statusBar' | 'usageProviders' | 'appearance' | 'editorTypography'
+  >
   audit: PluginAuditLog
   log?: (pluginKey: string) => (line: string) => void
 }): PluginHostCallPolicy {
@@ -135,12 +139,17 @@ export function resolvePluginServiceHostCallPolicy(input: {
             wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
+            usageProviders: input.sinks.usageProviders,
             appearance: input.sinks.appearance,
             editorTypography: input.sinks.editorTypography,
             declaredStatusBarItemIds: plugin?.manifest.contributes.statusBarItems.map(
               (item) => item.id
             ),
-            statusBarRevision: plugin ? pluginStatusBarRevision(plugin) : undefined
+            statusBarRevision: plugin ? pluginStatusBarRevision(plugin) : undefined,
+            declaredUsageProviderIds: plugin?.manifest.contributes.usageProviders.map(
+              (provider) => provider.id
+            ),
+            usageProviderRevision: plugin ? pluginUsageProviderRevision(plugin) : undefined
           })
         : null,
     audit: input.audit,

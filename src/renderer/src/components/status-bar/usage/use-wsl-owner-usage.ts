@@ -109,7 +109,7 @@ export function useWslOwnerUsage(
 ): {
   state: OwnerUsageState | null
   /** Providers the distro has not answered for yet; the rest are settled. */
-  pendingProviders: readonly ProviderRateLimits['provider'][]
+  pendingProviders: readonly WslReadProvider[]
   refresh: (
     displayedAccounts?: readonly RuntimeTargetUsageProvider[],
     refreshProvider?: ProviderRateLimits['provider']
@@ -138,10 +138,9 @@ export function useWslOwnerUsage(
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
   // Why: mirror main's Copilot usage policy so disabled Copilot neither sends IPC nor caches a 90s skipped null.
   const copilotEnabled = useAppStoreFields(
-    ['settings', 'statusBarVisible', 'statusBarItems'],
+    ['settings', 'statusBarVisible'],
     (s) =>
-      (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
-      (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
+      isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false
   )
   // Why no isSetUpHere: Copilot and Grok are often signed in only inside the distro; without a
   // sign-in there each read is one file check, then a 30-minute cooldown.
@@ -150,11 +149,8 @@ export function useWslOwnerUsage(
       ? wslProviderUsageKey(distro, 'copilot', null)
       : null
   const grokEnabled = useAppStoreFields(
-    ['settings', 'statusBarVisible', 'statusBarItems'],
-    (s) =>
-      s.statusBarVisible !== false &&
-      isTuiAgentEnabled('grok', s.settings?.disabledTuiAgents) &&
-      (s.statusBarItems ? s.statusBarItems.includes('grok') : true)
+    ['settings', 'statusBarVisible'],
+    (s) => s.statusBarVisible !== false && isTuiAgentEnabled('grok', s.settings?.disabledTuiAgents)
   )
   const grokKey =
     distro && grokEnabled && !isProviderDisabledSnapshot(local.grok)
@@ -274,7 +270,6 @@ export function useWslOwnerUsage(
     claudeOAuthUsageOff,
     claudeEntry,
     codexEntry,
-    copilotEnabled,
     copilotKey,
     copilotEntry,
     grokKey,

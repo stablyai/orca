@@ -81,7 +81,7 @@ export function useWaitingUsageRows(
   const waiting: UsageRowShape[] = []
   for (const row of view.usageLoading ? [...drawn, ...unread] : []) {
     if (
-      view.pendingUsageProviders.includes(row.provider) &&
+      view.pendingUsageProviders.some((id) => id === row.provider) &&
       !next.some((shown) => shown.provider === row.provider)
     ) {
       waiting.push(row)

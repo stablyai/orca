@@ -21,6 +21,7 @@ import { clampNativeChatFontSize } from '../../../../../shared/native-chat/setti
 import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import { normalizeHiddenStatusBarPluginUsageProviders } from '#shared/status-bar/status-bar-plugin-usage-visibility'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
@@ -158,6 +159,9 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           workspaceBoardColumnWidth: clampWorkspaceBoardColumnWidth(ui.workspaceBoardColumnWidth),
           syncTaskStatusFromWorkspaceBoard: ui.syncTaskStatusFromWorkspaceBoard === true,
           statusBarItems: statusBarItemsWithGrok,
+          hiddenStatusBarPluginUsageProviders: normalizeHiddenStatusBarPluginUsageProviders(
+            ui.hiddenStatusBarPluginUsageProviders
+          ),
           statusBarVisible: ui.statusBarVisible ?? true,
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),

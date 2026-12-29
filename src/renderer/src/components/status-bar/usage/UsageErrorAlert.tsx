@@ -3,7 +3,7 @@ import React from 'react'
 import type { Translate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
-  getProviderDisplayName,
+  getProviderDisplayLabel,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
@@ -23,7 +23,7 @@ export function getUsageChipDescription(p: ProviderRateLimits, t: Translate): st
   // Why the row's label: the menu row is where the message is read, so the description must match it.
   const message =
     getUsageRosterRowState(p, false, t).statusLabel ?? getProviderUsageStatusLabel(p, t)
-  return `${getProviderDisplayName(p.provider)}: ${message}`
+  return `${getProviderDisplayLabel(p)}: ${message}`
 }
 
 /**

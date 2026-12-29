@@ -1,6 +1,5 @@
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../shared/ui-chrome/ui-chrome-types'
 import type {
   GatedUsageProvider,
@@ -28,9 +27,8 @@ export function resolveProviderUsagePolicy(
   context: ProviderUsagePolicyContext
 ): ProviderUsagePolicy {
   const statusBarVisible = ui?.statusBarVisible !== false
-  const statusBarItems = ui?.statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS
-  const statusBarItemShown = statusBarItems.includes(provider)
-  const usageSurfaceShown = context.hasPairedViewer || (statusBarVisible && statusBarItemShown)
+  // Unchecking a provider from statusBarItems hides only its bottom-bar chip; the Usage popover still polls it.
+  const usageSurfaceShown = context.hasPairedViewer || statusBarVisible
   if (context.nativeChatPreview && !usageSurfaceShown) {
     return 'disabled'
   }
@@ -53,22 +51,14 @@ export function resolveProviderUsagePolicy(
     case 'kimi':
       return isTuiAgentEnabled('kimi', disabled) ? 'enabled' : 'disabled'
     case 'antigravity':
-      // Unchecking the Antigravity status item is the user's opt-out; paired viewers must not override it.
-      return isTuiAgentEnabled('antigravity', disabled) &&
-        statusBarItemShown &&
-        (context.hasPairedViewer || statusBarVisible)
+      return isTuiAgentEnabled('antigravity', disabled) && usageSurfaceShown
         ? 'enabled'
         : 'disabled'
     case 'cursor':
-      // Unchecking the Cursor status item is the user's opt-out; IDE-only users still work when the CLI agent is disabled.
-      return statusBarItemShown && (isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown)
-        ? 'enabled'
-        : 'disabled'
+      // IDE-only users still work when the CLI agent is disabled while the Usage surface is shown.
+      return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'copilot':
-      // Unchecking the Copilot status item is the user's opt-out; a gh sign-in alone must not keep polling.
-      return statusBarItemShown && (isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown)
-        ? 'enabled'
-        : 'disabled'
+      return isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'gemini':
       return settings.geminiCliOAuthEnabled === true &&
         isTuiAgentEnabled('gemini', disabled) &&

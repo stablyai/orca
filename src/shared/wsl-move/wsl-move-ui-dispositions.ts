@@ -149,6 +149,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'sidebarThreadsPosition',
   'syncTaskStatusFromWorkspaceBoard',
   'statusBarItems',
+  'hiddenStatusBarPluginUsageProviders',
   'statusBarVisible',
   'usagePercentageDisplay',
   'statusBarUsageMode',

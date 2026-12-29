@@ -37,6 +37,26 @@ export function statusBarContributionRows(
   }))
 }
 
+export function usageProviderTitles(
+  providers: readonly { id: string; name: string }[] | undefined
+): string[] {
+  return (providers ?? []).map((provider) => provider.name || provider.id)
+}
+
+export function usageProviderContributionRows(
+  titles: readonly string[],
+  t: Translate = translate
+): PluginContribution[] {
+  const detail = t('auto.components.settings.pluginContributions.usageProvider', 'Usage provider')
+  return titles.map((title, index) => ({
+    key: `usageProviders:${index}`,
+    kind: 'usageProviders',
+    title,
+    detail,
+    tone: 'default'
+  }))
+}
+
 export function fontContributionRows(
   families: readonly string[],
   t: Translate = translate

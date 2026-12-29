@@ -465,6 +465,7 @@
     "auto.components.settings.PluginUpdateAllDialog.newSettings",
     "auto.components.settings.PluginUpdateAllDialog.newShortcuts",
     "auto.components.settings.PluginUpdateAllDialog.newStatusBarItems",
+    "auto.components.settings.PluginUpdateAllDialog.newUsageProviders",
     "auto.components.settings.PluginUpdateAllDialog.opensFileTypes",
     "auto.components.settings.PluginUpdateAllDialog.previewError",
     "auto.components.settings.PluginUpdateAllDialog.readsRawBytes",

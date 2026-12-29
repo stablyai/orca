@@ -345,6 +345,16 @@
             "$ref": "#/$defs/StatusBarItemContribution"
           }
         },
+        "usageProviders": {
+          "default": [],
+          "description": "Usage providers shown in the status bar Usage area and popover; a worker publishes readings with `usageProvider.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8.",
+          "x-orca-since": "1.4.334",
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UsageProviderContribution"
+          }
+        },
         "mcpServers": {
           "default": [],
           "description": "MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.",
@@ -1625,6 +1635,118 @@
       ],
       "additionalProperties": false,
       "description": "An item in the status bar. Requires the `declarative` profile; a `trusted-worker` can change it with `statusBar.update`."
+    },
+    "UsageProviderContribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Provider id, unique among this plugin's usage providers; `usageProvider.update` names it.",
+          "x-orca-since": "1.4.334",
+          "examples": [
+            "opendesign"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Display name shown in the Usage area and popover.",
+          "x-orca-since": "1.4.334",
+          "examples": [
+            "OpenDesign"
+          ]
+        },
+        "icon": {
+          "description": "Icon shown beside the provider name, from the panel icon set.",
+          "x-orca-since": "1.4.334",
+          "examples": [
+            "gauge"
+          ],
+          "type": "string",
+          "enum": [
+            "activity",
+            "bar-chart-3",
+            "bell",
+            "blocks",
+            "book",
+            "bot",
+            "bug",
+            "calendar",
+            "cloud",
+            "code",
+            "database",
+            "file-text",
+            "flag",
+            "folder",
+            "gauge",
+            "globe",
+            "hammer",
+            "layers",
+            "lightbulb",
+            "package",
+            "plug",
+            "puzzle",
+            "rocket",
+            "star",
+            "terminal",
+            "wrench",
+            "zap",
+            "add",
+            "remove",
+            "delete",
+            "edit",
+            "refresh",
+            "search",
+            "settings",
+            "check",
+            "close",
+            "info",
+            "warning",
+            "error",
+            "open-external",
+            "copy",
+            "download",
+            "upload",
+            "play",
+            "pause",
+            "stop",
+            "more",
+            "expand",
+            "collapse",
+            "next",
+            "filter",
+            "branch",
+            "file",
+            "agent",
+            "link"
+          ]
+        },
+        "estimated": {
+          "description": "Marks unofficial or estimated readings so Orca distinguishes them from authoritative provider APIs.",
+          "x-orca-since": "1.4.334",
+          "type": "boolean"
+        },
+        "refreshCommand": {
+          "description": "Id of a command this plugin contributes in `contributes.commands`, run when the user refreshes usage.",
+          "x-orca-since": "1.4.334",
+          "examples": [
+            "refresh"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "A usage provider shown alongside built-in providers in the status bar Usage area and popover. Requires `trusted-worker` with `main`; the worker publishes readings with `usageProvider.update`."
     },
     "McpServerContribution": {
       "type": "object",

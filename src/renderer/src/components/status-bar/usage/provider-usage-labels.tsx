@@ -12,6 +12,9 @@ import {
   getUsageWindowSections,
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { Gauge } from 'lucide-react'
+import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
+import { isPluginUsageProviderId } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
@@ -73,11 +76,25 @@ const AGENT_ICON_PROVIDERS = [
 
 export function ProviderIcon({
   provider,
+  pluginIcon,
   size = 13
 }: {
   provider: string
+  pluginIcon?: string
   size?: number
 }): React.JSX.Element {
+  if (isPluginUsageProviderId(provider)) {
+    return pluginIcon ? (
+      <PluginDeclarativeIconGlyph
+        name={pluginIcon}
+        className={
+          size <= 12 ? 'size-3 shrink-0 text-foreground' : 'size-3.5 shrink-0 text-foreground'
+        }
+      />
+    ) : (
+      <Gauge size={size} className="shrink-0 text-foreground" />
+    )
+  }
   if (provider === 'codex') {
     return <OpenAIIcon size={size} />
   }

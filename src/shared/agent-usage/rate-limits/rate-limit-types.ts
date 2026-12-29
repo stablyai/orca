@@ -142,22 +142,44 @@ export type ProviderApiSpend = {
   pricesKnown: boolean
 }
 
+export type BuiltInUsageProviderId =
+  | 'claude'
+  | 'codex'
+  | 'gemini'
+  | 'opencode-go'
+  | 'kimi'
+  | 'minimax'
+  | 'grok'
+  | 'antigravity'
+  | 'cursor'
+  | 'copilot'
+  | 'zcode'
+  | 'muse'
+  | 'deepseek'
+  | 'mistral-vibe'
+
+export type PluginUsageProviderId = `plugin:${string}`
+
+export type UsageProviderId = BuiltInUsageProviderId | PluginUsageProviderId
+
+export function isPluginUsageProviderId(provider: string): provider is PluginUsageProviderId {
+  return provider.startsWith('plugin:')
+}
+
+/** Attribution and presentation metadata for a usage provider contributed by a plugin. */
+export type PluginUsageProviderMeta = {
+  pluginKey: string
+  pluginName: string
+  providerId: string
+  displayName: string
+  icon?: string
+  estimated?: boolean
+  detail?: string | null
+  refreshCommandId?: string
+}
+
 export type ProviderRateLimits = {
-  provider:
-    | 'claude'
-    | 'codex'
-    | 'gemini'
-    | 'opencode-go'
-    | 'kimi'
-    | 'minimax'
-    | 'grok'
-    | 'antigravity'
-    | 'cursor'
-    | 'copilot'
-    | 'zcode'
-    | 'muse'
-    | 'deepseek'
-    | 'mistral-vibe'
+  provider: UsageProviderId
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -195,6 +217,8 @@ export type ProviderRateLimits = {
   usageMetadata?: UsageRateLimitMetadata
   /** Today's estimated spend from local logs; set only on API-key-billed readings while usage tracking is on. */
   apiSpend?: ProviderApiSpend | null
+  /** Present only for readings contributed by a plugin via `contributes.usageProviders`. */
+  pluginProvider?: PluginUsageProviderMeta
 }
 
 export type CodexRateLimitResetOutcome = 'reset' | 'nothingToReset' | 'noCredit' | 'alreadyRedeemed'

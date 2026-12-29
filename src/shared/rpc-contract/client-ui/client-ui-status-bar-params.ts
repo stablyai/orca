@@ -56,6 +56,7 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
 const OptionalBoolean = lazyZodSchema(() => z.boolean().optional())
 
 export const ClientUiStatusBarFields = {
+  hiddenStatusBarPluginUsageProviders: lazyZodSchema(() => z.array(z.string()).optional()),
   // Drop unknown future item ids element-by-element so newer viewers' toggles on known items still persist,
   // while leaving an all-unknown non-empty list omitted instead of wiping the host's status bar.
   statusBarItems: lazyZodSchema(() =>

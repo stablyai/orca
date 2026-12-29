@@ -1,5 +1,5 @@
 import {
-  getProviderDisplayName,
+  getProviderDisplayLabel,
   hasUsageData
 } from '#shared/agent-usage/display/usage-provider-windows'
 import { getEarlierReadingLabel } from '#shared/agent-usage/status-copy/earlier-reading-copy'
@@ -41,7 +41,7 @@ export function UsagePreviewDescription(props: {
   }
   const text = items
     .map((p) => {
-      const name = getProviderDisplayName(p.provider)
+      const name = getProviderDisplayLabel(p)
       const hasData = hasUsageData(p) || Boolean(p.apiSpend)
       if (p.status === 'idle' || (p.status === 'fetching' && !hasData)) {
         return t('components.native-chat.usage.loading', 'Loading {{provider}} usage…', {

@@ -134,7 +134,7 @@ export function UsageRow({
     <div data-usage-mode={mode} className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex items-center gap-2.5">
         <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
-          <ProviderIcon provider={p.provider} />
+          <ProviderIcon provider={p.provider} pluginIcon={p.pluginProvider?.icon} />
         </span>
         <span
           className={cn(
@@ -146,6 +146,24 @@ export function UsageRow({
           <span className="truncate">
             {name}
             {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
+            {p.pluginProvider ? (
+              <span
+                data-usage-plugin-badge=""
+                title={t(
+                  'auto.components.status.bar.UsageRosterPanel.pluginProvidedBy',
+                  'Provided by plugin {{pluginName}}',
+                  { pluginName: p.pluginProvider.pluginName }
+                )}
+                className="ml-1 rounded bg-secondary px-1 py-px text-[10px] font-normal text-muted-foreground"
+              >
+                {p.pluginProvider.estimated
+                  ? t(
+                      'auto.components.status.bar.UsageRosterPanel.pluginEstimatedBadge',
+                      'Plugin · est.'
+                    )
+                  : t('auto.components.status.bar.UsageRosterPanel.pluginBadge', 'Plugin')}
+              </span>
+            ) : null}
           </span>
           {onRefresh ? (
             <UsageRefreshButton
@@ -191,9 +209,9 @@ export function UsageRow({
           </span>
         )}
       </div>
-      {state.detail ? (
+      {state.detail || (!hasUsage && p.pluginProvider?.detail) ? (
         <span className="pl-[30px] text-[11px] break-words text-muted-foreground">
-          {state.detail}
+          {state.detail ?? p.pluginProvider?.detail}
         </span>
       ) : null}
       {showDetails && sections.length > 0 ? (
@@ -328,7 +346,7 @@ export function UsageRosterPanel({
             isRefreshing={isRefreshing}
             onRefresh={onRefresh}
           />
-          <UsageOptionsMenu />
+          <UsageOptionsMenu providers={providers} />
         </div>
       </div>
       <div className="border-t border-border/70" />

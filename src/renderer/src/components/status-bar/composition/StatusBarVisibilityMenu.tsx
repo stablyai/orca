@@ -12,6 +12,10 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { StatusBarPluginsMenuItem } from './StatusBarPluginsMenuItem'
 import { statusBarVisibilityItems } from './status-bar-visibility-items'
+import { ProviderIcon } from '../usage/provider-usage-labels'
+import { getUsageRowProviderName } from '../usage/usage-chip-title'
+import { isPluginUsageProviderId } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isPluginUsageProviderHiddenInStatusBar } from '#shared/status-bar/status-bar-plugin-usage-visibility'
 import type { StatusBarController } from './use-status-bar-controller'
 
 export function StatusBarVisibilityMenu({
@@ -22,14 +26,20 @@ export function StatusBarVisibilityMenu({
   const t = useTranslate()
   const {
     detectedAgentIds,
+    hiddenStatusBarPluginUsageProviders,
     menuOpen,
     menuPoint,
     ownerUsage,
+    pluginUsageProviders,
     recordFeatureInteraction,
     setMenuOpen,
     statusBarItems,
-    toggleStatusBarItem
+    toggleStatusBarItem,
+    toggleStatusBarPluginUsageProvider
   } = controller
+  const keepMenuOpenOnSelect = (event: Event): void => {
+    event.preventDefault()
+  }
   // Plugins moved here from its status bar icon; with the app rail on it lives on the rail instead.
   const showPlugins =
     !useAppStoreFields(['settings', 'appRailIntroStage'], isAppRailOn) && !isPairedWebClientWindow()
@@ -50,6 +60,7 @@ export function StatusBarVisibilityMenu({
             <DropdownMenuCheckboxItem
               key={id}
               checked={statusBarItems.includes(id)}
+              onSelect={keepMenuOpenOnSelect}
               onCheckedChange={() => {
                 if (feature) {
                   recordFeatureInteraction(feature)
@@ -62,6 +73,39 @@ export function StatusBarVisibilityMenu({
             </DropdownMenuCheckboxItem>
           )
         )}
+        {pluginUsageProviders.map((entry) => {
+          const providerId = entry.rateLimits.provider
+          if (!isPluginUsageProviderId(providerId)) {
+            return null
+          }
+          const displayName = getUsageRowProviderName(entry.rateLimits)
+          return (
+            <DropdownMenuCheckboxItem
+              key={providerId}
+              data-status-bar-provider={providerId}
+              checked={
+                !isPluginUsageProviderHiddenInStatusBar(
+                  providerId,
+                  hiddenStatusBarPluginUsageProviders
+                )
+              }
+              onSelect={keepMenuOpenOnSelect}
+              onCheckedChange={() => {
+                recordFeatureInteraction('usage-tracking')
+                toggleStatusBarPluginUsageProvider(providerId)
+              }}
+            >
+              <ProviderIcon
+                provider={providerId}
+                pluginIcon={entry.rateLimits.pluginProvider?.icon}
+                size={14}
+              />
+              {t('auto.components.status.bar.StatusBar.pluginUsageMenu', '{{provider}} Usage', {
+                provider: displayName
+              })}
+            </DropdownMenuCheckboxItem>
+          )
+        })}
         {showPlugins ? (
           <>
             <DropdownMenuSeparator />

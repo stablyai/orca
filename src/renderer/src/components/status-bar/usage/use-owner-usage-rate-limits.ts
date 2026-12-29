@@ -19,6 +19,7 @@ import { useActiveAccountOwner } from '@/runtime/provider-accounts/ownership/use
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
+  BuiltInUsageProviderId,
   ProviderRateLimits,
   RateLimitState,
   RuntimeTargetUsageProvider
@@ -117,7 +118,7 @@ export type OwnerUsageRateLimits = {
   /** True when the remote owner cannot currently be reached. */
   remoteUnreachable?: boolean
   /** Providers this owner has not read yet; a failure to reach it ends the wait. */
-  pendingProviders?: readonly ProviderRateLimits['provider'][]
+  pendingProviders?: readonly BuiltInUsageProviderId[]
   /** Forces the owning host to re-read usage; null when this device owns it. */
   refreshRemote:
     | ((

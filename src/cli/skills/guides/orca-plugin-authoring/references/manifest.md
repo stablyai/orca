@@ -49,6 +49,7 @@
 - `newFiles` (NewFileContribution[], since 1.4.245): Untitled files the user can create from the + menu and the command palette. At most 16.
 - `settings` (SettingContribution[], since 1.4.246): Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64.
 - `statusBarItems` (StatusBarItemContribution[], since 1.4.248): Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8.
+- `usageProviders` (UsageProviderContribution[], since 1.4.334): Usage providers shown in the status bar Usage area and popover; a worker publishes readings with `usageProvider.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8.
 - `mcpServers` (McpServerContribution[], since 1.4.276): MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.
 
 Reserved (must stay empty arrays): `agentHarnesses`, `skills`, `taskSources`, `connections`, `sidebarCards`.
@@ -196,6 +197,16 @@ An item in the status bar. Requires the `declarative` profile; a `trusted-worker
 - `tooltip` (string, since 1.4.248): Shown on hover. Defaults to the plugin name. At most 256 characters.
 - `alignment` ("left" | "right", since 1.4.300): Side of the status bar the item appears on. Defaults to `right`.
 - `command` (string, since 1.4.248): Id of a command this plugin contributes in `contributes.commands`, run when the item is pressed.
+
+## UsageProviderContribution
+
+A usage provider shown alongside built-in providers in the status bar Usage area and popover. Requires `trusted-worker` with `main`; the worker publishes readings with `usageProvider.update`.
+
+- `id` (string, required, since 1.4.334): Provider id, unique among this plugin's usage providers; `usageProvider.update` names it.
+- `name` (string, required, since 1.4.334): Display name shown in the Usage area and popover.
+- `icon` (one of activity, bar-chart-3, bell, blocks, book, bot, bug, calendar, cloud, code, database, file-text, flag, folder, gauge, globe, hammer, layers, lightbulb, package, plug, puzzle, rocket, star, terminal, wrench, zap, add, remove, delete, edit, refresh, search, settings, check, close, info, warning, error, open-external, copy, download, upload, play, pause, stop, more, expand, collapse, next, filter, branch, file, agent, link, since 1.4.334): Icon shown beside the provider name, from the panel icon set.
+- `estimated` (boolean, since 1.4.334): Marks unofficial or estimated readings so Orca distinguishes them from authoritative provider APIs.
+- `refreshCommand` (string, since 1.4.334): Id of a command this plugin contributes in `contributes.commands`, run when the user refreshes usage.
 
 ## McpServerContribution
 

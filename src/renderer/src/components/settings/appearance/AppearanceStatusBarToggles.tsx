@@ -1,7 +1,7 @@
 import type React from 'react'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { BuiltInUsageProviderId } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,7 +11,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { StatusBarToggleEntry } from './status-bar-toggle-entry'
 
-export type UsageStatusBarProvider = ProviderRateLimits['provider']
+export type UsageStatusBarProvider = BuiltInUsageProviderId
 export type UsageStatusBarToggleEntry = StatusBarToggleEntry & { id: UsageStatusBarProvider }
 
 // Exhaustive map so a new usage provider cannot be forgotten.

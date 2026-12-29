@@ -8,7 +8,7 @@ import {
 } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { getProviderDisplayLabel } from '#shared/agent-usage/display/usage-provider-windows'
 import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
@@ -24,7 +24,7 @@ export function formatUsageChipTitle(
   display: UsagePercentageDisplay,
   t: Translate
 ): string {
-  const providerName = getProviderDisplayName(p.provider)
+  const providerName = getProviderDisplayLabel(p)
   if (!headline) {
     const balance = formatBalanceOnlyLabel(p, t)
     return balance ? `${providerName} ${balance}` : providerName
@@ -37,9 +37,7 @@ export function formatUsageChipTitle(
 
 /** OpenCode's spend covers every provider it bills, not only Go, so it drops "Go". */
 export function getUsageRowProviderName(p: ProviderRateLimits): string {
-  return p.provider === 'opencode-go' && p.apiSpend
-    ? 'OpenCode'
-    : getProviderDisplayName(p.provider)
+  return p.provider === 'opencode-go' && p.apiSpend ? 'OpenCode' : getProviderDisplayLabel(p)
 }
 
 /** The muted label after an API-key chip's amount; the narrow bar keeps only "tok" for tokens. */

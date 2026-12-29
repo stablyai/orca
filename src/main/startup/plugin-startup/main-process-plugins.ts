@@ -28,6 +28,7 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
 import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar-state'
+import { PluginUsageProviderState } from '../../plugins/usage-providers/plugin-usage-provider-state'
 import { createDesktopPluginAppearance } from '../../plugins/appearance/desktop-plugin-appearance'
 import {
   createPluginEditorTypographySource,
@@ -160,6 +161,7 @@ export async function initializeMainProcessPlugins(
       hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
       getDesktopFrameServices: getPluginDesktopFrameServices,
       statusBar: new PluginStatusBarState(),
+      usageProviders: new PluginUsageProviderState(),
       appearance,
       editorTypography: createPluginEditorTypographySource(store),
       bundledPluginRoot

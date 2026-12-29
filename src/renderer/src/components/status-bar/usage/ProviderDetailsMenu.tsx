@@ -13,13 +13,13 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageRefreshButton } from './UsageRefreshButton'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { getProviderDisplayLabel } from '#shared/agent-usage/display/usage-provider-windows'
 import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { UsageDisplayToggle } from './usage-meter'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useUsageAfterReset } from './useResetCountdownClock'
-import { canRefreshProviderUsage } from './usage-row-actions'
+import { canRefreshProvider } from './usage-row-actions'
 import { appStoreActions } from '@/store/actions'
 import { isUsageDialogTarget, useStatusBarMenuFocusHandoff } from './status-bar-menu-handoff'
 
@@ -86,7 +86,7 @@ export function ProviderDetailsMenu({
   const providerRefresh =
     provider &&
     refreshContext &&
-    canRefreshProviderUsage(provider.provider) &&
+    canRefreshProvider(provider) &&
     !provider.usageMetadata?.unverifiableOwner &&
     !provider.usageMetadata?.ownerNotSetUp
       ? () => refreshContext.onRefreshProvider(provider.provider)
@@ -119,7 +119,7 @@ export function ProviderDetailsMenu({
               refreshButton={
                 providerRefresh ? (
                   <UsageRefreshButton
-                    providerName={getProviderDisplayName(provider.provider)}
+                    providerName={getProviderDisplayLabel(provider)}
                     isRefreshing={isRefreshing}
                     onRefresh={providerRefresh}
                   />

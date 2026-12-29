@@ -3,6 +3,7 @@ import {
   CURSOR_OTHER_MODELS_BUCKET_NAME
 } from '../rate-limits/cursor-usage-buckets'
 import type {
+  BuiltInUsageProviderId,
   ExtraUsageBalance,
   PrepaidAccountBalance,
   ProviderRateLimits,
@@ -46,7 +47,7 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   muse: 'Muse',
   deepseek: 'DeepSeek',
   'mistral-vibe': 'Mistral Vibe'
-} satisfies Record<ProviderRateLimits['provider'], string>
+} satisfies Record<BuiltInUsageProviderId, string>
 
 // A provider id from a newer host falls back to the id itself.
 export function getProviderDisplayName(provider: string): string {
@@ -68,6 +69,13 @@ export function isSpendWithoutLimit(
     extra.spendLimit === null &&
     extra.balance === null
   )
+}
+
+/** Human-readable provider name, honoring plugin-contributed display names over opaque ids. */
+export function getProviderDisplayLabel(
+  p: Pick<ProviderRateLimits, 'provider' | 'pluginProvider'>
+): string {
+  return p.pluginProvider?.displayName || getProviderDisplayName(p.provider)
 }
 
 /** Everything the desktop shows; mobile has no spend label, so it asks hasWindowsOrPrepaidBalance. */

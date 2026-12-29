@@ -45,6 +45,11 @@ export function canRefreshProviderUsage(
   return REFRESHABLE_PROVIDERS.has(provider)
 }
 
+/** True when Orca can explicitly re-read this provider (built-in or plugin with refreshCommand). */
+export function canRefreshProvider(p: ProviderRateLimits): boolean {
+  return canRefreshProviderUsage(p.provider) || Boolean(p.pluginProvider?.refreshCommandId)
+}
+
 export function hasExhaustedUsageWindow(p: ProviderRateLimits): boolean {
   return getUsageWindowSections(p).some(
     (section) => section.window !== null && Math.round(section.window.usedPercent) >= 100
@@ -82,16 +87,19 @@ function isRetryableUsageError(p: ProviderRateLimits, now: number): boolean {
 /** True when a per-agent re-read could change what this row shows (derived, nothing stored). */
 export function needsUsageRefresh(p: ProviderRateLimits, now: number): boolean {
   if (
-    !canRefreshProviderUsage(p.provider) ||
+    !canRefreshProvider(p) ||
     p.usageMetadata?.ownerNotSetUp ||
     p.usageMetadata?.unverifiableOwner ||
     isCodexUsageUnavailable(p) ||
     isCodexUsageSignInRequired(p) ||
     isCodexUsageWaitingForCodex(p) ||
     p.status === 'idle' ||
-    p.status === 'unavailable'
+    (p.status === 'unavailable' && !p.pluginProvider?.refreshCommandId)
   ) {
     return false
+  }
+  if (p.status === 'unavailable' && p.pluginProvider?.refreshCommandId) {
+    return true
   }
   const hasStaleWindow = getUsageWindowSections(p).some(({ window }) => {
     if (!window) {

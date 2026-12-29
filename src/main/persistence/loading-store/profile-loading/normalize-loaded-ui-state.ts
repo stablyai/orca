@@ -3,6 +3,7 @@ import {
   normalizeThreadReadFilter
 } from '../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
+import { normalizeHiddenStatusBarPluginUsageProviders } from '#shared/status-bar/status-bar-plugin-usage-visibility'
 import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
 import { resolveStatusBarCompactChangeNoticeDismissed } from '../../../../shared/status-bar/status-bar-compact-change-notice'
@@ -176,6 +177,9 @@ export function normalizeLoadedUiState(
     ...ONE_SHOT_MIGRATION_MARKERS.ui,
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
-      : {})
+      : {}),
+    hiddenStatusBarPluginUsageProviders: normalizeHiddenStatusBarPluginUsageProviders(
+      ui?.hiddenStatusBarPluginUsageProviders
+    )
   }
 }

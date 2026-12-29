@@ -3,9 +3,11 @@ import { RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -18,10 +20,19 @@ import {
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import { DEFAULT_STATUS_BAR_ITEMS } from '#shared/status-bar/status-bar-defaults'
+import { isPluginUsageProviderHiddenInStatusBar } from '#shared/status-bar/status-bar-plugin-usage-visibility'
+import {
+  isPluginUsageProviderId,
+  type ProviderRateLimits
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
+import { ProviderIcon } from './provider-usage-labels'
+import { getUsageRowProviderName } from './usage-chip-title'
 
 const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
+const NO_PROVIDERS: readonly ProviderRateLimits[] = []
 export const OPTIONS_MENU_ATTR = { 'data-usage-options-menu': '' } as const
 
 /**
@@ -81,8 +92,12 @@ export function UsageHeaderRefreshButton({
   )
 }
 
-/** Header options button (sliders) for the usage popover: Detailed/Compact and Left/Used. */
-export function UsageOptionsMenu(): React.JSX.Element {
+/** Header options button (sliders) for the usage popover: Detailed/Compact, Left/Used and Status bar providers. */
+export function UsageOptionsMenu({
+  providers = NO_PROVIDERS
+}: {
+  providers?: readonly ProviderRateLimits[]
+}): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
@@ -105,12 +120,16 @@ export function UsageOptionsMenu(): React.JSX.Element {
           {title}
         </TooltipContent>
       </Tooltip>
-      {hasOpened ? <UsageOptionsMenuContent /> : null}
+      {hasOpened ? <UsageOptionsMenuContent providers={providers} /> : null}
     </DropdownMenu>
   )
 }
 
-function UsageOptionsMenuContent(): React.JSX.Element {
+function UsageOptionsMenuContent({
+  providers
+}: {
+  providers: readonly ProviderRateLimits[]
+}): React.JSX.Element {
   return (
     <DropdownMenuContent
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
@@ -123,7 +142,64 @@ function UsageOptionsMenuContent(): React.JSX.Element {
     >
       <ViewToggle />
       <DisplayToggle />
+      <StatusBarProvidersSection providers={providers} />
     </DropdownMenuContent>
+  )
+}
+
+function StatusBarProvidersSection({
+  providers
+}: {
+  providers: readonly ProviderRateLimits[]
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const statusBarItems = useAppStoreKey('statusBarItems') ?? DEFAULT_STATUS_BAR_ITEMS
+  const hiddenPluginProviders = useAppStoreKey('hiddenStatusBarPluginUsageProviders') ?? []
+  const { recordFeatureInteraction, toggleStatusBarItem, toggleStatusBarPluginUsageProvider } =
+    appStoreActions
+
+  if (providers.length === 0) {
+    return null
+  }
+
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>
+        {t('auto.components.status.bar.UsageOptionsMenu.statusBar', 'Status bar')}
+      </DropdownMenuLabel>
+      <div className="max-h-56 overflow-y-auto scrollbar-sleek">
+        {providers.map((p) => {
+          const providerId = p.provider
+          const checked = isPluginUsageProviderId(providerId)
+            ? !isPluginUsageProviderHiddenInStatusBar(providerId, hiddenPluginProviders)
+            : statusBarItems.includes(providerId)
+          const label = getUsageRowProviderName(p)
+          return (
+            <DropdownMenuCheckboxItem
+              key={providerId}
+              data-status-bar-provider={providerId}
+              checked={checked}
+              onSelect={(event) => {
+                // Keep the options menu open so users can toggle multiple providers in one pass.
+                event.preventDefault()
+              }}
+              onCheckedChange={() => {
+                recordFeatureInteraction('usage-tracking')
+                if (isPluginUsageProviderId(providerId)) {
+                  toggleStatusBarPluginUsageProvider(providerId)
+                } else {
+                  toggleStatusBarItem(providerId)
+                }
+              }}
+            >
+              <ProviderIcon provider={providerId} pluginIcon={p.pluginProvider?.icon} size={13} />
+              <span className="truncate">{label}</span>
+            </DropdownMenuCheckboxItem>
+          )
+        })}
+      </div>
+    </>
   )
 }
 
