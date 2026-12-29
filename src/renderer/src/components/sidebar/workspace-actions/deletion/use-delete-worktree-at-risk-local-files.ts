@@ -1,6 +1,6 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { getRuntimeWorktreeAtRiskLocalFiles } from '@/runtime/source-control/git/runtime-git-status-client'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
@@ -79,8 +79,7 @@ export function useDeleteWorktreeAtRiskLocalFiles({
           if (signal.aborted) {
             return
           }
-          const unsupported =
-            error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+          const unsupported = isMethodMissing(error, HOSTS_BEFORE.v1_4_259)
           publish(
             unsupported
               ? UNSUPPORTED_STATE
