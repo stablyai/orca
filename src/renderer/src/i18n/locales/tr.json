@@ -34269,11 +34269,11 @@
         "toHost": "Hesap, {{host}} üzerinde oturum açılmış Orca hesabı {{email}} ile bağlanır."
       },
       "owner": {
-        "signIn": "{{name}} sizi {{place}} içinde tanısın diye Slack’te bir kez oturum açın.",
-        "button": "Slack’te oturum aç",
-        "hasTo": "{{owner}} Slack’te bir kez oturum açmalı. O zamana kadar {{name}}, {{place}} içinde sahibini tanımaz.",
-        "unnamed": "Bu botun sahibi Slack’te bir kez oturum açmalı. O zamana kadar {{name}}, {{place}} içinde sahibini tanımaz.",
-        "onComputer": "{{name}} sizi {{place}} içinde tanısın diye Slack’te bir kez oturum açın. Bilgisayarınızda Orca’da {{name}} botunun Slack sayfasını açıp “Slack’te oturum aç” seçeneğini seçin."
+        "title": "Slack hesabınız",
+        "notLinked": "Bağlı değil. {{name}} sizi {{place}} içinde tanımıyor.",
+        "onComputer": "Bağlı değil. Bilgisayarınızda bağlayın.",
+        "theirs": "{{owner}} adlı kişinin Slack hesabı henüz bağlı değil.",
+        "unnamed": "Bot sahibinin Slack hesabı henüz bağlı değil."
       }
     },
     "whoCanAsk": {

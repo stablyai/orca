@@ -34415,7 +34415,7 @@
         "noAnswer": "Tu administrador de Slack aún no ha respondido."
       },
       "link": {
-        "title": "Conecta tu cuenta de Slack",
+        "title": "Vincula tu cuenta de Slack",
         "why": "para que tus bots te reconozcan en Slack",
         "which": "Inicia sesión con la cuenta que usas en el espacio de trabajo donde pulsaste «Link Orca account».",
         "whichIn": "Inicia sesión con la cuenta que usas en {{place}}.",
@@ -34426,15 +34426,15 @@
         "stopped": "Este enlace ya no es válido.",
         "again": "Cada botón «Link Orca account» sirve una vez. Vuelve a preguntar a tu bot en Slack para recibir uno nuevo.",
         "goBack": "Vuelve a Slack y pregunta de nuevo.",
-        "done": "Tu cuenta de Slack está conectada",
+        "done": "Tu cuenta de Slack está vinculada",
         "toHost": "Se vinculará a {{email}}, la cuenta de Orca con la que {{host}} tiene la sesión iniciada."
       },
       "owner": {
-        "signIn": "Inicia sesión en Slack una vez para que {{name}} te reconozca en {{place}}.",
-        "button": "Iniciar sesión en Slack",
-        "hasTo": "{{owner}} tiene que iniciar sesión en Slack una vez. Hasta entonces, {{name}} no sabe quién es su propietario en {{place}}.",
-        "unnamed": "El propietario de este bot tiene que iniciar sesión en Slack una vez. Hasta entonces, {{name}} no lo reconoce en {{place}}.",
-        "onComputer": "Inicia sesión en Slack una vez para que {{name}} te reconozca en {{place}}. En tu ordenador, abre la página de Slack de {{name}} en Orca y elige «Iniciar sesión en Slack»."
+        "title": "Tu cuenta de Slack",
+        "notLinked": "Sin vincular. {{name}} no te reconoce en {{place}}.",
+        "onComputer": "Sin vincular. Vincúlala en tu ordenador.",
+        "theirs": "La cuenta de Slack de {{owner}} aún no está vinculada.",
+        "unnamed": "La cuenta de Slack del propietario aún no está vinculada."
       }
     },
     "whoCanAsk": {

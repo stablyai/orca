@@ -363,7 +363,7 @@ function BotSlackSetupFlow({
             {installedState?.state === 'installed' ? (
               <BotSlackPostAs bot={bot} slack={installedState} setupState={step.setupState} />
             ) : null}
-            <SlackOwnerNote bot={bot} slack={installedState} onSignIn={onClose} />
+            <SlackOwnerNote bot={bot} slack={installedState} onLink={onClose} />
             <DialogFooter>
               <SlackOpenAppButton bot={bot} slack={installedState} />
               <Button autoFocus onClick={onClose}>

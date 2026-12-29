@@ -35648,7 +35648,7 @@
         "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
       },
       "link": {
-        "title": "Connectez votre compte Slack",
+        "title": "Associez votre compte Slack",
         "why": "pour que vos bots vous reconnaissent dans Slack",
         "which": "Connectez-vous avec le compte que vous utilisez dans l’espace de travail où vous avez appuyé sur « Link Orca account ».",
         "whichIn": "Connectez-vous avec le compte que vous utilisez dans {{place}}.",
@@ -35659,15 +35659,15 @@
         "stopped": "Ce lien n’est plus valide.",
         "again": "Chaque bouton « Link Orca account » ne sert qu’une fois. Posez de nouveau votre question à votre bot dans Slack pour en recevoir un autre.",
         "goBack": "Retournez dans Slack et posez de nouveau votre question.",
-        "done": "Votre compte Slack est connecté",
+        "done": "Votre compte Slack est associé",
         "toHost": "Il est associé à {{email}}, le compte Orca auquel {{host}} est connecté."
       },
       "owner": {
-        "signIn": "Connectez-vous une fois à Slack pour que {{name}} vous reconnaisse dans {{place}}.",
-        "button": "Se connecter à Slack",
-        "hasTo": "{{owner}} doit se connecter une fois à Slack. D’ici là, {{name}} ne connaît pas son propriétaire dans {{place}}.",
-        "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Slack. D’ici là, {{name}} ne le reconnaît pas dans {{place}}.",
-        "onComputer": "Connectez-vous une fois à Slack pour que {{name}} vous reconnaisse dans {{place}}. Sur votre ordinateur, ouvrez la page Slack de {{name}} dans Orca et choisissez « Se connecter à Slack »."
+        "title": "Votre compte Slack",
+        "notLinked": "Non associé. {{name}} ne vous reconnaît pas dans {{place}}.",
+        "onComputer": "Non associé. Associez-le sur votre ordinateur.",
+        "theirs": "Le compte Slack de {{owner}} n’est pas encore associé.",
+        "unnamed": "Le compte Slack du propriétaire n’est pas encore associé."
       }
     },
     "whoCanAsk": {

@@ -9939,9 +9939,9 @@
         "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       },
       "owner": {
-        "hasTo": "{{owner}} muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} seinen Eigentümer in {{place}} nicht.",
-        "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} ihn in {{place}} nicht.",
-        "onComputer": "Melde dich einmal bei Slack an, damit {{name}} dich in {{place}} erkennt. Öffne dazu auf deinem Computer in Orca die Slack-Seite von {{name}} und wähle „Bei Slack anmelden“."
+        "yours": "Dein Slack-Konto ist nicht verknüpft. Verknüpfe es auf deinem Computer.",
+        "theirs": "Das Slack-Konto von {{owner}} ist noch nicht verknüpft.",
+        "unnamed": "Das Slack-Konto des Eigentümers ist noch nicht verknüpft."
       }
     },
     "cloudSignIn": {

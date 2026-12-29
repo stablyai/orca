@@ -98,32 +98,22 @@ export function slackErrorMessage(
   }
 }
 
-/** What the bot waits for from its owner there; the sign-in itself is the desktop's. */
+/** While the bot doesn't know its owner there; linking is the desktop's. */
 export function slackOwnerNote(
-  { name, shareViewer }: Pick<PhoneBot, 'name' | 'shareViewer'>,
-  slack: { teamId: string; teamName?: string },
+  { shareViewer }: Pick<PhoneBot, 'shareViewer'>,
   t: Translate
 ): string {
-  const place = slack.teamName ?? slack.teamId
   if (!shareViewer) {
     return t(
-      'bots.slack.owner.onComputer',
-      'Sign in to Slack once, so that {{name}} knows you in {{place}}. On your computer, open {{name}}’s Slack page in Orca and choose Sign in to Slack.',
-      { name, place }
+      'bots.slack.owner.yours',
+      'Your Slack account is not linked. Link it on your computer.'
     )
   }
-  const owner = shareViewer.ownerName
-  return owner
-    ? t(
-        'bots.slack.owner.hasTo',
-        '{{owner}} has to sign in to Slack once. Until then {{name}} doesn’t know its owner in {{place}}.',
-        { owner, name, place }
-      )
-    : t(
-        'bots.slack.owner.unnamed',
-        'The owner of this bot has to sign in to Slack once. Until then {{name}} doesn’t know them in {{place}}.',
-        { name, place }
-      )
+  return shareViewer.ownerName
+    ? t('bots.slack.owner.theirs', '{{owner}}’s Slack account is not linked yet.', {
+        owner: shareViewer.ownerName
+      })
+    : t('bots.slack.owner.unnamed', 'The owner’s Slack account is not linked yet.')
 }
 
 export function slackRowFace(

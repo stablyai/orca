@@ -230,9 +230,7 @@ export function MobileBotSlackPage(props: {
       ) : teamId !== undefined ? (
         <SettingsNote>{face.description}</SettingsNote>
       ) : null}
-      {installed?.needsOwner ? (
-        <SettingsNote>{slackOwnerNote(bot, installed, t)}</SettingsNote>
-      ) : null}
+      {installed?.needsOwner ? <SettingsNote>{slackOwnerNote(bot, t)}</SettingsNote> : null}
       {fixLabel && teamId !== undefined ? (
         <SettingsSection>
           <ListRow

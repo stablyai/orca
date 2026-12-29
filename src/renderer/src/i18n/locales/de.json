@@ -33529,7 +33529,7 @@
         "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       },
       "link": {
-        "title": "Verbinde dein Slack-Konto",
+        "title": "Verknüpfe dein Slack-Konto",
         "why": "damit deine Bots dich in Slack erkennen",
         "which": "Melde dich mit dem Konto an, das du in dem Workspace nutzt, in dem du auf „Link Orca account“ gedrückt hast.",
         "whichIn": "Melde dich mit dem Konto an, das du in {{place}} nutzt.",
@@ -33540,15 +33540,15 @@
         "stopped": "Dieser Link ist nicht mehr gültig.",
         "again": "Jede Schaltfläche „Link Orca account“ gilt einmal. Frag deinen Bot in Slack noch einmal, um eine neue zu bekommen.",
         "goBack": "Geh zurück zu Slack und frag noch einmal.",
-        "done": "Dein Slack-Konto ist verbunden",
+        "done": "Dein Slack-Konto ist verknüpft",
         "toHost": "Es wird mit {{email}} verknüpft, dem Orca-Konto, mit dem {{host}} angemeldet ist."
       },
       "owner": {
-        "signIn": "Melde dich einmal bei Slack an, damit {{name}} dich in {{place}} erkennt.",
-        "button": "Bei Slack anmelden",
-        "hasTo": "{{owner}} muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} seinen Eigentümer in {{place}} nicht.",
-        "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} ihn in {{place}} nicht.",
-        "onComputer": "Melde dich einmal bei Slack an, damit {{name}} dich in {{place}} erkennt. Öffne dazu auf deinem Computer in Orca die Slack-Seite von {{name}} und wähle „Bei Slack anmelden“."
+        "title": "Dein Slack-Konto",
+        "notLinked": "Nicht verknüpft. {{name}} kennt dich in {{place}} nicht.",
+        "onComputer": "Nicht verknüpft. Verknüpfe es auf deinem Computer.",
+        "theirs": "Das Slack-Konto von {{owner}} ist noch nicht verknüpft.",
+        "unnamed": "Das Slack-Konto des Eigentümers ist noch nicht verknüpft."
       }
     },
     "whoCanAsk": {

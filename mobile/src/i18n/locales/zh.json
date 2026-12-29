@@ -9286,9 +9286,9 @@
         "noAnswer": "你的 Slack 管理员尚未答复。"
       },
       "owner": {
-        "hasTo": "{{owner}} 需要登录一次 Slack。在此之前，{{name}} 不知道自己在 {{place}} 中的所有者是谁。",
-        "unnamed": "这个 bot 的所有者需要登录一次 Slack。在此之前，{{name}} 无法在 {{place}} 中认出所有者。",
-        "onComputer": "请登录一次 Slack，让 {{name}} 在 {{place}} 中认出你。请在电脑上的 Orca 中打开 {{name}} 的 Slack 页面，然后选择“登录 Slack”。"
+        "yours": "你的 Slack 账户未关联。请在电脑上关联。",
+        "theirs": "{{owner}} 的 Slack 账户尚未关联。",
+        "unnamed": "所有者的 Slack 账户尚未关联。"
       }
     },
     "cloudSignIn": {

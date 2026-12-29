@@ -88,7 +88,7 @@ function useAccountLinkWords(link: AccountLink, hostEmail: string | undefined): 
         : t('bots.slack.link.to', 'It is linked to your Orca account.')
   return {
     Icon: SlackIcon,
-    title: t('bots.slack.link.title', 'Connect your Slack account'),
+    title: t('bots.slack.link.title', 'Link your Slack account'),
     why: t('bots.slack.link.why', 'so your bots know you in Slack'),
     which: `${where}\n${whose}`,
     next: t('bots.slack.link.continue', 'Continue with Slack'),
@@ -99,7 +99,7 @@ function useAccountLinkWords(link: AccountLink, hostEmail: string | undefined): 
       'Each Link Orca account button works once. Ask your bot again in Slack to get a new one.'
     ),
     goBack: t('bots.slack.link.goBack', 'Go back to Slack and ask again.'),
-    done: t('bots.slack.link.done', 'Your Slack account is connected'),
+    done: t('bots.slack.link.done', 'Your Slack account is linked'),
     error: (code) =>
       !link.team && (code === 'expired' || code === 'invalid_request')
         ? null

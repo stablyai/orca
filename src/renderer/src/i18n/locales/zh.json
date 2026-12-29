@@ -34992,7 +34992,7 @@
         "noAnswer": "你的 Slack 管理员尚未答复。"
       },
       "link": {
-        "title": "连接你的 Slack 账户",
+        "title": "关联你的 Slack 账户",
         "why": "让你的 bot 在 Slack 中认出你",
         "which": "请使用你在按下“Link Orca account”的那个工作区中所用的账户登录。",
         "whichIn": "请使用你在 {{place}} 中所用的账户登录。",
@@ -35003,15 +35003,15 @@
         "stopped": "此链接已失效。",
         "again": "每个“Link Orca account”按钮只能用一次。请在 Slack 中再问一次你的 bot，以获取新的按钮。",
         "goBack": "回到 Slack，再问一次。",
-        "done": "你的 Slack 账户已连接",
+        "done": "你的 Slack 账户已关联",
         "toHost": "它会关联到 {{host}} 所登录的 Orca 账户 {{email}}。"
       },
       "owner": {
-        "signIn": "请登录一次 Slack，让 {{name}} 在 {{place}} 中认出你。",
-        "button": "登录 Slack",
-        "hasTo": "{{owner}} 需要登录一次 Slack。在此之前，{{name}} 不知道自己在 {{place}} 中的所有者是谁。",
-        "unnamed": "这个 bot 的所有者需要登录一次 Slack。在此之前，{{name}} 无法在 {{place}} 中认出所有者。",
-        "onComputer": "请登录一次 Slack，让 {{name}} 在 {{place}} 中认出你。请在电脑上的 Orca 中打开 {{name}} 的 Slack 页面，然后选择“登录 Slack”。"
+        "title": "你的 Slack 账户",
+        "notLinked": "未关联。{{name}} 在 {{place}} 中认不出你。",
+        "onComputer": "未关联。请在电脑上关联。",
+        "theirs": "{{owner}} 的 Slack 账户尚未关联。",
+        "unnamed": "所有者的 Slack 账户尚未关联。"
       }
     },
     "page": {

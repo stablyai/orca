@@ -32099,7 +32099,7 @@
         "noAnswer": "Your Slack admin hasn’t answered yet."
       },
       "link": {
-        "title": "Connect your Slack account",
+        "title": "Link your Slack account",
         "why": "so your bots know you in Slack",
         "which": "Sign in with the account you use in the workspace where you pressed Link Orca account.",
         "whichIn": "Sign in with the account you use in {{place}}.",
@@ -32110,15 +32110,15 @@
         "stopped": "This link is no longer valid.",
         "again": "Each Link Orca account button works once. Ask your bot again in Slack to get a new one.",
         "goBack": "Go back to Slack and ask again.",
-        "done": "Your Slack account is connected",
+        "done": "Your Slack account is linked",
         "toHost": "It is linked to {{email}}, the Orca account {{host}} is signed in to."
       },
       "owner": {
-        "signIn": "Sign in to Slack once, so that {{name}} knows you in {{place}}.",
-        "button": "Sign in to Slack",
-        "hasTo": "{{owner}} has to sign in to Slack once. Until then {{name}} doesn’t know its owner in {{place}}.",
-        "unnamed": "The owner of this bot has to sign in to Slack once. Until then {{name}} doesn’t know them in {{place}}.",
-        "onComputer": "Sign in to Slack once, so that {{name}} knows you in {{place}}. On your computer, open {{name}}’s Slack page in Orca and choose Sign in to Slack."
+        "title": "Your Slack account",
+        "notLinked": "Not linked. {{name}} doesn’t know you in {{place}}.",
+        "onComputer": "Not linked. Link it on your computer.",
+        "theirs": "{{owner}}’s Slack account is not linked yet.",
+        "unnamed": "The owner’s Slack account is not linked yet."
       }
     },
     "whoCanAsk": {

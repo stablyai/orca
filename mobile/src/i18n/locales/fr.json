@@ -10138,9 +10138,9 @@
         "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
       },
       "owner": {
-        "hasTo": "{{owner}} doit se connecter une fois à Slack. D’ici là, {{name}} ne connaît pas son propriétaire dans {{place}}.",
-        "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Slack. D’ici là, {{name}} ne le reconnaît pas dans {{place}}.",
-        "onComputer": "Connectez-vous une fois à Slack pour que {{name}} vous reconnaisse dans {{place}}. Sur votre ordinateur, ouvrez la page Slack de {{name}} dans Orca et choisissez « Se connecter à Slack »."
+        "yours": "Votre compte Slack n’est pas associé. Associez-le sur votre ordinateur.",
+        "theirs": "Le compte Slack de {{owner}} n’est pas encore associé.",
+        "unnamed": "Le compte Slack du propriétaire n’est pas encore associé."
       }
     },
     "cloudSignIn": {

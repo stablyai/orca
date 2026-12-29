@@ -33830,26 +33830,26 @@
         "noAnswer": "Slack の管理者からまだ回答がありません。"
       },
       "link": {
-        "title": "Slack アカウントを接続",
+        "title": "Slack アカウントを連携",
         "why": "ボットが Slack であなたを認識できるように",
         "which": "「Link Orca account」を押したワークスペースで使っているアカウントでサインインしてください。",
         "whichIn": "{{place}} で使っているアカウントでサインインしてください。",
-        "to": "Orca アカウントにリンクされます。",
-        "toNamed": "Orca アカウント {{email}} にリンクされます。",
+        "to": "Orca アカウントと連携されます。",
+        "toNamed": "Orca アカウント {{email}} と連携されます。",
         "continue": "Slack で続ける",
         "waiting": "ブラウザで Slack へのサインインを完了してください…",
         "stopped": "このリンクは無効になっています。",
         "again": "「Link Orca account」ボタンは 1 回だけ有効です。Slack でボットにもう一度依頼すると、新しいボタンが届きます。",
         "goBack": "Slack に戻って、もう一度依頼してください。",
-        "done": "Slack アカウントを接続しました",
-        "toHost": "{{host}} がサインインしている Orca アカウント {{email}} にリンクされます。"
+        "done": "Slack アカウントを連携しました",
+        "toHost": "{{host}} がサインインしている Orca アカウント {{email}} と連携されます。"
       },
       "owner": {
-        "signIn": "{{name}} が {{place}} であなたを認識できるように、Slack に一度サインインしてください。",
-        "button": "Slack にサインイン",
-        "hasTo": "{{owner}} さんが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} で自分のオーナーを認識できません。",
-        "unnamed": "このボットのオーナーが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} でオーナーを認識できません。",
-        "onComputer": "{{name}} が {{place}} であなたを認識できるように、Slack に一度サインインしてください。パソコンの Orca で {{name}} の Slack ページを開き、「Slack にサインイン」を選んでください。"
+        "title": "あなたの Slack アカウント",
+        "notLinked": "未連携。{{name}} は {{place}} であなたを認識できません。",
+        "onComputer": "未連携。パソコンで連携してください。",
+        "theirs": "{{owner}} さんの Slack アカウントはまだ連携されていません。",
+        "unnamed": "オーナーの Slack アカウントはまだ連携されていません。"
       }
     },
     "whoCanAsk": {

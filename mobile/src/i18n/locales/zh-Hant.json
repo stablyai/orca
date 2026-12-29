@@ -9329,9 +9329,9 @@
         "noAnswer": "你的 Slack 管理員尚未答覆。"
       },
       "owner": {
-        "hasTo": "{{owner}} 需要登入一次 Slack。在此之前，{{name}} 不知道自己在 {{place}} 中的擁有者是誰。",
-        "unnamed": "這個 bot 的擁有者需要登入一次 Slack。在此之前，{{name}} 無法在 {{place}} 中認得擁有者。",
-        "onComputer": "請登入一次 Slack，讓 {{name}} 在 {{place}} 中認得你。請在電腦上的 Orca 中開啟 {{name}} 的 Slack 頁面，然後選擇「登入 Slack」。"
+        "yours": "你的 Slack 帳戶未連結。請在電腦上連結。",
+        "theirs": "{{owner}} 的 Slack 帳戶尚未連結。",
+        "unnamed": "擁有者的 Slack 帳戶尚未連結。"
       }
     },
     "cloudSignIn": {

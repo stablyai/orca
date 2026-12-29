@@ -33804,11 +33804,11 @@
         "toHost": "{{host}}이(가) 로그인한 Orca 계정 {{email}}에 연결됩니다."
       },
       "owner": {
-        "signIn": "{{name}}이(가) {{place}}에서 나를 알아볼 수 있도록 Slack에 한 번 로그인하세요.",
-        "button": "Slack에 로그인",
-        "hasTo": "{{owner}} 님이 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다.",
-        "unnamed": "이 봇의 소유자가 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다.",
-        "onComputer": "{{name}}이(가) {{place}}에서 나를 알아볼 수 있도록 Slack에 한 번 로그인하세요. 컴퓨터의 Orca에서 {{name}}의 Slack 페이지를 열고 “Slack에 로그인”을 선택하세요."
+        "title": "내 Slack 계정",
+        "notLinked": "연결되지 않음. {{name}}이(가) {{place}}에서 나를 알아볼 수 없습니다.",
+        "onComputer": "연결되지 않음. 컴퓨터에서 연결하세요.",
+        "theirs": "{{owner}} 님의 Slack 계정이 아직 연결되지 않았습니다.",
+        "unnamed": "소유자의 Slack 계정이 아직 연결되지 않았습니다."
       }
     },
     "whoCanAsk": {
