@@ -6,6 +6,7 @@ import {
 import { isStructuredAgentSessionCommandRow } from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
 import { isQuietAssistantRow } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
+import { questionAskedWithoutWaiting } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import {
   extendTaskTeardown,
   type TaskTeardownSuffix
@@ -98,7 +99,10 @@ export function resolveQuietSqlAssistant(input: {
   }
   // After a bot's quiet answer, its preview is its newest answer that said something.
   assistant = ''
-  let fallbackAssistant = ''
+  /** The quiet marker ending the turn being read; prose before its work there is not an answer. */
+  let marker = assistantRow
+  let asked = ''
+  let onlyCommentary = false
   let nextTurn: JournalStatusItem | undefined
   let nextTurnLoaded = false
   let boundaries: Iterator<JournalStatusItem> | undefined
@@ -112,81 +116,93 @@ export function resolveQuietSqlAssistant(input: {
     const prose = isStructuredAgentSessionCommandRow(item, commands)
       ? ''
       : latestStructuredAgentSessionAssistantMessage([item], bodyOf)
-    if (!prose.trim() || isQuietAssistantRow(item, prose)) {
+    if (!prose.trim()) {
       continue
     }
-    fallbackAssistant ||= prose
-    const scope = assistantRow?.item.turnScope
-    if (
-      !assistantRow ||
-      scope?.kind !== 'turn' ||
-      item.turnScope?.kind !== 'turn' ||
-      item.turnScope.turnItemId !== scope.turnItemId
-    ) {
-      assistant = fallbackAssistant
+    const scope = marker?.item.turnScope
+    const sameTurn =
+      scope?.kind === 'turn' &&
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === scope.turnItemId
+    // A question asked without waiting is never commentary.
+    if (!sameTurn && asked) {
       break
     }
-    // Execution turns run serially, even when local commands interleave with an active turn.
-    if (!nextTurnLoaded) {
-      nextTurn = selects({ kind: 'next-execution-turn', after: assistantRow.position })
-        [Symbol.iterator]()
-        .next().value
-      nextTurnLoaded = true
-    }
-    if (boundaries === undefined) {
-      const blocked = markerFollowsWork(
-        selects({
-          kind: 'tools',
-          after: position,
-          before: nextTurn?.position,
-          turnItemId: scope.turnItemId
-        })
-      )
-      if (!blocked) {
-        assistant = prose
-        quietAnswer = false
-        break
+    if (isQuietAssistantRow(item, prose)) {
+      if (!sameTurn) {
+        marker = { item, position }
+        onlyCommentary = false
+        nextTurnLoaded = false
+        boundaries = boundary = nextBoundary = undefined
       }
-      boundaries = selects({
-        kind: 'reply-boundaries',
-        turnItemId: scope.turnItemId,
-        before: assistantRow.position,
-        ...(latestTurnOrdinal?.itemId === scope.turnItemId
-          ? { afterOrdinal: latestTurnOrdinal.ordinal }
-          : {}),
-        floor
-      })[Symbol.iterator]()
-      boundary = boundaries.next().value?.position
-      if (!boundary) {
-        assistant = fallbackAssistant
-        break
-      }
+      continue
     }
-    // Both iterators descend in order: advance past boundaries after this prose to find the nearest one.
-    while (boundary && compareJournalStatusPositions(boundary, position) > 0) {
-      nextBoundary = boundary
-      boundary = boundaries.next().value?.position
-    }
-    if (
-      nextBoundary &&
-      compareJournalStatusPositions(nextBoundary, position) > 0 &&
-      !markerFollowsWork(
-        selects({
-          kind: 'tools',
-          after: position,
-          before: nextBoundary,
-          turnItemId: scope.turnItemId
-        })
-      )
-    ) {
+    if (!marker || scope?.kind !== 'turn' || !sameTurn) {
       assistant = prose
-      quietAnswer = false
       break
     }
-    if (!boundary) {
-      assistant = fallbackAssistant
+    let answer = false
+    if (!onlyCommentary) {
+      // Execution turns run serially, even when local commands interleave with an active turn.
+      if (!nextTurnLoaded) {
+        nextTurn = selects({ kind: 'next-execution-turn', after: marker.position })
+          [Symbol.iterator]()
+          .next().value
+        nextTurnLoaded = true
+      }
+      if (boundaries === undefined) {
+        answer = !markerFollowsWork(
+          selects({
+            kind: 'tools',
+            after: position,
+            before: nextTurn?.position,
+            turnItemId: scope.turnItemId
+          })
+        )
+        if (!answer) {
+          boundaries = selects({
+            kind: 'reply-boundaries',
+            turnItemId: scope.turnItemId,
+            before: marker.position,
+            ...(latestTurnOrdinal?.itemId === scope.turnItemId
+              ? { afterOrdinal: latestTurnOrdinal.ordinal }
+              : {}),
+            floor
+          })[Symbol.iterator]()
+          boundary = boundaries.next().value?.position
+          onlyCommentary = !boundary
+        }
+      }
+      if (!answer && boundaries) {
+        // Both iterators descend in order: advance past boundaries after this prose to find the nearest one.
+        while (boundary && compareJournalStatusPositions(boundary, position) > 0) {
+          nextBoundary = boundary
+          boundary = boundaries.next().value?.position
+        }
+        answer =
+          nextBoundary !== undefined &&
+          compareJournalStatusPositions(nextBoundary, position) > 0 &&
+          !markerFollowsWork(
+            selects({
+              kind: 'tools',
+              after: position,
+              before: nextBoundary,
+              turnItemId: scope.turnItemId
+            })
+          )
+        onlyCommentary = !answer && !boundary
+      }
+    }
+    if (answer) {
+      assistant = prose
+      if (marker === assistantRow) {
+        quietAnswer = false
+      }
       break
+    }
+    if (questionAskedWithoutWaiting(item.body) !== undefined) {
+      asked ||= prose
     }
   }
-  return { assistant: keepAssistant ? assistant || fallbackAssistant : '', quietAnswer }
+  return { assistant: keepAssistant ? asked || assistant : '', quietAnswer }
 }
