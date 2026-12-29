@@ -45,6 +45,7 @@ import {
   changedAgentAccountPins,
   type AgentAccountPins
 } from '#shared/agent-accounts/agent-account-pin'
+import { readUnnamedThreadName } from '../../threads/unified/shown-thread-name'
 
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
@@ -85,10 +86,12 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     undefined
   )
   const [initial] = useState(() => ({
+    // The field says it is what the sidebar shows, and saving it unchanged still sets no name.
     displayName:
-      typeof modalData.currentDisplayName === 'string'
+      (worktree && readUnnamedThreadName(worktree, t)) ??
+      (typeof modalData.currentDisplayName === 'string'
         ? modalData.currentDisplayName
-        : (worktree?.displayName ?? ''),
+        : (worktree?.displayName ?? '')),
     comment:
       typeof modalData.currentComment === 'string'
         ? modalData.currentComment

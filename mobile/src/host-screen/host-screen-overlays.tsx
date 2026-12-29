@@ -284,6 +284,7 @@ export function HostScreenOverlays({
 
       <NewWorktreeModalController
         visible={state.showNewWorktree}
+        closesOnSend
         client={client}
         hostCapabilities={hostCapabilities}
         hostId={hostId}

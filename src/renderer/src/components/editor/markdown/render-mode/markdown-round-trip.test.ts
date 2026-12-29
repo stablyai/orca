@@ -107,6 +107,20 @@ describe('rich markdown round trip', () => {
   })
 
   it.each([
+    '- plain\n\n- [ ] read [the\n  docs](https://x.dev) first\n- [ ] next',
+    '- outer\n  - plain\n  - [ ] milk and\n    eggs'
+  ])('keeps a wrapped task below a plain bullet in one paragraph in %j', (markdown) => {
+    // Why: the wrapped line became a second paragraph, and the blank line saved with it broke the link.
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
+  it('saves only the written text of a checkbox on the line below its bullet', () => {
+    expect(roundTripMarkdown('- plain\n-\n  [ ] foo\n  bar')).toBe(
+      '- plain\n\n- [ ] \n\n  [ ] foo\n  bar'
+    )
+  })
+
+  it.each([
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],
     ['./Setup (draft).md', './Setup%20(draft).md'],

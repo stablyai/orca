@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { wslBridgeOfflineRefusalText } from '@/runtime/errors/wsl-bridge-offline-refusal-text'
 import {
   AGENT_SESSION_FAILURE_COPY as COPY,
   type AgentSessionFailureCopyId,
@@ -12,11 +13,10 @@ export const START_FAILURE_PIECES = {
       COPY.pinnedAccountUnavailable,
       values
     ),
-  wslOffline: (values) => translate('wslMove.offline.refusal', COPY.wslOffline, values),
-  wslDriveOffline: (values) =>
-    translate('wslMove.offline.driveRefusal', COPY.wslDriveOffline, values),
+  wslOffline: (values) => wslBridgeOfflineRefusalText('project', values, translate),
+  wslDriveOffline: (values) => wslBridgeOfflineRefusalText('drive', values, translate),
   wslDriveWorkspaceOffline: (values) =>
-    translate('wslMove.offline.driveProjectRefusal', COPY.wslDriveWorkspaceOffline, values),
+    wslBridgeOfflineRefusalText('driveProject', values, translate),
   autoPermissionUnavailable: (values) =>
     translate(
       'components.native-chat.failureWords.autoPermissionUnavailable',
