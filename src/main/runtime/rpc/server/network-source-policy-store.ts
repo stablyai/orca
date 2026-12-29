@@ -1,9 +1,9 @@
 // Server-level memory of where authenticated direct clients connect from, kept in userData.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
 import type { NetworkSourceClass } from '../transports/websocket/source-admission/network-source-class'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const NETWORK_SOURCE_POLICY_FILE = 'runtime-network-source-policy.json'
 

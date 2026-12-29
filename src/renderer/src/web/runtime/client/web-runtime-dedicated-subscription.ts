@@ -102,7 +102,14 @@ export async function enrollWebRuntimeSubscription({
   throwIfSignalAborted(options?.signal)
   options?.assertCurrent?.()
   const id = nextId()
-  const subscription = { id, method, params, callbacks, needsReplay: false }
+  const subscription = {
+    id,
+    method,
+    params,
+    callbacks,
+    needsReplay: false,
+    awaitingFirstResponse: true
+  }
   subscriptions.set(id, subscription)
   if (
     !sendEncrypted({

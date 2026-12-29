@@ -274,6 +274,7 @@ export function NativeChatImageAttachments({
   runtimeContext,
   stagedScope,
   enablePreview: enablePreviewProp,
+  viewed,
   renderUnavailable,
   className
 }: {
@@ -282,6 +283,7 @@ export function NativeChatImageAttachments({
   stagedScope?: string | null
   /** Callers without an image owner get label-only chips. */
   enablePreview?: boolean
+  viewed?: boolean
   /** Drawn in place of an image that has no preview. */
   renderUnavailable?: (sentPath: string | undefined) => ReactNode
   className?: string
@@ -390,11 +392,14 @@ export function NativeChatImageAttachments({
     <div
       ref={group}
       data-native-chat-gallery-item={gallery ? '' : undefined}
-      className={cn('mb-2 flex flex-wrap gap-1.5', className)}
+      className={cn('mb-2 flex flex-wrap gap-1.5', viewed && 'items-start gap-3', className)}
     >
       {tiles.map(({ block: image, key, eligible }, index) => (
         <NativeChatImageTile
           key={key}
+          viewed={viewed}
+          className={viewed ? 'mb-5 h-40 min-w-0 max-w-56 shrink grow basis-40' : undefined}
+          imageClassName="size-full object-contain"
           preview={{ key, register }}
           block={image}
           runtimeContext={contextOf(image)}

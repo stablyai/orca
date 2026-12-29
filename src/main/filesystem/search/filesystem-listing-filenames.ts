@@ -1,7 +1,10 @@
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
-import { createFileNameFilterMatcher } from '../../../shared/file-listing/file-name-filter-tokens'
-import { normalizeQuickOpenRgLine } from '../../../shared/quick-open/quick-open-filter'
-import { getQuickOpenRgOutputMode } from '../../../shared/quick-open/quick-open-ripgrep-output-mode'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
+import {
+  createFileNameFilterMatcher,
+  lowerFileNameFilterText
+} from '#shared/file-listing/file-name-filter-tokens'
+import { normalizeQuickOpenRgLine } from '#shared/quick-open/quick-open-filter'
+import { getQuickOpenRgOutputMode } from '#shared/quick-open/quick-open-ripgrep-output-mode'
 
 export function createListingNameMatcher(tokens: readonly string[] | undefined) {
   if (!tokens?.length) {
@@ -11,7 +14,7 @@ export function createListingNameMatcher(tokens: readonly string[] | undefined) 
   return {
     usesUnicode: matcher.usesUnicode,
     matches(path: string, chunkIsLowercase: boolean, chunkIsComposed: boolean): boolean {
-      const lowerPath = chunkIsLowercase ? path : path.toLowerCase()
+      const lowerPath = chunkIsLowercase ? path : lowerFileNameFilterText(path)
       return matcher.matches(lowerPath, chunkIsComposed ? lowerPath : undefined)
     }
   }
@@ -42,7 +45,7 @@ export function readListingFilenameChunk(
     return false
   }
   // A composed chunk proves every NUL-delimited name in it is composed, without normalizing per file.
-  const loweredChunk = checkUnicode ? names.toLowerCase() : ''
+  const loweredChunk = checkUnicode ? lowerFileNameFilterText(names) : ''
   const isLowercase = loweredChunk === names
   const isComposed = loweredChunk !== '' && loweredChunk.normalize('NFC') === loweredChunk
   while (delimiter !== -1) {

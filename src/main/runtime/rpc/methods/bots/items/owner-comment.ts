@@ -1,7 +1,7 @@
 import type { z } from 'zod'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../../../shared/agent-session/agent-session-attachments'
-import { botItemEventId, parseBotItemEventId } from '../../../../../../shared/bots/items/bot-items'
-import { BotItemsOwnerComment } from '../../../../../../shared/rpc-contract/bots-items-params'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
+import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
+import { BotItemsOwnerComment } from '#shared/rpc-contract/bots-items-params'
 import { admitBotItemCommentAttachments } from '../../../../../bots/items/bot-item-comment-attachments'
 import { rememberAdmittedCommentClaim } from '../../../../../bots/items/bot-item-comment-admitted-claims'
 import type { BotItemOwnerActor } from '../../../../../bots/items/bot-items-input'
@@ -13,19 +13,20 @@ import {
   getAgentSessionAttachmentStore
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { defineMethod, type RpcContext } from '../../../core'
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { assertItemsOfBot, ownerActor } from './owner-person'
 import { resolveItem } from './write-support'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   name: 'bots.items.owner.comment',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotItemsOwnerComment,
   handler: async (params, context) => {
     const actor = ownerActor(context)
-    const { botItems } = context.runtime
+    const { botItems } = context.runtime.parts.bots
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
     assertItemsOfBot(params.botId, [item])
@@ -56,7 +57,7 @@ async function postOwnerComment(
     return replay
   }
   if (hasAttachments) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
   const attached = await admitBotItemCommentAttachments(
     {
@@ -64,7 +65,7 @@ async function postOwnerComment(
       local: caller?.kind === 'desktop',
       claim: getAgentSessionAttachmentClaimer(),
       chat: async () => {
-        const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+        const bot = runtime.parts.bots.records.list().find((entry) => entry.id === item.ownerBotId)
         return bot
           ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null }
           : null

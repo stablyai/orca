@@ -37,7 +37,7 @@ let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentSt
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
   const hint = { connectionId }
   return (
-    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, hint) ??
+    state.core.runtime?.parts.catalog.resolveWorkspaceIdentity(worktreeId, hint) ??
     workspaceIdentityFor(worktreeId, hint)
   )
 }
@@ -174,7 +174,7 @@ export function installMainWindowAgentStatusListeners(
       if (!providerSessionOnly && worktreeId) {
         const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
         if (
-          state.core.runtime?.windowOwnership.hasNonMainOwners() &&
+          state.core.runtime?.parts.window.windowOwnership.hasNonMainOwners() &&
           ownerOfTab(ws, tabId) !== MAIN_WINDOW_KEY
         ) {
           windowTitleStatus.notifyWindowTitleAgentStatusEvent(
@@ -194,10 +194,11 @@ export function installMainWindowAgentStatusListeners(
       }
       return
     }
-    const launchConfig = state.core.runtime?.parts.launches.getLaunchStatementForPaneKey(
-      paneKey,
-      payload.agentType
-    )
+    const launchConfig = state.core.runtime?.parts.launches.getLaunchStatementForPaneKey(paneKey, {
+      agentType: payload.agentType,
+      launchToken,
+      providerSession
+    })
     // A tmux host's conversation reaches the window as shared so it leaves no resume checkpoint.
     const shared = cliWriterTopology(row) === 'shared' ? { executionHost: 'shared' as const } : {}
     if (providerSessionOnly) {
@@ -232,8 +233,9 @@ export function installMainWindowAgentStatusListeners(
       return
     }
     const runtime = state.core.runtime
-    const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
-    const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+    const orchestration =
+      runtime?.parts.agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)
+    const terminalHandle = runtime?.parts.agents.getAgentStatusTerminalHandleForPaneKey(paneKey)
     const statusEvent = {
       ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),
       ...payload,

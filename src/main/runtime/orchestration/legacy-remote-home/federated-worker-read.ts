@@ -1,8 +1,5 @@
-import type {
-  ORCHESTRATION_WORKER_READ_SOURCES,
-  OrchestrationWorkerReadResult
-} from '../../../../shared/orchestration/workers/orchestration-worker-output'
-import { ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { ORCHESTRATION_WORKER_READ_SOURCES } from '#shared/orchestration/workers/orchestration-worker-output'
+import { ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
@@ -10,6 +7,7 @@ import type { FederatedDispatchRow } from '../db/orchestration-records'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { readLegacyFederatedTerminal } from './worker-legacy-federated-read'
 import type { resolvePinnedFederatedServer } from './pinned-federated-server'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 export async function readFederatedWorkerOutput(args: {
   runtime: OrcaRuntimeService
@@ -20,7 +18,7 @@ export async function readFederatedWorkerOutput(args: {
   source: (typeof ORCHESTRATION_WORKER_READ_SOURCES)[number] | undefined
   cursor: string | number | undefined
   limit: number | undefined
-}): Promise<unknown> {
+}) {
   const observationFence = args.db.observationFences.captureFederatedDispatchObservationFence(
     args.dispatchId
   )
@@ -47,7 +45,7 @@ export async function readFederatedWorkerOutput(args: {
     return legacy
   }
   try {
-    const remote = (await args.runtime.callOrchestrationWorkerServer(
+    const remote = await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
       args.server.environmentId,
       'orchestration.federationReadOutput',
       {
@@ -59,7 +57,7 @@ export async function readFederatedWorkerOutput(args: {
       15_000,
       undefined,
       { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-    )) as { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
+    )
     capabilities.remember(
       args.federated.peer_fingerprint,
       remote.runtimeEpoch,
@@ -74,7 +72,7 @@ export async function readFederatedWorkerOutput(args: {
       remoteRuntimeEpoch: remote.runtimeEpoch
     }
   } catch (error) {
-    if (!(error instanceof OrchestrationError) || error.code !== 'method_not_found') {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_162)) {
       throw error
     }
     const legacy = await readLegacy(args)

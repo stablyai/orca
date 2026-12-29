@@ -17,6 +17,7 @@ import {
   slackThreadOf,
   threadReadCommand
 } from './connectors/connector-thread-read'
+import { TEAMS_ID_PATTERN } from './connector-bot-teams-contract'
 import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
@@ -93,9 +94,16 @@ function personText(
     }
     return name === null || (source === 'lark' && name === id) ? `<@${id}>` : `<@${id}|${name}>`
   }
-  // Discord's tag takes no label.
-  if (source === 'discord' && DISCORD_USER_ID.test(person.userId)) {
+  // Discord's and Teams' tag takes no label.
+  if (
+    (source === 'discord' && DISCORD_USER_ID.test(person.userId)) ||
+    (source === 'teams' && TEAMS_ID_PATTERN.test(person.userId))
+  ) {
     return name === null ? `<@${person.userId}>` : `${name} (<@${person.userId}>)`
+  }
+  // A shown name has no digits in brackets, so only the real id can read as one.
+  if (source === 'telegram' && /^\d+$/.test(person.userId)) {
+    return `${name ?? ''} (${person.userId})`.trim()
   }
   // A GitHub name is the login.
   return name === null ? 'someone' : source === 'github' ? `@${name}` : name
@@ -125,8 +133,9 @@ function contextPart(
     case 'no_access':
       return `[Orca: from ${personText(source, item)}, who does not have access ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'issue':
+      return `[Orca: the issue as written ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'forwarded':
-      return `[Orca: ${item.kind === 'issue' ? 'the issue as written' : 'forwarded messages'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+      return `[Orca: ${shownName(item.name) ? `forwarded message from ${shownName(item.name)}` : 'forwarded messages'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'unreadable':
       return '[Orca: the earlier messages in this thread couldn’t be read]'
     case 'quoted': {
@@ -136,7 +145,7 @@ function contextPart(
     case 'bot':
       return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
-      if (source === 'telegram') {
+      if (source === 'telegram' || source === 'teams') {
         return '[Orca: more was posted in this thread than fits here; older messages are not available]'
       }
       const read = threadReadCommand(source, asker)

@@ -2,18 +2,18 @@ import { randomBytes } from 'node:crypto'
 import {
   getChromeExtensionOrigin,
   parseChromeExtensionUrl
-} from '../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/extensions/browser-extension-url'
 import {
   BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
   BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
-} from '../../../../shared/browser/extensions/browser-extension-channels'
+} from '#shared/browser/extensions/browser-extension-channels'
 import {
   BROWSER_EXTENSION_API_ACTIVE_TABS_URL,
   BROWSER_EXTENSION_API_CALL_URL,
   BROWSER_EXTENSION_API_EVENTS_URL,
   decodeBrowserExtensionWireJson,
   encodeBrowserExtensionWireJson
-} from '../../../../shared/browser/extensions/browser-extension-worker-api'
+} from '#shared/browser/extensions/browser-extension-worker-api'
 import type { BrowserExtensionCaller } from './browser-extension-namespace-registry'
 import {
   ensureWorkerContext,

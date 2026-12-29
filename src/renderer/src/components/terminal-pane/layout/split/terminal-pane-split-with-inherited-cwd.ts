@@ -1,4 +1,5 @@
 import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
+import { shouldEqualizeTerminalSplits } from '@/lib/terminal/layout/terminal-split-preference'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { splitWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-split'
@@ -10,6 +11,7 @@ import {
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { resolveSplitCwd, type PaneCwdMap } from './resolve-split-cwd'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
+import { notifyEqualizedTerminalSplit } from './TerminalSplitNotice'
 import {
   splitPaneFirstSize,
   splitPaneInMain,
@@ -36,7 +38,15 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
   const ptyId =
     args.paneTransports.get(args.pane.id)?.getPtyId() ??
     readHostPublishedSplitSourcePtyId(sourcePane)
-  if (splitWebRuntimeTerminal(ptyId, args.direction, args.source, sourcePane)) {
+  if (
+    splitWebRuntimeTerminal(
+      ptyId,
+      args.direction,
+      args.source,
+      notifyEqualizedTerminalSplit,
+      sourcePane
+    )
+  ) {
     return
   }
   // Main starts the split and frames draw it; handle-less server-framed panes use their paired main.
@@ -46,6 +56,7 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
     tabId: args.tabId,
     sourceLeafId: args.pane.leafId,
     direction: args.direction,
+    equalize: shouldEqualizeTerminalSplits(),
     initialSize: splitPaneFirstSize(args.pane.terminal, args.direction),
     telemetry: { source: args.source }
   }
@@ -101,8 +112,10 @@ function splitLocally(args: SplitArgs, cwd: () => SplitCwd): void {
   if (!manager) {
     return
   }
-  const createdPane = manager.splitPane(args.pane.id, args.direction, cwd())
+  const equalize = shouldEqualizeTerminalSplits()
+  const createdPane = manager.splitPane(args.pane.id, args.direction, { ...cwd(), equalize })
   recordCreatedTerminalPaneSplit(createdPane, {
+    equalize,
     source: args.source,
     direction: args.direction
   })
