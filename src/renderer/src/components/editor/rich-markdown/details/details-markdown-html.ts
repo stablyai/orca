@@ -7,6 +7,7 @@ import {
   type MarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
 import { hasTagInNestedFence, maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
+import { BLANK_LINE, INDENTED_CODE } from '#shared/markdown/markdown-code-span-scanner'
 import { createMarkdownIndentedCodeCursor } from '#shared/markdown/markdown-indented-code-cursor'
 
 // Match the slash menu and toolbar’s heading scales.
@@ -404,8 +405,10 @@ function hasTagInIndentedCode(inner: string, tag: RegExp): boolean {
   if (!summary) {
     return false
   }
-  // Prefix a non-blank line so 4-space HTML layout right after </summary> stays layout.
-  const source = `x${inner.slice(summary.rawLength)}`
+  const body = inner.slice(summary.rawLength)
+  const firstLine = body.slice(0, findMarkdownLineEnd(body, 0))
+  // Prefix a blank or indented first line so 4-space HTML layout right after </summary> stays prose.
+  const source = BLANK_LINE.test(firstLine) || INDENTED_CODE.test(firstLine) ? `x${body}` : body
   const isIndentedCode = createMarkdownIndentedCodeCursor(source, getMarkdownFenceRanges(source))
   for (const match of source.matchAll(tag)) {
     if (isIndentedCode(match.index)) {

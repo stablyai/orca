@@ -210,6 +210,15 @@ describe('rich markdown round trip', () => {
     expect(
       roundTripMarkdown('<details>\n<summary>Title</summary>\n    <p>hello</p>\n</details>')
     ).toBe('<details>\n<summary>Title</summary>\n\nhello\n\n</details>')
+    expect(
+      roundTripMarkdown(
+        '<details>\n<summary>Title</summary>- Item\n\n    <p>hello</p>\n\n</details>'
+      )
+    ).toBe('<details>\n<summary>Title</summary>\n\n- Item\n\n    hello\n\n</details>')
+    const afterHeading =
+      '<details>\n<summary>Title</summary># Example\n    <p>hello</p>\n</details>'
+    expect(roundTripMarkdown(afterHeading)).toBe(afterHeading)
+    expect(getMarkdownRichModeUnsupportedReason(afterHeading)).toBeNull()
   })
 
   it('keeps paragraph and break tags in multiline indented code inside a collapsible section', () => {
