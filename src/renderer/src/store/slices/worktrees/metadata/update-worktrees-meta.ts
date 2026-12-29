@@ -16,7 +16,10 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
+import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 function getKnownOwnerHostIds(state: AppState, worktreeId: string): ExecutionHostId[] {
@@ -42,7 +45,9 @@ export function createUpdateWorktreesMeta(
     const folderWorkspaceUpdates: {
       folderWorkspaceId: string
       updates: ReturnType<typeof getFolderWorkspaceMetaUpdates>
+      executionHostId?: ExecutionHostId
     }[] = []
+    const folderRankByIdentity = new Map<string, number>()
     for (const entry of updates) {
       const scope = parseWorkspaceKey(entry.worktreeId)
       if (scope?.type === 'folder') {
@@ -50,14 +55,32 @@ export function createUpdateWorktreesMeta(
         if (Object.keys(folderUpdates).length > 0) {
           folderWorkspaceUpdates.push({
             folderWorkspaceId: scope.folderWorkspaceId,
-            updates: folderUpdates
+            updates: folderUpdates,
+            // The catalog knows a sole copy's host even when its row names none; twins need the row's.
+            executionHostId:
+              findKnownWorktreeById(get(), entry.worktreeId)?.hostId ?? entry.executionHostId
           })
+        }
+        if (folderUpdates.manualOrder !== undefined) {
+          folderRankByIdentity.set(
+            composeWorktreeHostIdentity(entry.executionHostId, entry.worktreeId),
+            folderUpdates.manualOrder
+          )
         }
       } else {
         gitWorktreeUpdates.push(entry)
       }
     }
 
+    if (folderRankByIdentity.size > 0) {
+      // Only the rank: updateFolderWorkspace reads the row's saved links as its merge base.
+      set((s) => ({
+        folderWorkspaces: selectFolderWorkspaces(s).map((workspace) => {
+          const manualOrder = folderRankByIdentity.get(getFolderWorkspaceHostIdentity(workspace))
+          return manualOrder === undefined ? workspace : { ...workspace, manualOrder }
+        })
+      }))
+    }
     if (gitWorktreeUpdates.length > 0) {
       set((s) => {
         const nextWorktrees = applyWorktreeUpdateBatch(s.worktreesByRepo, gitWorktreeUpdates)
@@ -80,8 +103,8 @@ export function createUpdateWorktreesMeta(
     }
 
     await Promise.all([
-      ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates }) =>
-        get().updateFolderWorkspace(folderWorkspaceId, updates)
+      ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates, executionHostId }) =>
+        get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })
       ),
       ...gitWorktreeUpdates.map(async ({ worktreeId, updates, executionHostId }) => {
         try {

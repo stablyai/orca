@@ -102,6 +102,41 @@ it('settles a read that a newer read fenced out only once the newer rows are in 
   await refreshing
 })
 
+it('saves a dropped folder rank on the host whose copy was dragged', async () => {
+  const onServer = { projectGroupId: 'g-server', executionHostId: 'runtime:env-remote' as const }
+  useAppStore.setState({
+    projectGroups: [
+      makeGroup(),
+      makeGroup({ id: 'g-server', executionHostId: 'runtime:env-remote' })
+    ],
+    folderWorkspaces: [
+      makeFolderWorkspace({ executionHostId: 'local' }),
+      makeFolderWorkspace(onServer)
+    ]
+  })
+  callRuntimeRpcMock.mockResolvedValue({
+    folderWorkspace: makeFolderWorkspace({ ...onServer, manualOrder: 5 })
+  })
+
+  await useAppStore.getState().updateWorktreesMeta([
+    {
+      worktreeId: 'folder:folder-1',
+      updates: { manualOrder: 5 },
+      executionHostId: 'runtime:env-remote'
+    }
+  ])
+
+  expect(callRuntimeRpcMock).toHaveBeenCalledWith(
+    { kind: 'environment', environmentId: 'env-remote' },
+    'folderWorkspace.update',
+    { folderWorkspaceId: 'folder-1', updates: { manualOrder: 5 } },
+    expect.anything()
+  )
+  expect(useAppStore.getState().folderWorkspaces.map((folder) => folder.manualOrder)).toEqual([
+    0, 5
+  ])
+})
+
 it('keeps a folder created while paired project groups are still loading', async () => {
   const groupsRead = deferred<{ groups: ProjectGroup[] }>()
   const foldersRead = deferred<Answer>()

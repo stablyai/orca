@@ -3,7 +3,7 @@ import type {
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
-import { getDragGroupSectionKey } from './groups'
+import { getDragGroupSectionKey, isFolderWorkspaceDragGroupKey } from './groups'
 import { getWorktreeLineageDropTargetIdentity } from './worktree-lineage-drag-drop'
 import type { WorktreeSidebarStatusDropTarget } from './worktree-sidebar-drop-preview'
 import type { WorktreeDropCommitContext } from './drop-commit-context'
@@ -53,6 +53,9 @@ export function getPointerDragTarget(
   x: number,
   y: number
 ): WorktreeSidebarLineageDropTarget {
+  if (isFolderWorkspaceDragGroupKey(drag.sourceGroupKey)) {
+    return NO_WORKTREE_SIDEBAR_DROP_TARGET
+  }
   const container = ctx.scrollRef.current
   if (container && drag.heldTarget?.scrollTop === container.scrollTop) {
     return drag.heldTarget.target
