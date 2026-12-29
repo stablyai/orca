@@ -23,12 +23,15 @@ async function readNames(dir: string): Promise<Set<string>> {
   return names
 }
 
-type DirectoryNames = Map<string, Promise<Set<string>>>
+type IdentityChecks = {
+  directories: Map<string, Promise<Set<string>>>
+  linkCounts: Map<string, bigint>
+}
 
 async function fileIdentity(
   ctx: SeededRestoreContext,
   relPath: string,
-  directories: DirectoryNames
+  { directories, linkCounts }: IdentityChecks
 ) {
   const resolved = resolveContainedHostTarget(ctx.topTarget.cwd, relPath, ctx.wslDistro)
   if (!resolved) {
@@ -37,6 +40,12 @@ async function fileIdentity(
   try {
     const { dev, ino, nlink } = await lstat(resolved.hostPath, { bigint: true })
     const file = `${dev}:${ino}`
+    // A concurrent link or unlink can change how we identify the same directory entry.
+    const previous = linkCounts.get(file)
+    if (previous !== undefined && previous !== nlink) {
+      return undefined
+    }
+    linkCounts.set(file, nlink)
     if (nlink <= 1n) {
       return file
     }
@@ -75,15 +84,15 @@ export async function keepRespelledCheckpointFiles(
   }
   const { oidByPath } = await ctx.readCheckpointBlobs()
   const matches: Spellings[] = []
-  await forEachFile(oidByPath.keys(), (path) => {
-    const key = foldSpelling(path)
+  await forEachFile(oidByPath.keys(), (checkpointPath) => {
+    const key = foldSpelling(checkpointPath)
     const group = groups.get(key)
     if (group === null) {
-      const match: Spellings = { candidates: [], checkpoint: [path] }
+      const match: Spellings = { candidates: [], checkpoint: [checkpointPath] }
       groups.set(key, match)
       matches.push(match)
     } else {
-      group?.checkpoint.push(path)
+      group?.checkpoint.push(checkpointPath)
     }
   })
   if (matches.length === 0) {
@@ -95,17 +104,18 @@ export async function keepRespelledCheckpointFiles(
     }
   })
   // Several distinct names can fold together. Read each identity just once.
-  const directories: DirectoryNames = new Map()
+  const directories: IdentityChecks['directories'] = new Map()
   await mapWithConcurrency(matches, STAT_CONCURRENCY, async ({ checkpoint, candidates }) => {
+    const checks: IdentityChecks = { directories, linkCounts: new Map() }
     const held = new Set<string | undefined>()
-    for (const path of checkpoint) {
-      const id = await fileIdentity(ctx, path, directories)
+    for (const checkpointPath of checkpoint) {
+      const id = await fileIdentity(ctx, checkpointPath, checks)
       if (id !== null) {
         held.add(id)
       }
     }
     for (const file of candidates) {
-      const id = await fileIdentity(ctx, ctx.cwdPrefix + file, directories)
+      const id = await fileIdentity(ctx, ctx.cwdPrefix + file, checks)
       if (id === undefined || held.has(undefined) || (id !== null && held.has(id))) {
         kept.add(file)
       }
