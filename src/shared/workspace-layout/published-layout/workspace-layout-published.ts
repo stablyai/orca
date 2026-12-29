@@ -39,6 +39,8 @@ export type PublishedPane = {
   terminalHandle?: string
   /** Rises on each pty bind, retire and rollback of the pane in this process (a same-id respawn too). */
   ptyGeneration?: number
+  /** `ptyId` when the pane brought it from another workspace. */
+  movedPtyId?: string
   title?: string
   /** Unsaved live terminal title; each view chooses its tab title from its focused pane. */
   liveTitle?: string
@@ -128,6 +130,8 @@ export type PublishedWorkspaceLayout = {
   /** Unsaved drafts (`editorFileKey` → `EditorDraft`) for writable open files; omitted when clean. */
   editorDrafts?: Record<string, EditorDraft>
   browserTabs: PublishedBrowserTab[]
+  /** Set for a window that draws only some groups: the paths of the files whose tabs are in the others. */
+  filesInOtherWindows?: string[]
   /** Desktop-window-only browser tab live state (url, title, activePageId) attached on full layout delivery. */
   browserTabStates?: Record<string, BrowserTabLiveState>
   /** Desktop-window-only persisted browser pages keyed by browserWorkspaceId, attached on full layout delivery. */
@@ -202,7 +206,7 @@ function publishTab(
       const leaf = workspace.leaves?.[leafId]
       return {
         leafId,
-        ...(leaf ? pickStoredFields(leaf, ['ptyId', 'ptyGeneration', 'title']) : {})
+        ...(leaf ? pickStoredFields(leaf, ['ptyId', 'ptyGeneration', 'movedPtyId', 'title']) : {})
       }
     })
     published.terminal = {

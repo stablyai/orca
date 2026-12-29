@@ -18,6 +18,13 @@ on:
         description: Skip restoring or saving the cached orcad template (for credentialed signing workflows)
         type: boolean
         default: false
+      sign_mobile_page:
+        description: Sign the page the server gives phones; only official releases do
+        type: boolean
+        default: false
+    secrets:
+      ORCA_MOBILE_PAGE_SIGNING_KEYS:
+        required: false
 
 permissions:
   contents: read
@@ -69,7 +76,8 @@ jobs:
         env:
           RUNNER_PROFILE: github-hosted
           ORCAD_RUNTIME_MODE: ${{ inputs.standalone_bun && 'bun' || 'node' }}
-        run: echo "key=orcad-qualified-template-v2-$ORCAD_RUNTIME_MODE-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          PAGE: ${{ inputs.sign_mobile_page && secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS != '' && 'signed' || 'unsigned' }}
+        run: echo "key=orcad-qualified-template-v3-$PAGE-$ORCAD_RUNTIME_MODE-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - if: ${{ !inputs.disable_cache }}
         uses: actions/cache/restore@v5
         id: restore
@@ -113,6 +121,8 @@ jobs:
       reuse_windows_prebuild_cache: ${{ inputs.reuse_windows_prebuild_cache }}
       standalone_bun: ${{ inputs.standalone_bun }}
       disable_cache: ${{ inputs.disable_cache }}
+    secrets:
+      ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ inputs.sign_mobile_page && secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS || '' }}
 
   save:
     needs: [cache, qualify]

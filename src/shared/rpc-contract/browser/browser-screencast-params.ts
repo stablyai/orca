@@ -13,14 +13,20 @@ export const Screencast = lazyZodSchema(() =>
     quality: OptionalFiniteNumber,
     maxWidth: OptionalFiniteNumber,
     maxHeight: OptionalFiniteNumber,
+    // Opt into a sharper JPEG after motion stops, up to this many encoded bytes.
+    maxStillFrameBytes: OptionalFiniteNumber,
     viewportWidth: OptionalFiniteNumber,
     viewportHeight: OptionalFiniteNumber,
     deviceScaleFactor: OptionalFiniteNumber,
     mobile: OptionalBoolean,
+    // Lay out HTML without a viewport tag at the pane width in phone reading mode.
+    fitMobileViewport: OptionalBoolean,
     everyNthFrame: OptionalFiniteNumber,
     minFrameIntervalMs: OptionalFiniteNumber,
     // Ask for frame credit; the host echoes `frameAck: true` in `ready`. Old hosts strip it.
     frameAck: z.literal(1).optional(),
+    // Confirm that browser.mouseWheel can target x/y on the first scroll, without a mouseMove round trip.
+    positionedWheel: z.literal(1).optional(),
     // Opt into binary control frames (Ack, UpdateViewport) on dedicated screencast sockets; host echoes `binaryControl: true`.
     binaryControl: z.literal(1).optional(),
     // Ask for the page's cursor and hovered link: `ready.pointer`, then `pointer` events. Old hosts strip it.

@@ -3,9 +3,9 @@ import type { OrcadLaunchEnvEntry, OrcadLaunchOptions } from './orcad-host-trans
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -14,7 +14,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
   assertPosixOrcadHost as assertPosixHost,
   ORCAD_LOG_FILENAME,
@@ -24,7 +24,8 @@ import {
   ORCAD_READINESS_FILENAME,
   ORCAD_READINESS_MAX_BYTES,
   posixProcessAliveShellFunction,
-  posixProcessArgsShellFunction
+  posixProcessArgsShellFunction,
+  posixSlotPidReusedShellFunction
 } from './orcad-remote-host-support'
 import {
   ORCAD_LAUNCH_SPAWNED_MARKER,
@@ -36,7 +37,7 @@ import { settleLeftoversCommand } from './orcad-loopback-owner-gone-script'
 import { buildCompactSlotLaunchGuard, orcadProbeMode } from './orcad-cross-ns-probe'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
-import { ORCAD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { ORCAD_STOP_REQUEST_FILENAME } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
 import {
   captureOrcadLaunchSshSessionCommand,
@@ -47,8 +48,8 @@ import { orcadLaunchSshAuthSockParts } from './orcad-ssh-auth-sock'
 import {
   ORCAD_E2E_IDLE_TIMEOUT_ENV,
   readOrcadE2EIdleTimeoutMs
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 
 export type OrcadLaunchSpec = {
   remoteInstallDir: string
@@ -251,14 +252,8 @@ export function orcadLivenessProbeCommand(
   return [
     posixProcessAliveShellFunction({ refuseUnverifiable: true }),
     posixProcessArgsShellFunction(),
-    // PID reuse needs argv identity; absent ps leaves conservative liveness checks to decide.
     `orcad_launcher=${launcher}; orcad_server=${server}; orcad_standalone=${standalone};`,
-    // The probe's own shell, or the shell wrapping it, carries the slot paths in its argv; after a
-    // restart either can hold the old PID. A shell elsewhere may be an older launcher's live parent.
-    // Match standalone server flag `--json` so BUN_BE_BUN child workers (detached daemon/CLI) never mimic server liveness.
-    'orcad_reused() { { [ "$1" = "$$" ] || [ "$1" = "$PPID" ]; } && return 0; ' +
-      'args=$(orcad_args "$1") && [ -n "$args" ] && ' +
-      'case "$args" in *"$orcad_launcher"* | *"$orcad_server"* | *"$orcad_standalone --json"*) return 1;; *) return 0;; esac; };',
+    posixSlotPidReusedShellFunction(),
     posixSlotProcessScanShellFunction(),
     `pid=$(cat ${pidFile} 2>/dev/null);`,
     'case "$pid" in',

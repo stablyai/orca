@@ -1,5 +1,5 @@
 import type { WorkerSelection } from '../../../../../shared/orchestration/workers/worker-settings'
-import type { OrchestrationCliCommand } from './orchestration-cli-command'
+import { agentOrcaCli, type OrcaCliName } from './orchestration-cli-command'
 import {
   AGENT_MAIL_ANSWER_RULE,
   AGENT_MAIL_QUOTING_RULE
@@ -22,7 +22,9 @@ export type PreambleParams = {
   workerHandle: string
   devMode?: boolean
   // Packaged Linux desktops and WSL use orca-ide; other hosts retain their existing launcher.
-  cliCommand?: OrchestrationCliCommand
+  cliCommand?: OrcaCliName
+  cliPath?: string
+  agent?: string
   // Codex's Windows sandbox account cannot read Orca's install there (#49301).
   runsOnNativeWindows?: boolean
   // Antigravity's terminal sandbox blocks Orca runtime metadata/socket access (#55341).
@@ -127,7 +129,12 @@ function checkLines({
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
-  const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
+  const { cliCommand = 'orca' } = params
+  // `cliPath` is `cliCommand`'s launcher, so a packaged app's path must not stand in for orca-dev.
+  const cli =
+    params.devMode && cliCommand !== 'orca-dev'
+      ? 'orca-dev'
+      : agentOrcaCli({ ...params, cliCommand })
   const chat = isSessionHandle(params.workerHandle)
   const surface = chat ? 'chat' : 'terminal'
   const postDoneInstructions = buildPostWorkerDoneInstructions({
@@ -146,6 +153,7 @@ the task asks. An unthreaded status to your own coordinator is recorded passivel
 Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
 Unless the task asks you to keep waiting, if your work is waiting on CI or a review, send worker_done now and say what is still pending; task waiting instructions override this rule.
 ${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself unless the task or your agent's own settings or instructions call for subagents. Start no Orca helper workers unless the task asks.
+Every worktree of a repository shares one \`git stash\`: set work aside with a WIP commit instead. Never run a bare \`git stash pop\`, \`drop\` or \`clear\`; restore your own entry with \`git stash apply <sha>\`.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
@@ -164,6 +172,7 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # you found, what is left. --outcome failed means only that you could not
   # finish (e.g. no access to the repo). Finished work is succeeded even when
   # results are bad (e.g. tests found bugs); list the problems in --body.
+  # Name any file you made for the user by its full path.
   # Add --files-modified or --report-path only with real values. You are
   # done when it confirms; if it fails, follow the recovery it prints.
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
@@ -191,7 +200,13 @@ ${params.taskSpec}`
 
 export type DispatchPreambleSendOptions = Pick<
   RuntimeAgentPromptWriteOptions,
-  'leadLine' | 'acceptQueued' | 'observationTimeoutMs' | 'requestId' | 'inputKind' | 'beforeWrite'
+  | 'leadLine'
+  | 'workerBrief'
+  | 'acceptQueued'
+  | 'observationTimeoutMs'
+  | 'requestId'
+  | 'inputKind'
+  | 'beforeWrite'
 >
 
 export function dispatchPreambleSendOptions(requestId: string): DispatchPreambleSendOptions {
@@ -199,6 +214,7 @@ export function dispatchPreambleSendOptions(requestId: string): DispatchPreamble
   return {
     inputKind: 'orchestration',
     leadLine: ORCA_DISPATCH_PROMPT_LEAD_LINE,
+    workerBrief: true,
     acceptQueued: true,
     observationTimeoutMs: 0,
     requestId

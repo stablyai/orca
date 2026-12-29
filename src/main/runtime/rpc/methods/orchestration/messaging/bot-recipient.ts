@@ -4,8 +4,8 @@
 
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { botShareAskerOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type {
   BotActingTurn,
   BotRequestConversation
@@ -14,13 +14,13 @@ import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
+} from '../../../../../../shared/bots/access/bot-acts-for'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,
   type BotRequestRefusal
 } from '../../../../../bots/requests/bot-request-policy'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
@@ -66,11 +66,11 @@ export function botAddressReach(
   { fromPairedComputer = false }: { fromPairedComputer?: boolean } = {}
 ): AddressReach {
   const name = parseBotAddress(to)
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   if (name !== null) {
     const bot = botOfAddress(bots, name)
     // Mail another computer sent here with --on: it chose this computer, and our --on names mean nothing there.
-    const paired = fromPairedComputer ? undefined : runtime.pairedBotRosters.lastRead()
+    const paired = fromPairedComputer ? undefined : runtime.parts.bots.pairedBotRosters.lastRead()
     return bot
       ? { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
       : refuse(botNotFound(name, bots, paired))
@@ -81,10 +81,11 @@ export function botAddressReach(
   if (to.startsWith('run:')) {
     const runId = to.slice('run:'.length)
     const member =
-      db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)?.run_id === runId
-    const run = member ? undefined : db.getRun(runId)
+      db.dispatchLookup.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+        ?.run_id === runId
+    const run = member ? undefined : db.runs.getRun(runId)
     const coordinator = run ? currentRunCoordinatorOrcaSessionId(run) : null
-    const bot = coordinator ? botOfSession(runtime.bots, coordinator) : null
+    const bot = coordinator ? botOfSession(runtime.parts.bots.records, coordinator) : null
     const chat = coordinator && isOrcaSessionId(coordinator) ? coordinator : null
     return bot ? { kind: 'bot', receiving: { bot, via: 'address', chat } } : { kind: 'none' }
   }
@@ -97,7 +98,10 @@ export function mayReachBot(
   to: string,
   sender: OrchestrationCallerIdentity
 ): boolean {
-  return botAddressReach(runtime, runtime.getOrchestrationDb(), to, sender).kind !== 'none'
+  return (
+    botAddressReach(runtime, runtime.parts.orchestration.getOrchestrationDb(), to, sender).kind !==
+    'none'
+  )
 }
 
 /** The bot an address reaches, or null when it reaches no bot. */
@@ -109,11 +113,11 @@ export async function receivingBot(
   if (reach.kind !== 'session') {
     return reach.kind === 'bot' ? reach.receiving : null
   }
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   // A bot is only ever a chat, so a terminal agent here reaches no bot.
   const session = readSessionRecipient(to, readAgentSessionRecordStore(), null)
   const sessionId = session && 'sessionId' in session ? session.sessionId : null
-  const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
+  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   return bot && sessionId ? { bot, via: 'address', chat: sessionId } : null
 }
 
@@ -150,13 +154,16 @@ export function creatorSession(
   db: OrchestrationDb,
   sender: OrchestrationCallerIdentity
 ): { sessionId: string | null; dispatchId: string | null; terminalCreated: boolean } {
-  let dispatch = db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+  let dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+    sender.address,
+    sender.paneKey ?? undefined
+  )
   if (!dispatch) {
     return { sessionId: null, dispatchId: null, terminalCreated: false }
   }
   const dispatchId = dispatch.id
   for (let hop = 0; hop < MAX_CREATOR_HOPS && dispatch.creator_dispatch_id; hop += 1) {
-    const creator = db.getDispatchContextById(dispatch.creator_dispatch_id)
+    const creator = db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
     if (!creator) {
       break
     }
@@ -211,7 +218,8 @@ export async function readActingSender(
     receiving &&
     isOwnBackgroundWake(mail, receiving, callerSessionId) &&
     // A helper with no identity: not a bot's worker, which mails as that bot.
-    (callerSessionId || (runtime.bots.enabled() && !creatorSession(db, mail.sender).dispatchId))
+    (callerSessionId ||
+      (runtime.parts.bots.records.enabled() && !creatorSession(db, mail.sender).dispatchId))
   ) {
     return null
   }
@@ -228,7 +236,9 @@ async function readOwnActingSender(
 ): Promise<ActingSender | null> {
   const creator = creatorSession(db, sender)
   if (creator.dispatchId) {
-    const creatorBot = creator.sessionId ? botOfSession(runtime.bots, creator.sessionId) : null
+    const creatorBot = creator.sessionId
+      ? botOfSession(runtime.parts.bots.records, creator.sessionId)
+      : null
     // Its own chat (or the Run it coordinates) is ordinary mail; the bot's other chats are other agents.
     if (
       receiving &&
@@ -269,7 +279,7 @@ async function readOwnActingSender(
   if (!callerSessionId) {
     return { sessionId: null, bot: null, turn: OWNER_TURN, conversation: null, sessionless: true }
   }
-  const bot = botOfSession(runtime.bots, callerSessionId)
+  const bot = botOfSession(runtime.parts.bots.records, callerSessionId)
   const { turn, conversation, triggeredBy } = await readBotTurn(runtime, db, callerSessionId)
   // The owner's own chat is the owner's; its turn still names the request, for dedupe and its chain.
   return bot

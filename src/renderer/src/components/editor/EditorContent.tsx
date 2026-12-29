@@ -20,7 +20,7 @@ import {
   type FileContent,
   type ReloadContentOptions
 } from './loading/editor-panel-content-types'
-import { buildFileViewPreferenceKey as buildPdfScalePreferenceKey } from './view-mode/file-view-preference-storage'
+import { buildFileViewPreferenceKey as buildPdfScalePreferenceKey } from '@/lib/editor/appearance/file-view-preference-storage'
 import { useTranslate } from '@/i18n/use-translate'
 import { useEditorConflictNavigation } from './conflict-review/useEditorConflictNavigation'
 import { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
@@ -272,6 +272,7 @@ export function EditorContent({
             showTableOfContents={showMarkdownTableOfContents}
             onCloseTableOfContents={onCloseMarkdownTableOfContents}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+            focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
             {...markdownDocuments.previewProps}
           />
         </MarkdownPreviewSizeGate>
@@ -284,6 +285,7 @@ export function EditorContent({
       <EditorEditFileSurface
         activeFile={activeFile}
         viewStateScopeId={viewStateScopeId}
+        isVisible={isVisible}
         editorViewStateKey={editorViewStateKey}
         diffViewStateKey={diffViewStateKey}
         pdfViewStateKey={pdfViewStateKey}

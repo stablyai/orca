@@ -1,4 +1,4 @@
-import type { AiVaultSessionPreviewMessage } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionPreviewMessage } from '#shared/ai-vault/contracts/ai-vault-types'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { timestampIso } from '../../parsing/session-scanner-accumulator'
 import { parseJsonObject } from '../../parsing/session-json-object'
@@ -30,6 +30,14 @@ export type MessageIdentity = {
   display_order: number | null
   message_uid: string | null
   session_id: string
+}
+
+/** One logical displayed row after compaction-generation folding, carrying stable and folded IDs. */
+type DisplayedMessageIdentity = MessageIdentity & {
+  /** Earliest row identity folded into this display slot, stable across compaction carries. */
+  stableId?: string
+  /** Other distinct `${session_id}:${id}` identities folded into this display slot. */
+  aliasIds?: readonly string[]
 }
 
 export type MessageRow = {
@@ -91,8 +99,15 @@ function shownCopy(current: MessageIdentity | null, next: MessageIdentity): Mess
 /** Hermes' display projection (hermes_state_messages.py `_dedupe_display_generations`): one message
  *  per display slot or message_uid, painted as its live copy, and hidden when its newest copy was
  *  rewound, so a rewind in a compression continuation never brings back the parent's copy. */
-export function displayedMessages(identities: readonly MessageIdentity[]): MessageIdentity[] {
-  const groups: { shown: MessageIdentity | null; newestRemoved: boolean }[] = []
+export function displayedMessages(
+  identities: readonly MessageIdentity[]
+): DisplayedMessageIdentity[] {
+  const groups: {
+    first: MessageIdentity
+    shown: MessageIdentity | null
+    newestRemoved: boolean
+    foldedIds?: Set<string>
+  }[] = []
   const groupOf = new Map<string, number>()
   for (const row of identities) {
     const removed = row.active === 0 && row.compacted === 0
@@ -107,16 +122,36 @@ export function displayedMessages(identities: readonly MessageIdentity[]): Messa
     let index = keys.map((key) => groupOf.get(key)).find((found) => found !== undefined)
     if (index === undefined) {
       index = groups.length
-      groups.push({ shown: null, newestRemoved: false })
+      groups.push({ first: row, shown: null, newestRemoved: false })
     }
     keys.forEach((key) => groupOf.set(key, index))
     const group = groups[index]
+    if (row.id !== group.first.id || row.session_id !== group.first.session_id) {
+      ;(group.foldedIds ??= new Set()).add(`${row.session_id}:${row.id}`)
+    }
     group.newestRemoved = removed
     if (!removed) {
       group.shown = shownCopy(group.shown, row)
     }
   }
-  return groups.flatMap((group) => (group.shown && !group.newestRemoved ? [group.shown] : []))
+  return groups.flatMap((group) => {
+    if (!group.shown || group.newestRemoved) {
+      return []
+    }
+    const stableId = `${group.first.session_id}:${group.first.id}`
+    const aliasIds = group.foldedIds?.size ? [...group.foldedIds] : undefined
+    const idChanged =
+      group.first.id !== group.shown.id || group.first.session_id !== group.shown.session_id
+    return [
+      !idChanged && !aliasIds
+        ? group.shown
+        : {
+            ...group.shown,
+            ...(idChanged ? { stableId } : {}),
+            ...(aliasIds ? { aliasIds } : {})
+          }
+    ]
+  })
 }
 
 function bodyColumns(

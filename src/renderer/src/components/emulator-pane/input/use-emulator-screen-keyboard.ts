@@ -35,6 +35,8 @@ type UseEmulatorScreenKeyboardArgs = {
   canInteract: boolean
   /** Lets the toolbar's menu read the capture and give it back. */
   captureRef: RefObject<EmulatorKeyboardCapture | null>
+  /** The device the pane shows. */
+  deviceId: string | undefined
   /** Set for Android panes, which have no serve-sim socket for HID frames. */
   scrcpyKeyboard: ScrcpyKeyboard | null
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
@@ -45,6 +47,7 @@ export function useEmulatorScreenKeyboard({
   cancelKeyboardFrames,
   canInteract,
   captureRef,
+  deviceId,
   scrcpyKeyboard,
   sendKeyboardFrames,
   worktreeId
@@ -67,9 +70,9 @@ export function useEmulatorScreenKeyboard({
         captureActiveRef.current && sendKeyboardFrames(frames)
           ? (frames.length - 1) * KEYBOARD_FRAME_DELAY_MS
           : null,
-      typeText: (text) => typeEmulatorText(worktreeId, text)
+      typeText: (text) => typeEmulatorText(worktreeId, deviceId, text)
     }),
-    [sendKeyboardFrames, worktreeId]
+    [deviceId, sendKeyboardFrames, worktreeId]
   )
   const { physicalDeadKeyRef, keyboardProxyRef, ...keyboardProxyHandlers } =
     useEmulatorKeyboardProxy({
@@ -100,15 +103,11 @@ export function useEmulatorScreenKeyboard({
       })
   }, [heldInput, physicalDeadKeyRef, scrcpyKeyboard, simulatorSinks, worktreeId])
 
-  const cancelActivePaste = useCallback((): void => {
-    pasteRequestIdRef.current += 1
-    cancelKeyboardFrames()
-  }, [cancelKeyboardFrames])
-
   const setCaptureActive = useCallback(
     (active: boolean): void => {
       if (!active) {
-        cancelActivePaste()
+        pasteRequestIdRef.current += 1
+        cancelKeyboardFrames()
         // Keys buffered for this capture must not be delivered into a later one.
         layoutSyncIdRef.current += 1
         heldInput.clear()
@@ -119,7 +118,7 @@ export function useEmulatorScreenKeyboard({
       captureActiveRef.current = active
       setKeyboardCaptureActive(active)
     },
-    [cancelActivePaste, heldInput, physicalDeadKeyRef, syncKeyboardLayout]
+    [cancelKeyboardFrames, heldInput, physicalDeadKeyRef, syncKeyboardLayout]
   )
 
   // A Mac input source switch while typing into the simulator moves its layout too.
@@ -139,8 +138,17 @@ export function useEmulatorScreenKeyboard({
     }
   }, [canInteract, setCaptureActive])
 
-  // Input still held when the pane closes must not reach the device afterwards.
-  useEffect(() => () => heldInput.clear(), [heldInput])
+  // `syncKeyboardLayout` changes with the device: input held for the old one is dropped, and capture syncs the new one.
+  useEffect(() => {
+    if (captureActiveRef.current) {
+      syncKeyboardLayout()
+    }
+    return () => {
+      layoutSyncIdRef.current += 1
+      pasteRequestIdRef.current += 1
+      heldInput.clear()
+    }
+  }, [heldInput, syncKeyboardLayout])
 
   const enableKeyboardCapture = useCallback(() => {
     if (canInteract) {
@@ -280,15 +288,18 @@ export function useEmulatorScreenKeyboard({
       event.preventDefault()
       event.stopPropagation()
 
-      cancelActivePaste()
-      const pasteRequestId = pasteRequestIdRef.current
+      if (scrcpyKeyboard) {
+        cancelKeyboardFrames()
+      }
+      const pasteRequestId = ++pasteRequestIdRef.current
       const paste = pasteTextIntoEmulator({
         send: scrcpyKeyboard
           ? scrcpyKeyboard.pasteText
           : (value) =>
-              typeEmulatorText(worktreeId, value, true)
-                .then(() => true)
-                .catch(() => false),
+              heldInput.pasteText(
+                () => typeEmulatorText(worktreeId, deviceId, value, true).then(() => true),
+                simulatorSinks
+              ),
         text
       })
       void paste.then((result) => {
@@ -297,7 +308,15 @@ export function useEmulatorScreenKeyboard({
         }
       })
     },
-    [canInteract, cancelActivePaste, scrcpyKeyboard, worktreeId]
+    [
+      canInteract,
+      cancelKeyboardFrames,
+      deviceId,
+      heldInput,
+      scrcpyKeyboard,
+      simulatorSinks,
+      worktreeId
+    ]
   )
 
   return {

@@ -11,6 +11,7 @@ import {
   scriptStillExists
 } from '../../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
+  buildWindowsCmdPaneEarlyExitLine,
   buildWindowsHookEnvironmentGuardLines,
   WINDOWS_HOOK_STDIN_DRAIN_COMMAND
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
@@ -151,6 +152,7 @@ export function getWindowsClaudeHookEntry(): string {
     '@echo off',
     // Inherited delayed expansion would eat exclamation marks in the profile path.
     'setlocal DisableDelayedExpansion',
+    buildWindowsCmdPaneEarlyExitLine({ acceptScrubSafeAlias: true, fallbackStdout: '{}' }),
     `set "ORCA_CLAUDE_HOOK_IMPL=%~dp0${PAYLOAD_FILE_NAME}"`,
     'if not exist "%ORCA_CLAUDE_HOOK_IMPL%" goto :missing_impl',
     // Transfer control without CALL's second expansion of percent signs in the path.
@@ -158,6 +160,7 @@ export function getWindowsClaudeHookEntry(): string {
     '"%ORCA_CLAUDE_HOOK_IMPL%"',
     ':missing_impl',
     'echo {}',
+    // Require canonical ORCA_PANE_KEY before draining stdin so alias-only callers return immediately.
     ...buildWindowsHookEnvironmentGuardLines(),
     WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
     WINDOWS_HOOK_STDIN_DRAIN_COMMAND,

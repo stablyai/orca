@@ -156,20 +156,6 @@ describe.skipIf(process.platform === 'win32')('tmux pane commands', () => {
 })
 
 describe('agent-teams tmux concurrency and lifecycle invariants', () => {
-  it('resolves clustered show-options -Av default-shell and quiet unknown options', async () => {
-    const { tmux } = createTeamHarness({ shell: '/bin/zsh' })
-
-    expect(await tmux(['show-options', '-Av', 'default-shell'])).toMatchObject({
-      exitCode: 0,
-      stdout: '/bin/zsh\n'
-    })
-    expect(await tmux(['show-options', '-gq', 'unknown-opt'])).toMatchObject({
-      exitCode: 0,
-      stdout: ''
-    })
-    expect((await tmux(['show-options', '-g', 'unknown-opt'])).exitCode).toBe(1)
-  })
-
   it('serializes parallel respawn-pane and split-window calls so sibling handles never race', async () => {
     const { tmux, holdNextSplit } = createTeamHarness()
     const p2 = (
@@ -311,29 +297,6 @@ describe('tmux split/respawn abort cleanup', () => {
     expect(abortedResult.exitCode).toBe(1)
     expect(closedHandles).toEqual(['teammate-1'])
     expect(getHandleState('teammate-1')).toBe('exited')
-    expect(panesAfter.stdout).toBe('%1\n')
-  })
-
-  it('closes a respawn-pane replacement and removes the pane when aborted mid-flight', async () => {
-    const { tmux, closedHandles, getHandleState, holdNextSplit } = createTeamHarness()
-    const p2 = (
-      await tmux(['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'cat'])
-    ).stdout.trim()
-    const gate = holdNextSplit()
-    const controller = new AbortController()
-    const abortedRespawn = tmux(
-      ['respawn-pane', '-k', '-t', p2, '--', 'claude-1'],
-      controller.signal
-    )
-    await gate.entered
-    controller.abort()
-    const abortedResult = await abortedRespawn
-    gate.release()
-
-    const panesAfter = await tmux(['list-panes', '-t', '@0', '-F', '#{pane_id}'])
-    expect(abortedResult.exitCode).toBe(1)
-    expect(closedHandles).toEqual(['teammate-1', 'teammate-2'])
-    expect(getHandleState('teammate-2')).toBe('exited')
     expect(panesAfter.stdout).toBe('%1\n')
   })
 

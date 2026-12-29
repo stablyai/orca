@@ -5,6 +5,7 @@ import {
   beginLayoutFramePositions,
   LOCAL_LAYOUT_STREAM,
   noteLayoutFramePosition,
+  redrawLayoutFrames,
   REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS
 } from './layout-frame-position'
 import { LOCAL_LAYOUT_FRAMES, openLayoutFrameStream } from './layout-frame-stream'
@@ -99,41 +100,6 @@ describe('layout-frame-position progress-based stall recovery', () => {
     }
   })
 
-  it('releases the waiter if the resync itself stalls without delivering a snapshot', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const stream = openLayoutFrameStream(
-      LOCAL_LAYOUT_FRAMES,
-      () => {},
-      () => {}
-    )
-    try {
-      await Promise.resolve()
-      subscriptions[0].callbacks.onEvent({
-        type: 'snapshot',
-        epoch: 'e1',
-        seq: 5,
-        workspaces: []
-      })
-      await Promise.resolve()
-
-      const settled: string[] = []
-      afterLayoutFrame(6, () => settled.push('after-6'), LOCAL_LAYOUT_STREAM)
-
-      // First bound triggers resync.
-      vi.advanceTimersByTime(REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS)
-      await Promise.resolve()
-      expect(subscriptions).toHaveLength(2)
-
-      // Resync stream never answers: second bound still releases the waiter.
-      vi.advanceTimersByTime(REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS)
-      await Promise.resolve()
-      expect(settled).toEqual(['after-6'])
-    } finally {
-      stream.close()
-      warnSpy.mockRestore()
-    }
-  })
-
   it('resets the stall bound while frames make forward progress and only recovers once progress stops', () => {
     beginLayoutFramePositions(LOCAL_LAYOUT_STREAM)
     noteLayoutFramePosition(3, LOCAL_LAYOUT_STREAM)
@@ -156,53 +122,83 @@ describe('layout-frame-position progress-based stall recovery', () => {
     expect(settled).toEqual(['after-6'])
   })
 
-  it('passes refresh: true when resyncing a stalled paired fanout stream so desktop main refreshes upstream', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('redraws from what main holds, however often, and again when asked before the snapshot', async () => {
+    const statuses: string[] = []
     const stream = openLayoutFrameStream(
       {
-        target: { kind: 'local' },
-        positionKey: 'env-paired-1',
-        subscribeParams: { environmentId: 'env-paired-1' },
-        draws: () => () => true
+        ...LOCAL_LAYOUT_FRAMES,
+        positionKey: 'env',
+        subscribeParams: { environmentId: 'env' },
+        onStatus: ({ state }) => statuses.push(state)
       },
       () => {},
       () => {}
     )
-    try {
+    const snapshotArrives = async (): Promise<void> => {
       await Promise.resolve()
-      expect(subscriptions).toHaveLength(1)
-      expect(subscriptions[0].params).toEqual({ environmentId: 'env-paired-1' })
-
-      subscriptions[0].callbacks.onEvent({
-        type: 'snapshot',
-        epoch: 'e-remote',
-        seq: 0,
-        sourceSeq: 5,
-        workspaces: []
-      })
+      subscriptions
+        .at(-1)!
+        .callbacks.onEvent({ type: 'snapshot', epoch: 'e1', seq: 1, workspaces: [] })
       await Promise.resolve()
+    }
+    await snapshotArrives()
+    for (let round = 0; round < 5; round++) {
+      redrawLayoutFrames('env')
+      await snapshotArrives()
+    }
+    expect(subscriptions).toHaveLength(6)
+    redrawLayoutFrames('env')
+    redrawLayoutFrames('env')
+    await snapshotArrives()
+    expect(subscriptions).toHaveLength(8)
+    await snapshotArrives()
+    expect(subscriptions).toHaveLength(8)
+    expect(statuses.at(-1)).toBe('live')
+    expect(statuses).not.toContain('lost')
+    // A refresh would make main ask its server again.
+    expect(subscriptions.map(({ params }) => params)).toEqual(
+      Array.from({ length: 8 }, () => ({ environmentId: 'env' }))
+    )
+    stream.close()
+  })
 
+  it("settles a restarted server's reply on that server's frame, never on the old run's position", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const oldSeq of [40, 3]) {
+      _resetLayoutFramePositionForTests()
+      const stream = openLayoutFrameStream(
+        { ...LOCAL_LAYOUT_FRAMES, positionKey: 'env', subscribeParams: { environmentId: 'env' } },
+        () => {},
+        () => {}
+      )
+      const snapshot = async (run: string, sourceSeq: number): Promise<void> => {
+        await Promise.resolve()
+        const frame = { type: 'snapshot', epoch: `e-${run}`, seq: 0, workspaces: [] }
+        subscriptions.at(-1)!.callbacks.onEvent({ ...frame, sourceSeq, sourceRuntimeId: run })
+        await Promise.resolve()
+      }
+      await snapshot('old', oldSeq)
       const settled: string[] = []
-      afterLayoutFrame(6, () => settled.push('after-6'), 'env-paired-1')
-
-      vi.advanceTimersByTime(REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS)
-      await Promise.resolve()
-      expect(subscriptions).toHaveLength(2)
-      expect(subscriptions[1].params).toEqual({ environmentId: 'env-paired-1', refresh: true })
+      const reply = (run: string) =>
+        afterLayoutFrame(6, () => settled.push(run), 'env', undefined, run)
+      reply('new')
+      await snapshot('old', 41)
       expect(settled).toEqual([])
+      await snapshot('new', 5)
+      expect(settled).toEqual([])
+      await snapshot('new', 6)
+      expect(settled).toEqual(['new'])
 
-      subscriptions[1].callbacks.onEvent({
-        type: 'snapshot',
-        epoch: 'e-remote',
-        seq: 0,
-        sourceSeq: 6,
-        workspaces: []
-      })
-      await Promise.resolve()
-      expect(settled).toEqual(['after-6'])
-    } finally {
+      // A run whose frames never come holds a reply for two bounds, and later replies not at all.
+      reply('never-streams')
+      vi.advanceTimersByTime(REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS)
+      await snapshot('new', 7)
+      expect(settled).toEqual(['new'])
+      vi.advanceTimersByTime(REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS)
+      reply('never-streams')
+      reply('old')
+      expect(settled).toEqual(['new', 'never-streams', 'never-streams', 'old'])
       stream.close()
-      warnSpy.mockRestore()
     }
   })
 })

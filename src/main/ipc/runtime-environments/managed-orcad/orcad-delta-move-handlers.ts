@@ -4,8 +4,8 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   OrcadDeltaMovePreview,
   OrcadDeltaMoveResult
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { requireManagedOrcadInfrastructure } from '../../../managed-server/lifecycle/orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from '../../../managed-server/lifecycle/orcad-managed-tunnel'
 import {
@@ -20,7 +20,7 @@ import {
 } from '../../../managed-server/lifecycle/orcad-runtime-conversion-wiring'
 import { enableMovedOrcadAutomationsForTarget } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
-import { publishResolvedChangedHostStatus } from './runtime-environment-managed-tunnel'
+import { publishResolvedChangedHostStatus } from '../../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
 import { runTargetLifecycle } from '../../../ssh/targets/ssh-target-lifecycle-queue'
 
 export function registerOrcadDeltaMoveHandlers(
@@ -71,7 +71,7 @@ export function registerOrcadDeltaMoveHandlers(
           orcadServerAutomationEnablerFor(paired ?? environment)
         ).catch((error: unknown) => {
           console.warn('[ssh] Could not re-enable moved automations:', error)
-          return 0
+          return []
         })
         publishResolvedChangedHostStatus(target, environment.id, automationsLeftDisabled)
       }

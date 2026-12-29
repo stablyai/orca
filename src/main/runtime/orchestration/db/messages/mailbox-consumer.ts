@@ -22,7 +22,7 @@ export function requireMailboxConsumer(
   }
 ): void {
   if (params.mailboxHandle === `run:${params.runId}`) {
-    db.requireCurrentConsumer(params.runId, params.consumerGeneration)
+    db.runDeliveries.requireCurrentConsumer(params.runId, params.consumerGeneration)
     return
   }
   const dispatchId = params.mailboxHandle.startsWith('dispatch:')

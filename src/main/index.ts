@@ -6,14 +6,18 @@ import {
   isOrcadSidecarLaunch
 } from './window/activation/foreground-activation-policy'
 import {
-  createDesktopHandoff,
-  desktopHandoffArguments
-} from './window/activation/macos-desktop-handoff'
+  takeOpenForDesktopApp,
+  type MacOpenOrigin
+} from './startup/serve-launch/macos-desktop-open'
 import {
   focusExistingWindow as focusExistingWindowAction,
   setMainWindowOpener
 } from './startup/main-window/main-window-actions'
 import { openMainWindow } from './startup/main-window/lazy-open-main-window'
+import {
+  checkMacWindowReopen,
+  isWindowlessBundleRestarting
+} from './startup/quit/mac-window-reopen'
 import { mainProcessState as state } from './startup/main-process-state'
 import { mainWindow } from './window/app-window-registry'
 import { sendToMainWindow } from './window/app-window-routing'
@@ -24,12 +28,16 @@ import {
   runMainCompileCacheGenerationPreflight,
   scheduleMacMainCompileCachePrune
 } from './startup/main-compile-cache'
+import { scheduleMainCompileCacheRelease } from './startup/main-compile-cache-release'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
 import { initializeMainProcessReady } from './startup/main-process-ready'
 import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit'
-import { shouldActivateDesktopForSecondInstance } from './startup/profile-startup/single-instance-lock'
+import {
+  shouldActivateDesktopForSecondInstance,
+  type SecondInstanceLaunchKind
+} from './startup/profile-startup/single-instance-lock'
 import type { DeepLink } from './startup/deep-link-state'
 import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
 import {
@@ -56,7 +64,9 @@ import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/
 import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol-registration'
 import { clearWindowsStdHandleInheritance } from './startup/windows-startup/windows-std-handle-inheritance'
+import { holdWindowsParentProcess } from './windows/windows-host-job'
 import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows-isolated-spawner'
+import { removeWin32OpenSshPosixFdStateEnv } from '../shared/shell/launch/win32-openssh-posix-fd-state-env'
 import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
 import {
   argvRequestsBackgroundOpen,
@@ -78,6 +88,8 @@ import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './window/electron-emit
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
+// `orca serve` over Windows SSH inherits sshd's fd state, which hangs Git's ssh.exe.
+removeWin32OpenSshPosixFdStateEnv(process.env)
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.
@@ -100,10 +112,6 @@ setMobilePairingUiOpener((envId) =>
   dispatchMobilePairingUiOpen(mainWindow(), envId, focusExistingWindowAction)
 )
 
-const requestDesktopHandoff = createDesktopHandoff({
-  drainArguments: () => desktopHandoffArguments(state)
-})
-
 function publishDeepLink(link: DeepLink): void {
   if (link.kind === 'skill-share') {
     sendToMainWindow('ui:openSkillShare', link.shareId)
@@ -113,23 +121,39 @@ function publishDeepLink(link: DeepLink): void {
   }
 }
 
-function requestDesktopActivation(argv: readonly string[] = []): void {
+function requestDesktopActivation(
+  argv: readonly string[] = [],
+  origin?: MacOpenOrigin,
+  launchKind?: SecondInstanceLaunchKind
+): void {
+  if (isWindowlessBundleRestarting()) {
+    return
+  }
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
     sendToMainWindow('ui:openPluginInstallLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
+  // Only an explicit `orca open` may show a tray-closed window from an automated launch.
+  if (launchKind === 'background' && !argvRequestsBackgroundOpen(argv)) {
+    return
+  }
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
   if (!shouldActivateDesktopForSecondInstance(argv)) {
     return
   }
-  // The sidecar’s throwaway profile must never become the user’s window.
-  if (isOrcadSidecarLaunch()) {
-    requestDesktopHandoff()
+  if (takeOpenForDesktopApp(origin)) {
     return
   }
+  const plainReopen =
+    origin === 'activate' || (!origin && argv.length === 1 && argv[0] === process.execPath)
+  if (plainReopen && checkMacWindowReopen(launchKind === 'user')) {
+    return
+  }
+  const background = argvRequestsBackgroundOpen(argv)
   state.desktopActivationGate?.requestActivation({
-    background: argvRequestsBackgroundOpen(argv)
+    background,
+    userLaunch: launchKind === 'user' && !background
   })
 }
 
@@ -162,9 +186,11 @@ function publishOsOpenedDocuments(): void {
 
 const handleMacAppActivation = createMacAppActivationHandler({
   getWindow: () => mainWindow(),
-  requestActivation: requestDesktopActivation
+  requestActivation: () => requestDesktopActivation([], 'activate')
 })
 
+// Early, while the process that launched Orca may still run.
+holdWindowsParentProcess()
 // Before anything spawns: no child may inherit Orca's std handles.
 clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
@@ -177,7 +203,8 @@ const preflightReady =
   !runAgentHooksUninstallPreflight() &&
   runMainProcessPreflight({
     focusExistingWindow: focusExistingWindowAction,
-    requestDesktopActivation
+    requestDesktopActivation: (argv, launchKind) =>
+      requestDesktopActivation(argv, undefined, launchKind)
   }) &&
   ensureWindowsRendererRuntimeFiles(state.isServeMode)
 
@@ -185,6 +212,7 @@ const preflightReady =
 if (preflightReady) {
   enableLinearRegexpFallback()
   scheduleMacMainCompileCachePrune()
+  scheduleMainCompileCacheRelease()
   void leaseAppImageGenerationForCurrentProcess()
   // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
   void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
@@ -202,21 +230,27 @@ if (preflightReady) {
     )
   }
   app.on('open-url', (event, url) => {
+    if (isWindowlessBundleRestarting()) {
+      return
+    }
     if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {
       return
     }
     event.preventDefault()
-    requestDesktopActivation([url])
+    requestDesktopActivation([url], 'open')
   })
   // macOS can deliver Open With before ready; claim only supported paths.
   app.on('open-file', (event, filePath) => {
+    if (isWindowlessBundleRestarting()) {
+      return
+    }
     if (!state.osOpenedDocuments.captureFilePaths([filePath], publishOsOpenedDocuments)) {
       return
     }
     event.preventDefault()
-    // Cold-start activation must wait for Electron readiness; sidecars have no pending window.
-    if (app.isReady() || isOrcadSidecarLaunch()) {
-      requestDesktopActivation()
+    // Cold-start activation must wait for Electron readiness; servers have no pending window.
+    if (app.isReady() || state.isServeMode || isOrcadSidecarLaunch()) {
+      requestDesktopActivation([], 'open')
     }
   })
   registerOrcaProtocolClient(app, {

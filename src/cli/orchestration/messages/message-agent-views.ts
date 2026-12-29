@@ -5,7 +5,7 @@ import {
   type OrchestrationCheckOutput,
   type OrchestrationMessageSummary
 } from '../../../shared/orchestration/mailbox/orchestration-check-output'
-import { formatBotItemReportHint } from '../../../shared/bots/bot-item-report-hint'
+import { formatBotItemReportHint } from '../../../shared/bots/items/bot-item-report-hint'
 import { formatReportFollowUpLine } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { formatFieldPairs, orchestrationCliName, type OrchestrationAgentView } from '../agent-view'
@@ -161,10 +161,11 @@ type CheckFields = {
   messages: MessageView[]
   deliveryId?: string
   replayed?: true
-  acknowledged?: string
+  acknowledged?: string | string[]
   timedOut?: true
   cancelled?: true
   connectionLost?: true
+  waitInterrupted?: OrchestrationCheckOutput['waitInterrupted']
   legacyCompatibility?: OrchestrationCheckOutput['legacyCompatibility']
   next?: string
 }
@@ -189,6 +190,7 @@ export function checkView(
         timedOut: value.timedOut ? true : undefined,
         cancelled: value.cancelled ? true : undefined,
         connectionLost: value.connectionLost ? true : undefined,
+        waitInterrupted: value.waitInterrupted,
         legacyCompatibility: value.legacyCompatibility,
         next: value.next
       }

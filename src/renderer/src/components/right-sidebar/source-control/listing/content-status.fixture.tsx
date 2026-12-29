@@ -1,8 +1,9 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { CommitArea } from '../commit/commit-area'
+import { IDLE_COMMIT_AREA } from '../commit/commit-area-fixture-props'
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
-import { resolveCommitAreaPrimaryAction } from '../review/source-control-primary-action'
-import type { PrimaryActionInputs } from '../review/source-control-primary-action-types'
+import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
+import type { PrimaryActionInputs } from '@/lib/source-control/actions/source-control-primary-action-types'
 import { SourceControlContentStatus } from './content-status'
 
 function CleanEmptyView({ branchBaseRef }: { branchBaseRef: string | null }) {
@@ -44,35 +45,10 @@ function CleanEmptyView({ branchBaseRef }: { branchBaseRef: string | null }) {
         filterQuery=""
       />
       <CommitArea
-        worktreeId="fixture-workspace"
-        groupId={null}
+        {...IDLE_COMMIT_AREA}
         showComposer={false}
-        commitMessage=""
-        commitError={null}
-        commitFailureRecoveryPrompt={null}
-        pushRecovery={null}
-        remoteActionError={null}
-        isCommitting={false}
-        isFixingCommitFailureWithAI={false}
-        isFixingPushFailureWithAI={false}
-        sourceControlAiActionsVisible={false}
-        aiAgentConfigured={false}
-        isGenerating={false}
-        generateError={null}
-        stagedCount={0}
-        hasPartiallyStagedChanges={false}
-        hasUnresolvedConflicts={false}
-        isRemoteOperationActive={false}
-        inFlightRemoteOpKind={null}
         primaryAction={primaryAction}
         dropdownItems={resolveDropdownItems(inputs)}
-        onCommitMessageChange={() => {}}
-        onGenerate={() => {}}
-        onCancelGenerate={() => {}}
-        onFixCommitFailureWithAI={() => false}
-        onFixPushFailureWithAI={() => false}
-        onPrimaryAction={() => {}}
-        onDropdownAction={() => {}}
       />
     </div>
   )

@@ -123,6 +123,15 @@ export function ensureWorktreeGroup(
   return { group: { id: groupId, worktreeId, activeTabId: null, tabOrder: [] }, created: true }
 }
 
+/** The empty root group this window made for an empty workspace; no host ever lists it. */
+export function isLoneEmptyRootGroup(groups: readonly TabGroup[], worktreeId: string): boolean {
+  return (
+    groups.length === 1 &&
+    groups[0]!.tabOrder.length === 0 &&
+    groups[0]!.id === workspaceRootGroupId(worktreeId)
+  )
+}
+
 export function updateGroup(groups: TabGroup[], updated: TabGroup): TabGroup[] {
   return groups.map((g) => (g.id === updated.id ? updated : g))
 }

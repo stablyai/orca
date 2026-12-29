@@ -1,11 +1,12 @@
 import { useGitHubOperationOwner } from '@/lib/work-items/github/useGitHubOperationScope'
 import { useCallback, useState } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -47,6 +48,7 @@ export function usePullRequestStateActions({
   projectOrigin,
   localState,
   onStateChange,
+  announce,
   onMutated
 }: {
   item: GitHubWorkItem
@@ -58,6 +60,7 @@ export function usePullRequestStateActions({
   projectOrigin: PullRequestPageProjectOrigin | undefined
   localState: GitHubWorkItem['state']
   onStateChange: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): PullRequestStateActions {
   const [statePending, setStatePending] = useState(false)
@@ -86,7 +89,10 @@ export function usePullRequestStateActions({
   const applyStatePatch = useCallback(
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
-      patchWorkItem(item.id, { state }, item.repoId, { sourceContext })
+      patchWorkItem(item.id, { state }, item.repoId, {
+        sourceContext,
+        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+      })
       if (projectOrigin) {
         patchProjectRowContent(projectOrigin.cacheKey, projectOrigin.projectItemId, { state })
       }
@@ -94,6 +100,7 @@ export function usePullRequestStateActions({
     [
       item.id,
       item.repoId,
+      item.url,
       onStateChange,
       patchProjectRowContent,
       patchWorkItem,
@@ -126,6 +133,7 @@ export function usePullRequestStateActions({
         confirm,
         setStatePending,
         applyStatePatch,
+        announce,
         onMutated
       }),
     merge: (method, mergeDisabled) =>
@@ -142,6 +150,7 @@ export function usePullRequestStateActions({
         confirm,
         setMergePending,
         applyStatePatch,
+        announce,
         onMutated
       }),
     setAutoMerge: (mergePresentation) =>
@@ -171,6 +180,7 @@ export function usePullRequestStateActions({
         mergeTarget,
         setReadyPending,
         applyStatePatch,
+        announce,
         onMutated
       })
     },

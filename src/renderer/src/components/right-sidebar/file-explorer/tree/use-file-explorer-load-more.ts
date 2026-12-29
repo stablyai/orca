@@ -1,7 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useCallback, useEffect } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import type { DirCache } from './file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import type { FileExplorerLoadingDirsUpdater } from './file-explorer-dir-load-state'

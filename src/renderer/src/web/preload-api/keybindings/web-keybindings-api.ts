@@ -11,7 +11,10 @@ import {
 } from '../../../../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
-  resolveKeybindingOverrides
+  keybindingConflictBlocksSave,
+  omitRivalKeybindingOverrides,
+  resolveKeybindingOverrides,
+  resolveStoredKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
 import type {
@@ -40,6 +43,9 @@ import {
   readJson,
   writeJson
 } from '../web-storage'
+import { hiddenKeybindingActionIds } from '../../../../../shared/keybindings/hidden-actions'
+import { getUnavailableKeybindingActionIds } from '../../../../../shared/keybindings/keybinding-feature-gates'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type WebKeybindingsApi = NonNullable<PreloadApi['keybindings']>
@@ -106,6 +112,18 @@ export function readWebKeybindingDocument(): WebKeybindingDocument {
 // A browser tab cannot host the floating workspace, so its actions are always inert here.
 const WEB_INACTIVE_ACTION_IDS = inactiveFloatingWorkspaceActionIds(false)
 let webSnapshotGeneration = 0
+let snapshotConflictIgnoredKey: string | null = null
+
+/** Read only: a hidden or switched-off action's chord takes no key, but a write still sees it. */
+function readConflictIgnoredActionIds(
+  settings: Partial<GlobalSettings>
+): readonly KeybindingActionId[] {
+  return [
+    ...WEB_INACTIVE_ACTION_IDS,
+    ...hiddenKeybindingActionIds(settings),
+    ...getUnavailableKeybindingActionIds(settings)
+  ]
+}
 
 export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
   const platform = getWebKeybindingPlatform()
@@ -117,16 +135,25 @@ export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
     diagnostics
   )
   const platformOverrides = normalizeWebPlatformOverrides(document.platforms, diagnostics)
+  const settings = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
+  const conflictIgnoredActionIds = readConflictIgnoredActionIds(settings)
+  snapshotConflictIgnoredKey = conflictIgnoredActionIds.join()
   const overrides = removeConflictingWebOverrides(
     platform,
-    resolveKeybindingOverrides(
+    resolveStoredKeybindingOverrides(
       platform,
-      { ...commonOverrides, ...platformOverrides[platform] },
+      omitRivalKeybindingOverrides(
+        platform,
+        { ...commonOverrides, ...platformOverrides[platform] },
+        diagnostics,
+        conflictIgnoredActionIds
+      ),
       getWebDefaultOverrides(),
-      WEB_INACTIVE_ACTION_IDS
+      WEB_INACTIVE_ACTION_IDS,
+      getUnavailableKeybindingActionIds(settings)
     ),
     diagnostics,
-    WEB_INACTIVE_ACTION_IDS
+    conflictIgnoredActionIds
   )
   webSnapshotGeneration += 1
 
@@ -184,7 +211,15 @@ export function writeWebKeybindingAction(
       WEB_INACTIVE_ACTION_IDS
     ),
     { includeMainProcessInterception: true, ignoredActionIds: WEB_INACTIVE_ACTION_IDS }
-  ).find((conflict) => conflict.actionIds.includes(actionId))
+  ).find((conflict) =>
+    keybindingConflictBlocksSave(
+      conflict,
+      actionId,
+      platform,
+      currentSnapshot.overrides,
+      getUnavailableKeybindingActionIds(readJson(SETTINGS_STORAGE_KEY, {}))
+    )
+  )
   if (blockingConflict) {
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
   }
@@ -216,6 +251,16 @@ export function writeWebKeybindingAction(
 export function notifyWebKeybindingListeners(snapshot: KeybindingFileSnapshot): void {
   for (const listener of webKeybindingListeners) {
     listener(snapshot)
+  }
+}
+
+/** Call after settings are stored: which actions are hidden or switched off decides which chords win. */
+export function republishWebKeybindingsForSettings(settings: Partial<GlobalSettings>): void {
+  if (
+    snapshotConflictIgnoredKey !== null &&
+    snapshotConflictIgnoredKey !== readConflictIgnoredActionIds(settings).join()
+  ) {
+    notifyWebKeybindingListeners(getWebKeybindingSnapshot())
   }
 }
 
