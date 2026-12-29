@@ -7,6 +7,7 @@ import {
   type BotNeedsYouCounts
 } from '../../../shared/bots/core/bot-change-scope'
 import type { BotItemShown } from '#shared/bots/items/bot-item-question-view'
+import { refreshWorkerDockItems } from '../../runtime/orchestration/dock/worker-dock-items'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
 import {
@@ -247,6 +248,7 @@ export class BotItemsHost {
   }
 
   private notifyChanged(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
+    refreshWorkerDockItems(this, items)
     const scope = botItemsChangeScope(items)
     if (scope) {
       this.deps.notify(scope)

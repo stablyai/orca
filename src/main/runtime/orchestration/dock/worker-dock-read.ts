@@ -24,6 +24,7 @@ import {
   readProviderFailureIdentities,
   readProviderFailureRows
 } from './worker-dock-provider-failures'
+import { closedWorkerItemOrigins, rememberWorkerItemOrigin } from './worker-dock-items'
 import { workerDockCurrentRowsSql, workerDockEligibleSql } from '../db/worker-dock-eligibility'
 import { readWorkerDockActivity, workerDockActivityRevision } from './worker-dock-activity'
 import {
@@ -152,10 +153,19 @@ function readWorkerDockOnce(
       .prepare(`SELECT ${identitySql} AS id, f.dispatch_id AS dispatchId,
       ${stateSql} AS state, f.changed_at AS changedAt, f.settlement, (f.model IS NOT NULL AND length(trim(f.model)) > 0) AS hasModel,
       NOT EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS ownerActionsAvailable,
+      CASE WHEN f.state = 'failed' THEN
+        (SELECT origin_ref FROM dispatch_contexts WHERE id = f.dispatch_id) END AS itemOrigin,
       f.state AS lifecycleState FROM ${candidates}`)
       .all(
         ...(current
-          ? [source, source, now - WORKER_DOCK_UNKNOWN_MS, source, now - WORKER_DOCK_FAILURE_MS]
+          ? [
+              source,
+              source,
+              now - WORKER_DOCK_UNKNOWN_MS,
+              source,
+              now - WORKER_DOCK_FAILURE_MS,
+              closedWorkerItemOrigins(db, source)
+            ]
           : [source])
       )
       .flatMap((row) => {
@@ -163,6 +173,9 @@ function readWorkerDockOnce(
         const ready = row.lifecycleState === 'ready'
         const live = ready ? activity?.get(identity.dispatchId) : undefined
         if (current) {
+          if (identity.state === 'failed') {
+            rememberWorkerItemOrigin(identity, row.itemOrigin)
+          }
           // An exited worker's dispatch is still open, so it ages out like an unverifiable one.
           const unverified = ready && workerDockReadyUnverified(activity, live)
           const window = unverified
