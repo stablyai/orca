@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { GoogleToolError } from './google-api-client'
 import { parseEventTime } from './google-event-time'
-import { windowBound } from './google-time-zone'
+import { windowBound, zonedInstant } from './google-time-zone'
 
 describe('a wall-clock time the zone skips', () => {
   it('is refused as an event time, and bounds a window at the clock change', () => {
@@ -14,6 +14,12 @@ describe('a wall-clock time the zone skips', () => {
       expect(windowBound(value, zone, false)).toBe(change)
       expect(windowBound(value, zone, true)).toBe(change)
     }
+  })
+
+  it('bounds suggested hours inside a skipped midnight at the first available minute', () => {
+    expect(zonedInstant('2026-04-24', '00:30', 'Africa/Cairo')).toBe(
+      Date.parse('2026-04-23T22:00:00Z')
+    )
   })
 
   it('still reads the times around a clock change', () => {

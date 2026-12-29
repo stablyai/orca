@@ -76,11 +76,10 @@ export function timeInstant(
       return null
     }
     const ms = zonedWallInstant(wall, timeZone)
-    // A clock the zone skips (02:30 as daylight saving starts) reads back as another clock.
-    if (ms + zoneOffsetMs(ms, timeZone) === wall) {
-      return ms
+    if (skipped === 'jump') {
+      return windowInstant(wall, ms, timeZone)
     }
-    return skipped === 'jump' ? clockJump(wall, ms, timeZone) : null
+    return ms + zoneOffsetMs(ms, timeZone) === wall ? ms : null
   }
   const ms = TIME_WITH_OFFSET.test(value) ? Date.parse(value) : Number.NaN
   return Number.isNaN(ms) ? null : ms
@@ -130,7 +129,12 @@ function zoneOffsetMs(epochMs: number, timeZone: string): number {
 
 /** The instant a wall-clock time (YYYY-MM-DD, HH:MM) falls on in the zone. */
 export function zonedInstant(date: string, time: string, timeZone: string): number {
-  return zonedWallInstant(Date.parse(`${date}T${time}Z`), timeZone)
+  const wall = Date.parse(`${date}T${time}Z`)
+  return windowInstant(wall, zonedWallInstant(wall, timeZone), timeZone)
+}
+
+function windowInstant(wall: number, ms: number, timeZone: string): number {
+  return ms + zoneOffsetMs(ms, timeZone) === wall ? ms : clockJump(wall, ms, timeZone)
 }
 
 function zonedWallInstant(wall: number, timeZone: string): number {
