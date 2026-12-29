@@ -8,9 +8,12 @@ import {
   withPowerShellCallOperator
 } from '#shared/agent-launch/startup/powershell-call-operator'
 import {
+  buildShellCommandFromArgv,
   quoteStartupArg,
   type AgentStartupShell
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { escapeWindowsPowerShellPrompt } from '#shared/agent-launch/startup/windows-powershell-prompt-quotes'
+import { toWslExecutionSpace } from '#shared/file-access/wsl-paths'
 import { buildPosixCommandPathLookupScript } from '#shared/shell/command-resolution/posix-command-path-lookup'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { hasControlByte } from '#shared/shell/launch/startup-command-submission'
@@ -112,6 +115,8 @@ async function resolveWslStep(
 
 type StepCodeTarget = {
   shell: AgentStartupShell
+  powerShellGate?: boolean
+  cwd?: string
   wsl?: WslPreflightTarget | null
   env?: NodeJS.ProcessEnv
   allowWslStart?: boolean
@@ -128,7 +133,7 @@ export async function resolveStepCodeCommand(
     return null
   }
   const { start, inner, parsed, head } = invocation
-  const program = parsed.tokens[head]
+  let program = parsed.tokens[head]
   const span = parsed.spans[head]
   if (!program || span.shellExpands || span.unquotedShellSyntax || hasControlByte(program)) {
     return null
@@ -136,6 +141,18 @@ export async function resolveStepCodeCommand(
   const raw = inner.slice(span.start, span.end)
   const expandHome =
     raw.startsWith('~/') || (!wsl && process.platform === 'win32' && raw.startsWith('~\\'))
+  const paths = wsl ? path.posix : path
+  if (
+    !expandHome &&
+    !paths.isAbsolute(program) &&
+    (program.includes('/') || program.includes(paths.sep))
+  ) {
+    const cwd = wsl && target.cwd ? toWslExecutionSpace(target.cwd) : target.cwd
+    if (!cwd || !paths.isAbsolute(cwd) || invocation.unsafeSetupDir) {
+      return null
+    }
+    program = paths.resolve(cwd, ...invocation.setupDirs, program)
+  }
   try {
     let file: string | null
     if (wsl) {
@@ -155,7 +172,8 @@ export async function resolveStepCodeCommand(
       } else if (env.PATH) {
         env.PATH = withoutWindowsDriveMountDirs(env.PATH, await readGuestWindowsDriveMountsAsync())
       }
-      const executable = expandHome ? path.join(homedir(), program.slice(2)) : program
+      const home = process.platform === 'win32' ? homedir() : env.HOME || homedir()
+      const executable = expandHome ? path.join(home, program.slice(2)) : program
       const resolved = await resolveCommandOnLocalPath(executable, { env })
       file = resolved && (await realpath(resolved))
       if (file && !(await isStepCode(file))) {
@@ -164,6 +182,14 @@ export async function resolveStepCodeCommand(
     }
     if (!file || hasControlByte(file)) {
       return null
+    }
+    // A cmd pane's setup gate evaluates the stored line in Windows PowerShell 5.1.
+    if (target.powerShellGate && shell === 'cmd') {
+      if (inner !== command || parsed.spans.some((s) => s.shellExpands)) {
+        return null
+      }
+      const line = buildShellCommandFromArgv([file, ...parsed.tokens.slice(1)], 'powershell')
+      return escapeWindowsPowerShellPrompt(line, 'step', [])
     }
     const pinned = inner.slice(0, span.start) + quoteStartupArg(file, shell) + inner.slice(span.end)
     return (

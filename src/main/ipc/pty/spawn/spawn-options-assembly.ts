@@ -1,7 +1,10 @@
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
-import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  resolveStartupShell,
+  type AgentStartupShell
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveLocalWindowsAgentStartupShell
@@ -294,36 +297,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
-  if (
-    launchAgent === 'step' &&
-    !connectionId &&
-    !input.preAdoptedStablePane &&
-    !args.attachOnlyView &&
-    spawnOptions.command
-  ) {
-    const isWsl = input.codexRuntime === 'wsl' || input.expectedWslDistro !== null
-    // Only the setup runner takes the actual agent command from the environment.
-    const sequenced =
-      env[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV] &&
-      /^(?:bash -c |powershell\.exe -NoProfile )/.test(spawnOptions.command) &&
-      env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-    const verified = await resolveStepCodeCommand(sequenced || spawnOptions.command, {
-      shell: isWsl ? 'posix' : shell,
-      env: spawnOptions.env,
-      wsl: isWsl ? { distro: input.expectedWslDistro ?? undefined } : null,
-      allowWslStart: !input.wslBackgroundRead
-    })
-    if (!verified) {
-      throw new OrchestrationError(
-        'agent_unconfigured',
-        'Could not verify Step Code. Check the executable in Settings → Agents. Smallstep also uses the step command.'
-      )
-    }
-    if (sequenced && spawnOptions.env) {
-      spawnOptions.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = verified
-    } else {
-      spawnOptions.command = verified
-    }
+  if (launchAgent === 'step') {
+    await verifyStepLaunch(input, spawnOptions, shell, env)
   }
   return {
     spawnOptions,
@@ -332,5 +307,41 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     terminalMcp: mcp.pane,
     applyTeamRules,
     resumeArgvDropped: neverPrompted.resumeArgvDropped
+  }
+}
+
+async function verifyStepLaunch(
+  input: PtySpawnLaunchOptionsInput,
+  options: PtySpawnOptions,
+  shell: AgentStartupShell,
+  env: Record<string, string>
+): Promise<void> {
+  const { args, expectedWslDistro } = input
+  if (args.connectionId || input.preAdoptedStablePane || args.attachOnlyView || !options.command) {
+    return
+  }
+  const wsl = input.codexRuntime === 'wsl' || expectedWslDistro !== null
+  const sequenced =
+    env[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV] &&
+    /^(?:bash -c |powershell\.exe -NoProfile )/.test(options.command) &&
+    env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  const verified = await resolveStepCodeCommand(sequenced || options.command, {
+    shell: wsl ? 'posix' : shell,
+    powerShellGate: Boolean(sequenced) && options.command.startsWith('powershell.exe '),
+    cwd: input.cwd,
+    env: options.env,
+    wsl: wsl ? { distro: expectedWslDistro ?? undefined } : null,
+    allowWslStart: !input.wslBackgroundRead
+  })
+  if (!verified) {
+    throw new OrchestrationError(
+      'agent_unconfigured',
+      'Could not verify Step Code. Check PATH or set its path in Settings → Agents. Smallstep also uses the step command.'
+    )
+  }
+  if (sequenced && options.env) {
+    options.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = verified
+  } else {
+    options.command = verified
   }
 }

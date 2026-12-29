@@ -1,7 +1,7 @@
 // orca skills loads detection outside Electron; exclude integration-client dependencies.
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { resolveStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   getTuiAgentDetectionProbeCommands,
   isDetectionUnsupportedInRuntime,
@@ -144,16 +144,16 @@ export async function detectInstalledAgents(
   }
   const step = options?.agentCmdOverrides?.step?.trim()
   if ((detected.includes('step') || step) && commands.some(({ id }) => id === 'step')) {
-    const verified = await resolveStepCodeCommand(step || 'step', {
-      shell: resolveStartupShell(wsl ? 'linux' : process.platform),
-      wsl
-    })
-    if (!verified) {
-      return detected.filter((id) => id !== 'step')
+    // Inventory has no pane shell. A saved Windows path can use any supported quoting;
+    // the launch still verifies it only in the actual pane shell.
+    const shells: AgentStartupShell[] =
+      runtime === 'win32' ? (step ? ['powershell', 'cmd', 'posix'] : ['powershell']) : ['posix']
+    for (const shell of shells) {
+      if (await resolveStepCodeCommand(step || 'step', { shell, wsl })) {
+        return detected.includes('step') ? detected : [...detected, 'step']
+      }
     }
-    if (!detected.includes('step')) {
-      detected.push('step')
-    }
+    return detected.filter((id) => id !== 'step')
   }
   return detected
 }

@@ -57,6 +57,10 @@ for (const [agent, config] of Object.entries(TUI_AGENT_CONFIG)) {
     continue
   }
   AGENT_TYPE_IDS.add(agent)
+  // Smallstep has the same process name, so the basename alone cannot establish identity.
+  if (agent === 'step') {
+    continue
+  }
   for (const candidate of [
     config.expectedProcess,
     ...getTuiAgentDetectCommands(config),
@@ -175,7 +179,7 @@ export function isExpectedAgentProcess(
 ): boolean {
   const normalizedProcess = normalizeProcessName(processName)
   const normalizedExpected = normalizeProcessName(expectedProcess)
-  if (!normalizedProcess || !normalizedExpected) {
+  if (!normalizedProcess || !normalizedExpected || normalizedExpected === 'step') {
     return false
   }
   return (
